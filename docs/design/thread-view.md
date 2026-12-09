@@ -1454,21 +1454,19 @@ chooses. A provider with more than five models shows the first five and a quiet
 left behind the fold); the list scrolls inside the frame with a soft bottom
 fade while more rows remain below the fold.
 
-The popup is 380px wide and as tall as its content: no shorter than the rail's
-items (its floor) and no taller than 392px or the room the window leaves it
-(its ceiling), so three models leave no band under the list. It opens 4px above
-its trigger on follow-up composers (aligned to the trigger's start) and below
-on start screens (aligned to the trigger's end), with the chosen model in view:
-a chosen row outside the list's visible box, or under its fade, is scrolled to
-the list's middle. Once open, the frame never gets shorter until it closes: a
-shorter list (another provider's, a search's) leaves room below it, so the
-rail's items and the trigger stay where they are, and choosing a model or a
-setting never resizes it. It grows only for a list that needs more room, up to
-the ceiling, and then keeps that height. A fixed 392px frame left a blank band
-under three models; a frame that followed each list moved the rail under the
-pointer whenever a picker opening upward shrank from its bottom edge; and a
-frame held at the height it opened with showed one row of a long list when it
-had opened on a provider with one model.
+The popup is one fixed frame, 380px wide and 392px tall, shorter only where the
+window leaves it less room. It is the same size whatever it lists: a provider
+with three models leaves room under them, a longer list scrolls inside the
+frame, and the rail scrolls on its own, so opening the picker, changing
+provider, searching and choosing a model or a setting never resize it and the
+rail's items and the trigger stay where they are (maintainer request,
+2026-12-09). It opens 4px above its trigger on follow-up composers (aligned to
+the trigger's start) and below on start screens (aligned to the trigger's end),
+with the chosen model in view: a chosen row outside the list's visible box, or
+under its fade, is scrolled to the list's middle. A frame as tall as its
+content was built first and dropped: it was a different size for each
+provider's list, and it grew under the pointer when a longer list replaced a
+shorter one.
 
 The footer holds one 32px row per setting the model has, and a model with no
 settings has no footer; a setting the model lacks has no row and no sentence in

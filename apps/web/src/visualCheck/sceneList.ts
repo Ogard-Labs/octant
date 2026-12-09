@@ -84,8 +84,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A thread's composer holding a Markdown prompt, drawn as it will read once
   // the fenced block's colours have landed.
   { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
-  // The picker on a thread's composer, as tall as three models with no band
-  // under them, and with seven, opened on the last one chosen, in view. Each
+  // The picker on a thread's composer with three models and with seven, in one
+  // frame size; the seven open with the last one, the chosen one, in view. Each
   // scene opens its picker itself, so neither names a control to click.
   { id: "thread-model-picker-three" },
   { id: "thread-model-picker-seven" },

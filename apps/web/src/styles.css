@@ -2793,26 +2793,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 /* The provider rail down the leading edge, beside the search header, the model
-   list and the settings footer. The frame is as tall as its content, from the
-   rail's own height (the floor: the rail's items set it) to about the old fixed
-   392px and never past the room the window leaves it. A fixed 392px left a
-   blank band under three models. Once open it never gets shorter (the tallest
-   it has been is `--composer-model-picker-height-floor`, set by the picker), so
-   a shorter list never moves the rail's items under the pointer; it still
-   grows for a longer one. */
+   list and the settings footer. The frame is one size whatever it lists: 392px
+   tall, and shorter only where the window leaves it less room. The rail and
+   the model list each scroll inside it. A frame as tall as its content was a
+   different size for each list (measured 174px with three models and 294px
+   with seven) and grew when a longer list replaced a shorter one (maintainer
+   request, 2026-12-09). */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(380px, calc(100vw - 24px));
-  min-height: min(
-    var(--composer-model-picker-height-floor, 0px),
-    392px,
-    calc(100dvh - 24px),
-    var(--available-height, 392px)
-  );
-  max-height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
+  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
   padding: 0;
   overflow: hidden;
 }

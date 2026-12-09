@@ -508,8 +508,8 @@ async function openCatalogPicker(): Promise<void> {
 
 /**
  * The picker on a thread's composer whose account lists `count` models with
- * reasoning levels, the last one chosen at High: three leave no blank band
- * under the list, and seven open with the chosen one in view.
+ * reasoning levels, the last one chosen at High: three and seven draw in the
+ * same frame, and seven open with the chosen one in view.
  */
 function CatalogModelPicker(props: { readonly count: number }) {
   const groups = modelPickerCatalog(props.count);

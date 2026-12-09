@@ -185,7 +185,6 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     if (visible && !controlsDisabled) setOpen(true);
   }, [modelPickerNonce, visible, controlsDisabled]);
   const modelsElement = useRef<HTMLDivElement>(null);
-  const railElement = useRef<HTMLDivElement>(null);
   const railReasonId = useId();
   const [fadeBottom, setFadeBottom] = useState(false);
   const [query, setQuery] = useState("");
@@ -321,24 +320,14 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
-  // Once the opened frame has drawn, the chosen model is brought into view and
-  // the frame never gets shorter until it closes: the tallest it has been is
-  // its floor. The frame is as tall as its content when it opens; a picker
-  // opening upward grows from its bottom edge, so a frame that followed every
-  // list moved the rail's items under the pointer each time a shorter
-  // provider's list replaced a longer one. It still grows for a longer list:
-  // held at the height it opened with, a picker opened on a provider with one
-  // model showed one row of a twenty-model list.
+  // Once the opened frame has drawn, the chosen model is brought into view.
   useEffect(() => {
     if (!open) return;
     let frame = 0;
     let tries = 0;
-    let observer: ResizeObserver | undefined;
-    let held: HTMLElement | undefined;
     const settle = () => {
       const list = modelsElement.current;
-      const menu = railElement.current?.closest<HTMLElement>(".composer-model-picker__menu");
-      if (list === null || menu === null || menu === undefined) {
+      if (list === null) {
         // The popup mounts through a portal a frame or two after `open`.
         if (tries < 10) {
           tries += 1;
@@ -346,30 +335,10 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
         }
         return;
       }
-      held = menu;
-      let floor = 0;
-      const raiseFloor = () => {
-        // The layout height, not the drawn box: the popup scales in as it opens,
-        // and its drawn box then measured 3.5px short of three models' rows.
-        const height = menu.offsetHeight;
-        if (height <= floor) return;
-        floor = height;
-        menu.style.setProperty("--composer-model-picker-height-floor", `${height}px`);
-      };
-      raiseFloor();
-      if (typeof ResizeObserver !== "undefined") {
-        observer = new ResizeObserver(raiseFloor);
-        observer.observe(menu);
-      }
       showChosenRow(list);
     };
     frame = requestAnimationFrame(settle);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      // A popup still closing when it reopens starts from its content again.
-      held?.style.removeProperty("--composer-model-picker-height-floor");
-    };
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   // Keep the bottom fade visible only while additional model rows remain below
@@ -1313,7 +1282,6 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           className="composer-model-picker__rail"
           navigation="roving"
           orientation="vertical"
-          ref={railElement}
         >
           <OctantTooltip label="Favorites" side="right">
             <OctantListboxOption

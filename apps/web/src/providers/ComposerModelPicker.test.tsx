@@ -1771,59 +1771,24 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     }
   });
 
-  it("never gets shorter while it is open, and grows for a longer list", async () => {
-    let height = 174;
-    const resized: Array<() => void> = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        #callback: () => void;
-        constructor(callback: () => void) {
-          this.#callback = callback;
-        }
-        observe(element: Element) {
-          if (element.matches(".composer-model-picker__menu")) resized.push(this.#callback);
-        }
-        unobserve() {}
-        disconnect() {}
-      },
+  it("keeps one frame size whatever it lists, and scrolls the rail and the list inside it", () => {
+    // The path is a variable, as where the chosen row's test reads the
+    // sheets: written inside `new URL`, reading the file threw in this suite.
+    const sheet = "../styles.css";
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`);
+      return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
+    };
+    // One height, shorter only where the window leaves less room. A frame as
+    // tall as its content measured 174px with three models and 294px with seven.
+    const frame = rule(".composer-model-picker__menu");
+    expect(frame).toContain(
+      "\n  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));",
     );
-    const laidOut = vi
-      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        return this.matches(".composer-model-picker__menu") ? height : 0;
-      });
-    try {
-      const user = userEvent.setup();
-      render(
-        <ComposerModelPicker
-          groups={groups()}
-          onSelect={vi.fn()}
-          selectedProviderInstanceId={providerA}
-        />,
-      );
-      await user.click(screen.getByRole("button", { name: "Provider and model" }));
-      const list = await screen.findByRole("listbox", { name: "Models" });
-      const floor = () =>
-        list
-          .closest<HTMLElement>(".composer-model-picker__menu")
-          ?.style.getPropertyValue("--composer-model-picker-height-floor");
-      await waitFor(() => expect(floor()).toBe("174px"));
-
-      // A longer list makes the frame taller: held at the height it opened
-      // with, a picker opened on one model showed one row of twenty.
-      height = 294;
-      act(() => resized.forEach((notify) => notify()));
-      expect(floor()).toBe("294px");
-
-      // A shorter list leaves room under it, so the rail stays where it is.
-      height = 174;
-      act(() => resized.forEach((notify) => notify()));
-      expect(floor()).toBe("294px");
-    } finally {
-      laidOut.mockRestore();
-      vi.unstubAllGlobals();
-    }
+    expect(frame).not.toMatch(/min-height|max-height/);
+    expect(rule(".composer-model-picker__rail")).toContain("overflow-y: auto;");
+    expect(rule(".composer-model-picker__models")).toContain("overflow: auto;");
   });
 
   it("closes a setting's menu on Escape and leaves the picker open", async () => {
