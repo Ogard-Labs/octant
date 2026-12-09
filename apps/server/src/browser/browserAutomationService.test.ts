@@ -2450,7 +2450,7 @@ describe("BrowserAutomationService", () => {
     describe("recordings", () => {
       const recorded = {
         status: "recorded" as const,
-        dataUrl: "data:image/png;base64,BBBB",
+        dataUrl: "data:video/webm;base64,BBBB",
         frames: 6,
         durationMs: 1_500,
         truncated: "size-limit" as const,
@@ -2503,6 +2503,36 @@ describe("BrowserAutomationService", () => {
         });
         // Starting and stopping a recording are not steps of the proof.
         expect(captures.recordStep).toHaveBeenCalledOnce();
+      });
+
+      it("asks for frame checks only under Strict, and keeps nothing recorded unchecked once Strict is on", async () => {
+        let strict = false;
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures, strict: () => strict });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+          recording: { frameRate: 30, checksFrames: false },
+        });
+        // The person turns Strict on while the recording runs.
+        strict = true;
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: recorded,
+        });
+        const stopped = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "agent",
+        });
+
+        expect(captures.keep).not.toHaveBeenCalled();
+        expect(stopped.observation?.capture).toEqual({ status: "not-kept", reason: "no-picture" });
       });
 
       it("keeps a recording under the address of the tab it recorded, not the tab in front", async () => {

@@ -210,6 +210,12 @@ export class BrowserRecordingVideo {
   readonly #encoder: BrowserRecordingEncoder;
   readonly #imageType: "image/jpeg" | "image/png";
   #arrivalSize: { readonly width: number; readonly height: number } | undefined;
+  /**
+   * The encoder call in flight. Calls run one at a time, and the finish waits
+   * for the last: a stop that gave up waiting on a slow frame still never
+   * flushes the encoder under a frame it is encoding.
+   */
+  #encoding: Promise<void> = Promise.resolve();
 
   constructor(
     frames: BrowserRecordingFrames,
@@ -248,6 +254,7 @@ export class BrowserRecordingVideo {
 
   /** Encode the frame still held, flush the encoder, and write the video. */
   async finish(atMs: number): Promise<BrowserRecordingResult> {
+    await this.#encoding;
     const held = this.#frames.takeHeld();
     if (held !== undefined) await this.#encode(held);
     const rest = await this.#encoder.finish();
@@ -255,7 +262,13 @@ export class BrowserRecordingVideo {
     return this.#frames.finish(atMs, this.#encoder.codec);
   }
 
-  async #encode(frame: BrowserRecordingFrameToEncode): Promise<void> {
+  #encode(frame: BrowserRecordingFrameToEncode): Promise<void> {
+    const run = this.#encoding.then(() => this.#encodeNow(frame));
+    this.#encoding = run.catch(() => undefined);
+    return run;
+  }
+
+  async #encodeNow(frame: BrowserRecordingFrameToEncode): Promise<void> {
     const answer = await this.#encoder.encode(frame, this.#imageType);
     const now = performance.now();
     if (answer.status === "failed") {

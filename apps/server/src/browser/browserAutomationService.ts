@@ -266,6 +266,11 @@ const AGENT_ACTIVE_LINGER_MS = 15_000;
 interface OwnedContext {
   readonly windowId: WindowId;
   readonly threadId: BrowserThreadId;
+  /**
+   * The running recording was started outside Strict, so its frames were
+   * kept unchecked. Stopped once the thread is under Strict, it keeps nothing.
+   */
+  recordingFramesUnchecked: boolean;
   /** The page's start is in the journal and its end is not yet. */
   pageRecorded: boolean;
   /**
@@ -748,6 +753,7 @@ export class BrowserAutomationService {
     const owned: OwnedContext = {
       windowId: input.windowId,
       threadId: input.threadId,
+      recordingFramesUnchecked: false,
       pageRecorded: false,
       dedicated,
       action: input.action,
@@ -2135,10 +2141,7 @@ export class BrowserAutomationService {
             // every frame of the recorded tab is kept.
             ...(input.request.kind === "record-start"
               ? {
-                  recording: {
-                    frameRate: this.#recordingFrameRate(),
-                    checksFrames: this.#strict(String(owned.threadId)),
-                  },
+                  recording: this.#recordingStart(owned),
                 }
               : {}),
           },
@@ -2649,8 +2652,16 @@ export class BrowserAutomationService {
     const takenBy = browserCaptureTaker(input.request.kind, input.capturedBy);
     if (takenBy === undefined || this.#captures === undefined) return undefined;
     const stopping = input.request.kind === "record-stop";
+    // Frames kept unchecked outside Strict are not kept once the thread is
+    // under Strict: under it no frame of a credential page or an unapproved
+    // origin may be kept, and these were never looked at.
+    const uncheckedUnderStrict =
+      stopping && owned.recordingFramesUnchecked === true && this.#strict(String(owned.threadId));
+    if (stopping) owned.recordingFramesUnchecked = false;
     const recording =
-      stopping && observed.recording?.status === "recorded" ? observed.recording : undefined;
+      stopping && observed.recording?.status === "recorded" && !uncheckedUnderStrict
+        ? observed.recording
+        : undefined;
     const dataUrl = stopping ? recording?.dataUrl : observed.screenshotDataUrl;
     // Someone asked for a capture and the runtime withheld the picture (or a
     // recording's page painted nothing, or showed a credential field). Saying
@@ -2688,6 +2699,13 @@ export class BrowserAutomationService {
     } catch {
       return { status: "not-kept", reason: "unavailable" };
     }
+  }
+
+  /** A recording's start: the person's frame rate, and the frame check only under Strict. */
+  #recordingStart(owned: OwnedContext): NonNullable<BrowserRuntimeAction["recording"]> {
+    const checksFrames = this.#strict(String(owned.threadId));
+    owned.recordingFramesUnchecked = !checksFrames;
+    return { frameRate: this.#recordingFrameRate(), checksFrames };
   }
 
   /**

@@ -1867,6 +1867,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
               undefined,
               lastShown === undefined ? undefined : Promise.resolve(lastShown.facts),
             );
+            // No later frame can be kept, so the page stops sending them now
+            // rather than at the stop, which a recording has no clock to force.
+            receiving = false;
+            void session.send("Page.stopScreencast").catch(() => undefined);
           }
         } catch {
           frames.leaveOut();

@@ -6803,7 +6803,14 @@ async function startRecording(
         // A bound this frame met stopped the frames without keeping this frame
         // (for example, a frame of a new size painted only after navigation);
         // label the recording with the last page actually kept.
-        if (!frames.recording) endCollection(performance.now(), undefined, lastShownFacts);
+        if (!frames.recording) {
+          endCollection(performance.now(), undefined, lastShownFacts);
+          // No later frame can be kept, so the screencast ends and the
+          // debugger is let go now rather than at the stop, which a recording
+          // has no clock to force.
+          const running = owned.recording;
+          if (running?.frames === frames) endScreencast(owned, running);
+        }
       } catch {
         frames.leaveOut();
       } finally {

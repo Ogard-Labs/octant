@@ -671,11 +671,13 @@ attached the same way.
   and the file starts a new cluster at each. Each frame is acknowledged only
   after it was looked at and encoded, so a busy page cannot queue frames
   without bound.
-- **Under Strict only.** The two checks below run for each frame only while
-  the thread is under Strict; outside Strict every frame of the recorded tab
-  is kept (maintainer decision, 2026-12-07). Neither protects a hard line:
+- **Under Strict only.** The two checks below run for each frame of a
+  recording started under Strict; outside Strict every frame of the recorded
+  tab is kept (maintainer decision, 2026-12-07). Neither protects a hard line:
   the frames are of the page the agent already drives and reads, and the
-  screenshot's own credential-field rule is unchanged.
+  screenshot's own credential-field rule is unchanged. A recording started
+  outside Strict and stopped once the thread is under it keeps nothing
+  (`no-picture`), since under Strict no unchecked frame is kept.
 - **Credential fields.** Under Strict, before a frame is kept, the page is checked for a
   credential field the way a screenshot is: a frame of a page that holds one
   anywhere, in a frame or a shadow root too, is left out, and so is a frame of
@@ -709,8 +711,11 @@ attached the same way.
   expiring, drops the recording. While the person has taken the page over, or
   is signing in, the call's closing stop is refused like any other agent call,
   so nothing of what they did is kept; the frames are dropped when the next
-  recording starts or the page closes, and no frame is kept past the 50 MiB
-  bound. A turn that is stopped still ends the
+  recording starts or the page closes. A recording no one stops (a
+  standalone `record-start` with no `record-stop`) holds its screencast, and
+  on the desktop the page's debugger, until the page or context ends or a
+  bound stops its frames; once a bound has stopped them the screencast ends
+  at once. A turn that is stopped still ends the
   recording it started and keeps what was recorded.
 - **Who may.** Recording is a read of a page the agent already drives, the same
   class as `screenshot`, so it is allowed where a screenshot is, Plan
@@ -749,6 +754,10 @@ attached the same way.
   by an agent that forgot to stop it. The 50 MiB bound (maintainer decision,
   2026-12-07) is the one size limit; how long a recording runs is bounded by
   it, not by a clock.
+- **Reading it back.** A capture is read as a data URL in JSON, so the
+  remote route for it allows an answer as large as a 50 MiB recording in
+  base64 (about 67 MiB); a paired device plays a recording of any size a
+  window does.
 - **Privacy.** A recording follows every capture rule: it stays on this
   computer, under the data directory; a local window or a person-paired device
   that can open the thread reads it (hub-introduced devices stay refused); it is in no telemetry, Canvas share,
