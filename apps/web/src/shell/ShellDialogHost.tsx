@@ -23,8 +23,7 @@ const CodeSearchDialog = lazy(() =>
 );
 import { CommandPalette } from "../palette/CommandPalette";
 import type { ProjectCreateGithubSource } from "../projects/ProjectCreateDialog";
-import { ProjectCreateDialog } from "./deferredSurfaces";
-import { WhatsNewAfterUpdate } from "../settings/WhatsNewAfterUpdate";
+import { ProjectCreateDialog, WhatsNewAfterUpdate } from "./deferredSurfaces";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import type { OctantHostBridge } from "./hostBridge";
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
@@ -223,7 +222,15 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           </Suspense>
         ) : null}
       </OctantDialogPresence>
-      <WhatsNewAfterUpdate controller={props.whatsNew} />
+      {/* Mounted only while an announcement is due or the notes are open, so
+          the dialogs' chunk stays out of every launch that shows neither. */}
+      <OctantDialogPresence>
+        {props.whatsNew.announcements !== undefined || props.whatsNew.notesOpen ? (
+          <Suspense fallback={null}>
+            <WhatsNewAfterUpdate controller={props.whatsNew} />
+          </Suspense>
+        ) : null}
+      </OctantDialogPresence>
       <GuidedTour
         blocked={
           props.tourBlocked ||
