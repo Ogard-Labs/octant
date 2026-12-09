@@ -8,6 +8,7 @@ import {
   createRemoteBoundaryFetch,
   type RemoteAdmissionDeviceKeyResolver,
   type RemoteAdmissionLimits,
+  type RemoteAdmissionPolicy,
   type RemoteBoundaryFetchOptions,
 } from "./remote/remoteAdmissionPolicy";
 import { serveRelayedConnection } from "./relayedConnection";
@@ -98,6 +99,12 @@ export interface PrivateListenerOptions {
   readonly signal?: AbortSignal;
   readonly admissionLimits?: Partial<RemoteAdmissionLimits>;
   /**
+   * One admission budget shared with the host's other listeners, so serving
+   * more private addresses never multiplies a pairing or sign-in limit.
+   * Absent, this listener keeps its own.
+   */
+  readonly admission?: RemoteAdmissionPolicy;
+  /**
    * True for a live, pending pairing ticket whose proof matches. A status read
    * for such a ticket is charged to the ticket's own budget instead of the
    * per-source budget that hello and claim share.
@@ -142,9 +149,14 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
   validateTls(options.config.tls, tlsValidationOptions(options.config));
   validateNamedTls(options.config);
 
-  const admission = createRemoteAdmissionPolicy(
-    options.admissionLimits === undefined ? {} : { limits: options.admissionLimits },
-  );
+  // A shared budget is reset by its owner, never by one listener stopping
+  // while the others still serve.
+  const ownsAdmission = options.admission === undefined;
+  const admission =
+    options.admission ??
+    createRemoteAdmissionPolicy(
+      options.admissionLimits === undefined ? {} : { limits: options.admissionLimits },
+    );
   const boundaryFetch = createRemoteBoundaryFetch({
     fetch: options.fetch,
     admission,
@@ -178,7 +190,7 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
     if (server === undefined) {
       state = "disabled";
       errorCode = undefined;
-      admission.reset();
+      if (ownsAdmission) admission.reset();
       return;
     }
     try {
@@ -186,7 +198,7 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
       activeServer = undefined;
       state = "disabled";
       errorCode = undefined;
-      admission.reset();
+      if (ownsAdmission) admission.reset();
     } catch {
       state = "failed";
       errorCode = "shutdown-failed";

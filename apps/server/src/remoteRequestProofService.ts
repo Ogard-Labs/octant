@@ -150,8 +150,31 @@ interface AcceptedChallenge {
   };
 }
 
+/** The host's primary origin and every origin it serves now, the primary among them. */
+export interface RemoteServedOrigins {
+  readonly primary: string;
+  readonly origins: ReadonlyArray<string>;
+}
+
+/**
+ * Whether a device may hold a session on an origin: the one it registered
+ * on, or, for a device registered on the host's primary origin, any origin
+ * the host serves now. A session stays bound to the one origin it was made
+ * on; this decides only which origins a device may make one on and use.
+ */
+export function deviceMayUseOrigin(
+  deviceOrigin: string,
+  origin: string,
+  served: RemoteServedOrigins | undefined,
+): boolean {
+  if (deviceOrigin === origin) return true;
+  return served !== undefined && deviceOrigin === served.primary && served.origins.includes(origin);
+}
+
 export interface RemoteRequestProofServiceOptions {
   readonly now?: () => number;
+  /** The origins the gateway serves now; absent, a device uses only the origin it registered on. */
+  readonly servedOrigins?: () => RemoteServedOrigins;
   readonly randomBytes?: (size: number) => Uint8Array;
   readonly randomUUID?: () => string;
   readonly verifySignature?: (input: {
@@ -181,6 +204,7 @@ export class RemoteRequestProofService {
   readonly #randomUUID: () => string;
   readonly #verifySignature: NonNullable<RemoteRequestProofServiceOptions["verifySignature"]>;
   readonly #resolveNegotiation: RemoteRequestProofServiceOptions["resolveNegotiation"];
+  readonly #servedOrigins: RemoteRequestProofServiceOptions["servedOrigins"];
 
   constructor(connection: SqliteConnection, options: RemoteRequestProofServiceOptions = {}) {
     this.#connection = connection;
@@ -189,6 +213,11 @@ export class RemoteRequestProofService {
     this.#randomUUID = options.randomUUID ?? randomUUID;
     this.#verifySignature = options.verifySignature ?? verifyP256Signature;
     this.#resolveNegotiation = options.resolveNegotiation;
+    this.#servedOrigins = options.servedOrigins;
+  }
+
+  #mayUse(deviceOrigin: string, origin: string): boolean {
+    return deviceMayUseOrigin(deviceOrigin, origin, this.#servedOrigins?.());
   }
 
   issueChallenge(input: {
@@ -393,7 +422,7 @@ export class RemoteRequestProofService {
     if (device.state === "expired") return "credential-expired";
     if (!beforeRegistrationDeadline(device.expiresAt, this.#now())) return "credential-expired";
     if (device.credentialGeneration !== input.credentialGeneration) return "credential-rotated";
-    if (device.origin !== input.origin) return "revoked";
+    if (!this.#mayUse(device.origin, input.origin)) return "revoked";
     return "current";
   }
 
@@ -418,7 +447,7 @@ export class RemoteRequestProofService {
       device.hostId !== input.hostId ||
       device.state !== "active" ||
       device.credentialGeneration !== input.credentialGeneration ||
-      device.origin !== input.origin
+      !this.#mayUse(device.origin, input.origin)
     ) {
       return false;
     }
@@ -482,7 +511,7 @@ export class RemoteRequestProofService {
       device === undefined ||
       device.hostId !== challenge.hostId ||
       device.credentialGeneration !== challenge.credentialGeneration ||
-      device.origin !== negotiation.origin ||
+      !this.#mayUse(device.origin, negotiation.origin) ||
       negotiation.protocolVersion < device.protocolFloor
     ) {
       throw new RemoteRequestProofError(
@@ -521,7 +550,9 @@ export class RemoteRequestProofService {
   }
 
   describeSession(sessionId: string): RemoteSessionFacts | undefined {
-    return readCurrentRemoteSession(this.#connection, sessionId, this.#now());
+    return readCurrentRemoteSession(this.#connection, sessionId, this.#now(), (device, session) =>
+      this.#mayUse(device, session),
+    );
   }
 
   verifyRequest(input: unknown): RemoteAuthenticatedRequestResultV1 {
@@ -561,7 +592,7 @@ export class RemoteRequestProofService {
       session.device_credential_generation !== facts.credentialGeneration ||
       session.origin !== facts.origin ||
       session.protocol_version !== facts.protocolVersion ||
-      session.device_origin !== facts.origin ||
+      !this.#mayUse(session.device_origin, facts.origin) ||
       (facts.proof.csrfDigest !== undefined && facts.proof.csrfDigest !== session.csrf_digest)
     ) {
       throw new RemoteRequestProofError("invalid");
@@ -736,18 +767,37 @@ function isDeviceSessionCurrent(
     return false;
   }
 
-  const session = readCurrentRemoteSession(connection, String(principal.sessionId), nowMs);
+  // The gateway checked the session's origin against the origins it served
+  // when it made the session, and checks it again on every request, which can
+  // arrive only on the listener for that one origin. This recheck runs behind
+  // that and has no list of served origins, so it asks only whether the
+  // device, its credential and the session still stand.
+  const session = readCurrentRemoteSession(
+    connection,
+    String(principal.sessionId),
+    nowMs,
+    () => true,
+  );
   return (
     session?.deviceId === deviceId &&
     session.credentialGeneration === principal.credentialGeneration
   );
 }
 
-/** Current remote session facts at the gateway's effective time. Reading never extends a deadline. */
+/**
+ * Current remote session facts at the gateway's effective time. Reading never
+ * extends a deadline. `mayUse` says whether the device's registered origin
+ * may hold a session on the session's origin; exact equality unless the
+ * caller knows the origins the host serves.
+ */
 export function readCurrentRemoteSession(
   connection: SqliteConnection,
   sessionId: string,
   now: number,
+  mayUse: (deviceOrigin: string, sessionOrigin: string) => boolean = (
+    deviceOrigin,
+    sessionOrigin,
+  ) => deviceOrigin === sessionOrigin,
 ): RemoteSessionFacts | undefined {
   if (
     !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(sessionId)
@@ -755,7 +805,7 @@ export function readCurrentRemoteSession(
     return undefined;
   const row = connection
     .prepare(
-      `SELECT s.host_id, s.device_id, s.credential_generation, s.origin,
+      `SELECT s.host_id, s.device_id, s.credential_generation, s.origin, d.origin AS device_origin,
               s.protocol_version, s.capability_digest, s.idle_expires_at, s.absolute_expires_at
        FROM remote_session_store s
        JOIN remote_device_projection d
@@ -764,7 +814,6 @@ export function readCurrentRemoteSession(
          AND s.state = 'active'
          AND d.state = 'active'
          AND d.credential_generation = s.credential_generation
-         AND d.origin = s.origin
          AND s.idle_expires_at > ?
          AND s.absolute_expires_at > ?`,
     )
@@ -774,13 +823,14 @@ export function readCurrentRemoteSession(
         readonly device_id: string;
         readonly credential_generation: number;
         readonly origin: string;
+        readonly device_origin: string;
         readonly protocol_version: number;
         readonly capability_digest: string;
         readonly idle_expires_at: number;
         readonly absolute_expires_at: number;
       }
     | undefined;
-  if (row === undefined) return undefined;
+  if (row === undefined || !mayUse(row.device_origin, row.origin)) return undefined;
   return {
     hostId: row.host_id,
     deviceId: row.device_id,

@@ -6,7 +6,7 @@ import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { readPrivateListener } from "../hub/privateListenerReading";
 import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBuilds";
@@ -104,6 +104,7 @@ import {
   defaultShellSettings,
   enabledModes,
   isAgentRunActiveStatus,
+  privateListenerAddresses,
   readPairingCode,
   rosterMemberWebOrigin,
   webhookNumbersKeepSenderText,
@@ -896,6 +897,8 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const privateListenerController = createPrivateListenerLifecycleController({
     hostId: () => String(resolveRemoteGatewayServices().hostId),
+    readAddresses: () =>
+      privateListenerAddresses((options.listenerNetworkInterfaces ?? networkInterfaces)()),
     allowKeyActivation: () =>
       !hubService.status().enabled && spokeLinkService.status().membership !== "member",
     createGateway: (config) => {
@@ -904,6 +907,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ...services,
         ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
         listenerKeyTransition: () => listenerCertificates.transition(),
+        refreshRoutes: () => privateListenerController.refreshRoutes(),
         productDispatch: services.productDispatch ?? authenticatedProductDispatch,
         hubLink:
           services.hubLink ??

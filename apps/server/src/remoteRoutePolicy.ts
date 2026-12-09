@@ -1135,6 +1135,18 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 4_096,
   },
+  // The origins this host serves, primary first, so a paired device keeps
+  // every route to it. Answered through the relay too: the relay carries only
+  // ciphertext, and the device judges every address before it uses one.
+  {
+    id: "remote-routes",
+    match: { kind: "exact", path: "/api/remote/routes" },
+    surface: "authenticated-product",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 16_384,
+  },
   {
     id: "remote-auth-push-token",
     match: { kind: "exact", path: "/api/remote/auth/push-token" },

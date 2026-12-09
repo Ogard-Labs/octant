@@ -237,6 +237,7 @@ function projectStatus(status: PrivateListenerHostStatus): PrivateListenerHostSt
     tlsPin: status.tlsPin,
     ...(status.keyTransition === undefined ? {} : { keyTransition: status.keyTransition }),
     ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
+    ...(status.addresses === undefined ? {} : { addresses: status.addresses }),
   });
 }
 

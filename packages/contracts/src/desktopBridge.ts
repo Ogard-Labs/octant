@@ -482,6 +482,23 @@ export interface PrivateListenerPublicStatus {
   /** The self-made certificate's key pin, which a pairing code carries; null otherwise. */
   readonly tlsPin: string | null;
   readonly errorCode?: PrivateListenerControlFailureCode;
+  /** Every private address this computer has, the primary first, and whether each is served. */
+  readonly addresses?: ReadonlyArray<PrivateListenerAddressStatus>;
+}
+
+/**
+ * One private address of this computer. `served` is served now; `not-named`
+ * is left out because a pasted certificate does not name it; `not-served` is
+ * not served yet: the listener is off, or the address did not bind and is
+ * tried again.
+ */
+export interface PrivateListenerAddressStatus {
+  readonly address: string;
+  /** Null while the listener is off, before a port is chosen. */
+  readonly origin: string | null;
+  readonly addressClass: PrivateListenerExposureClass;
+  readonly primary: boolean;
+  readonly serving: "served" | "not-named" | "not-served";
 }
 
 /**

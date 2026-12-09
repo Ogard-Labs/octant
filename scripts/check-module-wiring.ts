@@ -689,6 +689,10 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "The image-only offer answer, kept for clients built before /api/offers/decide; this repository's clients answer there. Remove once /api/image/offers goes.",
   ],
   [
+    "/api/remote/routes",
+    "The origins a host serves, primary first, served ahead of the paired desktop and phone that keep them as routes to it (docs/design/remote-client-authority.md). Remove once they read it.",
+  ],
+  [
     "/api/code/language/documents",
     "Language services' document sync, served by the host since 2026-10-26 ahead of the editor that calls it (docs/design/language-services.md, delivery plan slice 3). Remove once the Code editor syncs its open documents.",
   ],

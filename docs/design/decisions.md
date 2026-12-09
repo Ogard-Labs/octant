@@ -2608,7 +2608,7 @@ Status: Built. Detail: [Architecture: Security and authority, Worktree setup](co
 
 ### Remote clients
 
-Pairing issues a revocable device key; the private listener serves HTTPS on one LAN or private-mesh address with a host-owned identity. What each device may do is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
+Pairing issues a revocable device key; the private listener serves HTTPS on every private LAN and Tailscale address the host has, one of them the person's primary, with a host-owned identity. What each device may do is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
 
 - A remote principal never exceeds host, mode, provider, Project or thread authority. Remote requests are classified fail-closed; none mints a local receipt, and an unknown action is refused.
 - Every remote change is journaled under the device's own id, a restricted device's included (maintainer decision, 2026-11-13). What the host starts or settles by itself is the system's.
@@ -2616,7 +2616,7 @@ Pairing issues a revocable device key; the private listener serves HTTPS on one 
 - What an approval can be answered with (`answers`) is sent only to a reader that asks for it with `reads=approval-answers`, never to an agent's grant, because an older client refuses an ask with a field it does not know (2026-12-07; [Host protocol](host-protocol.md#request-and-response-decoding)).
 - **Pause remote access** refuses every device and outside agent until resumed, keeping records, keys and grants; a local window or `octant auth resume` turns it on or off, a Full device only on (maintainer decision, 2026-11-22). **Sign out all other devices** keeps only the asking device (maintainer decision, 2026-11-22).
 - A party the host already trusts approves every new device (maintainer decision, 2026-11-12).
-- The listener binds only a person-selected private address and port after the person confirms it, every state-changing request carries a device-key proof, and nothing authority-bearing queues offline.
+- The listener binds every private address the host has, rereading them every 30 seconds, on one person-selected port and primary address after the person confirms it (maintainer decision, 2026-12-07); every state-changing request carries a device-key proof, a session answers only on the origin it was made on, and nothing authority-bearing queues offline.
 - The hub's public entrance is a separate listener with its own closed route table and never relaxes the listener's rule; Pause remote access closes it too (maintainer decision, 2026-11-26; built; [Hub public entrance](#hub-public-entrance)).
 - An agent's debug session (`octant_debug`) runs unasked at Full access, with one approval per session below it, and is refused in Plan (maintainer decisions, 2026-11-12 and 2026-11-13); a Full device drives one as a window does, other devices are refused.
 
@@ -2662,6 +2662,7 @@ The listener serves a pasted certificate or a self-made one, which a client pins
 - Settings › Remote access defaults to the self-made certificate (or to a pasted one when moving a listener that serves one) and offers the other as a choice, so a build without the full `octant` command can turn on a listener the phone app pairs with (maintainer decision, 2026-11-27).
 - A client sends nothing unless every resolved address and the connected peer are private.
 - Rotation is signed with the old key and staged by trusted hellos; a missed window needs re-pairing, never an unknown-pin fallback.
+- Every served address shares the key and pin: each self-made certificate names its own address alone, so no address reveals the others before sign-in, and a pasted one serves only those it names (maintainer decision, 2026-12-07).
 
 Not built yet:
 

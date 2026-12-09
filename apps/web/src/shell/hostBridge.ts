@@ -121,6 +121,7 @@ export type {
   PairedComputerOutcome,
   PairedComputerRequest,
   PrivateListenerEnableRequest,
+  PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
   ProjectWindowTarget,
