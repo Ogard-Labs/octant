@@ -18,6 +18,7 @@ import {
   isNativeHarnessDriverKind,
   projectExtraFolderRoots,
   markThreadToolStepCanvasPreview,
+  markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
   markThreadToolStepRoutine,
   outsideContentRecordedOnly,
@@ -1038,6 +1039,26 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   // protected secret, which its row then shows.
                   if (execution.outsideContent !== undefined) {
                     markToolRow(event.requestId, event.toolName, execution.outsideContent.labels);
+                  }
+                  // Only the digest reaches the step; the app itself is kept
+                  // beside the call's record, under the same setting.
+                  const connectorApp =
+                    execution.isError === true || execution.connectorApp === undefined
+                      ? undefined
+                      : input.toolCallRecords?.connectorApp({
+                          toolCallId: event.requestId,
+                          app: execution.connectorApp,
+                        });
+                  if (connectorApp !== undefined) {
+                    const next = markThreadToolStepConnectorApp(
+                      toolSteps,
+                      { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
+                      stepLimit,
+                    );
+                    if (next !== undefined && next !== toolSteps) {
+                      toolSteps = next;
+                      input.onToolSteps?.(next);
+                    }
                   }
                   if (execution.isError !== true && execution.canvasPreview !== undefined) {
                     const next = markThreadToolStepCanvasPreview(

@@ -79,6 +79,7 @@ import {
 } from "../agentRun/helperQuestionSteeredRecord";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
+import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
 import { purgeContextSubjectContent } from "./contextProjection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { readUsageResumeState } from "./usageResumeProjection";
@@ -846,6 +847,8 @@ export function purgeThreadContent(connection: SqliteConnection, threadId: strin
   purgeAgentRunSubjectContent(connection, subject);
   // And what the thread's tool calls were given and returned.
   purgeThreadToolCallRecords(connection, "chat", threadId);
+  // And the apps its connector calls named, with their pages.
+  purgeThreadConnectorApps(connection, "chat", threadId);
   connection.prepare("DELETE FROM chat_attachment_projection WHERE thread_id = ?").run(threadId);
   connection.prepare("DELETE FROM chat_citation_projection WHERE thread_id = ?").run(threadId);
   connection

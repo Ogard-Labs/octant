@@ -1,4 +1,5 @@
 import type { StalledTurnScope } from "../providers/turnBudget";
+import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import {
   decodeConversationInputReference,
   type ConversationInputPolicy,
@@ -4174,6 +4175,9 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     const copiedContent: PreparedChatContent[] = [];
     const branchTurns: ChatTurn[] = [];
+    // Each carried attempt's id in the source and in the branch: the apps
+    // its connector calls named follow it to the branch.
+    const carriedAttempts: Array<{ readonly from: string; readonly to: string }> = [];
     const omittedAttachmentCount = 0;
     for (const sourceTurn of carried) {
       const userContent = contentById.get(String(sourceTurn.userMessageRef.contentId));
@@ -4229,9 +4233,16 @@ export class ChatService {
           this.#prepareContent(branchThreadId, "assistant", content.body),
         );
         copiedContent.push(...copiedResponses);
+        const attemptId = this.#uuid();
+        carriedAttempts.push({ from: String(attempt.id), to: attemptId });
+        // A branch carries no tool rows but those that draw a connector's
+        // app, so the app the conversation relied on is still shown.
+        const appSteps = (attempt.toolSteps ?? []).filter(
+          (step) => step.connectorApp !== undefined,
+        );
         attempts.push(
           decodeChatAttempt({
-            id: this.#uuid(),
+            id: attemptId,
             turnId,
             threadId: branchThreadId,
             providerInstanceId: attempt.providerInstanceId,
@@ -4243,6 +4254,7 @@ export class ChatService {
             contextManifestId: attempt.contextManifestId,
             outcome: "completed",
             responseRefs: copiedResponses.map((content) => content.reference),
+            ...(appSteps.length === 0 ? {} : { toolSteps: appSteps }),
             citationIds: [],
             createdAt: attempt.createdAt,
             updatedAt: attempt.updatedAt,
@@ -4333,6 +4345,12 @@ export class ChatService {
         {
           beforeEvents: (connection) => {
             for (const content of copiedContent) this.#writePreparedContent(connection, content);
+            copyThreadConnectorApps(connection, {
+              mode: "chat",
+              fromThreadId: String(source.id),
+              toThreadId: String(branch.id),
+              turns: carriedAttempts,
+            });
           },
         },
       ),

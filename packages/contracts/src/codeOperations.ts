@@ -19,7 +19,11 @@ import { personDecides } from "./hostAnswer";
 import { ApprovalDeclineReason, ApprovalDeclineReasonOutcome } from "./approvalAnswers";
 import { AccountMoveTextHandoffCause, ContextHandoffOmissions } from "./contextHandoff";
 import { ProviderNativeSessionId } from "./providerNativeSession";
-import { ThreadCanvasPreviewReceipt, ThreadPublishedPage } from "./threadToolSteps";
+import {
+  ThreadCanvasPreviewReceipt,
+  ThreadConnectorAppReceipt,
+  ThreadPublishedPage,
+} from "./threadToolSteps";
 import { ThreadCallTiming } from "./threadToolStepList";
 import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import { ThreadBoardFinishedMark } from "./finishedReceipt";
@@ -2354,6 +2358,7 @@ export const CodeConversationStep = Schema.Union([
     outsideContent: Schema.optional(ToolOutsideContentMark),
     routine: Schema.optional(ThreadRoutineReceipt),
     canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
+    connectorApp: Schema.optional(ThreadConnectorAppReceipt),
     /** Present only on a completed step whose bounds were trusted. */
     timing: Schema.optional(ThreadCallTiming),
   }),

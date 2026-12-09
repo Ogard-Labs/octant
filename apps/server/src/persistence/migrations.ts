@@ -3052,6 +3052,46 @@ CREATE INDEX validation_evidence_authority_idx
     // the journal.
     sql: "SELECT 1;",
   },
+  {
+    version: 123,
+    name: "create_thread_connector_app_store",
+    // The interactive app a connector's tool named, kept beside its call. A
+    // store, not a projection: the journal carries only the page digest, so
+    // nothing rebuilds these rows and a thread purge removes them for good.
+    // A page is kept once per thread however many calls draw it. Both tables
+    // carry `thread_id`, which puts them in the purge's sweep.
+    sql: `
+      CREATE TABLE thread_connector_app_page_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        page_digest TEXT NOT NULL CHECK(length(page_digest) = 64),
+        page_html TEXT NOT NULL,
+        page_bytes INTEGER NOT NULL CHECK(page_bytes >= 0),
+        PRIMARY KEY (mode, thread_id, page_digest)
+      ) STRICT;
+      CREATE TABLE thread_connector_app_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
+        tool_call_id TEXT NOT NULL CHECK(length(trim(tool_call_id)) > 0),
+        page_digest TEXT NOT NULL CHECK(length(page_digest) = 64),
+        input_json TEXT,
+        result_json TEXT,
+        left_out_json TEXT NOT NULL,
+        extension_id TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        package_version TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        resource_uri TEXT NOT NULL,
+        domains_json TEXT NOT NULL,
+        permissions_json TEXT NOT NULL,
+        stored_bytes INTEGER NOT NULL CHECK(stored_bytes >= 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        PRIMARY KEY (mode, thread_id, turn_id, tool_call_id)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

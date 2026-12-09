@@ -2367,6 +2367,8 @@ function foldTurnFrame(
     // replacing the step dropped the miniature from a reopened thread.
     const canvasPreview =
       frame.event.canvasPreview ?? (previous?.kind === "tool" ? previous.canvasPreview : undefined);
+    const connectorApp =
+      frame.event.connectorApp ?? (previous?.kind === "tool" ? previous.connectorApp : undefined);
     // Only the start names what the call was asked to do; its progress and
     // completion keep it, so a reopened thread's approval can still show it.
     const argument =
@@ -2384,6 +2386,7 @@ function foldTurnFrame(
         : { outsideContent: frame.event.outsideContent }),
       ...(frame.event.routine === undefined ? {} : { routine: frame.event.routine }),
       ...(canvasPreview === undefined ? {} : { canvasPreview }),
+      ...(connectorApp === undefined ? {} : { connectorApp }),
       ...(timing === undefined ? {} : { timing }),
     };
     if (existing === -1) appendStep(builder, step);

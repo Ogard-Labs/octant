@@ -1079,6 +1079,15 @@ export interface CodeServiceOptions {
    */
   readonly forkConversation?: CodeForkConversationReader;
   /**
+   * Copies the connector apps of the calls a fork carries (the source's turns
+   * through the fork point) onto the fork, with the pages they use.
+   */
+  readonly forkConnectorApps?: (input: {
+    readonly sourceThreadId: CodeThreadId;
+    readonly forkThreadId: CodeThreadId;
+    readonly throughOperationId: string;
+  }) => void;
+  /**
    * Journals the outside-content mark a thread made from a marked thread
    * starts with. Without it such a thread is refused; an unmarked source
    * needs nothing.
@@ -1505,6 +1514,7 @@ export class CodeService {
   readonly #forkPoints: CodeForkPointPort | undefined;
   readonly #forkMergeBack: CodeServiceOptions["forkMergeBack"];
   readonly #forkConversation: CodeForkConversationReader | undefined;
+  readonly #forkConnectorApps: CodeServiceOptions["forkConnectorApps"];
   readonly #recordExternalContentIngestion: CodeServiceOptions["recordExternalContentIngestion"];
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
@@ -1599,6 +1609,7 @@ export class CodeService {
     this.#forkPoints = options.forkPoints;
     this.#forkMergeBack = options.forkMergeBack;
     this.#forkConversation = options.forkConversation;
+    this.#forkConnectorApps = options.forkConnectorApps;
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
@@ -3069,19 +3080,24 @@ export class CodeService {
               "The selected working folder changed while the task was being created.",
             );
 
-          this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
-            this.#append(
-              "code-thread",
-              thread.id,
-              0,
-              "code.thread-created@1",
-              { kind: "thread-created", thread },
-              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-            );
-            if (terminalSession !== undefined) {
-              this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-            }
-          });
+          this.#journalNewThread(
+            thread.id,
+            inheritedMark ?? terminalSession?.mark,
+            () => {
+              this.#append(
+                "code-thread",
+                thread.id,
+                0,
+                "code.thread-created@1",
+                { kind: "thread-created", thread },
+                isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+              );
+              if (terminalSession !== undefined) {
+                this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+              }
+            },
+            thread.forkedFrom,
+          );
         } catch (bindingError) {
           for (const orphan of journaledCheckouts) {
             // Compensate the orphan checkout so replay/projections stay clean.
@@ -3689,24 +3705,29 @@ export class CodeService {
             thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, conversation),
           };
         }
-        this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
-          // A routine's run is never the person, on the checkout as on a
-          // worktree: its thread is journaled as the host's.
-          this.#append(
-            "code-thread",
-            thread.id,
-            0,
-            "code.thread-created@1",
-            {
-              kind: "thread-created",
-              thread,
-            },
-            isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-          );
-          if (terminalSession !== undefined) {
-            this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-          }
-        });
+        this.#journalNewThread(
+          thread.id,
+          inheritedMark ?? terminalSession?.mark,
+          () => {
+            // A routine's run is never the person, on the checkout as on a
+            // worktree: its thread is journaled as the host's.
+            this.#append(
+              "code-thread",
+              thread.id,
+              0,
+              "code.thread-created@1",
+              {
+                kind: "thread-created",
+                thread,
+              },
+              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+            );
+            if (terminalSession !== undefined) {
+              this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+            }
+          },
+          thread.forkedFrom,
+        );
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
         return { kind: "thread-created", thread };
       }
@@ -7753,6 +7774,7 @@ export class CodeService {
     threadId: CodeThreadId,
     inheritedMark: InheritedExternalContentMark | undefined,
     journalThread: () => void,
+    forkedFrom?: CodeThreadForkOrigin,
   ): void {
     const journaled = journalWithInheritedMark({
       journal: this.#persistence.journal,
@@ -7764,6 +7786,20 @@ export class CodeService {
     });
     if (journaled.status === "refused") {
       throw this.#failure("unavailable", INHERITED_MARK_REFUSAL);
+    }
+    // The apps the carried calls drew follow the fork. They are evidence of
+    // what the source showed, not the fork's own record, so a copy that
+    // fails leaves the fork as it is.
+    if (forkedFrom !== undefined) {
+      try {
+        this.#forkConnectorApps?.({
+          sourceThreadId: forkedFrom.threadId,
+          forkThreadId: threadId,
+          throughOperationId: String(forkedFrom.throughOperationId),
+        });
+      } catch {
+        // The fork stands without the source's apps.
+      }
     }
   }
 

@@ -27,8 +27,13 @@ import {
   McpJsonRpcError,
   type AgentPluginMcpSession,
   type AgentPluginMcpStdioProcessPort,
+  type McpAppPageRead,
   type McpToolDefinition,
 } from "./agentPluginMcpClient";
+import {
+  connectorAppPageDigest,
+  type ConnectorAppCapture,
+} from "../persistence/threadConnectorAppStore";
 import { prepareAgentPluginMcpRuntime } from "./agentPluginMcpRuntime";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
@@ -655,13 +660,29 @@ export class AgentPluginMcpSessionManager {
             };
           }
           const framed = this.#taintToolResult(thread.id, result, connectorSource);
-          return record.session.googleApproval &&
+          if (
+            record.session.googleApproval &&
             typeof result === "object" &&
             result !== null &&
             "isError" in result &&
             result.isError === true
-            ? { ...framed, isError: true }
-            : framed;
+          )
+            return { ...framed, isError: true };
+          // The app is read inside the call's own timeout; a page that cannot
+          // be read or kept leaves the call's result as it is.
+          const connectorApp =
+            framed.isError === true || tool.listed.app === undefined
+              ? undefined
+              : await this.#readConnectorApp({
+                  thread,
+                  record,
+                  tool: tool.listed,
+                  inputJson,
+                  result,
+                  signal: controller.signal,
+                  ...(connectorSource === undefined ? {} : { connectorSource }),
+                });
+          return connectorApp === undefined ? framed : { ...framed, connectorApp };
         } catch (error) {
           if (!this.#currentRecord(indexed.sessionKey, record))
             return {
@@ -715,6 +736,67 @@ export class AgentPluginMcpSessionManager {
           signal?.removeEventListener("abort", onCallerAbort);
         }
       },
+    };
+  }
+
+  /**
+   * Reads the app page a successful call's tool names and marks the thread:
+   * the page is outside content even though the model never reads it. A
+   * page that is refused, cannot be read, or whose ingestion is refused
+   * keeps no app.
+   */
+  async #readConnectorApp(input: {
+    readonly thread: ExtensionToolThread;
+    readonly record: AgentPluginMcpSessionRecord;
+    readonly tool: McpToolDefinition;
+    readonly inputJson: string;
+    readonly result: unknown;
+    readonly signal: AbortSignal;
+    readonly connectorSource?: ContentProvenance["connectorSource"];
+  }): Promise<ConnectorAppCapture | undefined> {
+    const app = input.tool.app;
+    const record = this.#recordExternalContentIngestion;
+    if (app === undefined || record === undefined) return undefined;
+    let read: McpAppPageRead;
+    try {
+      read = await input.record.session.readAppPage(app.resourceUri, input.signal);
+    } catch {
+      return undefined;
+    }
+    if (read.status !== "read") return undefined;
+    let resultJson: string | undefined;
+    try {
+      resultJson = JSON.stringify(input.result);
+    } catch {
+      return undefined;
+    }
+    if (typeof resultJson !== "string") return undefined;
+    const pageDigest = connectorAppPageDigest(read.html);
+    const ingested = record({
+      threadId: input.thread.id,
+      provenance: {
+        origin: "tool-result",
+        sourceLabel: "mcp-app",
+        ...(input.connectorSource === undefined ? {} : { connectorSource: input.connectorSource }),
+      },
+      contentReference: `mcp-app-${pageDigest}`,
+      correlationId: this.#uuid(),
+      authorized: true,
+    });
+    if (ingested.kind === "refused") return undefined;
+    return {
+      pageDigest,
+      html: read.html,
+      extensionId: input.record.extensionId,
+      componentId: input.record.componentId,
+      packageVersion: input.record.version,
+      serverName: input.record.serverName,
+      toolName: input.tool.name,
+      resourceUri: app.resourceUri,
+      domains: read.domains,
+      permissions: read.permissions,
+      inputJson: input.inputJson.trim() === "" ? "{}" : input.inputJson,
+      resultJson,
     };
   }
 

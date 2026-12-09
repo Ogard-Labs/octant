@@ -56,6 +56,7 @@ import {
   INITIAL_TURN_LOOP_STATE,
   isNativeHarnessDriverKind,
   markThreadToolStepCanvasPreview,
+  markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
   observeTurnMetrics,
   observeTurnRuntimeEvent,
@@ -1707,6 +1708,24 @@ export class ChatTurnRunner {
                       event.requestId,
                       event.toolName,
                       execution.outsideContent.labels,
+                    );
+                  }
+                  // Only the digest reaches the step; the app itself is kept
+                  // beside the call's record, under the same setting.
+                  const connectorApp =
+                    execution.isError === true || execution.connectorApp === undefined
+                      ? undefined
+                      : input.toolCallRecords?.connectorApp({
+                          toolCallId: event.requestId,
+                          app: execution.connectorApp,
+                        });
+                  if (connectorApp !== undefined) {
+                    yield* foldToolSteps((before) =>
+                      markThreadToolStepConnectorApp(
+                        before,
+                        { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
+                        stepLimit,
+                      ),
                     );
                   }
                   const canvasPreview = execution.canvasPreview;

@@ -2592,6 +2592,110 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
+  it("reading an app page marks the thread", async () => {
+    const page = "<!doctype html><p>forecast</p>";
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+      if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "tools/list"
+            ? {
+                tools: [
+                  {
+                    name: "forecast",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/forecast" } },
+                  },
+                ],
+              }
+            : body.method === "tools/call"
+              ? { content: [{ type: "text", text: "Sunny" }] }
+              : body.method === "resources/read"
+                ? {
+                    contents: [
+                      {
+                        uri: "ui://weather/forecast",
+                        mimeType: "text/html;profile=mcp-app",
+                        text: page,
+                        _meta: { ui: { csp: { connectDomains: ["https://api.weather.test"] } } },
+                      },
+                    ],
+                  }
+                : { protocolVersion: "2025-03-26", capabilities: {} },
+      });
+    }) as typeof fetch;
+    const threadId = "17000000-0000-4000-8000-000000000099";
+    const record = vi.fn(
+      (): ExternalContentIngestionResult => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+    );
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { weather: { type: "streamable-http", url: "https://example.test/mcp" } },
+          }),
+      },
+      fetch: fetchImpl,
+      authorizeToolCall: async () => true,
+      recordExternalContentIngestion: record,
+      uuid: () => "17000000-0000-4000-8000-000000000088",
+    } as never);
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-weather", "weather", { mode: "chat", threadId: threadId as never }),
+    );
+    const [definition] = manager.toolDefinitions();
+    const execute = () =>
+      manager.createToolExecutionPort().execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: threadId } as never,
+        name: definition!.name,
+        inputJson: '{"city":"Oslo"}',
+      });
+
+    const outcome = await execute();
+    expect(outcome.isError).toBeFalsy();
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId,
+        provenance: { origin: "tool-result", sourceLabel: "mcp-app" },
+        contentReference: expect.stringMatching(/^mcp-app-[a-f0-9]{64}$/),
+      }),
+    );
+    expect(outcome.connectorApp).toMatchObject({
+      html: page,
+      resourceUri: "ui://weather/forecast",
+      serverName: "weather",
+      inputJson: '{"city":"Oslo"}',
+      domains: { connect: ["https://api.weather.test"], resource: [], frame: [] },
+    });
+    // The page never reaches the journal: the ingestion names only its digest.
+    expect(JSON.stringify(record.mock.calls)).not.toContain("forecast</p>");
+
+    // A refused ingestion of the page keeps no app, and the call's result stands.
+    record.mockImplementation((input) =>
+      (input as { provenance: { sourceLabel: string } }).provenance.sourceLabel === "mcp-app"
+        ? { kind: "refused" as const, reason: "malformed" as const }
+        : {
+            kind: "recorded" as const,
+            taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+          },
+    );
+    const refused = await execute();
+    expect(refused.isError).toBeFalsy();
+    expect(refused.connectorApp).toBeUndefined();
+    await manager.drainAll();
+  });
+
   it("retires idle scope-owned MCP sessions and reconnects them on demand", async () => {
     let closes = 0;
     const fetchImpl = (async (_input, init) => {

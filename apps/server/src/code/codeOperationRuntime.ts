@@ -1,4 +1,8 @@
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
+import type {
+  ConnectorAppCapture,
+  ConnectorAppKeeper,
+} from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
@@ -488,6 +492,11 @@ export interface CodeOperationRuntimeOptions {
    * when it is off; a turn's event budget follows it. Read as each turn starts.
    */
   readonly toolStepLimit?: (fullAccess: boolean) => number | undefined;
+  /**
+   * Keeps the app a connector call's tool named, beside the call, when the
+   * person keeps tool-call records. A Code turn's id is its operation id.
+   */
+  readonly keepConnectorApp?: ConnectorAppKeeper;
   /**
    * The longest one provider tool call pauses the stalled-turn clock, in
    * milliseconds, `null` when that bound is Off, read as each turn starts.
@@ -8467,6 +8476,21 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             }),
           ...(appManagedTools === undefined ? {} : { appManagedTools }),
           ...(toolEffects === undefined ? {} : { toolEffects }),
+          ...(this.#options.keepConnectorApp === undefined
+            ? {}
+            : {
+                keepConnectorApp: (call: {
+                  readonly toolCallId: string;
+                  readonly app: ConnectorAppCapture;
+                }) =>
+                  this.#options.keepConnectorApp?.({
+                    mode: "code",
+                    threadId: String(active.thread.id),
+                    turnId: String(active.operationId),
+                    toolCallId: call.toolCallId,
+                    app: call.app,
+                  }),
+              }),
           // The host's clock bounds any measured execute interval, never a
           // wall-clock default the runtime's own timestamps do not share.
           clock: this.#options.clock,
@@ -10000,6 +10024,9 @@ function normalizedOperationEvent(
         : {}),
       ...(event.status === "completed" && event.canvasPreview !== undefined
         ? { canvasPreview: event.canvasPreview }
+        : {}),
+      ...(event.status === "completed" && event.connectorApp !== undefined
+        ? { connectorApp: event.connectorApp }
         : {}),
       // An app-managed call that ended carries the bounds the host measured
       // around its execute call; a provider-ended call has none and keeps

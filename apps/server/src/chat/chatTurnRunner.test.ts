@@ -4767,7 +4767,11 @@ describe("ChatTurnRunner", () => {
             execute: async () => ({ result: { status: "ok" } }),
             close: async () => undefined,
           },
-          toolCallRecords: { observe: (event) => observed.push(event), appTool },
+          toolCallRecords: {
+            observe: (event) => observed.push(event),
+            appTool,
+            connectorApp: () => undefined,
+          },
           persistAttempt: (next) => {
             updates.push(next);
             return Effect.void;

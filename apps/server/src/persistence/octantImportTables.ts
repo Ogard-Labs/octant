@@ -165,6 +165,8 @@ export const SELF_OBSERVED_AGGREGATE_TYPES: ReadonlySet<string> = new Set(["code
 export const COPIED_CONTENT_TABLES = [
   "chat_content_store",
   "thread_tool_call_record_store",
+  "thread_connector_app_page_store",
+  "thread_connector_app_store",
   "context_summary_content_store",
   "agent_run_content_store",
   "code_evidence_content_store",
