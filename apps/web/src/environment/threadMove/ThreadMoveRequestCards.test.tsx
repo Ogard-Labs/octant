@@ -151,7 +151,7 @@ describe("a thread's move cards", () => {
     expect(screen.getByText("Its tests need Linux.")).toBeTruthy();
     expect(
       screen.getByText(
-        "Link it in Settings › Remote access, then come back to say which computer it was. The agent says it is at 100.64.0.9. It suggests Auto.",
+        "Link it with a hub join code in Settings › Remote access, then come back to say which computer it was. The agent says it is at 100.64.0.9. It suggests Auto.",
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Decline" }));

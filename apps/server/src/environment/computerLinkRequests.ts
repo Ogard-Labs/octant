@@ -1,7 +1,7 @@
 // An agent's request that the person link another computer. The request
 // links nothing: it waits as a card in the thread until a person who may
 // answer the thread's approvals answers it, after linking the computer the
-// way they always do (direct pairing, or a hub join code) and choosing its
+// way they always do (a hub join code) and choosing its
 // level there. The answer then reaches the thread as one host turn. A card
 // waits until the thread asks again, the thread goes away, or this host stops.
 // Canonical: docs/design/hub-and-spokes.md "An agent asks to link a computer".
@@ -30,6 +30,16 @@ const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 /** How long a thread busy with a turn waits before the person's answer is offered again. */
+/**
+ * Text as the card's contract takes it: cut to its bound, then trimmed, since
+ * the contract refuses a trailing space and one refused field would hide every
+ * card the thread shows. Undefined when nothing but space is left.
+ */
+function cardText(text: string, max: number): string | undefined {
+  const cut = text.slice(0, max).trim();
+  return cut === "" ? undefined : cut;
+}
+
 export const LINK_ANSWER_RETRY_MS = 15_000;
 
 /** What each change records; the wiring writes it to the journal. */
@@ -157,14 +167,13 @@ export class ComputerLinkRequests {
       return { status: "refused", reason: "no-such-computer" };
     }
     this.cancel(input.thread);
+    const address = input.address === undefined ? undefined : cardText(input.address, 256);
     const waiting: WaitingLink = {
       requestId: decodeRequestId((this.#options.uuid ?? randomUUID)()),
       thread: input.thread,
-      name: input.name.slice(0, 256),
-      reason: input.reason.slice(0, 500),
-      ...(input.address === undefined || input.address === ""
-        ? {}
-        : { address: input.address.slice(0, 256) }),
+      name: cardText(input.name, 256) ?? "a computer",
+      reason: cardText(input.reason, 500) ?? "The agent gave no reason.",
+      ...(address === undefined ? {} : { address }),
       ...(input.memberId === undefined ? {} : { memberId: input.memberId }),
       ...(input.level === undefined ? {} : { level: input.level }),
       listedBefore: new Set(listed.map((computer) => computer.memberId)),
@@ -194,11 +203,13 @@ export class ComputerLinkRequests {
       name: waiting.name,
       reason: waiting.reason,
       ...(waiting.address === undefined ? {} : { address: waiting.address }),
-      ...(named === undefined ? {} : { memberName: named.name.slice(0, 256) }),
+      ...(named === undefined
+        ? {}
+        : { memberName: cardText(named.name, 256) ?? "another computer" }),
       ...(waiting.level === undefined ? {} : { level: waiting.level }),
       joined: this.#joined(waiting, listed).map((computer) => ({
         memberId: decodeMemberId(computer.memberId),
-        name: computer.name.slice(0, 256),
+        name: cardText(computer.name, 256) ?? "another computer",
       })),
       requestedAt: waiting.requestedAt,
     };
@@ -369,13 +380,15 @@ export function forgetComputer(options: {
       return { status: "forgotten", memberId } as const;
     };
     const state = options.state.load();
+    // Only a computer is forgotten here: a phone in the roster is the person's
+    // to remove in Settings, as it is never listed to an agent.
+    const roster = state.hub?.enabled === true ? state.hub.roster : state.link?.roster;
+    const entry = roster?.roster.members.find((member) => String(member.memberId) === memberId);
+    if (entry === undefined || (entry.role !== "hub" && entry.role !== "spoke")) {
+      return NO_SUCH_COMPUTER;
+    }
     if (state.hub?.enabled === true) {
-      const listed = state.hub.roster?.roster.members.some(
-        (entry) => String(entry.memberId) === memberId,
-      );
-      if (listed !== true || memberId === String(options.hub.hubMemberId())) {
-        return NO_SUCH_COMPUTER;
-      }
+      if (memberId === String(options.hub.hubMemberId())) return NO_SUCH_COMPUTER;
       const removed = await options.hub.removeMember({ memberId }, principal);
       return removed.status === "removed"
         ? forgotten("removed-from-hub")

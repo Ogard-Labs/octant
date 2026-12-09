@@ -904,7 +904,9 @@ member are the ones it gave other members on itself.
   computer change whom this one trusts. A computer paired directly with a
   window, outside any hub, is held by that window's client rather than by the
   host, so an agent cannot list or forget it; the person unpairs it in
-  Settings.
+  Settings. A phone in the roster is no computer either: an agent is never
+  shown one, so `forget` names only a hub or spoke, and the person removes a
+  phone in Settings.
 
 ### Adding a computer over SSH
 
@@ -3424,9 +3426,10 @@ app included; anyone who may answer the thread's approvals answers it, and an
 agent never does.
 
 The person links the computer the way they always do, in Settings › Remote
-access (direct pairing, or a hub join code, with its comparison code and
-approval on the other computer), and chooses its level there; Ask first is the
-default and every level is offered. The card then offers each computer listed
+access with a hub join code, with its comparison code and approval on the
+other computer, and chooses its level there; Ask first is the default and
+every level is offered. A computer paired directly with a window is that
+window's, not this host's, so the card cannot name it. The card then offers each computer listed
 since the agent asked (**Linked ‹name›**), with **It did not link** and
 **Decline**. A computer listed before the agent asked is refused as an answer,
 so the card never tells the agent of a link the person did not make. The card

@@ -1652,6 +1652,35 @@ describe("an agent forgetting a computer", () => {
     });
   });
 
+  it("a phone in the roster is no computer to forget", async () => {
+    const { hub, b } = await startWorld();
+    const phone = "51000000-0000-4000-8000-0000000000f0";
+    // The hub's roster as it would hold a phone: b's entry, as a guest.
+    const withPhone = (): ReturnType<typeof hub.state.load> => {
+      const state = hub.state.load();
+      const roster = state.hub?.roster;
+      const listed = roster?.roster.members.find((member) => member.memberId === b.hostId);
+      if (state.hub === undefined || roster === undefined || listed === undefined) return state;
+      const members = [...roster.roster.members, { ...listed, memberId: phone, role: "guest" }];
+      return {
+        ...state,
+        hub: { ...state.hub, roster: { ...roster, roster: { ...roster.roster, members } } },
+      } as ReturnType<typeof hub.state.load>;
+    };
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    const forget = forgetComputer({
+      hub: hub.hub,
+      spoke: hub.spoke,
+      state: { ...hub.state, load: withPhone },
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: () => false,
+    });
+
+    expect(await forget(thread, phone)).toMatchObject({ error: "no-such-computer" });
+    expect(changes(hub, "member-removed")).toEqual([]);
+    expect(forgotten).toEqual([]);
+  });
+
   it("a spoke ends what it gives a computer the hub introduced and leaves the roster to the hub, and leaves the hub itself as Leave does", async () => {
     const { hub, a, b } = await startWorld();
     const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];

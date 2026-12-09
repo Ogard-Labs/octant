@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { decodeThreadMoveRequestsRead } from "@octant/contracts/thread-move-requests";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import {
   AGENT_ACCESS_ORIGIN,
@@ -1366,6 +1367,37 @@ describe("a move the thread's agent asks for", () => {
     expect(host.recorded.at(-1)).toBe("declined");
     expect(host.recordedActors.at(-1)).toEqual(phoneActor);
     host.moves.close();
+  });
+
+  it("shows a link card whose long name and reason are cut where a space falls", () => {
+    const links = new ComputerLinkRequests({
+      record: { linkRequested: () => undefined, linkAnswered: () => undefined },
+      computers: () => [{ memberId: DESKTOP, name: `${"m".repeat(255)} iMac` }],
+      levelOf: () => undefined,
+      threadOpen: () => true,
+      deliver: async () => ({ status: "started" }),
+      now: Date.now,
+    });
+    links.request({
+      thread: THREAD,
+      memberId: DESKTOP,
+      name: `${"n".repeat(255)} box`,
+      reason: `${"r".repeat(499)} and more`,
+      address: `${" ".repeat(300)}`,
+    });
+
+    // The read a window and a phone decode: one refused field would hide every card.
+    const read = decodeThreadMoveRequestsRead({
+      status: "read",
+      requests: [],
+      link: links.shown(THREAD),
+    });
+    expect(read.link).toMatchObject({
+      name: "n".repeat(255),
+      reason: "r".repeat(499),
+      memberName: "m".repeat(255),
+    });
+    expect(read.link).not.toHaveProperty("address");
   });
 
   it("a phone answers the agent's link card on the thread's card route, naming only a computer linked since the agent asked", async () => {

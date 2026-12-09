@@ -219,7 +219,7 @@ export function ThreadMoveRequestCards(props: {
             <Text style={text}>{link.reason}</Text>
             <Text style={text}>
               {link.joined.length === 0
-                ? "Link it in Settings › Remote access on your computer, then say which it was here."
+                ? "Link it with a hub join code in Settings › Remote access on your computer, then say which it was here."
                 : "Say which computer you linked."}
             </Text>
             {note === undefined ? null : <Text style={text}>{note}</Text>}

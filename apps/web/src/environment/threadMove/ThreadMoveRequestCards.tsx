@@ -284,7 +284,7 @@ function linkDetail(link: PendingComputerLinkRequest): string {
   const level = link.level === undefined ? "" : ` It suggests ${LEVEL[link.level]}.`;
   const next =
     link.joined.length === 0
-      ? "Link it in Settings › Remote access, then come back to say which computer it was."
+      ? "Link it with a hub join code in Settings › Remote access, then come back to say which computer it was."
       : "Say which computer you linked.";
   return `${next}${where}${level}`;
 }
