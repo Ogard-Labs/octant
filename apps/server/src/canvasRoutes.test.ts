@@ -3086,6 +3086,140 @@ describe("canvas routes", () => {
       expect(forged.status).toBe(400);
     });
 
+    const pairedPhone = () =>
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "17171717-1717-4171-8171-171717171717" as never,
+        admittedBy: "host-person",
+      });
+    /** One kept app a local window and the paired phone may both read, declaring these domains. */
+    const keptApp = (threadId: string, connect: ReadonlyArray<string>) => {
+      const html = "<!doctype html><html><head></head><body><script>1;</script></body></html>";
+      const pageDigest = connectorAppPageDigest(html);
+      return makeConnectorAppSource({
+        readAuthority: async () => ({ kind: "readable", projectId: null }),
+        chatSteps: () => [],
+        workTurns: async () =>
+          [
+            {
+              requestId: "turn-1",
+              toolSteps: [
+                {
+                  toolCallId: "call-app",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest },
+                },
+              ],
+            },
+          ] as never,
+        read: () =>
+          ({
+            pageDigest,
+            html,
+            extensionId: "weather",
+            componentId: "mcp",
+            packageVersion: "1.0.0",
+            serverName: "weather",
+            toolName: "forecast",
+            resourceUri: "ui://weather/forecast",
+            domains: { connect, resource: [], frame: [] },
+            permissions: [],
+            inputJson: undefined,
+            resultJson: undefined,
+            leftOut: [],
+          }) as never,
+        strict: () => false,
+      });
+    };
+    const askApp = async (
+      route: ReturnType<typeof createRevisionRoute>,
+      threadId: string,
+      platform: "web" | "desktop" | "mobile",
+      from: "window" | "phone",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
+        method: "POST",
+        headers: from === "window" ? headers : { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "work",
+          threadId,
+          turnId: "turn-1",
+          toolCallId: "call-app",
+          run: true,
+          platform,
+        }),
+      });
+      if (from === "phone") {
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(),
+          scopeId: remoteDeviceId as never,
+        });
+      }
+      return JSON.parse(await (await route(request))!.text());
+    };
+
+    it("a local window cannot ask for a page that loads as a document", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000903";
+      const route = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, ["https://api.weather.test"]),
+      });
+      const fromWindow = await askApp(route, threadId, "mobile", "window");
+      expect(fromWindow).toEqual({
+        kind: "unavailable",
+        reason: expect.stringMatching(/paired phone/),
+      });
+      // The same window still gets the page as a frame, and a paired phone its own.
+      expect((await askApp(route, threadId, "desktop", "window")).kind).toBe("ready");
+      expect((await askApp(route, threadId, "mobile", "phone")).kind).toBe("ready");
+    });
+
+    it("an app that declares more hosts than the desktop routes runs on no platform", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000904";
+      const domains = (count: number) =>
+        Array.from({ length: count }, (_, index) => `https://h${String(index)}.weather.test`);
+      const many = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, [...domains(33), "https://*.weather.test"]),
+      });
+      for (const [platform, from] of [
+        ["web", "window"],
+        ["desktop", "window"],
+        ["mobile", "phone"],
+      ] as const) {
+        expect(await askApp(many, threadId, platform, from)).toEqual({
+          kind: "unavailable",
+          reason: expect.stringMatching(/declares 33 hosts.*at most 32/),
+        });
+      }
+      // Exactly 32, a repeat on another port, and a wildcard: the 32 hosts the policy names.
+      const enough = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, [
+          ...domains(32),
+          "https://h0.weather.test:8443",
+          "https://*.weather.test",
+        ]),
+      });
+      const ready = await askApp(enough, threadId, "desktop", "window");
+      expect(ready.kind).toBe("ready");
+      expect(ready.hosts).toHaveLength(32);
+      const policy =
+        (
+          await enough(
+            new Request(`http://127.0.0.1${ready.page as string}`, {
+              method: "GET",
+              headers: { "sec-fetch-dest": "iframe" },
+            }),
+          )
+        )?.headers.get("content-security-policy") ?? "";
+      expect(policy).not.toContain("*.weather.test");
+      for (const host of ready.hosts as ReadonlyArray<string>) expect(policy).toContain(host);
+    });
+
     it("lands a page with no script as a static design that cannot be run", async () => {
       const route = createRevisionRoute();
       const response = await post(

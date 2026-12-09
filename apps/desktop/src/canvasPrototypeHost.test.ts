@@ -5,6 +5,7 @@ import {
   admittedConnectorAppHosts,
   canvasPrototypeRoutesArguments,
   canvasPrototypeRoutesFromArguments,
+  pinConnectorAppHosts,
 } from "./canvasPrototypeProtocol";
 import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
@@ -28,7 +29,12 @@ const surfaceId = "11111111-1111-4111-8111-111111111111";
 const address = `${CANVAS_PROTOTYPE_SCHEME}://page/${surfaceId}`;
 
 function fakeSession(
-  input: { readonly routes?: Record<string, string>; readonly resolves?: boolean } = {},
+  input: {
+    readonly routes?: Record<string, string>;
+    readonly resolves?: boolean;
+    /** What the session's resolver answers for a declared host. */
+    readonly pins?: Record<string, ReadonlyArray<string>>;
+  } = {},
 ) {
   let serve: ((request: Request) => Promise<Response>) | undefined;
   let permitted: Parameters<CanvasPrototypeHostSessionPort["answerAsked"]>[0] | undefined;
@@ -37,7 +43,9 @@ function fakeSession(
     resolveProxy: vi.fn<CanvasPrototypeHostSessionPort["resolveProxy"]>(
       async (url) => input.routes?.[url] ?? NO_ROUTE,
     ),
-    resolveHost: vi.fn<CanvasPrototypeHostSessionPort["resolveHost"]>(async () => {
+    resolveHost: vi.fn<CanvasPrototypeHostSessionPort["resolveHost"]>(async (name) => {
+      const pinned = input.pins?.[name];
+      if (pinned !== undefined) return { endpoints: pinned.map((address) => ({ address })) };
       if (input.resolves === true) return { endpoints: [{ address: "127.0.0.1" }] };
       throw new Error("net::ERR_NAME_NOT_RESOLVED");
     }),
@@ -190,23 +198,88 @@ describe("the prototype host process", () => {
 
 describe("a prototype host started for a connector app's declared hosts", () => {
   const declared = ["api.example.com", "cdn.example.com"];
+  const pinned = [
+    { host: "api.example.com", address: "93.184.215.14" },
+    { host: "cdn.example.com", address: "2606:4700::6810:84e5" },
+  ];
+  const routesArgument = (entries: string) => [`--octant-canvas-prototype-routes=${entries}`];
 
-  it("a connector app's page resolves only its declared hosts, and every other page still has no route", () => {
+  it("a connector app's page resolves only its declared hosts, each to its pinned address, and every other page still has no route", () => {
     expect(canvasPrototypeHostChromiumSwitches([])).toBe(CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES);
     expect(
-      canvasPrototypeHostChromiumSwitches(declared).map(([name, value]) => `--${name}=${value}`),
+      canvasPrototypeHostChromiumSwitches(pinned).map(([name, value]) => `--${name}=${value}`),
     ).toEqual([
       "--proxy-server=socks5://127.0.0.1:1",
       "--proxy-bypass-list=<-loopback>;api.example.com;cdn.example.com",
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE api.example.com, EXCLUDE cdn.example.com",
+      "--host-resolver-rules=MAP api.example.com 93.184.215.14, MAP cdn.example.com [2606:4700::6810:84e5], MAP * ~NOTFOUND",
       "--webrtc-ip-handling-policy=disable_non_proxied_udp",
     ]);
     // The app starts the host for those hosts with them, and every other host with none.
     expect(canvasPrototypeRoutesArguments([])).toEqual([]);
     expect(canvasPrototypeRoutesFromArguments(["--octant-canvas-prototype-host"])).toEqual([]);
     const routed = ["entry.mjs", "--octant-canvas-prototype-host"];
-    routed.push(...canvasPrototypeRoutesArguments(declared));
-    expect(canvasPrototypeRoutesFromArguments(routed)).toEqual(declared);
+    routed.push(...canvasPrototypeRoutesArguments([...pinned].reverse()));
+    expect(canvasPrototypeRoutesFromArguments(routed)).toEqual(pinned);
+    // The host judges a pin again: a host pinned to an address the internet
+    // does not route, or named twice, or with no address, does not start.
+    for (const entries of [
+      "api.example.com=127.0.0.1",
+      "api.example.com=192.168.1.1",
+      "api.example.com=::1",
+      "api.example.com=0x7f.1",
+      "api.example.com",
+      "api.example.com=93.184.215.14=1",
+      "api.example.com=93.184.215.14,api.example.com=93.184.215.15",
+      "router.local=93.184.215.14",
+    ]) {
+      expect(canvasPrototypeRoutesFromArguments(routesArgument(entries)), entries).toBeUndefined();
+    }
+  });
+
+  it("a declared host that resolves to a loopback or private address is refused, and a public one is pinned to the address judged", async () => {
+    const reserved = () => ({ addresses: ["93.184.215.200"], hosts: [] });
+    const judge = (answers: Record<string, ReadonlyArray<string>>) =>
+      pinConnectorAppHosts(declared, {
+        lookup: async (host) => answers[host] ?? [],
+        reserved,
+        timeoutMs: 20,
+      });
+    await expect(
+      judge({
+        "api.example.com": ["2606:4700::6810:84e4", "93.184.215.14"],
+        "cdn.example.com": ["2606:4700::6810:84e5"],
+      }),
+    ).resolves.toEqual({ kind: "pinned", routes: pinned });
+    for (const [answer, reason] of [
+      [["127.0.0.1"], "private-address"],
+      [["10.0.0.7"], "private-address"],
+      [["93.184.215.14", "169.254.169.254"], "private-address"],
+      [["::1"], "private-address"],
+      [["fd00::1"], "private-address"],
+      [["93.184.215.200"], "octant-address"],
+      [[], "unresolvable"],
+    ] as const) {
+      await expect(
+        judge({ "api.example.com": ["93.184.215.14"], "cdn.example.com": answer }),
+        String(answer),
+      ).resolves.toEqual({ kind: "refused", host: "cdn.example.com", reason });
+    }
+    // A name that never answers is refused at the bound, and one that fails is unresolvable.
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: () => new Promise(() => {}),
+        reserved,
+        timeoutMs: 20,
+      }),
+    ).resolves.toMatchObject({ kind: "refused", reason: "unresolvable" });
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: async () => {
+          throw new Error("ENOTFOUND");
+        },
+        reserved,
+      }),
+    ).resolves.toMatchObject({ kind: "refused", reason: "unresolvable" });
   });
 
   it("refuses to route a host that is not a plain host name, or more than 32", () => {
@@ -221,6 +294,7 @@ describe("a prototype host started for a connector app's declared hosts", () => 
       "localhost",
       "app.localhost",
       "octant-no-route.invalid",
+      "router.local",
       "127.0.0.1",
       "[::1]",
       "example",
@@ -231,9 +305,9 @@ describe("a prototype host started for a connector app's declared hosts", () => 
     ]) {
       expect(admittedConnectorAppHosts([name]), name).toBeUndefined();
       expect(
-        canvasPrototypeRoutesFromArguments([`--octant-canvas-prototype-routes=${name}`]),
+        canvasPrototypeRoutesFromArguments(routesArgument(`${name}=93.184.215.14`)),
         name,
-      ).toBeUndefined();
+      ).toBe(undefined);
     }
     const many = Array.from({ length: 33 }, (_, index) => `h${String(index)}.example.com`);
     expect(admittedConnectorAppHosts(many)).toBeUndefined();
@@ -251,14 +325,17 @@ describe("a prototype host started for a connector app's declared hosts", () => 
     }
   });
 
-  it("says it is ready only after reading back that its declared hosts go direct and nothing else does", async () => {
-    const made = fakeSession({
-      routes: { "https://api.example.com/": "DIRECT", "https://cdn.example.com/": "DIRECT" },
-    });
+  it("says it is ready only after reading back that its declared hosts go direct to their pins and nothing else does", async () => {
+    const direct = { "https://api.example.com/": "DIRECT", "https://cdn.example.com/": "DIRECT" };
+    const pins = {
+      "api.example.com": ["93.184.215.14"],
+      "cdn.example.com": ["2606:4700:0:0:0:0:6810:84e5"],
+    };
+    const made = fakeSession({ routes: direct, pins });
     const sent: Array<CanvasPrototypeHostEvent> = [];
     const started = createCanvasPrototypeHost({
       session: made.session,
-      routes: declared,
+      routes: pinned,
       send: (event) => sent.push(event),
       createPage: () => fakePage().port,
     });
@@ -270,21 +347,31 @@ describe("a prototype host started for a connector app's declared hosts", () => 
     expect(made.session.resolveProxy).toHaveBeenCalledWith("https://octant-no-route.invalid/");
     expect(made.session.resolveProxy).toHaveBeenCalledWith("http://127.0.0.1:9/");
     expect(made.session.resolveHost).toHaveBeenCalledWith("localhost");
+    expect(made.session.resolveHost).toHaveBeenCalledWith("api.example.com");
     expect(sent).toEqual([{ kind: "ready" }]);
 
-    // A declared host the proxy does not let through is a host that does not run.
-    const unrouted = fakeSession({ routes: { "https://api.example.com/": "DIRECT" } });
-    const refused: Array<CanvasPrototypeHostEvent> = [];
-    await createCanvasPrototypeHost({
-      session: unrouted.session,
-      routes: declared,
-      send: (event) => refused.push(event),
-      createPage: () => fakePage().port,
-    }).start();
-    expect(refused).toEqual([
-      { kind: "unavailable", reason: expect.stringMatching(/declared hosts/) },
-    ]);
-    expect(unrouted.session.serve).not.toHaveBeenCalled();
+    // A declared host the proxy does not let through, or that resolves to
+    // anything but its pin, is a host that does not run.
+    for (const session of [
+      fakeSession({ routes: { "https://api.example.com/": "DIRECT" }, pins }),
+      fakeSession({ routes: direct }),
+      fakeSession({
+        routes: direct,
+        pins: { ...pins, "api.example.com": ["93.184.215.14", "127.0.0.1"] },
+      }),
+    ]) {
+      const refused: Array<CanvasPrototypeHostEvent> = [];
+      await createCanvasPrototypeHost({
+        session: session.session,
+        routes: pinned,
+        send: (event) => refused.push(event),
+        createPage: () => fakePage().port,
+      }).start();
+      expect(refused).toEqual([
+        { kind: "unavailable", reason: expect.stringMatching(/declared hosts/) },
+      ]);
+      expect(session.session.serve).not.toHaveBeenCalled();
+    }
   });
 });
 

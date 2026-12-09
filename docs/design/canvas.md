@@ -2302,18 +2302,34 @@ answers every name with not-found among them:
   with declared hosts runs in a second prototype host started for that set of
   hosts, one process per distinct set, never in the no-route host: the same
   executable, switch, data directory, lifetime, and stop rules, with a routes
-  argument (`--octant-canvas-prototype-routes=<hosts>`) that changes two
-  switches. Its resolver rule is `MAP * ~NOTFOUND, EXCLUDE <host>, ...`, so
-  those names resolve and every other answers not-found, and its proxy stays
+  argument (`--octant-canvas-prototype-routes=<host>=<address>,...`) that
+  changes two switches. Before it starts that host, the main process judges
+  where each declared host leads: it resolves every name with the system
+  resolver (5 seconds each) and judges every answer under the Allow network
+  proxy's address rule (`canvasNetworkAddressRefusal`, below), with this
+  machine's interface addresses reserved. A name that does not resolve, or
+  any answer that is loopback, private, link-local, an overlay network, or
+  another address the internet does not route, refuses the whole app, so a
+  declared `127.0.0.1.nip.io`, a rebinding name, or `router.local` never
+  becomes a route to this machine or the local network. Each admitted name is
+  pinned to one judged address (an IPv4 one when it has one), and the host's
+  resolver rule is `MAP <host> <address>, ..., MAP * ~NOTFOUND`: the declared
+  names resolve to their pins alone and every other name answers not-found,
+  so a DNS answer that changes later cannot move the route. Its proxy stays
   the dead SOCKS address with a bypass list of `<-loopback>` and exactly those
-  hosts, so only they go direct. Before it is ready it reads back that a
-  `.invalid` name and a loopback address go to the dead proxy, that each
-  declared host goes `DIRECT`, and that `localhost` does not resolve. The main
-  process and that host each admit only plain lowercase host names of at most
-  253 characters, at most 32, with no wildcard, port, scheme, IP literal,
-  `localhost`, or `.invalid` name, and refuse the app otherwise. Pages that
-  declared the same hosts share that process; each page's origin is opaque, so
-  they share only the route. The main app's sessions never use it. Either host
+  hosts, so only they go direct. The pins are that host process's identity
+  and last as long as it runs: pages that declared the same hosts open in it
+  under the same pins, and once it has stopped the next page judges the hosts
+  afresh. Before it is ready the host reads back that a `.invalid` name and a
+  loopback address go to the dead proxy, that each declared host goes
+  `DIRECT` and resolves to its pin and nothing else, and that `localhost` does
+  not resolve. The main process and that host each admit only plain lowercase
+  host names of at most 253 characters, at most 32, with no wildcard, port,
+  scheme, IP literal, `localhost`, `.local`, or `.invalid` name, and the host
+  admits only a pin the internet routes; either refuses the app otherwise.
+  Pages that declared the same hosts share that process; each page's origin is
+  opaque, so they share only the route. The main app's sessions never use it.
+  Either host
   grants a connector app's page only the permissions it declared (a camera or
   microphone for each media type asked, a location, writing the clipboard), and
   every other page none; reading the clipboard, notifications, and devices are
@@ -2329,10 +2345,13 @@ a hostile page in the prototype host reaches no UDP, TCP, HTTP, or host
 listener and asks the resolver for none of its names (`dns-prefetch` and
 `preconnect` links, STUN and TURN servers named by host name), while the same
 page in a frame of the app's own process does look them up. It also opens the
-hostile page, with its policy removed, as a connector app's page in a host
-started for one declared host that does not exist: the resolver is asked for
-that name and no other, and nothing reaches a listener (measured on macOS with
-the pinned Electron, 2026-12-09).
+hostile page, with its policy removed, as a connector app's page for one
+declared host that does not exist. The main process's judgement refuses that
+host when the resolver answers 127.0.0.1 and starts no host; pinned instead to
+the public address the system resolver gives `example.com`, the page runs, its
+request to the declared host goes to that address, no resolver is asked for
+any of the page's names, the declared one included, and nothing reaches a
+listener here (measured on macOS with the pinned Electron, 2026-12-09).
 
 ### Allow network
 

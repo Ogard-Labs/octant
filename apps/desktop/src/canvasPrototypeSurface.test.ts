@@ -1,6 +1,7 @@
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasPrototypeHostCommand, CanvasPrototypeHostEvent } from "./canvasPrototypeHost";
+import { pinConnectorAppHosts, type CanvasPrototypeRoute } from "./canvasPrototypeProtocol";
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
@@ -265,18 +266,38 @@ describe("a connector app's page", () => {
   const app = (hosts: ReadonlyArray<string>, permissions: ReadonlyArray<string> = []) =>
     request({ connectorApp: { hosts, permissions } });
 
-  function surfaces() {
+  // What the system resolver answers for each name.
+  const publicAnswers: Readonly<Record<string, ReadonlyArray<string>>> = {
+    "api.example.com": ["93.184.215.14"],
+    "cdn.example.com": ["2606:4700::6810:84e5", "104.16.132.229"],
+  };
+  const pinned = [
+    { host: "api.example.com", address: "93.184.215.14" },
+    { host: "cdn.example.com", address: "104.16.132.229" },
+  ];
+
+  function surfaces(answers: Record<string, ReadonlyArray<string>> = { ...publicAnswers }) {
     const launched: Array<{
-      readonly routes: ReadonlyArray<string>;
+      readonly routes: ReadonlyArray<CanvasPrototypeRoute>;
       readonly host: ReturnType<typeof fakeHost>;
     }> = [];
+    const judged: Array<ReadonlyArray<string>> = [];
     const made = createCanvasPrototypeSurfaces({
+      pin: (hosts) => {
+        judged.push(hosts);
+        return pinConnectorAppHosts(hosts, {
+          lookup: async (host) => answers[host] ?? [],
+          reserved: () => ({ addresses: ["93.184.215.200"], hosts: [] }),
+        });
+      },
       surfaceFor: (routes) =>
         createCanvasPrototypeSurface({
           routes,
           launchHost: () => {
             const host = fakeHost();
             launched.push({ routes, host });
+            // Ready once the surface listens, as a host that read back its switches.
+            queueMicrotask(() => host.emit({ kind: "ready" }));
             return host.connection;
           },
           serverUrl: () => server,
@@ -285,12 +306,8 @@ describe("a connector app's page", () => {
           readyTimeoutMs: 50,
         }),
     });
-    const prepare = async (value: unknown) => {
-      const preparing = made.prepare(preparer, value);
-      launched.at(-1)?.host.emit({ kind: "ready" });
-      return await preparing;
-    };
-    return { made, launched, prepare };
+    const prepare = (value: unknown) => made.prepare(preparer, value);
+    return { made, launched, judged, answers, prepare };
   }
 
   it("with declared hosts runs in a host started for exactly those, and every other page in the no-route host", async () => {
@@ -301,10 +318,7 @@ describe("a connector app's page", () => {
     await expect(prepare({ connectorAppHosts: [...declared].reverse() })).resolves.toEqual({
       status: "ready",
     });
-    expect(launched.map((entry) => entry.routes)).toEqual([
-      [],
-      ["api.example.com", "cdn.example.com"],
-    ]);
+    expect(launched.map((entry) => entry.routes)).toEqual([[], pinned]);
     const [noRoute, routed] = launched;
 
     const window = owner();
@@ -371,9 +385,49 @@ describe("a connector app's page", () => {
     expect(launched[0]?.host.sent).toEqual([]);
   });
 
+  it("a declared host that resolves to a loopback or private address is refused, and no host is started", async () => {
+    for (const [answer, why] of [
+      [["127.0.0.1"], /this computer or a private network/],
+      [["93.184.215.14", "192.168.1.20"], /this computer or a private network/],
+      [["::ffff:10.0.0.1"], /this computer or a private network/],
+      // One of this machine's own public addresses.
+      [["93.184.215.200"], /this computer or a private network/],
+      [[], /could not find/],
+    ] as const) {
+      const { launched, prepare } = surfaces({ ...publicAnswers, "cdn.example.com": answer });
+      await expect(prepare({ connectorAppHosts: declared }), String(answer)).resolves.toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(why),
+      });
+      expect(launched).toEqual([]);
+    }
+  });
+
+  it("keeps a host's pins while it runs, and judges the hosts again once it has stopped", async () => {
+    const { made, launched, judged, answers, prepare } = surfaces();
+    await expect(prepare({ connectorAppHosts: declared })).resolves.toEqual({ status: "ready" });
+    // The name now answers loopback: the running host keeps the address it was judged on.
+    answers["api.example.com"] = ["127.0.0.1"];
+    await expect(prepare({ connectorAppHosts: declared })).resolves.toEqual({ status: "ready" });
+    expect(judged).toHaveLength(1);
+    expect(launched).toHaveLength(1);
+    await made.closeOwnedBy(preparer.id);
+    // Stopped: the next prepare judges the new answer, and refuses it.
+    await expect(prepare({ connectorAppHosts: declared })).resolves.toMatchObject({
+      status: "unavailable",
+    });
+    expect(judged).toHaveLength(2);
+    answers["api.example.com"] = ["93.184.216.34"];
+    await expect(prepare({ connectorAppHosts: declared })).resolves.toEqual({ status: "ready" });
+    expect(launched.map((entry) => entry.routes[0]?.address)).toEqual([
+      "93.184.215.14",
+      "93.184.216.34",
+    ]);
+  });
+
   it("never lands in a host routing other hosts than it declared", async () => {
     const routed = createCanvasPrototypeSurface({
-      routes: ["api.example.com"],
+      routes: [{ host: "api.example.com", address: "93.184.215.14" }],
       launchHost: () => {
         const host = fakeHost();
         queueMicrotask(() => host.emit({ kind: "ready" }));

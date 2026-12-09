@@ -91,7 +91,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { homedir, release as systemRelease } from "node:os";
+import { homedir, networkInterfaces, release as systemRelease } from "node:os";
+import { lookup as lookupHost } from "node:dns/promises";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -463,6 +464,7 @@ import {
 import {
   CANVAS_PROTOTYPE_HOST_SWITCH,
   canvasPrototypeRoutesArguments,
+  pinConnectorAppHosts,
 } from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
@@ -5643,7 +5645,8 @@ function canvasFrameGuardWebContents(window: BrowserWindow): CanvasFrameGuardWeb
 /**
  * The prototype hosts, each started when the first window prepares it: the
  * no-route host, and one for each set of hosts a connector app's page
- * declared, started with the routes argument naming them. The packaged app
+ * declared, judged to lead to the public internet and started with the
+ * routes argument pinning each to its judged address. The packaged app
  * always runs its own entry, so a host is the same executable started with
  * the host's switch; unpackaged, Electron is told which entry to run.
  */
@@ -5651,6 +5654,19 @@ function desktopCanvasPrototypeSurface(): CanvasPrototypeSurfaces {
   if (canvasPrototypeSurface !== undefined) return canvasPrototypeSurface;
   const entry = fileURLToPath(new URL("./entry.mjs", import.meta.url));
   const surface = createCanvasPrototypeSurfaces({
+    // The machine's own interface addresses are read on every judgement, as
+    // the Allow network proxy reads them, since a laptop's networks change.
+    pin: (hosts) =>
+      pinConnectorAppHosts(hosts, {
+        lookup: async (host) =>
+          (await lookupHost(host, { all: true, verbatim: true })).map((entry) => entry.address),
+        reserved: () => ({
+          addresses: Object.values(networkInterfaces()).flatMap((entries) =>
+            (entries ?? []).map((entry) => entry.address),
+          ),
+          hosts: [],
+        }),
+      }),
     surfaceFor: (routes) =>
       createCanvasPrototypeSurface({
         routes,

@@ -739,12 +739,20 @@ describe("connector app page", () => {
     expect(open).toContain("base-uri 'none'");
     // Anything but an https or wss origin is never a source.
     const odd = connectorAppPagePolicy({
-      connect: ["http://plain.test", "https://a.test; script-src *", "*", "wss://live.test"],
+      connect: [
+        "http://plain.test",
+        "https://a.test; script-src *",
+        "*",
+        "https://*.wild.test",
+        "wss://live.test",
+      ],
       resource: [],
       frame: [],
     });
     expect(odd).not.toContain("plain.test");
     expect(odd).not.toContain("script-src *");
+    // The desktop routes exact names only, so no platform's policy names a wildcard.
+    expect(odd).not.toContain("wild.test");
     expect(odd).toContain("connect-src wss://live.test");
     // Strict: the same page, forms only, and no network at all.
     const strict = connectorAppPagePolicy(undefined);

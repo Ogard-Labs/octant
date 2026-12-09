@@ -17,8 +17,12 @@ import {
   CANVAS_NETWORK_MAX_REQUEST_BODY_BYTES,
   type CanvasNetworkResource,
 } from "@octant/domain/canvas-network-policy";
+import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 import { canvasPrototypeRelayRequest } from "./canvasPrototypeNetwork";
-import { canvasPrototypeRoutesFromArguments } from "./canvasPrototypeProtocol";
+import {
+  canvasPrototypeRoutesFromArguments,
+  type CanvasPrototypeRoute,
+} from "./canvasPrototypeProtocol";
 import { CANVAS_PROTOTYPE_PRELOAD_FILENAME } from "./runtimePaths";
 export { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
 
@@ -48,10 +52,12 @@ export { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
  *
  * A connector app's page that declared hosts, outside Strict, is the one page
  * given a route, and never in this process as other pages know it: the app
- * starts a second host for it, with the routes argument naming those hosts.
- * That process's resolver answers those names alone and every other name
- * with not-found, and its proxy is direct for those hosts alone and the dead
- * proxy for everything else, loopback included.
+ * judges where those hosts lead and starts a second host for it, with the
+ * routes argument naming each host and the one public address it was pinned
+ * to. That process's resolver answers those names with their pinned
+ * addresses alone and every other name with not-found, and its proxy is
+ * direct for those hosts alone and the dead proxy for everything else,
+ * loopback included.
  */
 
 /**
@@ -76,23 +82,29 @@ const NO_ROUTE_BYPASS = "<-loopback>";
 
 /**
  * The switches a prototype host starts with. With no routes, exactly the
- * no-route switches above. For a connector app's declared hosts, the same
- * four with two changed: the resolver rule still answers every name with
- * not-found except those hosts (Chromium applies an `EXCLUDE` before any
- * `MAP`, whatever their order), and the proxy bypass, which still keeps
- * loopback behind the dead proxy, names those hosts and no pattern, so only
- * they go direct. A subdomain of a declared host is not declared.
+ * no-route switches above. For a connector app's pinned routes, the same
+ * four with two changed: the resolver rule maps each declared host to the
+ * address the app judged and every other name to not-found (Chromium applies
+ * the first `MAP` that matches, so the pins come first), and the proxy
+ * bypass, which still keeps loopback behind the dead proxy, names those hosts
+ * and no pattern, so only they go direct. A subdomain of a declared host is
+ * not declared. The name is never handed to the system resolver here, so a
+ * DNS answer that changes after the app judged it cannot move the route.
  */
 export function canvasPrototypeHostChromiumSwitches(
-  routes: ReadonlyArray<string>,
+  routes: ReadonlyArray<CanvasPrototypeRoute>,
 ): ReadonlyArray<readonly [name: string, value: string]> {
   if (routes.length === 0) return CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES;
+  const pinned = (address: string) => (address.includes(":") ? `[${address}]` : address);
   return [
     ["proxy-server", NO_ROUTE_PROXY],
-    ["proxy-bypass-list", [NO_ROUTE_BYPASS, ...routes].join(";")],
+    ["proxy-bypass-list", [NO_ROUTE_BYPASS, ...routes.map((route) => route.host)].join(";")],
     [
       "host-resolver-rules",
-      ["MAP * ~NOTFOUND", ...routes.map((host) => `EXCLUDE ${host}`)].join(", "),
+      [
+        ...routes.map((route) => `MAP ${route.host} ${pinned(route.address)}`),
+        "MAP * ~NOTFOUND",
+      ].join(", "),
     ],
     ["webrtc-ip-handling-policy", "disable_non_proxied_udp"],
   ];
@@ -131,6 +143,41 @@ async function readsRoute(
     if (expected.test(route.trim())) return true;
   }
   return false;
+}
+
+/**
+ * Whether a declared host resolves, in this process, to its pinned address
+ * and to nothing else: the resolver rule took, and the name's own DNS is not
+ * asked.
+ */
+async function resolvesOnlyTo(
+  session: Pick<CanvasPrototypeHostSessionPort, "resolveHost">,
+  route: CanvasPrototypeRoute,
+): Promise<boolean> {
+  const pinned = parseNetworkAddress(route.address);
+  let answer: unknown;
+  try {
+    answer = await session.resolveHost(route.host);
+  } catch {
+    return false;
+  }
+  const endpoints =
+    typeof answer === "object" && answer !== null && "endpoints" in answer
+      ? answer.endpoints
+      : undefined;
+  if (pinned === undefined || !Array.isArray(endpoints) || endpoints.length === 0) return false;
+  return endpoints.every((endpoint: unknown) => {
+    const address =
+      typeof endpoint === "object" && endpoint !== null && "address" in endpoint
+        ? endpoint.address
+        : undefined;
+    const parsed = typeof address === "string" ? parseNetworkAddress(address) : undefined;
+    return (
+      parsed !== undefined &&
+      parsed.family === pinned.family &&
+      parsed.bytes.every((byte, index) => byte === pinned.bytes[index])
+    );
+  });
 }
 
 /** The scheme the page is served under, to this process's one session. */
@@ -353,8 +400,11 @@ export interface CanvasPrototypeHostPagePort {
 
 export interface CanvasPrototypeHostOptions {
   readonly session: CanvasPrototypeHostSessionPort;
-  /** The hosts this process was started to route, for a connector app's page; none by default. */
-  readonly routes?: ReadonlyArray<string>;
+  /**
+   * The hosts this process was started to route, for a connector app's page,
+   * each with the address it is pinned to; none by default.
+   */
+  readonly routes?: ReadonlyArray<CanvasPrototypeRoute>;
   readonly createPage: (input: {
     readonly width: number;
     readonly height: number;
@@ -762,8 +812,8 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
      * and a loopback address go to the dead proxy, and `localhost` does not
      * resolve, which it does under any resolver but the not-found rule. A
      * host started with routes also reads back that each declared host, and
-     * nothing else, goes direct. Only then does it serve pages and say it is
-     * ready.
+     * nothing else, goes direct, and that each resolves to its pinned address
+     * and no other. Only then does it serve pages and say it is ready.
      */
     start: async (): Promise<void> => {
       const unavailable = (reason: string) => options.send({ kind: "unavailable", reason });
@@ -771,7 +821,7 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
       try {
         await options.session.setProxy({
           proxyRules: NO_ROUTE_PROXY,
-          proxyBypassRules: [NO_ROUTE_BYPASS, ...routes].join(","),
+          proxyBypassRules: [NO_ROUTE_BYPASS, ...routes.map((route) => route.host)].join(","),
         });
         const deadProbes =
           routes.length === 0
@@ -783,8 +833,11 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
             return;
           }
         }
-        for (const host of routes) {
-          if (!(await readsRoute(options.session, `https://${host}/`, DIRECT_ROUTE))) {
+        for (const route of routes) {
+          if (
+            !(await readsRoute(options.session, `https://${route.host}/`, DIRECT_ROUTE)) ||
+            !(await resolvesOnlyTo(options.session, route))
+          ) {
             unavailable("Octant could not open the app's declared hosts, so it does not run.");
             return;
           }
