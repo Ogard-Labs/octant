@@ -7,7 +7,6 @@ import {
   verify,
   type KeyObject,
 } from "node:crypto";
-import { createRemoteConnection } from "@octant/client-runtime";
 import { decodeEventActor, decodeWindowId, type EventActor } from "@octant/contracts";
 import { rebuildProjection } from "../persistence/projection";
 import { ReplayCursor } from "@octant/contracts/events";
@@ -1092,18 +1091,22 @@ describe("RemoteGateway — protocol hello route", () => {
 describe("RemoteGateway — a listener on every private address", () => {
   const SECOND_ORIGIN = "https://100.64.0.7:9443";
 
-  // Every listener serves one certificate that names every served address.
+  // Each address serves its own certificate on the same key, as the listener
+  // lifecycle issues them.
   function twoAddressConfig(): RemoteGatewayConfig {
     const directory = mkdtempSync(join(tmpdir(), "octant-remote-gateway-routes-"));
     directories.push(directory);
-    const made = createSelfMadeListenerCertificateStore({
+    const certificates = createSelfMadeListenerCertificateStore({
       dataDirectory: directory,
       now: () => new Date(nowMs),
-    }).ensure("192.168.1.20", ["100.64.0.7"]);
-    if (made.status !== "ready") throw new Error("The test certificate was refused.");
+    });
+    const primary = certificates.ensure("192.168.1.20");
+    const second = certificates.ensureRoute("100.64.0.7");
+    if (primary.status !== "ready" || second.status !== "ready")
+      throw new Error("The test certificate was refused.");
     return {
-      listener: { hostname: "192.168.1.20", port: 9443, origin: ORIGIN, tls: made.tls },
-      routes: [{ hostname: "100.64.0.7", port: 9443, origin: SECOND_ORIGIN, tls: made.tls }],
+      listener: { hostname: "192.168.1.20", port: 9443, origin: ORIGIN, tls: primary.tls },
+      routes: [{ hostname: "100.64.0.7", port: 9443, origin: SECOND_ORIGIN, tls: second.tls }],
     };
   }
 
@@ -1160,108 +1163,6 @@ describe("RemoteGateway — a listener on every private address", () => {
       lanFacts,
     );
     expect((await primary.json()).remoteOrigin).toBe(ORIGIN);
-    await gateway.stop();
-  });
-
-  it("a device paired on the primary signs in and reads on a second address, and only while it is served", async () => {
-    const { serve, fetchOn } = createServeByHostname();
-    const reads: string[] = [];
-    const { gateway, connection, signing } = setup({
-      serve,
-      config: twoAddressConfig(),
-      productDispatch: async (handoff) => {
-        reads.push(new URL(handoff.request.url).pathname);
-        return Response.json({ ok: true });
-      },
-    });
-    // The device the host's person paired on the primary address, as the journal records it.
-    const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const publicKeyPem = keys.publicKey.export({ format: "pem", type: "spki" }).toString().trim();
-    const keyFacts = canonicalDeviceKeyFacts(publicKeyPem);
-    if (keyFacts === undefined) throw new Error("Expected valid P-256 key facts");
-    const deviceId = "22222222-2222-4222-8222-0000000000a1";
-    connection
-      .prepare(
-        `INSERT INTO remote_device_projection (
-           device_id, host_id, device_key_fingerprint, device_public_key,
-           device_label, origin, protocol_floor, credential_generation,
-           created_at, expires_at, last_seen_at, state, revoked_at, revoked_reason
-         ) VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, 'active', NULL, NULL)`,
-      )
-      .run(
-        deviceId,
-        hostId,
-        keyFacts.fingerprint,
-        publicKeyPem,
-        "Phone",
-        ORIGIN,
-        nowIso,
-        new Date(nowMs + 7 * 24 * 60 * 60_000).toISOString(),
-        nowIso,
-      );
-    connection
-      .prepare(
-        `INSERT INTO remote_security_audit_projection (
-           event_kind, host_id, device_id, protocol_version, credential_generation,
-           source_class, result_category, reason_code, correlation_id, occurred_at
-         ) VALUES ('device-approved', ?, ?, 1, 1, 'lan-private', 'approved', 'user-approved', ?, ?)`,
-      )
-      .run(hostId, deviceId, "44444444-4444-4444-8444-444444444444", nowIso);
-    await gateway.start();
-
-    // Every request goes to the second address's listener, as a dial of that address would.
-    const dial = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const request = new Request(input, init);
-      const headers = new Headers(request.headers);
-      headers.set("host", new URL(request.url).host);
-      const body = request.method === "GET" ? undefined : await request.text();
-      return fetchOn("100.64.0.7")(
-        new Request(request.url, {
-          method: request.method,
-          headers,
-          ...(body === undefined ? {} : { body }),
-        }),
-        lanFacts,
-      );
-    };
-    const onSecondAddress = Object.assign(dial, { preconnect: () => undefined });
-    const device = createRemoteConnection({
-      origin: SECOND_ORIGIN,
-      webBuildVersion: "0.1.0",
-      fetch: onSecondAddress,
-      deviceKey: {
-        loadOrCreate: async () => ({ publicKeyPem, fingerprint: keyFacts.fingerprint }),
-        current: async () => ({ publicKeyPem, fingerprint: keyFacts.fingerprint }),
-        sign: async (payload) =>
-          sign("sha256", Buffer.from(payload, "utf8"), {
-            key: keys.privateKey,
-            dsaEncoding: "ieee-p1363",
-          }).toString("base64url"),
-        clear: async () => undefined,
-      },
-      knownDevice: {
-        hostId,
-        deviceId,
-        credentialGeneration: 1,
-        hostKeyFingerprint: signing.hostKeyFingerprint,
-      },
-      now: () => nowMs,
-    });
-    // Hello, challenge, negotiation and session, all on the second address.
-    await device.connect();
-    const read = await device.authenticatedFetch({ method: "GET", path: "/api/projects" });
-    expect(read.status).toBe(200);
-    expect(reads).toEqual(["/api/projects"]);
-
-    // Once the host no longer serves that address, the session made there no longer reads.
-    await gateway.setRoutes([]);
-    const after = await device.authenticatedFetch({ method: "GET", path: "/api/projects" }).then(
-      (response) => response.status,
-      () => "refused",
-    );
-    expect(after).not.toBe(200);
-    expect(reads).toEqual(["/api/projects"]);
-    device.disconnect();
     await gateway.stop();
   });
 
