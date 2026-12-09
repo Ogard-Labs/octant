@@ -55,6 +55,34 @@ describe("forge switch port", () => {
     });
   });
 
+  it("reads a merge on the repository's Enterprise host, naming that host to gh", async () => {
+    const facts = {
+      number: 12,
+      url: "https://code.example.com:8443/octant/octant/pull/12",
+      id: "PR_abc",
+      state: "MERGED",
+      baseRefName: "main",
+      mergeCommit: { oid: "b".repeat(40) },
+    };
+    const { run, port: forge } = port(() => ({ exitCode: 0, stdout: JSON.stringify(facts) }));
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "merged", mergeCommit: facts.mergeCommit.oid });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "view",
+      "12",
+      "--repo",
+      "code.example.com:8443/octant/octant",
+      "--json",
+      "number,url,id,state,baseRefName,mergeCommit",
+    ]);
+    facts.url = "https://github.com/octant/octant/pull/12";
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "unavailable" });
+  });
+
   it("asks the forge for auto-merge pinned to the seen head, never a direct merge", async () => {
     const { run, port: forge } = port(() => ({ exitCode: 0, stdout: "" }));
     const result = await forge.enableAutoMerge(

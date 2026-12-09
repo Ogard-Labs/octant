@@ -1552,3 +1552,62 @@ describe("GhPullRequestPort forge node IDs", () => {
     ).toBeUndefined();
   });
 });
+
+describe("GhPullRequestPort on an Enterprise host", () => {
+  it("names the repository's host on every gh command and drops every ambient GitHub token, GH_HOST and GH_REPO from gh's environment", async () => {
+    const queue: GhCommandResult[] = [
+      listResult([
+        {
+          ...pullRequest,
+          url: "https://code.example.com:8443/octant/octant/pull/175",
+          id: "PR_kwDO175",
+        },
+      ]),
+      repoIdentityResult(),
+    ];
+    const command: GhCommandPort = {
+      run: vi.fn(async () => queue.shift() ?? { exitCode: 1, stdout: "" }),
+    };
+    const port = new GhPullRequestPort({
+      command,
+      resolveTarget: vi.fn(async () => ({ ...target, host: "code.example.com:8443" })),
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        GH_TOKEN: "secret",
+        GITHUB_TOKEN: "secret-too",
+        GH_ENTERPRISE_TOKEN: "secret-three",
+        GITHUB_ENTERPRISE_TOKEN: "secret-four",
+        GH_HOST: "github.com",
+        GH_REPO: "someone/else",
+      },
+    });
+
+    await expect(port.ensure(request, new AbortController().signal)).resolves.toMatchObject({
+      status: "existing",
+    });
+
+    const calls = vi.mocked(command.run).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [arguments_, options] of calls) {
+      const repoFlag = arguments_.indexOf("--repo");
+      const hostnameFlag = arguments_.indexOf("--hostname");
+      expect(
+        repoFlag >= 0
+          ? arguments_[repoFlag + 1]
+          : hostnameFlag >= 0
+            ? arguments_[hostnameFlag + 1]
+            : undefined,
+      ).toMatch(/^code\.example\.com:8443(\/octant\/octant)?$/);
+      for (const name of [
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_HOST",
+        "GH_REPO",
+      ]) {
+        expect(options.environment).not.toHaveProperty(name);
+      }
+    }
+  });
+});
