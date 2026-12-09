@@ -32,17 +32,23 @@ import {
   type WorkspaceTab,
 } from "@octant/contracts";
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import type {
+  AutomationDefinition,
+  AutomationEventSourceCheckpoint,
+} from "@octant/contracts/automation";
 import { buildModelPickerGroups } from "@octant/domain";
 import {
   AUTOMATION_UI_TEST_IDS,
+  automationDefinitionFixture,
   automationSummaryFixture,
+  automationWorkDraftFixture,
 } from "../automation/automationTestFixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import type { AutomationEditorCatalog } from "../automation/automationCenterModel";
 import { summarizeFirstRunReadiness } from "../onboarding/firstRunReadinessModel";
-import { automationWorkDraftFixture } from "../automation/automationTestFixtures";
+import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliveries";
 
 /**
  * Fixture data for the visual check's scenes. Every value is fixed, and the
@@ -215,6 +221,81 @@ export function automationClient(): AutomationClient {
     execute: never,
   } as unknown as AutomationClient;
 }
+
+/** A webhook routine with two conditions, as its detail shows it. */
+export function webhookRoutine(): AutomationDefinition {
+  return {
+    ...automationDefinitionFixture(),
+    displayName: "Review opened pull requests",
+    nextDueAt: null,
+    trigger: {
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      sourceLabel: "Webhook: Repository events",
+      sourceIdentity: "c".repeat(64),
+      filters: {
+        endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+        "when-1": "headers.x-github-event is pull_request",
+        "when-2": "body.action is opened, reopened",
+      },
+      pollMinutes: 5,
+      automaticStartLimit: 8,
+    },
+  } as AutomationDefinition;
+}
+
+/** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
+export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
+  automationId,
+  deliveryId,
+) =>
+  deliveryId === undefined
+    ? {
+        kind: "automation-webhook-deliveries",
+        automationId,
+        deliveries: [
+          { at: Date.parse("2026-08-17T09:04:00.000Z"), outcome: "accepted", deliveryId: "d-71" },
+          { at: Date.parse("2026-08-17T08:58:00.000Z"), outcome: "duplicate" },
+          { at: Date.parse("2026-08-17T08:40:00.000Z"), outcome: "bad-signature" },
+        ],
+      }
+    : {
+        kind: "automation-webhook-delivery",
+        automationId,
+        deliveryId,
+        request: {
+          method: "POST",
+          contentType: "application/json",
+          headers: {
+            "content-type": "application/json",
+            "user-agent": "GitHub-Hookshot/7f2c1a",
+            "x-github-event": "pull_request",
+          },
+          query: {},
+          body: JSON.stringify(
+            { action: "opened", number: 71, pull_request: { title: "Add a theme", draft: false } },
+            null,
+            2,
+          ),
+          bodyCut: false,
+        },
+        prompt:
+          'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
+        promptCut: false,
+      };
+
+export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
+  sourceIdentity: "c".repeat(64),
+  observationRevision: 12,
+  automaticStarts: 2,
+  baselineReady: true,
+  seen: [],
+  pending: [],
+  observedAt: "2026-08-17T09:05:00.000Z" as AutomationEventSourceCheckpoint["observedAt"],
+  phase: "watching",
+  coverageGap: false,
+};
 
 export function automationCatalog(): AutomationEditorCatalog {
   const draft = automationWorkDraftFixture();

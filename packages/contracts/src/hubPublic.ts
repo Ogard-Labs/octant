@@ -165,6 +165,19 @@ export const WEBHOOK_FORWARDED_HEADERS = [
 ] as const;
 
 /**
+ * The scheme headers that only prove a delivery. They travel to the spoke for
+ * verification, and the spoke keeps none of them for its routines.
+ */
+export const WEBHOOK_VERIFICATION_HEADERS = [
+  "webhook-id",
+  "webhook-timestamp",
+  "webhook-signature",
+  "x-hub-signature-256",
+  "x-github-delivery",
+  "stripe-signature",
+] as const;
+
+/**
  * One delivery as the hub queues and forwards it: the original bytes and the
  * headers the spoke needs to check them again. `deliveryId` is the sender's
  * own id; the spoke's dedupe keys come from it and, for GitHub, the body.

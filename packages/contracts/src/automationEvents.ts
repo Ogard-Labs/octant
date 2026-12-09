@@ -15,13 +15,45 @@ const count = NonNegativeInt;
 export const AUTOMATION_WEBHOOK_INTEGRATION_ID = "octant.webhooks";
 export const AUTOMATION_WEBHOOK_SOURCE_ID = "endpoint";
 export const AUTOMATION_WEBHOOK_ENDPOINT_FILTER = "endpoint";
+/**
+ * Optional keys of the Webhook source, each read by the spoke from the
+ * verified delivery: conditions `when-1` to `when-32`, folding a burst into
+ * one run, a maximum age, and a replay key.
+ *
+ * Thirty-two conditions of at most 256 characters hold 8,192 characters, the
+ * bound on a routine's task, and 32 is the count the contract's other lists
+ * on one routine keep (notification references, proposals): the definition
+ * is journaled on every edit and sent whole to every client.
+ */
+export const AUTOMATION_WEBHOOK_CONDITIONS_MAX = 32;
+export const AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX = "when-";
+export const AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER = "fold-seconds";
+export const AUTOMATION_WEBHOOK_FOLD_BY_FILTER = "fold-by";
+export const AUTOMATION_WEBHOOK_MAX_AGE_FILTER = "max-age-minutes";
+export const AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER = "replay-key";
+/**
+ * A spoke keeps a delivery, and the records folding and replay keys read, for
+ * seven days (`WEBHOOK_DEDUPE_RETENTION_MS`), so no delivery a routine reads is
+ * older: a fold window or maximum age past that would never act. The floors are
+ * the smallest whole unit; zero would fold nothing or skip every delivery,
+ * which an empty key already says or no routine wants.
+ */
+export const AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX = 7 * 24 * 60 * 60;
+export const AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX = 7 * 24 * 60;
+
+/**
+ * How many filter keys a trigger holds and how many fields a source offers:
+ * a webhook routine's conditions beside its endpoint, folding, maximum age and
+ * replay key.
+ */
+export const AUTOMATION_EVENT_FILTERS_MAX = AUTOMATION_WEBHOOK_CONDITIONS_MAX + 5;
 
 export const AutomationIntegrationEventTrigger = Schema.Struct({
   kind: Schema.Literal("integration-event"),
   integrationId: text(256),
   sourceId: text(256),
   filters: Schema.Record(text(64), Schema.String.check(Schema.isMaxLength(256))).check(
-    Schema.makeFilter((filters) => Object.keys(filters).length <= 16),
+    Schema.makeFilter((filters) => Object.keys(filters).length <= AUTOMATION_EVENT_FILTERS_MAX),
   ),
   sourceIdentity: Schema.optional(digest),
   sourceLabel: Schema.optional(text(256)),
@@ -91,29 +123,3 @@ export const AutomationIntegrationEventReceipt = Schema.Struct({
   event: AutomationIntegrationEvent,
 });
 export type AutomationIntegrationEventReceipt = typeof AutomationIntegrationEventReceipt.Type;
-
-export const AutomationEventSourceFieldOption = Schema.Struct({
-  value: text(128),
-  label: text(128),
-});
-export type AutomationEventSourceFieldOption = typeof AutomationEventSourceFieldOption.Type;
-
-export const AutomationEventSourceField = Schema.Struct({
-  id: text(64),
-  label: text(128),
-  required: Schema.Boolean,
-  placeholder: Schema.optional(text(128)),
-  options: Schema.optional(
-    Schema.Array(AutomationEventSourceFieldOption).check(Schema.isMaxLength(100)),
-  ),
-});
-export const AutomationEventSourceChoice = Schema.Struct({
-  integrationId: text(256),
-  sourceId: text(256),
-  label: text(256),
-  fields: Schema.Array(AutomationEventSourceField).check(Schema.isMaxLength(16)),
-});
-export type AutomationEventSourceChoice = typeof AutomationEventSourceChoice.Type;
-export const AutomationEventSourceChoices = Schema.Array(AutomationEventSourceChoice).check(
-  Schema.isMaxLength(64),
-);

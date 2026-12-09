@@ -1868,64 +1868,6 @@ export type AutomationQuery = typeof AutomationQuery.Type;
 export const AutomationQueryRequest = AutomationQuery;
 export type AutomationQueryRequest = AutomationQuery;
 
-export const AutomationListResponse = Schema.Struct({
-  kind: Schema.Literal("automation-list"),
-  items: Schema.Array(AutomationSummary).check(Schema.isMaxLength(MAX_AUTOMATION_QUERY_LIMIT)),
-  /**
-   * Present when the host could not rebuild Automation history at start: the
-   * list is empty because nothing loaded, not because none exist, and nothing
-   * is scheduled.
-   */
-  historyUnavailable: Schema.optional(Schema.Literal(true)),
-  nextCursor: Schema.optional(
-    Schema.String.check(Schema.isMaxLength(MAX_AUTOMATION_QUERY_CURSOR_LENGTH)),
-  ),
-  /**
-   * Counts over every Automation the caller may see on this host for the
-   * queried mode and Project, not just this page, so the header stays true
-   * while the list pages. `succeeded` counts runs that completed.
-   */
-  totals: Schema.optional(
-    Schema.Struct({
-      automations: nonNegativeInteger,
-      enabled: nonNegativeInteger,
-      windowDays: Schema.Literal(30),
-      runs: nonNegativeInteger,
-      succeeded: nonNegativeInteger,
-    }),
-  ),
-});
-export type AutomationListResponse = typeof AutomationListResponse.Type;
-
-export const AutomationDetailResponse = Schema.Struct({
-  eventSource: Schema.optional(AutomationEventSourceCheckpoint),
-  fileSource: Schema.optional(AutomationFileSourceSummary),
-  finishWait: Schema.optional(AutomationFinishWaitRecord),
-  kind: Schema.Literal("automation-detail"),
-  automation: AutomationDefinition,
-  runs: Schema.Array(AutomationRun).check(Schema.isMaxLength(MAX_AUTOMATION_HISTORY_ENTRIES)),
-});
-export type AutomationDetailResponse = typeof AutomationDetailResponse.Type;
-
-export const AutomationHistoryResponse = Schema.Struct({
-  kind: Schema.Literal("automation-history"),
-  automationId: AutomationId,
-  runs: Schema.Array(AutomationRun).check(Schema.isMaxLength(MAX_AUTOMATION_HISTORY_ENTRIES)),
-  nextCursor: Schema.optional(
-    Schema.String.check(Schema.isMaxLength(MAX_AUTOMATION_QUERY_CURSOR_LENGTH)),
-  ),
-});
-export type AutomationHistoryResponse = typeof AutomationHistoryResponse.Type;
-
-export const AutomationQueryResponse = Schema.Union([
-  AutomationListResponse,
-  AutomationDetailResponse,
-  AutomationHistoryResponse,
-]);
-export type AutomationQueryResponse = typeof AutomationQueryResponse.Type;
-export const AutomationQueryResult = AutomationQueryResponse;
-export type AutomationQueryResult = AutomationQueryResponse;
-
 // ── Journal event payload contracts ─────────────────────────────────────────
 
 export const AutomationDefinitionCreated = Schema.Struct({
@@ -2341,10 +2283,6 @@ export const decodeAutomationCommandResult = Schema.decodeUnknownSync(
 );
 export const decodeAutomationQuery = Schema.decodeUnknownSync(
   AutomationQuery,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeAutomationQueryResponse = Schema.decodeUnknownSync(
-  AutomationQueryResponse,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeAutomationEvent = Schema.decodeUnknownSync(

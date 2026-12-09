@@ -404,6 +404,110 @@ describe("AutomationCenter detail disclosure", () => {
     expect(within(failedEntry).getByText("The delivery target no longer matches.")).toBeVisible();
   });
 
+  it("shows how many deliveries did not start a run", async () => {
+    const webhookRoutine = {
+      ...definition,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        sourceLabel: "Webhook: Pull requests",
+        sourceIdentity: "c".repeat(64),
+        filters: { endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y", "when-1": "body.action is opened" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    };
+    const client = fakeClient({
+      get: vi.fn(async () => ({
+        kind: "automation-detail" as const,
+        automation: webhookRoutine,
+        eventSource: {
+          sourceIdentity: "c".repeat(64),
+          observationRevision: 4,
+          automaticStarts: 1,
+          baselineReady: true,
+          seen: [],
+          pending: [],
+          observedAt: AUTOMATION_UI_TEST_NOW,
+          phase: "watching" as const,
+          coverageGap: false,
+        },
+        eventSourceNotRun: 3,
+        runs: [completedRun],
+      })),
+    } as never);
+    renderCenter({ client });
+    const detail = await openDetail();
+    expect(
+      within(detail).getByText(
+        "3 deliveries did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("opens a delivery and shows its body and the prompt its run received", async () => {
+    const webhookRoutine = {
+      ...definition,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        sourceLabel: "Webhook: Pull requests",
+        sourceIdentity: "c".repeat(64),
+        filters: { endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    };
+    const webhookDeliveries = vi.fn(async (_automationId: unknown, deliveryId?: string) =>
+      deliveryId === undefined
+        ? {
+            kind: "automation-webhook-deliveries" as const,
+            automationId: webhookRoutine.id,
+            deliveries: [
+              { at: Date.parse(AUTOMATION_UI_TEST_NOW), outcome: "accepted", deliveryId: "d-7" },
+              { at: Date.parse(AUTOMATION_UI_TEST_NOW) - 60_000, outcome: "bad-signature" },
+            ],
+          }
+        : {
+            kind: "automation-webhook-delivery" as const,
+            automationId: webhookRoutine.id,
+            deliveryId,
+            request: {
+              method: "POST",
+              contentType: "application/json",
+              headers: { "x-github-event": "pull_request" },
+              query: {},
+              body: '{"action":"opened","number":7}',
+              bodyCut: false,
+            },
+            prompt: "Review the pull request.\n\nGitHub pull_request delivery",
+            promptCut: false,
+          },
+    );
+    const client = fakeClient({
+      get: vi.fn(async () => ({
+        kind: "automation-detail" as const,
+        automation: webhookRoutine,
+        runs: [completedRun],
+      })),
+      webhookDeliveries,
+    } as never);
+    renderCenter({ client });
+    const detail = await openDetail();
+    const deliveries = await within(detail).findByRole("list", { name: "Recent deliveries" });
+    expect(within(deliveries).getByText(/Refused: bad signature/)).toBeVisible();
+    await userEvent.click(within(deliveries).getByRole("button", { name: /Open delivery/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Webhook delivery" });
+    expect(webhookDeliveries).toHaveBeenLastCalledWith(webhookRoutine.id, "d-7", expect.anything());
+    expect(within(dialog).getByText('{"action":"opened","number":7}')).toBeVisible();
+    expect(within(dialog).getByText(/x-github-event: pull_request/)).toBeVisible();
+    expect(within(dialog).getByText(/GitHub pull_request delivery/)).toBeVisible();
+  });
+
   it("cancels the current run with the exact run identity and version", async () => {
     const activeRun = automationRunFixture(definition, {
       id: AUTOMATION_UI_TEST_IDS.otherRun,

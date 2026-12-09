@@ -6,7 +6,11 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
+  AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES,
+  AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceChoices,
+  decodeAutomationWebhookDeliveryQueryResponse,
   type AutomationEventSourceChoice,
   decodeAutomationCommandResult,
   decodeAutomationCommand,
@@ -53,6 +57,8 @@ import {
 import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
+import { automationDispatchPromptText, automationRunEventSource } from "./automationFileContext";
+import { cutUtf8 } from "../hub/webhookBodyFiles";
 import {
   AUTOMATION_THREAD_FOLDER_UNREACHABLE,
   defaultThreadFinishWaitExpiry,
@@ -70,6 +76,7 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthor
 import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
+import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
   AutomationFileSourcePreparation,
@@ -89,6 +96,30 @@ const DETAIL_RUNS_LIMIT = 50;
 
 export interface AutomationRouteDependencies {
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
+  /** The spoke's log of a webhook endpoint's latest deliveries and the requests it kept. */
+  readonly webhookDeliveries?: {
+    readonly log: (endpointId: string) => ReadonlyArray<{
+      readonly at: number;
+      readonly outcome: string;
+      readonly deliveryId?: string;
+    }>;
+    readonly detail: (
+      endpointId: string,
+      deliveryId: string,
+    ) =>
+      | {
+          readonly eventId: string;
+          readonly request: {
+            readonly method?: string;
+            readonly contentType?: string;
+            readonly headers: Readonly<Record<string, string>>;
+            readonly query: Readonly<Record<string, string>>;
+            readonly body?: string;
+            readonly bodyCut: boolean;
+          };
+        }
+      | undefined;
+  };
   readonly prepareEventSource?: (input: {
     readonly command: Extract<
       AutomationCommand,
@@ -312,6 +343,9 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "get" && request.method === "GET") {
         return await handleGet(dependencies, context, url, origin);
       }
+      if (route === "webhook-deliveries" && request.method === "GET") {
+        return await handleWebhookDeliveries(dependencies, context, url, origin);
+      }
       if (route === "history" && request.method === "GET") {
         return await handleHistory(dependencies, context, url, origin);
       }
@@ -525,6 +559,7 @@ async function handleGet(
   });
   const fileSource = dependencies.projection.getFileSourceSummary(automationId);
   const eventSource = dependencies.projection.getEventSource(automationId);
+  const eventSourceNotRun = dependencies.projection.getEventSourceNotRun(automationId);
   const finishWait = includeThreadFinished
     ? dependencies.projection.getFinishWait(automationId)
     : undefined;
@@ -534,9 +569,111 @@ async function handleGet(
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
       ...(eventSource === undefined ? {} : { eventSource }),
+      ...(eventSource === undefined || eventSourceNotRun === undefined
+        ? {}
+        : { eventSourceNotRun }),
       ...(finishWait === undefined ? {} : { finishWait }),
       automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
       runs: runs.runs.map((run) => shown.run(definition, run)),
+    }),
+    200,
+    origin,
+  );
+}
+
+/**
+ * A webhook routine's endpoint log, or one delivery from it: the request the
+ * spoke kept, with credentials and signatures already gone, and the prompt the
+ * routine's run received when that delivery started one. Shown only to the
+ * host's own person, as the routine's source is configured only by them.
+ */
+async function handleWebhookDeliveries(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+  url: URL,
+  origin: string | null,
+): Promise<Response> {
+  if (!principalActsAsHostPerson(context.principal))
+    return failureResponse(
+      "Open webhook deliveries from a window on this host or a device you paired there.",
+      403,
+      origin,
+    );
+  const allowed = new Set(["automationId", "deliveryId"]);
+  if (![...url.searchParams.keys()].every((key) => allowed.has(key))) {
+    return failureResponse("Webhook delivery request is invalid.", 400, origin);
+  }
+  const automationId = parseAutomationId(url.searchParams.get("automationId"));
+  if (automationId === undefined) {
+    return failureResponse("Automation ID is invalid.", 400, origin);
+  }
+  const definition = dependencies.projection.getDefinition(automationId);
+  const accessible = await accessibleProjects(dependencies, context);
+  const trigger = definition?.trigger;
+  const endpointId =
+    trigger?.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+      ? trigger.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER]
+      : undefined;
+  if (
+    definition === undefined ||
+    !isDefinitionAccessible(definition, accessible) ||
+    endpointId === undefined ||
+    dependencies.webhookDeliveries === undefined
+  ) {
+    return failureResponse("Automation is unavailable.", 404, origin);
+  }
+  const deliveryId = url.searchParams.get("deliveryId");
+  if (deliveryId === null) {
+    return jsonResponse(
+      decodeAutomationWebhookDeliveryQueryResponse({
+        kind: "automation-webhook-deliveries",
+        automationId,
+        // The spoke's rows carry more than the contract names (the endpoint
+        // id among them), and the strict decode refuses an extra key.
+        deliveries: dependencies.webhookDeliveries
+          .log(endpointId)
+          .slice(0, 50)
+          .map((entry) => ({
+            at: entry.at,
+            outcome: entry.outcome,
+            ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
+          })),
+      }),
+      200,
+      origin,
+    );
+  }
+  if (deliveryId === "" || deliveryId.length > 256) {
+    return failureResponse("Webhook delivery request is invalid.", 400, origin);
+  }
+  const detail = dependencies.webhookDeliveries.detail(endpointId, deliveryId);
+  if (detail === undefined) {
+    return failureResponse("This delivery is no longer kept.", 404, origin);
+  }
+  const run = dependencies.projection
+    .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
+    .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
+  const prompt =
+    run === undefined
+      ? undefined
+      : cutUtf8(automationDispatchPromptText(run), AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES);
+  return jsonResponse(
+    decodeAutomationWebhookDeliveryQueryResponse({
+      kind: "automation-webhook-delivery",
+      automationId,
+      deliveryId,
+      request: {
+        ...(detail.request.method === undefined ? {} : { method: detail.request.method }),
+        ...(detail.request.contentType === undefined
+          ? {}
+          : { contentType: detail.request.contentType }),
+        headers: detail.request.headers,
+        query: detail.request.query,
+        ...(detail.request.body === undefined ? {} : { body: detail.request.body }),
+        bodyCut: detail.request.bodyCut,
+      },
+      ...(prompt === undefined ? {} : { prompt: prompt.text, promptCut: prompt.cut }),
     }),
     200,
     origin,
@@ -758,6 +895,14 @@ async function handleCommand(
         200,
         origin,
       );
+    // Named by what the person typed, so they can see which value no delivery carries.
+    const keysRefusal =
+      checked.definition.trigger.kind === "integration-event" &&
+      checked.definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+        ? webhookRoutineSaveRefusal(checked.definition.trigger.filters)
+        : undefined;
+    if (keysRefusal !== undefined)
+      return jsonResponse(commandFailure("invalid", keysRefusal), 200, origin);
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&

@@ -81,6 +81,76 @@ describe("routine integration observations", () => {
     const absent = state(observe(baseline, [], { semantics: "assignment-set" }));
     expect(observe(absent, [event("issue:1")], { semantics: "assignment-set" }).kind).toBe("claim");
   });
+  it("counts what the source holds back at the first look as already there, so it never starts a run", () => {
+    const set = { semantics: "assignment-set" as const };
+    // The first look: one delivery is shown, one is held back in an open fold.
+    const baseline = state(
+      observe(initial, [event("shown")], {
+        ...set,
+        window: { ids: ["shown"], atLimit: false },
+        held: ["folded"],
+      }),
+    );
+    expect(baseline.seen).toEqual(["shown", "folded"]);
+    // While it is still held it stays seen.
+    const holding = state(
+      observe(baseline, [], { ...set, window: { ids: [], atLimit: false }, held: ["folded"] }),
+    );
+    expect(holding.seen).toEqual(["folded"]);
+    // Shown once its fold closes, it is no new event and starts nothing.
+    const released = observe(holding, [event("folded")], {
+      ...set,
+      window: { ids: ["folded"], atLimit: false },
+    });
+    expect(released).toMatchObject({ kind: "checkpoint", checkpoint: { pending: [] } });
+    // One held back only after the first look still runs when it is shown.
+    const later = state(
+      observe(baseline, [], { ...set, window: { ids: [], atLimit: false }, held: ["new"] }),
+    );
+    expect(later.seen).toEqual([]);
+    expect(
+      observe(later, [event("new")], { ...set, window: { ids: ["new"], atLimit: false } }),
+    ).toMatchObject({ kind: "claim", receipt: { event: { id: "new" } } });
+  });
+
+  it("keeps every waiting event of a windowed source that does not judge waiting events again", () => {
+    const set = { semantics: "assignment-set" as const };
+    const baseline = state(observe(initial, [], { ...set, window: { ids: [], atLimit: false } }));
+    const claimed = observe(baseline, [event("a"), event("b"), event("c")], {
+      ...set,
+      window: { ids: ["a", "b", "c"], atLimit: false },
+    });
+    // "b" is covered but not offered this look; the source never said an edit can leave it out.
+    const later = state(
+      observe(state(claimed), [event("a")], {
+        ...set,
+        window: { ids: ["a", "b", "c"], atLimit: false },
+        busy: true,
+      }),
+    );
+    expect(later.pending.map((entry) => entry.id)).toEqual(["b", "c"]);
+  });
+
+  it("drops a waiting event the source still covers but no longer offers, and keeps one it no longer covers", () => {
+    const set = { semantics: "assignment-set" as const, judgesWaitingAgain: true };
+    const baseline = state(observe(initial, [], { ...set, window: { ids: [], atLimit: false } }));
+    const claimed = observe(baseline, [event("a"), event("b"), event("c"), event("d")], {
+      ...set,
+      window: { ids: ["a", "b", "c", "d"], atLimit: false },
+    });
+    expect(claimed).toMatchObject({ kind: "claim", receipt: { event: { id: "a" } } });
+    expect(state(claimed).pending.map((entry) => entry.id)).toEqual(["b", "c", "d"]);
+    // An edit of the routine's conditions now leaves "b" out; "d" has left the source.
+    const judged = observe(state(claimed), [event("a"), event("c")], {
+      ...set,
+      window: { ids: ["a", "b", "c"], atLimit: false },
+    });
+    expect(judged).toMatchObject({ kind: "claim", receipt: { event: { id: "c" } } });
+    const after = state(judged);
+    expect(after.pending.map((entry) => entry.id)).toEqual(["d"]);
+    expect(after.seen).not.toContain("b");
+  });
+
   it("catches up once or skips surviving offline events without an offline burst", () => {
     const baseline = state(observe());
     expect(observe(baseline, [event("1"), event("2")], { coverageGap: true })).toMatchObject({

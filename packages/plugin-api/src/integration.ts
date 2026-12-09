@@ -38,6 +38,13 @@ export interface IntegrationEventSource {
    * to skip or squash: every event is still there to read.
    */
   readonly heldWhileAway?: boolean;
+  /**
+   * True for a source whose rules a person can edit without a re-arm (its
+   * identity does not cover them), so a waiting event its window still covers
+   * but it no longer offers was left out under the edited rules and starts no
+   * run. Without it, every waiting event stays until it runs or leaves.
+   */
+  readonly judgesWaitingAgain?: boolean;
   readonly current: () => boolean;
   readonly read: (signal: AbortSignal) => Promise<
     | {
@@ -45,6 +52,12 @@ export interface IntegrationEventSource {
         readonly events: ReadonlyArray<import("@octant/contracts").AutomationIntegrationEvent>;
         /** The complete bounded observation before event filters are applied. */
         readonly window?: import("@octant/contracts").AutomationEventSourceWindow;
+        /**
+         * Ids the source holds back for now and offers later (a burst it folds
+         * into its latest event), in neither `events` nor `window`. A routine's
+         * first look counts them as already there, so they never start its run.
+         */
+        readonly held?: ReadonlyArray<string>;
       }
     | {
         readonly kind: "unavailable";

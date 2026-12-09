@@ -385,6 +385,75 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(draft.runLevel).toBe("ask-first");
   });
 
+  it("shows a webhook routine's next condition only once the one before it is filled, and saves them", async () => {
+    const props = editorProps({
+      catalog: catalog({
+        eventSources: [
+          {
+            integrationId: "octant.webhooks",
+            sourceId: "endpoint",
+            label: "Webhook",
+            fields: [
+              { id: "endpoint", label: "Endpoint", required: true },
+              ...Array.from({ length: 16 }, (_, index) => ({
+                id: `when-${index + 1}`,
+                label: `Condition ${index + 1}`,
+                required: false,
+              })),
+            ],
+          },
+        ],
+      }),
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    expect(screen.getByLabelText("Condition 1")).toBeVisible();
+    expect(screen.queryByLabelText("Condition 2")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Condition 1"), {
+      target: { value: "body.action is opened" },
+    });
+    fireEvent.change(screen.getByLabelText("Condition 2"), {
+      target: { value: "headers.x-github-event is pull_request" },
+    });
+    expect(screen.getByLabelText("Condition 3")).toBeVisible();
+    expect(screen.queryByLabelText("Condition 4")).not.toBeInTheDocument();
+    const draft = await savedDraft(props);
+    expect(draft.trigger).toMatchObject({
+      filters: {
+        endpoint: "endpoint-id",
+        "when-1": "body.action is opened",
+        "when-2": "headers.x-github-event is pull_request",
+      },
+    });
+  });
+
+  it("shows every numbered field of a source other than the Webhook source at once", async () => {
+    const props = editorProps({
+      catalog: catalog({
+        eventSources: [
+          {
+            integrationId: "selected-connection",
+            sourceId: "labels",
+            label: "Labelled issues",
+            fields: [
+              { id: "label-1", label: "First label", required: false },
+              { id: "label-2", label: "Second label", required: false },
+            ],
+          },
+        ],
+      }),
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Labelled issues");
+    expect(screen.getByLabelText("First label")).toBeVisible();
+    expect(screen.getByLabelText("Second label")).toBeVisible();
+  });
+
   it("offers file arrivals for Code and refuses them for Chat", async () => {
     render(<AutomationDefinitionEditor {...editorProps()} />);
     await userEvent.click(screen.getByRole("button", { name: "Code" }));

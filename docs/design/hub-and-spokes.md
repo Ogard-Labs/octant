@@ -3549,7 +3549,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   may lead the spoke's clock by up to five minutes), and
   accepts a delivery only if none of its dedupe keys (the delivery id, and for
   GitHub also the body's digest, kept seven days) is already claimed. Claims
-  are never evicted to make room: a spoke holding 16 of an endpoint's
+  are never evicted to make room: a spoke holding 20 of an endpoint's
   deliveries its routine has not taken, or whose claims are full, answers
   busy and the hub keeps that endpoint's deliveries for a later look within
   the hold, while other endpoints on the spoke go on. Reading the endpoint is
@@ -3558,12 +3558,13 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   watching that endpoint without a permanent authority mismatch (including
   across rotated endpoint ids; recoverable pauses such as a temporarily disabled
   provider keep the barrier so re-enabling cannot overflow its pending list) has
-  finished with — initial baseline, claimed for a run, or dropped by a
-  missed-run policy — and never for deliveries still pending or arriving while
+  finished with — initial baseline, claimed for a run, dropped by a
+  missed-run policy, or, while that routine watches, covered by its read and
+  left out of its events — and never for deliveries still pending or arriving while
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most
-  one run a look, so each new-claim look frees at most one of those 16 places
+  one run a look, so each new-claim look frees at most one of those 20 places
   (zero when another routine on the same endpoint still needs that delivery;
   while initial baselining, missed-run drops, and retry reconciliation free
   every already-finished place together), and a burst waits on the hub rather
@@ -3623,6 +3624,32 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   service is on and the spoke's own person entered its address, and hands
   the delivery on when it returns ([Wake service](#wake-service)). The
   routine reads it at its next look, at most its poll interval later.
+- **A body waits in its own file until read.** Each accepted delivery's
+  verified body, its content type and its headers other than the signature,
+  timestamp and id headers go into one owner-only file,
+  `hub/webhook-bodies/<endpoint id>/<SHA-256 of the delivery id>.json` in
+  the data directory (folder `0o700`, file `0o600`, written to a fresh
+  staging file and renamed), so the hub state file, written whole on every
+  save, carries no body. The file is written before the delivery's row, so
+  a crash leaves only an orphan; it is deleted once the delivery is read and
+  with its endpoint, and each start removes files no unread delivery names.
+  A routine's read shows only unread deliveries, each in its window and, when
+  it meets the routine's conditions, as an event
+  ([Routines](routines.md#routines-and-the-automation-center)). On Windows
+  the file takes the profile data directory's owner-and-SYSTEM access list
+  ([Windows desktop and CLI](windows-platform.md)).
+- **A delivery can be opened after it was read.** Each accepted delivery
+  also leaves a copy under `log/` in its endpoint's folder, written the same
+  owner-only way, with its method, content type, kept headers and body cut
+  at 64 KiB, and whether it was cut. A copy lives while the spoke's
+  log of its latest 50 deliveries names it: it is deleted when its entry
+  leaves the log, with its endpoint, and at start when no entry names it.
+  The routine's detail lists the endpoint's log, a rotated endpoint's
+  entries under the ids it replaced included, and opens one delivery, with
+  the prompt its run received when it started one of the routine's runs, cut
+  at 64 KiB. The route reads for the host's own person only, at a local
+  window or a device they paired, as the source's configuration does
+  ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
   profile, and allowance apply, and the payload arrives as the event's data,
   framed as outside content, cut at 2,048 characters. A run a webhook starts

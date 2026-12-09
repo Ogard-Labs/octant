@@ -1,0 +1,37 @@
+import { Schema } from "effect";
+import { AUTOMATION_EVENT_FILTERS_MAX } from "./automationEvents";
+
+// The event sources a host offers the Automations editor live apart from
+// `automationEvents.ts`: only that editor reads them, and that module loads
+// with the app.
+
+const text = (maximum: number) =>
+  Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maximum));
+
+export const AutomationEventSourceFieldOption = Schema.Struct({
+  value: text(128),
+  label: text(128),
+});
+export type AutomationEventSourceFieldOption = typeof AutomationEventSourceFieldOption.Type;
+
+export const AutomationEventSourceField = Schema.Struct({
+  id: text(64),
+  label: text(128),
+  required: Schema.Boolean,
+  placeholder: Schema.optional(text(128)),
+  options: Schema.optional(
+    Schema.Array(AutomationEventSourceFieldOption).check(Schema.isMaxLength(100)),
+  ),
+});
+export const AutomationEventSourceChoice = Schema.Struct({
+  integrationId: text(256),
+  sourceId: text(256),
+  label: text(256),
+  fields: Schema.Array(AutomationEventSourceField).check(
+    Schema.isMaxLength(AUTOMATION_EVENT_FILTERS_MAX),
+  ),
+});
+export type AutomationEventSourceChoice = typeof AutomationEventSourceChoice.Type;
+export const AutomationEventSourceChoices = Schema.Array(AutomationEventSourceChoice).check(
+  Schema.isMaxLength(64),
+);

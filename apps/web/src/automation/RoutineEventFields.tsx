@@ -1,11 +1,32 @@
 import { useId } from "react";
-import type { AutomationEventSourceChoice } from "@octant/contracts";
+import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import type { RoutineScheduleFormState } from "./RoutineScheduleFields";
 
 const key = (source: Pick<AutomationEventSourceChoice, "integrationId" | "sourceId">) =>
   JSON.stringify([source.integrationId, source.sourceId]);
+
+/**
+ * A Webhook condition (`when-2`) shows once the one before it is filled, so
+ * the conditions open as one empty field. Every other field, of this
+ * source or any other, shows as it always has.
+ */
+function shown(
+  source: Pick<AutomationEventSourceChoice, "integrationId">,
+  id: string,
+  values: Readonly<Record<string, string>>,
+): boolean {
+  if (source.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID) return true;
+  if (!id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) return true;
+  const index = Number(id.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
+  if (!Number.isInteger(index) || index <= 1 || (values[id] ?? "") !== "") return true;
+  return (values[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index - 1}`] ?? "").trim() !== "";
+}
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -45,39 +66,41 @@ export function RoutineEventFields(props: {
           </p>
         ) : null}
       </div>
-      {selected?.fields.map((field) => {
-        const listId =
-          field.options !== undefined && field.options.length > 0
-            ? `${id}-${field.id}-options`
-            : undefined;
-        return (
-          <div className="automation-editor__field" key={field.id}>
-            <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
-            <OctantInput
-              id={`${id}-${field.id}`}
-              {...(listId === undefined ? {} : { list: listId })}
-              value={props.trigger.eventFilters[field.id] ?? ""}
-              required={field.required}
-              maxLength={256}
-              placeholder={field.placeholder}
-              onChange={(event) => {
-                const value = event.target.value;
-                props.onChange((previous) => ({
-                  ...previous,
-                  eventFilters: { ...previous.eventFilters, [field.id]: value },
-                }));
-              }}
-            />
-            {listId === undefined || field.options === undefined ? null : (
-              <datalist id={listId}>
-                {field.options.map((option) => (
-                  <option key={option.value} label={option.label} value={option.value} />
-                ))}
-              </datalist>
-            )}
-          </div>
-        );
-      })}
+      {selected?.fields
+        .filter((field) => shown(selected, field.id, props.trigger.eventFilters))
+        .map((field) => {
+          const listId =
+            field.options !== undefined && field.options.length > 0
+              ? `${id}-${field.id}-options`
+              : undefined;
+          return (
+            <div className="automation-editor__field" key={field.id}>
+              <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
+              <OctantInput
+                id={`${id}-${field.id}`}
+                {...(listId === undefined ? {} : { list: listId })}
+                value={props.trigger.eventFilters[field.id] ?? ""}
+                required={field.required}
+                maxLength={256}
+                placeholder={field.placeholder}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  props.onChange((previous) => ({
+                    ...previous,
+                    eventFilters: { ...previous.eventFilters, [field.id]: value },
+                  }));
+                }}
+              />
+              {listId === undefined || field.options === undefined ? null : (
+                <datalist id={listId}>
+                  {field.options.map((option) => (
+                    <option key={option.value} label={option.label} value={option.value} />
+                  ))}
+                </datalist>
+              )}
+            </div>
+          );
+        })}
       <div className="automation-editor__field">
         <label htmlFor={`${id}-poll`}>Check every (minutes)</label>
         <OctantInput

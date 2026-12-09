@@ -290,6 +290,7 @@ export * from "./hubThreadMovePolicy";
 export * from "./hubProvisionPolicy";
 export * from "./hubSignInPolicy";
 export * from "./hubPublicPolicy";
+export * from "./webhookRoutineRules";
 export * from "./hubPushPolicy";
 export * from "./hubWakePolicy";
 export * from "./hubGuestPolicy";

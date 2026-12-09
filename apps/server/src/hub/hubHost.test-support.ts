@@ -61,6 +61,7 @@ import { FailoverService } from "./failoverService";
 import { createHubLinkRouteHandler } from "./hubLinkRoutes";
 import { HubWebhookService } from "./hubWebhookService";
 import { SpokeWebhookService } from "./spokeWebhookService";
+import { webhookBodyFiles } from "./webhookBodyFiles";
 import { sendWebhookDelivery, spokeWebhookHubPort } from "./webhookLinks";
 import { HubVisitorService } from "./hubVisitorService";
 import { SpokeVisitorService, type VisitorThreadSource } from "./spokeVisitorService";
@@ -894,6 +895,7 @@ export async function startHubTestHost(input: {
     hub: spokeWebhookHubPort(webhookLinks),
     record: (change) => records.push(change),
     now: wakeNow,
+    bodies: webhookBodyFiles(directory),
   });
   const visitorSource: VisitorThreadSource = {
     read: () => ({

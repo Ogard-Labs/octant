@@ -51,6 +51,7 @@ export type AutomationDetailState =
       readonly automation: AutomationDefinition;
       readonly fileSource?: AutomationDetailResponse["fileSource"];
       readonly eventSource?: AutomationDetailResponse["eventSource"];
+      readonly eventSourceNotRun?: AutomationDetailResponse["eventSourceNotRun"];
       readonly finishWait?: AutomationDetailResponse["finishWait"];
       readonly runs: readonly AutomationRun[];
     }
@@ -217,6 +218,9 @@ export function useAutomationCenterController(
           automation: response.automation,
           ...(response.fileSource === undefined ? {} : { fileSource: response.fileSource }),
           ...(response.eventSource === undefined ? {} : { eventSource: response.eventSource }),
+          ...(response.eventSourceNotRun === undefined
+            ? {}
+            : { eventSourceNotRun: response.eventSourceNotRun }),
           ...(response.finishWait === undefined ? {} : { finishWait: response.finishWait }),
           runs: response.runs,
         });

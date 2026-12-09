@@ -491,7 +491,7 @@ export function createLaunchedShellClients(
  * Loads the automation wire client and its schemas on first automation call so
  * the initial shell chunk does not pay for automation codecs until needed.
  */
-function createLazyAutomationClient(options: AutomationClientOptions): AutomationClient {
+function createLazyAutomationClient(options: AutomationClientOptions): Required<AutomationClient> {
   let clientPromise: Promise<AutomationClient> | undefined;
   const load = (): Promise<AutomationClient> => {
     clientPromise ??= import("@octant/client-runtime/automation-client")
@@ -507,6 +507,14 @@ function createLazyAutomationClient(options: AutomationClientOptions): Automatio
       return load().then((client) => {
         if (client.eventSources === undefined) return [];
         return client.eventSources(signal);
+      });
+    },
+    webhookDeliveries(automationId, deliveryId, signal) {
+      return load().then((client) => {
+        if (client.webhookDeliveries === undefined) {
+          throw new Error("Webhook deliveries are unavailable.");
+        }
+        return client.webhookDeliveries(automationId, deliveryId, signal);
       });
     },
     listFinishWaitTargets(signal) {

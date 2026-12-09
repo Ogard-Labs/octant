@@ -2747,3 +2747,87 @@ describe("routines an agent repeats in its own thread", () => {
     });
   });
 });
+
+describe("webhook routines an agent proposes", () => {
+  it("creates a webhook routine with conditions, folding, a maximum age and a replay key from an agent's call, and refuses a condition it cannot read", async () => {
+    const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId: "bb000000-0000-4000-8000-000000000201",
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      scheme: "github" as const,
+      webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      published: true,
+      endpointCreated: true,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: { id: THREAD, mode: "work", projectId: PROJECT },
+      isAutomationOrigin: false,
+      proposals,
+      readPosture: () => "full-access",
+      startsActiveAtFullAccess: () => true,
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => NOW_MS,
+    });
+    const call = (extra: Record<string, unknown>) =>
+      tools.execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Review opened pull requests",
+          prompt: "Review the pull request.",
+          trigger: "webhook",
+          webhookScheme: "github",
+          requestedByPerson: true,
+          ...extra,
+        }),
+      });
+    const created = await call({
+      webhookConditions: ["headers.x-github-event is pull_request", "body.action is opened"],
+      webhookFoldSeconds: 60,
+      webhookFoldBy: "body.pull_request.number",
+      webhookMaxAgeMinutes: 30,
+      webhookReplayKey: "{{body.pull_request.number}}-{{body.action}}",
+    });
+    expect(created).toMatchObject({ result: { status: "created" } });
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keys: {
+          "when-1": "headers.x-github-event is pull_request",
+          "when-2": "body.action is opened",
+          "fold-seconds": "60",
+          "fold-by": "body.pull_request.number",
+          "max-age-minutes": "30",
+          "replay-key": "{{body.pull_request.number}}-{{body.action}}",
+        },
+      }),
+    );
+    // A condition the source cannot read creates nothing and names the refusal.
+    const unreadable = await call({ webhookConditions: ["body.action equals opened"] });
+    expect(unreadable).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "unreadable-value" },
+    });
+    expect(JSON.stringify(unreadable)).toContain("webhookConditions[0]");
+    expect(
+      await call({ webhookConditions: Array.from({ length: 33 }, () => "body.a exists") }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(
+      await tools.execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Weekly",
+          prompt: "Check.",
+          trigger: "interval",
+          everyMinutes: 60,
+          webhookConditions: ["body.a exists"],
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(createWebhook).toHaveBeenCalledTimes(1);
+  });
+});

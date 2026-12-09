@@ -17,7 +17,8 @@ import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-too
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { RoutineProposalService } from "../automation/routineProposalService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import { createRoutineManagementOperations, createRoutineTools } from "../automation/routineTools";
+import { automationDefinitionFixture } from "../automation/automationTestFixtures";
 import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
 import {
   createEnvironmentAgentTools,
@@ -764,6 +765,119 @@ describe("extended routine proposals and management", () => {
         "70000000-0000-4000-8000-000000000001",
       );
     }
+  });
+
+  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+    const webhookRoutine = automationDefinitionFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", "when-1": "body.action is opened" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Deploy hooks",
+      },
+    } as never);
+    let stored = webhookRoutine;
+    const execute = vi.fn((_command: unknown) => ({
+      kind: "automation-updated" as const,
+      automation: stored,
+    }));
+    const operations = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => stored,
+      execute: execute as never,
+      prepareEventSource: async ({ command }) => ({
+        definition: command.definition,
+        current: () => true,
+      }),
+      offerRun: () => undefined,
+      pokeScheduler: () => undefined,
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+    });
+    const tools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "work",
+        projectId: String(webhookRoutine.projectId),
+      },
+      readPosture: () => "approval-gated",
+      readStrict: () => false,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => stored,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: { requestChange: vi.fn() },
+        management: operations,
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const call = (input: Record<string, unknown>) =>
+      tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId: String(webhookRoutine.id),
+          ...input,
+        }),
+      });
+    expect(
+      await call({
+        webhookConditions: ["body.action is closed", "body.pull_request.merged is true"],
+        webhookMaxAgeMinutes: 60,
+        webhookReplayKey: "{{body.pull_request.number}}",
+      }),
+    ).toMatchObject({ result: { status: "updated" } });
+    const [command] = execute.mock.calls[0] ?? [];
+    expect(command).toMatchObject({
+      kind: "update-automation",
+      definition: {
+        trigger: {
+          filters: {
+            endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+            "when-1": "body.action is closed",
+            "when-2": "body.pull_request.merged is true",
+            "max-age-minutes": "60",
+            "replay-key": "{{body.pull_request.number}}",
+          },
+        },
+      },
+    });
+    expect(command).not.toHaveProperty("rearmEvents");
+    // Null clears a key; an unreadable one changes nothing.
+    stored = {
+      ...webhookRoutine,
+      trigger: (command as { readonly definition: AutomationDefinition }).definition.trigger,
+    };
+    expect(await call({ webhookReplayKey: null })).toMatchObject({ result: { status: "updated" } });
+    expect(execute.mock.calls[1]?.[0]).not.toHaveProperty("definition.trigger.filters.replay-key");
+    expect(await call({ webhookReplayKey: "no placeholder" })).toMatchObject({
+      isError: true,
+      result: { reason: "unreadable-value" },
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+    // A routine on another trigger takes none of these keys.
+    stored = automationDefinitionFixture();
+    expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
+      isError: true,
+      result: { reason: "invalid-input" },
+    });
   });
 
   it("wires bound routine management into Work turns through RoutineProposalService", async () => {

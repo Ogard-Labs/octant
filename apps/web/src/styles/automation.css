@@ -718,3 +718,16 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+/* A delivery's headers, body and prompt can hold lines far wider than the
+   dialog; wrapped, every line can be read, and a long block scrolls. */
+.automation-webhook-delivery pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,13 @@
 import { Schema } from "effect";
-import { AutomationEventSourceWindow } from "./automationEvents";
+import {
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AutomationEventSourceWindow,
+  AutomationIntegrationEventTrigger,
+} from "./automationEvents";
+import { WEBHOOK_DEDUPE_RETENTION_MS } from "./hubPublic";
+import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
+import { decodeAutomationQueryResponse } from "./automationQueryResponses";
 import { describe, expect, it } from "vitest";
 import {
   AutomationDefinition,
@@ -9,7 +17,6 @@ import {
   decodeAutomationDefinition,
   decodeAutomationEvent,
   decodeAutomationQuery,
-  decodeAutomationQueryResponse,
   decodeAutomationRun,
   decodeAutomationRunReportedResult,
   decodeAutomationThreadRoutineRequest,
@@ -1679,6 +1686,40 @@ describe("integration source coverage receipts", () => {
       { ids: Array.from({ length: 257 }, (_, index) => `run-${index}`), atLimit: false },
     ])
       expect(() => decode(window)).toThrow();
+  });
+
+  it("accepts a trigger with thirty-seven filter keys and a source with thirty-seven fields, and refuses thirty-eight", () => {
+    const trigger = (count: number) => ({
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      filters: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`key-${index}`, "x"]),
+      ),
+      pollMinutes: 1,
+      automaticStartLimit: 8,
+    });
+    const choice = (count: number) => ({
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      label: "Webhook",
+      fields: Array.from({ length: count }, (_, index) => ({
+        id: `key-${index}`,
+        label: "Key",
+        required: false,
+      })),
+    });
+    const decodeTrigger = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
+    const decodeChoice = Schema.decodeUnknownSync(AutomationEventSourceChoice);
+    expect(Object.keys(decodeTrigger(trigger(37)).filters)).toHaveLength(37);
+    expect(decodeChoice(choice(37)).fields).toHaveLength(37);
+    expect(() => decodeTrigger(trigger(38))).toThrow();
+    expect(() => decodeChoice(choice(38))).toThrow();
+  });
+
+  it("lets a webhook routine fold and age deliveries over the seven days a spoke keeps one", () => {
+    expect(AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX * 1_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+    expect(AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX * 60_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
   });
 });
 

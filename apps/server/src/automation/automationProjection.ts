@@ -173,6 +173,8 @@ export class AutomationProjection implements Projection {
   ];
   readonly #fileSources = new Map<AutomationId, AutomationFileSourceCheckpoint>();
   readonly #eventSources = new Map<AutomationId, AutomationEventSourceCheckpoint>();
+  /** Per routine since it was last armed: events its source left out while it watched. */
+  readonly #eventSourceNotRun = new Map<AutomationId, number>();
   readonly #finishWaits = new Map<AutomationId, AutomationFinishWaitRecord>();
   readonly #definitions = new Map<AutomationId, AutomationDefinition>();
   readonly #runs = new Map<AutomationRunId, AutomationRun>();
@@ -186,6 +188,7 @@ export class AutomationProjection implements Projection {
   clear(): void {
     this.#fileSources.clear();
     this.#eventSources.clear();
+    this.#eventSourceNotRun.clear();
     this.#finishWaits.clear();
     this.#definitions.clear();
     this.#runs.clear();
@@ -215,7 +218,7 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))
         )
           throw invalidFileSourceFrame(event);
-        this.#eventSources.set(payload.automationId, payload.checkpoint);
+        this.#setEventSource(payload.automationId, payload.checkpoint, previous);
         this.#definitions.set(payload.automationId, {
           ...definition,
           version: event.aggregateVersion,
@@ -226,7 +229,7 @@ export class AutomationProjection implements Projection {
       case AUTOMATION_DEFINITION_CREATED: {
         const payload = decodeDefinitionCreated(event.payload);
         if (!this.#definitions.has(payload.automation.id) && payload.eventSource !== undefined)
-          this.#eventSources.set(payload.automation.id, payload.eventSource);
+          this.#setEventSource(payload.automation.id, payload.eventSource, undefined);
         if (!this.#definitions.has(payload.automation.id) && payload.fileSource !== undefined) {
           validateFileSourceFrame(payload.fileSource, event);
           this.#fileSources.set(payload.automation.id, payload.fileSource);
@@ -260,7 +263,11 @@ export class AutomationProjection implements Projection {
         const existing = this.#definitions.get(payload.automation.id);
         if (existing !== undefined && existing.version >= payload.automation.version) return;
         if (payload.eventSource !== undefined)
-          this.#eventSources.set(payload.automation.id, payload.eventSource);
+          this.#setEventSource(
+            payload.automation.id,
+            payload.eventSource,
+            this.#eventSources.get(payload.automation.id),
+          );
         const previous = this.#fileSources.get(payload.automation.id);
         if (payload.fileSource !== undefined) {
           validateFileSourceFrame(payload.fileSource, event);
@@ -358,6 +365,49 @@ export class AutomationProjection implements Projection {
 
   getFileSource(automationId: AutomationId): AutomationFileSourceCheckpoint | undefined {
     return this.#fileSources.get(automationId);
+  }
+
+  /**
+   * How many events the routine's source covered and left out while it
+   * watched (a webhook delivery that did not match, was too old, a replay, or
+   * folded into a later one, or a waiting one its edited conditions no longer
+   * take) since the routine was last armed.
+   */
+  getEventSourceNotRun(automationId: AutomationId): number | undefined {
+    return this.#eventSourceNotRun.get(automationId);
+  }
+
+  #setEventSource(
+    automationId: AutomationId,
+    checkpoint: AutomationEventSourceCheckpoint,
+    previous: AutomationEventSourceCheckpoint | undefined,
+  ): void {
+    this.#eventSources.set(automationId, checkpoint);
+    if (!checkpoint.baselineReady) {
+      this.#eventSourceNotRun.set(automationId, 0);
+      return;
+    }
+    if (previous?.baselineReady !== true) return;
+    const seen = new Set(checkpoint.seen);
+    const before = new Set(previous.observedWindow ?? []);
+    const window = new Set(checkpoint.observedWindow ?? []);
+    const waiting = new Set(checkpoint.pending.map((event) => event.id));
+    const left =
+      (checkpoint.phase === "watching"
+        ? [...window].filter((id) => !seen.has(id) && !before.has(id)).length
+        : 0) +
+      // A waiting event the source still covers but no longer offered was
+      // dropped because the routine's current filters no longer take it, on
+      // any look, a held one included; one that was claimed is offered, so it
+      // is seen.
+      previous.pending.filter(
+        (event) => window.has(event.id) && !waiting.has(event.id) && !seen.has(event.id),
+      ).length;
+    if (left > 0)
+      this.#eventSourceNotRun.set(
+        automationId,
+        (this.#eventSourceNotRun.get(automationId) ?? 0) + left,
+      );
   }
 
   getEventSource(automationId: AutomationId): AutomationEventSourceCheckpoint | undefined {

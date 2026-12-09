@@ -101,6 +101,7 @@ import {
   armFinishWaitAsTurn,
   canArmFinishWaitPrincipal,
   createAutomationRouteHandler,
+  type AutomationRouteDependencies,
 } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
@@ -260,6 +261,8 @@ export interface WebhookEndpointPort {
   >;
   readonly remove: (endpointId: string) => Promise<unknown>;
   readonly publicOrigin: () => string | undefined;
+  readonly deliveryLog: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["log"];
+  readonly deliveryDetail: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["detail"];
 }
 
 export function wireAutomation(deps: AutomationDependencies) {
@@ -1835,6 +1838,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
   const automationRouteDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     eventSourceChoices: integrationEventSources.choices,
+    webhookDeliveries: {
+      log: (endpointId) => webhookEndpointSlot.current()?.deliveryLog(endpointId) ?? [],
+      detail: (endpointId, deliveryId) =>
+        webhookEndpointSlot.current()?.deliveryDetail(endpointId, deliveryId),
+    },
     prepareEventSource,
     projection: persistence.automationProjection,
     commands: {
@@ -2062,7 +2070,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         kind: "integration-event",
         integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
         sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
-        filters: { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
+        filters: { ...input.keys, [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
         pollMinutes: 1,
         automaticStartLimit: 8,
       },

@@ -94,6 +94,8 @@ export interface WebhookRoutineCreateInput {
   readonly freshSession?: boolean;
   /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
   readonly runLevel?: AutomationRunLevel;
+  /** The routine's conditions, folding, maximum age and replay key, as Webhook source keys. */
+  readonly keys?: Readonly<Record<string, string>>;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }

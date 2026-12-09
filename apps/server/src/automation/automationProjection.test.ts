@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AutomationDefinition as AutomationDefinitionSchema,
   AutomationSummary,
   decodeAutomationRun,
   deriveAutomationOccurrenceKey,
@@ -690,6 +691,105 @@ describe("automation projection", () => {
     expect(rebuilt.listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 })).toEqual(
       projection.listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 }),
     );
+  });
+});
+
+describe("a webhook routine's deliveries that did not start a run", () => {
+  it("counts deliveries that did not start a run, and rebuilds the same count from the journal", () => {
+    const { store, projection } = createHarness();
+    const identity = "b".repeat(64);
+    const base = automationDefinitionFixture({ id: automationId("1201") });
+    const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+      ...base,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: {},
+        sourceIdentity: identity,
+        sourceLabel: "Fixture deliveries",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    });
+    const checkpoint = (
+      revision: number,
+      baselineReady: boolean,
+      seen: ReadonlyArray<string>,
+      observedWindow: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
+      held = false,
+    ) => ({
+      sourceIdentity: identity,
+      observationRevision: revision,
+      automaticStarts: 0,
+      baselineReady,
+      seen,
+      pending: pending.map((id) => ({
+        id,
+        label: id,
+        occurredAt: now,
+        data: "{}",
+        routineOutput: false,
+      })),
+      observedAt: now,
+      observedWindow,
+      ...(held
+        ? { phase: "held" as const, reason: "busy-input" as const }
+        : { phase: baselineReady ? ("watching" as const) : ("arming" as const) }),
+      coverageGap: false,
+    });
+    store.appendDefinitionCreated({
+      automation: definition,
+      eventSource: checkpoint(0, false, [], []),
+    });
+    let version = 1;
+    const look = (
+      revision: number,
+      seen: ReadonlyArray<string>,
+      window: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
+      held = false,
+    ) => {
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: version,
+        events: [
+          {
+            kind: "event-source-observed",
+            definitionRevision: definition.definitionRevision,
+            checkpoint: checkpoint(revision, true, seen, window, pending, held),
+            at: later,
+          },
+        ],
+      });
+      version += 1;
+    };
+    // The baseline look counts nothing it left out.
+    look(1, ["a"], ["a", "b"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(0);
+    look(2, ["a", "d"], ["a", "b", "c", "d"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(1);
+    // A delivery still in the window is counted once.
+    look(3, [], ["c", "e"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    // A waiting delivery its routine's edited conditions now leave out is counted.
+    look(4, ["e", "p"], ["c", "e", "p"], ["p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    look(5, ["e"], ["c", "e", "p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    // So is one dropped on a look that holds the routine for a new arrival.
+    look(6, ["e", "q"], ["c", "e", "q"], ["q"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    look(7, ["e", "r"], ["c", "e", "q", "r"], ["r"], true);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
+
+    const replay = store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const rebuilt = new AutomationProjection();
+    for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
+    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(4);
   });
 });
 

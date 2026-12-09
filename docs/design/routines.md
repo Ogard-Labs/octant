@@ -161,6 +161,88 @@ Chat still take no app-managed tools.
   and three pages. Its identity binds the viewer and workspace, and ordinary
   issue updates do not repeat an assignment: an issue must be observed absent
   and then present to produce another assignment occurrence.
+  The Webhook source a spoke contributes for its own endpoints
+  ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
+  endpoint's unread deliveries. Its optional keys `when-1` to `when-32` are
+  conditions, each `<expression> <test>`. An expression is `body.<path>` or
+  `headers.<name>` (lower case) for a header the hub carries to a routine,
+  which is `content-type` or `x-github-event`: the hub forwards only the
+  headers its schemes sign or name, and the spoke keeps none of those that
+  only prove a delivery. Save refuses a condition, fold key or replay key on
+  any other header or on a query value, and names it; a path segment ending in
+  `[]` applies the rest of the path to each element of an array. A test is
+  `is a, b`, `is-not a, b` (for a `[]` path, no element equals one),
+  `starts-with text` or `exists`, exact and case-sensitive. A JSON body is
+  read as JSON whatever its content type, and a form body as fields, the
+  first value of a repeated name winning. Every condition must hold; a
+  scalar is compared as text, and an object or array passes only `exists`.
+  A missing path, or a body that is neither, fails every test but `is-not`.
+  A delivery that does not match is covered by the read and left out of its
+  events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
+  make a burst one run (`fold-by` alone folds over 120 seconds): a group is
+  the matching deliveries the hub received within the window of the group's
+  first, with the same `fold-by` text when it is set (a delivery with no
+  value there is a group of its own). While a group's window is open its
+  latest delivery waits and every earlier one is let go at once, so a group
+  holds one unread place however long the burst; once the window has passed,
+  the group's latest delivery is the event, labelled "latest of N". The
+  spoke records each group's members among its seven-day claims, so the
+  count survives the earlier ones being read. Those records belong to the
+  routine's conditions, folding, maximum age and replay key together, so an
+  edit of the replay key or maximum age, like one of the conditions or
+  folding, starts new groups. A group still open at a
+  routine's first look was already there, so it never starts that routine's
+  run; the source names such held-back deliveries apart from its events and
+  window. Runs are fewer and later by up
+  to the window plus one look. `max-age-minutes` (1 to 10,080, seven days) leaves out a
+  delivery the hub received longer ago. Neither has a product ceiling: the
+  spoke keeps a delivery, and the records folding and replay keys read, for
+  seven days, so no delivery a routine reads is older and a longer window or
+  age would never act. Each floor is the smallest whole unit; zero would
+  fold nothing, which an empty key already says, or skip every delivery. `replay-key` is a template with at
+  least one placeholder in the same grammar, other text allowed
+  (`pr-{{body.number}}`); a delivery whose filled key the endpoint saw in the
+  last seven days starts nothing. The first delivery, in the order received,
+  to fill a key records its digest among the spoke's seven-day claims, and
+  routines with the same template share the record; a different template
+  that fills to the same text keeps its own. A delivery with no value
+  for a placeholder is never a replay. Records made before a rotate still
+  count at the new address. A changed template starts a record of its own,
+  so a delivery from the last seven days can start a run again under it.
+  When the spoke's 50,000 claims are full, the oldest replay records make
+  room (a busy spoke can reach the bound at about five deliveries a minute);
+  dedupe keys and fold records are never dropped. The order is age, then replay key,
+  then conditions, then folding. The routine's detail lists the endpoint's
+  recent deliveries with their outcomes; opening one shows its method,
+  content type, kept headers and body (cut at 64 KiB) as plain
+  text and, when it started a run of this routine, the prompt that run
+  received, for the host's own person only
+  ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
+  its source left out while it watched since it was last armed (a creation
+  or a re-arm starts the count again); the count is rebuilt from the
+  journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
+  refuses it and a stored routine with one stops as `source-unavailable`.
+  A source's identity covers what it reads, and an edit that keeps the
+  identity keeps the checkpoint with no Review and re-arm (maintainer
+  decision, 2026-12-07). The GitHub and Linear identities cover every
+  filter, so a changed filter there still needs re-arm. The Webhook source's
+  identity is its endpoint alone: a person's or agent's edit of the
+  conditions, folding, maximum age or replay key is saved as it is and
+  changes only which of the same deliveries start a run: a delivery already
+  waiting to run is judged again under the edited rules when it is claimed,
+  and one they no longer take starts nothing and is counted with those that
+  did not start a run. A changed endpoint needs Review and re-arm.
+  A trigger holds at most 37 filter keys and a source offers at most 37
+  fields, for every source: that fits a webhook routine's 32 conditions
+  beside its endpoint, folding, maximum age and replay keys, and it bounds
+  the size of every trigger the journal keeps. The 32 is no product ceiling
+  but the bound on one routine definition, which is journaled on every edit
+  and sent whole to every client: 32 conditions of at most 256 characters
+  hold 8,192 characters, the bound on a routine's task, and 32 is the count
+  the contract's other lists on one routine keep. An older build or paired
+  client refuses a trigger with more than 16 keys, and with it the whole
+  routine list or detail that holds one: the phone app's routines panel
+  keeps its last answer, or shows none, until the app is updated.
   The existing host scheduler polls at the person's 1–60 minute interval,
   with at most two source observations in flight and a 20-second observation
   stage bound. Rate-limited sources preserve their cursor and honor a bounded
@@ -171,7 +253,11 @@ Chat still take no app-managed tools.
   every visible old run is new. The source supplies bounded window identities
   before conclusion filtering, so an unmatched run can prove overlap and a
   filtered subset cannot hide a lost full window. The journal retains that
-  coverage receipt independently from matching-event deduplication. Failed
+  coverage receipt independently from matching-event deduplication. A source
+  that holds its events until the host acknowledges them (the Webhook source)
+  frees an event once every enabled routine on it has finished with it: the
+  routine saw the event and no longer waits to run it, or, while watching, the
+  source covered the event in its window and left it out of the events. Failed
   observations preserve the last complete observation time, so recovery still
   applies the selected offline policy to the whole gap. Exhausted cursor bounds
   also require review.
@@ -356,7 +442,13 @@ Chat still take no app-managed tools.
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, or weekly at a local time in an IANA zone), and a missed-run
-  policy. It names nothing else: the thread's own Project and mode are implied,
+  policy. A webhook routine may also take `webhookConditions` (up to 16),
+  `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
+  `webhookReplayKey`, which become the Webhook source's keys above; keys the
+  source would not bind create nothing, and the tool returns the refusal
+  kind. `octant_routines` `update` takes the same five for a webhook routine
+  and saves them with no re-arm (maintainer decision, 2026-12-07). It names
+  nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
   authority. A Chat thread in a Chat Project is offered it only for a
   routine in itself, a follow-up or a repeating one (below); a Chat thread outside a Project and a Side Chat
