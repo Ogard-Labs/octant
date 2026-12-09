@@ -1060,9 +1060,10 @@
   registry work, not a new trust boundary. Conflicting facts stay under their owning host;
   create and mutation routing name one destination and refuse when that host is
   not routable — they never queue offline work or convert one host's read model
-  into authority on another. An agent message to a thread on another hub
-  member is not offline work: it carries no authority and the receiver admits
-  it afresh, so it waits on the sender until that member answers
+  into authority on another. An agent's thread action on another hub
+  member is no exception: it goes at once or returns `unreachable`, nothing
+  waits on either side, and the receiver decides it under the grant it gave
+  the sender
   ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)). An all-hosts list keeps every registered host;
   an unreachable host's cached items stay listed as stale and read-only, and
   an authority-bearing mutation is allowed only on a host whose read model is
@@ -1073,7 +1074,7 @@
   hub-and-spoke design keeps this rule: a hub introduces hosts and
   devices to each other, an introduction grants only what the receiving host's
   person allowed when it joined the hub (by default full membership, which
-  never reaches Full access, and an agent from another member never answers
+  starts at Ask first, and an agent from another member never answers
   an approval), each host
   stays the only authority over its own threads and journal, and what one host
   may do on another is only the grant the receiving host keeps

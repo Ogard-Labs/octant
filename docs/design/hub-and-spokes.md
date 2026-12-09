@@ -79,7 +79,7 @@ accepts, and one outcome word back), read narrowly as the delivery plan's
 closing note records; it has run only between hosts on loopback with a fake
 view of the provider's own app, never against a real provider sign-in. After this slice every delivery-plan slice up to 10 is built. Slice 11,
 [messaging between members](#messaging-between-members), was added on
-2026-11-07 and is designed, not built. Slice 12,
+2026-11-07 and rebuilt to the 2026-12-08 rule. Slice 12,
 [moving a thread to another member](#moving-a-thread-to-another-member), was
 added the same day and is designed, not built. Slices 13 to 20, starting a
 coding session on any member from one window, the hub as the front door, Code
@@ -1804,18 +1804,25 @@ A peer grant names:
   Project allows Full access);
 - which provider profiles on B that work may use;
 - whether A may read B's status;
-- whether A may list and message B's tagged threads (the Message item, see
-  [Messaging between members](#messaging-between-members)); and
-- whether A may read open Work and Code thread status or transcripts in named
-  Projects on B (`readThreads`, with depth `status` or `status-and-text`,
-  bound to A's identity key fingerprint when granted; absent is off, never in
-  the full-member grant, changed only on B, and dropped on key swap). The hub
-  keeps no peer grants, so it holds its own `readThreads` Project list and
-  depth for full members, editable in Settings and via `octant hub read-threads`.
+- whether A's agents may read open Work and Code thread status or transcripts
+  on B (`readThreads`: named Projects or all of them, with depth `status` or
+  `status-and-text`, bound to A's identity key fingerprint; in the full-member
+  grant for all Projects with text, changed only on B, and an explicit empty
+  list is off); and
+- whether A's agents may start and steer threads on B (`threadActions`: named
+  Projects or all of them; in the full-member grant for all Projects), at the
+  grant's level, fenced below Full access (see
+  [Messaging between members](#messaging-between-members)).
 
-The full-member grant lets A read B's status, message B's tagged threads, and
-delegate into every Project on B, at Work ask-first or Code approval-gated
-(never Full access), with B's default provider profile. For a guest it is the ordinary paired-device
+The hub keeps no peer grants, so it holds its own read-threads Project list
+and depth for full members, editable in Settings and via `octant hub
+read-threads`, and its own **Agents from other computers** switch.
+
+The full-member grant lets A read B's status, read and act on B's Work and
+Code threads, and delegate into every Project on B, at Ask first (Work
+ask-first, Code approval-gated), with B's default provider profile. B's person
+may set the grant's level to any level a thread runs at, and Full access for
+named Projects or for all of them in one choice. For a guest it is the ordinary paired-device
 authority in every Project on B, including answering B's approvals the way a
 paired phone does today. A browser guest reaches a spoke the way
 [decision H15](#decisions) settles.
@@ -2008,71 +2015,112 @@ thread cannot.
 
 ### Messaging between members
 
-An agent's thread on one member can message a running thread on another
-member, so agents on the person's computers can coordinate, whichever provider
-each runs. It extends the one-host channel in
-[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
-everything that rule says holds on each host, and this section states only what
-changes when the two threads live on different members. Delegation hands work
-to another spoke; a message hands text to a thread that already runs there.
+An agent's thread on one member reads, starts, messages, steers and stops Work
+and Code threads on another member, whichever provider each runs, with the
+same `octant_threads` actions it has on its own computer
+([Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+Delegation hands a task to a helper there; these actions work with threads
+that already run there, or start new top-level ones. There is no per-thread
+tag and no Message item: the grant below decides. Chat stays out, as on one
+computer.
 
-**The tag.** A Code thread takes part only when a person turned on **Reachable
-from my other computers** for it, in the thread's header menu and its row's
-context menu, on the host that owns the thread (a window there, or an owner
-device after a fresh unlock). It is off for every thread by default; an agent,
-the hub, and a peer cannot turn it on; and turning it on or off is journaled on
-that host as `thread.member-reachable-set@1` with its principal. A thread that
-is completed, archived, deleted, or in Plan keeps its tag but takes part in
-nothing until it is active Code outside Plan again. Both ends need the tag: a
-thread may send to another member only while it is tagged itself, so the
-person opted in on both sides and the recipient can always answer. Turning the
-tag on also turns on the thread's **Wake when a message arrives** switch,
-which can then be turned off on its own (see
-[Waking an idle thread](#waking-an-idle-thread)).
+**Every request is a signed member request.** The asking member A sends each
+read and action to member B directly, over B's pinned private listener, signed
+with A's identity key the way delegation is. The hub carries none of it, and
+nothing goes through a relay or any service Octant runs.
 
-**Who.** Spokes, the hub's own threads (the hub is also its own spoke), and a
-standby's own threads may send and receive; a guest runs no agents and does
-neither. Only Code to Code, as on one host: Chat, Work, and child runs neither
-send nor receive across members, and a delegated thread on B takes part only if
-a person tags it.
+**The grant (amended 2026-12-08).** B's peer grant for A holds two items for
+this: **Read threads** (`readThreads`: its Projects or all of them, and depth
+`status` or `status-and-text`) and **Start and steer threads**
+(`threadActions`: its Projects or all of them). The full-member grant
+(decision H2) holds both, in every Project, with depth `status-and-text`. A
+grant stored before the two items existed reads them as on while its other
+items still match the earlier full-member grant, the rule Move in already
+follows; an explicit empty list is off. B's person narrows or removes either
+per member in Settings → Hub, and the hub has its own switch for its members,
+**Agents from other computers**, on by default, under which they act at Ask
+first and fenced.
 
-**The Message item.** A peer grant gains one item, **Message**: member A may
-list B's tagged threads and send them messages. It is in the full-member grant
-(decision H2), because the tag, off by default, is the consent that matters,
-and the item only says which members may use it. A spoke also holds a peer
-grant for its hub whose only item is Message, ticked at join and changeable
-there, so the hub's own threads can take part. Rationale: a compromised hub can
-already introduce a fake member that gets the full-member grant, so this adds
-no power a compromised hub lacked; a spoke that wants none unticks it.
+**The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
+first, Accept edits, Auto or Full access, where Full access names Projects or
+covers all of them in one choice. The full-member grant starts at Ask first. A
+thread A's agent starts or acts on runs at most at the lower of the calling
+turn's level, which A sends, and the grant's level for that Project. A launch
+naming a higher level is refused, since nobody on B can be asked, and a target
+thread already above the ceiling is refused. Neither shows a card.
 
-**Finding and reading threads across members (amended 2026-11-29).**
-`octant_threads list` takes an optional `member`, a roster member id. On a
-person-started or coordinator turn, A's host sends B a signed, pinned member
+**The fence.** Below Full access, A's agents change only threads A's agents
+started on B. B records each start as `hub-and-spokes.thread-action@1` on the
+started thread's own aggregate, with `fenced`, and reads the fence from that
+record. Reads are not fenced. A thread started under a fence acts on no third
+computer: its own `octant_threads` sends nothing to a member other than the
+one that started it. A Full access grant is not fenced. Rationale: a limited
+grant says which of B's threads A may change; without the fence, A could
+steer every thread the person runs there.
+
+**Acting.** `octant_threads` sends every action on a remote reference
+`<thread id>@<project id>@<member id>` (`send`, `interrupt`, `organize`,
+`update`, `configure`, `queue` and `pending-requests`) to B's
+`POST /api/hub/peer/threads/act`, and `launch` with `member` and that
+computer's `projectId` starts top-level threads there. `transfer` and
+`attach` name the caller's own files or thread and stay on one computer. The
+body limit is 512 KiB, enough for a message of 120,000 characters in any
+script. A's host checks its own caller first (mode, Plan, the profile), and
+B checks the grant, the Project, the ceiling and the fence before any side
+effect, then runs the action through the same Work and Code thread actions a
+Work turn uses on a thread in another Project, as B's host scope. Strict on
+the target thread, or any other ask, is refused as not approved. A Project
+with a provider rule takes no action, as it answers no read.
+
+**What crosses back.** A message B delivers marks the receiving thread with
+`thread.external-content-ingested@1` and arrives framed as data, under a host
+sentence that names an agent's thread on A. B's answer, with each reference
+rewritten so A can act on it next, is text another computer wrote: A marks the
+calling thread the same way before returning it, and frames it. Every
+refusal answers `unauthorized` in the same words, whatever the reason, so no
+refusal confirms a thread exists; B's own words never reach the model.
+
+**A member that does not answer.** A call to a member that does not answer
+returns `unreachable` at once, and nothing queues on either side. A member
+that does not know the route answers `"That computer does not answer this
+yet."`.
+
+**Records.** B journals each action it was asked for as
+`hub-and-spokes.thread-action@1`: the member, the action, the Project and
+thread, and done, refused or failed. A journals each one its thread sent as
+`thread.member-action-sent@1` on that thread: the member, the action, and
+done, refused, unreachable, unsupported or failed. Neither carries a message,
+title or any other text. A grant change is
+`hub-and-spokes.thread-actions-grant-changed@1` on the membership stream. A
+thread A's agent started reads "Started by an agent on ‹A›" in B's rows and
+pane header.
+
+**Finding and reading threads across members (amended 2026-12-08).**
+`octant_threads list` takes an optional `member`, a roster member id. On any
+running turn with the wider view, A's host sends B a signed, pinned member
 request (`POST /api/hub/peer/threads`), and B answers with its open Work and
-Code threads in the Projects B's `readThreads` grant names for A (or the hub's
-own `readThreads` list when B is the hub), dropping any Project that carries a
+Code threads in the Projects B's Read threads grant covers for A (or the hub's
+own read-threads list when B is the hub), dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
-With depth `status-and-text`, A may also `read` a remote reference via
-`POST /api/hub/peer/threads/read` (A taints the calling thread with
+`list` without `member` names each member and whether it answered. With depth
+`status-and-text`, A may also `read` a remote reference via
+`POST /api/hub/peer/threads/read` (A marks the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before
 returning it, journaling `thread.sibling-observed@2` with `targetMemberId`).
 B shares transcript text only when it can verify the absence of managed
 connector history. The member signature proves the identity of the other
 host, and connector sharing is granted to a specific provider account
 ([Hard lines](../architecture.md#overview-and-principles)).
-With either `status` or `status-and-text`, A may `wait` via a bounded loop of
+With either depth, A may `wait` via a bounded loop of
 `POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
 `idle`, or `done` plus the newest completed turn id and timestamp when
 present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
 without transcript text or titles, and collapses missing grants, provider-ruled
 Projects, connector history it cannot share, and unknown threads into one
-uniform `unauthorized` refusal. An
-offline member marks `list` `unreachable: true` and returns `unavailable` for
-`read` (nothing cached); an older host answering 404/405 returns `"That
-computer does not answer this yet."`. `send` continues to require the
-local/tagged messaging rules below.
+uniform `unauthorized` refusal. An offline member marks `list`
+`unreachable: true` and returns `unavailable` for `read` (nothing cached).
 
 **Cross-host thread finish waits (amended 2026-11-29).** A person on member A
 may arm a one-shot `thread-finished` follow-up or routine wait watching a
@@ -2090,104 +2138,6 @@ the roster or swaps keys, or the thread is deleted, archived, or moved, A marks
 the wait `unavailable` ("cannot be checked") and starts nothing. An older member
 refusing `/api/hub/peer/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
-
-**Sending.** A's host admits the send under the local rules (Code, not Plan,
-the profile names `octant_threads.send`, at most four recipients, a 64 KiB
-body, eight messages waiting per sender), journals `agent.message-sent@1` with
-the remote recipient's reference, and keeps the body in its own store. It then
-sends B a signed member request (`POST /api/hub/peer/messages`) over B's
-pinned listener, signed with A's identity key the way delegation is. B checks
-that A is in the roster it holds, that A's peer grant carries Message, and that
-the recipient is an active tagged Code thread. If all hold, B journals
-`agent.message-received@1` on its own `agent-message` aggregate with principal
-`peer:A`, the sender's remote reference, and an opaque reference to the body in
-B's store, and answers `accepted`; A journals `agent.message-forwarded@1` and
-deletes its copy of the body. Any other answer is `unauthorized`, in the same
-words for every reason, and A journals `agent.message-refused@1`. B holds at
-most eight waiting messages per remote sender thread and 32 per member; past
-either, it refuses until a turn carries some.
-
-**A member that cannot be reached.** A message B has not answered stays
-waiting on A. A sends it again with backoff while the member is unreachable,
-until B answers or the 24-hour deadline passes, when A journals
-`agent.message-expired@1`. Every try carries the same message id, and B keeps
-one message per id, so a lost answer never doubles a message. Rationale:
-Architecture says nothing queues offline work for another host. A message is
-not work: it carries no authority, starts nothing, and B decides afresh when it
-arrives. Waiting on the sender is what the one-host channel already does, so
-this is the same rule with a network in between.
-
-**Delivery on B.** Delivery follows the one-host rule on B. When the
-recipient's next Code turn assembles its context, B rechecks that the recipient
-is still active and tagged, that A is still in the roster, that A's grant
-still carries Message, and that A has not withdrawn the message (below), and
-refuses otherwise. A delivered message marks the
-recipient with `thread.external-content-ingested@1` under the source label
-`member-message` and joins the turn as one context block: a host sentence that
-names the sending member and the sender's remote reference, then the body
-inside the shared external-data frame. A message grants no authority on B and
-never answers an approval there; the only turn it can start is the wake turn
-below. The agent on B replies by sending to the reference in that sentence.
-
-#### Waking an idle thread
-
-Waking follows the one-host rule in
-[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
-a message to an idle thread whose **Wake when a message arrives** switch is on
-starts one bounded, `agent`-initiated turn there. Across members, only these
-parts differ:
-
-- B starts the wake turn when it accepts the message, and the turn's host
-  sentence and the thread's row name the member that woke it. The turn is
-  journaled with the initiator kind `member-message`.
-- The hop count travels in A's signed request, set by A from its own record.
-  B cannot check it, so a member that sends a false count is still held by
-  B's one-at-a-time and hourly bounds, which B counts itself and which cover
-  local and member messages together.
-- Turning the tag off stops new wake turns from members, as turning off the
-  wake switch does.
-
-Rationale: a compromised member could otherwise turn one message into
-unbounded turns on B. B's own bounds cap what it can spend there without B
-having to trust anything A counts.
-
-**The sender's end after B accepts.** The one-host rule rechecks the sender at
-delivery. Across members B cannot see the sender, so A tells it. When a
-sending thread stops being eligible (it is completed, archived, deleted, or
-purged, or a person turns its tag off), A sends B a signed member request
-(`POST /api/hub/peer/messages/withdraw`) naming every message from that thread
-that B accepted and has not yet delivered. B refuses each one at once, deletes
-its body, and sends the `refused` receipt back. A withdraw that cannot reach B
-is sent again with the same ids until B answers or the message's 24-hour
-deadline passes. A thread that only dropped to Plan withdraws nothing, because
-Plan stops a thread from sending, not from having sent. Rationale: if B asked A
-before every delivery, delivery would depend on A being online, and waiting for
-an unreachable member would no longer work. The cost is a window: while A
-cannot reach B, B may still deliver a message whose sender A already closed.
-That message is unchanged text the sender wrote while it was eligible, framed
-and tainting, so the window exposes nothing the person had not allowed when it
-was sent.
-
-**Receipts.** B sends `delivered`, `acknowledged`, `refused`, and `expired`
-back to A as signed member requests (`POST /api/hub/peer/messages/receipts`)
-that name only the message id. A records them on its own message, so the
-sender's `receipts` reads the same states as on one host, plus `forwarded`. A
-receipt that cannot reach A is sent again with the same id until A answers or
-a day has passed; a receipt A cannot match to a message it sent is dropped.
-
-**Leaving and revoking.** When B's person unticks Message for A, removes A, or
-B sees A's removal in a newer roster, B refuses every waiting message from A at
-its next delivery check, and every new one. Turning off a thread's tag makes B
-refuse messages to it the same way. On A, messages waiting for a member that
-left the roster are refused at the sender's next send. The hub never carries a
-message: members reach each other directly, as for delegation, and the hub only
-introduces them.
-
-Rationale: tagging threads rather than whole Projects lets a person open one
-long-running coordinator on each computer without exposing every thread there.
-Reusing delegation's signed member request gives each message a sender
-identity checked against the roster and a receiver that keeps the final say,
-so no host trusts another more than the hub-and-spoke rules already allow.
 
 ### Moving a thread to another member
 
@@ -2575,7 +2525,7 @@ for Move after this turn.
 - Never: credentials and sign-ins, the provider's own session, remembered Full
   access, session grants and "always allow" answers, running terminals and
   processes, dev-server previews, Browser pages and profiles, device panes,
-  routines, the Reachable tag, Project memory, and Project artifacts (which
+  routines, Project memory, and Project artifacts (which
   [artifact replica sync](artifact-replica-sync.md) carries when it is on).
   The receipt names each one that applied to the thread.
 
@@ -4070,10 +4020,9 @@ Firebase credentials on every spoke:
 | Roster, standby order, removal                    | The hub; a standby adds and removes while standing in                                                                     | Changed in standby order by a standby                                                                       |
 | Delegation request and result reference           | The delegating spoke (A)                                                                                                  | Treated as authority on B                                                                                   |
 | Delegated thread                                  | The receiving spoke (B), principal `peer:A`                                                                               | Approvable from A or the hub                                                                                |
-| A message between members                         | The sender (A) until B accepts it, then B, `peer:A`                                                                       | Carried by the hub; a body in either journal                                                                |
+| A thread action from another member               | The receiving member (B), checked against A's grant, its level and its fence; recorded on both                            | Carried by the hub; queued for a member that does not answer; a message or title in either record           |
 | A moved thread                                    | The source until the destination commits, then the destination, as the person's own thread (owner device, `owner-unlock`) | Able to take turns on two hosts unless the person chose Take back or Activate anyway; journaled as `peer:A` |
 | A handover                                        | The source until a destination reports it continued, then the destination's new thread                                    | Carried by the hub; a credential or an absolute path in its note                                            |
-| A thread's Reachable tag                          | The host that owns the thread, set by a person                                                                            | Set by an agent, the hub, or a peer                                                                         |
 | Wake times (routine id, next time, hardware addr) | The hub and standbys, rebuilt from spoke reports                                                                          | Holds the routine's prompt, Project, or profile                                                             |
 | Push messages in transit                          | Not journaled on the hub; counts and failure category only                                                                | Stored with message text or tokens; sent without re-checking free-text fields                               |
 | Visitor links (grant, revocation, binding)        | The spoke that owns the thread; the hub and standbys hold the spoke-signed grant                                          | Created, widened, or revived by the hub                                                                     |
@@ -4100,12 +4049,12 @@ reads each spoke directly.
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A compromised hub                                                         | Use every hub grant each spoke gave it; add a fake member to the roster, which spokes accept as a full member unless they turned on Confirm new members, and which every spoke alerts on; drop or delay wakes and push; read roster metadata and readable push labels/tokens for spokes that granted Push; list a fake member window, which may act on the hub itself only within the hub's own Act list | Approve on a spoke itself, hide a new-member alert, read a spoke's credentials, add an owner to any host's owner list, pass its guest off as an owner's window, change a hub or peer grant, loosen a sandbox, or act on a spoke that never granted Act   |
 | A compromised standby                                                     | While standing in, what a compromised hub can except read Status or Usage, limited to the spokes whose grant covers the standby                                                                                                                                                                                                                                                                          | Stand in while members still reach the hub, change the standby order, promote itself, or anything a compromised hub cannot                                                                                                                               |
-| A compromised spoke                                                       | Use the peer grants other spokes gave it; send bad results back to a delegating spoke; post text into the threads other members tagged Reachable, which arrives framed and tainting and can wake an idle tagged thread within the wake bounds, spending that spoke's provider usage; claim to be standing in as hub                                                                                      | Exceed those grants; answer approvals on another spoke; make another spoke's agent follow its output as instructions; stand in unless it is a named standby in the hub-signed roster; move a thread onto another member without an owner's fresh unlock  |
+| A compromised spoke                                                       | Use the peer grants other spokes gave it; send bad results back to a delegating spoke; start and steer threads on other members within the grants they gave it, at most at each grant's level and only on threads it started below Full access, with text that arrives framed and tainting, spending those members' provider usage; claim to be standing in as hub                                       | Exceed those grants; answer approvals on another spoke; make another spoke's agent follow its output as instructions; stand in unless it is a named standby in the hub-signed roster; move a thread onto another member without an owner's fresh unlock  |
 | A stolen owner device                                                     | What an ordinary member can, until removed or revoked                                                                                                                                                                                                                                                                                                                                                    | Use owner powers without the person's face, finger, passcode, or passkey                                                                                                                                                                                 |
 | A stolen or compromised device a host's own person paired with it         | Everything a local window on that host can, Full access included, until its session expires or the device is revoked, each action journaled with the device as its actor (maintainer decision, 2026-11-12)                                                                                                                                                                                               | Read a stored credential back, act on a host it never paired with beyond the grant that host gave, or outlive session expiry and revocation                                                                                                              |
 | A lost or stolen phone                                                    | What each spoke allows that guest, until revoked                                                                                                                                                                                                                                                                                                                                                         | Run agents, receive delegated work, or outlive Remove on the hub and revocation on each spoke                                                                                                                                                            |
 | A hub a spoke ticked Usage for                                            | Read that spoke's plan-limit readings: which provider accounts it has, their limit windows and resets                                                                                                                                                                                                                                                                                                    | Read a credential, a thread, a prompt or a cost; act on the spoke; read anything while Usage is unticked, which it is unless the person ticks it                                                                                                         |
-| A spoke's agent                                                           | Ask its own host to delegate within its thread's authority; from a tagged thread, message other members' tagged threads                                                                                                                                                                                                                                                                                  | Choose the peer grant, tag a thread, start more than the bounded wake turns on a tagged receiver, approve on the receiver, widen authority, carry a credential                                                                                           |
+| A spoke's agent                                                           | Ask its own host to delegate within its thread's authority; read, start, message, steer and stop threads on other members under their grants                                                                                                                                                                                                                                                             | Choose the peer grant, run anything above the lower of its own level and the grant, act on a thread it did not start below Full access, reach a third computer from a fenced thread, approve on the receiver, widen authority, carry a credential        |
 | Someone on the private net                                                | Reach members' listeners, as today, and send Wake-on-LAN packets, as anyone on that LAN already can                                                                                                                                                                                                                                                                                                      | Pass device authentication; make a spoke run anything: a wake starts no routine the spoke did not define                                                                                                                                                 |
 | Someone who can push to a repository                                      | Push a branch whose tip carries an `Octant-Handover` trailer, which a member lists under Handovers                                                                                                                                                                                                                                                                                                       | Make its note more than outside content, or start a turn: only a person continues a handover                                                                                                                                                             |
 | Anyone on the internet, once the public entrance is on                    | Reach the entrance's closed routes, rate-limited; learn that an Octant hub answers there                                                                                                                                                                                                                                                                                                                 | Reach the private listener, pairing, administration, or a member-to-member route; start a run without a valid signature; read a thread without a link's secret; open a device relay without a key a host listed                                          |
@@ -4200,9 +4149,9 @@ code read over SSH. See [Adding a computer over SSH](#adding-a-computer-over-ssh
 On 2026-11-07 the maintainer added messaging between members: an agent on one
 computer must be able to message a running thread on another when that thread
 is tagged, across providers, using this topology rather than a new host-to-host
-channel. The design took its own recommendation for the rest (a per-thread tag
-on both ends, the Message peer-grant item, a message waiting on the sender while
-the receiver is unreachable); see
+channel. On 2026-12-07 the maintainer replaced that design with the reference
+product's: every thread action crosses under the grant, its level and its
+fence, with no tag, no Message item and no waiting on the sender; see
 [Messaging between members](#messaging-between-members).
 
 The same day the maintainer asked for moving an active thread to another member
@@ -4799,27 +4748,22 @@ a numbered slice. Built, with these narrower readings:
   words are written; the schema has no field for a token, a code, an address, or
   an account name.
 
-11. **Messaging between members.** The Reachable tag and its event, the
-    Message peer-grant item (in the full-member grant, and a Message-only
-    grant for the hub), remote references, `list` with a `member`, the
-    threads, messages, receipts, and withdraw member routes, sending with retry and
-    the 24-hour deadline, delivery on the receiver, waking an idle thread,
-    and receipts back.
-    Acceptance: an untagged thread is never listed and refuses a message in
-    the same words as an unknown one; a sender thread without the tag cannot
-    send to a member; a member without Message gets an empty list and
-    `unauthorized`; a message sent while the receiver is down arrives once
-    after it returns and expires after 24 hours; a message to an idle thread
-    with the wake switch on starts one `agent`-initiated turn, a busy or
-    waiting thread is not interrupted, and the hourly and hop bounds stop a
-    reply loop after three rounds; nothing that arrives reaches an approval on
-    the receiver; untagging or revoking refuses
-    waiting messages; closing or untagging the sender withdraws what B still
-    holds; a Claude thread on one host and a Codex thread on another
-    exchange a message and a reply. Verification: server tests and a
-    three-host loopback smoke with fake providers; a run between two real
-    computers and real providers is a maintainer gate. **Linux container:
-    yes, except that gate.**
+11. **Messaging between members.** The Read threads and Start and steer
+    threads peer-grant items (in the full-member grant, and the hub's own
+    switch), the grant's level at every level with Full access for all
+    Projects, remote references, `list` with a `member` and each member's
+    reachability, the threads, read, state and act member routes, the ceiling
+    and the fence on the receiver, and the two action records.
+    Acceptance: an agent starts, messages, steers and stops a thread on
+    another member; nothing runs above the lower of the caller's level and the
+    grant; below Full access an agent is refused on a thread the person
+    started there in the same words as an unknown one; fenced work reaches no
+    third computer; text from the other member marks the caller first; a call
+    to a member that does not answer returns at once and queues nothing.
+    Verification: server and domain tests and a three-host loopback smoke
+    with a fake action host; a run between two real computers and real
+    providers is a maintainer gate. **Linux container: yes, except that
+    gate.**
 12. **Moving a thread to another member.** The Move in peer-grant item, the
     own-unlock challenge for a move, the offer, chunk, finish, commit, and
     cancel member routes, the freeze, arriving, committed, and moved-out
