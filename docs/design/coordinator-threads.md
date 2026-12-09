@@ -761,10 +761,14 @@ never starts work the coordinator's agent did not start.
   fails as `playbook-not-started`. If the provider does not accept the turn
   after the run started, the host stops that run, journaled as the host's
   with the reason `stopped-automation-turn-not-accepted`, so no run is left
-  that nothing drives, and a later dispatch starts a fresh one (a ruling
-  reported to the maintainer for veto, 2026-12-09). A recovered turn that
-  completed, or that the person interrupted, was accepted and may have begun
-  steps, so its run stays as it is. The turn counts in the coordinator's hourly wake bound as any
+  that nothing drives; the automation's next run starts a fresh playbook run
+  (a ruling reported to the maintainer for veto, 2026-12-09). A recovered turn
+  that completed, or that the person interrupted, was accepted and may have
+  begun steps, so its run stays as it is. A dispatch the host recovers after
+  its playbook run started is recovered, not checked again: its turn is
+  recovered and its run stays as it is, even if the thread has since entered
+  Plan or stopped coordinating, so the refusals above apply only before
+  anything started. The turn counts in the coordinator's hourly wake bound as any
   automation turn into a coordinator does, and every automation rule stays as
   it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 

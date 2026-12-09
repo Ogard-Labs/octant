@@ -444,6 +444,63 @@ describe("Code routine threads", () => {
     }
   });
 
+  it("recovers the turn of a dispatch whose thread entered Plan after its playbook run started, and leaves the run as it is", async () => {
+    const started = new Map<string, { playbookRunId: string; steps: number }>();
+    const startPlaybookRun = vi.fn((input: { readonly automationRunId: string }) => {
+      const run = { playbookRunId: "pb-run-1", steps: 3 };
+      started.set(input.automationRunId, run);
+      return { status: "started" as const, ...run };
+    });
+    const stopPlaybookRun = vi.fn();
+    let threadPolicy: "approval-gated" | "plan" = "approval-gated";
+    const operations = {
+      execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+    };
+    const dispatch = createAutomationCodeDispatchPort({
+      codeService: {
+        execute: vi.fn() as never,
+        bootstrap: async () => ({
+          threads: [{ id: threadId, checkoutId: "checkout-1", executionPolicy: threadPolicy }],
+        }),
+      },
+      operations: operations as never,
+      evidence: { put: (() => ({ contentId: "c", digest: "d", byteLength: 1 })) as never },
+      clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+      uuid: () => "aa000000-0000-4000-8000-0000000000fc",
+      projectLevel: () => "ask-first",
+      startPlaybookRun,
+      startedPlaybookRun: (input) => started.get(input.automationRunId),
+      stopPlaybookRun,
+    });
+    const run = codeRun({
+      targetPolicy: "same-thread",
+      originThreadId: threadId as never,
+      trigger: {
+        kind: "interval",
+        anchorAt: "2026-08-10T12:00:00.000Z",
+        intervalMinutes: 60,
+      } as never,
+      nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+      playbookName: "Nightly triage",
+    });
+    const launch = () =>
+      dispatch.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+        scopeId,
+      });
+
+    await expect(launch()).resolves.toMatchObject({ kind: "accepted" });
+    // The person switches the thread to Plan; the host then recovers the dispatch.
+    threadPolicy = "plan";
+    await expect(launch()).resolves.toMatchObject({ kind: "accepted" });
+    expect(operations.execute).toHaveBeenCalledTimes(2);
+    expect(startPlaybookRun).toHaveBeenCalledTimes(1);
+    expect(stopPlaybookRun).not.toHaveBeenCalled();
+  });
+
   it.each([
     { state: "completed", title: "keeps the playbook run of a recovered turn that completed" },
     {

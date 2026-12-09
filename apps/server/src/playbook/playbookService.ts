@@ -609,14 +609,8 @@ export class PlaybookService {
   ):
     | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
     | { readonly status: "refused"; readonly message: string } {
-    const earlier = this.#automationRun(threadId, startedBy.automationRunId);
-    if (earlier !== undefined) {
-      return {
-        status: "started",
-        playbookRunId: String(earlier.playbookRunId),
-        steps: earlier.steps.length,
-      };
-    }
+    const earlier = this.startedForAutomation(threadId, startedBy.automationRunId);
+    if (earlier !== undefined) return { status: "started", ...earlier };
     const outcome = this.#startRun(threadId, projectId, name, startedBy);
     if (outcome.status === "refused") return { status: "refused", message: outcome.message };
     // Not queued for a wake: the automation's own turn is what tells the coordinator.
@@ -628,9 +622,23 @@ export class PlaybookService {
   }
 
   /**
+   * The run this automation run already started, for a recovered dispatch: a
+   * launch under way is recovered, not checked again.
+   */
+  startedForAutomation(
+    threadId: string,
+    automationRunId: string,
+  ): { readonly playbookRunId: string; readonly steps: number } | undefined {
+    const run = this.#automationRun(threadId, automationRunId);
+    return run === undefined
+      ? undefined
+      : { playbookRunId: String(run.playbookRunId), steps: run.steps.length };
+  }
+
+  /**
    * Stops the run an automation run started, when the provider did not accept
    * the automation's turn: no turn reached the coordinator, so nothing would
-   * drive the run, and the next dispatch starts a fresh one. Journaled as the
+   * drive the run; the automation's next run starts a fresh one. Journaled as the
    * host's, with a reason that says so. A run already settled stays as it is.
    */
   stopForAutomation(threadId: string, automationRunId: string): void {
@@ -645,8 +653,8 @@ export class PlaybookService {
 
   /**
    * The run this automation run started, unless the host stopped it because
-   * the turn was not accepted: a dispatch that is tried again then starts a
-   * fresh run rather than answering with the stopped one.
+   * the turn was not accepted, so that run is never handed back as one to
+   * drive.
    */
   #automationRun(threadId: string, automationRunId: string): PlaybookRun | undefined {
     return this.#options.store

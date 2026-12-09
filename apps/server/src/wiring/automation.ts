@@ -192,7 +192,7 @@ export type AutomationDependencies = {
   readonly coordinatorService?: Pick<CoordinatorService, "isCoordinator">;
   readonly playbookService?: Pick<
     PlaybookService,
-    "hasPlaybook" | "startForAutomation" | "stopForAutomation"
+    "hasPlaybook" | "startForAutomation" | "startedForAutomation" | "stopForAutomation"
   >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
@@ -784,6 +784,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     });
   };
   const automationCodeDispatch = createAutomationCodeDispatchPort({
+    startedPlaybookRun: (input) =>
+      deps.playbookService?.startedForAutomation(input.threadId, input.automationRunId),
     // A routine's playbook runs only while its thread still coordinates.
     startPlaybookRun: (input) => {
       const playbooks = deps.playbookService;

@@ -100,6 +100,15 @@ export interface CreateAutomationCodeDispatchPortOptions {
     | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
     | { readonly status: "refused"; readonly message: string };
   /**
+   * The run `startPlaybookRun` already started for this routine run, if any.
+   * A recovered dispatch keeps that run and recovers its turn even if the
+   * thread has since left coordinating or entered Plan.
+   */
+  readonly startedPlaybookRun?: (input: {
+    readonly threadId: string;
+    readonly automationRunId: string;
+  }) => { readonly playbookRunId: string; readonly steps: number } | undefined;
+  /**
    * Stops the run `startPlaybookRun` started for this routine run when the
    * provider did not accept the routine's turn, journaled as the host's.
    */
@@ -246,11 +255,19 @@ function startNamedPlaybook(
   | undefined {
   const name = run.definitionSnapshot.playbookName;
   if (name === undefined) return undefined;
+  // A launch already under way is recovered by its operation, not checked
+  // again: refusing it now would say nothing was sent when a turn was, and
+  // leave the run it started undriven and unstopped.
+  const earlier = options.startedPlaybookRun?.({
+    threadId: String(threadId),
+    automationRunId: String(run.id),
+  });
+  if (earlier !== undefined) return { status: "started", ...earlier };
   if (
     run.definitionSnapshot.targetPolicy !== "same-thread" ||
     options.startPlaybookRun === undefined
   ) {
-    return { status: "refused", message: "Playbooks are unavailable on this host." };
+    return { status: "refused", message: "Playbooks are unavailable on this computer." };
   }
   // Plan is read-only, and starting a run is a write the coordinator's own
   // tool refuses there too; this turn would run at the thread's level.
@@ -316,7 +333,7 @@ async function startOrRecover(
     };
   }
   // A run this turn was to drive is stopped when no turn ran, so no run is
-  // left that nothing drives; a later dispatch starts a fresh one.
+  // left that nothing drives; the automation's next run starts a fresh one.
   const turnNotAccepted = <T>(failure: T): T => {
     if (playbook !== undefined) {
       options.stopPlaybookRun?.({
