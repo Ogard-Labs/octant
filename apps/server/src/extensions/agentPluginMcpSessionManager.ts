@@ -981,7 +981,9 @@ export class AgentPluginMcpSessionManager {
         await this.invalidateAuthentication(record.extensionId, record.componentId);
         return refused("connector-not-connected");
       }
-      if (controller.signal.aborted && !(error instanceof McpJsonRpcError)) {
+      // As for an app's tool call: a stopped read was cancelled alone, and
+      // only a server silent past the timeout retires the session.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
         await this.#retireAborted(sessionKey, record);
       }
       return refused(timedOut ? "timed-out" : "failed");

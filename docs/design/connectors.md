@@ -550,7 +550,8 @@ with the call and draws it under the tool row
     most 2 MiB (`result-too-large`). It never asks: it reads what the server
     already serves the app. The result goes back to the page, never to the
     model, and records an ingestion (`sourceLabel: "mcp-app-resource"`) the
-    Watcher reads, so the thread is marked as holding outside content.
+    Watcher reads, so the thread is marked as holding outside content. A
+    stopped read is cancelled as a stopped tool call is, keeping the session.
   - **Post a message.** Asks every time on a card that shows the whole text
     and offers only **Allow once** and **Decline**; on allow the host sends it
     as the person's message to the thread, as the composer does. Text only, at
