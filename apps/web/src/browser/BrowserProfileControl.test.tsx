@@ -70,7 +70,7 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
   it("offers Import cookies on a stored profile and omits it on Private", async () => {
     const user = userEvent.setup();
     const onImportCookies = vi.fn();
-    const view = render(
+    const privateView = render(
       <BrowserProfileControl
         onChange={vi.fn()}
         onImportCookies={onImportCookies}
@@ -81,10 +81,11 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Private" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Import cookies…" })).toBeNull();
-    await user.keyboard("{Escape}");
+    privateView.unmount();
 
-    view.rerender(
+    render(
       <BrowserProfileControl
         onChange={vi.fn()}
         onImportCookies={onImportCookies}
