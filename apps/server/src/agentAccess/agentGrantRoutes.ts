@@ -29,6 +29,14 @@ export interface AgentGrantRouteOptions {
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Stops the turns a revoked grant's threads are running, when the person asks. */
   readonly stopRunningTurns: (grantId: string) => Promise<void>;
+  /**
+   * Threads an agent on another of the person's hub computers started here,
+   * each named for that computer, labelled beside the outside agents' own.
+   */
+  readonly memberStartedThreads?: () => ReadonlyArray<{
+    readonly threadId: string;
+    readonly agentName: string;
+  }>;
   readonly now?: () => number;
 }
 
@@ -87,7 +95,10 @@ export function createAgentGrantRouteHandler(options: AgentGrantRouteOptions): A
         path === AGENT_GRANT_ROUTES.grants
           ? ({ kind: "grants", grants: options.service.list() } satisfies AgentAccessResult)
           : ({
-              threads: options.service.attributions(),
+              threads: [
+                ...options.service.attributions(),
+                ...(options.memberStartedThreads?.() ?? []),
+              ],
               turns: options.service.turnAttributions(),
             } satisfies AgentThreadAttributions),
         200,

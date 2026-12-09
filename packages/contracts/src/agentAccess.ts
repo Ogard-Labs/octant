@@ -410,12 +410,16 @@ export const AgentGrantRevokeRequest = Schema.Struct({
 });
 export type AgentGrantRevokeRequest = typeof AgentGrantRevokeRequest.Type;
 
-/** A thread an outside agent started, with the name its grant had when read. */
+/**
+ * A thread an outside agent started, with the name its grant had when read.
+ * A thread an agent on another of the person's hub computers started holds no
+ * grant here: it has no `grantId` or `mode`, and its name says which computer.
+ */
 export const AgentThreadAttribution = Schema.Struct({
   threadId: NonEmptyTrimmedString,
-  grantId: AgentGrantId,
+  grantId: Schema.optional(AgentGrantId),
   agentName: label,
-  mode: AgentGrantMode,
+  mode: Schema.optional(AgentGrantMode),
 });
 export type AgentThreadAttribution = typeof AgentThreadAttribution.Type;
 

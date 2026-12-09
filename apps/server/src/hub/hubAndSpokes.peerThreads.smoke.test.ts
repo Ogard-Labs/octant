@@ -840,6 +840,10 @@ describe("another computer's agents starting and steering threads here", () => {
       memberId: spokeA.hostId,
       fenced: true,
     });
+    // The thread reads "Started by an agent on Laptop" there.
+    expect(spokeB.peerThreadActions.startedThreads()).toEqual([
+      { threadId: startedId, memberId: spokeA.hostId },
+    ]);
     // The answer is text another computer wrote: the caller is marked first.
     expect(readThreadExternalContentTaint(spokeA.connection, String(callerThreadId))).toBeDefined();
 

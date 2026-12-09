@@ -55,6 +55,7 @@ import {
   newMemberConfirmationSigningPayload,
   ownerDeviceActsAsPerson,
   peerGrantReadThreadsScope,
+  peerGrantThreadActionProjects,
   reconcileHeldGrants,
   rosterMemberWebOrigin,
   type AuthorizedPeer,
@@ -288,6 +289,17 @@ export type SpokeLinkStatus =
         readonly memberId: HubMemberId;
         readonly projects: "all" | ReadonlyArray<ProjectId>;
         readonly depth: PeerReadThreadsDepth;
+      }>;
+      /**
+       * Each full member's Start and steer threads here: the Projects its
+       * agents may act in (none when off), the level they act at, and the
+       * Projects where that is Full access.
+       */
+      readonly peerThreadActions: ReadonlyArray<{
+        readonly memberId: HubMemberId;
+        readonly projects: "all" | ReadonlyArray<ProjectId>;
+        readonly level: "plan" | "approval-gated" | "auto-accept-edits" | "auto";
+        readonly fullAccess?: "all" | ReadonlyArray<ProjectId>;
       }>;
       /** This host's own owner list, by name and fingerprint. */
       readonly owners: ReadonlyArray<OwnerListEntry>;
@@ -533,6 +545,25 @@ export class SpokeLinkService {
         return scope === undefined
           ? []
           : [{ memberId: member.memberId, projects: scope.projects, depth: scope.depth }];
+      }),
+      peerThreadActions: link.peerGrants.flatMap((grant) => {
+        const member = link.roster.roster.members.find(
+          (entry) => String(entry.memberId) === String(grant.memberId),
+        );
+        if (member === undefined || member.role === "guest" || holdsOnlyStatusGrant(grant)) {
+          return [];
+        }
+        const delegation = grant.delegation ?? fullMemberPeerGrant(member).delegation;
+        return [
+          {
+            memberId: member.memberId,
+            projects: peerGrantThreadActionProjects({ member, grant }) ?? [],
+            level: delegation?.posture ?? "approval-gated",
+            ...(delegation?.fullAccess === undefined
+              ? {}
+              : { fullAccess: delegation.fullAccess.projects }),
+          },
+        ];
       }),
       owners: ownerListView(link.owners ?? [], this.#ownersWithActingWindow(link)),
       ...(link.removed === true

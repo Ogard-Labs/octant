@@ -37,6 +37,8 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const MAX_APPEND_ATTEMPTS = 3;
 /** A thread's own record holds one event per action on it; its start is among the first. */
 const STARTED_BY_SCAN_LIMIT = 1_000;
+/** The newest actions read for labels; a thread started before them reads as the person's own. */
+const STARTED_THREADS_LIMIT = 2_000;
 
 export interface PeerThreadActionsJournalOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregate">;
@@ -67,6 +69,11 @@ export interface PeerThreadActionsJournal {
   readonly recordReceived: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
   /** Receiving computer: the member whose agent started this thread here, if one did. */
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
+  /** Receiving computer: the newest threads members' agents started here, for "Started by" labels. */
+  readonly startedThreads: () => ReadonlyArray<{
+    readonly threadId: string;
+    readonly memberId: string;
+  }>;
   /** Sending computer: one action the calling thread asked another member for. */
   readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
 }
@@ -76,6 +83,11 @@ export function createPeerThreadActionsJournal(
 ): PeerThreadActionsJournal {
   const selectHead = options.connection.prepare(
     `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
+  );
+  const selectStarted = options.connection.prepare(
+    `SELECT payload_json FROM event_journal
+     WHERE aggregate_type = ? AND event_name = ?
+     ORDER BY global_sequence DESC LIMIT ?`,
   );
   const actor = { kind: "system" as const, actorId: decodeActorId(options.localActorId) };
   const append = (
@@ -142,6 +154,29 @@ export function createPeerThreadActionsJournal(
         }
       }
       return undefined;
+    },
+    startedThreads: () => {
+      const rows = selectStarted.all(
+        HUB_THREAD_ACTION_AGGREGATE,
+        HUB_THREAD_ACTION,
+        STARTED_THREADS_LIMIT,
+      ) as ReadonlyArray<{ readonly payload_json: string }>;
+      const seen = new Set<string>();
+      return rows.flatMap((row) => {
+        let payload: HubThreadActionPayload;
+        try {
+          payload = decodeHubThreadActionPayload(JSON.parse(row.payload_json));
+        } catch {
+          return [];
+        }
+        const threadId = payload.targetThreadId;
+        if (payload.action !== "launch" || payload.outcome !== "done" || threadId === undefined) {
+          return [];
+        }
+        if (seen.has(String(threadId))) return [];
+        seen.add(String(threadId));
+        return [{ threadId: String(threadId), memberId: String(payload.memberId) }];
+      });
     },
     recordSent: (callerThreadId, entry) => {
       const payload = decodeThreadMemberActionSentPayload({

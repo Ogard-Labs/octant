@@ -3426,6 +3426,25 @@ export function wireRemote(deps: RemoteDependencies) {
       service: agentAccessService,
       windowAuthorityStore,
       stopRunningTurns: stopAgentGrantTurns,
+      memberStartedThreads: () => {
+        const names = new Map(
+          hubMemberSenders
+            .listFullMembers()
+            .map((member) => [String(member.memberId), member.name]),
+        );
+        return peerThreadActionsJournal.startedThreads().flatMap((started) => {
+          const name = names.get(started.memberId);
+          if (name === undefined) return [];
+          // The name fits the attribution label: one line, no slashes, 64
+          // characters in all; a name that does not would refuse the whole
+          // answer, and every label with it.
+          const plain = name.replace(/[/\\\n\r]+/g, " ").trim();
+          const fitted = plain.length > 52 ? `${plain.slice(0, 51).trimEnd()}…` : plain;
+          return fitted === ""
+            ? []
+            : [{ threadId: started.threadId, agentName: `an agent on ${fitted}` }];
+        });
+      },
     }),
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({
