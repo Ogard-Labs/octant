@@ -212,6 +212,8 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
   // writing the runtime's install tree; no new install starts until the host
   // restarts, as the CLI update holds its claim on the executable.
   const unconfirmed = new Set<ProviderCliInstallDriverKind>();
+  // Once the host is closing, an ask that arrives late starts nothing it would leave running.
+  let closing = false;
   const now = ports.now ?? Date.now;
 
   const start = (driverKind: ProviderCliInstallDriverKind) => {
@@ -250,6 +252,7 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
         }
         if (unconfirmed.has(driverKind))
           return unsuccessful(driverKind, "refused", "cleanup-unconfirmed");
+        if (closing) return unsuccessful(driverKind, "refused", "stopped");
         entry = start(driverKind);
       }
       const wait = new AbortController();
@@ -274,6 +277,7 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
       return true;
     },
     stopAll: async () => {
+      closing = true;
       const entries = [...running.values()];
       for (const entry of entries) entry.controller.abort();
       await Promise.race([

@@ -266,7 +266,7 @@ describe("installing a missing Claude Code or Codex", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  it("stops every running install when the host closes", async () => {
+  it("stops every running install when the host closes, and starts none after", async () => {
     const run = vi.fn(
       (input: { readonly signal: AbortSignal }) =>
         new Promise<InstallerRun>((resolve) =>
@@ -282,6 +282,12 @@ describe("installing a missing Claude Code or Codex", () => {
     expect(await codex).toMatchObject({ reason: "stopped" });
     expect(await claude).toMatchObject({ reason: "stopped" });
     expect(installer.stop("codex")).toBe(false);
+    // An ask that arrives while the host closes starts nothing.
+    expect(await installer.install("codex")).toMatchObject({
+      status: "refused",
+      reason: "stopped",
+    });
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it("stops the installer and its children when the person stops it", async () => {

@@ -357,15 +357,16 @@ async function scanDescriptor(
     if (isAbsolute(target)) return [{ path: target, execName }];
     return pathDirs.map((dir) => ({ path: join(dir, target), execName }));
   });
-  // The makers' Windows installers put a native `claude.exe` / `codex.exe`;
-  // a bare name never exists there, so the scan after an install would miss it.
-  const fileName = (execName: string) => (platform === "win32" ? `${execName}.exe` : execName);
+  // The makers' Windows installers put a native `claude.exe` / `codex.exe`,
+  // which the bare name never matches; npm's global installs leave the bare
+  // script beside its `.cmd`, which the Windows launcher runs. Both are looked for.
+  const fileNames = (execName: string) =>
+    platform === "win32" ? [`${execName}.exe`, execName] : [execName];
   const candidatePaths = [
     ...searchDirs.flatMap((dir) =>
-      descriptor.executableNames.map((execName) => ({
-        path: join(dir, fileName(execName)),
-        execName,
-      })),
+      descriptor.executableNames.flatMap((execName) =>
+        fileNames(execName).map((name) => ({ path: join(dir, name), execName })),
+      ),
     ),
     ...aliasPaths,
   ];

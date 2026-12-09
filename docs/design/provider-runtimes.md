@@ -4576,7 +4576,7 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   15 minutes, which protects no hard line either: it keeps a stuck installer
   from holding the runtime's one install slot, and the host's processes and
   disk, for good. **Stop** ends its process tree, and so does the host
-  closing. Its output is read and dropped and never reaches a client. One
+  closing, which then starts no new install. Its output is read and dropped and never reaches a client. One
   install per runtime runs at a time. A plain **Install** joins the install
   that is running or starts one, and never answers an earlier outcome, so
   **Try again** really retries. The host answers within two minutes,
