@@ -765,6 +765,25 @@ describe("pull-request head push target", () => {
     });
   });
 
+  it("answers a fork GitHub will not show the person as not pushable", async () => {
+    const { port } = fixture([
+      ok({
+        isCrossRepository: true,
+        headRepository: { name: "octant" },
+        headRepositoryOwner: { login: "someone" },
+        maintainerCanModify: false,
+      }),
+      { exitCode: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" },
+    ]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({
+      status: "read",
+      owner: "someone",
+      name: "octant",
+      crossRepository: true,
+      pushable: false,
+    });
+  });
+
   it("reads the repository's default branch from GitHub", async () => {
     const { port, run } = fixture([{ exitCode: 0, stdout: "main\n" }]);
     await expect(

@@ -1197,8 +1197,12 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
       signal,
     );
     if (permissions === undefined) return { status: "unavailable" };
-    // A read that failed is not a denial: the push across repositories is not
-    // atomic, so the person is asked to try again rather than told no.
+    // GitHub answers 404 for a fork the person cannot see, which is a real
+    // denial: trying again cannot change it.
+    if (permissions.exitCode !== 0 && /\bHTTP 404\b/.test(permissions.stderr ?? ""))
+      return { status: "read", owner, name, crossRepository: true, pushable: false };
+    // Any other read that failed is not a denial: the person is asked to try
+    // again rather than told no.
     const answer = permissions.stdout.trim();
     if (permissions.exitCode !== 0 || (answer !== "true" && answer !== "false"))
       return { status: "permissions-unreadable" };

@@ -110,6 +110,8 @@ export type StackRebaseCommitter = () =>
  */
 export class StackRebaseGitPort {
   readonly #dependencies: StackRebaseGitDependencies;
+  /** The startup sweep, which every rebase waits for so it never removes a live run's refs. */
+  #swept: Promise<void> = Promise.resolve();
   readonly #scratchRoot: string;
   readonly #commandTimeoutMs: number;
   readonly #confinement: ReturnType<typeof createGitSeatbeltConfinement>;
@@ -172,6 +174,7 @@ export class StackRebaseGitPort {
     },
     signal: AbortSignal,
   ): Promise<StackRebaseGitResult> {
+    await this.#swept;
     const id = randomUUID();
     const refPrefix = `refs/octant/stack-rebase/${id}`;
     const scratch = join(this.#scratchRoot, id);
@@ -440,9 +443,14 @@ export class StackRebaseGitPort {
    * After a host that stopped mid-run: remove every scratch worktree folder
    * and every `refs/octant/stack-rebase/` ref a run left in these
    * repositories, and let Git forget the worktrees it no longer finds.
-   * Nothing runs a rebase while this does: it is called once at startup.
+   * Called once at startup; a rebase asked for meanwhile waits for it.
    */
-  async sweep(repositoryRoots: ReadonlyArray<string>): Promise<void> {
+  sweep(repositoryRoots: ReadonlyArray<string>): Promise<void> {
+    this.#swept = this.#sweep(repositoryRoots).catch(() => undefined);
+    return this.#swept;
+  }
+
+  async #sweep(repositoryRoots: ReadonlyArray<string>): Promise<void> {
     await rm(this.#scratchRoot, { recursive: true, force: true }).catch(() => undefined);
     const signal = new AbortController().signal;
     for (const root of repositoryRoots) {

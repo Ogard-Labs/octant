@@ -481,7 +481,9 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     base is always a branch of the base repository; a fork head below the top
     makes it `not-a-chain`. The default branch is read from the base remote's
     `HEAD`, with GitHub as fallback; when neither says, the stack is
-    `unreadable`. An open pull request outside the stack based on a layer's
+    `unreadable`, since the host could not tell whether a layer is the trunk;
+    like the checks below, that keeps the push matching what the person
+    confirmed. An open pull request outside the stack based on a layer's
     branch is no refusal: the confirmation names it, since the rebase moves
     its base.
   - **Checks first.** As for a stack merge, every pull request must be
@@ -491,9 +493,9 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     the person confirmed. A fork's head counts only when its pull request
     lets the base repository's maintainers push, or the person can write to
     the fork; otherwise `head-not-pushable` refuses the whole stack, which
-    only GitHub's own answer that the person cannot push gives. When GitHub
-    could not be asked, the answer is `push-permission-unreadable`, to try
-    again.
+    only GitHub's own answer gives: that the person cannot push, or that it
+    will not show them the fork at all. When GitHub could not be asked, the
+    answer is `push-permission-unreadable`, to try again.
   - **How it runs.** The host fetches the base and every head into temporary
     `refs/octant/stack-rebase/…` refs (a fetch through a named remote also
     updates that remote's tracking refs, as any fetch does; no local branch
