@@ -4918,7 +4918,11 @@ describe("the pull request as an agent tool", () => {
       }),
       undefined,
     );
-    expect(executeOperation.mock.calls.map(([, command]) => command.authorization)).toEqual([
+    expect(
+      executeOperation.mock.calls.map(([, command]) =>
+        "authorization" in command ? command.authorization : undefined,
+      ),
+    ).toEqual([
       undefined,
       { kind: "approved", approvalId: pushApprovalId },
       { kind: "approved", approvalId },
