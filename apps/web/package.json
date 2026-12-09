@@ -37,6 +37,7 @@
     "katex": "0.18.9",
     "lean-qr": "2.7.4",
     "monaco-editor": "catalog:",
+    "pdfjs-dist": "6.5.438",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "10.1.0",

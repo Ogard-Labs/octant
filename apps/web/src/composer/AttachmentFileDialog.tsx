@@ -1,10 +1,13 @@
 import { MAX_PREVIEW_EDITOR_BYTES } from "@octant/contracts/previews";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { PreviewMarkdownBody, PreviewTextBody } from "../preview/previewViewers";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { AttachmentOpenKind } from "./attachmentOpenKind";
 import "./attachment-file-dialog.css";
+
+// The PDF renderer is large, so it loads only when a PDF opens.
+const PdfAttachmentViewer = lazy(() => import("./PdfAttachmentViewer"));
 
 /**
  * More than this is cut, so a large log does not stall the window drawing it.
@@ -34,11 +37,11 @@ type Reading =
 
 /**
  * An attachment opened from its chip that the viewer does not draw. Text and
- * code show in the app's text preview. A PDF and every other kind say plainly
- * that this window cannot open them, and offer the file itself where its bytes
- * can be read: no route hands an attachment to the computer's own apps, and the
- * PDF preview reads a Project file's text through the host, not an attachment.
- * A file the host no longer has, or one whose read failed, says that and
+ * code show in the app's text preview, and a PDF's pages in the PDF viewer,
+ * each with the file offered as a download beside it. Every other kind says
+ * plainly that this window cannot open it, and offers the file itself where
+ * its bytes can be read: no route hands an attachment to the computer's own
+ * apps. A file the host no longer has, or one whose read failed, says that and
  * nothing about its kind.
  */
 export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
@@ -48,6 +51,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   // says it is too large and offers the file itself.
   const tooLarge = textLike && props.bytes !== undefined && props.bytes > MAX_PREVIEW_EDITOR_BYTES;
   const shows = unavailable === undefined && textLike && !tooLarge;
+  const showsPdf = unavailable === undefined && kind === "pdf" && read !== undefined;
   const [reading, setReading] = useState<Reading>({ status: "reading" });
   const titleId = useId();
   const close = useRef<HTMLButtonElement>(null);
@@ -99,7 +103,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   const cannotOpen = tooLarge
     ? "This file is too large to preview."
     : kind === "pdf"
-      ? "Octant can't show a PDF attachment here."
+      ? "Octant can't show this PDF here."
       : kind === "other"
         ? "Octant can't open this kind of file here."
         : undefined;
@@ -107,7 +111,9 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   return (
     <OctantDialog
       className={
-        shows ? "attachment-file-dialog attachment-file-dialog--text" : "attachment-file-dialog"
+        shows || showsPdf
+          ? "attachment-file-dialog attachment-file-dialog--text"
+          : "attachment-file-dialog"
       }
       initialFocus={close}
       label={props.name}
@@ -123,6 +129,18 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
         <p className="octant-confirmation__description" role="status">
           {cannotRead}
         </p>
+      ) : showsPdf ? (
+        <div className="attachment-file-dialog__body">
+          <Suspense
+            fallback={
+              <p className="octant-confirmation__description" role="status">
+                Reading…
+              </p>
+            }
+          >
+            <PdfAttachmentViewer bytes={props.bytes} name={props.name} read={read} />
+          </Suspense>
+        </div>
       ) : shows ? (
         <div className="attachment-file-dialog__body">
           {read === undefined ? (

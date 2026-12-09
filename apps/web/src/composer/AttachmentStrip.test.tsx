@@ -3,35 +3,130 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { attachmentOpenKind } from "./attachmentOpenKind";
+import { openPdf, type PdfOpenOutcome } from "./pdfDocument";
 
-afterEach(() => vi.restoreAllMocks());
+// The PDF renderer draws into canvases, which this document has none of; the
+// viewer's behaviour around it is what is tested here.
+vi.mock("./pdfDocument", () => ({ openPdf: vi.fn() }));
+
+function openedPdf(pageCount: number): PdfOpenOutcome {
+  return {
+    status: "open",
+    pages: {
+      pageCount,
+      draw: vi.fn(async () => ({ status: "drawn" as const })),
+      text: vi.fn(async (page: number) => `Words on page ${String(page)}`),
+      close: vi.fn(),
+    },
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(openPdf).mockReset();
+});
 
 describe("attachment strip", () => {
-  it("says it cannot open a PDF or an unknown file here, and offers the file itself where it can be read", async () => {
+  it("opens a PDF's pages in the viewer, each named for its place, with Download beside them", async () => {
     const user = userEvent.setup();
-    const read = vi.fn(async () => new Blob(["%PDF"], { type: "application/pdf" }));
+    vi.mocked(openPdf).mockResolvedValue(openedPdf(2));
+    const read = vi.fn(async () => new Blob(["%PDF-1.7"], { type: "application/pdf" }));
     render(
       <AttachmentStrip
-        attachments={[
-          { id: "a", name: "spec.pdf", mediaType: "application/pdf", read },
-          { id: "b", name: "build.bin", mediaType: "application/octet-stream" },
-        ]}
+        attachments={[{ id: "a", name: "spec.pdf", mediaType: "application/pdf", read }]}
         label="Attached files"
         placement="message"
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Open spec.pdf" }));
-    // The first open loads the preview's chunk, Markdown included.
+    // The first open loads the dialog's chunk and then the viewer's.
     const pdf = await screen.findByRole("dialog", { name: "spec.pdf" }, { timeout: 10_000 });
-    expect(pdf).toHaveTextContent("Octant can't show a PDF attachment here.");
+    const pages = await within(pdf).findByRole(
+      "region",
+      { name: "spec.pdf, 2 pages" },
+      { timeout: 10_000 },
+    );
+    expect(pages).toHaveAttribute("tabindex", "0");
+    expect(within(pages).getByRole("img", { name: "Page 1 of 2" })).toBeInTheDocument();
+    expect(within(pages).getByRole("img", { name: "Page 2 of 2" })).toBeInTheDocument();
+    // A screen reader reads each page's words.
+    expect(await within(pages).findByText("Words on page 2")).toBeInTheDocument();
+    expect(read).toHaveBeenCalledOnce();
+    expect([...(vi.mocked(openPdf).mock.calls[0]?.[0] ?? [])]).toEqual([
+      ...new TextEncoder().encode("%PDF-1.7"),
+    ]);
     expect(within(pdf).getByRole("button", { name: "Download" })).toBeEnabled();
     expect(within(pdf).getByRole("button", { name: "Close" })).toHaveAttribute(
       "data-variant",
       "outline",
     );
-    await user.click(within(pdf).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it.each([
+    ["damaged", { status: "damaged" } as const, "This PDF is damaged, so Octant can't show it."],
+    [
+      "password-protected",
+      { status: "password" } as const,
+      "This PDF is protected by a password, so Octant can't show it.",
+    ],
+  ])("says a %s PDF can't be shown and still offers it as a download", async (_, outcome, says) => {
+    const user = userEvent.setup();
+    vi.mocked(openPdf).mockResolvedValue(outcome);
+    render(
+      <AttachmentStrip
+        attachments={[
+          {
+            id: "a",
+            name: "broken.pdf",
+            mediaType: "application/pdf",
+            read: async () => new Blob(["not a pdf"]),
+          },
+        ]}
+        label="Attached files"
+        placement="message"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open broken.pdf" }));
+    const dialog = await screen.findByRole("dialog", { name: "broken.pdf" }, { timeout: 10_000 });
+    expect(await within(dialog).findByText(says, {}, { timeout: 10_000 })).toBeVisible();
+    expect(within(dialog).queryByRole("region")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
+  it("says a PDF past the preview limit is too large without reading it", async () => {
+    const user = userEvent.setup();
+    const read = vi.fn(async () => new Blob(["%PDF"]));
+    render(
+      <AttachmentStrip
+        attachments={[
+          { id: "a", name: "big.pdf", mediaType: "application/pdf", bytes: 9 * 1024 * 1024, read },
+        ]}
+        label="Attached files"
+        placement="message"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open big.pdf" }));
+    const dialog = await screen.findByRole("dialog", { name: "big.pdf" }, { timeout: 10_000 });
+    expect(
+      await within(dialog).findByText("This PDF is too large to preview.", {}, { timeout: 10_000 }),
+    ).toBeVisible();
+    expect(read).not.toHaveBeenCalled();
+    expect(openPdf).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
+  it("says it cannot open an unknown file here, and offers no download where it cannot be read", async () => {
+    const user = userEvent.setup();
+    render(
+      <AttachmentStrip
+        attachments={[{ id: "b", name: "build.bin", mediaType: "application/octet-stream" }]}
+        label="Attached files"
+        placement="message"
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Open build.bin" }));
     const other = await screen.findByRole("dialog", { name: "build.bin" });

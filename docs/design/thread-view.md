@@ -1291,9 +1291,33 @@ step through them. A picture or video opens in the image viewer below. A text,
 code or Markdown file opens in the shared text or Markdown preview, cut at its
 first 200 KB and always drawn as text, never as HTML. One recorded as larger
 than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
-it says "This file is too large to preview." and offers **Download**. A PDF, or
-any other kind, opens a dialog that says Octant can't show it here and offers
-**Download** when the bytes can be read. The same dialog says "This window
+it says "This file is too large to preview." and offers **Download**. A PDF
+opens its pages in the same dialog, with **Download** beside them (maintainer
+decision, 2026-12-09: real pages must show). Its bytes come through the same
+authorized read as any other file of its mode, and the pages are drawn in this
+window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
+a canvas only as it scrolls into view, named "Page N of M", with the page's
+words beside it for a screen reader. The pages scroll in one focusable region
+named for the file and its page count. A PDF past 8 MiB (the host's file
+preview limit), one that asks for a password, and one that cannot be parsed
+each say so and keep **Download**; past 10,000 pages (the host's PDF preview
+limit) the rest are not drawn. Any other kind opens a dialog that says Octant
+can't show it here and offers **Download** when the bytes can be read.
+
+Rationale for PDF.js over the platform's viewer: Chromium's PDF viewer is a
+plugin. It needs `plugins` on the app's window, an `object-src` the app's
+policy refuses, and a frame that is not sandboxed, and a PDF served in such a
+frame would sit beside the renderer's authority; none of that is allowed. PDF.js
+draws pages as pixels and runs nothing from the file: version 6 has no `eval`
+path, its scripting lives in a separate viewer sandbox Octant does not load, no
+annotation layer is drawn so no link is followed, XFA stays off, and
+WebAssembly is off so the policy needs no `wasm-unsafe-eval`. Its worker is a
+file the bundler emits on the app's own origin, which `worker-src 'self'`
+already admits, and the renderer and the worker load only when a PDF opens:
+the viewer's chunk is 448 KB (135 KB gzip) and the worker 1.18 MB, neither in
+the first load. Fonts a PDF does not embed are drawn with the computer's own,
+and CJK text whose character maps are not embedded may not draw, since no
+character-map files are shipped. The same dialog says "This window
 can't read the file." where no route reads it. A file the host no longer has reads
 "(unavailable)" on its chip and in the chip's name and opens to "Octant no
 longer has this file."; one whose read failed opens to "Octant couldn't read
