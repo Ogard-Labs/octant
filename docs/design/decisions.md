@@ -820,6 +820,7 @@ A Code thread's agent reads its Project's delivery repository through one family
 - A Code thread's `octant_github` may read, create, comment on, close, link, and unlink issues of the delivery repository. Plan refuses writes; Full access and outside Strict do not ask (maintainer decision, 2026-12-07); under Strict below Full access writes ask unless the Project switch (on when never set) allows them without outside content, failing closed without repository write permission.
 - Every cut is stated, and a size outside bounds is refused, not clamped.
 - A read is journaled as outside content before the model sees it, and withheld when it cannot be.
+- On a Project bound to a GitHub Enterprise host, the family reads and writes that host through its active `gh` profile; github.com's sign-in gates only github.com, and a host with no sign-in answers `unauthorized` with `gh auth login --hostname HOST` (maintainer decision, 2026-12-07; approved 2026-12-08). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 
 Status: Built. Detail: [Architecture: Reading GitHub](pull-requests.md#git-and-pull-requests) and [Workspace: Boards and integrations](workspace.md#boards-and-integrations).
 
@@ -1313,6 +1314,7 @@ A Code thread may push its own branch and open, update and stack pull requests f
 - What Octant only observes after the act is recorded, never presented as enforcement.
 - A pull request the thread opens names each linked issue as fixed unless its body already does, and the review's Merge when ready switch, its routes and the follow-up offer are the person's (maintainer decision, 2026-11-26); an agent turns the forge's auto-merge on only with `merge` and `auto`, under the merge rule (maintainer decision, 2026-12-07).
 - The thread's agent reads its own pull request's failed CI logs without asking and reruns failed checks on the current head: a rerun asks under Strict below Full access, Plan refuses, and three reruns per workflow run on one head is the cap (maintainer decision, 2026-11-26). Neither reaches another thread's pull request.
+- The tool works on the Project's GitHub host: github.com, a `*.ghe.com` host, a host with a `github` DNS label, or one the person's `gh` is signed in to, a port included. Every call names that host, and a thread is linked to the Enterprise pull request its agent's own `gh` command made (maintainer decision, 2026-12-07). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 
 Not built yet:
 
@@ -3328,6 +3330,7 @@ Work and Code have server-authoritative boards. Chat has none, and an agent cann
 - A row's details card names at most five issues with the rest counted, as facts: those the thread is linked to first, marked Linked, then the others it wrote to, one line for an issue that is both, from the navigation entry with no forge or tracker call (maintainer decision, 2026-11-26).
 - A person's journaled unlink wins over all linking evidence (maintainer decision, 2026-11-24). A routine and an agent grant may not unlink; a device may as [Paired devices act as the person](#paired-devices-act-as-the-person) allows (maintainer decision, 2026-11-25).
 - Stacks are derived from the cached snapshot and never ask the forge (maintainer decision, 2026-11-25).
+- A Project's pull requests live on its repository's GitHub host; a signed-out host quiets its own Projects alone, and a recognised host with no usable `gh` profile is connected and signed out, its view naming `gh auth login --hostname HOST`. Links open on that host (maintainer decision, 2026-12-07). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 - Line notes are window-local and sent to a linked Code thread as one ordinary follow-up; nothing is posted to GitHub (maintainer decision, 2026-11-21). Notes on a pull request whose author is not the signed-in `gh` login, or is unreadable, mark the thread as having read outside content.
 - Every pull request row, chip, hover card, tile, inline mention and page header shares one `OctantContextMenu` right-click (and `…`) menu: Open in side panel (`#N` tab), Open as a tab (standalone `code-pr` tab), Open in Browser (disabled only in Chat), Open in system browser, Copy link, and Unlink from thread when linked in view (maintainer decision, 2026-12-06).
 - Thread text recognises connected Project pull request URLs and held `owner/repo#N` or bare `#N` tokens as quiet chips with local-data hover cards and the shared menu, making zero network calls and never linking a pull request to the thread's journal (maintainer decision, 2026-12-06).
@@ -3359,6 +3362,7 @@ A thread or Project can start from a forge issue, a tracker issue or a cloned re
 - A local window, or a device [Paired devices act as the person](#paired-devices-act-as-the-person) admits, may start a Work or Code thread with a labeled text handoff from a provider session in its Project (maintainer decision, 2026-11-12). The server resolves scopes and refuses foreign folders and symlink escapes; clients supply no paths.
 - This import never adopts natively and never clones the unverified native writer ([Key providers run as themselves](#key-providers-run-as-themselves)).
 - Cloning discovers all signed-in `gh` profiles (`github.com` and connected Enterprise hosts, with live viewer-login verification for non-active profiles so keyring fallback never substitutes another account), supports selecting and cloning up to 50 repositories in one confirmed batch with shared or per-repository host-issued destination folders and custom subfolder names, adds cloned repositories as Code Projects by default with an explicit disk-only option (`issueBinding: false`), verifies staged node identity and host-pinned origin without overwriting, and works from local windows and host-person-paired Full devices including the phone app while refusing hub-introduced devices, restricted pairings and agent grants (maintainer decision, 2026-11-28).
+- An issue linked to, or picked for, a Code thread on an Enterprise Project lives on that Project's host: the link records the host when it is not github.com, two links are one issue only when host, owner, name and number match, and write-back and the issue a thread starts from use that host (approved 2026-12-08). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 
 Not built yet:
 
@@ -3478,6 +3482,7 @@ Home is a page of its own, a board of widgets the person arranges, the same in C
 - A window that puts back no thread opens Home when the host has threads, New thread when it has none (maintainer decision, 2026-12-04).
 - Customize arranges in place; the gallery offers Octant's eighteen widgets (including **Your repositories**, **Branches with work to push**, **Routines due today** and **Pinned threads**, leaving the default board unchanged; maintainer decisions, 2026-12-05 and 2026-12-06) and enabled plugins' data-only `home-widget` components. The board is `homeCards.board`.
 - This week counts from journaled facts or the GitHub account's bounded history and names its source.
+- An Enterprise Project's repository is read for This week on its own host, as the account `gh` is signed in as there, and its rows link to that host (approved 2026-12-08). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 
 Not built yet:
 

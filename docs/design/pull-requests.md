@@ -102,7 +102,23 @@ hold for every action in it:
   [Merge when ready and Auto-fix](#git-and-pull-requests) below.
 - **Record.** Each action journals the actor, the repository, the number, and
   the head SHA, as Octant's own record beside the forge's history.
-- **Forge identity.** A linked `github.com` pull request's stable identity is
+- **Forge host.** A Project's pull requests live on the GitHub host of its
+  connected repository: `github.com`, a `*.ghe.com` host, any host with a DNS
+  label exactly `github` (such as `github.acme.example`), or another host the
+  person's `gh` is signed in to (a profile in state ready, non-https, or
+  insecure-storage). The first three connect from the remote alone; an HTTPS
+  remote's port stays part of the host. Every forge call for the Project names
+  that host (`--repo HOST/OWNER/NAME`, `--hostname HOST`), never a window's or
+  a tool argument's, so a same-named repository on another host is never
+  reached. A host whose `gh` login is signed out quiets that host's Projects
+  alone. A recognised host where `gh` holds no usable profile is connected and
+  signed out, not unconnected: `gh` is not asked, its reads answer
+  `unauthenticated`, and the view names `gh auth login --hostname HOST`. The
+  Project's GitHub issues, the agent's issue writes and `octant_github` reads,
+  `#` mentions, the issue a thread starts from, and Home's GitHub activity
+  follow the same host, through that host's active `gh` profile. The repository
+  catalogue, Gist export and automations stay on `github.com`.
+- **Forge identity.** A linked pull request's stable identity is
   its GitHub GraphQL node ID (`pullRequestNodeId`) together with the **base**
   repository's node ID (`baseRepositoryNodeId`; for a fork pull request, the
   head owner remains a display field only). Owner/name and number stay mutable
@@ -402,13 +418,14 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
 - **Server checks before the effect.** The command names the Project, the
   repository, the number, a method (merge, squash, or rebase), and the head SHA
   the person reviewed. The server refuses unless that Project is connected on
-  this window and resolves to exactly that github.com repository, and refuses
-  while GitHub access is revoked. It then re-reads the pull request and refuses
+  this window and resolves to exactly that repository on its GitHub host, and
+  refuses while that host's access is revoked. It then re-reads the pull request and refuses
   `not-open`, `not-mergeable`, or `stale` (head moved), and passes
   `--match-head-commit` so GitHub also refuses a head that moves in between.
-- **Credential.** The host's installed `gh` CLI with its own stored login.
-  Octant stores no GitHub token; ambient `GH_TOKEN`, `GITHUB_TOKEN`, and
-  `GH_ENTERPRISE_TOKEN` are stripped and prompts are disabled.
+- **Credential.** The host's installed `gh` CLI with its own stored login for
+  the repository's GitHub host. Octant stores no GitHub token; ambient
+  `GH_TOKEN`, `GITHUB_TOKEN`, and `GH_ENTERPRISE_TOKEN` are stripped and prompts
+  are disabled. An ambient token hides none of `gh`'s stored profiles.
 - **Record.** Every attempt that reaches the server merge path appends one
   `code.project-pull-request-merge-recorded@1` event, as its own aggregate,
   before the outcome returns: the local user as actor, the Project, the
@@ -429,7 +446,8 @@ approve, request changes, close, or reopen, for a pull request in the
 repository a Project binds. The
 person's click is the approval, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12; the service refuses any other caller as `not-authorized`). It
 refuses unless the Project is connected on this window and resolves to
-exactly that github.com repository, and while GitHub access is revoked. A
+exactly that repository on its GitHub host, and while that host's access is
+revoked. A
 label the repository lacks is `label-not-found`, never created; reopening a
 merged pull request is refused as `merged`; the branch is never deleted. An
 approval or a request for changes names the head the person read
@@ -486,7 +504,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   confirmation. The forge itself still waits for the required checks and
   reviews, so the server does not read them. A device's turn-on is journaled
   with `caller: remote-device`. Both refuse unless the Project is connected on
-  this window and resolves to exactly that github.com repository. These
+  this window and resolves to exactly that repository on its GitHub host. These
   routes are the person's own controls: no provider, agent tool, plugin, or
   routine can reach them. (An agent's auto-merge, on the person's request or
   under a stored merge choice, goes through the pull-request tool and its rules
@@ -904,8 +922,8 @@ Guide tab and Viewed checkboxes (maintainer decision, 2026-11-26).
   (`/viewed/query`, `/viewed`), after the same pull-request authorization the
   review uses. `DISMISSED` reads as `changed`. Octant stores and journals
   nothing for it: GitHub holds the state, and a write acts under the person's
-  GitHub login. Every call names `--hostname github.com`, whatever `GH_HOST`
-  says. A mark carries the head the person reviewed and is refused (409,
+  GitHub login. Every call names the repository's host with `--hostname`,
+  whatever `GH_HOST` says. A mark carries the head the person reviewed and is refused (409,
   `head-moved`) once a push moved it, since GitHub would mark the newer
   file; an unmark is not. A path the host cannot carry (one not in NFC)
   drops that file alone from the list. The Changes panel asks for Viewed
