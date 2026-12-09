@@ -2,7 +2,7 @@ import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentat
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
 import type { DeviceAccessLevel } from "./remoteAccess";
-import type { HostKeepAwakeStatus } from "./hostResourcePolicy";
+import type { HostKeepAwakeStatus } from "./hostResourceBudgetSnapshot";
 
 /**
  * The payload types of the desktop's contextBridge seam: one set of shapes the

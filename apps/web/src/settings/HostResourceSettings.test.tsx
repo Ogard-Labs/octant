@@ -26,23 +26,20 @@ describe("computer resource settings", () => {
       );
       const view = render(
         <HostResourceSettings
-          client={{
-            current: async () => settings,
-            update,
-            resources: async () => ({
-              policy: DEFAULT_HOST_RESOURCE_POLICY,
-              cores: 8,
-              cpuPercent: 20,
-              totalMemoryBytes: 16 * 2 ** 30,
-              ...memory,
-              commands: 2,
-              workers: 2,
-              agents: 2,
-              activeCommands: 1,
-              queuedCommands: 1,
-              reason: "ready",
-            }),
-          }}
+          client={{ current: async () => settings, update }}
+          readResources={async () => ({
+            policy: DEFAULT_HOST_RESOURCE_POLICY,
+            cores: 8,
+            cpuPercent: 20,
+            totalMemoryBytes: 16 * 2 ** 30,
+            ...memory,
+            commands: 2,
+            workers: 2,
+            agents: 2,
+            activeCommands: 1,
+            queuedCommands: 1,
+            reason: "ready",
+          })}
         />,
       );
       expect(await screen.findByText(/8 cores/)).toBeTruthy();
@@ -219,7 +216,8 @@ describe("computer resource settings", () => {
     );
     const view = render(
       <HostResourceSettings
-        client={{ current: async () => settings, update: vi.fn(), resources }}
+        client={{ current: async () => settings, update: vi.fn() }}
+        readResources={resources}
       />,
     );
     expect(await screen.findByText("Kept awake: 1 turn running")).toBeVisible();

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./agent-run-client": "./src/agentRunClient.ts",
     "./agent-run-settings-client": "./src/agentRunSettingsClient.ts",
+    "./host-resource-budget-client": "./src/hostResourceBudgetClient.ts",
     "./agent-message-client": "./src/agentMessageClient.ts",
     "./automation-client": "./src/automationClient.ts",
     "./automation-notification-client": "./src/automationNotificationClient.ts",
