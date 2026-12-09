@@ -6,8 +6,20 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import type { AttachmentOpenKind } from "./attachmentOpenKind";
 import "./attachment-file-dialog.css";
 
-// The PDF renderer is large, so it loads only when a PDF opens.
-const PdfAttachmentViewer = lazy(() => import("./PdfAttachmentViewer"));
+// The PDF renderer is large, so it loads only when a PDF opens. A window left
+// open across an update asks for a chunk the new build no longer serves; the
+// PDF then says it can't be shown here, and Download stays.
+const PdfAttachmentViewer = lazy(() =>
+  import("./PdfAttachmentViewer").catch(() => ({ default: PdfViewerUnavailable })),
+);
+
+function PdfViewerUnavailable() {
+  return (
+    <p className="octant-confirmation__description" role="status">
+      Octant can&apos;t show this PDF here. Reload Octant to try again.
+    </p>
+  );
+}
 
 /**
  * More than this is cut, so a large log does not stall the window drawing it.
@@ -37,8 +49,8 @@ type Reading =
 
 /**
  * An attachment opened from its chip that the viewer does not draw. Text and
- * code show in the app's text preview, and a PDF's pages in the PDF viewer,
- * each with the file offered as a download beside it. Every other kind says
+ * code show in the app's text preview. A PDF's pages show in the PDF viewer
+ * with the file offered as a download beside them. Every other kind says
  * plainly that this window cannot open it, and offers the file itself where
  * its bytes can be read: no route hands an attachment to the computer's own
  * apps. A file the host no longer has, or one whose read failed, says that and
