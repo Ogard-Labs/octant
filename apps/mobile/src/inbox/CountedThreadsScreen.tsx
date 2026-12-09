@@ -33,7 +33,8 @@ const COUNTED: Readonly<
   review: {
     title: MOBILE_COPY.toReview,
     empty: MOBILE_COPY.countedNoneToReview,
-    icon: "eye-outline",
+    // Finished turns not yet read: the Ready state's tick in a circle.
+    icon: "checkmark-circle-outline",
   },
 };
 

@@ -1,14 +1,27 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { contrastRatio } from "@octant/theme";
+import {
+  ASK_PRESENTATION,
+  REVIEW_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { describe, expect, it } from "vitest";
 import { darkColors, lightColors } from "../../design-system/tokens";
-import { rowNamesProvider, rowStepsBack, threadRowInk } from "./threadRowPresentation";
+import {
+  rowNamesProvider,
+  rowStepsBack,
+  THREAD_ROW_PRESENTATION,
+  threadRowInk,
+} from "./threadRowPresentation";
 import {
   compactAge,
   projectMonogram,
   pullRequestChip,
+  pullRequestSpoken,
+  THREAD_ROW_KINDS,
   threadRowState,
   threadPullRequestStatus,
+  type ThreadRowKind,
 } from "./threadRowState";
 
 const now = new Date("2026-11-25T12:00:00.000Z");
@@ -29,9 +42,9 @@ describe("a thread row's state", () => {
         row({ live: "needs-input", waitingAsk: { label: "Approval", text: "Run npm test" } }),
         now,
       ),
-    ).toMatchObject({ kind: "waiting", word: "Approval" });
+    ).toMatchObject({ kind: "asking", word: "Approval" });
     expect(threadRowState(row({ live: "needs-input" }), now)).toMatchObject({
-      kind: "waiting",
+      kind: "asking",
       word: "Needs you",
     });
   });
@@ -50,7 +63,7 @@ describe("a thread row's state", () => {
     }
     expect(
       threadRowState(row({ waitingAsk: { label: "Decision", decision: true } }), now),
-    ).toMatchObject({ kind: "waiting", word: "Decision" });
+    ).toMatchObject({ kind: "asking", word: "Decision" });
   });
 
   it("names a failure, a requested change and a review in words", () => {
@@ -59,7 +72,7 @@ describe("a thread row's state", () => {
       word: "Changes requested",
     });
     expect(threadRowState(row({ reviewState: "pending" }), now)).toMatchObject({
-      kind: "review",
+      kind: "in-review",
       word: "In review",
     });
   });
@@ -70,7 +83,7 @@ describe("a thread row's state", () => {
       word: "Finished",
     });
     expect(threadRowState(row({ unread: true, live: "working" }), now).kind).toBe("working");
-    expect(threadRowState(row({ unread: true, live: "needs-input" }), now).kind).toBe("waiting");
+    expect(threadRowState(row({ unread: true, live: "needs-input" }), now).kind).toBe("asking");
     expect(threadRowState(row({ unread: true, status: "failed" }), now).word).toBe("Failed");
   });
 
@@ -99,6 +112,51 @@ describe("a thread row's state", () => {
     expect(
       threadRowState(row({ status: "failed", completedAt: "2026-11-23T12:00:00.000Z" }), now),
     ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago", age: "2d" });
+  });
+});
+
+describe("a row state's ink", () => {
+  it("takes every row state's ink from the shared status table, amber only where it waits on the person", () => {
+    const tableInk = (colors: typeof lightColors) =>
+      ({
+        input: colors.warning,
+        asking: colors.warning,
+        "changes-requested": colors.danger,
+        failed: colors.danger,
+        finished: colors.success,
+        "in-review": colors.textTertiary,
+        approved: colors.success,
+        working: colors.paletteBlue,
+        sending: colors.textTertiary,
+        idle: colors.textTertiary,
+        settled: colors.textTertiary,
+      }) as const satisfies Record<ThreadRowKind, string>;
+    for (const colors of [lightColors, darkColors]) {
+      const expected = tableInk(colors);
+      for (const kind of THREAD_ROW_KINDS) expect(threadRowInk(kind, colors)).toBe(expected[kind]);
+    }
+    expect(THREAD_ROW_PRESENTATION.input).toMatchObject(ASK_PRESENTATION["user-input"]);
+    expect(THREAD_ROW_PRESENTATION.asking).toMatchObject(ASK_PRESENTATION.approval);
+    expect(THREAD_ROW_PRESENTATION["changes-requested"]).toMatchObject(
+      REVIEW_PRESENTATION["changes-requested"],
+    );
+    expect(THREAD_ROW_PRESENTATION["in-review"]).toMatchObject(REVIEW_PRESENTATION.pending);
+    expect(THREAD_ROW_PRESENTATION.approved).toMatchObject(REVIEW_PRESENTATION.approved);
+    expect(THREAD_ROW_PRESENTATION.working).toMatchObject(THREAD_STATUS_PRESENTATION.working);
+    expect(THREAD_ROW_PRESENTATION.finished).toMatchObject(THREAD_STATUS_PRESENTATION.unread);
+    expect(THREAD_ROW_PRESENTATION.sending).toMatchObject(THREAD_STATUS_PRESENTATION.waiting);
+  });
+
+  it("splits what the person must answer from a requested change, a review and a message still to send", () => {
+    expect(threadRowState(row({ reviewState: "changes-requested" }), now).kind).toBe(
+      "changes-requested",
+    );
+    expect(threadRowState(row({ reviewState: "approved" }), now)).toMatchObject({
+      kind: "approved",
+      word: "Approved",
+    });
+    expect(threadRowState(row({ reviewState: "pending" }), now).kind).toBe("in-review");
+    expect(threadRowState(row({ live: "needs-input" }), now).kind).toBe("asking");
   });
 });
 
@@ -142,6 +200,28 @@ describe("a row's small marks", () => {
   it("shows one pull request's number, and only a count of several", () => {
     expect(pullRequestChip({ number: 2864, count: 1, state: "open" })).toBe("2864");
     expect(pullRequestChip({ number: 2864, count: 3, state: "open" })).toBe("+3");
+  });
+
+  it("says a draft and a closed pull request in a word, since neither has a glyph of its own", () => {
+    expect(pullRequestChip({ number: 12, count: 1, state: "draft" })).toBe("12 draft");
+    expect(pullRequestChip({ number: 12, count: 1, state: "closed" })).toBe("12 closed");
+    // Merged draws the merge glyph, and several pull requests share no one state.
+    expect(pullRequestChip({ number: 12, count: 1, state: "merged" })).toBe("12");
+    expect(pullRequestChip({ number: 12, count: 2, state: "draft" })).toBe("+2");
+  });
+
+  it("reads a pull request's state aloud with its number", () => {
+    expect(pullRequestSpoken({ number: 12, count: 1, state: "open" })).toBe(
+      "Pull request 12, open",
+    );
+    expect(pullRequestSpoken({ number: 12, count: 1, state: "draft" })).toBe(
+      "Pull request 12, draft",
+    );
+    expect(pullRequestSpoken({ number: 12, count: 1, state: "merged" })).toBe(
+      "Pull request 12, merged",
+    );
+    expect(pullRequestSpoken({ number: 12, count: 1, state: "unknown" })).toBe("Pull request 12");
+    expect(pullRequestSpoken({ number: 12, count: 3, state: "open" })).toBe("3 pull requests");
   });
 });
 

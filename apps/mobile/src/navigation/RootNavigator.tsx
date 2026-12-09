@@ -851,7 +851,7 @@ function PadShell(props: {
       {
         id: "todos",
         label: MOBILE_SCREEN_TITLES.todos,
-        icon: "checkmark-circle-outline",
+        icon: "checkbox-outline",
         onPress: props.onOpenTodos,
       },
       {

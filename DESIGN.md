@@ -245,8 +245,10 @@ actionable warning only.
 
 **One colour per meaning.** A state's tone, glyph and word come from one table
 (`statusPresentation.ts` in the theme package), so the same state reads the
-same in the sidebar, on Home and in Environment. The phone app can import the
-table and does not read it yet. There are five tones:
+same in the sidebar, on Home and in Environment. The phone reads the same
+table: `apps/mobile/src/ui/statusPresentation.ts` gives each tone the phone's
+colour of the same role and each glyph an Ionicons name, which iOS draws as the
+system symbol `symbols.ts` names for it. There are five tones:
 
 | Tone        | Means                                                                                   | Ink                                                                       |
 | ----------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |

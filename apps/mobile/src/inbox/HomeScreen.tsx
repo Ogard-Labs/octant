@@ -63,9 +63,9 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);
-    return tone === "danger"
+    return tone === "negative"
       ? colors.danger
-      : tone === "warning"
+      : tone === "held"
         ? colors.warning
         : colors.textSecondary;
   };
@@ -181,7 +181,7 @@ export function HomeScreen(props: HomeScreenProps) {
             },
             {
               label: MOBILE_SCREEN_TITLES.todos,
-              icon: "checkmark-circle-outline",
+              icon: "checkbox-outline",
               onPress: props.onOpenTodos,
               testID: "mobile-home-open-todos",
             },
@@ -241,7 +241,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 <CountTile
                   count={counts.toReview}
                   hue={colors.palettePurple}
-                  icon="eye"
+                  icon="checkmark-circle"
                   label={MOBILE_COPY.toReview}
                   onPress={() => props.onOpenCounted("review")}
                   stacked={stacked}
