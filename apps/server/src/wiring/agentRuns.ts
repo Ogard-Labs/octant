@@ -1,3 +1,4 @@
+import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -1852,6 +1853,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const remoteDelegationHolder: {
     port?: RemoteDelegationPort;
     results?: DelegationResultAdmission;
+    /** An agent's request to link a computer, and its forgetting one; filled with the hub side. */
+    computers?: ComputerLinksPort;
   } = {};
   // The Work and Code turn services are built before hub membership, so their
   // check on a turn carrying remote results reaches it through the holder too;

@@ -30,9 +30,11 @@ function fakeClient(initial: unknown) {
         ? { status: "adopted" }
         : command.kind === "dismiss-continuation"
           ? { status: "dismissed" }
-          : command.kind === "decline"
-            ? { status: "declined" }
-            : { status: "waiting-for-turn" };
+          : command.kind === "link-answer"
+            ? { status: "answered" }
+            : command.kind === "decline"
+              ? { status: "declined" }
+              : { status: "waiting-for-turn" };
     },
   };
   return { client, answered };
@@ -129,6 +131,51 @@ describe("a thread's move cards", () => {
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(refused.answered).toEqual([{ kind: "dismiss-continuation", thread: THREAD }]);
+  });
+
+  it("asks the person to link a computer in Settings, then to say which computer they linked, or to decline", async () => {
+    const link = {
+      requestId: "88888888-8888-4888-8888-888888888888",
+      name: "the build box",
+      reason: "Its tests need Linux.",
+      address: "100.64.0.9",
+      level: "auto",
+      joined: [],
+      requestedAt: "2026-12-09T10:00:00.000Z",
+    };
+    const waiting = fakeClient({ status: "read", requests: [], link });
+    const { unmount } = render(
+      <ThreadMoveRequestCards client={waiting.client} serverUrl="" thread={THREAD} />,
+    );
+    expect(await screen.findByText("The agent asks you to link the build box.")).toBeTruthy();
+    expect(screen.getByText("Its tests need Linux.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Link it in Settings › Remote access, then come back to say which computer it was. The agent says it is at 100.64.0.9. It suggests Auto.",
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(waiting.answered).toEqual([
+      { kind: "link-answer", thread: THREAD, requestId: link.requestId, answer: "declined" },
+    ]);
+    unmount();
+
+    const joined = fakeClient({
+      status: "read",
+      requests: [],
+      link: { ...link, joined: [{ memberId: OFFICE, name: "Build box" }] },
+    });
+    render(<ThreadMoveRequestCards client={joined.client} serverUrl="" thread={THREAD} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Linked Build box" }));
+    expect(joined.answered).toEqual([
+      {
+        kind: "link-answer",
+        thread: THREAD,
+        requestId: link.requestId,
+        answer: "linked",
+        memberId: OFFICE,
+      },
+    ]);
   });
 
   it("shows nothing when nothing waits", async () => {

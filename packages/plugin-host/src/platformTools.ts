@@ -13,6 +13,7 @@
 import type { OctantMode, ProviderToolDefinition } from "@octant/contracts";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
+  type PlatformEnvironmentLinkLevel,
   type PlatformEnvironmentPreferencesPatch,
   type PlatformPlaybookOutcome,
   type PlatformThemeOverrideInput,
@@ -136,7 +137,30 @@ export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
 export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
   "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (read-only).";
 
-export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
+const ENVIRONMENT_PREFERENCE_PROPERTIES = {
+  defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
+  newWorktreesStartFromOrigin: { type: "boolean" },
+  enableProviderUpdateChecks: { type: "boolean" },
+  backgroundActivityProfile: {
+    type: "string",
+    enum: ["balanced", "performance", "battery-saver"],
+  },
+  sourceControlWritingStyle: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["repo_conventions", "conventional_commits", "custom"],
+      },
+      customInstructions: { type: "string", maxLength: 4_096 },
+      followChangeRequestTemplates: { type: "boolean" },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+/** For a host that offers no `link` or `forget`. */
+const ENVIRONMENT_PREFERENCES_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
     "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks only under Strict below Full access. Call operation help for usage.",
@@ -147,24 +171,32 @@ export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
         type: "string",
         enum: ["help", "read", "update-preferences"],
       },
-      defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
-      newWorktreesStartFromOrigin: { type: "boolean" },
-      enableProviderUpdateChecks: { type: "boolean" },
-      backgroundActivityProfile: {
+      ...ENVIRONMENT_PREFERENCE_PROPERTIES,
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ENVIRONMENT_TOOL_NAME,
+  description:
+    "Read this host's identity, linked computers, and environment-wide preferences, update preferences, ask the person to link a computer, or forget one. read is Plan-safe and the rest are refused in Plan; update-preferences and forget ask only under Strict below Full access, and link always asks the person with a card. Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
         type: "string",
-        enum: ["balanced", "performance", "battery-saver"],
+        enum: ["help", "read", "update-preferences", "link", "forget"],
       },
-      sourceControlWritingStyle: {
-        type: "object",
-        properties: {
-          mode: {
-            type: "string",
-            enum: ["repo_conventions", "conventional_commits", "custom"],
-          },
-          customInstructions: { type: "string", maxLength: 4_096 },
-          followChangeRequestTemplates: { type: "boolean" },
-        },
-        additionalProperties: false,
+      ...ENVIRONMENT_PREFERENCE_PROPERTIES,
+      memberId: { type: "string", maxLength: 128 },
+      address: { type: "string", maxLength: 256 },
+      name: { type: "string", maxLength: 256 },
+      reason: { type: "string", maxLength: 500 },
+      level: {
+        type: "string",
+        enum: ["plan", "ask-first", "auto-accept-edits", "auto", "full-access"],
       },
     },
     required: ["operation"],
@@ -172,9 +204,28 @@ export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
   },
 };
 
+const ENVIRONMENT_LINK_LEVELS: ReadonlyArray<PlatformEnvironmentLinkLevel> = [
+  "plan",
+  "ask-first",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+];
+
+const ENVIRONMENT_READ_HELP =
+  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).";
+const ENVIRONMENT_UPDATE_HELP =
+  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks only under Strict below Full access.';
+
+const ENVIRONMENT_PREFERENCES_TOOL_HELP = [ENVIRONMENT_READ_HELP, ENVIRONMENT_UPDATE_HELP].join(
+  "\n",
+);
+
 export const ENVIRONMENT_TOOL_HELP = [
-  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).",
-  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks only under Strict below Full access.',
+  ENVIRONMENT_READ_HELP,
+  ENVIRONMENT_UPDATE_HELP,
+  "link { name, reason, memberId?, address?, level? }: asks the person, with a card in this thread, to link a computer; name is the person's own words for it, address only one the person gave, level a suggestion. Answers pending at once; the person's answer (linked, with the computer and level they chose, declined, cancelled or failed) arrives in this thread later. Refused in Plan.",
+  "forget { memberId }: forgets a computer from octant_agents capabilities as the person's own Remove (on the hub) or Leave (for the hub) would, or ends what this computer gives it; no card. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -477,7 +528,7 @@ function parseObjectInput(
  * read outside content (Project names/settings, linked host names, plugin theme
  * metadata, and rendered HTML previews); static `help` text and pure host
  * receipts (`octant_submit_output`, `octant_send_to_user`, `octant_html`
- * `render`, `octant_environment` `update-preferences`) do not, while still
+ * `render`, `octant_environment` `update-preferences`, `link` and `forget`) do not, while still
  * running through Octant Shield's Watcher. Unknown tools fail closed (`true`).
  */
 export function platformToolResultTaintsThread(call: {
@@ -492,7 +543,9 @@ export function platformToolResultTaintsThread(call: {
     parsed.ok && typeof parsed.fields.operation === "string" ? parsed.fields.operation : undefined;
   if (operation === "help") return false;
   if (call.name === PROJECTS_TOOL_NAME) return true;
-  if (call.name === ENVIRONMENT_TOOL_NAME) return operation !== "update-preferences";
+  if (call.name === ENVIRONMENT_TOOL_NAME) {
+    return operation !== "update-preferences" && operation !== "link" && operation !== "forget";
+  }
   if (call.name === THEME_TOOL_NAME) return true;
   if (call.name === HTML_VISUAL_TOOL_NAME) return operation !== "render";
   // A playbook's saved text and a step's result were written by agents, so
@@ -749,10 +802,17 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
     if (environment === undefined) return undefined;
     const mutationsOffered =
       environment.updatePreferences !== undefined && canAuthorizeMutations(port);
+    // Linking and forgetting are offered with update-preferences, never
+    // where only a read is.
+    const computersOffered =
+      mutationsOffered && environment.link !== undefined && environment.forget !== undefined;
+    const definition = computersOffered
+      ? ENVIRONMENT_TOOL_DEFINITION
+      : mutationsOffered
+        ? ENVIRONMENT_PREFERENCES_TOOL_DEFINITION
+        : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION;
     return {
-      definitions: [
-        mutationsOffered ? ENVIRONMENT_TOOL_DEFINITION : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION,
-      ],
+      definitions: [definition],
       close: () => undefined,
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return fail("tool-interrupted");
@@ -764,11 +824,50 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
         if (operation === "help") {
           return ok({
             tool: ENVIRONMENT_TOOL_NAME,
-            help: mutationsOffered ? ENVIRONMENT_TOOL_HELP : ENVIRONMENT_READ_ONLY_TOOL_HELP,
+            help: computersOffered
+              ? ENVIRONMENT_TOOL_HELP
+              : mutationsOffered
+                ? ENVIRONMENT_PREFERENCES_TOOL_HELP
+                : ENVIRONMENT_READ_ONLY_TOOL_HELP,
           });
         }
         if (operation === "read") {
           return ok(await environment.read());
+        }
+        if (computersOffered && operation === "link" && environment.link !== undefined) {
+          // The card is the person's answer, so link asks nothing more; Plan
+          // still refuses it, because a link changes this host.
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          const name = typeof fields.name === "string" ? fields.name.trim() : "";
+          const reason = typeof fields.reason === "string" ? fields.reason.trim() : "";
+          if (name === "" || reason === "") {
+            return fail("invalid-input", "link needs name and reason.");
+          }
+          const level = ENVIRONMENT_LINK_LEVELS.find((entry) => entry === fields.level);
+          const res = await environment.link(
+            {
+              name,
+              reason,
+              ...(typeof fields.memberId === "string" ? { memberId: fields.memberId } : {}),
+              ...(typeof fields.address === "string" ? { address: fields.address.trim() } : {}),
+              ...(level === undefined ? {} : { level }),
+            },
+            signal,
+          );
+          return res.status === "pending" ? ok(res) : fail(res.error, res.message);
+        }
+        if (computersOffered && operation === "forget" && environment.forget !== undefined) {
+          const memberId = typeof fields.memberId === "string" ? fields.memberId.trim() : "";
+          if (memberId === "") return fail("invalid-input", "forget needs memberId.");
+          const gate = await requireMutationApproval(
+            port,
+            `Forget the computer ${memberId}?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await environment.forget({ memberId }, signal);
+          return res.status === "forgotten" ? ok(res) : fail(res.error, res.message);
         }
         if (operation === "update-preferences") {
           if (environment.updatePreferences === undefined) {
@@ -843,9 +942,11 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
         }
         return fail(
           "invalid-input",
-          mutationsOffered
-            ? "operation must be help, read, or update-preferences."
-            : "operation must be help or read.",
+          computersOffered
+            ? "operation must be help, read, update-preferences, link, or forget."
+            : mutationsOffered
+              ? "operation must be help, read, or update-preferences."
+              : "operation must be help or read.",
         );
       },
     };

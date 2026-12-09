@@ -51,7 +51,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_debug:
     "When you need breakpoints, stepping, or a stopped program's stack and variables, run the checkout's program under octant_debug.",
   octant_environment:
-    "Read host identity, linked hosts, and environment preferences, or update preferences when asked, with octant_environment.",
+    "Read host identity, linked hosts, and environment preferences, update preferences when asked, ask the person to link a computer, or forget one, with octant_environment.",
   octant_github:
     "Read, create, comment, close, or link the repository's GitHub issues with octant_github.",
   octant_html:

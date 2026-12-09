@@ -683,6 +683,19 @@ export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): Wo
   return posture === undefined || posture === "approval-gated" ? "ask-first" : posture;
 }
 
+/**
+ * The level a grant lets a member's agents act at in every Project here: Full
+ * access only where it covers all Projects, otherwise the level below it.
+ * Undefined for a grant that lets them start or steer nothing.
+ */
+export function peerGrantLevel(grant: PeerGrant): WorkAccess | undefined {
+  const levels = grant.delegation ?? grant.threadActions;
+  if (levels === undefined) return undefined;
+  if (levels.fullAccess?.projects === "all") return "full-access";
+  const posture = "posture" in levels ? levels.posture : levels.level;
+  return posture === undefined || posture === "approval-gated" ? "ask-first" : posture;
+}
+
 /** What a member's agents may do on the computer that gives this grant, as that computer tells them. */
 export interface PeerAgentsMayDo {
   readonly threadActions?: {

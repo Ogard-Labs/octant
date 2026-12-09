@@ -207,6 +207,12 @@ import { createThreadMoveRouteHandler } from "../hub/threadMoveRoutes";
 import { createThreadMoveAdministrationRouteHandler } from "../hub/threadMoveAdministrationRoutes";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
 import { ThreadMoveRequests, movedThreadContinuationPrompt } from "../hub/threadMoveRequests";
+import {
+  ACTING_FOR_ANOTHER_COMPUTER,
+  ComputerLinkRequests,
+  NO_SUCH_COMPUTER,
+  forgetComputer,
+} from "../environment/computerLinkRequests";
 import { ThreadMoveService } from "../hub/threadMoveService";
 import { HandoverClaims, ThreadHandovers } from "../hub/threadHandovers";
 import { HandoverExchange } from "../hub/handoverExchange";
@@ -2691,6 +2697,14 @@ export function wireRemote(deps: RemoteDependencies) {
     code: codeThreadMoveHost,
     work: workThreadMoveHost,
   });
+  // The host turn a Work or Code thread takes for a move's continuation or a
+  // link card's answer; Chat takes neither.
+  const threadWakeupPortOf = (thread: MovedThreadReference) =>
+    thread.mode === "work"
+      ? deps.workThreadWakeupPort
+      : thread.mode === "code"
+        ? deps.codeThreadWakeupPort
+        : undefined;
   const threadMoveJournal = createThreadMoveJournal({
     journal: persistence.journal,
     connection: persistence.connection,
@@ -2725,12 +2739,7 @@ export function wireRemote(deps: RemoteDependencies) {
     // A busy thread is offered it again after its turn; a refusal leaves the
     // note on the thread's card.
     continueMoved: async ({ thread, continuation, origin }) => {
-      const port =
-        thread.mode === "work"
-          ? deps.workThreadWakeupPort
-          : thread.mode === "code"
-            ? deps.codeThreadWakeupPort
-            : undefined;
+      const port = threadWakeupPortOf(thread);
       // A thread gone since the move (archived, deleted) takes no turn, and
       // is not offered one again.
       if (port === undefined || !port.threadOpen(thread.threadId)) return { status: "refused" };
@@ -3022,6 +3031,60 @@ export function wireRemote(deps: RemoteDependencies) {
     selfMemberId: () => hubService.hubMemberId(),
     now: Date.now,
   });
+  // An agent's request that the person link a computer waits as a card in
+  // its thread; the person's answer reaches the thread as one host turn.
+  const computerLinks = new ComputerLinkRequests({
+    record: threadMoveJournal,
+    computers: () =>
+      threadMoveRequests
+        .candidates()
+        .map((member) => ({ memberId: String(member.memberId), name: member.name })),
+    levelOf: (memberId) => spokeLinkService.peerLevel(memberId),
+    threadOpen: (thread) => threadWakeupPortOf(thread)?.threadOpen(thread.threadId) === true,
+    deliver: async ({ thread, prompt, key, outsideText }) => {
+      const port = threadWakeupPortOf(thread);
+      if (port === undefined || !port.threadOpen(thread.threadId)) return { status: "refused" };
+      if (outsideText) {
+        const marked = externalContentIngestionStore.record({
+          threadId: thread.threadId,
+          provenance: { origin: "tool-result", sourceLabel: "linked-computer-name" },
+          contentReference: `linked-computer-name-${key}`,
+          correlationId: randomUUID(),
+          authorized: true,
+        });
+        if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+          return { status: "refused" };
+        }
+      }
+      const started = await port.startTurn(thread.threadId, prompt, key);
+      return started.status === "busy" ? { status: "busy" } : started;
+    },
+    now: Date.now,
+  });
+  backgroundStops.push(() => computerLinks.close());
+  // A thread that works for another computer (one its agent started, a
+  // helper it delegated here, or a thread that moved in limited to it) acts
+  // under that computer's grant, which never covers who this computer trusts.
+  const actsForAnotherComputer = (threadId: string): boolean =>
+    peerThreadActionsJournal.startedBy(threadId) !== undefined ||
+    threadMoveJournal.limitedArrival(threadId) !== undefined ||
+    delegationState.load().received.some((delegation) => delegation.threadId === threadId);
+  remoteDelegationHolder.computers = {
+    link: async (thread, request) => {
+      if (actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
+      const outcome = computerLinks.request({ thread, ...request });
+      return outcome.status === "pending"
+        ? { status: "pending", requestId: String(outcome.requestId) }
+        : NO_SUCH_COMPUTER;
+    },
+    forget: forgetComputer({
+      hub: hubService,
+      spoke: spokeLinkService,
+      state: hubStateStore,
+      record: threadMoveJournal,
+      actsForAnotherComputer,
+    }),
+  };
   const threadMovesFromWindow = new ThreadMovesFromWindow({
     moves: threadMoves,
     requests: threadMoveRequests,
@@ -3322,6 +3385,7 @@ export function wireRemote(deps: RemoteDependencies) {
       continuationOf: (threadId) => threadMoves.continuationOf(threadId),
       dismissContinuation: (threadId) => threadMoves.dismissContinuation(threadId),
     },
+    links: computerLinks,
     memberName: (memberId) =>
       hubMemberSenders.listFullMembers().find((member) => String(member.memberId) === memberId)
         ?.name,

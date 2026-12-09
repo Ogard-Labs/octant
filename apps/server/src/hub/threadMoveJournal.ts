@@ -27,6 +27,10 @@ import {
   type WorkAccess,
 } from "@octant/contracts";
 import {
+  ENVIRONMENT_LINK_EVENT_NAMES,
+  EnvironmentComputerForgotten,
+  EnvironmentLinkAnswered,
+  EnvironmentLinkRequested,
   ThreadMoveArrivalAdopted,
   ThreadMoveContinued,
   ThreadMoveRequested,
@@ -36,10 +40,13 @@ import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
+import type { ComputerLinkRecorder } from "../environment/computerLinkRequests";
 import type { ThreadMoveRequestRecorder } from "./threadMoveRequests";
 import type { ThreadMoveRecorder } from "./threadMoveService";
 
 export const THREAD_MOVE_AGGREGATE = "thread-move";
+/** One aggregate per link card, and one per computer an agent forgot. */
+export const COMPUTER_LINK_AGGREGATE = "computer-link";
 /** The version of `thread.moved-in` that says how the move arrived and, when limited, at what level. */
 const MOVED_IN_WITH_ARRIVAL = 2;
 
@@ -55,7 +62,10 @@ export function registerThreadMoveEvents(registry: EventRegistry): EventRegistry
     .register(THREAD_MOVE_EVENT_NAMES.moveFailed, 1, ThreadMoveFailed)
     .register(THREAD_MOVE_EVENT_NAMES.handoverStarted, 1, ThreadHandoverStarted)
     .register(THREAD_MOVE_EVENT_NAMES.keptWorktreeRemoved, 1, ThreadMovedOutWorktreeRemoved)
-    .register(THREAD_MOVE_EVENT_NAMES.moveContinued, 1, ThreadMoveContinued);
+    .register(THREAD_MOVE_EVENT_NAMES.moveContinued, 1, ThreadMoveContinued)
+    .register(ENVIRONMENT_LINK_EVENT_NAMES.linkRequested, 1, EnvironmentLinkRequested)
+    .register(ENVIRONMENT_LINK_EVENT_NAMES.linkAnswered, 1, EnvironmentLinkAnswered)
+    .register(ENVIRONMENT_LINK_EVENT_NAMES.computerForgotten, 1, EnvironmentComputerForgotten);
 }
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
@@ -106,7 +116,8 @@ export function createThreadMoveJournal(
   ThreadHandoverRecorder &
   KeptWorktreeRecorder &
   ThreadMoveArrivals &
-  ThreadMoveRequestRecorder {
+  ThreadMoveRequestRecorder &
+  ComputerLinkRecorder {
   const selectHead = options.connection.prepare(
     `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
   );
@@ -129,13 +140,14 @@ export function createThreadMoveJournal(
     // The person's own act names who allowed it: a paired device by its id.
     // Every other step is this host's own.
     actor: EventActor = { kind: "system", actorId: decodeActorId(options.localActorId) },
+    aggregateType = THREAD_MOVE_AGGREGATE,
   ) => {
-    const head = selectHead.get(THREAD_MOVE_AGGREGATE, moveId) as
+    const head = selectHead.get(aggregateType, moveId) as
       | { readonly aggregate_version: number }
       | undefined;
     try {
       options.journal.append({
-        aggregate: { aggregateType: THREAD_MOVE_AGGREGATE, aggregateId: decodeAggregateId(moveId) },
+        aggregate: { aggregateType, aggregateId: decodeAggregateId(moveId) },
         expectedVersion: decodeAggregateVersion(head?.aggregate_version ?? 0),
         events: [
           {
@@ -241,6 +253,36 @@ export function createThreadMoveJournal(
         ...input,
         startedAt: now(),
       }),
+    linkRequested: (input) =>
+      append(
+        String(input.requestId),
+        ENVIRONMENT_LINK_EVENT_NAMES.linkRequested,
+        { ...input, occurredAt: now() },
+        false,
+        1,
+        undefined,
+        COMPUTER_LINK_AGGREGATE,
+      ),
+    linkAnswered: ({ actor, ...input }) =>
+      append(
+        String(input.requestId),
+        ENVIRONMENT_LINK_EVENT_NAMES.linkAnswered,
+        { ...input, occurredAt: now() },
+        false,
+        1,
+        actor,
+        COMPUTER_LINK_AGGREGATE,
+      ),
+    computerForgotten: (input) =>
+      append(
+        options.uuid(),
+        ENVIRONMENT_LINK_EVENT_NAMES.computerForgotten,
+        { ...input, occurredAt: now() },
+        false,
+        1,
+        undefined,
+        COMPUTER_LINK_AGGREGATE,
+      ),
     moveRequested: ({ actor, ...input }) =>
       append(
         String(input.requestId),

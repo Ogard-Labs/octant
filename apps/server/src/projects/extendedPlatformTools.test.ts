@@ -24,6 +24,11 @@ import {
   createEnvironmentAgentTools,
   ENVIRONMENT_TOOL_NAME,
 } from "../environment/environmentAgentTools";
+import {
+  ACTING_FOR_ANOTHER_COMPUTER,
+  ComputerLinkRequests,
+  NO_SUCH_COMPUTER,
+} from "../environment/computerLinkRequests";
 import { createThemeAgentTools, THEME_TOOL_NAME } from "../theme/themeAgentTools";
 import {
   createHtmlVisualTools,
@@ -1300,6 +1305,201 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
         }),
       }),
     ).toMatchObject({ isError: true, result: { error: "update-refused" } });
+  });
+
+  describe("linking and forgetting computers", () => {
+    const thread = { mode: "code", threadId: "50000000-0000-4000-8000-000000000001" } as const;
+    const LINKED = "60000000-0000-4000-8000-000000000001";
+    const world = (
+      options: {
+        readonly posture?: "plan" | "full-access" | "approval-gated";
+        readonly strict?: boolean;
+        readonly actsForAnotherComputer?: boolean;
+      } = {},
+    ) => {
+      const computers: Array<{ memberId: string; name: string }> = [];
+      const recorded: Array<{ readonly outcome: string; readonly memberId?: unknown }> = [];
+      const delivered: string[] = [];
+      const forgotten: string[] = [];
+      const asked: string[] = [];
+      const links = new ComputerLinkRequests({
+        record: {
+          linkRequested: () => undefined,
+          linkAnswered: (input) => recorded.push(input),
+        },
+        computers: () => computers,
+        levelOf: (memberId) => (memberId === LINKED ? "auto" : undefined),
+        threadOpen: () => true,
+        deliver: async ({ prompt }) => {
+          delivered.push(prompt);
+          return { status: "started" };
+        },
+        now: () => Date.parse("2026-12-09T10:00:00.000Z"),
+      });
+      const acting = options.actsForAnotherComputer === true;
+      const tools = createEnvironmentAgentTools({
+        windowId,
+        readPosture: () => options.posture ?? "full-access",
+        readStrict: () => options.strict ?? false,
+        readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+        readSettings: () => defaultShellSettings(),
+        updatePreferences: async (patch) => ({
+          status: "updated",
+          preferences: patch as Record<string, unknown>,
+        }),
+        askConfirm: async (summary) => {
+          asked.push(summary);
+          return "approved";
+        },
+        computers: {
+          link: async (request) => {
+            if (acting) return ACTING_FOR_ANOTHER_COMPUTER;
+            const outcome = links.request({ thread, ...request });
+            return outcome.status === "pending"
+              ? { status: "pending", requestId: String(outcome.requestId) }
+              : NO_SUCH_COMPUTER;
+          },
+          forget: async ({ memberId }) => {
+            if (acting) return ACTING_FOR_ANOTHER_COMPUTER;
+            forgotten.push(memberId);
+            return { status: "forgotten", memberId };
+          },
+        },
+      });
+      const call = (input: Record<string, unknown>) =>
+        tools.execute({ name: ENVIRONMENT_TOOL_NAME, inputJson: JSON.stringify(input) });
+      return { computers, links, recorded, delivered, forgotten, asked, call };
+    };
+    const linkInput = {
+      operation: "link",
+      name: "the studio Mac",
+      reason: "The render needs its GPU.",
+      address: "100.64.0.9",
+      level: "auto",
+    };
+
+    it("an agent's request to link a computer links nothing until the person accepts the card", async () => {
+      const { computers, links, delivered, call } = world();
+      const answered = await call(linkInput);
+      expect(answered).toMatchObject({ isError: false, result: { status: "pending" } });
+      // The card waits with the agent's words; nothing is linked or told yet.
+      expect(links.shown(thread)).toMatchObject({
+        name: "the studio Mac",
+        reason: "The render needs its GPU.",
+        address: "100.64.0.9",
+        level: "auto",
+        joined: [],
+      });
+      expect(delivered).toEqual([]);
+      // A computer that was listed before the agent asked is no answer to it.
+      const requestId = String((answered.result as { requestId: string }).requestId);
+      computers.push({ memberId: LINKED, name: "Studio" });
+      expect(links.shown(thread)?.joined).toEqual([{ memberId: LINKED, name: "Studio" }]);
+      expect(delivered).toEqual([]);
+      expect(links.answer({ thread, requestId, answer: "linked", memberId: "nobody" })).toBe(
+        "not-joined",
+      );
+    });
+
+    it("the agent is told the computer and level the person chose, or that the person declined", async () => {
+      const first = world();
+      const asked = await first.call(linkInput);
+      first.computers.push({ memberId: LINKED, name: "Studio" });
+      expect(
+        first.links.answer({
+          thread,
+          requestId: String((asked.result as { requestId: string }).requestId),
+          answer: "linked",
+          memberId: LINKED,
+        }),
+      ).toBe("answered");
+      await vi.waitFor(() => expect(first.delivered).toHaveLength(1));
+      expect(first.delivered[0]).toContain(`listed as member ${LINKED}`);
+      expect(first.delivered[0]).toContain("at Auto");
+      // The other computer's own name reaches the agent framed as data.
+      expect(first.delivered[0]).toContain("Studio");
+      expect(first.delivered[0]).not.toMatch(/^Studio/);
+      expect(first.recorded).toEqual([
+        expect.objectContaining({ outcome: "linked", memberId: LINKED, level: "auto" }),
+      ]);
+      expect(first.links.shown(thread)).toBeUndefined();
+
+      const second = world();
+      const again = await second.call(linkInput);
+      expect(
+        second.links.answer({
+          thread,
+          requestId: String((again.result as { requestId: string }).requestId),
+          answer: "declined",
+        }),
+      ).toBe("answered");
+      await vi.waitFor(() =>
+        expect(second.delivered).toEqual([
+          "The person declined your request to link a computer. Nothing was linked.",
+        ]),
+      );
+    });
+
+    it("an agent forgets a computer with no card", async () => {
+      const { forgotten, asked, call } = world({ posture: "approval-gated", strict: false });
+      expect(await call({ operation: "forget", memberId: LINKED })).toMatchObject({
+        isError: false,
+        result: { status: "forgotten", memberId: LINKED },
+      });
+      expect(forgotten).toEqual([LINKED]);
+      expect(asked).toEqual([]);
+    });
+
+    it("forget is refused in Plan and to a caller acting for another computer, and asks under Strict", async () => {
+      const plan = world({ posture: "plan" });
+      expect(await plan.call({ operation: "forget", memberId: LINKED })).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+      expect(await plan.call(linkInput)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+      expect(plan.forgotten).toEqual([]);
+
+      const acting = world({ actsForAnotherComputer: true });
+      for (const input of [{ operation: "forget", memberId: LINKED }, linkInput]) {
+        expect(await acting.call(input)).toMatchObject({
+          isError: true,
+          result: { error: "acting-for-another-computer" },
+        });
+      }
+
+      const strict = world({ posture: "approval-gated", strict: true });
+      await strict.call({ operation: "forget", memberId: LINKED });
+      expect(strict.asked).toEqual([`Forget the computer ${LINKED}?`]);
+      expect(strict.forgotten).toEqual([LINKED]);
+    });
+
+    it("offers link and forget only where update-preferences is offered", async () => {
+      const readOnly = createEnvironmentAgentTools({
+        windowId,
+        readPosture: () => "approval-gated",
+        readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+        readSettings: () => defaultShellSettings(),
+        computers: {
+          link: async () => NO_SUCH_COMPUTER,
+          forget: async () => NO_SUCH_COMPUTER,
+        },
+      });
+      const operations = (
+        readOnly.definitions[0]?.inputSchema as {
+          properties: { operation: { enum: ReadonlyArray<string> } };
+        }
+      ).properties.operation.enum;
+      expect(operations).toEqual(["help", "read"]);
+      expect(
+        platformToolResultTaintsThread({
+          name: ENVIRONMENT_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "forget", memberId: LINKED }),
+        }),
+      ).toBe(false);
+    });
   });
 
   it("reads themes/color roles and applies validated theme updates via octant_theme", async () => {

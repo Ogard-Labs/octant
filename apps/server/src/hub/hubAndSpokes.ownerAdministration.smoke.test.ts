@@ -52,6 +52,7 @@ import {
   type SoftwareAuthenticator,
 } from "./hubOwner.test-support";
 import { PEER_CREDENTIAL_ROUTE } from "./ownerCredentialCopy";
+import { forgetComputer } from "../environment/computerLinkRequests";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -1608,5 +1609,73 @@ describe("owner routes for a Code thread's wake switches", () => {
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: join(a.directory, "wakes") }))),
     );
+  });
+});
+
+describe("an agent forgetting a computer", () => {
+  const thread = { mode: "code", threadId: THREAD } as const;
+  const forgetOn = (
+    host: HubTestHost,
+    forgotten: Array<{ readonly memberId: unknown; readonly how: string }>,
+    actsForAnotherComputer = false,
+  ) =>
+    forgetComputer({
+      hub: host.hub,
+      spoke: host.spoke,
+      state: host.state,
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: () => actsForAnotherComputer,
+    });
+
+  it("a computer an agent forgot on the hub leaves the next roster", async () => {
+    const { hub, a, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(hub, forgotten)(thread, b.hostId)).toEqual({
+      status: "forgotten",
+      memberId: b.hostId,
+    });
+    // As the hub's own Remove: it is journaled as that removal, and the
+    // spokes' next roster no longer lists the computer.
+    expect(changes(hub, "member-removed")).toHaveLength(1);
+    expect(forgotten).toEqual([{ thread, memberId: b.hostId, how: "removed-from-hub" }]);
+    await vi.waitFor(() => {
+      const held = a.spoke.status();
+      if (held.membership !== "member") throw new Error("Not a member.");
+      expect(held.roster.roster.members.map((member) => member.memberId)).not.toContain(b.hostId);
+    });
+    // The hub itself, and a computer it does not list, are no computer to forget.
+    expect(await forgetOn(hub, forgotten)(thread, hub.hostId)).toMatchObject({
+      error: "no-such-computer",
+    });
+    expect(await forgetOn(hub, forgotten)(thread, b.hostId)).toMatchObject({
+      error: "no-such-computer",
+    });
+  });
+
+  it("a spoke ends what it gives a computer the hub introduced and leaves the roster to the hub, and leaves the hub itself as Leave does", async () => {
+    const { hub, a, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(a, forgotten)(thread, b.hostId)).toMatchObject({ status: "forgotten" });
+    const held = a.spoke.status();
+    if (held.membership !== "member") throw new Error("Not a member.");
+    expect(held.acceptedMemberIds).not.toContain(b.hostId);
+    expect(held.roster.roster.members.map((member) => member.memberId)).toContain(b.hostId);
+    expect(changes(a, "new-member-removed")).toHaveLength(1);
+
+    expect(await forgetOn(a, forgotten)(thread, hub.hostId)).toMatchObject({
+      status: "forgotten",
+    });
+    expect(a.spoke.status().membership).not.toBe("member");
+    expect(forgotten.map((entry) => entry.how)).toEqual(["grants-ended", "left-hub"]);
+  });
+
+  it("refuses a thread that works for another computer and changes nothing", async () => {
+    const { hub, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(hub, forgotten, true)(thread, b.hostId)).toMatchObject({
+      error: "acting-for-another-computer",
+    });
+    expect(changes(hub, "member-removed")).toHaveLength(0);
+    expect(forgotten).toEqual([]);
   });
 });
