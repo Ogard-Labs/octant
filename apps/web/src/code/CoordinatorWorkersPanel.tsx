@@ -215,7 +215,7 @@ export function CoordinatorPlaybooksButton(props: {
         type="button"
         variant="ghost"
       >
-        <BookOpen aria-hidden="true" size={14} />
+        <BookOpen aria-hidden="true" size={16} />
         Playbooks
       </OctantButton>
       {open ? (

@@ -25,7 +25,7 @@ export function CopyPromptLinkButton(props: {
       size="icon-sm"
       variant="ghost"
     >
-      <Link aria-hidden="true" size={14} />
+      <Link aria-hidden="true" size={16} />
     </OctantIconButton>
   );
 }

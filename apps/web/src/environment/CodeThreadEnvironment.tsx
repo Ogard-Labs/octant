@@ -38,6 +38,7 @@ import {
   GitBranch,
   GitPullRequest,
   Link,
+  Download,
   Ellipsis,
   Paperclip,
   Plus,
@@ -863,7 +864,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             ) : null}
             {commitsBehind !== undefined ? (
               <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={GitCommitHorizontal} />
+                <EnvironmentTile icon={Download} />
                 <span className="environment-row__title">
                   {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
                 </span>
