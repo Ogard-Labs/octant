@@ -465,6 +465,7 @@ import {
   CANVAS_PROTOTYPE_HOST_SWITCH,
   canvasPrototypeRoutesArguments,
   pinConnectorAppHosts,
+  remoteOctantServerHost,
 } from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
@@ -5656,17 +5657,27 @@ function desktopCanvasPrototypeSurface(): CanvasPrototypeSurfaces {
   const surface = createCanvasPrototypeSurfaces({
     // The machine's own interface addresses are read on every judgement, as
     // the Allow network proxy reads them, since a laptop's networks change.
-    pin: (hosts) =>
-      pinConnectorAppHosts(hosts, {
-        lookup: async (host) =>
-          (await lookupHost(host, { all: true, verbatim: true })).map((entry) => entry.address),
+    // A server the desktop reaches on another computer is reserved too, by
+    // its name and the addresses that name leads to, so an app's page never
+    // gets a direct route to it.
+    pin: async (hosts) => {
+      const lookup = async (host: string) =>
+        (await lookupHost(host, { all: true, verbatim: true })).map((entry) => entry.address);
+      const server = remoteOctantServerHost(activeServerUrl);
+      const serverAddresses = server === undefined ? [] : await lookup(server).catch(() => []);
+      return await pinConnectorAppHosts(hosts, {
+        lookup,
         reserved: () => ({
-          addresses: Object.values(networkInterfaces()).flatMap((entries) =>
-            (entries ?? []).map((entry) => entry.address),
-          ),
-          hosts: [],
+          addresses: [
+            ...Object.values(networkInterfaces()).flatMap((entries) =>
+              (entries ?? []).map((entry) => entry.address),
+            ),
+            ...serverAddresses,
+          ],
+          hosts: server === undefined ? [] : [server],
         }),
-      }),
+      });
+    },
     surfaceFor: (routes) =>
       createCanvasPrototypeSurface({
         routes,

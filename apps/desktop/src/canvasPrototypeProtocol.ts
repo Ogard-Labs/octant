@@ -112,6 +112,9 @@ export async function pinConnectorAppHosts(
   const reserved = port.reserved();
   const routes: Array<CanvasPrototypeRoute> = [];
   for (const { host, addresses } of answers) {
+    if (reserved.hosts.some((name) => name.toLowerCase().replace(/\.$/, "") === host)) {
+      return { kind: "refused", host, reason: "octant-address" };
+    }
     if (addresses.length === 0) return { kind: "refused", host, reason: "unresolvable" };
     for (const address of addresses) {
       const reason = canvasNetworkAddressRefusal(address, reserved);
@@ -127,6 +130,29 @@ export async function pinConnectorAppHosts(
     });
   }
   return { kind: "pinned", routes };
+}
+
+/**
+ * The host of the Octant server the desktop reaches, when that server is not
+ * on this machine: a name or public address the declared-host judgement
+ * reserves, so an app's page never gets a direct route to it. A server on
+ * this machine or the local network is already refused by its address.
+ */
+export function remoteOctantServerHost(serverUrl: string | undefined): string | undefined {
+  if (serverUrl === undefined) return undefined;
+  let hostname: string;
+  try {
+    hostname = new URL(serverUrl).hostname;
+  } catch {
+    return undefined;
+  }
+  const host = hostname
+    .replace(/^\[|\]$/g, "")
+    .toLowerCase()
+    .replace(/\.$/, "");
+  if (host === "" || host === "localhost" || host.endsWith(".localhost")) return undefined;
+  if (parseNetworkAddress(host) !== undefined && !isPublicNetworkAddress(host)) return undefined;
+  return host;
 }
 
 /** The routes argument for a host started for these routes, or none for a host with no route. */

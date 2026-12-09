@@ -6,6 +6,7 @@ import {
   canvasPrototypeRoutesArguments,
   canvasPrototypeRoutesFromArguments,
   pinConnectorAppHosts,
+  remoteOctantServerHost,
 } from "./canvasPrototypeProtocol";
 import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
@@ -280,6 +281,30 @@ describe("a prototype host started for a connector app's declared hosts", () => 
         reserved,
       }),
     ).resolves.toMatchObject({ kind: "refused", reason: "unresolvable" });
+  });
+
+  it("refuses a declared host that names the remote Octant server the desktop reaches, or leads to its address", async () => {
+    expect(remoteOctantServerHost("http://127.0.0.1:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost("http://localhost:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost("http://[::1]:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost(undefined)).toBeUndefined();
+    expect(remoteOctantServerHost("https://Octant.Example.com./")).toBe("octant.example.com");
+    expect(remoteOctantServerHost("https://93.184.215.9/")).toBe("93.184.215.9");
+
+    const judge = (host: string) =>
+      pinConnectorAppHosts([host], {
+        lookup: async () => ["93.184.215.9"],
+        reserved: () => ({ addresses: ["93.184.215.9"], hosts: ["octant.example.com"] }),
+      });
+    await expect(judge("octant.example.com")).resolves.toEqual({
+      kind: "refused",
+      host: "octant.example.com",
+      reason: "octant-address",
+    });
+    await expect(judge("another-name.example.com")).resolves.toMatchObject({
+      kind: "refused",
+      reason: "octant-address",
+    });
   });
 
   it("refuses to route a host that is not a plain host name, or more than 32", () => {
