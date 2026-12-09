@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./agent-profile": "./src/agentProfile.ts",
     "./agent-run": "./src/agentRun.ts",
+    "./playbook": "./src/playbook.ts",
     "./artifact-library": "./src/artifactLibrary.ts",
     "./artifact-mirror": "./src/artifactMirror.ts",
     "./artifact-bundle": "./src/artifactBundle.ts",

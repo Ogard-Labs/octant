@@ -163,6 +163,15 @@ describe("AgentRunSettingsStore", () => {
     });
   });
 
+  it("keeps raised playbook limits across another change and a restart", () => {
+    const journal = createJournal();
+    const store = createStore(journal);
+    const raised = { stepsPerPlaybook: 200, playbooksPerProject: 64, resultBytes: 65_536 };
+    store.update({ creationPosture: "automatic", playbookLimits: raised, expectedVersion: 0 });
+    store.update({ creationPosture: "off", expectedVersion: 1 });
+    expect(createStore(journal).current().playbookLimits).toEqual(raised);
+  });
+
   it("keeps a lifted Full access time limit across another change and a restart, until a person restores it", () => {
     const journal = createJournal();
     const store = createStore(journal);

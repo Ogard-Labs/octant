@@ -15,6 +15,7 @@ import {
   type ThreadRetentionThreadId,
 } from "@octant/contracts";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
+import { PROJECT_PLAYBOOKS_AGGREGATE_TYPE } from "@octant/contracts/playbook";
 import {
   CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE,
   CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
@@ -385,6 +386,11 @@ export function erasePurgedProjectData(input: {
     [
       `${TOOL_EGRESS_PROJECT_AGGREGATE}:${projectId}`,
       { aggregateType: TOOL_EGRESS_PROJECT_AGGREGATE, aggregateId: projectId },
+    ],
+    // The Project's playbooks are its data; their runs go with their threads.
+    [
+      `${PROJECT_PLAYBOOKS_AGGREGATE_TYPE}:${projectId}`,
+      { aggregateType: PROJECT_PLAYBOOKS_AGGREGATE_TYPE, aggregateId: projectId },
     ],
     // The Project's saved Browser flows are its data, so an erase takes them.
     [
