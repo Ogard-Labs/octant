@@ -307,12 +307,14 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 52px, so its 36px squircle faces have 8px either side and
+  /* The icon rail is 52px, so its 36px buttons have 8px either side and
      corner badges stay comfortably inside their face with breathing room
-     between neighbours (maintainer request, 2026-12-07). */
+     between neighbours (maintainer request, 2026-12-07). The painted face is
+     32px, the same 6px round its 20px glyph as a 28px face leaves round a 16px
+     one (maintainer decision, 2026-12-09). */
   --oct-rail-w: 52px;
   --oct-rail-tab-h: 30px;
-  --oct-rail-face-h: 36px;
+  --oct-rail-face-h: 32px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */
@@ -344,16 +346,16 @@
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
 
-  /* The four sizes the icon family draws each glyph at, so an icon is only
+  /* The three sizes the icon family draws each glyph at, so an icon is only
      ever shown at its own drawing (maintainer decision, 2026-12-07): 12 a mark
-     drawn at 12, 16 rows, menus and buttons, 20 toolbars and headers, 24 the
-     rail's destinations in their 36px faces. */
+     drawn at 12, 16 every control (rows, menus, buttons, and header and
+     toolbar controls on their 28px faces), 20 the rail's destinations in
+     their 32px faces and a standalone mark (maintainer decision, 2026-12-09). */
   --oct-icon-xs: 12px;
   /* Not an icon step: the box of a checkbox and the ask cards' radio and
      check marks, which are drawn in CSS. */
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  --oct-icon-rail: 24px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first

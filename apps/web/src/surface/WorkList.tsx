@@ -198,7 +198,7 @@ export function WorkListSortMenu<T extends string>(props: {
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger label={props.label} tooltip="Sort and group">
-        <ArrowUpDown aria-hidden="true" size={20} />
+        <ArrowUpDown aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">

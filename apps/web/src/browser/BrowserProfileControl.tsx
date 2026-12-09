@@ -61,13 +61,13 @@ const choicesOf = (inputs: MenuInputs): ReadonlyArray<BrowserProfileChoice> => [
     .map((entry) => profileChoiceOf(entry.profile)),
 ];
 
-/** 16 in a menu row; 20 on the Browser toolbar, whose controls are 28px. */
-const iconOf = (choice: BrowserProfileChoice, size: 16 | 20 = 16) => {
+/** 16 in a menu row and on the Browser toolbar's 28px controls alike. */
+const iconOf = (choice: BrowserProfileChoice) => {
   const Icon =
     choice === "private" || choice === "project" || choice === "personal"
       ? ICONS[choice]
       : ICONS.personal;
-  return <Icon aria-hidden="true" size={size} />;
+  return <Icon aria-hidden="true" size={16} />;
 };
 
 function unavailableReason(inputs: MenuInputs, choice: BrowserProfileChoice): string | undefined {
@@ -138,11 +138,11 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
               stored ? (
                 // A page that runs as the person's own sign-in says so at rest.
                 <>
-                  {iconOf(props.profile, 20)}
+                  {iconOf(props.profile)}
                   <span className="browser-workspace__profile-name">{label(props.profile)}</span>
                 </>
               ) : (
-                iconOf(props.profile, 20)
+                iconOf(props.profile)
               )
             ) : (
               <>

@@ -1721,7 +1721,7 @@ function ThreadListViewMenu(props: {
         className="code-project-views__filter project-nav__list-switch window-no-drag"
         title="Thread list view"
       >
-        <current.Icon aria-hidden="true" size={20} />
+        <current.Icon aria-hidden="true" size={16} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag" side="bottom">
@@ -2405,7 +2405,7 @@ function ProjectViewFilterMenu(props: {
           className="code-project-views__filter window-no-drag"
           title={triggerLabel}
         >
-          <Filter aria-hidden="true" size={20} />
+          <Filter aria-hidden="true" size={16} />
         </OctantMenuTrigger>
         {/* The items load when the menu first opens, not with the sidebar. */}
         {wanted ? (
@@ -2572,7 +2572,7 @@ function CodeProjectViewEditorDialog(props: {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p id={descriptionId}>

@@ -45,7 +45,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
 

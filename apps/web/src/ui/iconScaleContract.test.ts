@@ -10,23 +10,53 @@ import * as fittedDrawings from "./icons/fittedDrawings";
 const sourceRoot = resolve(process.cwd(), "src");
 
 /**
- * The sizes the icon family draws each glyph at. A drawing is never scaled: a
- * 16px drawing shown at 14px gets a 0.875px line and reads soft, and before
- * this family the app asked for icons at 14px in about 500 places.
+ * The sizes the icon family draws each glyph at, all on one 1px line. A
+ * drawing is never scaled: a 16px drawing shown at 14px gets a 0.875px line
+ * and reads soft, and before this family the app asked for icons at 14px in
+ * about 500 places. The family's 24px drawings, on a 1.5px line, are not used
+ * (maintainer decision, 2026-12-09).
  */
-const ICON_SCALE = new Set([12, 16, 20, 24]);
+const ICON_SCALE = new Set([12, 16, 20]);
 
 /**
- * The files that may ask for an icon at 24, and why. The rail's faces are
- * the only interface icons at that size.
+ * The files that may ask for an icon at 20, and why. Every control draws 16,
+ * header and toolbar controls on their 28px faces too, so among controls the
+ * rail's destinations alone draw 20; the rest are marks that are not pressed,
+ * and three panel glyphs the family draws at no size under 20.
  */
-const AT_24: ReadonlyMap<string, string> = new Map([
+const AT_20: ReadonlyMap<string, string> = new Map([
   ["shell/SidebarRail.tsx", "the rail's destinations"],
   ["shell/SidebarMore.tsx", "the rail's More destination"],
   ["gallery/foundations.tsx", "the gallery's specimen of the icon steps, which shows the rail's"],
   [
     "ui/base/OctantEmpty.tsx",
-    "the whole-window state's dotted mark: a mask cut from the 24px drawing, not an icon",
+    "the whole-window state's dotted mark: a mask cut from the 20px drawing, not an icon",
+  ],
+  ["agents/AgentsCenter.tsx", "an empty state's mark"],
+  ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
+  ["automation/AutomationCenter.tsx", "an empty state's mark"],
+  ["browser/BrowserWorkspace.tsx", "an empty state's mark"],
+  ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
+  ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
+  ["gallery/patterns.tsx", "the gallery's empty states"],
+  ["github/GitHubIssueBrowser.tsx", "an empty state's mark"],
+  ["image/ImageLibraryView.tsx", "an empty state's mark"],
+  ["projects/ProjectsDirectory.tsx", "an empty state's mark"],
+  ["shell/ArchiveView.tsx", "an empty state's mark"],
+  ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
+  ["todos/TodosView.tsx", "an empty state's mark"],
+  ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
+  ["navigator/NavigatorPanel.tsx", "the setup card's mark"],
+  ["environment/threadMove/PrepareToShutDownDialog.tsx", "a dialog header's mark"],
+  ["settings/harness/ModelEndpointDetail.tsx", "a page header's endpoint mark"],
+  ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
+  [
+    "canvas/InlineThreadCanvas.tsx",
+    "Open to the side: the family draws the open side panel's edge at 20 alone",
+  ],
+  [
+    "shell/PaneDockTools.tsx",
+    "the panel toggles: the family draws the bottom panel's edge and the open side panel's at 20 alone",
   ],
 ]);
 
@@ -55,13 +85,7 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
  * line is off its neighbours' weight, so adding one is a design decision: name
  * it here and in DESIGN.md Icons.
  */
-const FITTED_DRAWINGS = [
-  "Key12Fitted",
-  "Power16Fitted",
-  "PullRequest24Fitted",
-  "PullRequest24FittedFilled",
-  "Terminal16Fitted",
-];
+const FITTED_DRAWINGS = ["Key12Fitted", "Power16Fitted", "Terminal16Fitted"];
 
 describe("icon scale contract", () => {
   it("asks for every interface icon at a size the family draws", () => {
@@ -81,18 +105,35 @@ describe("icon scale contract", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the 24px drawings to the rail", () => {
+  it("keeps the 20px drawings to the rail among controls, and to marks that are not pressed", () => {
     const drawn = collectSourceFiles(sourceRoot)
       .filter((file) => {
         const source = readFileSync(file, "utf8");
         return (
           sizedElements(source).some(
-            ({ element, size }) => size === 24 && !SIZED_BY_SOMETHING_ELSE.has(element),
-          ) || objectSizes(source).includes(24)
+            ({ element, size }) => size === 20 && !SIZED_BY_SOMETHING_ELSE.has(element),
+          ) ||
+          objectSizes(source).includes(20) ||
+          /\biconSize=\{20\}/.test(source)
         );
       })
       .map((file) => file.slice(sourceRoot.length + 1));
-    expect(new Set(drawn)).toEqual(new Set(AT_24.keys()));
+    expect(new Set(drawn)).toEqual(new Set(AT_20.keys()));
+  });
+
+  it("registers no drawing at 24", () => {
+    // The family's 24px drawings stand on a 1.5px line, heavier than every
+    // glyph beside them; the rail draws 20 (maintainer decision, 2026-12-09).
+    const module = ["ui/icons/index.ts", "ui/icons/fittedDrawings.tsx"]
+      .map((file) => readFileSync(resolve(sourceRoot, file), "utf8"))
+      .join("\n");
+    expect(module.match(/\b\w+24(?:Regular|Filled|Fitted\w*)\b/g) ?? []).toEqual([]);
+    for (const value of Object.values(icons)) {
+      const registration = typeof value === "object" ? icons.iconRegistration(value) : undefined;
+      if (registration === undefined) continue;
+      const sizes = [...registration.regular.keys(), ...registration.filled.keys()];
+      expect(sizes.filter((size) => !ICON_SCALE.has(size))).toEqual([]);
+    }
   });
 
   it("gives no icon a stroke or a fill of its own", () => {
@@ -156,7 +197,9 @@ describe("icon scale contract", () => {
       }
     }
     expect(shared).toEqual([]);
-    expect(owners.size).toBeGreaterThan(400);
+    // A floor that proves the walk read the registrations: about 300 drawings
+    // since the controls went to 16 and their 20px drawings left (2026-12-09).
+    expect(owners.size).toBeGreaterThan(250);
   });
 
   it("fits a family drawing to another size only for the sizes the family lacks", () => {
@@ -220,8 +263,8 @@ describe("an icon", () => {
   });
 
   it("draws its Filled drawing for weight fill, and Regular where it has no Filled one", () => {
-    const regular = paths(markup(createElement(House, { size: 24 })));
-    const filled = paths(markup(createElement(House, { size: 24, weight: "fill" })));
+    const regular = paths(markup(createElement(House, { size: 20 })));
+    const filled = paths(markup(createElement(House, { size: 20, weight: "fill" })));
     expect(filled).not.toEqual(regular);
 
     expect(paths(markup(createElement(House, { size: 16, weight: "fill" })))).toEqual(
@@ -251,17 +294,19 @@ describe("an icon", () => {
 
   it("refuses, at compile time, a size the icon is not drawn at", () => {
     // Each line below must stay a type error; typecheck fails if one compiles.
-    // @ts-expect-error Search is not drawn at 24.
-    const railSearch: IconComponent<24> = Search;
+    // @ts-expect-error Check is not drawn at 20.
+    const railCheck: IconComponent<20> = Check;
     // @ts-expect-error 14 is not a size the family draws.
     createElement(Search, { size: 14 });
+    // @ts-expect-error No icon is drawn at 24.
+    createElement(House, { size: 24 });
     // @ts-expect-error The family is not stroked.
     createElement(Search, { strokeWidth: 1.5 });
     // An icon drawn at more sizes fits wherever fewer are asked for.
     const row: IconComponent = House;
-    const rail: IconComponent<24> = House;
+    const rail: IconComponent<20> = House;
     const mark: IconComponent<12> = Check;
-    expect([railSearch, row, rail, mark]).toHaveLength(4);
+    expect([railCheck, row, rail, mark]).toHaveLength(4);
   });
 });
 

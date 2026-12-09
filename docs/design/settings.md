@@ -22,8 +22,8 @@ width is the full-window page's). A section's card steps up from the sheet's
 own fill. A native Browser page leaves the window while the sheet is up, as it
 does for a dialog. It closes with the
 close control in its top right corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. The close control's glyph stands 20px
-in from the top and from the right edge, in a corner rounded at 20px, on the
+it, and focus returns to where it was. The close control's glyph stands as far
+in from the top as from the right edge, in a corner rounded at 20px, on the
 line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
 close control is looked for). On the page gutter it stood 38px in from the
 right and 14px from the top; on the reading column's edge, tried the same day,

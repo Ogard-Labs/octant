@@ -717,7 +717,7 @@ export function HomeWholeList(props: {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       {reading.status !== "ready" || reading.rows.length === 0 ? (

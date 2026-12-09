@@ -47,7 +47,7 @@ export function DeviceLine(props: { readonly content: DeviceLineContent }) {
           </OctantButton>
         )}
         <OctantIconButton label="Dismiss" onClick={content.onDismiss} type="button">
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </div>
     );
@@ -136,7 +136,7 @@ function TypeLine(props: { readonly content: Extract<DeviceLineContent, { kind: 
         Send
       </OctantButton>
       <OctantIconButton label="Close typing" onClick={content.onClose} type="button">
-        <X aria-hidden="true" size={20} />
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </form>
   );
@@ -203,7 +203,7 @@ function OpenUrlLine(props: {
         Open
       </OctantButton>
       <OctantIconButton label="Close Open URL" onClick={content.onClose} type="button">
-        <X aria-hidden="true" size={20} />
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </form>
   );

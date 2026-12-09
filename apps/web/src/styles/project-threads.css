@@ -1020,13 +1020,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-3);
 }
 
-/* The page mark is 24px, the largest step of the icon scale: the Project's own
-   icon, or the tile when its folder has none. */
-.project-overview__identity .project-tile {
-  width: 24px;
-  height: 24px;
-}
-
 .project-overview__heading {
   display: grid;
   min-width: 0;

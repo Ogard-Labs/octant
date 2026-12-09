@@ -802,7 +802,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <X aria-hidden="true" size={20} />
+                  <X aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             ) : null}
@@ -914,7 +914,7 @@ export function SettingsView(props: SettingsViewProps) {
                 ref={navigationClose}
                 type="button"
               >
-                <X aria-hidden="true" size={20} />
+                <X aria-hidden="true" size={16} />
               </OctantIconButton>
             </header>
             <div className="settings-view__drawer-body">{navigation}</div>

@@ -120,12 +120,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .project-overview[data-project-type]
   .project-overview__identity
   > :not(.project-overview__heading) {
-  margin-block-start: calc((var(--project-overview-title-line) - 24px) / 2);
+  margin-block-start: calc((var(--project-overview-title-line) - 20px) / 2);
 }
 
 .project-overview[data-project-type] .project-overview__identity .project-tile {
-  width: 24px;
-  height: 24px;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
 }

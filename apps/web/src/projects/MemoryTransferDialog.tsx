@@ -55,7 +55,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p id={descriptionId}>

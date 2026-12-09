@@ -529,7 +529,7 @@ describe("ShellSidebar", () => {
     const create = bandButton("New chat");
     expect(chrome).toContainElement(search);
     expect(chrome).toContainElement(create);
-    expect(container.querySelector(".sidebar-search__icon")).toHaveAttribute("width", "20");
+    expect(container.querySelector(".sidebar-search__icon")).toHaveAttribute("width", "16");
     // The header's button is the list's one New chat control: no row repeats it.
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);

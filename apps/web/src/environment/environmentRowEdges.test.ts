@@ -23,18 +23,19 @@ describe("the Environment list's edges", () => {
     // a chevron drawn only under the pointer kept a 16px slot and a gap, so
     // those rows' values ended 24px short of the others'.
     expect(styles).not.toMatch(/\.environment-row__trailing|\.environment-group__chevron/);
-    // A 28px control draws its 20px glyph centred, so its end inset is the
-    // row inset less 4px; reckoned from a 16px glyph it stood 2px past the edge.
+    // A 28px control draws its 16px glyph centred, so its end inset is the
+    // row inset less 6px; reckoned from the 20px glyph it drew until
+    // 2026-12-09 it would stand 2px short of the edge.
     for (const selector of [
       ".environment-card__title-action",
       ".environment-card__controls",
       ".environment-group__head-action:has(.environment-menu-trigger)",
     ]) {
       expect(rule(selector), selector).toMatch(
-        /var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)\) \/ 2/,
+        /var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2/,
       );
     }
-    expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-md\)/);
+    expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)/);
   });
 
   it("stands an action that drops under its head on the rows' own height", () => {

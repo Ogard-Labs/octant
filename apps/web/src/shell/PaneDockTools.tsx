@@ -132,6 +132,7 @@ function PanelToggleButtons(props: {
             className="window-chrome__button"
             data-panel-toggle="bottom"
             icon={props.bottomShown ? PanelBottomClose : PanelBottomOpen}
+            // The family draws the bottom panel's edge at 20 alone.
             iconSize={20}
             label={bottomLabel}
             onClick={(event) => props.onToggle("bottom", event.currentTarget)}
@@ -148,6 +149,8 @@ function PanelToggleButtons(props: {
           data-dock-opener="true"
           data-panel-toggle="side"
           icon={props.sideShown ? PanelRightClose : PanelRightOpen}
+          // The family draws the open side panel's edge at 20 alone, and the
+          // two states keep one size.
           iconSize={20}
           label={sideLabel}
           onClick={(event) => props.onToggle("side", event.currentTarget)}

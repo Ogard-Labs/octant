@@ -199,20 +199,20 @@ export function DeviceToolbar(props: {
       {controls.back ? (
         <ToolbarButton
           disabled={!controls.hardware}
-          icon={<ChevronLeft aria-hidden="true" size={20} />}
+          icon={<ChevronLeft aria-hidden="true" size={16} />}
           label="Back"
           onClick={() => props.onKey("back")}
         />
       ) : null}
       <ToolbarButton
         disabled={!controls.hardware}
-        icon={<House aria-hidden="true" size={20} />}
+        icon={<House aria-hidden="true" size={16} />}
         label="Home"
         onClick={() => props.onKey("home")}
       />
       <ToolbarButton
         disabled={!controls.screenshot}
-        icon={<Camera aria-hidden="true" size={20} />}
+        icon={<Camera aria-hidden="true" size={16} />}
         label="Screenshot"
         onClick={props.onScreenshot}
         title="Screenshot (saved to evidence)"
@@ -220,7 +220,7 @@ export function DeviceToolbar(props: {
       {props.wide ? (
         <ToolbarButton
           disabled={!controls.hardware}
-          icon={<Lock aria-hidden="true" size={20} />}
+          icon={<Lock aria-hidden="true" size={16} />}
           label="Lock"
           onClick={() => props.onKey("lock")}
         />
@@ -233,7 +233,7 @@ export function DeviceToolbar(props: {
             if (item !== undefined) props.onMenu(item.value);
           }}
           selectionMode="action"
-          trigger={<Ellipsis aria-hidden="true" size={20} />}
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="device-toolbar__more"
           triggerLabel="More"
           value=""

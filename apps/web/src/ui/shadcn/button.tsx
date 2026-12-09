@@ -54,8 +54,8 @@ const buttonVariants = cva(
         // the feature never fights a ghost hover fill or a fixed height.
         bare: "h-auto rounded-none p-0 text-inherit",
         // An icon rail entry: bare, and without the recipe's transparent 1px
-        // border, so the button is exactly its 32px face and needs no negative
-        // margin to give the border back.
+        // border, so the button is its face and the 2px the rail's stylesheet
+        // stands round it, and needs no negative margin to give the border back.
         rail: "h-auto rounded-none border-0 p-0 text-foreground",
         // A small outlined chip that suggests something to type or pick: a
         // suggestion chip. Quiet until hovered, so a row of them reads as a

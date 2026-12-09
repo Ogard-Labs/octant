@@ -246,7 +246,7 @@ function AgentRow(props: {
               else if (value === "stop") props.onStop?.();
             }}
             selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={20} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="environment-menu-trigger"
             triggerLabel={`More for ${row.task}`}
             value=""

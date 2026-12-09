@@ -3,10 +3,11 @@ import { cn } from "../shadcn/utils";
 
 export interface OctantSpinnerProps {
   /**
-   * 16 in rows, chips and buttons, 20 in a header or an empty state. The open
-   * ring is drawn at those two sizes only, and a drawing is never scaled.
+   * 16, the size every control and row draws, a header's as well (maintainer
+   * decision, 2026-12-09). The open ring is registered at that size only, and
+   * a drawing is never scaled.
    */
-  readonly size?: 16 | 20;
+  readonly size?: 16;
   /**
    * Names the wait for a screen reader. Leave it out where a word beside the
    * spinner already says what is running: the spinner is then decoration.

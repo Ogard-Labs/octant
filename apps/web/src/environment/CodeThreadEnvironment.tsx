@@ -819,7 +819,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         changesMenu.find((entry) => entry.value === value)?.run()
                       }
                       selectionMode="action"
-                      trigger={<Ellipsis aria-hidden="true" size={20} />}
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
                       triggerClassName="environment-menu-trigger"
                       triggerLabel="More for changes"
                       value=""
@@ -971,7 +971,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       type="button"
                       variant="bare"
                     >
-                      <RefreshCw aria-hidden="true" size={20} />
+                      <RefreshCw aria-hidden="true" size={16} />
                     </OctantButton>
                   ) : null}
                   {pullRequestsMenu.length === 0 ? null : (
@@ -985,7 +985,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         pullRequestsMenu.find((entry) => entry.value === value)?.run()
                       }
                       selectionMode="action"
-                      trigger={<Ellipsis aria-hidden="true" size={20} />}
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
                       triggerClassName="environment-menu-trigger"
                       triggerLabel="More for pull requests"
                       value=""

@@ -16,7 +16,7 @@ const modeDescriptions: Readonly<Record<OctantMode, string>> = {
   work: "Chat, or work with the files in a folder",
   code: "Build, debug, and ship software",
 };
-export const modeIcons: Readonly<Record<OctantMode, IconComponent<16 | 20 | 24>>> = {
+export const modeIcons: Readonly<Record<OctantMode, IconComponent<16>>> = {
   chat: MessageSquare,
   work: FolderOpen,
   code: Code,
@@ -133,10 +133,7 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
 /**
  * Work is a conversation surface beside Code; keep the folder mark when Chat stands apart.
  */
-export function iconForVisibleMode(
-  mode: OctantMode,
-  separate: boolean,
-): IconComponent<16 | 20 | 24> {
+export function iconForVisibleMode(mode: OctantMode, separate: boolean): IconComponent<16> {
   if (mode === "work" && !separate) return MessageSquare;
   return modeIcons[mode];
 }

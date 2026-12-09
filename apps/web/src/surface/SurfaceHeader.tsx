@@ -86,7 +86,7 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
           onClick={props.onBack}
           type="button"
         >
-          <ArrowLeft aria-hidden="true" size={20} />
+          <ArrowLeft aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       <div className="surface-header__copy">

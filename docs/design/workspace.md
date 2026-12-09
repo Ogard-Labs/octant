@@ -317,7 +317,7 @@ under, where a thread's header drops the Project and keeps the title, this
 header keeps the Project's name, since nothing else names the pane. The page
 starts 24px under the header (16px at 680px and under) and scrolls under it;
 it pads itself, and its pane's panel adds nothing. The
-page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
+page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), the name as the editable
 title, and one quiet line under it, the kind ("Code Project") then the folder
 read from home as `~/…`. The mark and the actions stand on the name's line, not
 midway down the name and the line under it. The one primary action is **New thread** in the
@@ -3477,7 +3477,11 @@ offers the same entries on its own context menu (the Terminal's); there they
 stay on that menu and in the command palette. Any other tool keeps its bar for
 the menu (a turn's Review keeps its More review actions). Every control in a header on the
 sheet (a pane's close, a tile bar's actions, the Browser's and the find row's
-buttons, the side panel's +) is a 28px ghost icon button with a 20px glyph. The
+buttons, the side panel's +) is a 28px ghost icon button with a 16px glyph
+(maintainer decision, 2026-12-09; the bottom panel's toggles, Show side panel
+and a Canvas's Open to the side draw 20, the only size the family draws their
+glyphs at under 28, and Hide side panel draws 20 so the toggle's two states
+match). The
 pane's environment mark is drawn whole or not at all: where the header is too
 narrow for it, it is hidden rather than cut.
 
@@ -4082,7 +4086,7 @@ destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 36px squircle face; a
+outlined at icon size in the icons' muted ink, on the rail's own 32px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
@@ -4090,13 +4094,15 @@ maintainer request, 2026-11-25). The sidebar keeps its one-row head (the search
 control, the Project scope and the view-and-filter control, then New thread,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are 24px drawings shown 1:1 on a 36px squircle face (20px for Project icons),
+control, so nothing is offered twice. Rail icons are 20px drawings shown 1:1 on a 32px squircle face (20px for Project icons too),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
-which has a label beside it. Faces sit 8px
-apart for crisp spacing (maintainer request, 2026-12-07). A
+which has a label beside it. Each face stands on a 36px button that takes the
+press, and buttons sit 8px apart, 44px from one destination to the next
+(maintainer request, 2026-12-07; one size down from 24px drawings on 36px faces,
+maintainer decision, 2026-12-09). A
 selected place keeps its glyph and takes the
 face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
-upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
+upper trailing corner (12px tall, `--oct-text-2xs`, tabular figures, 99+ past
 99), neutral in every style: a quiet fill with the digits in the strong ink, a
 2px ring of the ground and no border (maintainer decision, 2026-12-07; until
 then it took the destination's hue under Colour). It replaces the plain
@@ -4120,14 +4126,14 @@ shrinks: it keeps its width among the window's controls.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
-in Settings › Profile, else a person glyph (24px). Its accessible name is
+in Settings › Profile, else a person glyph (20px). Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.
 
-**Plan usage.** One ring stands round the account face, in the face's own 36px
+**Plan usage.** One ring stands round the account face, in the face's own 32px
 (maintainer decision, 2026-12-07): the rail's foot draws one round control, not
 a ring per account beside it, which with Navigator made five round things that
 read as a row of states. The ring shows the account and window that stop work
@@ -4209,7 +4215,7 @@ below menus, popovers, tooltips and dialogs. It draws the composer's level, the 
 hairline inside its edge, with no shadow and no frost; reduced transparency and
 increased contrast give it the dense fill, and increased contrast the strong edge.
 It has no title row: **Pin Environment to thread** and **Close Environment** end
-the first section's caption row, each a 28px control with a 20px glyph, and the
+the first section's caption row, each a 28px control with a 16px glyph, and the
 card's landmark is the region named Environment. The card stays open, pinned, until
 it is closed: by Close, by its button in the thread's header, or by Escape while
 focus is inside it (unless a menu inside handled the key first). Opening it moves no
@@ -4551,7 +4557,7 @@ decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 
 The card has no title row. Its name, "Environment", is its accessible name, and
 its Pin and Close stand at the end of the first group's caption row, 28px ghost
-icon buttons with 20px glyphs, each named and reached by Tab; over content with
+icon buttons with 16px glyphs, each named and reached by Tab; over content with
 no caption row they keep a row of their own at the card's top. The card wears
 the in-page card's recipe (`--octant-float-glass`, one hairline outline,
 `--oct-radius-lg`, no shadow and no blur; [Depth](../../DESIGN.md#depth)) wherever it
@@ -4563,7 +4569,7 @@ or less. Pinned it keeps its own column, unchanged. Rows are 32px
 and end on one content edge, inset from the card's trailing edge by the rows'
 inset as the leading glyphs are from the other: a row with no action runs its
 value to that edge, and a row with an action (a 28px ghost icon button with a
-20px glyph) ends the action's glyph on it and its value a gap before. A row that
+16px glyph) ends the action's glyph on it and its value a gap before. A row that
 opens something draws no chevron and keeps no room for one: the hover fill and the
 pointer say it opens. Pin and Close end on it too.
 The list keeps 8px under its last row.

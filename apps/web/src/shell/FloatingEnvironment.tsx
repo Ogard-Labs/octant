@@ -205,7 +205,6 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
             aria-pressed={pinnedHere}
             className="floating-environment__control text-muted-foreground"
             icon={pinnedHere ? PinOff : Pin}
-            iconSize={20}
             label={pinLabel}
             onClick={() => {
               setPinned((current) => {
@@ -221,7 +220,6 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       <IconButton
         className="floating-environment__control text-muted-foreground"
         icon={X}
-        iconSize={20}
         label="Close Environment"
         onClick={props.onClose}
       />

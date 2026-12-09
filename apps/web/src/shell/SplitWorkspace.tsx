@@ -1056,7 +1056,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   onClick={() => props.onClosePane(pane.paneId)}
                   type="button"
                 >
-                  <X aria-hidden="true" size={20} />
+                  <X aria-hidden="true" size={16} />
                 </OctantIconButton>
               )}
             </OctantContextMenuTrigger>

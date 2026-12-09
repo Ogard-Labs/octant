@@ -163,19 +163,18 @@ describe("SidebarRail", () => {
     expect(screen.getByRole("button", { name: "To-dos, 3 open" })).toHaveTextContent("3");
   });
 
-  it("draws the selected destination Filled at 24 and the others Regular at 24", () => {
+  it("draws the selected destination Filled at 20 and the others Regular at 20", () => {
     const props = {
       onOpenSettings: vi.fn(),
       projects: [],
     };
     const glyph = (name: string) => {
       const svg = screen.getByRole("button", { name }).querySelector("svg");
-      // A fitted drawing (the pull request, which the family draws at 16 and
-      // 20 only) states its box as a style; every other glyph is its own size.
-      const box = (side: "width" | "height") =>
-        svg?.style[side] ? svg.style[side].replace("px", "") : svg?.getAttribute(side);
+      // Every rail glyph is the family's own 20px drawing: none is fitted, so
+      // none states its box as a style.
       return {
-        size: [box("width"), box("height")],
+        size: [svg?.getAttribute("width"), svg?.getAttribute("height")],
+        style: svg?.getAttribute("style") ?? null,
         paths: [...(svg?.querySelectorAll("path") ?? [])].map((path) => path.getAttribute("d")),
       };
     };
@@ -193,9 +192,10 @@ describe("SidebarRail", () => {
     );
     const homeSelected = glyph("Home");
     const boardAtRest = glyph("Board");
-    expect(homeSelected.size).toEqual(["24", "24"]);
-    expect(boardAtRest.size).toEqual(["24", "24"]);
-    expect(glyph("Pull requests").size).toEqual(["24", "24"]);
+    expect(homeSelected.size).toEqual(["20", "20"]);
+    expect(boardAtRest.size).toEqual(["20", "20"]);
+    expect(glyph("Pull requests").size).toEqual(["20", "20"]);
+    expect(glyph("Pull requests").style).toBeNull();
 
     rerender(
       <SidebarRail
@@ -207,7 +207,7 @@ describe("SidebarRail", () => {
     // Selecting swaps the drawing (Regular for Filled), never its size.
     expect(glyph("Home").paths).not.toEqual(homeSelected.paths);
     expect(glyph("Board").paths).not.toEqual(boardAtRest.paths);
-    expect(glyph("Board").size).toEqual(["24", "24"]);
+    expect(glyph("Board").size).toEqual(["20", "20"]);
   });
 
   describe("pinned Projects", () => {

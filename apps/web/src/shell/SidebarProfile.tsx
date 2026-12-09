@@ -138,7 +138,7 @@ export function RailAccount(props: SidebarProfileProps) {
     >
       <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
         {line === undefined ? null : <RailUsage line={line} />}
-        <UserAvatar profile={props.profile} size={24} />
+        <UserAvatar profile={props.profile} size={20} />
       </span>
     </OctantMenuTrigger>
   );

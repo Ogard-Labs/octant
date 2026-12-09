@@ -182,7 +182,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         onClick={refresh}
         type="button"
       >
-        <RefreshCw aria-hidden="true" size={20} />
+        <RefreshCw aria-hidden="true" size={16} />
       </OctantIconButton>
     );
 

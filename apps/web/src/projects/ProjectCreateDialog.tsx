@@ -137,7 +137,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p>A virtual space for approved memory. No filesystem or shell access.</p>
@@ -490,7 +490,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               type="button"
               variant="ghost"
             >
-              <X aria-hidden="true" size={20} />
+              <X aria-hidden="true" size={16} />
             </OctantButton>
           </div>
           <p>
@@ -538,7 +538,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             type="button"
             variant="ghost"
           >
-            <X aria-hidden="true" size={20} />
+            <X aria-hidden="true" size={16} />
           </OctantButton>
         </div>
         <OctantAlert tone="warning">
@@ -585,7 +585,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             type="button"
             variant="ghost"
           >
-            <X aria-hidden="true" size={20} />
+            <X aria-hidden="true" size={16} />
           </OctantButton>
         </div>
         <div className="project-dialog__source">

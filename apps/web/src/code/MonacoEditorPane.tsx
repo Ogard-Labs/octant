@@ -1063,7 +1063,7 @@ function AvailableEditor(
                 onClick={saveNow}
                 type="button"
               >
-                <Save aria-hidden="true" size={20} />
+                <Save aria-hidden="true" size={16} />
               </OctantIconButton>
             ) : null}
             {props.onOpenExternalEditor === undefined ? null : (
@@ -1072,7 +1072,7 @@ function AvailableEditor(
                 onClick={openExternal}
                 type="button"
               >
-                <ExternalLink aria-hidden="true" size={20} />
+                <ExternalLink aria-hidden="true" size={16} />
               </OctantIconButton>
             )}
             <OctantMenu
@@ -1083,7 +1083,7 @@ function AvailableEditor(
               }))}
               onValueChange={runMenuItem}
               selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={20} />}
+              trigger={<Ellipsis aria-hidden="true" size={16} />}
               triggerClassName="shell-icon-button"
               triggerLabel="File actions"
               value=""

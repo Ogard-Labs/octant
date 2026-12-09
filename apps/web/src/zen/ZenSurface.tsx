@@ -1024,9 +1024,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     type="button"
                   >
                     {element.minimized ? (
-                      <Maximize2 aria-hidden="true" size={20} />
+                      <Maximize2 aria-hidden="true" size={16} />
                     ) : (
-                      <Minus aria-hidden="true" size={20} />
+                      <Minus aria-hidden="true" size={16} />
                     )}
                   </OctantIconButton>
                   <OctantIconButton
@@ -1038,7 +1038,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     }}
                     type="button"
                   >
-                    <X aria-hidden="true" size={20} />
+                    <X aria-hidden="true" size={16} />
                   </OctantIconButton>
                 </span>
               </header>
@@ -1210,7 +1210,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
               type="button"
               variant="ghost"
             >
-              <X aria-hidden="true" size={20} />
+              <X aria-hidden="true" size={16} />
             </OctantButton>
           </header>
           {manualPanel === "appearance" ? (
@@ -1879,7 +1879,7 @@ function AddTile(props: {
       type="button"
       variant="outline"
     >
-      <Icon aria-hidden="true" size={20} />
+      <Icon aria-hidden="true" size={16} />
       <span>{props.text}</span>
     </OctantButton>
   );

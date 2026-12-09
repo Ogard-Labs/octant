@@ -433,7 +433,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       aria-current={props.home.active ? "page" : undefined}
                       data-navigation-id="home"
                       icon={House}
-                      iconSize={20}
                       label="Home"
                       onClick={props.home.onOpen}
                     />
@@ -444,7 +443,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         className="sidebar__new-thread"
                         data-navigation-id={newThreadId}
                         icon={SquarePen}
-                        iconSize={20}
                         label={newThreadLabel}
                         onClick={() => newThread()}
                         // The tooltip names the button; a native title would say it twice.

@@ -400,7 +400,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
               else void stop();
             }}
             selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={20} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="code-terminal-pane__actions-trigger"
             triggerLabel="More terminal actions"
             value="stop"

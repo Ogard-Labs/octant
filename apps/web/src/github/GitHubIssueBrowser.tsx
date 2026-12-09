@@ -692,7 +692,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
                 type="button"
                 variant="ghost"
               >
-                <ArrowLeft aria-hidden="true" size={20} />
+                <ArrowLeft aria-hidden="true" size={16} />
               </OctantButton>
             )}
             <h1 className="pr-page__list-title oct-page-title">Issues</h1>

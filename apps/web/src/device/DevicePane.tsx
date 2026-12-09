@@ -434,7 +434,7 @@ function DeviceDiagnosticsCard(props: {
           Diagnostics
         </h2>
         <OctantIconButton label="Close diagnostics" onClick={props.onClose} type="button">
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </div>
       <dl className="device-facts">

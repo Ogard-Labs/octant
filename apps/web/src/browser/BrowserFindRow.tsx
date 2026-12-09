@@ -139,7 +139,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           type="button"
           variant="ghost"
         >
-          <ChevronUp size={20} />
+          <ChevronUp size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Next match"
@@ -149,7 +149,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           type="button"
           variant="ghost"
         >
-          <ChevronDown size={20} />
+          <ChevronDown size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Close find"
@@ -158,7 +158,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           type="button"
           variant="ghost"
         >
-          <X size={20} />
+          <X size={16} />
         </OctantButton>
       </div>
     );

@@ -303,7 +303,7 @@ export function EnvironmentRoutines(props: {
                   : start({ kind: "new" })
           }
           selectionMode="action"
-          trigger={<Plus aria-hidden="true" size={20} />}
+          trigger={<Plus aria-hidden="true" size={16} />}
           triggerClassName="environment-menu-trigger"
           triggerLabel="Add an automation"
           value=""
@@ -527,7 +527,7 @@ export function EnvironmentRoutines(props: {
                     }
                   }}
                   selectionMode="action"
-                  trigger={<Ellipsis aria-hidden="true" size={20} />}
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
                   triggerClassName="environment-menu-trigger"
                   triggerLabel={`Actions for ${summary.displayName}`}
                   value=""

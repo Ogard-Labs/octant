@@ -986,7 +986,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             type="button"
             variant="ghost"
           >
-            <RefreshCw aria-hidden="true" size={20} />
+            <RefreshCw aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       </>
@@ -1013,7 +1013,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 type="button"
                 variant="ghost"
               >
-                <ArrowLeft aria-hidden="true" size={20} />
+                <ArrowLeft aria-hidden="true" size={16} />
               </OctantButton>
             )}
             <h1 className="pr-page__list-title">Pull requests</h1>
@@ -1095,7 +1095,7 @@ function FilterMenu(props: {
         }
         tooltip="Filter"
       >
-        <Filter aria-hidden="true" size={20} />
+        <Filter aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -1345,7 +1345,7 @@ function RepositorySettingsMenu(props: {
             : `Repository settings. Agents may merge in ${mergeRepositories.join(", ")}`
         }
       >
-        <SlidersHorizontal aria-hidden="true" size={20} />
+        <SlidersHorizontal aria-hidden="true" size={16} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -1409,7 +1409,7 @@ function RepositoryGroup(props: {
         props.project === undefined ? undefined : (
           <OctantMenuRoot>
             <WorkListMenuTrigger label={`${props.title} settings`} tooltip="Repository settings">
-              <Ellipsis aria-hidden="true" size={20} />
+              <Ellipsis aria-hidden="true" size={16} />
             </WorkListMenuTrigger>
             <OctantMenuPortal>
               <OctantMenuPositioner align="end" className="outline-none window-no-drag">

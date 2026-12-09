@@ -499,7 +499,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={20} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
         <OctantButton
           size="icon"
@@ -511,7 +511,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </header>
       {nativeSupported === undefined ? (
@@ -608,7 +608,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
                 type="button"
                 variant="ghost"
               >
-                <Plus aria-hidden="true" size={20} />
+                <Plus aria-hidden="true" size={16} />
               </OctantButton>
             ) : null}
           </div>
@@ -621,7 +621,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               type="button"
               variant="ghost"
             >
-              <ArrowLeft aria-hidden="true" size={20} />
+              <ArrowLeft aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
               size="icon"
@@ -631,7 +631,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               type="button"
               variant="ghost"
             >
-              <ArrowRight aria-hidden="true" size={20} />
+              <ArrowRight aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
               size="icon"
@@ -641,9 +641,9 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               variant="ghost"
             >
               {state?.loading === true ? (
-                <LoaderCircle aria-hidden="true" size={20} />
+                <LoaderCircle aria-hidden="true" size={16} />
               ) : (
-                <RotateCw aria-hidden="true" size={20} />
+                <RotateCw aria-hidden="true" size={16} />
               )}
             </OctantButton>
             <span className="zen-research__address" title={state?.url}>

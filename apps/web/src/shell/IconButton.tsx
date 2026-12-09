@@ -3,9 +3,11 @@ import { forwardRef } from "react";
 import { OctantIconButton, type OctantIconButtonProps } from "../ui/base/OctantButton";
 
 /**
- * The glyph a shell icon control draws. A control in a header or toolbar whose
- * face is the 28px chrome step draws 20; every other control draws 16. The
- * glyph must be drawn at the size asked, because the family is never scaled.
+ * The glyph a shell icon control draws: 16, a header or toolbar control on its
+ * 28px face as well (maintainer decision, 2026-12-09). 20 only for a glyph the
+ * family draws at no size under 20 (the bottom panel's toggles, Show side panel
+ * and a Canvas's Open to the side), because a drawing is never scaled, and for
+ * Hide side panel so the toggle's two states match.
  */
 type IconButtonGlyph =
   | { readonly icon: IconComponent<16>; readonly iconSize?: 16 }

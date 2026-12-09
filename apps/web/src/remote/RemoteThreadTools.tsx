@@ -43,7 +43,7 @@ export function RemoteThreadToolPanel(props: {
           {props.title}
         </h2>
         <OctantIconButton label={`Close ${props.title}`} onClick={props.onClose} type="button">
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </header>
       <div className="remote-thread-tool__body">{props.children}</div>

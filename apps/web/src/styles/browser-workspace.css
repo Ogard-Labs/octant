@@ -40,7 +40,7 @@
      stood 4px under the rule of the pane beside it. */
   padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
   --browser-row-inset: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
@@ -515,7 +515,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-1) 0
-    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2);
+    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
   background: var(--oct-surface);

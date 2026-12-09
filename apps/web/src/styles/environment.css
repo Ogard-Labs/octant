@@ -193,10 +193,10 @@
   align-items: center;
   gap: 2px;
   margin-inline-start: auto;
-  /* Its last control's 20px glyph ends on the content edge, the row inset
+  /* Its last control's 16px glyph ends on the content edge, the row inset
      from the card's edge, where every row action's glyph ends. */
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 
@@ -213,7 +213,7 @@
   gap: 2px;
   margin-inline-start: auto;
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 
@@ -243,7 +243,7 @@
 }
 
 /* The one row action: a ghost icon control at the end of a row or a caption
-   row, the 28px face with the 20px drawing every header control has. It is
+   row, the 28px face with the 16px drawing every header control has. It is
    visible at rest so touch and keyboard reach it; its fills follow the rows'
    own. */
 .environment-menu-trigger {
@@ -431,7 +431,7 @@ button.environment-link:active {
 /* An icon action (Automations' "+") ends its glyph on the content edge and the
    summary stands the row's gap before that glyph. Beside a chevron's slot it
    pushed "1 automation" 32px left of the values above and below (seen
-   2026-11-29). The 28px trigger centres its 20px glyph, so its end inset and
+   2026-11-29). The 28px trigger centres its 16px glyph, so its end inset and
    the header's are each the row inset or gap less half the difference. */
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger) {
   column-gap: 0;
@@ -440,13 +440,13 @@ button.environment-link:active {
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
   > .environment-group__header {
   padding-inline-end: calc(
-    var(--oct-space-2) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--oct-space-2) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 
 .environment-group__head-action:has(.environment-menu-trigger) {
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 

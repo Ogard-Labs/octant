@@ -584,8 +584,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 38 and the edge its icons fade at lies clear of the
-   badge on that face. */
+   first button stands at y 38 (its face 2px inside it) and the edge its icons
+   fade at lies clear of the badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }
@@ -605,8 +605,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
    edge. Now the list ends in a short fade rather than a half icon, and the
-   foot is always on screen. The rail is only 12px wider than its 32px
-   faces: a classic scrollbar took 10px of that once the list overflowed and
+   foot is always on screen. The rail is only 16px wider than its 36px
+   buttons: a classic scrollbar took 10px of that once the list overflowed and
    clipped every face, so it scrolls without drawing one. */
 .sidebar-rail__scroll {
   display: flex;
@@ -641,13 +641,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   gap: var(--oct-space-2);
 }
 
+/* The button stands 2px round its face, so the pressable box stays 36px when
+   the painted face went to 32px with the 20px glyphs (maintainer decision,
+   2026-12-09): only what is painted shrank, and the 8px gap between buttons
+   keeps 44px from one destination to the next. */
 .sidebar-rail__button {
   display: block;
   width: auto;
   height: auto;
   min-height: 0;
   flex: 0 0 auto;
-  padding: 0;
+  padding: 2px;
 }
 
 .sidebar-rail__face {
@@ -661,15 +665,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-md);
   background: var(--sidebar-rail-fill);
   color: var(--oct-fg-2);
-}
-
-/* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px. The rail draws the icon family's own 24px
-   drawings 1:1 inside the 36px face; a CSS size other than the drawing's
-   would scale it and soften its line. */
-.sidebar-rail__face > svg {
-  width: var(--oct-icon-rail);
-  height: var(--oct-icon-rail);
 }
 
 .sidebar-rail__button:hover .sidebar-rail__face,
@@ -695,20 +690,21 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* A count is a small filled badge on the face's top-right corner, covering the
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It hangs 3px past the face and grows inward,
-   and a ring of the ground parts it from the glyph, so the ring ends a pixel
-   inside the rail's edge, where the line between the rail and the list starts,
-   whatever the count is. The badge is neutral, a quiet fill with strong ink, in
-   the rail and in the list alike: a count says how many, and a hue on it read
-   as an alarm the state words already carry (maintainer decision,
-   2026-12-07). */
+   maintainer request, 2026-11-30). It sits in the face's corner and grows
+   inward, and a ring of the ground parts it from the glyph. It is 12px, one
+   step under the 14px it was over the 24px glyphs, so it covers about the same
+   third of the drawing's corner: 6px into the 20px box, as 14px went 8px into
+   the 24px one. The numeral keeps the smallest type step. The badge is
+   neutral, a quiet fill with strong ink, in the rail and in the list alike: a
+   count says how many, and a hue on it read as an alarm the state words
+   already carry (maintainer decision, 2026-12-07). */
 .sidebar-rail__badge {
   position: absolute;
   top: 0;
   right: 0;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
   border-radius: var(--oct-radius-pill);
   background:
     linear-gradient(var(--oct-fill-1), var(--oct-fill-1)),
@@ -718,7 +714,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
-  line-height: 14px;
+  line-height: 12px;
   text-align: center;
 }
 
@@ -1105,9 +1101,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: 36px;
   align-items: center;
   gap: var(--oct-space-1);
-  /* The search's 20px glyph, centred in its 28px face, stands on the rows'
+  /* The search's 16px glyph, centred in its 28px face, stands on the rows'
      text edge; the face started 8px short of it, at the column's edge. */
-  padding-inline-start: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - 20px) / 2);
+  padding-inline-start: calc(
+    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
 }
 
 .sidebar__head-row > .sidebar__primary-actions {
@@ -1153,8 +1151,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The thread search is a 28px control at rest and the head's field while it
    is used. At rest it is the field itself drawn as a square: one "Search
-   threads" control, the 20px glyph centred, no room for text, so the scope
-   beside it keeps the row. The glyph stands 4px into the face, on the rows'
+   threads" control, the 16px glyph centred, no room for text, so the scope
+   beside it keeps the row. The glyph stands 6px into the face, on the rows'
    text edge, and stays there as the field opens. */
 .sidebar-search {
   position: relative;
@@ -1173,7 +1171,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar-search__icon {
   position: absolute;
-  inset-inline-start: calc((var(--oct-rail-button-h) - 20px) / 2);
+  inset-inline-start: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
   color: var(--oct-meta);
   pointer-events: none;
 }

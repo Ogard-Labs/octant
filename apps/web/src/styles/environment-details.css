@@ -169,7 +169,7 @@
   padding-inline-start: var(--environment-row-inset);
   /* The "…" glyph ends on the content edge every row action's glyph ends on. */
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 
@@ -662,7 +662,7 @@
   flex: none;
   align-items: center;
   margin-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
   opacity: 0;
 }

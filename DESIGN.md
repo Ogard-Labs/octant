@@ -862,7 +862,7 @@ token.
 | ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                                   |
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                                            |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a rail face, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 20px glyph |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a rail face, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
 | 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                                      |
 | 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                                        |
 | 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                                          |
@@ -889,22 +889,31 @@ its `display: inline` would beat the app's layered `svg { display: block }`
 (maintainer decision, 2026-12-07, replacing the 2026-11-17 decision for Lucide).
 
 The family draws each glyph separately at each size, with a 1px line at 12, 16
-and 20 and a 1.5px line at 24, so a drawing is **never scaled**: a 16px drawing
-shown at 14px gets a 0.875px line and reads soft. An icon is asked for only at
-a size it is registered at, and asking for another is a type error, not a
-fallback. No CSS rule gives an icon a width other than its own; a recipe sizes
+and 20, so a drawing is **never scaled**: a 16px drawing shown at 14px gets a
+0.875px line and reads soft. The family's 24px drawings stand on a 1.5px line
+and are not registered: the whole app is on the one 1px line (maintainer
+decision, 2026-12-09). An icon is asked for only at a size it is registered
+at, and asking for another is a type error, not a fallback. No CSS rule gives an icon a width other than its own; a recipe sizes
 only an `svg` that carries no width of its own. The fitted drawings below are
 the one exception.
 
-| Size | Token             | Where                                                                                      |
-| ---- | ----------------- | ------------------------------------------------------------------------------------------ |
-| 12   | `--oct-icon-xs`   | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark |
-| 16   | `--oct-icon-md`   | The default: rows, menus, buttons, chips, tool buttons, a sidebar row's destination        |
-| 20   | `--oct-icon-lg`   | Toolbars and headers, an empty state's mark, a dialog header                               |
-| 24   | `--oct-icon-rail` | The rail's destinations alone, rendered 1:1 in a 36px face with no label beside them       |
+| Size | Token           | Where                                                                                                                                                          |
+| ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                     |
+| 16   | `--oct-icon-md` | The default and every control: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips               |
+| 20   | `--oct-icon-lg` | The rail's destinations alone among controls, rendered 1:1 in a 32px face; a standalone mark that is not pressed (an empty state's, a dialog or page header's) |
 
-A 20px-high control holds a 12px mark only when the glyph is drawn at 12;
-otherwise it holds the 16px drawing. `--oct-icon-sm` (14) is not an icon step:
+Faces did not change with the glyphs: a header control is still a 28px face
+and only its drawing went from 20 to 16, so nothing got harder to press. The
+maintainer compared the rail and headers with a reference at the same scale:
+the rail's 44px pitch matched, but the 24px drawings filled more of each cell
+(about 20px of ink on a 1.5px line against about 16px near 1.2px), and the
+headers drew the 20px class where the reference drew the 16px one. One size
+down gave the air back (maintainer decision, 2026-12-09). Where the family
+draws a control's glyph at no size under 20 (the bottom panel's toggles, Show
+side panel and a Canvas's Open to the side), that control draws 20, and Hide
+side panel draws 20 with it so the toggle's two states match. A 20px-high control holds a 12px
+mark only when the glyph is drawn at 12; otherwise it holds the 16px drawing. `--oct-icon-sm` (14) is not an icon step:
 it is the box of a checkbox and the ask cards' check and radio marks, drawn in CSS.
 
 Each icon is drawn in **Regular**, and in **Filled** where a surface needs a
@@ -915,13 +924,13 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Fitted drawings.** Four glyphs have no drawing in the family at a size a
+**Fitted drawings.** Three glyphs have no drawing in the family at a size a
 surface needs. There the family's nearest drawing is fitted to the box, in
 `ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the pull request at 24 for the rail, Regular and Filled (16 and
-20 only), the key at 12 for the sign-in card's kind mark (16 and up only), and
-the power mark at 16 for a menu row (20 and up only). A fitted drawing's line
-is a little off its neighbours' (0.75px to 1.2px beside their 1px or 1.5px),
+only), the key at 12 for the sign-in card's kind mark (16 and up only), and
+the power mark at 16 for a menu row (20 and up only). The pull request fitted
+to 24 for the rail left with the 24px step: the family draws it at 20. A fitted
+drawing's line is a little off its neighbours' (0.75px to 0.8px beside their 1px),
 which reads closer to the family than a drawing made by hand did: five such
 drawings stood here first and looked foreign beside the family's (maintainer
 decision, 2026-12-08). A new fitted drawing is a design decision, and the
@@ -963,7 +972,7 @@ exports register the same drawing:
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
   icon: they are the tab's context menu.
 - Goal: crosshair (`Target`), apart from the open issue's dot in a ring.
-- The spinner is one open arc (`LoaderCircle`) at 16 or 20, turned by CSS.
+- The spinner is one open arc (`LoaderCircle`) at 16, turned by CSS.
 
 Provider marks are bundled, licensed artwork from `ProviderGlyph`, never
 fetched, never emoji.
@@ -1390,19 +1399,19 @@ by its empty run too. Test the row's controls in the packaged app.
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
 fill and no outer line. While the list stands beside it, one 1px hairline
 (`--oct-border-faint`) parts the two, unbroken from the window's top edge to its
-bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-24px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 8px apart (the button's `rail` variant), so the first
-stands at y 38 and every face has 8px lateral clearance inside the 52px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
+bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its painted faces are 32px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+20px glyphs rendered 1:1 in `--oct-fg-2`, each on a 36px button that takes the press, 8px apart (the button's `rail` variant), so the first button
+stands at y 38, one destination is 44px from the next and every button has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the face was 36px round a 24px glyph until the rail went one size down). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
 `--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
-A control whose menu is open keeps the active face treatment. A count is a 14px badge
+A control whose menu is open keeps the active face treatment. A count is a 12px badge (14px over the 24px glyphs)
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
 strong ink, as a count is in the list (maintainer decision, 2026-12-07). The rail
 holds no mode switch. The foot is Navigator over a divider, then one control:
-the person's account face, a round 36px face holding their 24px avatar, with
+the person's account face, a round 32px face holding their 20px avatar, with
 one usage ring round the avatar (maintainer decision, 2026-12-07). The ring is
-32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
+28px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
 stands 2px clear of the avatar, so neither is scaled: ink 50% on an ink 12%
 track, the strong ink close to a limit, an empty track in the warning ink once
 spent, which is the one amber thing the foot can show. With no reading there is
@@ -1413,12 +1422,12 @@ What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** One 36px row on the ground, from under the window row, as
 wide as the thread rows under them (maintainer decision, 2026-12-07). At rest
-it is the search, a 28px control with its 20px glyph on the rows' text edge,
+it is the search, a 28px control with its 16px glyph on the rows' text edge,
 then the Project scope with its chevron, which takes the room left and
 truncates its name, then the view-and-filter control the list hands up into
 the row, then New thread, 4px apart; a sidebar with no rail beside it keeps
 Home before New thread, because the start screen has no row of its own. Every
-icon-only control in it is a 28px face with a 20px drawing. While the person
+icon-only control in it is a 28px face with a 16px drawing. While the person
 is using the search (a press on it, the thread-search key, or typing in it) or
 it holds text, it is a field up to New thread: the scope and the view control
 step out of the row, the typed text runs from the glyph to a 24px Clear, and
@@ -1574,7 +1583,7 @@ read from the pane's own width: in a pane too narrow to keep a 264px column
 beside the card (under about 615px, a split's narrow pane) the column keeps its
 width and the card lies over it, as it does in a window 680px wide or less. It
 has no title row: its accessible name is "Environment", and Pin and Close (28px
-ghost icon buttons with 20px glyphs, each named and reached by Tab) end its
+ghost icon buttons with 16px glyphs, each named and reached by Tab) end its
 first section's caption row. The card's content edge is inset from its trailing
 edge by the rows' inset, as the leading glyphs are from the other: every action's
 glyph (Close, a "+") ends on it, a row with no action
@@ -1637,7 +1646,7 @@ float follows [Translucency](#translucency).
 - **Keyboard and accessibility.** A native button; an icon-only button always
   has a label and a tooltip.
 - **Do.** Use `bare` for a card-shaped button whose feature owns its face, `chip`
-  for suggestions, `OctantIconButton` (28px, a 20px glyph) for a panel or
+  for suggestions, `OctantIconButton` (28px, a 16px glyph) for a panel or
   header control and for a row action; a control inside a field keeps the 24px
   `icon-sm`. A dialog or sheet's dismiss or cancel is `outline`,
   never `ghost`, beside its solid primary. An action is never bare text: a
@@ -2401,7 +2410,7 @@ second tool moved every tab and control of the first (measured 2026-11-15);
 tiles then gave every pane a bar that named its tool beside the tool's own
 tabs, which the side panel's one tab bar replaced (2026-12-05).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
-every control the 28px header face with its 20px glyph (Add tool and Hide
+every control the 28px header face with its 16px glyph (Add tool and Hide
 included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
@@ -2611,8 +2620,8 @@ The kit is `settings/primitives.tsx`; contents are in
   holding their row and focus it (maintainer request, 2026-11-11).
 - **Titlebar**: the shared Settings titlebar has no bottom rule, because the
   strip it bounded is empty and read as a bar. In the sheet its last control
-  is the sheet's close, in the sheet's top right corner: the glyph 20px in
-  from the top and from the right edge, on the line of the rail's title.
+  is the sheet's close, in the sheet's top right corner: the glyph as far in
+  from the top as from the right edge, on the line of the rail's title.
 - **Rhythm**: a 32px gutter, 24px between sections, 48px under the last, 12px
   under a label and under a note.
 - **Actions**: the secondary button; one main action may be primary; extras

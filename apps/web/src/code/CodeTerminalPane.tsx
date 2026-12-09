@@ -942,7 +942,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             items={actions}
             onValueChange={selectAction}
             selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={20} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="code-terminal-pane__actions-trigger"
             triggerLabel="More terminal actions"
             value={actions[0]?.value ?? ""}

@@ -586,7 +586,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <ChevronsDownUp aria-hidden="true" size={20} />
+                <ChevronsDownUp aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
             {restore.onRestore === undefined ? null : (
@@ -601,7 +601,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <RotateCcw aria-hidden="true" size={20} />
+                  <RotateCcw aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -655,7 +655,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               type="button"
               variant="ghost"
             >
-              <ToggleIcon aria-hidden="true" size={20} />
+              <ToggleIcon aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
           {inline ? (
@@ -670,9 +670,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 variant="ghost"
               >
                 {view === "card" ? (
-                  <ChevronsUpDown aria-hidden="true" size={20} />
+                  <ChevronsUpDown aria-hidden="true" size={16} />
                 ) : (
-                  <ChevronsDownUp aria-hidden="true" size={20} />
+                  <ChevronsDownUp aria-hidden="true" size={16} />
                 )}
               </OctantButton>
             </OctantTooltip>
@@ -689,7 +689,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <RotateCcw aria-hidden="true" size={20} />
+                <RotateCcw aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}

@@ -279,7 +279,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               }}
               type="button"
             >
-              <Volume2 aria-hidden="true" size={20} />
+              <Volume2 aria-hidden="true" size={16} />
             </OctantIconButton>
           ) : null}
           {state.kind === "ready" ? (
@@ -291,7 +291,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               }
               type="button"
             >
-              <Settings aria-hidden="true" size={20} />
+              <Settings aria-hidden="true" size={16} />
             </OctantIconButton>
           ) : null}
           {props.onClose === undefined ? null : (
@@ -301,7 +301,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               onClick={props.onClose}
               type="button"
             >
-              <X aria-hidden="true" size={20} />
+              <X aria-hidden="true" size={16} />
             </OctantIconButton>
           )}
         </div>

@@ -217,7 +217,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
             label="Refresh history"
             onClick={() => setRefresh((value) => value + 1)}
           >
-            <RefreshCw aria-hidden="true" size={20} />
+            <RefreshCw aria-hidden="true" size={16} />
           </OctantIconButton>
         </form>
         <div className="git-history__status" role="status">

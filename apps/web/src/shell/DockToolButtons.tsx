@@ -37,7 +37,6 @@ export function EnvironmentToolButton(props: {
           className="window-chrome__button"
           data-dock-tool={button.id}
           icon={dockToolIcon(button.id)}
-          iconSize={20}
           label={button.label}
           onClick={(event) => {
             if (!disabled) props.onPress(button.id, event.currentTarget);

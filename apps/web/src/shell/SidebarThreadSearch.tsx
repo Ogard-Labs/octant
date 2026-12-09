@@ -198,7 +198,7 @@ export function SidebarSearchField(props: {
       onPointerDown={() => props.onOpenChange?.(true)}
       role="search"
     >
-      <Search aria-hidden="true" className="sidebar-search__icon" size={20} />
+      <Search aria-hidden="true" className="sidebar-search__icon" size={16} />
       <OctantListboxInput
         activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
         aria-label="Search threads"

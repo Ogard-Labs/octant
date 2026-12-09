@@ -173,14 +173,12 @@ export function HomePage(props: HomePageProps) {
                 )}
                 <IconButton
                   icon={RefreshCw}
-                  iconSize={20}
                   label="Refresh Home"
                   onClick={() => setGeneration((count) => count + 1)}
                   type="button"
                 />
                 <IconButton
                   icon={LayoutGrid}
-                  iconSize={20}
                   label="Customize Home"
                   onClick={() => switchArranging(true)}
                   ref={customizeRef}

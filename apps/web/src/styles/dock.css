@@ -144,7 +144,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   justify-content: flex-end;
   gap: 2px;
   padding-inline-end: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
 }
 
@@ -771,7 +771,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* Hosted, the header is the one 32px row on the bar's insets and hairline: it
    says what the chat is about, and the thread menu stands in it as a header
-   control, the 28px face with the 20px drawing, at the bar's 8px end inset.
+   control, the 28px face with the 16px drawing, at the bar's 8px end inset.
    The title stops a 4px step before it. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__header {
   height: var(--oct-pane-header-h);
@@ -1614,9 +1614,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: none;
 }
 
-/* A header's icon control: the 28px ghost face with the 20px drawing, as
-   every control in a header on the sheet is. At 24px with a 16px glyph a
-   tile's controls stood a size under the thread header's beside them. */
+/* A header's icon control: the 28px ghost face with the 16px drawing, as
+   every control in a header on the sheet is. At 24px a tile's controls stood
+   a size under the thread header's beside them. */
 .dock-tile__control {
   width: var(--oct-rail-button-h);
   min-width: var(--oct-rail-button-h);

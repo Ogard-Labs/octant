@@ -229,7 +229,7 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
               render={<OctantButton size={compact ? "icon" : "sm"} variant="ghost" />}
             >
               {compact ? (
-                <Ellipsis aria-hidden="true" size={20} />
+                <Ellipsis aria-hidden="true" size={16} />
               ) : (
                 <>
                   <span>More</span>
