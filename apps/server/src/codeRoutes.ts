@@ -1406,6 +1406,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               // A switch may wait behind another Git mutation in the queue;
               // its admission is asked again when its turn to run arrives.
               operation.kind === "switch-git-branch" ||
+              operation.kind === "pull-git" ||
               [
                 "prepare-git-hunks",
                 "stage-git-hunks",

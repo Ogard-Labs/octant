@@ -814,6 +814,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "worktree start from origin remote upstream base branch fetch latest commit local",
         },
         {
+          id: settingId("code-background-fetch"),
+          label: "Fetch in the background",
+          scope: "app",
+          keywords: "background fetch remote interval seconds behind commits git off",
+        },
+        {
+          id: settingId("code-auto-pull-default-branch"),
+          label: "Pull the default branch",
+          scope: "app",
+          keywords: "auto pull fast-forward default branch main project folder background fetch",
+        },
+        {
           id: settingId("code-worktree-branch-prefix"),
           label: "Branch prefix",
           scope: "app",

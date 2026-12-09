@@ -2276,6 +2276,31 @@ function renderCodeTab(
                         () => globalThis.crypto.randomUUID(),
                         { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
                       ),
+                    // Loaded on the first Pull, so the first window load carries none of it.
+                    onPull: async () => {
+                      const loaded = await import("../code/pullCodeBranch").catch(() => undefined);
+                      if (loaded === undefined)
+                        return {
+                          status: "refused",
+                          message: "Pull could not load. Check the connection and try again.",
+                        } as const;
+                      return loaded.pullCodeBranch(
+                        codeController.client,
+                        () => globalThis.crypto.randomUUID(),
+                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                        {
+                          executionPolicy: activeThread.executionPolicy,
+                          strict: resolveStrict({
+                            thread: activeThread,
+                            project: project?.type === "code" ? project : undefined,
+                            settings: codeController.bootstrap?.settings,
+                          }),
+                          ...(workspaceGitApproval === undefined
+                            ? {}
+                            : { requestApproval: workspaceGitApproval }),
+                        },
+                      );
+                    },
                     onSwitchBranch: (request) =>
                       switchCodeBranch(
                         codeController.client,

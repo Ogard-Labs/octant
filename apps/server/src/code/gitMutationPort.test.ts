@@ -140,6 +140,59 @@ describe("GitMutationPort", () => {
     expect(remoteHead()).toBe(gitOutput(repository, "rev-parse", "HEAD").trim());
   });
 
+  it("fast-forwards a branch to its remote on the host's Git and refuses one that diverged", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    const other = join(root, "other");
+    execFileSync("git", ["clone", "--quiet", remote, other], { stdio: "ignore" });
+    git(other, "config", "user.name", "Octant Test");
+    git(other, "config", "user.email", "test@octant.local");
+    git(other, "commit", "--allow-empty", "--message", "From elsewhere");
+    git(other, "push", "--quiet", "origin", "main");
+    const published = gitOutput(other, "rev-parse", "HEAD").trim();
+    const port = new GitMutationPort(undefined, confinedOptions());
+    const pull = (branch = "main") =>
+      port.fastForward({
+        checkoutRoot: repository,
+        remote: "origin",
+        branch,
+        git: "host",
+        timeoutMs: 60_000,
+      });
+
+    // A background fetch writes the remote-tracking ref and nothing else.
+    await expect(
+      port.fetchRemote({
+        checkoutRoot: repository,
+        remote: "origin",
+        git: "host",
+        timeoutMs: 60_000,
+      }),
+    ).resolves.toEqual({ status: "fetched" });
+    expect(gitOutput(repository, "rev-parse", "refs/remotes/origin/main").trim()).toBe(published);
+    expect(existsSync(join(repository, ".git", "FETCH_HEAD"))).toBe(false);
+    expect(gitOutput(repository, "rev-parse", "HEAD").trim()).not.toBe(published);
+
+    await expect(pull()).resolves.toEqual({ status: "applied", oid: published });
+    expect(gitOutput(repository, "rev-parse", "HEAD").trim()).toBe(published);
+
+    await expect(pull("absent")).resolves.toEqual({
+      status: "rejected",
+      reason: "no-remote-branch",
+    });
+
+    git(other, "commit", "--allow-empty", "--message", "Remote moves on");
+    git(other, "push", "--quiet", "origin", "main");
+    git(repository, "commit", "--allow-empty", "--message", "Local moves on");
+    const local = gitOutput(repository, "rev-parse", "HEAD").trim();
+    await expect(pull()).resolves.toEqual({ status: "rejected", reason: "not-fast-forward" });
+    expect(gitOutput(repository, "rev-parse", "HEAD").trim()).toBe(local);
+  });
+
   it("reports a push whose connection broke as unconfirmed rather than failed", async () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);

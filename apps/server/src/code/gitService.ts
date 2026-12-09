@@ -109,6 +109,10 @@ interface MutationPort {
   ): Promise<void>;
   /** Optional: a mutation fake without it cannot settle a push the host lost. */
   remoteHead?: GitMutationPort["remoteHead"];
+  /** Optional: a mutation fake without it refuses a pull as unavailable. */
+  fastForward?: GitMutationPort["fastForward"];
+  /** Optional: a mutation fake without it leaves the background fetch off. */
+  fetchRemote?: GitMutationPort["fetchRemote"];
   /** Optional: a mutation fake without it refuses to bring a run home. */
   mergeBranch?: (
     input: Parameters<GitMutationPort["mergeBranch"]>[0],
@@ -767,6 +771,66 @@ export class GitService {
   ): ReturnType<GitMutationPort["remoteHead"]> {
     if (this.#mutation.remoteHead === undefined) return { status: "unavailable" };
     return this.#mutation.remoteHead(input, signal);
+  }
+
+  /**
+   * Fetch a remote into its remote-tracking refs without touching the
+   * checkout. It is not queued behind the checkout's mutations: it writes no
+   * branch, index or file a mutation reads.
+   */
+  async fetchRemote(
+    input: Parameters<GitMutationPort["fetchRemote"]>[0],
+    signal?: AbortSignal,
+  ): ReturnType<GitMutationPort["fetchRemote"]> {
+    if (this.#mutation.fetchRemote === undefined) return { status: "failed", reason: "failed" };
+    return this.#mutation.fetchRemote(input, signal);
+  }
+
+  /**
+   * Fast-forward the checked-out branch to the remote's branch of the same
+   * name, against the observation the person saw: a changed state token or
+   * head refuses it as stale, and a branch that diverged is left as it was.
+   */
+  pull(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly remote: string;
+      readonly expectedHeadOid: string;
+      readonly expectedStateToken: string;
+      readonly git: "host" | "confined";
+      readonly timeoutMs: number;
+      readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The request's live admission, asked again once the queue reaches it. */
+      readonly current?: () => boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitServiceResult> {
+    return this.#serialized(input.checkoutId, async () => {
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
+      const current = await this.#ready(input.checkoutRoot, signal);
+      if (!current) return { status: "unavailable" };
+      if (current.stateToken !== input.expectedStateToken)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "unborn") return { status: "rejected", reason: "unborn-head" };
+      if (current.head.oid !== input.expectedHeadOid)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "detached") return { status: "rejected", reason: "detached-head" };
+      if (!current.remotes.some((remote) => remote.name === input.remote))
+        return { status: "rejected", reason: "remote-unavailable" };
+      if (this.#mutation.fastForward === undefined) return { status: "unavailable" };
+      return this.#mutation.fastForward(
+        {
+          checkoutRoot: current.checkoutRoot,
+          remote: input.remote,
+          branch: current.head.name,
+          git: input.git,
+          timeoutMs: input.timeoutMs,
+          ...mutationPolicy(input.executionPolicy),
+        },
+        signal,
+      );
+    });
   }
 
   push(

@@ -591,6 +591,8 @@ describe("octantSettingsRegistry", () => {
       "code-worktree-scope",
       "code-worktree-location",
       "code-worktree-start-from-origin",
+      "code-background-fetch",
+      "code-auto-pull-default-branch",
       "code-worktree-branch-prefix",
       "code-worktree-branch-naming",
       "code-worktree-cleanup-archive",

@@ -6,6 +6,7 @@ import {
   prepareGitSeatbeltLaunch,
   type GitSeatbeltPortOptions,
 } from "./process/gitSeatbeltLaunch";
+import { childProcessEnvironment } from "./childProcessEnvironment";
 import { ProcessConfinementError } from "./process/seatbeltProfile";
 import {
   parseNumstat,
@@ -117,6 +118,21 @@ const GIT_ENVIRONMENT_ALLOWLIST = [
   "XDG_CONFIG_HOME",
 ] as const;
 
+/**
+ * The host's own Git environment for a fetch, a pull or a stack rebase
+ * outside Strict: the person's configuration, credential helpers and SSH
+ * agent, with system configuration and every prompt off, so a timed fetch
+ * never asks for a credential (maintainer decision, 2026-12-07).
+ */
+export function createHostGitEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    ...childProcessEnvironment(inherited),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    GCM_INTERACTIVE: "Never",
+  };
+}
+
 export function createGitCommandEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: "0",
@@ -182,6 +198,84 @@ export class GitEnvironmentPort {
 
     try {
       return await this.#observe(root, observation.signal);
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#activeObservations.delete(observation);
+    }
+  }
+
+  /**
+   * Commits on the remote's branch of this name that HEAD does not have,
+   * counted against the remote-tracking ref the last fetch wrote. It reaches
+   * no network. Undefined when that ref does not exist or could not be
+   * counted, which is not the same as zero.
+   */
+  async commitsBehind(
+    root: string,
+    remote: string,
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<number | undefined> {
+    if (this.#closed) return undefined;
+    if (!/^[A-Za-z0-9._-]+$/.test(remote) || branch.startsWith("-") || branch.includes(".."))
+      return undefined;
+    const observation = new AbortController();
+    const abort = () => observation.abort();
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    this.#activeObservations.add(observation);
+    try {
+      const canonicalRoot = await this.#dependencies.realpath(root);
+      const tracking = `refs/remotes/${remote}/${branch}`;
+      const exists = await this.#run(
+        ["-C", canonicalRoot, "rev-parse", "--verify", "--quiet", `${tracking}^{commit}`],
+        observation.signal,
+      );
+      if (exists.exitCode !== 0) return undefined;
+      const counted = await this.#run(
+        ["-C", canonicalRoot, "rev-list", "--count", `HEAD..${tracking}`, "--"],
+        observation.signal,
+      );
+      if (counted.exitCode !== 0) return undefined;
+      const count = Number(counted.stdout.trim());
+      return Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+    } catch {
+      return undefined;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#activeObservations.delete(observation);
+    }
+  }
+
+  /**
+   * The branch a remote names as its default, read from the
+   * `refs/remotes/<remote>/HEAD` a clone or `git remote set-head` wrote. It
+   * reaches no network; undefined when that ref is missing.
+   */
+  async remoteDefaultBranch(
+    root: string,
+    remote: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    if (this.#closed || !/^[A-Za-z0-9._-]+$/.test(remote)) return undefined;
+    const observation = new AbortController();
+    const abort = () => observation.abort();
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    this.#activeObservations.add(observation);
+    try {
+      const canonicalRoot = await this.#dependencies.realpath(root);
+      const result = await this.#run(
+        ["-C", canonicalRoot, "symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`],
+        observation.signal,
+      );
+      const prefix = `refs/remotes/${remote}/`;
+      const ref = result.stdout.trim();
+      return result.exitCode === 0 && ref.startsWith(prefix) && ref.length > prefix.length
+        ? ref.slice(prefix.length)
+        : undefined;
+    } catch {
+      return undefined;
     } finally {
       signal?.removeEventListener("abort", abort);
       this.#activeObservations.delete(observation);

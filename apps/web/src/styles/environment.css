@@ -360,6 +360,15 @@ button.environment-link:active {
   flex: 0 1 auto;
 }
 
+/* A pull that was refused, or a background fetch that paused, says why in
+   one muted line under the rows it concerns. */
+.environment-row__note {
+  margin: 0;
+  padding-inline: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 /* The path follows the name on its line and is cut before the name is. It
    starts from no width and takes what the name leaves: with its own width as
    the basis and a large shrink factor, the name still gave up a fraction of a

@@ -658,6 +658,48 @@ describe("GitService", () => {
     );
   });
 
+  it("pulls only the checked-out branch from the observation the person saw", async () => {
+    const observation = readyObservation();
+    const mutation = {
+      ...mutationPort(),
+      fastForward: vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) })),
+    };
+    const service = new GitService({ observe: vi.fn(async () => observation) }, mutation);
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      expectedHeadOid: headOid,
+      expectedStateToken: observation.stateToken,
+      git: "host" as const,
+      timeoutMs: 1_000,
+    };
+
+    await expect(service.pull({ ...base, expectedStateToken: "stale" })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, expectedHeadOid: "c".repeat(40) })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, remote: "upstream" })).resolves.toEqual({
+      status: "rejected",
+      reason: "remote-unavailable",
+    });
+    await expect(service.pull({ ...base, current: () => false })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    expect(mutation.fastForward).not.toHaveBeenCalled();
+
+    await expect(service.pull(base)).resolves.toEqual({ status: "applied", oid: "b".repeat(40) });
+    expect(mutation.fastForward).toHaveBeenCalledWith(
+      { checkoutRoot: "/repo", remote: "origin", branch: "main", git: "host", timeoutMs: 1_000 },
+      undefined,
+    );
+  });
+
   it("lets a detached checkout switch to a local branch with the same protections", async () => {
     const observation = {
       ...readyObservation(),

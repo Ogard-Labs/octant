@@ -104,6 +104,7 @@ import {
   CodeProjectPullRequestService,
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
+import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
 import {
@@ -143,7 +144,9 @@ import {
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
 import { CodeEnvironmentService } from "../codeEnvironmentService";
+import { GitMutationPort } from "../code/gitMutationPort";
 import { GitObservationPort } from "../code/gitObservationPort";
+import { GitService } from "../code/gitService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { createProjectRouteHandler } from "../projectRoutes";
 import { createAgentProfileRouteHandler } from "../agentProfileRoutes";
@@ -947,6 +950,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
     | "resolveHostStrict"
+    | "resolveProjectStrict"
     | "resolveThreadStrict"
     | "selectCodeConversation"
   > &
@@ -1019,6 +1023,7 @@ export function wireCode(deps: CodeDependencies) {
     providerFolderDiscoveryPorts,
     refreshStandaloneSkills,
     resolveHostStrict,
+    resolveProjectStrict,
     resolveThreadStrict,
     selectCodeConversation,
     serverConnection,
@@ -1322,9 +1327,105 @@ export function wireCode(deps: CodeDependencies) {
     const resolveThreadExtraFolders = (thread: CodeThread): Promise<ReadonlyArray<string>> =>
       threadExtraFolders.resolve(thread);
     const codeWorkingDirectoryProbePath = decodeCodeRelativePath("package.json");
+    // The host's background fetch of each active local Code Project's
+    // repository. It writes remote-tracking refs only; a Project whose person
+    // turned auto-pull on also has its own folder fast-forwarded on its
+    // default branch. A server Project's folder is not reached from here.
+    const checkoutFetchGit = new GitService(new GitObservationPort(), new GitMutationPort());
+    const checkoutFetchCadence = new CodeCheckoutFetchCadence({
+      intervalSeconds: () =>
+        persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
+      targets: () => {
+        const threads = persistence.readCodeThreads();
+        return persistence
+          .readProjects({ type: "code", lifecycle: "active" })
+          .filter((project) => project.type === "code" && !isServerCodeProject(project.id))
+          .flatMap((project) => {
+            if (project.type !== "code") return [];
+            const projectThreads = threads.filter(
+              (thread) => String(thread.projectId) === String(project.id),
+            );
+            const remotes = new Set(
+              projectThreads.flatMap((thread) =>
+                thread.deliveryTarget.remoteName === undefined
+                  ? []
+                  : [thread.deliveryTarget.remoteName],
+              ),
+            );
+            if (remotes.size === 0) remotes.add("origin");
+            // Confined Git under Strict, read for the Project and each of its
+            // threads, so a Strict thread's repository is never fetched with
+            // the person's own credentials.
+            const strict =
+              resolveProjectStrict(String(project.id)) ||
+              projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
+            const autoPull =
+              resolveWorktreeSettingsForProject(
+                persistence.readCodeSettings()?.settings.worktrees,
+                project.id,
+              ).autoPullDefaultBranch === true;
+            return [...remotes].map((remote) => ({
+              projectId: project.id,
+              checkoutRoot: project.binding.canonicalRoot,
+              remote,
+              git: strict ? ("confined" as const) : ("host" as const),
+              autoPull,
+            }));
+          });
+      },
+      fetch: (target, signal) =>
+        checkoutFetchGit.fetchRemote(
+          {
+            checkoutRoot: target.checkoutRoot,
+            remote: target.remote,
+            git: target.git,
+            timeoutMs: target.timeoutMs,
+          },
+          signal,
+        ),
+      readFolder: async (target, signal) => {
+        const [environment, observed, defaultBranch] = await Promise.all([
+          gitEnvironmentPort.observe(target.checkoutRoot, signal),
+          checkoutFetchGit.observe(target.checkoutRoot, signal),
+          gitEnvironmentPort.remoteDefaultBranch?.(target.checkoutRoot, target.remote, signal),
+        ]);
+        if (environment.status !== "ready" || observed.status !== "ready") return undefined;
+        if (observed.head.kind !== "branch") return undefined;
+        return {
+          branch: observed.head.name,
+          defaultBranch,
+          clean: environment.changes === "clean",
+          commitsAhead: environment.commitsAhead,
+          commitsBehind: await gitEnvironmentPort.commitsBehind?.(
+            target.checkoutRoot,
+            target.remote,
+            observed.head.name,
+            signal,
+          ),
+          stateToken: observed.stateToken,
+          headOid: observed.head.oid,
+        };
+      },
+      pull: (target, folder, signal) =>
+        checkoutFetchGit.pull(
+          {
+            checkoutId: target.checkoutRoot,
+            checkoutRoot: target.checkoutRoot,
+            remote: target.remote,
+            expectedHeadOid: folder.headOid,
+            expectedStateToken: folder.stateToken,
+            git: target.git,
+            timeoutMs: target.timeoutMs,
+          },
+          signal,
+        ),
+      log: (message) => console.warn(message),
+    });
+    checkoutFetchCadence.start();
     const environmentService = new CodeEnvironmentService({
       projects: projectService,
       git: gitEnvironmentPort,
+      backgroundFetchStopped: (projectId) => checkoutFetchCadence.stopReason(projectId),
       clock: () => new Date().toISOString(),
       code: {
         readThread: persistence.readCodeThread,
@@ -2067,6 +2168,7 @@ export function wireCode(deps: CodeDependencies) {
       pullRequestLinkService,
       ghPullRequestActions: projectPullRequestPorts.actionPort,
       projectPullRequestActionService,
+      checkoutFetchCadence,
       projectPullRequestCadence,
       projectPullRequestService,
       projectPullRequestSummary: (

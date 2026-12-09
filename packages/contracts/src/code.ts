@@ -833,6 +833,18 @@ const CodeWorktreePolicyFields = {
   location: Schema.optional(CodeWorktreeLocation),
   /** Whether new managed worktrees default to fetching and starting from remote. Absent is on. */
   startFromOrigin: Schema.optional(Schema.Boolean),
+  /**
+   * Seconds between background fetches of each active Code checkout's
+   * delivery remote. Absent is 30; `0` turns background fetch off.
+   */
+  backgroundFetchSeconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 })),
+  ),
+  /**
+   * After a background fetch, fast-forward a Project's own folder when it is
+   * on the default branch, clean, with nothing to push, and behind. Absent is off.
+   */
+  autoPullDefaultBranch: Schema.optional(Schema.Boolean),
   /** Absent is `octant/`. */
   branchPrefix: Schema.optional(CodeBranchPrefix),
   /** Absent is `short-id`: the prefix and a short id, with no words from the prompt. */
@@ -848,6 +860,7 @@ const CodeWorktreePolicyFields = {
 export const CodeWorktreeProjectOverride = Schema.Struct({
   location: Schema.optional(Schema.NullOr(CodeWorktreeLocation)),
   startFromOrigin: Schema.optional(Schema.Boolean),
+  autoPullDefaultBranch: Schema.optional(Schema.Boolean),
   branchPrefix: Schema.optional(CodeBranchPrefix),
   branchNaming: Schema.optional(CodeWorktreeNaming),
   cleanup: Schema.optional(CodeWorktreeProjectCleanupOverride),

@@ -3,6 +3,7 @@ import {
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
+import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
@@ -843,6 +844,22 @@ export interface CodeOperationGitPort {
     readonly executionPolicy: CodeThread["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
+  /**
+   * Fast-forward the checkout's branch to the remote's branch of the same
+   * name. Optional so a host without it refuses the pull rather than
+   * pretending the branch moved.
+   */
+  readonly pull?: (input: {
+    readonly checkoutId: string;
+    readonly checkoutRoot: string;
+    readonly remote: string;
+    readonly expectedHeadOid: string;
+    readonly expectedStateToken: string;
+    readonly git: "host" | "confined";
+    readonly timeoutMs: number;
+    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
+  }) => Promise<GitMutationOutcome>;
   readonly push: (input: {
     readonly checkoutId: string;
     readonly checkoutRoot: string;
@@ -978,7 +995,9 @@ type GitMutationOutcome =
         | "branch-in-use"
         | "dirty-checkout"
         | "status-oversized"
-        | "unsupported-git";
+        | "unsupported-git"
+        | "no-remote-branch"
+        | "not-fast-forward";
     }
   | { readonly status: "unavailable" }
   | { readonly status: "failed"; readonly detail?: string; readonly unconfirmed?: true };
@@ -4724,6 +4743,15 @@ export class CodeOperationService {
       (this.#options.threadStrict?.(thread) ?? true) === false
     )
       return "allow";
+    // A pull is the person's own click, fast-forward only, so outside Strict
+    // it needs no card; under Strict below Full access it needs the approval
+    // bound to it (maintainer decision, 2026-12-07).
+    if (
+      policy.decision === "prompt" &&
+      command.kind === "pull-git" &&
+      (this.#options.threadStrict?.(thread) ?? true) === false
+    )
+      return "allow";
     const approvalId =
       "authorization" in command && command.authorization.kind === "approved"
         ? command.authorization.approvalId
@@ -5434,6 +5462,54 @@ export class CodeOperationService {
             executionPolicy: thread.executionPolicy,
           }),
         );
+      }
+      case "pull-git": {
+        if (git === undefined || git.pull === undefined)
+          return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
+        // What the checkout's branch holds is the person's to change; an
+        // agent's route never carries this command.
+        if (initiator !== "user")
+          return this.#failed(
+            command.operationId,
+            "unauthorized",
+            "Only the person can pull this thread's branch.",
+          );
+        const remote = thread.deliveryTarget.remoteName;
+        if (remote === undefined)
+          return this.#gitMutation(command.operationId, command.gitOperationId, "pull", {
+            status: "rejected",
+            reason: "no-remote-branch",
+          });
+        // A fast-forward runs beside a turn, the way the person's own `git
+        // pull` would; it waits only for another overwrite of this folder.
+        if (this.#overwriteInFlight(root.checkoutRoot) !== undefined)
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "Another operation is overwriting this checkout. Wait for it to finish, then pull.",
+          );
+        const strict = this.#options.threadStrict?.(thread) ?? true;
+        const pulled = this.#gitMutation(
+          command.operationId,
+          command.gitOperationId,
+          "pull",
+          await this.#overwriteCheckout(
+            root.checkoutRoot,
+            git.pull({
+              checkoutId: checkout.id,
+              checkoutRoot: root.checkoutRoot,
+              remote,
+              expectedHeadOid: command.expectedHeadOid,
+              expectedStateToken: command.expectedStateToken,
+              git: strict ? "confined" : "host",
+              timeoutMs: BACKGROUND_FETCH_TIME_LIMIT_MS,
+              executionPolicy: thread.executionPolicy,
+              // Asked again inside Git's per-checkout queue, as for a switch.
+              ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
+            }),
+          ),
+        );
+        return pulled;
       }
       case "restore-git-checkpoint": {
         const recorded =
@@ -6658,6 +6734,7 @@ export class CodeOperationService {
       | "discard"
       | "commit"
       | "switch-branch"
+      | "pull"
       | "push"
       | "restore-checkpoint"
       | "merge-run",
@@ -9341,6 +9418,10 @@ function operationFor(kind: CodeOperationCommand["kind"]): CodeOperation {
     // repository: a Git effect that Plan never performs and every gated
     // posture prompts on.
     case "switch-git-branch":
+      return "commit";
+    // A pull moves the branch and rewrites files like a commit or a switch;
+    // Plan never performs it.
+    case "pull-git":
       return "commit";
     case "push-git":
       return "push";

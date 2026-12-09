@@ -51,6 +51,7 @@ export * from "./automationNotificationPolicy";
 export * from "./automationThreadFinishPolicy";
 export * from "./mobileHardeningPolicy";
 export * from "./codeWorktreeCleanupPolicy";
+export * from "./codeCheckoutFetchPolicy";
 export * from "./codeWorktreeNaming";
 export * from "./codeWorktreeSourcePolicy";
 export * from "./deliveryTargetPolicy";
