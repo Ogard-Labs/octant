@@ -561,7 +561,8 @@ export class BrowserPairedControl {
   }
 
   close(): void {
-    for (const held of [...this.#leases.values()]) this.#forget(held);
+    // Forgetting deletes the lease being visited, which a Map's iteration allows.
+    for (const held of this.#leases.values()) this.#forget(held);
     this.#reclaimedLeases.clear();
   }
 }
