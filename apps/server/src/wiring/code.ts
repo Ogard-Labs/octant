@@ -2126,7 +2126,9 @@ export function wireCode(deps: CodeDependencies) {
       .catch(() => undefined);
     const projectPullRequestStackRebaseService = new CodeProjectPullRequestStackRebaseService({
       authority: projectPullRequestService,
-      forge: projectPullRequestPorts.actions,
+      // The action port itself, which also reads a fork's push permission and
+      // the repository's default branch; without `gh` the stack is unavailable.
+      forge: projectPullRequestPorts.actionPort ?? projectPullRequestPorts.actions,
       folder: (projectId) => {
         const project = persistence.readProject(projectId);
         if (project?.type !== "code" || isServerCodeProject(project.id)) return undefined;
