@@ -1206,7 +1206,7 @@ export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const PLAYBOOKS_TOOL_HELP = [
-  "list: this Project's playbooks and this thread's runs. read { name } or { playbookRunId }.",
+  "list: this Project's playbooks and this thread's runs. read { name }; read { playbookRunId } gives each step as the run started it (definition, state, result), even after the playbook changed or was deleted; read { playbookRunId, step } gives one step whole when the run is too large to show at once.",
   "save { name, steps, replace? }; delete { name }. run { name } returns a playbookRunId and starts nothing.",
   "Delegate a work step with octant_agents outputSchema set to the step's resultSchema, so the helper's output is checked against the step.",
   "begin { playbookRunId, step, helperRunId? }: a pending or failed step whose after steps are settled. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result. One delegation's output fills one step: follow up the helper before binding it to another step. A step that failed because the output did not fit takes the helper's corrected output.",
@@ -1265,6 +1265,7 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
         if (operation === "read") {
           const playbookName = playbookText(fields.name);
           const playbookRunId = playbookText(fields.playbookRunId);
+          const readStep = playbookStepNumber(fields.step);
           if (playbookName === undefined && playbookRunId === undefined) {
             return fail("invalid-input", "name or playbookRunId is required.");
           }
@@ -1272,6 +1273,7 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
             await playbooks.read({
               ...(playbookName === undefined ? {} : { name: playbookName }),
               ...(playbookRunId === undefined ? {} : { playbookRunId }),
+              ...(playbookRunId === undefined || readStep === undefined ? {} : { step: readStep }),
             }),
           );
         }

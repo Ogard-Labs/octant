@@ -1,5 +1,10 @@
 import type { UtcTimestamp } from "@octant/contracts";
-import { decodeAgentRunId, decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import {
+  decodeAgentRunId,
+  decodeCodeThreadId,
+  decodeProjectId,
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
+} from "@octant/contracts";
 import {
   decodePlaybookStep,
   MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH,
@@ -177,9 +182,12 @@ export class PlaybookService {
         guard(() => {
           if (request.playbookRunId !== undefined) {
             const run = this.#ownRun(threadId, request.playbookRunId);
-            return run === undefined
-              ? unknownRun()
-              : { status: "ok", result: { run: runView(run) } };
+            if (run === undefined) return unknownRun();
+            if (request.step === undefined) return { status: "ok", result: { run: runRead(run) } };
+            const step = runStepRead(run, request.step);
+            return step === undefined
+              ? refused("unknown-step", `This run has no step ${String(request.step)}.`)
+              : { status: "ok", result: { playbookRunId: run.playbookRunId, step } };
           }
           const playbook = this.playbooksOf(projectId).find((entry) => entry.name === request.name);
           return playbook === undefined
@@ -513,7 +521,8 @@ export class PlaybookService {
     output: unknown,
   ): void {
     const result = this.#redactValue(output);
-    const completed = this.#apply(threadId, playbookRunId, {
+    // The field errors go into the run's record, which only a read returns.
+    const completed = this.#applyWithErrors(threadId, playbookRunId, {
       kind: "complete",
       step,
       result,
@@ -581,7 +590,28 @@ export class PlaybookService {
     };
   }
 
+  /**
+   * Applies a command and answers with host facts only. A misfit's field
+   * errors quote the step's saved schema (a `const` value, property names),
+   * and a refusal is not a read that marks the thread, so the answer counts
+   * them and points to the run read, which marks it, for the schema.
+   */
   #apply(
+    threadId: string,
+    playbookRunId: string,
+    command: PlaybookRunCommand,
+  ): PlatformPlaybookOutcome {
+    const outcome = this.#applyWithErrors(threadId, playbookRunId, command);
+    if (outcome.status !== "refused" || outcome.error !== "result-mismatch") return outcome;
+    const count = outcome.details?.length ?? 0;
+    return refused(
+      "result-mismatch",
+      `${outcome.message} ${count === 1 ? "1 field does" : `${String(count)} fields do`} not fit. Read { playbookRunId, step } for the schema the result must fit.`,
+    );
+  }
+
+  /** As `#apply`, keeping a misfit's field errors for the run's own record. */
+  #applyWithErrors(
     threadId: string,
     playbookRunId: string,
     command: PlaybookRunCommand,
@@ -718,6 +748,45 @@ function runView(run: PlaybookRun): Readonly<Record<string, unknown>> {
     })),
   };
 }
+
+/**
+ * A run read by its id: each step with the definition the run started with,
+ * so a coordinator that lost its context can carry on after the playbook was
+ * replaced or deleted. Too large for one tool result (16 steps of 4,000
+ * characters and an 8 KiB schema each, plus their results), it gives the
+ * states alone and says to read each step.
+ */
+function runRead(run: PlaybookRun): Readonly<Record<string, unknown>> {
+  const whole = {
+    ...runView(run),
+    steps: run.steps.map((_, index) => runStepRead(run, index + 1)),
+  };
+  if (JSON.stringify(whole).length <= MAX_RUN_READ_CHARACTERS) return whole;
+  return {
+    ...runView(run),
+    steps: run.stepStates.map((state) => ({
+      step: state.step,
+      status: state.status,
+      attempt: state.attempt,
+      title: run.steps[state.step - 1]?.title,
+      kind: run.steps[state.step - 1]?.kind,
+    })),
+    note: "Too large to show whole: read { playbookRunId, step } for each step's definition and result.",
+  };
+}
+
+function runStepRead(
+  run: PlaybookRun,
+  step: number,
+): Readonly<Record<string, unknown>> | undefined {
+  const definition = run.steps[step - 1];
+  if (definition === undefined) return undefined;
+  const state = run.stepStates.find((entry) => entry.step === step);
+  return { ...(state ?? { step, status: "pending", attempt: 0 }), definition };
+}
+
+/** Room left in one tool result for a run read, below the provider's limit. */
+const MAX_RUN_READ_CHARACTERS = MAX_PROVIDER_TOOL_RESULT_BYTES - 4_096;
 
 function settledRunLine(run: PlaybookRun): Readonly<Record<string, unknown>> {
   return {

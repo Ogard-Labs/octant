@@ -260,6 +260,8 @@ export interface PlatformPlaybooksHostPort {
   readonly read: (input: {
     readonly name?: string;
     readonly playbookRunId?: string;
+    /** With `playbookRunId`: that one step's definition, state and result. */
+    readonly step?: number;
   }) => Promise<PlatformPlaybookOutcome>;
   readonly save: (input: {
     readonly name: string;

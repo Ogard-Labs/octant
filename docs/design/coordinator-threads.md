@@ -621,7 +621,13 @@ each step's helper through `octant_agents` and drives the run with
   workers never get it. A profile with a tool allowlist must name the tool;
   every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `list`
   gives a settled run as one line (id, name, state, reason and when); `read` by
-  run id gives any run's steps and results. Every write is refused in Plan
+  run id gives any run's steps as the run started them (each definition, state
+  and result), also after the playbook was replaced or deleted, so a
+  coordinator that lost its context can carry on. A run too large for one tool
+  result (64 KiB) gives its states and says to read each step, and `read` by
+  run id and step gives that step whole. A refused result names its step and
+  how many fields misfit but never quotes the schema, which only a read
+  returns. Every write is refused in Plan
   (hard line: Plan is read-only). `save`, `delete`, `run`, `begin`,
   `complete`, `fail` and `stop` ask under Strict below Full access, and show
   no card otherwise, Strict at Full access included, as Octant's other tool

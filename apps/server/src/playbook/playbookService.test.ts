@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { MAX_PROVIDER_TOOL_RESULT_BYTES } from "@octant/contracts";
 import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts/playbook";
 import type {
   PlatformPlaybookOutcome,
@@ -240,6 +241,65 @@ describe("PlaybookService", () => {
     for (const agentText of ["Text a helper wrote", "Survey title", "Change title"]) {
       expect(receipt).not.toContain(agentText);
     }
+  });
+
+  it("reads a run with the steps it started with, after its playbook is replaced and then deleted", async () => {
+    const { port } = harness();
+    const runId = await startRun(port());
+    ok(
+      await port().save({
+        name: "Review and ship",
+        steps: [{ title: "Other", instructions: "Something else.", kind: "work" }],
+        replace: true,
+      }),
+    );
+    ok(await port().delete({ name: "Review and ship" }));
+    const run = ok(await port().read({ playbookRunId: runId })).run as {
+      readonly steps: ReadonlyArray<{ readonly definition?: unknown }>;
+    };
+    expect(run.steps.map((step) => step.definition)).toEqual(reviewSteps);
+  });
+
+  it("keeps a run read of the largest steps inside a tool result, and reads each step whole on its own", async () => {
+    const { port } = harness();
+    const large = Array.from({ length: 16 }, (_, index) => ({
+      title: `Step ${String(index + 1)}`,
+      instructions: "i".repeat(4_000),
+      kind: "work",
+      resultSchema: { type: "object", description: "d".repeat(8_000) },
+    }));
+    const runId = await startRun(port(), large);
+    const whole = ok(await port().read({ playbookRunId: runId }));
+    expect(JSON.stringify(whole).length).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+    expect(JSON.stringify(whole)).toContain("read { playbookRunId, step }");
+    const one = ok(await port().read({ playbookRunId: runId, step: 16 })).step as {
+      readonly definition?: unknown;
+    };
+    expect(one.definition).toEqual(large[15]);
+  });
+
+  it("refuses a result that misfits its step without quoting the step's schema", async () => {
+    const { port } = harness();
+    const runId = await startRun(port(), [
+      {
+        title: "Pick",
+        instructions: "Pick a mode.",
+        kind: "work",
+        resultSchema: {
+          type: "object",
+          required: ["hiddenField"],
+          properties: { hiddenField: { const: "schema-only-value" } },
+        },
+      },
+    ]);
+    const refusal = await port().complete({
+      playbookRunId: runId,
+      step: 1,
+      json: '{"hiddenField":"other"}',
+    });
+    expect(refusal).toMatchObject({ status: "refused", error: "result-mismatch" });
+    expect(JSON.stringify(refusal)).not.toMatch(/hiddenField|schema-only-value/);
+    expect(JSON.stringify(refusal)).toContain("playbookRunId");
   });
 
   it("records a helper's accepted output as the step's result as soon as it is accepted, and a restarted host still has it", async () => {
