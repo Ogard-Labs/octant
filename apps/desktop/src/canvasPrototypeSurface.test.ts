@@ -348,6 +348,27 @@ describe("a connector app's page", () => {
     expect(routed?.host.stop).toHaveBeenCalledOnce();
   });
 
+  it("passes the answer to an app's call only to the app page the window opened", async () => {
+    const { made, launched, prepare } = surfaces();
+    await prepare({ connectorAppHosts: [] });
+    const window = owner();
+    await made.open(window.port, app([]));
+    await made.open(window.port, request({ surfaceId: other }));
+    const sent = launched[0]?.host.sent ?? [];
+    expect(sent[0]).toMatchObject({ kind: "open", surfaceId, connectorApp: true });
+    expect(sent[1]).not.toHaveProperty("connectorApp");
+    sent.length = 0;
+    // Another window's answer, a forged id and an oversized payload go nowhere.
+    made.answerAppCall(owner(2).port, surfaceId, 1, "{}");
+    made.answerAppCall(window.port, surfaceId, 1.5, "{}");
+    made.answerAppCall(window.port, surfaceId, 2, "x".repeat(2 * 1024 * 1024 + 1));
+    expect(sent).toEqual([]);
+    made.answerAppCall(window.port, surfaceId, 3, '{"refused":"declined"}');
+    expect(sent).toEqual([
+      { kind: "app-result", surfaceId, id: 3, payload: '{"refused":"declined"}' },
+    ]);
+  });
+
   it("with an app's permissions but no declared host runs in the no-route host, granted those alone", async () => {
     const { made, launched, prepare } = surfaces();
     await prepare({ connectorAppHosts: [] });

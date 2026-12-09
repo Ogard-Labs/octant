@@ -46,6 +46,7 @@ export const DESKTOP_IPC_CHANNELS = {
   canvasPrototypeResize: "octant:canvas:prototype:resize",
   canvasPrototypeClose: "octant:canvas:prototype:close",
   canvasPrototypeDrawn: "octant:canvas:prototype:drawn",
+  canvasPrototypeAppResult: "octant:canvas:prototype:app-result",
   canvasPrototypeEvent: "octant:canvas:prototype:event",
   appUpdateState: "octant:app-update:state",
   appUpdateCheck: "octant:app-update:check",

@@ -6,7 +6,10 @@ import {
   CANVAS_PROTOTYPE_SURFACE_HEADER,
 } from "@octant/contracts/canvas-network";
 import { CANVAS_NETWORK_MAX_REQUEST_BODY_BYTES } from "@octant/domain/canvas-network-policy";
-import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
+import {
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+  type ConnectorAppPermission,
+} from "@octant/contracts/connector-apps";
 import { canvasNetworkRelayAddress } from "./canvasPrototypeNetwork";
 import {
   admittedConnectorAppHosts,
@@ -323,6 +326,8 @@ interface OpenRequest {
   /** Sorted; empty for every page but a connector app's that declared hosts. */
   readonly hosts: ReadonlyArray<string>;
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;
+  /** The page was run from a connector-app ticket, so its tool calls are passed on. */
+  readonly connectorApp: boolean;
 }
 
 const PERMISSIONS: ReadonlyMap<string, ConnectorAppPermission> = new Map(
@@ -367,7 +372,15 @@ function decodeOpenRequest(value: unknown): OpenRequest | undefined {
   if (!finiteIn(scaleFactor, 1, MAX_SCALE_FACTOR)) return undefined;
   const app = decodeConnectorApp(value.connectorApp);
   if (app === undefined) return undefined;
-  return { surfaceId, src, width, height, scaleFactor, ...app };
+  return {
+    surfaceId,
+    src,
+    width,
+    height,
+    scaleFactor,
+    ...app,
+    connectorApp: value.connectorApp !== undefined,
+  };
 }
 
 /** One key for one set of routes; the empty key is the no-route host. */
@@ -709,8 +722,23 @@ export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOpti
         scaleFactor: request.scaleFactor,
         ...(fetched.networkToken === undefined ? {} : { network: true as const }),
         ...(request.permissions.length === 0 ? {} : { permissions: request.permissions }),
+        ...(request.connectorApp ? { connectorApp: true as const } : {}),
       });
       return { status: "open" };
+    },
+
+    /** The host's answer to a tool call of a connector app page the window opened. */
+    answerAppCall: (
+      owner: CanvasPrototypeOwner,
+      surfaceId: unknown,
+      id: unknown,
+      payload: unknown,
+    ): void => {
+      if (!ownedBy(owner, surfaceId)) return;
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return;
+      if (typeof payload !== "string") return;
+      if (Buffer.byteLength(payload, "utf8") > CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES) return;
+      host?.send({ kind: "app-result", surfaceId, id, payload });
     },
 
     /** Forwards a person's input to a prototype the window opened. */
@@ -963,6 +991,14 @@ export function createCanvasPrototypeSurfaces(options: {
     },
     drawn: (owner: CanvasPrototypeOwner, surfaceId: unknown): void => {
       for (const surface of all()) surface.drawn(owner, surfaceId);
+    },
+    answerAppCall: (
+      owner: CanvasPrototypeOwner,
+      surfaceId: unknown,
+      id: unknown,
+      payload: unknown,
+    ) => {
+      for (const surface of all()) surface.answerAppCall(owner, surfaceId, id, payload);
     },
     close: (owner: CanvasPrototypeOwner, surfaceId: unknown): void => {
       for (const surface of all()) surface.close(owner, surfaceId);

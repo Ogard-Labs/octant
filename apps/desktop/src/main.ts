@@ -4971,6 +4971,18 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     canvasPrototypeSurface?.drawn(canvasPrototypeOwner(event.sender), surfaceId);
   });
+  ipcMain.handle(
+    IPC_CHANNELS.canvasPrototypeAppResult,
+    (event, surfaceId: unknown, id: unknown, payload: unknown) => {
+      ownedTopLevelWindowContext(event);
+      canvasPrototypeSurface?.answerAppCall(
+        canvasPrototypeOwner(event.sender),
+        surfaceId,
+        id,
+        payload,
+      );
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.canvasPrototypeInput, (event, surfaceId: unknown, input: unknown) => {
     ownedTopLevelWindowContext(event);
     canvasPrototypeSurface?.input(canvasPrototypeOwner(event.sender), surfaceId, input);

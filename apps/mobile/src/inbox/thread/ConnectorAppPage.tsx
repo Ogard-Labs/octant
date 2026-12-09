@@ -1,4 +1,8 @@
-import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
+import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
+import type {
+  ConnectorAppPermission,
+  ConnectorAppToolCallOutcome,
+} from "@octant/contracts/connector-apps";
 import { typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
 
@@ -9,6 +13,11 @@ export interface ConnectorAppPageProps {
   /** The origins the page's policy lets it frame, which a subframe may load. */
   readonly frameOrigins: ReadonlyArray<string>;
   readonly stop: (note: string) => void;
+  /** Asks the computer for a tool call the page made. */
+  readonly ask: (
+    call: ConnectorAppCall,
+    signal: AbortSignal,
+  ) => Promise<ConnectorAppToolCallOutcome>;
 }
 
 /**

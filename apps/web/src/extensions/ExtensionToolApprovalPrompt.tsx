@@ -137,6 +137,38 @@ export function ExtensionToolApprovalPrompt(props: {
     );
   }
 
+  // A connector app's page asked, not the model. The host cannot tell a
+  // person's click in the page from the page's own script, so the answer
+  // covers this call and is never kept.
+  if (pending.askedByApp === true) {
+    return (
+      <OctantApprovalCard
+        actions={
+          <>
+            <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
+              Decline
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+              Allow once
+            </AskAnswer>
+          </>
+        }
+        {...(props.className === undefined ? {} : { className: props.className })}
+        context={
+          <AskWell
+            label="The call it asks about"
+            text={pending.inputJson === "" ? "(empty input)" : pending.inputJson}
+          />
+        }
+        detail={`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`}
+        error={message}
+        kind="permission"
+        label="Connector app tool approval"
+        summary={`The app asks to run ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}`}
+      />
+    );
+  }
+
   // The host says what approving lets run afterwards. A server is asked about
   // once, so approving there covers all its tools; a marked thread's network
   // server is asked about once more, for that thread.

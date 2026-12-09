@@ -5,8 +5,10 @@ import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { ConnectorAppPage } from "./ConnectorAppPage";
+import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
 import {
   askForConnectorApp,
+  askForConnectorAppCall,
   connectorAppLeftOutNote,
   connectorAppOpening,
   connectorAppPageUrl,
@@ -98,6 +100,13 @@ export function ConnectorAppView(props: {
     );
   }, []);
 
+  // Kept stable so the page's waiting calls outlive a re-render.
+  const ask = useCallback(
+    (call: ConnectorAppCall, signal: AbortSignal) =>
+      askForConnectorAppCall(turn.current, toolCallId, call, signal),
+    [toolCallId],
+  );
+
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -161,6 +170,7 @@ export function ConnectorAppView(props: {
       ) : null}
       {running ? (
         <ConnectorAppPage
+          ask={ask}
           // A new ticket is a new page.
           frameOrigins={app.frameOrigins}
           key={state.page}

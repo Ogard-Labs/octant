@@ -213,7 +213,8 @@ export function DesktopPrototypeSurface({
   /** A connector app's page: the hosts and permissions it declared, for the main process to check. */
   readonly connectorApp?: CanvasPrototypeOpenRequest["connectorApp"];
   readonly attach: (node: HTMLElement | null) => void;
-  readonly onBridge: (payload: unknown) => void;
+  /** A bridge message of the page, with the id the window opened it under. */
+  readonly onBridge: (payload: unknown, surfaceId: string) => void;
   readonly onGone: () => void;
   /** The person pressed the reserved shortcut to leave the prototype. */
   readonly onLeave: () => void;
@@ -244,7 +245,7 @@ export function DesktopPrototypeSurface({
       if (!live) return;
       const event = readDesktopPrototypeEvent(value, surfaceId);
       if (event?.kind === "gone") latest.current.onGone();
-      else if (event?.kind === "bridge") latest.current.onBridge(event.payload);
+      else if (event?.kind === "bridge") latest.current.onBridge(event.payload, surfaceId);
       else if (event?.kind === "cursor") setCursor(CURSORS[event.cursor] ?? "default");
       else if (event?.kind === "frame") paint(canvasRef.current, event);
       if (isFrameOf(value, surfaceId)) {

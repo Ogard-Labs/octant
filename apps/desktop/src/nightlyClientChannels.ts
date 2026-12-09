@@ -52,6 +52,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   canvasPrototypeResize: "brokered",
   canvasPrototypeClose: "brokered",
   canvasPrototypeDrawn: "brokered",
+  canvasPrototypeAppResult: "brokered",
   canvasPrototypeEvent: "brokered",
   appUpdateState: "local",
   appUpdateCheck: "local",
