@@ -5,17 +5,12 @@ import {
 import { isPublicNetworkAddress } from "@octant/domain/network-address-policy";
 import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 
-/** The argument the desktop executable is started with to run as the prototype host. */
-export const CANVAS_PROTOTYPE_HOST_SWITCH = "--octant-canvas-prototype-host";
+import { CANVAS_PROTOTYPE_ROUTES_SWITCH } from "./canvasPrototypeSwitches";
 
-/**
- * The argument that names the hosts a connector app's page may reach, each
- * with the one address the app judged it to lead to, given only to a
- * prototype host started for such a page:
- * `--octant-canvas-prototype-routes=api.example.com=93.184.215.14,cdn.example.com=2606:4700::6810:84e5`.
- * A host started without it has no route at all.
- */
-export const CANVAS_PROTOTYPE_ROUTES_SWITCH = "--octant-canvas-prototype-routes";
+export {
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  CANVAS_PROTOTYPE_ROUTES_SWITCH,
+} from "./canvasPrototypeSwitches";
 
 /** The most hosts one app's page may reach; the server refuses an app that declares more. */
 export const MAX_CONNECTOR_APP_HOSTS = 32;
