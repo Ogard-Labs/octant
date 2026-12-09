@@ -162,9 +162,9 @@ describe("PDF attachment viewer", () => {
       "utf8",
     );
     const rule = (selector: string) =>
-      new RegExp(`(?:^|\\n)${selector.replace(/[.>()]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(
-        styles,
-      )?.[1] ?? "";
+      new RegExp(
+        `(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`,
+      ).exec(styles)?.[1] ?? "";
     const dialog = rule(".attachment-file-dialog--pdf");
     expect(dialog).toMatch(/--octant-dialog-width:\s*var\(--oct-surface-measure\);/);
     expect(dialog).toMatch(/--octant-dialog-height:\s*100dvh;/);
