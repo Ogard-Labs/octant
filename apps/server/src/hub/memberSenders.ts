@@ -91,11 +91,7 @@ function threadActionsUnder(
 export function createHubMemberSenders(options: {
   readonly spoke: Pick<
     SpokeLinkService,
-    | "authenticateMember"
-    | "memberTarget"
-    | "status"
-    | "peerThreadActionLevel"
-    | "peerThreadLevel"
+    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionLevel" | "peerThreadLevel"
   >;
   readonly hub: Pick<
     HubService,
