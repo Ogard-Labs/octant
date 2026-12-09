@@ -7084,7 +7084,13 @@ describe("App", () => {
       );
 
       await openSidebarProject(user, "Octant");
-      const report = await screen.findByRole("region", { name: "Project report" });
+      // The report arrives after on-demand loads that took 2.9 to 4.2 seconds
+      // when no earlier test had opened a Project, past the default wait.
+      const report = await screen.findByRole(
+        "region",
+        { name: "Project report" },
+        { timeout: 10_000 },
+      );
       await user.click(
         within(report).getByRole("button", { name: "Open Fix updater retries beside the Project" }),
       );

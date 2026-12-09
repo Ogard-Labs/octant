@@ -1122,11 +1122,15 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
  * A window that puts back no thread opens Home when the host has threads.
  * Tests that start from New thread leave it by Back, which shows the New
  * thread under it as the window restored it.
+ *
+ * Home's page loads on demand. When no earlier test in the file has loaded it,
+ * the window shows "Opening Home" for longer than the one-second default wait:
+ * a Chat test run on its own failed here on every run.
  */
 export async function backFromLaunchHome(
   user: ReturnType<typeof userEvent.setup> = userEvent.setup(),
 ): Promise<void> {
-  const page = await screen.findByRole("region", { name: "Home" });
+  const page = await screen.findByRole("region", { name: "Home" }, { timeout: 10_000 });
   await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
 }
 
