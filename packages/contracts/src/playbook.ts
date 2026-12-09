@@ -1,7 +1,10 @@
 import { Schema } from "effect";
-import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { MAX_QUESTION_OPTIONS } from "./questionnaire";
+import { ProjectId } from "./projects";
+import { CodeThreadId } from "./code";
+import { AgentRunId } from "./agentRun";
 
 /**
  * Coordinator playbooks: a saved multi-step plan with typed results that a
@@ -100,7 +103,7 @@ export type PlaybookSavedBy = typeof PlaybookSavedBy.Type;
 
 export const Playbook = Schema.Struct({
   id: PlaybookId,
-  projectId: GuidString,
+  projectId: ProjectId,
   name: boundedText(MAX_PLAYBOOK_NAME_LENGTH),
   revisionId: PlaybookRevisionId,
   steps: Schema.Array(PlaybookStep).check(Schema.isMinLength(1)),
@@ -153,8 +156,8 @@ export type PlaybookDeleted = typeof PlaybookDeleted.Type;
 
 export const PlaybookRunStarted = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: GuidString,
-  projectId: GuidString,
+  threadId: CodeThreadId,
+  projectId: ProjectId,
   playbookId: PlaybookId,
   revisionId: PlaybookRevisionId,
   name: boundedText(MAX_PLAYBOOK_NAME_LENGTH),
@@ -166,12 +169,12 @@ export type PlaybookRunStarted = typeof PlaybookRunStarted.Type;
 
 export const PlaybookRunStepChanged = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: GuidString,
+  threadId: CodeThreadId,
   /** Counted from 1. */
   step: PositiveInt,
   status: PlaybookRunStepStatus,
   attempt: NonNegativeInt,
-  helperRunId: Schema.optional(GuidString),
+  helperRunId: Schema.optional(AgentRunId),
   result: Schema.optional(Schema.Unknown),
   resultSource: Schema.optional(PlaybookResultSource),
   failure: Schema.optional(PlaybookStepFailure),
@@ -184,7 +187,7 @@ export type PlaybookRunStepChanged = typeof PlaybookRunStepChanged.Type;
 
 export const PlaybookRunSettled = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: GuidString,
+  threadId: CodeThreadId,
   status: PlaybookRunSettledStatus,
   reason: PlaybookRunSettledReason,
   at: UtcTimestamp,
@@ -239,7 +242,7 @@ export const PlaybookRunStepState = Schema.Struct({
   step: PositiveInt,
   status: Schema.Literals(["pending", ...PlaybookRunStepStatus.literals]),
   attempt: NonNegativeInt,
-  helperRunId: Schema.optional(GuidString),
+  helperRunId: Schema.optional(AgentRunId),
   result: Schema.optional(Schema.Unknown),
   resultSource: Schema.optional(PlaybookResultSource),
   failure: Schema.optional(PlaybookStepFailure),

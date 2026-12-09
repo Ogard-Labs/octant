@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { UtcTimestamp } from "@octant/contracts";
+import type { CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   type Playbook,
   type PlaybookId,
@@ -12,7 +12,7 @@ import {
   DEFAULT_PLAYBOOK_LIMITS,
 } from "@octant/contracts/playbook";
 import { applyPlaybookCommand, applyPlaybookRunCommand } from "@octant/domain/playbook-policy";
-import type { ThreadRetentionThreadId } from "@octant/contracts";
+import { decodeThreadRetentionThreadId } from "@octant/contracts";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -25,9 +25,9 @@ const directories: Array<string> = [];
 const connections: Array<SqliteConnection> = [];
 
 const ids = {
-  project: "7c000000-0000-4000-8000-000000000001",
-  thread: "7c000000-0000-4000-8000-000000000002",
-  otherThread: "7c000000-0000-4000-8000-000000000003",
+  project: "7c000000-0000-4000-8000-000000000001" as ProjectId,
+  thread: "7c000000-0000-4000-8000-000000000002" as CodeThreadId,
+  otherThread: "7c000000-0000-4000-8000-000000000003" as CodeThreadId,
   playbook: "7c000000-0000-4000-8000-000000000004" as PlaybookId,
   revision: "7c000000-0000-4000-8000-000000000005" as PlaybookRevisionId,
   nextRevision: "7c000000-0000-4000-8000-000000000006" as PlaybookRevisionId,
@@ -107,7 +107,7 @@ function start(
   store: JournalPlaybookStore,
   playbook: Playbook,
   playbookRunId: PlaybookRunId,
-  threadId: string,
+  threadId: CodeThreadId,
 ): void {
   const outcome = applyPlaybookRunCommand(
     undefined,
@@ -173,7 +173,7 @@ describe("JournalPlaybookStore", () => {
     erasePurgedThread({
       connection: second.connection,
       mode: "code",
-      threadId: ids.thread as ThreadRetentionThreadId,
+      threadId: decodeThreadRetentionThreadId(String(ids.thread)),
     });
     second.connection.close();
 

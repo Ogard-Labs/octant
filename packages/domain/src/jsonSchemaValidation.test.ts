@@ -45,6 +45,31 @@ describe("unsupportedSchemaKeywords", () => {
     ]);
   });
 
+  it("names a keyword whose value the check would not apply as written", () => {
+    expect(unsupportedSchemaKeywords({ type: "object", properties: { secret: false } })).toEqual([
+      "properties",
+    ]);
+    expect(unsupportedSchemaKeywords({ type: "array", items: false })).toEqual(["items"]);
+    expect(unsupportedSchemaKeywords({ type: "object", required: "name" })).toEqual(["required"]);
+    expect(unsupportedSchemaKeywords({ type: "number", minimum: "5" })).toEqual(["minimum"]);
+    expect(unsupportedSchemaKeywords({ type: "object", additionalProperties: "no" })).toEqual([
+      "additionalProperties",
+    ]);
+    expect(unsupportedSchemaKeywords({ type: [] })).toEqual(["type"]);
+    expect(unsupportedSchemaKeywords({ type: "string", maxLength: 1.5 })).toEqual(["maxLength"]);
+    expect(unsupportedSchemaKeywords({ anyOf: [true] })).toEqual(["anyOf"]);
+    // The same values written as the check reads them pass.
+    expect(
+      unsupportedSchemaKeywords({
+        type: ["object", "null"],
+        required: ["name"],
+        properties: { name: { type: "string", minLength: 1 } },
+        additionalProperties: false,
+        anyOf: [{ required: ["name"] }],
+      }),
+    ).toEqual([]);
+  });
+
   it("reports nothing for a schema made only of checked keywords and annotations", () => {
     expect(
       unsupportedSchemaKeywords({

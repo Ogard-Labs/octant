@@ -219,7 +219,9 @@ const JSON_TYPE_NAMES: ReadonlySet<string> = new Set([
 /**
  * Names, unique and sorted, every keyword in `schema` that
  * `validateJsonAgainstSchema` would silently ignore: an unknown keyword, an
- * array `items` (tuple form), and a `type` that names no JSON type. Only schema
+ * array `items` (tuple form), and a keyword whose value the check would not
+ * apply exactly as written (`type: []`, `required: "name"`, `minimum: "5"`, a
+ * `properties` entry or `items` that is not a schema). Only schema
  * positions are walked (the root, each `properties` value, an object `items` or
  * `additionalProperties`, each `anyOf` and `oneOf` member), so a property named
  * like a keyword is not reported. A saved schema that the check cannot enforce
@@ -240,7 +242,7 @@ function collectUnsupported(schema: Readonly<Record<string, unknown>>, found: Se
       found.add(key);
       continue;
     }
-    if (key === "type" && !namesJsonTypes(value)) found.add("type");
+    if (!enforcedAsWritten(key, value)) found.add(key);
   }
   if (isRecord(schema.properties)) {
     for (const property of Object.values(schema.properties)) {
@@ -261,10 +263,44 @@ function collectUnsupported(schema: Readonly<Record<string, unknown>>, found: Se
   }
 }
 
+/** Whether `validateJsonAgainstSchema` applies this keyword's value exactly as written. */
+function enforcedAsWritten(key: string, value: unknown): boolean {
+  switch (key) {
+    case "type":
+      return namesJsonTypes(value);
+    case "required":
+      return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+    case "properties":
+      return isRecord(value) && Object.values(value).every(isRecord);
+    case "items":
+      return isRecord(value);
+    case "additionalProperties":
+      return typeof value === "boolean" || isRecord(value);
+    case "enum":
+      return Array.isArray(value);
+    case "minLength":
+    case "maxLength":
+    case "minItems":
+    case "maxItems":
+      return typeof value === "number" && Number.isInteger(value) && value >= 0;
+    case "minimum":
+    case "maximum":
+      return typeof value === "number" && Number.isFinite(value);
+    case "anyOf":
+    case "oneOf":
+      return Array.isArray(value) && value.length > 0 && value.every(isRecord);
+    default:
+      return true;
+  }
+}
+
 function namesJsonTypes(value: unknown): boolean {
   if (typeof value === "string") return JSON_TYPE_NAMES.has(value);
   if (Array.isArray(value)) {
-    return value.every((entry) => typeof entry === "string" && JSON_TYPE_NAMES.has(entry));
+    return (
+      value.length > 0 &&
+      value.every((entry) => typeof entry === "string" && JSON_TYPE_NAMES.has(entry))
+    );
   }
   return false;
 }

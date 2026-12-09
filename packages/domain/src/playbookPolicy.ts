@@ -1,4 +1,4 @@
-import type { UtcTimestamp } from "@octant/contracts";
+import type { AgentRunId, CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   MAX_PLAYBOOK_ANSWER_REASON_LENGTH,
   MAX_PLAYBOOK_FAILURE_ERROR_LENGTH,
@@ -37,7 +37,7 @@ export type PlaybookRefusalReason =
 export type PlaybookCommand =
   | {
       readonly kind: "save";
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       /** The id a new playbook takes; a playbook saved again keeps its own. */
       readonly newPlaybookId: PlaybookId;
       readonly revisionId: PlaybookRevisionId;
@@ -245,14 +245,14 @@ export type PlaybookRunCommand =
   | {
       readonly kind: "start";
       readonly playbookRunId: PlaybookRunId;
-      readonly threadId: string;
+      readonly threadId: CodeThreadId;
       readonly playbook: Playbook;
       readonly at: UtcTimestamp;
     }
   | {
       readonly kind: "begin";
       readonly step: number;
-      readonly helperRunId?: string;
+      readonly helperRunId?: AgentRunId;
       readonly at: UtcTimestamp;
     }
   | {
@@ -396,8 +396,13 @@ function decideStepChange(
       if (step.kind !== "work") {
         return runRefused("wrong-kind", `Step ${number} is an ask step; use ask.`);
       }
-      if (state.status !== "pending") {
-        return runRefused("step-not-ready", `Step ${number} is ${state.status}, not pending.`);
+      // A failed step may be begun again: otherwise nothing could settle it,
+      // no step after it could start, and its run would stay live until stopped.
+      if (state.status !== "pending" && state.status !== "failed") {
+        return runRefused(
+          "step-not-ready",
+          `Step ${number} is ${state.status}, not pending or failed.`,
+        );
       }
       const waiting = unsettledAfter(run, step);
       if (waiting !== undefined) return waiting;
@@ -417,7 +422,9 @@ function decideStepChange(
           `Step ${number} is an ask step; it is answered, not completed.`,
         );
       }
-      if (state.status !== "pending" && state.status !== "running") {
+      // A failed step may still take a result: a helper's corrected output,
+      // or one the coordinator produced itself.
+      if (state.status !== "pending" && state.status !== "running" && state.status !== "failed") {
         return runRefused("step-not-ready", `Step ${number} is ${state.status}.`);
       }
       const waiting = unsettledAfter(run, step);

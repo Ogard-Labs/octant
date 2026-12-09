@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UtcTimestamp } from "@octant/contracts";
+import type { CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   decodePlaybookStep,
   type Playbook,
@@ -19,8 +19,8 @@ import {
 
 const at = (minute: number) =>
   `2026-12-09T10:${String(minute).padStart(2, "0")}:00.000Z` as UtcTimestamp;
-const projectId = "7b000000-0000-4000-8000-000000000001";
-const threadId = "7b000000-0000-4000-8000-000000000002";
+const projectId = "7b000000-0000-4000-8000-000000000001" as ProjectId;
+const threadId = "7b000000-0000-4000-8000-000000000002" as CodeThreadId;
 const playbookId = "7b000000-0000-4000-8000-000000000003" as PlaybookId;
 const revisionId = "7b000000-0000-4000-8000-000000000004" as PlaybookRevisionId;
 const runOne = "7b000000-0000-4000-8000-000000000005" as PlaybookRunId;
@@ -189,6 +189,38 @@ describe("playbook runs", () => {
     const errors = outcome.status === "refused" ? (outcome.errors ?? []) : [];
     expect(errors.some((error) => error.includes("$.files[0]"))).toBe(true);
     expect(errors.some((error) => error.includes("$.risk"))).toBe(true);
+  });
+
+  it("lets a failed step be begun again or completed, so its run can still finish", () => {
+    let run = startedRun();
+    run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
+    const failed = { reason: "reported" as const, detail: "The survey crashed." };
+    run = apply(run, { kind: "fail", step: 1, failure: failed, at: at(3) }).run ?? run;
+    expect(run.stepStates[0]?.status).toBe("failed");
+
+    const again = apply(run, { kind: "begin", step: 1, at: at(4) });
+    expect(again.outcome.status).toBe("accepted");
+    expect(again.run?.stepStates[0]).toMatchObject({ status: "running", attempt: 2 });
+
+    const completed = apply(run, {
+      kind: "complete",
+      step: 1,
+      result: { files: ["a.ts"], risk: "low" },
+      source: "coordinator",
+      at: at(4),
+    });
+    expect(completed.run?.stepStates[0]).toMatchObject({
+      status: "done",
+      resultSource: "coordinator",
+    });
+    // The ask step that waits on it can now start.
+    expect(
+      applyPlaybookRunCommand(
+        completed.run,
+        { kind: "ask", step: 2, at: at(5) },
+        DEFAULT_PLAYBOOK_LIMITS,
+      ),
+    ).toMatchObject({ status: "accepted" });
   });
 
   it("records a result only once the steps it waits for are settled", () => {
