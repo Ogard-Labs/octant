@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { decodeBrowserFlow } from "@octant/contracts";
+import { isBrowserRecordingPoster } from "@octant/domain";
 import type {
   BrowserAccessibilityAudit,
   BrowserContextId,
@@ -1633,13 +1634,18 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
   });
 
   it("records a batch as a WebM video the thread keeps, and under Strict never a page with a credential field", async () => {
-    const kept: Array<{ readonly dataUrl: string; readonly recording?: unknown }> = [];
+    const kept: Array<{
+      readonly dataUrl: string;
+      readonly recording?: unknown;
+      readonly poster?: string;
+    }> = [];
     const tool = agentTool({
       captures: {
         keep: async (input) => {
           kept.push({
             dataUrl: input.dataUrl,
             ...(input.recording === undefined ? {} : { recording: input.recording }),
+            ...(input.poster === undefined ? {} : { poster: input.poster }),
           });
           return {
             status: "kept",
@@ -1673,6 +1679,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
     expect(bytes.subarray(0, 64).includes(Buffer.from("webm"))).toBe(true);
     expect(bytes.includes(Buffer.from("V_VP9")) || bytes.includes(Buffer.from("V_VP8"))).toBe(true);
+    // Its poster is a small JPEG the Browser drew from the first kept frame.
+    const poster = Buffer.from(kept[0]?.poster?.split(",")[1] ?? "", "base64");
+    expect(kept[0]?.poster?.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(isBrowserRecordingPoster(poster)).toBe(true);
     // The revision the batch answered with is still current after the stop.
     const after = await tool.call({
       operation: "click",

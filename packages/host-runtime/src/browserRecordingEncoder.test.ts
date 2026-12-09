@@ -69,6 +69,40 @@ describe("BrowserRecordingVideo", () => {
     expect(result).toMatchObject({ status: "recorded", frames: 2 });
   });
 
+  it("keeps the poster the encoder drew with a recorded video, and none with an empty one", async () => {
+    const poster = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
+    const encoder = (): BrowserRecordingEncoder => ({
+      codec: "V_VP9",
+      async encode(toEncode) {
+        return {
+          status: "encoded",
+          width: 2,
+          height: 1,
+          chunks: [
+            { data: new Uint8Array([1]), timestampMs: toEncode.timestampMs, keyFrame: true },
+          ],
+        };
+      },
+      async finish() {
+        return { status: "encoded", chunks: [], poster };
+      },
+    });
+    const recorded = new BrowserRecordingVideo(
+      new BrowserRecordingFrames(0, browserRecordingLimits(30)),
+      encoder(),
+      "image/jpeg",
+    );
+    await recorded.offer(frame(2, 1), 0);
+    expect(await recorded.finish(40)).toMatchObject({ status: "recorded", poster });
+
+    const empty = new BrowserRecordingVideo(
+      new BrowserRecordingFrames(0, browserRecordingLimits(30)),
+      encoder(),
+      "image/jpeg",
+    );
+    expect(await empty.finish(40)).toEqual({ status: "empty" });
+  });
+
   it("ends at a frame of another size as it arrives, after encoding the one still held", async () => {
     const encoded: number[] = [];
     const encoder: BrowserRecordingEncoder = {

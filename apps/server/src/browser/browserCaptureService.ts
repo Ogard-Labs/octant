@@ -59,6 +59,12 @@ const MAX_APPEND_ATTEMPTS = 3;
 const SCREENSHOT_DATA_URL = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
 /** A recording is a WebM video; the store still sniffs the bytes. */
 const RECORDING_DATA_URL = /^data:video\/webm;base64,([A-Za-z0-9+/]+={0,2})$/;
+const POSTER_DATA_URL = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+
+function posterBytes(dataUrl: string | undefined): Uint8Array | undefined {
+  const encoded = dataUrl === undefined ? undefined : POSTER_DATA_URL.exec(dataUrl)?.[1];
+  return encoded === undefined ? undefined : Uint8Array.from(Buffer.from(encoded, "base64"));
+}
 
 export interface KeepBrowserCaptureInput {
   readonly threadId: BrowserThreadId;
@@ -69,6 +75,11 @@ export interface KeepBrowserCaptureInput {
    * covered, which keeps the recording's size bound rather than a screenshot's.
    */
   readonly recording?: BrowserRecordingFacts;
+  /**
+   * A recording's poster as a `data:image/jpeg` URL: a thumbnail of its first
+   * kept frame. Kept beside the video when it is a poster; dropped otherwise.
+   */
+  readonly poster?: string;
   readonly url: string | undefined;
   readonly title: string | undefined;
   readonly takenBy: BrowserCaptureTaker;
@@ -190,6 +201,11 @@ export class BrowserCaptureService {
     try {
       const staged = await this.#store.stage({ threadId: input.threadId, captureId, bytes });
       const finalized = await this.#store.finalize(staged);
+      const poster = input.recording === undefined ? undefined : posterBytes(input.poster);
+      // Best effort: a recording without its poster shows the play mark.
+      if (poster !== undefined) {
+        await this.#store.writePoster(input.threadId, captureId, poster).catch(() => undefined);
+      }
       version = this.#append(
         decodeBrowserCapture({
           captureId,
@@ -385,6 +401,19 @@ export class BrowserCaptureService {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * The poster of one retained recording of this thread, or undefined when it
+   * has none: an older recording, or one whose poster could not be drawn.
+   */
+  async readPoster(
+    threadId: BrowserThreadId,
+    captureId: BrowserCaptureId,
+  ): Promise<Uint8Array | undefined> {
+    const capture = this.list(threadId).find((candidate) => candidate.captureId === captureId);
+    if (capture?.recording === undefined) return undefined;
+    return this.#store.readPoster(threadId, captureId);
   }
 
   /** Finishes byte removal for captures the journal no longer retains. */

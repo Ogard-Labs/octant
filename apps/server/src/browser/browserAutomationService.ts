@@ -2766,6 +2766,9 @@ export class BrowserAutomationService {
               },
             }
           : {}),
+        // The poster goes only with a recording that is kept: one dropped at a
+        // hand-off or by a switch to Strict drops its poster with it.
+        ...(recording?.poster === undefined ? {} : { poster: recording.poster }),
         // A recording is of the tab it started on, which need not be the tab
         // the call left in front: it is kept under that tab's address only.
         url: stopping ? recording?.url : observed.url,

@@ -47,6 +47,30 @@ export function BrowserCaptureImage(props: {
     return () => controller.abort();
   }, [props.capture.captureId, props.client, props.threadId, video]);
 
+  // A video's tile shows its poster, the small JPEG of its first kept frame,
+  // read on its own so the tile never reads the video. A recording without
+  // one (kept before posters, or one whose poster could not be drawn) keeps
+  // the play mark: a missing poster is not an unavailable capture.
+  const [posterUrl, setPosterUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setPosterUrl(undefined);
+    const readCapture = props.client.readCapture;
+    if (!video || readCapture === undefined) return;
+    const controller = new AbortController();
+    void readCapture
+      .call(
+        props.client,
+        { threadId: props.threadId, captureId: props.capture.captureId, poster: true },
+        controller.signal,
+      )
+      .then((image) => {
+        if (!controller.signal.aborted && image.dataUrl.startsWith("data:image/jpeg;"))
+          setPosterUrl(image.dataUrl);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [props.capture.captureId, props.client, props.threadId, video]);
+
   // Only the view the person opened to watch it (the one given `play`) reads
   // a video; a thumbnail never does.
   const videoRequested = video && props.play !== undefined;
@@ -107,8 +131,17 @@ export function BrowserCaptureImage(props: {
     return <span aria-label="Capture is unavailable" className={props.className} role="img" />;
   }
   if (video) {
-    // A thumbnail reads no frame of it: it shows as a recording by the play
-    // mark and length beside it.
+    // A thumbnail reads no frame of the video: it shows the poster, or, with
+    // none, shows as a recording by the play mark and length beside it.
+    if (videoUrl === undefined && posterUrl !== undefined)
+      return (
+        <img
+          alt={`Recording of ${captureLabel(props.capture)}`}
+          className={props.className}
+          draggable={false}
+          src={posterUrl}
+        />
+      );
     if (videoUrl === undefined)
       return (
         <span

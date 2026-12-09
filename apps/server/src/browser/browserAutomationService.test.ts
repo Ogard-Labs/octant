@@ -2461,7 +2461,7 @@ describe("BrowserAutomationService", () => {
         truncated: "size-limit" as const,
       };
 
-      it("keeps the agent's recording with its frames, and leaves the page's revision where it was", async () => {
+      it("keeps the agent's recording with its frames and poster, and leaves the page's revision where it was", async () => {
         const captures = {
           keep: vi.fn(async (input: KeepBrowserCaptureInput) => ({
             status: "kept" as const,
@@ -2483,7 +2483,7 @@ describe("BrowserAutomationService", () => {
           url: "https://example.com/start",
           title: "Thread one",
           contentHash: "after",
-          recording: recorded,
+          recording: { ...recorded, poster: "data:image/jpeg;base64,/9j/2Q==" },
         });
         const stopped = await service.act({
           windowId,
@@ -2498,6 +2498,7 @@ describe("BrowserAutomationService", () => {
           expect.objectContaining({
             dataUrl: recorded.dataUrl,
             recording: { frames: 6, durationMs: 1_500, truncated: "size-limit" },
+            poster: "data:image/jpeg;base64,/9j/2Q==",
             takenBy: "agent",
           }),
         );

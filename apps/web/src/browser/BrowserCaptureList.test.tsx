@@ -262,13 +262,28 @@ describe("a kept recording", () => {
     recording: { frames: 2, durationMs: 2_500, truncated: "size-limit" },
   });
 
-  function recordingClient(captures: ReadonlyArray<BrowserCapture> = [recorded], dataUrl = video) {
+  function recordingClient(
+    captures: ReadonlyArray<BrowserCapture> = [recorded],
+    dataUrl = video,
+    poster?: string,
+  ) {
     const listCaptures = vi.fn(async () => ({ captures }));
-    const readCapture = vi.fn(async (input: { readonly captureId: string }) => ({
-      captureId: input.captureId,
-      dataUrl,
-    }));
+    const readCapture = vi.fn(
+      async (input: { readonly captureId: string; readonly poster?: true }) => {
+        if (input.poster === true) {
+          // A recording kept before posters has none: the host answers 404.
+          if (poster === undefined) throw new Error("The recording has no poster.");
+          return { captureId: input.captureId, dataUrl: poster };
+        }
+        return { captureId: input.captureId, dataUrl };
+      },
+    );
     return { listCaptures, readCapture } as unknown as BrowserAutomationClient;
+  }
+
+  function videoReads(client: BrowserAutomationClient): number {
+    const read = vi.mocked(client.readCapture as never) as unknown as ReturnType<typeof vi.fn>;
+    return read.mock.calls.filter(([input]) => (input as { poster?: true }).poster !== true).length;
   }
 
   let play: ReturnType<typeof vi.spyOn>;
@@ -299,15 +314,34 @@ describe("a kept recording", () => {
     expect(button).toBeVisible();
     expect(screen.getByRole("listitem")).toHaveTextContent("2.5 s");
     const thumbnail = await screen.findByLabelText("Recording of Page 1");
+    // Kept with no poster, the tile keeps its play mark.
+    await waitFor(() =>
+      expect(client.readCapture).toHaveBeenCalledWith(
+        { threadId, captureId: recorded.captureId, poster: true },
+        expect.anything(),
+      ),
+    );
     expect(thumbnail.tagName).toBe("SPAN");
-    expect(client.readCapture).not.toHaveBeenCalled();
+    expect(screen.queryByText("Capture is unavailable")).toBeNull();
+    expect(videoReads(client)).toBe(0);
     expect(play).not.toHaveBeenCalled();
     await userEvent.click(button);
     const view = await screen.findByTestId("browser-capture-view");
     const player = await within(view).findByLabelText("Recording of Page 1");
     expect(player.tagName).toBe("VIDEO");
     expect(player.getAttribute("src")).toBe("blob:recording");
-    expect(client.readCapture).toHaveBeenCalledTimes(1);
+    expect(videoReads(client)).toBe(1);
+  });
+
+  it("shows a recording's poster on its tile without reading the video", async () => {
+    const poster = "data:image/jpeg;base64,/9j/2Q==";
+    const client = recordingClient([recorded], video, poster);
+    render(<BrowserCaptureList client={client} threadId={threadId} />);
+    const tile = await screen.findByAltText("Recording of Page 1");
+    expect(tile.tagName).toBe("IMG");
+    expect(tile).toHaveAttribute("src", poster);
+    expect(videoReads(client)).toBe(0);
+    expect(screen.getByRole("listitem")).toHaveTextContent("2.5 s");
   });
 
   it("decodes the video natively where the engine can, and to the same bytes where it cannot", async () => {

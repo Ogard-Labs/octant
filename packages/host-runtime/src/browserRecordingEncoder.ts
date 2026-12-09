@@ -1,5 +1,9 @@
 import type { BrowserRecordingFrameRate } from "@octant/contracts";
-import { browserRecordingFrameSize } from "@octant/domain";
+import {
+  BROWSER_RECORDING_POSTER_MAX_BYTES,
+  browserRecordingFrameSize,
+  isBrowserRecordingPoster,
+} from "@octant/domain";
 import type {
   BrowserRecordingChunk,
   BrowserRecordingCodec,
@@ -28,7 +32,10 @@ export interface BrowserRecordingEncoderProtocol {
  * runs: it is never built from page data, and frames reach it only as
  * arguments of a protocol call. It answers which codec the Browser encodes
  * (VP9, else VP8), turns each frame into a video frame at the picture's own
- * size, and hands back the encoder's chunks as they come.
+ * size, and hands back the encoder's chunks as they come. The first frame it
+ * encodes, which under Strict has already passed the frame check, is also
+ * drawn into a small JPEG: the recording's poster, so the tile shows the page
+ * without reading the video back.
  */
 const ENCODER_SCRIPT = `(() => {
   const codecs = { V_VP9: "vp09.00.10.08", V_VP8: "vp8" };
@@ -36,6 +43,7 @@ const ENCODER_SCRIPT = `(() => {
   let encoder;
   let size;
   let failed = false;
+  let poster;
   let drained = [];
   const chunks = [];
   // Waits for the encoder to take a frame off its queue, or to fail.
@@ -62,6 +70,20 @@ const ENCODER_SCRIPT = `(() => {
     }
     return btoa(text);
   };
+  // At most 480 pixels wide: the tile shows a thumbnail, never the full page.
+  const posterOf = async (bitmap) => {
+    try {
+      const scale = Math.min(1, 480 / bitmap.width);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+      const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.8 });
+      return base64(new Uint8Array(await blob.arrayBuffer()));
+    } catch {
+      return undefined;
+    }
+  };
   return {
     async supported(width, height, frameRate) {
       if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") return null;
@@ -83,6 +105,7 @@ const ENCODER_SCRIPT = `(() => {
       try {
         if (size === undefined) {
           size = { width: bitmap.width, height: bitmap.height };
+          poster = await posterOf(bitmap);
           encoder = new VideoEncoder({
             output: (chunk) => {
               const data = new Uint8Array(chunk.byteLength);
@@ -126,7 +149,7 @@ const ENCODER_SCRIPT = `(() => {
       try {
         encoder?.close();
       } catch {}
-      return { status: failed ? "failed" : "encoded", chunks: chunks.splice(0) };
+      return { status: failed ? "failed" : "encoded", chunks: chunks.splice(0), poster };
     },
   };
 })()`;
@@ -150,10 +173,14 @@ export interface BrowserRecordingEncoder {
     frame: BrowserRecordingFrameToEncode,
     imageType: "image/jpeg" | "image/png",
   ): Promise<BrowserRecordingEncodeAnswer>;
-  /** Flush the encoder and hand back the chunks it still held. */
+  /**
+   * Flush the encoder and hand back the chunks it still held, with the
+   * poster drawn from the first frame it encoded, when it could draw one.
+   */
   finish(): Promise<{
     readonly status: "encoded" | "failed";
     readonly chunks: ReadonlyArray<BrowserRecordingChunk>;
+    readonly poster?: Uint8Array;
   }>;
 }
 
@@ -208,9 +235,11 @@ export async function startBrowserRecordingEncoder(
     async finish() {
       const answer = await call("finish").catch(() => undefined);
       const record = typeof answer === "object" && answer !== null ? answer : {};
+      const poster = readPoster(Reflect.get(record, "poster"));
       return {
         status: Reflect.get(record, "status") === "encoded" ? "encoded" : "failed",
         chunks: readChunks(Reflect.get(record, "chunks")),
+        ...(poster === undefined ? {} : { poster }),
       };
     },
   };
@@ -276,7 +305,10 @@ export class BrowserRecordingVideo {
     const rest = await this.#encoder.finish();
     this.#frames.keep(rest.chunks, atMs);
     if (rest.status === "failed") this.#frames.encoderFailed(atMs);
-    return this.#frames.finish(atMs, this.#encoder.codec);
+    const result = this.#frames.finish(atMs, this.#encoder.codec);
+    return result.status === "recorded" && rest.poster !== undefined
+      ? { ...result, poster: rest.poster }
+      : result;
   }
 
   #encode(frame: BrowserRecordingFrameToEncode): Promise<void> {
@@ -327,6 +359,20 @@ function readEncodeAnswer(answer: unknown): BrowserRecordingEncodeAnswer {
   return status === "resized"
     ? { status, ...size }
     : { status, ...size, chunks: readChunks(Reflect.get(answer, "chunks")) };
+}
+
+/**
+ * The poster is kept only when it is a JPEG of a tile's size: anything else
+ * the page answered is dropped, and the tile shows its play mark.
+ */
+function readPoster(value: unknown): Uint8Array | undefined {
+  if (
+    typeof value !== "string" ||
+    value.length > Math.ceil(BROWSER_RECORDING_POSTER_MAX_BYTES / 3) * 4
+  )
+    return undefined;
+  const bytes = Uint8Array.from(Buffer.from(value, "base64"));
+  return isBrowserRecordingPoster(bytes) ? bytes : undefined;
 }
 
 function readChunks(value: unknown): ReadonlyArray<BrowserRecordingChunk> {

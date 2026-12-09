@@ -14,6 +14,7 @@ import {
   type CorrelationId,
   type ProviderInstanceId,
 } from "@octant/contracts";
+import { BROWSER_RECORDING_POSTER_MAX_BYTES } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -523,6 +524,67 @@ describe("BrowserCaptureService", () => {
       reason: "not-an-image",
     });
     expect(journalRows(connection)).toHaveLength(1);
+  });
+
+  it("keeps a recording's poster beside it, never one that is not a small JPEG or a screenshot's, and drops it with the recording", async () => {
+    const { connection, directory, service } = open();
+    const facts = { frames: 3, durationMs: 1_000 };
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+    const poster = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+    const withPoster = kept(
+      await service.keep(request({ dataUrl: webmDataUrl(), recording: facts, poster })),
+    );
+    expect([...((await service.readPoster(threadA, withPoster)) ?? [])]).toEqual([...jpeg]);
+    // The poster is never journaled: the event names the video alone.
+    expect(journalRows(connection)[0]?.payload_json).not.toContain("poster");
+
+    const notJpeg = kept(
+      await service.keep(
+        request({ dataUrl: webmDataUrl(), recording: facts, poster: pngDataUrl() }),
+      ),
+    );
+    const oversized = Buffer.concat([
+      jpeg.subarray(0, 4),
+      Buffer.alloc(BROWSER_RECORDING_POSTER_MAX_BYTES),
+      jpeg.subarray(-2),
+    ]);
+    const tooLarge = kept(
+      await service.keep(
+        request({
+          dataUrl: webmDataUrl(),
+          recording: facts,
+          poster: `data:image/jpeg;base64,${oversized.toString("base64")}`,
+        }),
+      ),
+    );
+    const screenshot = kept(await service.keep(request({ poster })));
+    const older = kept(await service.keep(request({ dataUrl: webmDataUrl(), recording: facts })));
+    for (const id of [notJpeg, tooLarge, screenshot, older]) {
+      expect(await service.readPoster(threadA, id)).toBeUndefined();
+    }
+    expect(await service.readPoster(threadB, withPoster)).toBeUndefined();
+
+    const posterFile = join(
+      directory,
+      "browser-capture-posters",
+      String(threadA),
+      `${withPoster}.jpg`,
+    );
+    expect(existsSync(posterFile)).toBe(true);
+    // Dropped from the window, the recording takes its poster with it.
+    capturesPerThread = 1;
+    kept(await service.keep(request()));
+    expect(existsSync(posterFile)).toBe(false);
+    // A poster left by a crash with no recording to go with it goes at recovery.
+    const orphan = join(
+      directory,
+      "browser-capture-posters",
+      String(threadA),
+      `${randomUUID()}.jpg`,
+    );
+    writeFileSync(orphan, jpeg);
+    await service.recover();
+    expect(existsSync(orphan)).toBe(false);
   });
 
   it("keeps a ninth recording and drops none: only the thread's capture setting bounds them", async () => {

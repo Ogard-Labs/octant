@@ -2093,6 +2093,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
       ...(facts.url === undefined ? {} : { url: facts.url }),
       ...(facts.title === undefined ? {} : { title: facts.title }),
+      ...(result.poster === undefined
+        ? {}
+        : { poster: `data:image/jpeg;base64,${Buffer.from(result.poster).toString("base64")}` }),
     };
   }
 

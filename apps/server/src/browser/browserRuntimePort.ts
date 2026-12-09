@@ -131,6 +131,8 @@ export type BrowserRuntimeRecording =
       readonly truncated?: BrowserRecordingTruncation;
       readonly url?: string;
       readonly title?: string;
+      /** A `data:image/jpeg` thumbnail of the first frame kept, when one was drawn. */
+      readonly poster?: string;
     }
   | { readonly status: "withheld" }
   | { readonly status: "empty" };

@@ -1008,6 +1008,8 @@ export interface BrowserSurfaceRuntimeObservation {
         /** The recorded tab's address and title when the recording stopped. */
         readonly url?: string;
         readonly title?: string;
+        /** A `data:image/jpeg` thumbnail of the first frame kept, when one was drawn. */
+        readonly poster?: string;
       }
     | { readonly status: "withheld" }
     | { readonly status: "empty" };
@@ -6945,6 +6947,9 @@ async function finishRecording(
     ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
     ...(ended.url === undefined ? {} : { url: ended.url }),
     ...(ended.title === undefined ? {} : { title: ended.title }),
+    ...(result.poster === undefined
+      ? {}
+      : { poster: `data:image/jpeg;base64,${Buffer.from(result.poster).toString("base64")}` }),
   };
 }
 

@@ -276,6 +276,24 @@ export type BrowserRecordingOffer =
   /** The recording has stopped taking frames. */
   | { readonly status: "stopped" };
 
+/** A poster is a thumbnail: anything larger is not kept. */
+export const BROWSER_RECORDING_POSTER_MAX_BYTES = 256 * 1024;
+
+/**
+ * Whether bytes are a poster a recording may keep: a JPEG (its start and end
+ * markers) no larger than a thumbnail.
+ */
+export function isBrowserRecordingPoster(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength > 4 &&
+    bytes.byteLength <= BROWSER_RECORDING_POSTER_MAX_BYTES &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[bytes.byteLength - 2] === 0xff &&
+    bytes[bytes.byteLength - 1] === 0xd9
+  );
+}
+
 /** What a finished recording holds. */
 export type BrowserRecordingResult =
   | {
@@ -284,6 +302,12 @@ export type BrowserRecordingResult =
       readonly frames: number;
       readonly durationMs: number;
       readonly truncated?: BrowserRecordingTruncation;
+      /**
+       * A small JPEG of the first frame encoded, which under Strict has
+       * already passed the frame check. Absent when the Browser could not
+       * draw one; the tile then shows its play mark.
+       */
+      readonly poster?: Uint8Array;
     }
   /** No frame was encoded: the page painted nothing while the call ran. */
   | { readonly status: "empty" }

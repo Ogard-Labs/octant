@@ -125,6 +125,11 @@ export type BrowserCaptureTakeCommand = typeof BrowserCaptureTakeCommand.Type;
 export const BrowserCaptureImageCommand = Schema.Struct({
   threadId: BrowserThreadId,
   captureId: BrowserCaptureId,
+  /**
+   * Ask for a recording's poster, the small JPEG of its first kept frame,
+   * instead of its video. A recording without one is not found.
+   */
+  poster: Schema.optional(Schema.Literal(true)),
 });
 export type BrowserCaptureImageCommand = typeof BrowserCaptureImageCommand.Type;
 

@@ -6,6 +6,9 @@ import {
   type BrowserThreadId,
   type BrowserCaptureMediaType,
 } from "@octant/contracts";
+import { isBrowserRecordingPoster } from "@octant/domain";
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ManagedAttachmentStore } from "../attachments/managedAttachmentStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 
@@ -80,8 +83,16 @@ const DISPLAY_NAME = "browser-capture";
  */
 export class BrowserCaptureStore {
   readonly #store: ManagedAttachmentStore;
+  /**
+   * A recording's poster lives beside the managed store as a plain file, not
+   * in it: the journal names only the video's digest, and a poster is a
+   * thumbnail the tile can do without, so one that is missing or not a JPEG
+   * is simply not shown.
+   */
+  readonly #posters: string;
 
   constructor(dataDirectory: string) {
+    this.#posters = join(dataDirectory, "browser-capture-posters");
     this.#store = new ManagedAttachmentStore(dataDirectory, {
       scopesDirectory: "browser-captures",
       maxBytes: MAX_BROWSER_RECORDING_BYTES,
@@ -167,19 +178,100 @@ export class BrowserCaptureStore {
     return this.#store.attachmentIdsInScope(String(threadId));
   }
 
-  remove(threadId: BrowserThreadId, captureId: BrowserCaptureId): Promise<void> {
-    return this.#store.remove(String(threadId), String(captureId));
+  /** Keep a recording's poster beside it; bytes that are not a poster are refused. */
+  async writePoster(
+    threadId: BrowserThreadId,
+    captureId: BrowserCaptureId,
+    bytes: Uint8Array,
+  ): Promise<void> {
+    if (!isBrowserRecordingPoster(bytes)) {
+      throw new BrowserCaptureInvalid("A recording's poster must be a small JPEG.");
+    }
+    const directory = this.#posterDirectory(threadId);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const path = this.#posterPath(threadId, captureId);
+    const staged = `${path}.staged`;
+    await writeFile(staged, bytes, { mode: 0o600 });
+    await rename(staged, path);
   }
 
-  /** Removes bytes the journal no longer retains and half-written staging left by a crash. */
-  recover(isRetained: (threadId: BrowserThreadId, captureId: BrowserCaptureId) => boolean) {
-    return this.#store.recover({
+  /** A recording's poster, or undefined when it has none or the file is not one. */
+  async readPoster(
+    threadId: BrowserThreadId,
+    captureId: BrowserCaptureId,
+  ): Promise<Uint8Array | undefined> {
+    const path = this.#posterPath(threadId, captureId);
+    try {
+      const status = await lstat(path);
+      if (!status.isFile()) return undefined;
+      const bytes = new Uint8Array(await readFile(path));
+      return isBrowserRecordingPoster(bytes) ? bytes : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async remove(threadId: BrowserThreadId, captureId: BrowserCaptureId): Promise<void> {
+    await this.#store.remove(String(threadId), String(captureId));
+    await rm(this.#posterPath(threadId, captureId), { force: true });
+  }
+
+  /**
+   * Removes bytes the journal no longer retains, half-written staging left by
+   * a crash, and posters whose recording is gone.
+   */
+  async recover(isRetained: (threadId: BrowserThreadId, captureId: BrowserCaptureId) => boolean) {
+    await this.#store.recover({
       isFinalizedAttachmentReferenced: (scopeId, attachmentId) =>
         isRetained(decodeBrowserThreadId(scopeId), decodeBrowserCaptureId(attachmentId)),
     });
+    for (const threadName of await namesIn(this.#posters)) {
+      const threadId = decodeOrUndefined(decodeBrowserThreadId, threadName);
+      if (threadId === undefined) continue;
+      const held = this.held(threadId);
+      for (const fileName of await namesIn(join(this.#posters, threadName))) {
+        const captureId = fileName.endsWith(".jpg")
+          ? decodeOrUndefined(decodeBrowserCaptureId, fileName.slice(0, -".jpg".length))
+          : undefined;
+        if (captureId !== undefined && held.has(fileName.slice(0, -".jpg".length))) {
+          if (isRetained(threadId, captureId)) continue;
+        }
+        await rm(join(this.#posters, threadName, fileName), { force: true }).catch(() => undefined);
+      }
+    }
   }
 
-  purgeThread(threadId: BrowserThreadId): Promise<void> {
-    return this.#store.purgeScope(String(threadId));
+  async purgeThread(threadId: BrowserThreadId): Promise<void> {
+    await this.#store.purgeScope(String(threadId));
+    await rm(this.#posterDirectory(threadId), { recursive: true, force: true });
+  }
+
+  #posterDirectory(threadId: BrowserThreadId): string {
+    return join(this.#posters, String(decodeBrowserThreadId(threadId)));
+  }
+
+  #posterPath(threadId: BrowserThreadId, captureId: BrowserCaptureId): string {
+    return join(
+      this.#posterDirectory(threadId),
+      `${String(decodeBrowserCaptureId(captureId))}.jpg`,
+    );
+  }
+}
+
+async function namesIn(directory: string): Promise<ReadonlyArray<string>> {
+  try {
+    const status = await lstat(directory);
+    if (!status.isDirectory()) return [];
+    return await readdir(directory);
+  } catch {
+    return [];
+  }
+}
+
+function decodeOrUndefined<T>(decode: (value: unknown) => T, value: string): T | undefined {
+  try {
+    return decode(value);
+  } catch {
+    return undefined;
   }
 }

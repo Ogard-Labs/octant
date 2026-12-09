@@ -201,18 +201,29 @@ the Browser pane
 - Each row is a small picture, the page title (the origin when there is none),
   and the origin. Choosing it opens the full picture with its URL and time as a
   workspace content view, or in place where none is available.
-- A recording's row shows its first frame, still, with a play mark (a triangle
-  and its length, such as "2.5 s") in the picture's corner, and the row's
+- A recording's row shows its poster, a still of its first kept frame, with a
+  play mark (a triangle and its length, such as "2.5 s") in the picture's
+  corner, and the row's
   control reads "Play recording of <title>, <length>". Opening it plays the
   video, looping and muted, with **Stop** and **Play** beside a caption that gives its length,
   its frame count, and in words why it stopped early when a bound cut it short.
   With reduced motion, from the system or Octant's own setting, it opens on its
   first frame and plays only on **Play**.
+- The poster is a small JPEG (at most 480 pixels wide) the Browser's encoder
+  draws from the first frame it encodes, so under Strict it has already passed
+  the frame check. It is stored beside the video when the recording is kept
+  and never journaled; a recording dropped at a hand-off or by a switch to
+  Strict keeps no poster, and dropping or purging a recording removes its
+  poster. A poster is never read back from the video. A recording kept before
+  posters, one whose poster could not be drawn, or one carried in with a moved
+  thread shows the play mark alone.
 - Rationale: an animation that moved in the transcript on its own would be the
   ambient motion the design system rules out, so a recording is still until
-  the person asks to watch it. The still frame is the video paused on its
-  first frame (for an older animated PNG, the same file with its animation
-  chunks left out), so no second picture is stored.
+  the person asks to watch it. The tile shows a separate poster rather than
+  the video paused on its first frame, because decoding the video would read
+  up to 200 MiB for a 72 x 48 picture; an older animated PNG still shows the
+  same file with its animation chunks left out. Opened, the video is paused
+  on its first frame until it plays.
 - The strip reads every five seconds while the window is visible and stops
   asking for a thread once the host refuses the window. A transient failure
   retries on the next beat.
@@ -225,8 +236,8 @@ row is a hairline-ringed object with a 72 x 48 picture, the page title in the
 medium weight, and the origin as mono meta, and the whole row is one `bare`
 button that opens the full picture. It uses the neutral hairline and surface
 tokens only, adds no colour, and draws no fill on hover or when open. A
-recording's picture is its first frame, still, with a play mark in its lower
-left corner: a filled triangle and the length ("2.5 s") in extra-small
+recording's picture is its poster, with a play mark in its lower
+left corner (the mark alone on the plain picture surface when it has none): a filled triangle and the length ("2.5 s") in extra-small
 tabular figures on a chip of the card surface with a hairline ring, so it
 reads by shape and word, never by colour. It moves only once opened, where a
 ghost **Stop**/**Play** sits before the caption; reduced motion opens it on
