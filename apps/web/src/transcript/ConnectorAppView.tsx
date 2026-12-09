@@ -82,7 +82,7 @@ function leftOutNote(leftOut: KeptApp["leftOut"]): string | undefined {
   return undefined;
 }
 
-const UNREACHABLE = "Octant could not reach the host for this app.";
+const UNREACHABLE = "Octant could not reach this computer for this app.";
 
 /**
  * Asks the host for the app one call kept: its row facts, and with `run` a
@@ -107,7 +107,7 @@ async function askForApp(
   }
   const runConnectorApp = turn.client?.runConnectorApp;
   if (runConnectorApp === undefined) {
-    return { kind: "unavailable", reason: "This host does not serve connector apps." };
+    return { kind: "unavailable", reason: "This computer does not serve connector apps." };
   }
   try {
     return await runConnectorApp.call(turn.client, {
@@ -157,7 +157,7 @@ export default function ConnectorAppView(props: {
       if (outcome.kind === "unavailable") {
         setState({ kind: "unavailable", reason: outcome.reason });
       } else if (outcome.page === undefined) {
-        setState({ kind: "waiting", app: outcome, note: "The host did not offer the app's page." });
+        setState({ kind: "waiting", app: outcome, note: "This computer did not offer the app's page." });
       } else {
         setState({ kind: "running", app: outcome, page: outcome.page });
       }

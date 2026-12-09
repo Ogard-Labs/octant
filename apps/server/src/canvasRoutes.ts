@@ -3536,7 +3536,7 @@ async function issueConnectorAppRun(
   const tickets = dependencies.designRunTickets;
   const find = dependencies.findConnectorApp;
   if (tickets === undefined || find === undefined) {
-    return unavailable("This host does not run connector apps.");
+    return unavailable("This computer does not run connector apps.");
   }
   let found: FoundConnectorApp | undefined;
   try {
