@@ -729,6 +729,7 @@ describe("CodeOperationService", () => {
         }),
         checkoutId: ids.checkout,
         executionPolicy: "approval-gated",
+        autoApprove: false,
       },
     });
     expect(events.append).toHaveBeenCalledWith(
@@ -4337,6 +4338,38 @@ describe("CodeOperationService", () => {
           thread: expect.objectContaining({
             executionPolicy: "approval-gated",
             autoApprove: routineAuto,
+          }),
+        }),
+      );
+    }
+  });
+
+  it("records whether a turn ran with Auto, and keeps a usage-limit continuation without the Auto its stopped turn lacked", async () => {
+    for (const withoutAuto of [false, true]) {
+      const fixture = providerTurnFixture({
+        thread: decodeCodeThread({
+          ...thread(),
+          executionPolicy: "approval-gated",
+          autoApprove: true,
+        }),
+      });
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          startProviderTurn,
+          withoutAuto ? { limitRecovery: true, withoutAuto: true } : {},
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      expect(fixture.turns.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          thread: expect.objectContaining({ autoApprove: !withoutAuto }),
+        }),
+      );
+      expect(fixture.events.append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({
+            kind: "conversation-turn-started",
+            autoApprove: !withoutAuto,
           }),
         }),
       );

@@ -2221,6 +2221,12 @@ const ConversationTurnStartedEvent = Schema.Struct({
    */
   executionPolicy: Schema.optional(ProviderExecutionPolicy),
   /**
+   * Whether this turn ran with Auto, which shares Ask first's posture: a
+   * routine's own Auto can stand in for its thread's. Absent on turns
+   * journaled before the host recorded it.
+   */
+  autoApprove: Schema.optional(Schema.Boolean),
+  /**
    * Set only on a turn the host started to deliver owed reports — a finished
    * subagent run's result or a side task's report — journaled with the
    * turn's start so replay keeps the mark and a re-delivered report can

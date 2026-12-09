@@ -73,7 +73,21 @@ identity nor Project binding. The admission path still rechecks the thread's
 Project access (an inactive Project refuses and settles `failed`), mode, and
 posture exactly as for a person's retry, and a Work resume refuses while Work
 is turned off, since no window stands in for the mode switch; a Work continuation is journaled as
-the host's `system` actor. Any approval the resumed turn raises is offered the
+the host's `system` actor. The continuation runs at no higher level than the
+stopped turn did, clamped to the thread's level as it stands at the resume: a
+Code turn's start journals its level and whether it ran with Auto, a Work
+turn's acceptance journals its level, and the continuation asks for that level
+and keeps Auto only if the stopped turn had it and the thread still grants it.
+So a message the person sent at a lower level, a routine given a lower level,
+or a goal-loop round or delegation capped below its thread continues under the
+same cap rather than at the thread's level. A turn stopped before these facts
+were journaled is read on the narrow side: a Code turn with no recorded level
+continues at Ask first, one with a level but no Auto fact keeps the thread's
+Auto only when the person started it (a turn the host started, a routine's
+among them, continues without Auto), and a Work turn's coarse record reads as
+Ask first where it cannot tell Ask first from Accept edits. That reading
+applies only to turns stopped before the change; it is not a standing cap.
+Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
 recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles

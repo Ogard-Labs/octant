@@ -46,7 +46,7 @@ import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 import { DescribedTurnImages } from "./imageDescription";
-import { WorkThreadId } from "./workThreads";
+import { WorkAccess, WorkThreadId } from "./workThreads";
 import { StrictKeptProtections } from "./strictNotice";
 import {
   TurnLoopNotice,
@@ -653,6 +653,11 @@ export const WorkTurnAccepted = Schema.Struct({
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
   ),
   capabilities: WorkTurnCapabilityFacts,
+  /**
+   * The level this turn ran at, after a routine's level or a caller's ceiling
+   * was applied. Absent on turns journaled before the host recorded it.
+   */
+  access: Schema.optional(WorkAccess),
   /**
    * Present only on a turn the host itself accepted to deliver owed reports —
    * a finished subagent run's result or a side task's report — journaled so

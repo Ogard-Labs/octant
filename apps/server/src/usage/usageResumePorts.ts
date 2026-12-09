@@ -24,6 +24,8 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   UtcTimestamp,
+  WorkAccess,
+  WorkTurnShellAuthority,
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunCommandResult,
@@ -38,6 +40,8 @@ import {
   type CodeOperationResult,
   type CodeThread,
   type CodeThreadId,
+  type EventActor,
+  type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
   type WindowId,
@@ -112,7 +116,7 @@ export interface UsageResumePortDependencies {
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
-      options?: { readonly limitRecovery?: boolean },
+      options?: { readonly limitRecovery?: boolean; readonly accessCeiling?: WorkAccess },
     ) => Promise<WorkTurnLookupResult>;
     /**
      * The live Work projection is kept in memory rather than rebuilt from a
@@ -287,6 +291,47 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   };
 }
 
+/** What a Work turn's acceptance recorded about the level it ran at. */
+const RecordedWorkTurnLevel = Schema.Struct({
+  kind: Schema.Literal("turn-accepted"),
+  access: Schema.optional(WorkAccess),
+  capabilities: Schema.Struct({ shell: WorkTurnShellAuthority }),
+});
+const decodeRecordedWorkTurnLevel = Schema.decodeUnknownOption(RecordedWorkTurnLevel);
+
+/**
+ * The level a Work continuation may run at: the one the stopped turn was
+ * accepted at, which a routine's level, a goal-loop round's or a delegation's
+ * ceiling may have held below its thread's. Turns accepted before the level
+ * was recorded keep only a coarse fact that cannot tell Ask first from Accept
+ * edits, so they read as the narrower of the two; an acceptance that cannot be
+ * read at all reads as Ask first.
+ */
+function stoppedWorkTurnLevel(deps: UsageResumePortDependencies, requestId: string): WorkAccess {
+  const accepted = deps.journal
+    .replayAggregate({
+      aggregateType: "work-turn",
+      aggregateId: requestId,
+      afterVersion: 0,
+      limit: 1,
+    })
+    .find((event) => event.eventName === "work.turn-accepted@1");
+  const recorded =
+    accepted === undefined ? undefined : decodeRecordedWorkTurnLevel(accepted.payload);
+  if (recorded === undefined || recorded._tag === "None") return "ask-first";
+  if (recorded.value.access !== undefined) return recorded.value.access;
+  switch (recorded.value.capabilities.shell) {
+    case "denied":
+      return "plan";
+    case "provider-review":
+      return "auto";
+    case "full-access":
+      return "full-access";
+    case "guarded":
+      return "ask-first";
+  }
+}
+
 function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   const stoppedTurn = (record: UsageResumeRecord) =>
     deps.work.listTurns(decodeWorkThreadId(record.threadId)).at(-1);
@@ -365,7 +410,12 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
               modelId: thread.modelId,
             },
           },
-          { limitRecovery: true },
+          // No higher than the stopped turn's level; the turn path clamps
+          // it to the thread's level as it stands now.
+          {
+            limitRecovery: true,
+            accessCeiling: stoppedWorkTurnLevel(deps, String(turn.requestId)),
+          },
         );
         return result.kind === "accepted"
           ? { kind: "dispatched" }
@@ -419,6 +469,46 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
  * The provider-turn tail a Code thread recorded on the operation aggregate —
  * the journaled stop the opt-in binds to, re-read at fire time.
  */
+/**
+ * The level and Auto a Code continuation may run at: those the stopped turn
+ * started with, which a person's per-message choice or a routine's level may
+ * have held below its thread's. The turn path clamps the level to the
+ * thread's grant as it stands at the resume, and keeps Auto only while the
+ * thread still grants it. A start recorded before Auto was journaled keeps
+ * the thread's Auto unless the host started it (a routine's turn among
+ * them), whose Auto cannot be told from the thread's; a start with no level
+ * at all reads as Ask first without Auto.
+ */
+function stoppedCodeTurnLevel(
+  deps: UsageResumePortDependencies,
+  operationId: string,
+): {
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly withoutAuto: boolean;
+} {
+  const first = deps.journal.replayAggregate({
+    aggregateType: "code-operation",
+    aggregateId: operationId,
+    afterVersion: 0,
+    limit: 256,
+  });
+  const starter: EventActor | undefined = first[0]?.actor;
+  for (const committed of first) {
+    if (committed.eventName !== "code.operation-event-recorded@1") continue;
+    const frame = decodeCodeOperationEventFrame(committed.payload);
+    if (frame.event.kind !== "conversation-turn-started") continue;
+    if (frame.event.executionPolicy === undefined) break;
+    return {
+      executionPolicy: frame.event.executionPolicy,
+      withoutAuto:
+        frame.event.autoApprove === undefined
+          ? starter === undefined || starter.kind === "system"
+          : !frame.event.autoApprove,
+    };
+  }
+  return { executionPolicy: "approval-gated", withoutAuto: true };
+}
+
 const codeStoppedTurnState = (
   deps: UsageResumePortDependencies,
   operationId: string,
@@ -528,6 +618,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
           return refused("The recorded stop's preserved prompt is unavailable.");
         }
         const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
+        const level = stoppedCodeTurnLevel(deps, record.turnId);
         const result = await deps.code.executeOperation(
           scopeId,
           {
@@ -537,8 +628,9 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
             checkoutId: thread.checkoutId,
             sessionId: decodeProviderSessionId(deps.uuid()),
             prompt,
+            executionPolicy: level.executionPolicy,
           },
-          { limitRecovery: true },
+          { limitRecovery: true, ...(level.withoutAuto ? { withoutAuto: true as const } : {}) },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")

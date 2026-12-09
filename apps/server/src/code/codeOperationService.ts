@@ -1436,6 +1436,12 @@ export interface CodeOperationExecuteOptions {
    */
   readonly limitRecovery?: boolean;
   /**
+   * Set by the host's usage-limit recovery when the turn it continues ran
+   * without Auto: the continuation runs without it too, whatever the thread's
+   * own Auto. Host-only: the wire command cannot carry it.
+   */
+  readonly withoutAuto?: true;
+  /**
    * Set only by the person's own route when it says they typed this message
    * into a composer. Host-only: a caller inside the host, a restricted device,
    * and an agent grant never carry it.
@@ -2453,7 +2459,13 @@ export class CodeOperationService {
                       () => this.#options.threadStrict?.(scope.thread) ?? true,
                       options.routineRun,
                     ),
-                    routineTurnAutoApprove(scope.thread, command, options.routineRun),
+                    turnAutoApprove(
+                      scope.thread,
+                      command,
+                      options.routineRun,
+                      recordedStart?.event.autoApprove,
+                      options.withoutAuto,
+                    ),
                   )
                 : scope.thread;
             // A writing turn holds its checkout against an in-place restore
@@ -2699,6 +2711,7 @@ export class CodeOperationService {
                         ? {}
                         : { extensionSelections: command.extensionSelections }),
                       executionPolicy: turnThread.executionPolicy,
+                      autoApprove: turnThread.autoApprove === true,
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
                       ...(starting.attachments.length === 0
                         ? {}
@@ -2914,7 +2927,7 @@ export class CodeOperationService {
           () => this.#options.threadStrict?.(thread) ?? true,
           routineRun,
         ),
-        routineTurnAutoApprove(thread, command, routineRun),
+        turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames)),
       );
       const held: StartingTurn = {
         thread: turnThread,
@@ -9000,6 +9013,33 @@ function routineTurnAutoApprove(
   return routineTurnAtItsLevel(thread, command, routineRun)
     ? routineRun?.autoApprove === true
     : undefined;
+}
+
+/**
+ * The Auto a provider turn takes in place of its thread's, if any. A recorded
+ * start that ran without Auto, or a usage-limit continuation of such a turn,
+ * stays without it: a recovered or continued turn never gains Auto its start
+ * did not have. A turn that had Auto keeps it only while the thread (or the
+ * routine starting it) still grants it.
+ */
+function turnAutoApprove(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: CodeRoutineRun | undefined,
+  recorded: boolean | undefined,
+  withoutAuto?: true,
+): boolean | undefined {
+  if (recorded === false || withoutAuto === true) return false;
+  return routineTurnAutoApprove(thread, command, routineRun);
+}
+
+function recordedTurnAutoApprove(
+  frames: ReadonlyArray<CodeOperationEventFrame>,
+): boolean | undefined {
+  for (const frame of frames) {
+    if (frame.event.kind === "conversation-turn-started") return frame.event.autoApprove;
+  }
+  return undefined;
 }
 
 function threadForTurn(

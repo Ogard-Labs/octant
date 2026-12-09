@@ -2922,6 +2922,9 @@ export class WorkTurnService {
               ? {}
               : { extensionSelections: command.extensionSelections }),
             capabilities: workTurnCapabilityFacts(turnAccess),
+            // Read back by a usage-limit resume, which must not run the
+            // continuation above the level this turn was given.
+            access: turnAccess,
             ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
             acceptedAt,
           },
