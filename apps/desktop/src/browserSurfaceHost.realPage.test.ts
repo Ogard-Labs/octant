@@ -339,10 +339,18 @@ beforeAll(async () => {
   }
 }, 45_000);
 
+// Closing Chromium on a loaded hosted macOS runner took past the 10 s default
+// (a merge-queue run timed this hook out on a tree that had just passed), as
+// launching it does, so the teardown has the launch's limit. Connections the
+// closed browser left open would hold `server.close` until their keep-alive
+// ran out, so they are closed with it.
 afterAll(async () => {
   await browser?.close();
-  await new Promise((resolve) => server.close(resolve));
-});
+  await new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+}, 45_000);
 
 /** A WebContentsView port backed by one real page. */
 /** The protocol events the host listens for, from the page and from each frame target. */
