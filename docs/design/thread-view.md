@@ -721,12 +721,24 @@ the composer's trailing control cluster the neutral status chip **Outside
 content** (20px tall, the soft fill, no border and no amber: it is a standing
 note, not a wait on the person) with the outside-content glyph, an arrow into a
 box, sits beside the context gauge, only below Full access. Its name is
-"Outside content, review" and its tooltip says why: "This thread read outside
-content, so risky actions ask first. See Environment."; it appears and goes
+"Outside content, review" and its tooltip says what it is: "This thread read
+content from outside Octant, such as a web page, a tool's result or an issue.
+Text like that can carry instructions aimed at the agent. Click to review."
+(maintainer decision, 2026-12-09: exact over reassuring, so it promises no
+ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
 "Outside content in this thread": a neutral badge with the same glyph beside
-the title and single-sentence lead ("Risky actions ask you first while this
-thread holds content read from outside Octant."), structured source cards
+the title and a lead that says what the mark does and does not do ("Content
+Octant didn't write can try to steer the agent, for example into running a
+command, pushing code or sending data somewhere. Below Full access, Octant's
+own tools ask before an action that can't be undone. Turn on Strict to have
+the provider's own requests come to you instead of its reviewer."). Each
+sentence is a host rule: the taint gate asks for Octant's irreversible tools
+([Thread data](thread-data.md#untrusted-content-taint)), and only under Strict
+is the provider's own reviewer withdrawn on a marked thread
+([Approvals](approvals.md#guardrail-levels-and-strict)); a provider's tool
+that runs without asking is never gated, so the lead does not say the
+provider's tools all ask. Below it come structured source cards
 naming each source with its own glyph (the globe only for the web, a terminal
 for command output, a ticket for issues, and the outside-content glyph for a
 source with none), its recorded timestamps and a read-count pill (`1 read`,

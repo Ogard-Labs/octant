@@ -169,8 +169,11 @@ export function useReportOutsideContentFullAccess(fullAccess: boolean): void {
   }, [report, fullAccess]);
 }
 
+// It says what the mark is and nothing about what asks: what asks depends on
+// the level, Strict and whether the tool is Octant's or the provider's, and the
+// Review dialog says that precisely.
 const MARK_TOOLTIP =
-  "This thread read outside content, so risky actions ask first. See Environment.";
+  "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.";
 
 /**
  * The mark in the composer's trailing control cluster while the mark has

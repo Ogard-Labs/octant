@@ -148,6 +148,10 @@ describe("outside content notice", () => {
     expect(mark).toHaveAttribute("data-tone", "neutral");
     // Its own glyph: the globe means the web, and the mark also covers command output.
     expect(mark.querySelector("svg")).toHaveClass("octant-icon-outside-content");
+    await userEvent.setup().hover(mark);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.",
+    );
     await userEvent.setup().click(mark);
     expect(
       await screen.findByRole("dialog", { name: "Outside content in this thread" }),
@@ -204,7 +208,7 @@ describe("outside content notice", () => {
     expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "Risky actions ask you first while this thread holds content read from outside Octant.",
+      "Content Octant didn't write can try to steer the agent, for example into running a command, pushing code or sending data somewhere. Below Full access, Octant's own tools ask before an action that can't be undone. Turn on Strict to have the provider's own requests come to you instead of its reviewer.",
     );
     expect(dialog).toHaveTextContent(
       "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",
