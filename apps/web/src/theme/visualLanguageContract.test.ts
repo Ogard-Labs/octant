@@ -1104,6 +1104,29 @@ describe("the public-block visual language", () => {
     );
   });
 
+  it("keeps the ask card's outside-content source rows plain before and after the Review dialog has opened", () => {
+    // The note in the ask card and the Review dialog share the list classes,
+    // and the dialog's sheet loads with the dialog: an unscoped rule there boxed
+    // the card's rows from the first time the dialog opened.
+    const unscoped = cssFiles(webRoot).flatMap((path) =>
+      [
+        ...readFileSync(path, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/(^|[{}])\s*([^{}@;]+)\{/g),
+      ]
+        .map((match) => match[2]?.trim() ?? "")
+        .flatMap((selectors) => selectors.split(","))
+        .map((selector) => selector.trim())
+        .filter(
+          (selector) =>
+            selector.includes(".outside-content-sources") &&
+            !selector.startsWith(".outside-content-dialog "),
+        )
+        .map((selector) => `${relative(webRoot, path)}: ${selector}`),
+    );
+    expect(unscoped).toEqual([]);
+  });
+
   it("lets a Project overview's actions drop below the name so a half-width pane never draws the name field over its kind chip", () => {
     const css = readFileSync(join(webRoot, "styles/project-threads.css"), "utf8");
     const toolbar = /\.project-overview__toolbar\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";

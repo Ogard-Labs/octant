@@ -737,7 +737,9 @@ The way out reads **Keep asking** while the mark has effect and **Cancel** at
 Full access, where nothing asks. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card
 ([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
-was. The mark stays server-owned: the renderer shows it and sends the existing
+was, its source rows plain text whether or not the Review dialog has opened
+(maintainer request, 2026-12-09: the dialog's boxed rows had reached the card
+once the dialog had loaded). The mark stays server-owned: the renderer shows it and sends the existing
 clear.
 
 ## Choosing a subagent model in a prompt
