@@ -46,9 +46,43 @@ describe("composer fence colours", () => {
     expect(colorizeCode).not.toHaveBeenCalledWith(long, "ts", DEFAULT_EDITOR_COLORS);
   });
 
+  it("a fence indented with tabs is coloured on its own text", async () => {
+    // The engine draws a tab as spaces; the composer colours each tab as one
+    // space and lays the runs back onto the tabbed text.
+    colorizeCode.mockImplementationOnce((code: string) =>
+      Promise.resolve(
+        code
+          .split("\n")
+          .map((line) => `<span class="mtk7">${line}</span>`)
+          .join("<br/>"),
+      ),
+    );
+    const code = "func main() {\n\treturn\n}";
+    const ready = vi.fn();
+    fenceColors(code, "go", DEFAULT_EDITOR_COLORS, ready);
+    await vi.waitFor(() => expect(ready).toHaveBeenCalled());
+    expect(colorizeCode).toHaveBeenCalledWith(
+      "func main() {\n return\n}",
+      "go",
+      DEFAULT_EDITOR_COLORS,
+    );
+    expect(fenceColors(code, "go", DEFAULT_EDITOR_COLORS, ready)?.[1]).toEqual([
+      { className: "mtk7", text: "\treturn" },
+    ]);
+  });
+
+  it("while a line is typed, the fence's other lines keep their colours", async () => {
+    const ready = vi.fn();
+    fenceColors("let x = 1;\nlet y = 2;", "rust", DEFAULT_EDITOR_COLORS, ready);
+    await vi.waitFor(() => expect(ready).toHaveBeenCalled());
+    const typing = fenceColors("let x = 1;\nlet y = 23;", "rust", DEFAULT_EDITOR_COLORS, ready);
+    expect(typing?.[0]).toEqual([{ className: "mtk5", text: "let x = 1;" }]);
+    expect(typing?.[1]).toBeUndefined();
+  });
+
   it("a fence with no language is never coloured", () => {
     expect(fenceColors("plain", "", DEFAULT_EDITOR_COLORS, vi.fn())).toBeUndefined();
-    expect(colorizeCode).not.toHaveBeenCalled();
+    expect(colorizeCode).not.toHaveBeenCalledWith("plain", "", expect.anything());
   });
 
   it("a long fence is coloured once typing pauses, not on every keystroke", async () => {

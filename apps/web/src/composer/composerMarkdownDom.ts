@@ -39,6 +39,13 @@ export const STYLE_ATTRIBUTE = "data-composer-style";
 export const MARKER_ATTRIBUTE = "data-composer-marker";
 export const GROUP_ATTRIBUTE = "data-composer-group";
 export const BOX_ATTRIBUTE = "data-composer-box";
+/**
+ * An empty, non-editable element after a hidden line marker. With the marker
+ * hidden, a line holding only its marker has nowhere for the caret to stand
+ * after it, and Chrome put typed text in front of the marker ("- " then "b"
+ * read "b- "); the caret stands after this element instead, as after a box.
+ */
+export const ANCHOR_ATTRIBUTE = "data-composer-anchor";
 const TOKEN_ATTRIBUTE = "data-composer-token";
 
 /** One coloured stretch of a code line: the editor's colour class for it. */
@@ -64,11 +71,11 @@ export interface MarkdownPlanInput {
   /** The chips in the prompt, in order; their index is what a planned chip names. */
   readonly chips: ReadonlyArray<MarkdownRange>;
   readonly selection: MarkdownRange | undefined;
-  /** A fence's code lines coloured, when the colouring is ready for exactly this code. */
+  /** A fence's code lines coloured as far as known; a line without colours draws plain. */
   readonly colors?: (
     code: string,
     language: string,
-  ) => ReadonlyArray<ReadonlyArray<CodeToken>> | undefined;
+  ) => ReadonlyArray<ReadonlyArray<CodeToken> | undefined> | undefined;
 }
 
 function touches(selection: MarkdownRange | undefined, range: MarkdownRange): boolean {
@@ -91,11 +98,28 @@ export function touchedGroups(
     });
   }
   for (const [group, range] of groups) if (touches(selection, range)) touched.add(String(group));
+  // A fenced block's two fence lines show while the caret is anywhere in the
+  // block, so the arrows can reach past them: hidden, a fence that starts or
+  // ends the prompt left no line above or below the code to move to.
+  let block: MarkdownRange | undefined;
+  const settle = () => {
+    if (block !== undefined && touches(selection, block)) {
+      touched.add(`fence:${String(block.start)}`);
+    }
+    block = undefined;
+  };
   for (const line of layout.lines) {
-    if ((line.kind === "fence-open" || line.kind === "fence-close") && touches(selection, line)) {
-      touched.add(`fence:${String(line.start)}`);
+    if (line.kind === "fence-open") {
+      settle();
+      block = { start: line.start, end: line.end };
+    } else if (block !== undefined && (line.kind === "code" || line.kind === "fence-close")) {
+      block = { start: block.start, end: line.end };
+      if (line.kind === "fence-close") settle();
+    } else {
+      settle();
     }
   }
+  settle();
   return touched;
 }
 
@@ -173,6 +197,7 @@ export function markdownPlan(input: MarkdownPlanInput): ReadonlyArray<PlannedNod
   };
 
   const lines = layout.lines;
+  let fenceStart = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line === undefined) continue;
@@ -182,7 +207,8 @@ export function markdownPlan(input: MarkdownPlanInput): ReadonlyArray<PlannedNod
       continue;
     }
     if (line.kind === "fence-open" || line.kind === "fence-close") {
-      const group = `fence:${String(line.start)}`;
+      if (line.kind === "fence-open") fenceStart = line.start;
+      const group = `fence:${String(fenceStart)}`;
       root.push({
         kind: "element",
         attributes: [
@@ -230,11 +256,11 @@ export function markdownPlan(input: MarkdownPlanInput): ReadonlyArray<PlannedNod
     } else {
       const contentStart = line.marker?.end ?? line.start;
       if (line.marker !== undefined) children.push(marker(line.marker));
-      if (line.kind === "task") {
+      if (line.marker !== undefined) {
         children.push({
           kind: "element",
           attributes: [
-            [BOX_ATTRIBUTE, ""],
+            [line.kind === "task" ? BOX_ATTRIBUTE : ANCHOR_ATTRIBUTE, ""],
             ["contenteditable", "false"],
           ],
           children: [],
@@ -382,12 +408,15 @@ function isHiddenMarker(node: Node): boolean {
  * stands inside a hidden marker: an offset in one moves to its nearer edge,
  * and a line's own marker always to its end, where the line's text begins. An
  * offset at the end of a line's break belongs to the start of the next line.
+ * A selection's start keeps a line marker it begins at: select all stopped
+ * after a heading's hidden "## " and deleting then left it behind.
  */
 export function styledPositionOf(
   root: HTMLElement,
   index: number,
   textOf: (node: Node) => string,
   isAtom: (node: Node) => boolean,
+  rangeStart = false,
 ): { node: Node; offset: number } {
   const hidden: Array<{ start: number; end: number; line: boolean }> = [];
   {
@@ -412,6 +441,7 @@ export function styledPositionOf(
   let target = index;
   for (const range of hidden) {
     if (target < range.start || target > range.end) continue;
+    if (range.line && rangeStart && target === range.start) continue;
     if (range.line) target = range.end;
     else if (target > range.start && target < range.end) {
       target = target - range.start < range.end - target ? range.start : range.end;
@@ -424,6 +454,8 @@ export function styledPositionOf(
     for (const [childIndex, child] of children.entries()) {
       const length = textOf(child).length;
       if (isHiddenMarker(child)) {
+        if (rangeStart && target === total && length > 0)
+          return { node: parent, offset: childIndex };
         if (target === total + length) fallback = { node: parent, offset: childIndex + 1 };
         total += length;
         continue;
@@ -449,7 +481,7 @@ export function styledPositionOf(
         target === total &&
         length === 0 &&
         child instanceof HTMLElement &&
-        child.hasAttribute(BOX_ATTRIBUTE)
+        (child.hasAttribute(BOX_ATTRIBUTE) || child.hasAttribute(ANCHOR_ATTRIBUTE))
       ) {
         fallback = { node: parent, offset: childIndex + 1 };
         continue;

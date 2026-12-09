@@ -852,6 +852,78 @@ describe("ComposerInput", () => {
       expect([input.selectionStart, input.selectionEnd]).toEqual([8, 12]);
     });
 
+    it("a line holding only its hidden marker keeps the caret after the marker", async () => {
+      const input = await styledPrompt("- a\n- ");
+      input.setSelectionRange(6, 6);
+      const selection = document.getSelection();
+      const anchor = input.querySelectorAll("[data-composer-anchor]")[1];
+      expect(anchor).toBeDefined();
+      // After the non-editable anchor that follows the hidden "- ", never before the marker.
+      expect(selection?.anchorNode).toBe(anchor?.parentNode);
+      expect(selection?.anchorOffset).toBe(2);
+      expect(input.selectionStart).toBe(6);
+    });
+
+    it("a fenced block's fence lines show while the caret is in its code", async () => {
+      const input = await styledPrompt("Intro\n```ts\nconst a = 1;\n```");
+      const fences = () =>
+        Array.from(input.querySelectorAll('[data-composer-line^="fence"]')).map((line) =>
+          line.getAttribute("data-composer-marker"),
+        );
+      select(input, 2);
+      expect(fences()).toEqual(["", ""]);
+      select(input, 14);
+      expect(fences()).toEqual(["shown", "shown"]);
+    });
+
+    it("deleting a selection takes its hidden markers with it", async () => {
+      const value = "```ts\nconst a = 1;\n```";
+      const input = await styledPrompt(value);
+      input.setSelectionRange(0, value.length);
+      fireEvent(
+        input,
+        new InputEvent("beforeinput", { inputType: "deleteContentBackward", cancelable: true }),
+      );
+      expect(input).toHaveValue("");
+    });
+
+    it("select all then Backspace empties a prompt that starts with a heading", async () => {
+      const input = await styledPrompt("## Fix it\nbody");
+      select(input, 9);
+      await userEvent.keyboard("{Control>}a{/Control}");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, 14]);
+      fireEvent(
+        input,
+        new InputEvent("beforeinput", { inputType: "deleteContentBackward", cancelable: true }),
+      );
+      expect(input).toHaveValue("");
+    });
+
+    it("Backspace at the start of a line after a heading joins the lines in the value", async () => {
+      const input = await styledPrompt("# Title\nmore");
+      input.setSelectionRange(8, 8);
+      fireEvent(
+        input,
+        new InputEvent("beforeinput", { inputType: "deleteContentBackward", cancelable: true }),
+      );
+      expect(input).toHaveValue("# Titlemore");
+      expect(input.selectionStart).toBe(7);
+    });
+
+    it("a line break just before a run's closing markers comes after them", async () => {
+      const input = await styledPrompt("- say **bold**");
+      select(input, 12);
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      expect(input).toHaveValue("- say **bold**\n- ");
+    });
+
+    it("⌘⇧S at a line's start makes no fence", async () => {
+      const input = await styledPrompt("hello\nworld");
+      input.setSelectionRange(0, 0);
+      await userEvent.keyboard("{Control>}{Shift>}s{/Shift}{/Control}");
+      expect(input).toHaveValue("hello\nworld");
+    });
+
     it("⌘E with no selection inserts a code pair with the caret inside", async () => {
       const input = await styledPrompt("run ");
       input.setSelectionRange(4, 4);

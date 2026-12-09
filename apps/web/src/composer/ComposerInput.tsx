@@ -774,7 +774,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       // The markers the selection touches show first, so a caret placed
       // between them stays exactly where it was put.
       showMarkersFor(root, { start: clampedStart, end: clampedEnd });
-      const from = positionIn(root, clampedStart);
+      const from = positionIn(root, clampedStart, clampedStart < clampedEnd);
       const to = positionIn(root, clampedEnd);
       const range = root.ownerDocument.createRange();
       range.setStart(from.node, from.offset);
@@ -801,7 +801,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       );
     };
 
-    const positionIn = (root: HTMLElement, index: number) => {
+    const positionIn = (root: HTMLElement, index: number, rangeStart = false) => {
       const dom = markdownDomRef.current;
       return dom === undefined
         ? positionOf(root, index)
@@ -810,6 +810,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
             index,
             textOf,
             (node) => isChip(node) || (isElement(node) && node.tagName === "BR"),
+            rangeStart,
           );
     };
 
@@ -972,10 +973,97 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         resultQuotePlaces(scopeRef.current, modelRef.current),
       );
 
-    // A line break continues a list while Markdown as you type is on.
+    /**
+     * The edits the styled prompt makes itself rather than leave to the
+     * browser, which deletes text in elements it hides around them: Chrome left
+     * a hidden fence line behind after select-all and Backspace, and merging a
+     * line into the styled line above it dropped a line break. A deletion or
+     * typing over a selection, and a deletion across a line break, go through
+     * the value instead. Answers whether it took the edit.
+     */
+    const styledEdit = (root: HTMLElement, event: InputEvent): boolean => {
+      if (markdownDomRef.current === undefined || composingRef.current || event.isComposing) {
+        return false;
+      }
+      const read = readSelection(root);
+      if (read === undefined) return false;
+      const { start, end } = read;
+      const value = modelRef.current;
+      const type = event.inputType;
+      if (start !== end) {
+        if (type === "insertText" && event.data !== null) {
+          replaceSelection(root, event.data);
+          return true;
+        }
+        if (type.startsWith("delete") && type !== "deleteByDrag") {
+          replaceSelection(root, "");
+          return true;
+        }
+        return false;
+      }
+      // Typed at a node's edge (after a hidden line marker, before a line's
+      // break), Chrome chose where the text went and swallowed the next line's
+      // break ("- " then "ab" joined the line below); typing in the middle of
+      // a text node stays the browser's own, with its caret and spelling.
+      if (type === "insertText" && event.data !== null) {
+        const selection = root.ownerDocument.getSelection();
+        const node = selection?.anchorNode ?? null;
+        const offset = selection?.anchorOffset ?? 0;
+        const inText = node !== null && node.nodeType === Node.TEXT_NODE && offset > 0;
+        if (inText) return false;
+        const current = modelRef.current;
+        emit(
+          `${current.slice(0, start)}${event.data}${current.slice(start)}`,
+          start + event.data.length,
+          {
+            typing: true,
+            resultQuotes: replaceResultQuoteRange(
+              resultQuotePlaces(scopeRef.current, current),
+              start,
+              start,
+              event.data.length,
+            ),
+          },
+        );
+        return true;
+      }
+      const across =
+        (type === "deleteContentBackward" && start > 0 && value[start - 1] === "\n") ||
+        (type === "deleteContentForward" && value[start] === "\n");
+      if (!across) return false;
+      const at = type === "deleteContentBackward" ? start - 1 : start;
+      applyMarkdownEdit({
+        value: `${value.slice(0, at)}${value.slice(at + 1)}`,
+        start: at,
+        end: at,
+      });
+      return true;
+    };
+
+    // A line break continues a list while Markdown as you type is on. With the
+    // caret just before the closing markers that end a line (End leaves it
+    // there, as they hide), the break comes after them, not inside the run.
     const breakLine = (root: HTMLElement) => {
       const dom = markdownDomRef.current;
-      const { start, end } = currentSelection(root);
+      const selection = currentSelection(root);
+      let { start, end } = selection;
+      if (dom !== undefined && start === end) {
+        const value = modelRef.current;
+        const lineBreak = value.indexOf("\n", start);
+        const lineEnd = lineBreak === -1 ? value.length : lineBreak;
+        const closes = dom
+          .markdownLayout(value, chipRanges())
+          .runs.some(
+            (run) =>
+              run.end === lineEnd &&
+              run.markers.some((marker) => marker.start <= start && marker.end === lineEnd),
+          );
+        if (closes && start < lineEnd) {
+          start = lineEnd;
+          end = lineEnd;
+          pendingRef.current = { start, end };
+        }
+      }
       const continued =
         dom === undefined || start !== end
           ? undefined
@@ -1272,7 +1360,11 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
             restore(root, 1);
             return;
           default:
-            if (event.inputType.startsWith("format")) event.preventDefault();
+            if (event.inputType.startsWith("format")) {
+              event.preventDefault();
+              return;
+            }
+            if (styledEdit(root, event)) event.preventDefault();
         }
       };
       // Focusing a text field brings back the selection it held, so a caret
@@ -1331,7 +1423,10 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       const onBoxPointerDown = (event: Event) => {
         const box =
           event.target instanceof Element ? event.target.closest("[data-composer-box]") : null;
-        if (box !== null) event.preventDefault();
+        if (box === null) return;
+        event.preventDefault();
+        // The box keeps the prompt from taking focus, so the next focus is not a pointer's.
+        pointerFocus = false;
       };
       const onBoxClick = (event: Event) => {
         const dom = markdownDomRef.current;
@@ -1547,6 +1642,21 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           return;
         }
         const dom = markdownDomRef.current;
+        // Select all takes the whole value: the browser's own stops short of
+        // a hidden closing fence, and deleting then left it behind.
+        if (
+          dom !== undefined &&
+          (isApplePlatform() ? event.metaKey : event.ctrlKey) &&
+          !event.shiftKey &&
+          !event.altKey &&
+          event.key.toLowerCase() === "a"
+        ) {
+          event.preventDefault();
+          pendingRef.current = undefined;
+          selectionGenerationRef.current += 1;
+          applySelection(root, 0, modelRef.current.length);
+          return;
+        }
         if (dom !== undefined) {
           const edit = markdownKeyEdit(
             dom,

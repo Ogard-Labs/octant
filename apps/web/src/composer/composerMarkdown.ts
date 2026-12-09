@@ -377,12 +377,15 @@ function inlineRuns(
   }
   if (pairs.length === 0) return;
   // Pairs nest, so one sweep over their edges with a stack of the pairs around
-  // each place gives every run its marks in linear time.
+  // each place gives every run its marks in linear time: the marks are kept as
+  // counts as pairs enter and leave the stack, never rebuilt from it.
   const opening = new Map<number, Array<Pair>>();
   const markerStarts = new Set<number>();
   const boundaries = new Set<number>();
   for (const pair of pairs) {
-    opening.set(pair.open.start, [...(opening.get(pair.open.start) ?? []), pair]);
+    const starting = opening.get(pair.open.start);
+    if (starting === undefined) opening.set(pair.open.start, [pair]);
+    else starting.push(pair);
     markerStarts.add(pair.open.start);
     markerStarts.add(pair.close.start);
     boundaries.add(pair.open.start);
@@ -392,11 +395,28 @@ function inlineRuns(
   }
   const points = [...boundaries].sort((left, right) => left - right);
   const around: Array<Pair> = [];
+  const counts: Record<MarkdownMark, number> = { bold: 0, italic: 0, strike: 0, code: 0 };
   let group = -1;
+  let current:
+    | {
+        start: number;
+        end: number;
+        marks: ReadonlyArray<MarkdownMark>;
+        group: number;
+        markers: Array<MarkdownRange>;
+      }
+    | undefined;
+  const flush = () => {
+    if (current !== undefined) runs.push(current);
+    current = undefined;
+  };
   for (let index = 0; index + 1 < points.length; index += 1) {
     const from = points[index] ?? 0;
     const to = points[index + 1] ?? 0;
-    while (around.length > 0 && (around.at(-1)?.close.end ?? 0) <= from) around.pop();
+    for (let top = around.at(-1); top !== undefined && top.close.end <= from; top = around.at(-1)) {
+      around.pop();
+      counts[top.mark] -= 1;
+    }
     const starting = (opening.get(from) ?? []).sort(
       (left, right) => right.close.end - left.close.end,
     );
@@ -404,33 +424,39 @@ function inlineRuns(
       groups.next += 1;
       group = groups.next;
     }
-    around.push(...starting);
-    if (around.length === 0) continue;
-    const marks = [...new Set(around.map((pair) => pair.mark))];
+    for (const pair of starting) {
+      around.push(pair);
+      counts[pair.mark] += 1;
+    }
+    if (around.length === 0) {
+      flush();
+      continue;
+    }
+    const marks = MARK_ORDER.filter((mark) => counts[mark] > 0);
     const marker = markerStarts.has(from);
-    const previous = runs.at(-1);
     if (
-      previous !== undefined &&
-      previous.group === group &&
-      previous.end === from &&
-      sameMarks(previous.marks, marks)
+      current !== undefined &&
+      current.group === group &&
+      current.end === from &&
+      sameMarks(current.marks, marks)
     ) {
-      runs[runs.length - 1] = {
-        ...previous,
-        end: to,
-        markers: marker ? [...previous.markers, { start: from, end: to }] : previous.markers,
-      };
+      current.end = to;
+      if (marker) current.markers.push({ start: from, end: to });
     } else {
-      runs.push({
+      flush();
+      current = {
         start: from,
         end: to,
         marks,
         group,
         markers: marker ? [{ start: from, end: to }] : [],
-      });
+      };
     }
   }
+  flush();
 }
+
+const MARK_ORDER: ReadonlyArray<MarkdownMark> = ["bold", "italic", "strike", "code"];
 
 function sameMarks(left: ReadonlyArray<MarkdownMark>, right: ReadonlyArray<MarkdownMark>): boolean {
   return left.length === right.length && left.every((mark) => right.includes(mark));
@@ -469,7 +495,19 @@ export function formatMarkdown(
   if (chips.some((chip) => chip.start < start && start < chip.end)) return undefined;
   const marker = FORMAT_MARKER[mark];
   const length = marker.length;
+  // A pair put at a line's start must not make the line a fence (`~~~~`, or
+  // three backticks): every line under it would turn into code.
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const lineBreak = value.indexOf("\n", end);
+  const lineEnd = lineBreak === -1 ? value.length : lineBreak;
+  const makesFence = (line: string) =>
+    FENCE.test(line) && !FENCE.test(value.slice(lineStart, lineEnd));
   if (start === end) {
+    if (
+      makesFence(`${value.slice(lineStart, start)}${marker}${marker}${value.slice(start, lineEnd)}`)
+    ) {
+      return undefined;
+    }
     return {
       value: `${value.slice(0, start)}${marker}${marker}${value.slice(start)}`,
       start: start + length,
@@ -503,6 +541,13 @@ export function formatMarkdown(
       start,
       end: end - 2 * length,
     };
+  }
+  if (
+    makesFence(
+      `${value.slice(lineStart, start)}${marker}${value.slice(start, end)}${marker}${value.slice(end, lineEnd)}`,
+    )
+  ) {
+    return undefined;
   }
   return {
     value: `${value.slice(0, start)}${marker}${value.slice(start, end)}${marker}${value.slice(end)}`,

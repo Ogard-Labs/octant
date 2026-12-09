@@ -168,4 +168,14 @@ describe("the prompt's Markdown layout", () => {
     markdownLayout(value, []);
     expect(performance.now() - started).toBeLessThan(1_000);
   });
+
+  it("reads a long line of nested emphasis in linear time", () => {
+    // 48,000 characters of pairs nested inside each other took 2.8 s when each
+    // run rebuilt its marks from every pair around it.
+    const value = `${"*a ".repeat(16_000)}${"a* ".repeat(16_000)}`;
+    const started = performance.now();
+    const { runs } = markdownLayout(value, []);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(runs.length).toBeGreaterThan(0);
+  });
 });
