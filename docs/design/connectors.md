@@ -586,9 +586,16 @@ with the call and draws it under the tool row
     platform's own download in the app's window; an iPhone hands each file
     to the share sheet from a cache file it deletes afterwards, and Android
     asks for a folder in the system's own picker and writes the files
-    there. A paired device receives at most the
-    gateway's 8 MiB answer, so over the gateway a server file above about 6
-    MiB cannot be saved.
+    there. One save holds at most 25 MiB across all its files: the host
+    holds every file of a save at once, base64-encoded in one answer, and
+    without a total eight files of 25 MiB would be buffered together. Like
+    the per-file bound it is a memory bound on the host and protects no hard
+    line; it equals one largest file, so any file the per-file bound allows
+    still saves alone. A paired device receives at most the gateway's 8 MiB
+    answer, so over the gateway a save above about 6 MiB cannot reach it.
+    Both are refused with `too-large`: before the ask when the page sent the
+    bytes, and for a server's file after it is read and before the answer is
+    built, each read bounded by what is left of the save.
   - **Open a link.** Only `http:` and `https:` addresses without credentials
     (`input-invalid` otherwise), and only while a click in the app is current
     (within 5 seconds, with the frame focused in a browser; a touch within 5

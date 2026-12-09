@@ -270,6 +270,74 @@ describe("a connector app's requests", () => {
     }
   });
 
+  it("a save over its total is refused, and a paired device's save over the gateway's answer limit is refused before it is asked", async () => {
+    const MiB = 1024 * 1024;
+    const embedded = (name: string, bytes: number) => ({
+      name,
+      base64: Buffer.alloc(bytes, 1).toString("base64"),
+    });
+    const asked: Array<unknown> = [];
+    const reads: Array<number> = [];
+    const { ask } = requests({
+      approvals: {
+        request: async (input) => {
+          asked.push(input);
+          return true;
+        },
+      },
+      sessions: {
+        appPackage: () => ({ packageId: "15000000-0000-4000-8000-000000000002" }),
+        readResourceForApp: async (input) => {
+          reads.push(input.maxBytes);
+          const result = {
+            contents: [{ uri: input.uri, blob: Buffer.alloc(13 * MiB, 2).toString("base64") }],
+          };
+          const resultJson = JSON.stringify(result);
+          return resultJson.length > input.maxBytes
+            ? { kind: "refused", reason: "result-too-large" }
+            : { kind: "read", result, resultJson };
+        },
+      },
+    });
+    const save = (files: ReadonlyArray<Record<string, string>>) =>
+      asking({ kind: "save-files", files } as ConnectorAppHostRequest["request"]);
+    const paired = { ...host, answerMaxBytes: 8 * MiB };
+
+    // Two files the per-file bound allows are refused together, before the ask.
+    expect(
+      await ask(host, save([embedded("a.bin", 13 * MiB), embedded("b.bin", 13 * MiB)])),
+    ).toEqual({
+      kind: "refused",
+      reason: "too-large",
+    });
+    // A paired device is refused a save its answer could not carry, before the ask.
+    expect(await ask(paired, save([embedded("a.bin", 7 * MiB)]))).toEqual({
+      kind: "refused",
+      reason: "too-large",
+    });
+    expect(asked).toEqual([]);
+    expect(await ask(paired, save([embedded("a.bin", 5 * MiB)]))).toMatchObject({ kind: "files" });
+    expect(asked).toHaveLength(1);
+
+    // The server's files are read only within what is left of the total.
+    expect(
+      await ask(
+        host,
+        save([
+          { name: "a.bin", uri: "notes://a" },
+          { name: "b.bin", uri: "notes://b" },
+        ]),
+      ),
+    ).toEqual({ kind: "refused", reason: "too-large" });
+    expect(reads).toHaveLength(2);
+    expect(reads[1]).toBeLessThan(Math.ceil((13 * MiB * 4) / 3));
+    // Over the gateway, a server file the answer could not carry is refused after reading.
+    expect(await ask(paired, save([{ name: "a.bin", uri: "notes://a" }]))).toEqual({
+      kind: "refused",
+      reason: "too-large",
+    });
+  });
+
   it("an app reads a resource only from its own server's live session, and the read marks the thread", async () => {
     const methods: Array<{ method?: string; params?: unknown }> = [];
     const fetchImpl = (async (_input, init) => {

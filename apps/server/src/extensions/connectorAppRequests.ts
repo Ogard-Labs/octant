@@ -27,8 +27,17 @@ import {
 } from "./connectorAppToolCalls";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
 
+/** The caller of an app's request, and how large an answer can reach it. */
+export interface ConnectorAppRequestCaller extends ConnectorAppToolCallCaller {
+  /**
+   * The largest answer that reaches the caller: a paired device's is the
+   * gateway's bound; a local window has none beyond the save's own total.
+   */
+  readonly answerMaxBytes?: number;
+}
+
 export type ConnectorAppRequests = (
-  caller: ConnectorAppToolCallCaller,
+  caller: ConnectorAppRequestCaller,
   request: ConnectorAppHostRequest,
   signal?: AbortSignal,
 ) => Promise<ConnectorAppHostOutcome>;
@@ -39,6 +48,15 @@ const refused = (reason: ConnectorAppToolCallRefusal): ConnectorAppHostOutcome =
   reason,
 });
 const done: ConnectorAppHostOutcome = { kind: "result", resultJson: "{}", isError: false };
+
+/**
+ * All of one save's files together, decoded. The host holds every file of a
+ * save in memory, base64-encoded in one JSON answer, so without a total eight
+ * files of 25 MiB would be buffered at once. Like the per-file bound it is a
+ * memory bound on the host and protects no hard line: it is the size of one
+ * largest file, so any single file the per-file bound allows still saves.
+ */
+export const CONNECTOR_APP_SAVE_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
  * A connector app's requests other than a tool call, each checked as an app's
@@ -117,7 +135,12 @@ export function createConnectorAppRequests(
       }
     } else if (ask.files.length === 0 || !ask.files.every(oneSource)) {
       return refused("input-invalid");
-    } else if (ask.files.some((file) => embeddedBytes(file) > CONNECTOR_APP_FILE_MAX_BYTES)) {
+    } else if (
+      ask.files.some((file) => embeddedBytes(file) > CONNECTOR_APP_FILE_MAX_BYTES) ||
+      !withinSave(caller, ask.files.filter((file) => file.uri === undefined).map(embeddedShare))
+    ) {
+      // Refused before the ask where the sizes are known, so the person is
+      // never asked about a save that cannot reach them.
       return refused("too-large");
     }
     const owner = deps.sessions.appPackage(match);
@@ -152,21 +175,30 @@ export function createConnectorAppRequests(
       return sent ? done : refused("not-now");
     }
     const files: ConnectorAppSavedFile[] = [];
+    // Embedded files are counted first, so a server's file is read only
+    // within what is left of the total and of the caller's answer.
+    const spent = ask.files.filter((file) => file.uri === undefined).map(embeddedShare);
     for (const file of ask.files) {
       const saved = await savedFile(file, async (uri) => {
+        const room = Math.min(CONNECTOR_APP_FILE_MAX_BYTES, saveRoomLeft(caller, spent));
         const read = await deps.sessions.readResourceForApp({
           ...match,
           uri,
           // The whole read result, which holds the file base64-encoded.
-          maxBytes: Math.ceil((CONNECTOR_APP_FILE_MAX_BYTES * 4) / 3) + 64 * 1024,
+          maxBytes: Math.ceil((room * 4) / 3) + 64 * 1024,
           mark: false,
           ...(signal === undefined ? {} : { signal }),
         });
-        return read.kind === "read" ? read.result : read;
+        if (read.kind === "read") return read.result;
+        return read.reason === "result-too-large" ? refused("too-large") : read;
       });
       if ("kind" in saved) return saved;
+      if (file.uri !== undefined) spent.push(savedShare(saved));
       files.push(saved);
     }
+    // Refused after reading, before the answer is built, when the server's
+    // files took the save over its total or past what reaches the caller.
+    if (!withinSave(caller, files.map(savedShare))) return refused("too-large");
     return { kind: "files", files };
   };
 }
@@ -193,6 +225,51 @@ function markNote(
 
 function oneSource(file: ConnectorAppFile): boolean {
   return [file.text, file.base64, file.uri].filter((part) => part !== undefined).length === 1;
+}
+
+/** One saved file's share of a save: its bytes, and its part of the answer. */
+interface FileShare {
+  readonly bytes: number;
+  readonly answerBytes: number;
+}
+
+/** The JSON around a save's files in its answer, with room for the gateway's framing. */
+const SAVE_ANSWER_ENVELOPE_BYTES = 4 * 1024;
+
+/** A file's part of the answer: its base64 and the JSON that names it. */
+function shareOf(name: string, mimeType: string, bytes: number): FileShare {
+  const envelope = Buffer.byteLength(JSON.stringify({ name, mimeType, base64: "" }), "utf8");
+  return { bytes, answerBytes: Math.ceil(bytes / 3) * 4 + envelope + 1 };
+}
+
+/** An embedded file's share, known before the ask. */
+function embeddedShare(file: ConnectorAppFile): FileShare {
+  const mimeType = (file.mimeType ?? "application/octet-stream").slice(0, 255);
+  return shareOf(fileName(file), mimeType, embeddedBytes(file));
+}
+
+function savedShare(file: ConnectorAppSavedFile): FileShare {
+  return shareOf(file.name, file.mimeType, Buffer.byteLength(file.base64, "base64"));
+}
+
+/** The bytes a save may still take, within its total and the answer that reaches the caller. */
+function saveRoomLeft(caller: ConnectorAppRequestCaller, spent: ReadonlyArray<FileShare>): number {
+  const bytes = spent.reduce((total, file) => total + file.bytes, 0);
+  const answer = spent.reduce((total, file) => total + file.answerBytes, 0);
+  const reach =
+    caller.answerMaxBytes === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.floor(((caller.answerMaxBytes - SAVE_ANSWER_ENVELOPE_BYTES - answer) * 3) / 4);
+  return Math.max(0, Math.min(CONNECTOR_APP_SAVE_MAX_BYTES - bytes, reach));
+}
+
+function withinSave(caller: ConnectorAppRequestCaller, files: ReadonlyArray<FileShare>): boolean {
+  if (files.reduce((total, file) => total + file.bytes, 0) > CONNECTOR_APP_SAVE_MAX_BYTES) {
+    return false;
+  }
+  if (caller.answerMaxBytes === undefined) return true;
+  const answer = files.reduce((total, file) => total + file.answerBytes, 0);
+  return answer + SAVE_ANSWER_ENVELOPE_BYTES <= caller.answerMaxBytes;
 }
 
 function embeddedBytes(file: ConnectorAppFile): number {
