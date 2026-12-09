@@ -508,9 +508,15 @@ export async function removeScratchFolder(
     await rename(staged, folder).catch(() => undefined);
     throw new Error("The scratch folder changed before it could be removed.");
   }
-  await execFileAsync("/bin/rm", ["-rf", "--", staged], {
-    env: childProcessEnvironment(process.env),
-    shell: false,
-    timeout: 10 * 60_000,
-  });
+  try {
+    await execFileAsync("/bin/rm", ["-rf", "--", staged], {
+      env: childProcessEnvironment(process.env),
+      shell: false,
+      timeout: 10 * 60_000,
+    });
+  } catch (error) {
+    // Whatever is left goes back where the Project, made active again, looks.
+    await rename(staged, folder).catch(() => undefined);
+    throw error;
+  }
 }
