@@ -266,9 +266,7 @@ import {
   createThreadMcpSignInReader,
   createThreadMcpSignInThreads,
 } from "../extensions/threadMcpSignIn";
-import {
-  githubRoutineEventSources,
-} from "../extensions/githubRoutineEventSources";
+import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
 import { ExtensionProjectPinStore } from "../extensions/extensionProjectPinStore";
 import { BundledPluginSwitchStore } from "../extensions/bundledPluginSwitchStore";
 import type {
