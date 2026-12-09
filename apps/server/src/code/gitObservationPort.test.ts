@@ -254,6 +254,11 @@ describe("GitObservationPort", () => {
       ...held,
       defaultBranch: "yes",
     });
+    // Only the push remote's HEAD counts when the caller names it.
+    expect(await port.branchWorktree(repository, "feature/linked", undefined, "upstream")).toEqual({
+      ...held,
+      defaultBranch: "unknown",
+    });
     git(repository, "update-ref", "refs/remotes/origin/trunk", "HEAD");
     git(repository, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
     expect(await port.branchWorktree(repository, "feature/linked")).toEqual({

@@ -296,9 +296,10 @@ export class GitService {
     root: string,
     branch: string,
     signal?: AbortSignal,
+    remote?: string,
   ): ReturnType<GitObservationPort["branchWorktree"]> {
     return (
-      (await this.#observation.branchWorktree?.(root, branch, signal)) ?? {
+      (await this.#observation.branchWorktree?.(root, branch, signal, remote)) ?? {
         status: "unavailable",
       }
     );

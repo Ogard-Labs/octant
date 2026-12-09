@@ -884,6 +884,8 @@ export interface CodeOperationGitPort {
   readonly branchWorktree?: (input: {
     readonly checkoutRoot: string;
     readonly branch: string;
+    /** The remote a push would go to; only its `HEAD` names the default branch. */
+    readonly remote?: string;
   }) => Promise<
     | {
         readonly status: "checked-out";
@@ -7285,9 +7287,11 @@ export class CodeOperationService {
 
   /**
    * Where a named head is checked out, and whether it is the repository's
-   * default branch: a remote's `HEAD` says first, then the forge. When
-   * neither can tell, it counts as the default branch, so its push asks as a
-   * push to the default branch does.
+   * default branch. The push remote's `HEAD` naming it settles yes; anything
+   * else asks the forge, since that `HEAD` is only what the remote said at
+   * clone time and stays behind a rename. When the forge cannot tell, it
+   * counts as the default branch, so its push asks as one to the default
+   * branch does.
    */
   async readNamedHead(
     thread: CodeThread,
@@ -7304,15 +7308,18 @@ export class CodeOperationService {
       }
     | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   > {
-    const held = await git?.branchWorktree?.({ checkoutRoot, branch });
+    const held = await git?.branchWorktree?.({
+      checkoutRoot,
+      branch,
+      remote: thread.deliveryTarget.remoteName,
+    });
     if (held === undefined) return { status: "unavailable" };
     if (held.status !== "checked-out") return held;
     const defaultBranch =
-      held.defaultBranch === "unknown"
-        ? ((await this.#options.pullRequests.actions
-            ?.defaultBranch?.({ threadId: thread.id }, signal)
-            .catch(() => undefined)) ?? branch) === branch
-        : held.defaultBranch === "yes";
+      held.defaultBranch === "yes" ||
+      ((await this.#options.pullRequests.actions
+        ?.defaultBranch?.({ threadId: thread.id }, signal)
+        .catch(() => undefined)) ?? branch) === branch;
     return {
       status: "checked-out",
       oid: held.oid,

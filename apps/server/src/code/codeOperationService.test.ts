@@ -3785,14 +3785,18 @@ describe("CodeOperationService", () => {
     expect(await run({ remoteHead: "yes", switchOn: false, approved: false })).toBe(false);
     // Switch on: the thread's usual rule, which Full access satisfies.
     expect(await run({ remoteHead: "yes", switchOn: true, approved: false })).toBe(true);
-    // No remote names a default: GitHub's answer decides.
+    // Unless the push remote's HEAD names it, GitHub's answer decides: a HEAD
+    // naming another branch may only be what the remote said before a rename.
     forgeDefault.mockResolvedValue("main");
     expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(true);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(true);
     forgeDefault.mockResolvedValue("trunk");
     expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
     // Neither can tell: the push is treated as one to the default branch.
     forgeDefault.mockResolvedValue(undefined);
     expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
   });
 
   it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
@@ -3805,6 +3809,12 @@ describe("CodeOperationService", () => {
     const push = vi.fn(async () => ({ status: "applied" as const }));
     const fixture = providerTurnFixture({
       git: { branchWorktree, push } as never,
+      // GitHub names another branch as the default.
+      pullRequests: {
+        ensure: vi.fn(),
+        observeReview: vi.fn(),
+        actions: { defaultBranch: async () => "development" },
+      } as never,
       thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
     });
     const command = (id: number) =>

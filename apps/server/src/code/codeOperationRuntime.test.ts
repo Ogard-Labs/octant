@@ -18049,7 +18049,12 @@ describe("the threads tool on Code turns", () => {
       gitRemotes: remotes,
       gitPush,
       remoteHead: async () => ({ status: "absent" as const }),
-      pullRequestPort: { ensure, observeReview: async () => ({ status: "unavailable" }) },
+      pullRequestPort: {
+        ensure,
+        observeReview: async () => ({ status: "unavailable" }),
+        // GitHub names the base as the repository's default branch.
+        actions: { defaultBranch: async () => "development" } as never,
+      },
       // `stack-two` is checked out in a second worktree of the repository.
       // `trunk`, the repository's default branch, is checked out in a third.
       gitBranchWorktree: async (_root, branch) =>

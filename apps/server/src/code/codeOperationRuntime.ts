@@ -10300,7 +10300,8 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         })),
       }),
     push: (input) => git.push(input),
-    branchWorktree: (input) => git.branchWorktree(input.checkoutRoot, input.branch),
+    branchWorktree: (input) =>
+      git.branchWorktree(input.checkoutRoot, input.branch, undefined, input.remote),
     switchBranch: (input) => git.switchBranch(input),
     pull: async (input) => {
       const result = await git.pull(input);

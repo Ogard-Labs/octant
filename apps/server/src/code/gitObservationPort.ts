@@ -643,6 +643,8 @@ export class GitObservationPort {
     root: string,
     branch: string,
     signal?: AbortSignal,
+    /** The remote a push would go to; only its `HEAD` counts. */
+    remote?: string,
   ): Promise<
     | {
         readonly status: "checked-out";
@@ -693,10 +695,13 @@ export class GitObservationPort {
       if (heads.exitCode !== 0) return { status: "unavailable" };
       const named = heads.stdout.split("\n").flatMap((entry) => {
         const [refname, symref] = entry.split("\0");
-        const remote = refname?.match(/^refs\/remotes\/([^/]+)\/HEAD$/)?.[1];
-        return remote === undefined || symref === undefined || symref === ""
+        const name = refname?.match(/^refs\/remotes\/([^/]+)\/HEAD$/)?.[1];
+        return name === undefined ||
+          (remote !== undefined && name !== remote) ||
+          symref === undefined ||
+          symref === ""
           ? []
-          : [symref === `refs/remotes/${remote}/${branch}`];
+          : [symref === `refs/remotes/${name}/${branch}`];
       });
       const defaultBranch = named.includes(true) ? "yes" : named.length > 0 ? "no" : "unknown";
       return { status: "checked-out", oid, worktreeRoot, defaultBranch };

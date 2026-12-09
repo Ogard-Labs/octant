@@ -61,11 +61,12 @@ hold for every action in it:
   same repository. The head is never the base, for the same reason. The push
   names that branch on both sides, is never forced, and holds while that
   worktree's head is the commit the agent read. A named head that is the
-  repository's default branch, read from a remote's `HEAD` and then from
-  GitHub, follows the default-branch rule above: with the switch off the person
+  repository's default branch follows the default-branch rule above: with the switch off the person
   answers a card for this one act at every level, and with it on the push asks
-  below Full access and not at Full access. When neither can tell which branch
-  is the default, the push asks as a push to the default branch does. Only that
+  below Full access and not at Full access. The push remote's `HEAD` naming the branch settles that it is the
+  default; otherwise GitHub's answer decides, since that `HEAD` is what the
+  remote said at clone time and stays behind a rename. When GitHub cannot
+  tell, the push asks as a push to the default branch does. Only that
   push of a `create` reaches a branch the thread does not own; any other push
   of such a branch is still refused, because the host has no rule that tells
   another thread's branch, or a shared one, from a branch the agent may
