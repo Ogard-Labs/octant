@@ -4444,7 +4444,9 @@ export class BrowserAutomationService {
               { protectCredentials: this.#strict(String(owned.threadId)) },
               stopped,
             ).catch(() => ({ status: "unavailable" }) as const);
-            if (stopped.aborted) continue;
+            // Asked again after the capture, so no frame taken across a revoke
+            // goes out.
+            if (stopped.aborted || !current() || !canSee(owned.record.authority.mode)) continue;
             if (result.status === "frame") {
               frameId += 1;
               withheld = undefined;
