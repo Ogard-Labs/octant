@@ -430,7 +430,12 @@ with the call and draws it under the tool row
   stored page's digest. It answers the row's facts (server, address, size,
   left-out parts, Strict, permissions, declared hosts) and, with `run`, a
   single-use ticket for the page on the `design-page` path the gateway already
-  forwards. The request names a step; it never carries a page.
+  forwards. The request names a step; it never carries a page. Only a remote
+  device's session may ask with `platform: "mobile"`; a local window or an
+  agent grant asking that way is answered unavailable. Outside Strict, an app whose connect,
+  resource and frame domains name more than 32 distinct hosts is answered
+  unavailable on every platform, since the desktop routes at most 32 and a
+  policy that named more would run the page everywhere but there.
 - **Drawing.** The page is served as stored with the bridge, a host-written
   adapter that answers `ui/initialize` with the theme, the inline and
   full-screen display modes, the frame's width, the platform and the locale,
@@ -440,6 +445,8 @@ with the call and draws it under the tool row
   `allow-scripts allow-forms`; the policy adds the declared domains and
   nothing else, and in Strict no network
   ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
+  A `*.` wildcard domain is not named: the desktop routes exact names only,
+  so a subdomain is not declared on any platform.
   The frame's `allow` attribute names exactly the declared permissions.
 - **Gate.** The app runs as soon as its page loads (maintainer decision,
   2026-12-07). In Strict it waits behind **Run** and its policy names no
@@ -449,14 +456,19 @@ with the call and draws it under the tool row
   **Stop**
   sits outside the frame. The row names the server and says the app is
   outside content.
+- **Desktop app.** The page runs in the prototype host, never in a frame of
+  the app's renderer, and is asked for with `platform: "desktop"`. A page with
+  no declared host, and every page in Strict, runs in the no-route host; one
+  with declared hosts runs in a prototype host process started for those
+  hosts, once the main process has judged that each resolves only to public
+  addresses (a host that leads to this machine or the local network refuses
+  the app); the host's resolver pins each to one judged address and answers
+  nothing else, and its proxy is direct for them alone. The host grants only
+  the declared permissions
+  ([Canvas: design block](canvas.md#design-block)).
 
 Not built yet:
 
-- **Desktop app.** A running page on desktop runs only in the prototype host
-  ([Canvas](canvas.md)), and that host does not draw app pages yet: one with
-  declared domains needs a host process whose resolver answers only those
-  hosts. Until it does, the desktop app asks for no app and says to open the
-  thread in a browser.
 - **Phone.** The WebView surface in `apps/mobile` that draws the app.
 - **Requests.** An app's own tool calls and its other requests (posting to
   the thread, a note for the model, opening a link, saving a file, reading its

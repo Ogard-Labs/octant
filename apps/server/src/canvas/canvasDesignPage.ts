@@ -930,13 +930,16 @@ function escapeAttribute(value: string): string {
 }
 
 /**
- * A declared domain the policy can name: an `https:` or `wss:` origin, its
- * host possibly a `*.` wildcard, with an optional port and nothing else. A
- * declaration is the server's claim, so anything that could add a source
- * keyword, a path, or a directive of its own is left out rather than quoted.
+ * A declared domain the policy can name: an `https:` or `wss:` origin with an
+ * optional port and nothing else. A declaration is the server's claim, so
+ * anything that could add a source keyword, a path, or a directive of its own
+ * is left out rather than quoted. A `*.` wildcard is left out too: the
+ * desktop's prototype host routes exact names only, so a policy that named
+ * one would let a page reach a subdomain in a browser that it could not reach
+ * on desktop. A subdomain is not declared on any platform.
  */
 const CONNECTOR_APP_POLICY_DOMAIN =
-  /^(?:https|wss):\/\/(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$/;
+  /^(?:https|wss):\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$/;
 
 function policySources(domains: ReadonlyArray<string>): ReadonlyArray<string> {
   return [
@@ -985,18 +988,33 @@ export function connectorAppPagePolicy(domains: ConnectorAppPageDomains | undefi
     );
 }
 
-/** The hosts a connector app's page may reach outside Strict, for the desktop's resolver. */
-export function connectorAppDeclaredHosts(domains: ConnectorAppPageDomains): ReadonlyArray<string> {
-  return [
+/**
+ * The most distinct hosts one app's page may declare across its connect,
+ * resource and frame domains: the most the desktop's prototype host routes.
+ */
+export const CONNECTOR_APP_MAX_DECLARED_HOSTS = 32;
+
+/**
+ * The hosts a connector app's page may reach outside Strict, for the desktop's
+ * resolver: every host its policy names, or `too-many` when they are more
+ * than the desktop routes. The page is then refused on every platform, so its
+ * policy never names a host the desktop would not route.
+ */
+export function connectorAppDeclaredHosts(
+  domains: ConnectorAppPageDomains,
+):
+  | { readonly kind: "declared"; readonly hosts: ReadonlyArray<string> }
+  | { readonly kind: "too-many"; readonly count: number } {
+  const hosts = [
     ...new Set(
-      [...domains.connect, ...domains.resource, ...domains.frame].flatMap((domain) => {
-        const source = policySources([domain])[0];
-        if (source === undefined) return [];
-        const host = source.replace(/^[a-z]+:\/\//, "").replace(/:[0-9]+$/, "");
-        return [host];
-      }),
+      policySources([...domains.connect, ...domains.resource, ...domains.frame]).map((source) =>
+        source.replace(/^[a-z]+:\/\//, "").replace(/:[0-9]+$/, ""),
+      ),
     ),
   ];
+  return hosts.length > CONNECTOR_APP_MAX_DECLARED_HOSTS
+    ? { kind: "too-many", count: hosts.length }
+    : { kind: "declared", hosts };
 }
 
 /** The element id of the inert data island a connector app's page carries. */

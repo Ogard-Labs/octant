@@ -2133,10 +2133,11 @@ A connector's tool that names an interactive app (a `ui://` page of the MCP Apps
 - Reading the page marks the thread as outside content; a refused ingestion keeps no app.
 - A Chat branch and a Code fork carry the apps of the calls they carry (maintainer decision, 2026-12-07); delete and purge remove them; host import copies them.
 - The app is drawn under its tool row in a browser window or paired browser that may read the thread, from a single-use ticket, with `allow-scripts allow-forms`, only its declared domains (none in Strict) and permissions; it runs on open and waits for Run in Strict (maintainer decisions, 2026-12-07). The client declares the MCP Apps capability.
+- In the desktop app the page runs in the prototype host: with no declared host (or in Strict) in the no-route host, otherwise in a host process started for its declared hosts once each is judged to resolve only to public addresses, whose resolver pins each to one judged address and answers nothing else and whose proxy is direct for them alone; the host grants only the declared permissions. An app naming more than 32 distinct hosts runs on no platform.
 
 Not built yet:
 
-- Drawing the app in the desktop app's prototype host (with a resolver for the declared hosts) and on the phone; the desktop app says to open the thread in a browser.
+- Drawing the app on the phone.
 - An app's own tool calls and its other requests (messages, notes, links, saves, full screen, resource reads).
 
 Status: Partly built. Since: 2026-12-07. Detail: [Connector apps](connectors.md#connector-apps); [Thread data: connector apps](thread-data.md#connector-apps).

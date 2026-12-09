@@ -2244,8 +2244,9 @@ answers every name with not-found among them:
   in-memory session at a SOCKS address that is never a proxy, with
   `<-loopback>` so loopback is not exempt, reads back that a public and a
   loopback address both resolve to it and neither to `DIRECT`, reads back that
-  `localhost` does not resolve, and refuses every permission, device, screen
-  capture, and download. When it cannot, the prototype reports why and does not
+  `localhost` does not resolve, and refuses every device, screen capture, and
+  download, and every permission but those a connector app's page declared
+  (below). When it cannot, the prototype reports why and does not
   run; it is never drawn in a frame instead, and the app window cancels any
   frame navigation to the design page. The app window has no `<webview>`.
 - **What may open.** The renderer names only the host's ticketed address and
@@ -2285,11 +2286,65 @@ answers every name with not-found among them:
   There is no window or origin to check because the page has no parent frame to
   post to.
 - **What the page may do.** The host refuses new windows, every navigation and
-  redirect, non-proxied UDP, and every permission. The renderer reads
+  redirect, non-proxied UDP, and every permission a connector app's page did
+  not declare. The renderer reads
   Command-Escape (Control-Escape elsewhere) before anything is forwarded and
   moves focus to the prototype's Stop; the main process also refuses to forward
   it. The page never holds the window's focus, so it cannot take the keyboard
   back.
+- **A connector app's page.** The desktop draws a connector app
+  ([Connectors: connector apps](connectors.md#connector-apps)) on the same
+  surface, asked for with `platform: "desktop"`, its Stop outside the canvas.
+  The window prepares the host for the app's declared hosts before it asks
+  for the page, and names those hosts and the declared permissions when it
+  opens it; the main process checks both again. A page with no declared host
+  (every page in Strict) runs in the no-route host above, unchanged. A page
+  with declared hosts runs in a second prototype host started for that set of
+  hosts, one process per distinct set, never in the no-route host: the same
+  executable, switch, data directory, lifetime, and stop rules, with a routes
+  argument (`--octant-canvas-prototype-routes=<host>=<address>,...`) that
+  changes two switches. A packaged app's launch accepts the host switch
+  alone or followed by exactly one routes argument of that shape, read by the
+  same parser the host uses, and refuses anything else. Before it starts that host, the main process judges
+  where each declared host leads: it resolves every name with the system
+  resolver (5 seconds each) and judges every answer under the Allow network
+  proxy's address rule (`canvasNetworkAddressRefusal`, below), with this
+  machine's interface addresses reserved, and, when the Octant server the
+  desktop reaches is on another computer, that server's name and the
+  addresses it resolves to: a declared host that names or leads to it is
+  refused, so a page never gets a direct route around the host's authority
+  checks (hard line: authority is checked on the host before any side
+  effect). When that server's name does not resolve within 3 seconds, its
+  addresses are unknown and no app with declared hosts runs. A name that does not resolve, or
+  any answer that is loopback, private, link-local, an overlay network, or
+  another address the internet does not route, refuses the whole app, so a
+  declared `127.0.0.1.nip.io`, a rebinding name, or `router.local` never
+  becomes a route to this machine or the local network. Each admitted name is
+  pinned to one judged address (an IPv4 one when it has one), and the host's
+  resolver rule is `MAP <host> <address>, ..., MAP * ~NOTFOUND`: the declared
+  names resolve to their pins alone and every other name answers not-found,
+  so a DNS answer that changes later cannot move the route. Its proxy stays
+  the dead SOCKS address with a bypass list of `<-loopback>` and exactly those
+  hosts, so only they go direct. The pins are that host process's identity
+  and last as long as it runs: pages that declared the same hosts open in it
+  under the same pins, and once it has stopped the next page judges the hosts
+  afresh. A window that closes, reloads, or loses its renderer while its
+  hosts are being judged, or an app that stops its hosts meanwhile, gets no
+  host from that judgement: none is started for a page that is gone, so none
+  runs unowned until the app quits. Before it is ready the host reads back that a `.invalid` name and a
+  loopback address go to the dead proxy, that each declared host goes
+  `DIRECT` and resolves to its pin and nothing else, and that `localhost` does
+  not resolve. The main process and that host each admit only plain lowercase
+  host names of at most 253 characters, at most 32, with no wildcard, port,
+  scheme, IP literal, `localhost`, `.local`, or `.invalid` name, and the host
+  admits only a pin the internet routes; either refuses the app otherwise.
+  Pages that declared the same hosts share that process; each page's origin is
+  opaque, so they share only the route. The main app's sessions never use it.
+  Either host
+  grants a connector app's page only the permissions it declared (a camera or
+  microphone for each media type asked, a location, writing the clipboard), and
+  every other page none; reading the clipboard, notifications, and devices are
+  never granted.
 
 The app window still gives each sandboxed document its own process
 (`IsolateSandboxedIframes`, per-document grouping), because Electron 43 grouped
@@ -2300,7 +2355,14 @@ The containment probe (`bun run smoke:canvas-prototype-containment`) holds this:
 a hostile page in the prototype host reaches no UDP, TCP, HTTP, or host
 listener and asks the resolver for none of its names (`dns-prefetch` and
 `preconnect` links, STUN and TURN servers named by host name), while the same
-page in a frame of the app's own process does look them up.
+page in a frame of the app's own process does look them up. It also opens the
+hostile page, with its policy removed, as a connector app's page for one
+declared host that does not exist. The main process's judgement refuses that
+host when the resolver answers 127.0.0.1 and starts no host; pinned instead to
+the public address the system resolver gives `example.com`, the page runs, its
+request to the declared host goes to that address, no resolver is asked for
+any of the page's names, the declared one included, and nothing reaches a
+listener here (measured on macOS with the pinned Electron, 2026-12-09).
 
 ### Allow network
 

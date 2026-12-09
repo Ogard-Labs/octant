@@ -3,14 +3,18 @@ import type {
   ConnectorAppPermission,
   ConnectorAppRunOutcome,
 } from "@octant/contracts/connector-apps";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { workspaceScheme } from "../canvas/blocks/designDocument";
 import {
+  prepareDesktopSurface,
   readDesignBridgeMessage,
+  readDesignBridgePayload,
   RUNNING_DESIGN_MAX_ERRORS,
   RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND,
   runsInDesktopApp,
+  type DesignBridgeMessage,
 } from "../canvas/blocks/designRunningFrame";
+import { DesktopPrototypeSurface } from "../canvas/blocks/DesktopPrototypeSurface";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Play, Square } from "../ui/icons";
 
@@ -48,6 +52,13 @@ export const CONNECTOR_APP_SANDBOX = "allow-scripts allow-forms";
 
 /** A page that has not said its height yet is drawn this tall. */
 const UNSIZED_APP_HEIGHT = 240;
+/**
+ * On the desktop the page is laid out at the width of the row it is drawn
+ * in, measured once it is on screen, and never wider than the prototype
+ * host draws a page.
+ */
+const UNMEASURED_APP_WIDTH = 640;
+const MAX_APP_WIDTH = 1920;
 
 const PERMISSION_POLICY_FEATURES: Readonly<Record<ConnectorAppPermission, string>> = {
   camera: "camera",
@@ -87,24 +98,15 @@ const UNREACHABLE = "Octant could not reach this computer for this app.";
 /**
  * Asks the host for the app one call kept: its row facts, and with `run` a
  * one-load ticket for its page. A host that cannot be reached is an
- * unavailable app, never a throw.
- *
- * The desktop app asks for nothing: a running page there must run in the
- * prototype host, never in a frame of the app's own renderer (a page policy
- * does not cover WebRTC or the app's resolver), and that host does not draw
- * app pages yet.
+ * unavailable app, never a throw. The desktop app says it is the desktop, and
+ * draws the page in the prototype host, never in a frame of its own renderer
+ * (a page policy does not cover WebRTC or the app's resolver).
  */
 async function askForApp(
   turn: ConnectorAppTurn,
   toolCallId: string,
   run: boolean,
 ): Promise<ConnectorAppRunOutcome> {
-  if (runsInDesktopApp()) {
-    return {
-      kind: "unavailable",
-      reason: "Connector apps do not run in the desktop app yet. Open this thread in a browser.",
-    };
-  }
   const runConnectorApp = turn.client?.runConnectorApp;
   if (runConnectorApp === undefined) {
     return { kind: "unavailable", reason: "This computer does not serve connector apps." };
@@ -116,7 +118,7 @@ async function askForApp(
       turnId: turn.turnId,
       toolCallId,
       run,
-      platform: "web",
+      platform: runsInDesktopApp() ? "desktop" : "web",
       ...(run ? { scheme: workspaceScheme(document) } : {}),
     });
   } catch {
@@ -152,19 +154,42 @@ export default function ConnectorAppView(props: {
       generation.current += 1;
       const mine = generation.current;
       setState({ kind: "starting", app });
+      // On the desktop the page is asked for only once the prototype host
+      // that routes exactly its declared hosts (none in Strict) is ready.
+      const desktop = runsInDesktopApp();
+      if (desktop) {
+        const prepared = await prepareAppSurface(app.hosts);
+        if (mine !== generation.current) return;
+        if (prepared !== undefined) {
+          setState({ kind: "waiting", app, note: prepared });
+          return;
+        }
+      }
       const outcome = await askForApp(turn.current, toolCallId, true);
       if (mine !== generation.current) return;
       if (outcome.kind === "unavailable") {
         setState({ kind: "unavailable", reason: outcome.reason });
-      } else if (outcome.page === undefined) {
+        return;
+      }
+      if (outcome.page === undefined) {
         setState({
           kind: "waiting",
           app: outcome,
           note: "This computer did not offer the app's page.",
         });
-      } else {
-        setState({ kind: "running", app: outcome, page: outcome.page });
+        return;
       }
+      // The hosts changed between the two answers: the page runs where its
+      // own answer says.
+      if (desktop && outcome.hosts.join(",") !== app.hosts.join(",")) {
+        const prepared = await prepareAppSurface(outcome.hosts);
+        if (mine !== generation.current) return;
+        if (prepared !== undefined) {
+          setState({ kind: "waiting", app: outcome, note: prepared });
+          return;
+        }
+      }
+      setState({ kind: "running", app: outcome, page: outcome.page });
     },
     [toolCallId],
   );
@@ -188,6 +213,7 @@ export default function ConnectorAppView(props: {
     };
   }, [start, toolCallId]);
 
+  const stopButton = useRef<HTMLButtonElement | null>(null);
   const stop = useCallback((note?: string) => {
     generation.current += 1;
     setState((current) =>
@@ -213,7 +239,13 @@ export default function ConnectorAppView(props: {
       <div className="connector-app__bar">
         <p className="connector-app__label">{name} · outside content</p>
         {state.kind === "running" ? (
-          <OctantButton onClick={() => stop()} size="sm" type="button" variant="ghost">
+          <OctantButton
+            onClick={() => stop()}
+            ref={stopButton}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
             <Square aria-hidden="true" size={12} />
             Stop
           </OctantButton>
@@ -243,25 +275,159 @@ export default function ConnectorAppView(props: {
         </p>
       ) : null}
       {state.kind === "running" ? (
-        <ConnectorAppFrame
-          // A new ticket is a new page: the frame and its counts start over.
-          key={state.page}
-          permissions={app.permissions}
-          src={state.page}
-          stop={stop}
-          title={name}
-        />
+        runsInDesktopApp() ? (
+          <ConnectorAppSurface
+            hosts={app.hosts}
+            // A new ticket is a new page: the surface and its counts start over.
+            key={state.page}
+            permissions={app.permissions}
+            src={state.page}
+            stop={stop}
+            stopButton={stopButton}
+            title={name}
+          />
+        ) : (
+          <ConnectorAppFrame
+            // A new ticket is a new page: the frame and its counts start over.
+            key={state.page}
+            permissions={app.permissions}
+            src={state.page}
+            stop={stop}
+            title={name}
+          />
+        )
       ) : null}
     </section>
   );
 }
 
 /**
+ * What the app's page says over the bridge, wherever it is drawn. Each message
+ * is only a claim: a height is clamped, an error's text is cut, and a page
+ * that posts more than the renderer can afford is stopped.
+ */
+function useAppBridge(stop: (note: string) => void) {
+  const [height, setHeight] = useState(UNSIZED_APP_HEIGHT);
+  const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
+  const counted = useRef({ windowStart: Date.now(), received: 0 });
+  const take = useCallback(
+    (read: () => DesignBridgeMessage | undefined) => {
+      // Counted before the message is read, so malformed messages flood too.
+      const count = counted.current;
+      const now = Date.now();
+      if (now - count.windowStart >= 1_000) {
+        count.windowStart = now;
+        count.received = 0;
+      }
+      count.received += 1;
+      if (count.received > RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND) {
+        stop("The app sent more messages than Octant can read, so it was stopped.");
+        return;
+      }
+      const message = read();
+      if (message === undefined || message.type === "heartbeat") return;
+      // The reader has already clamped the height to the running bounds.
+      if (message.type === "size") {
+        setHeight(message.height);
+      } else {
+        setErrors((current) => [...current, message.message].slice(-RUNNING_DESIGN_MAX_ERRORS));
+      }
+    },
+    [stop],
+  );
+  return { height, errors, take };
+}
+
+/** Prepares the desktop's prototype host for an app's hosts; the reason it could not, if any. */
+async function prepareAppSurface(hosts: ReadonlyArray<string>): Promise<string | undefined> {
+  const prepared = await prepareDesktopSurface(
+    hosts.length === 0 ? undefined : { connectorAppHosts: hosts },
+  );
+  return prepared.status === "ready" ? undefined : prepared.reason;
+}
+
+function AppErrors(props: { readonly errors: ReadonlyArray<string> }) {
+  if (props.errors.length === 0) return null;
+  return (
+    <ul aria-label="App errors" className="connector-app__errors">
+      {props.errors.map((error, index) => (
+        <li className="connector-app__note" key={`${String(index)}:${error}`}>
+          {error}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The app's page in the desktop's prototype host: a process of its own whose
+ * resolver and proxy reach only the hosts the page declared, drawn as pixels
+ * on a canvas in the row. The host refuses every navigation and grants only
+ * the declared permissions; its bridge messages arrive as the host's events.
+ * The reserved shortcut moves focus to Stop.
+ */
+function ConnectorAppSurface(props: {
+  readonly src: string;
+  readonly title: string;
+  readonly hosts: ReadonlyArray<string>;
+  readonly permissions: ReadonlyArray<ConnectorAppPermission>;
+  readonly stop: (note: string) => void;
+  readonly stopButton: RefObject<HTMLButtonElement | null>;
+}) {
+  const { stop, stopButton } = props;
+  const { height, errors, take } = useAppBridge(stop);
+  const [width, setWidth] = useState(UNMEASURED_APP_WIDTH);
+  const surface = useRef<HTMLElement | null>(null);
+  const attach = useCallback((node: HTMLElement | null) => {
+    surface.current = node;
+  }, []);
+
+  useEffect(() => {
+    const node = surface.current;
+    if (node === null) return;
+    const measure = () => {
+      const measured = Math.round(node.getBoundingClientRect().width);
+      if (measured > 0) setWidth(Math.min(MAX_APP_WIDTH, measured));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const onBridge = useCallback(
+    (payload: unknown) => take(() => readDesignBridgePayload(payload)),
+    [take],
+  );
+  const onGone = useCallback(() => stop("The app's page went away, so it was stopped."), [stop]);
+  const onLeave = useCallback(() => stopButton.current?.focus(), [stopButton]);
+
+  return (
+    <>
+      <DesktopPrototypeSurface
+        attach={attach}
+        captureWheel={false}
+        className="connector-app__frame"
+        connectorApp={{ hosts: props.hosts, permissions: props.permissions }}
+        height={height}
+        onBridge={onBridge}
+        onGone={onGone}
+        onLeave={onLeave}
+        src={props.src}
+        style={{ height }}
+        title={props.title}
+        width={width}
+      />
+      <AppErrors errors={errors} />
+    </>
+  );
+}
+
+/**
  * The app's page in a frame. Only messages from this frame's own window on the
- * bridge channel are read, and each is only a claim: a height is clamped, an
- * error's text is cut, and a page that posts more than the renderer can afford
- * is stopped. The page's first load is its own; a second is a page it
- * navigated to, which is removed.
+ * bridge channel are read. The page's first load is its own; a second is a
+ * page it navigated to, which is removed.
  */
 function ConnectorAppFrame(props: {
   readonly src: string;
@@ -271,39 +437,18 @@ function ConnectorAppFrame(props: {
 }) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const loads = useRef(0);
-  const [height, setHeight] = useState(UNSIZED_APP_HEIGHT);
-  const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
   const { stop } = props;
+  const { height, errors, take } = useAppBridge(stop);
 
   useEffect(() => {
-    let windowStart = Date.now();
-    let received = 0;
     const onMessage = (event: MessageEvent) => {
       const page = frame.current?.contentWindow;
       if (page === null || page === undefined || event.source !== page) return;
-      // Counted before the message is read, so malformed messages flood too.
-      const now = Date.now();
-      if (now - windowStart >= 1_000) {
-        windowStart = now;
-        received = 0;
-      }
-      received += 1;
-      if (received > RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND) {
-        stop("The app sent more messages than Octant can read, so it was stopped.");
-        return;
-      }
-      const message = readDesignBridgeMessage(event, page);
-      if (message === undefined || message.type === "heartbeat") return;
-      // The reader has already clamped the height to the running bounds.
-      if (message.type === "size") {
-        setHeight(message.height);
-      } else {
-        setErrors((current) => [...current, message.message].slice(-RUNNING_DESIGN_MAX_ERRORS));
-      }
+      take(() => readDesignBridgeMessage(event, page));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [stop]);
+  }, [take]);
 
   const countLoad = useCallback(() => {
     loads.current += 1;
@@ -324,15 +469,7 @@ function ConnectorAppFrame(props: {
         title={props.title}
         {...(allow === undefined ? {} : { allow })}
       />
-      {errors.length === 0 ? null : (
-        <ul aria-label="App errors" className="connector-app__errors">
-          {errors.map((error, index) => (
-            <li className="connector-app__note" key={`${String(index)}:${error}`}>
-              {error}
-            </li>
-          ))}
-        </ul>
-      )}
+      <AppErrors errors={errors} />
     </>
   );
 }

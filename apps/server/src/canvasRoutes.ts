@@ -1,4 +1,4 @@
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
@@ -146,6 +146,7 @@ import {
   canvasDesignPagePath,
   canvasDesignPageRefusal,
   issueSharedDesignRun,
+  CONNECTOR_APP_MAX_DECLARED_HOSTS,
   connectorAppDeclaredHosts,
   connectorAppPagePolicy,
   isConnectorAppRunGrant,
@@ -776,7 +777,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         } catch {
           return failureResponse("Connector app request is invalid.", 400, origin);
         }
-        const outcome = await issueConnectorAppRun(dependencies, authenticatedWindowId, parsed);
+        const outcome = await issueConnectorAppRun(
+          dependencies,
+          authenticatedWindowId,
+          principal,
+          parsed,
+        );
         return jsonResponse(decodeConnectorAppRunOutcome(outcome), 200, origin);
       }
 
@@ -3526,10 +3532,17 @@ async function issuePublishedSnapshotRun(
  * or a paired device alike. Outside Strict it runs as soon as its page loads
  * and reaches the domains it declared; in Strict it waits for Run and has no
  * network, which the page's ticket and policy carry.
+ *
+ * A `mobile` ticket is the one page the route serves as a top-level document
+ * (the phone's WebView loads it as its own), so only a remote device's session
+ * may ask for one. A local window, which draws the page in a frame or the
+ * desktop's prototype host, is refused, and so is an agent grant's session:
+ * neither has a reason to hold a page that loads outside a frame.
  */
 async function issueConnectorAppRun(
   dependencies: CanvasRouteDependencies,
   windowId: WindowId,
+  principal: ClientPrincipal,
   input: ConnectorAppRunRequest,
 ): Promise<ConnectorAppRunOutcome> {
   const unavailable = (reason: string): ConnectorAppRunOutcome => ({ kind: "unavailable", reason });
@@ -3537,6 +3550,12 @@ async function issueConnectorAppRun(
   const find = dependencies.findConnectorApp;
   if (tickets === undefined || find === undefined) {
     return unavailable("This computer does not run connector apps.");
+  }
+  if (
+    input.platform === "mobile" &&
+    (principal.kind !== "remote-device" || isAgentGrantSession(principal))
+  ) {
+    return unavailable("Only a paired phone draws an app's page as its own document.");
   }
   let found: FoundConnectorApp | undefined;
   try {
@@ -3546,6 +3565,15 @@ async function issueConnectorAppRun(
   }
   if (found === undefined) return unavailable("That app is not kept in this thread.");
   const { app, strict } = found;
+  // Outside Strict the policy names every declared host, and the desktop
+  // routes at most 32; more would leave a page that runs in a browser but
+  // not on desktop, so it runs nowhere.
+  const declared = connectorAppDeclaredHosts(app.domains);
+  if (!strict && declared.kind === "too-many") {
+    return unavailable(
+      `This app declares ${String(declared.count)} hosts; Octant runs an app that declares at most ${String(CONNECTOR_APP_MAX_DECLARED_HOSTS)}.`,
+    );
+  }
   const grant: CanvasConnectorAppRunGrant = {
     kind: "connector-app",
     html: app.html,
@@ -3581,7 +3609,7 @@ async function issueConnectorAppRun(
     leftOut,
     strict,
     permissions: app.permissions,
-    hosts: strict ? [] : connectorAppDeclaredHosts(app.domains),
+    hosts: strict || declared.kind !== "declared" ? [] : declared.hosts,
     ...(page === undefined ? {} : { page }),
   };
 }

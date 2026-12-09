@@ -695,8 +695,8 @@ no domain, and that a browser frame is not network-contained, and
 follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
 cannot serve the app shows its reason as a quiet note. The view is loaded
-only when a row draws one. The desktop app does not draw apps yet and says to open
-the thread in a browser.
+only when a row draws one. The desktop app draws the page in its prototype host,
+on a canvas in the same place, with Stop outside it.
 
 ## Outside content on tool rows
 

@@ -91,7 +91,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { homedir, release as systemRelease } from "node:os";
+import { homedir, networkInterfaces, release as systemRelease } from "node:os";
+import { lookup as lookupHost } from "node:dns/promises";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -454,12 +455,18 @@ import {
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
+  createCanvasPrototypeSurfaces,
   spawnCanvasPrototypeHost,
   type CanvasPrototypeOwner,
   type CanvasPrototypeOwnerContentsPort,
-  type CanvasPrototypeSurface,
+  type CanvasPrototypeSurfaces,
 } from "./canvasPrototypeSurface";
-import { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
+import {
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  canvasPrototypeRoutesArguments,
+  pinConnectorAppHosts,
+  remoteOctantServerHost,
+} from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
   validateRemotePortForwardOpenRequest,
@@ -1665,7 +1672,7 @@ let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> |
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
 let browserExtensionBridge: ReturnType<typeof createExtensionBridge> | undefined;
-let canvasPrototypeSurface: CanvasPrototypeSurface | undefined;
+let canvasPrototypeSurface: CanvasPrototypeSurfaces | undefined;
 let appUpdateService: ReturnType<typeof createAppUpdateService> | undefined;
 let nightlyInstallerInstance: ReturnType<typeof createNightlyInstaller> | undefined;
 let credentialBackendPromise: Promise<DesktopCredentialBackend> | undefined;
@@ -4945,9 +4952,12 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     await shell.openExternal(validateExternalBrowserUrl(value));
   });
-  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
-    return await desktopCanvasPrototypeSurface().prepare(canvasPrototypeOwner(event.sender));
+    return await desktopCanvasPrototypeSurface().prepare(
+      canvasPrototypeOwner(event.sender),
+      request,
+    );
   });
   ipcMain.handle(IPC_CHANNELS.canvasPrototypeOpen, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
@@ -5634,25 +5644,52 @@ function canvasFrameGuardWebContents(window: BrowserWindow): CanvasFrameGuardWeb
 }
 
 /**
- * The prototype host, started when the first window prepares it. The packaged
- * app always runs its own entry, so the host is the same executable started
- * with the host's switch; unpackaged, Electron is told which entry to run.
+ * The prototype hosts, each started when the first window prepares it: the
+ * no-route host, and one for each set of hosts a connector app's page
+ * declared, judged to lead to the public internet and started with the
+ * routes argument pinning each to its judged address. The packaged app
+ * always runs its own entry, so a host is the same executable started with
+ * the host's switch; unpackaged, Electron is told which entry to run.
  */
-function desktopCanvasPrototypeSurface(): CanvasPrototypeSurface {
+function desktopCanvasPrototypeSurface(): CanvasPrototypeSurfaces {
   if (canvasPrototypeSurface !== undefined) return canvasPrototypeSurface;
   const entry = fileURLToPath(new URL("./entry.mjs", import.meta.url));
-  const surface = createCanvasPrototypeSurface({
-    launchHost: () =>
-      spawnCanvasPrototypeHost({
-        executable: process.execPath,
-        args: app.isPackaged
-          ? [CANVAS_PROTOTYPE_HOST_SWITCH]
-          : [entry, CANVAS_PROTOTYPE_HOST_SWITCH],
+  const surface = createCanvasPrototypeSurfaces({
+    // The machine's own interface addresses are read on every judgement, as
+    // the Allow network proxy reads them, since a laptop's networks change.
+    // A server the desktop reaches on another computer is reserved too, by
+    // its name and the addresses that name leads to, so an app's page never
+    // gets a direct route to it; when that name does not resolve, no app with
+    // declared hosts runs.
+    pin: async (hosts) =>
+      await pinConnectorAppHosts(hosts, {
+        lookup: async (host) =>
+          (await lookupHost(host, { all: true, verbatim: true })).map((entry) => entry.address),
+        server: remoteOctantServerHost(activeServerUrl),
+        reserved: () => ({
+          addresses: Object.values(networkInterfaces()).flatMap((entries) =>
+            (entries ?? []).map((entry) => entry.address),
+          ),
+          hosts: [],
+        }),
       }),
-    serverUrl: () => activeServerUrl,
-    fetch: globalThis.fetch,
-    brokerHeaders: desktopBrokerHeaders,
-    platform: process.platform,
+    surfaceFor: (routes) =>
+      createCanvasPrototypeSurface({
+        routes,
+        launchHost: () =>
+          spawnCanvasPrototypeHost({
+            executable: process.execPath,
+            args: [
+              ...(app.isPackaged ? [] : [entry]),
+              CANVAS_PROTOTYPE_HOST_SWITCH,
+              ...canvasPrototypeRoutesArguments(routes),
+            ],
+          }),
+        serverUrl: () => activeServerUrl,
+        fetch: globalThis.fetch,
+        brokerHeaders: desktopBrokerHeaders,
+        platform: process.platform,
+      }),
   });
   app.on("will-quit", () => surface.stop());
   canvasPrototypeSurface = surface;

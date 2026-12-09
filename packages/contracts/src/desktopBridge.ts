@@ -443,12 +443,29 @@ export type CanvasPrototypeSurfacePreparation =
   | { readonly status: "ready" }
   | { readonly status: "unavailable"; readonly reason: string };
 
+/**
+ * Which prototype host to prepare: the no-route host, or for a connector
+ * app's page with declared hosts, the host that routes exactly those.
+ */
+export interface CanvasPrototypeSurfaceRequest {
+  readonly connectorAppHosts?: ReadonlyArray<string>;
+}
+
 export interface CanvasPrototypeOpenRequest {
   readonly surfaceId: string;
   readonly src: string;
   readonly width: number;
   readonly height: number;
   readonly scaleFactor: number;
+  /**
+   * A connector app's page: the hosts and permissions the host's answer
+   * declared for it. The main process checks both before it routes a host or
+   * grants a permission.
+   */
+  readonly connectorApp?: {
+    readonly hosts: ReadonlyArray<string>;
+    readonly permissions: ReadonlyArray<"camera" | "microphone" | "geolocation" | "clipboardWrite">;
+  };
 }
 
 export type CanvasPrototypeOpenResult =

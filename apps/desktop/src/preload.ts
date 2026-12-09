@@ -63,6 +63,7 @@ import type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
@@ -283,9 +284,12 @@ export interface OctantHostBridge {
   /**
    * Asks the main process to close the network of the surface a running Canvas
    * prototype is drawn in. A prototype is only drawn once this is ready, and is
-   * never drawn anywhere else.
+   * never drawn anywhere else. A connector app's page with declared hosts
+   * names them, and runs in a host that routes those alone.
    */
-  readonly prepareCanvasPrototypeSurface: () => Promise<CanvasPrototypeSurfacePreparation>;
+  readonly prepareCanvasPrototypeSurface: (
+    request?: CanvasPrototypeSurfaceRequest,
+  ) => Promise<CanvasPrototypeSurfacePreparation>;
   /**
    * Opens a running Canvas prototype in the prototype host, under an id the
    * window chose. Only a ticketed design page on this host opens.
@@ -775,9 +779,11 @@ export function createHostBridge(
       }
       return invoke(IPC_CHANNELS.attentionBadge, count);
     },
-    prepareCanvasPrototypeSurface: async () =>
+    prepareCanvasPrototypeSurface: async (request?: CanvasPrototypeSurfaceRequest) =>
       decodeCanvasPrototypeSurfacePreparation(
-        await ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface),
+        await (request === undefined
+          ? ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface)
+          : ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface, request)),
       ),
     openCanvasPrototype: async (request: CanvasPrototypeOpenRequest) =>
       decodeCanvasPrototypeOpenResult(await ipc.invoke(IPC_CHANNELS.canvasPrototypeOpen, request)),
