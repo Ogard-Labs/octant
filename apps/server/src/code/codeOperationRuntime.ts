@@ -1278,6 +1278,8 @@ export interface CodeOperationRuntime {
     command: unknown,
     options?: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult>;
+  /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
+  pullProjectFolder?: CodeOperationService["pullProjectFolder"];
   inspectTerminal(
     windowId: WindowId,
     input: import("@octant/contracts").CodeTerminalInspectionRequest,
@@ -2521,6 +2523,7 @@ export function createCodeOperationRuntime(
       });
     },
     revokeApprovals: (windowId) => approvalStore?.revokeWindow(windowId),
+    pullProjectFolder: (input, signal) => service.pullProjectFolder(input, signal),
     execute: async (windowId, rawCommand, executeOptions) => {
       // A turn counts as running for a compaction from the moment it passes the
       // compaction check until it is launched or refused, because it reads the
@@ -3584,6 +3587,14 @@ function approvalWording(
           command.dirty === "stash"
             ? "Uncommitted changes are stashed first."
             : "Refused if the checkout has uncommitted changes.",
+        ].join("\n");
+        break;
+      case "pull-git":
+        message = "Pull this checkout's branch?";
+        effectDetail = [
+          "Fetches the branch from its remote and fast-forwards the checkout to it.",
+          "Refused if the branch has diverged; nothing is merged or rebased.",
+          `HEAD ${command.expectedHeadOid}`,
         ].join("\n");
         break;
       case "push-git":
@@ -6042,6 +6053,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * checkout root. `executionPolicy` on a live turn's thread is its clamped
    * posture, so a Plan turn is not reported.
    */
+  /** Whether any turn, at any level, is running or waiting in this checkout root. */
+  turnRunningIn(checkoutRoot: string): boolean {
+    for (const active of this.#active.values()) {
+      if (
+        active.checkoutRoot === checkoutRoot &&
+        (active.state === "running" || active.state === "waiting")
+      )
+        return true;
+    }
+    return false;
+  }
+
   threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
     const writing: CodeThread[] = [];
     for (const active of this.#active.values()) {
@@ -10226,6 +10249,28 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
       }),
     push: (input) => git.push(input),
     switchBranch: (input) => git.switchBranch(input),
+    pull: async (input) => {
+      const result = await git.pull(input);
+      if (result.status !== "rejected") return result;
+      // A pull names only refusals the pane can explain: a branch the remote
+      // lacks, one that diverged, or a checkout that changed or holds no
+      // branch since the person looked.
+      switch (result.reason) {
+        case "remote-unavailable":
+        case "no-remote-branch":
+          return { status: "rejected", reason: "no-remote-branch" };
+        case "not-fast-forward":
+        case "index-locked":
+        case "invalid-remote":
+          return { status: "rejected", reason: result.reason };
+        case "detached-head":
+        case "unborn-head":
+        case "invalid-branch":
+          return { status: "rejected", reason: "invalid-branch" };
+        default:
+          return { status: "rejected", reason: "stale-state" };
+      }
+    },
     unstage: (input) => git.unstage(input),
     checkpoint: (input) => git.checkpoint(input),
     restoreCheckpoint: (input) => git.restoreCheckpoint(input),

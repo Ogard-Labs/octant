@@ -653,8 +653,12 @@ host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`
 with a desktop **Browse…** folder picker through a single-use brokered receipt
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
-reported and refused—while existing worktrees stay where they are; and **Start
-from remote**, a switch on by default), **Branches** (**Branch prefix**,
+reported and refused—while existing worktrees stay where they are; **Start
+from remote**, a switch on by default; **Fetch in the background**, seconds
+between background fetches for every Project, 30 unless changed and 0 for off;
+and **Pull the default branch**, a switch off by default that also follows the
+Scope; see [Background fetch and
+pull](code-worktrees.md#background-fetch-and-pull)), **Branches** (**Branch prefix**,
 `octant/` unless changed, checked on blur and refusing Windows-reserved
 segments; and **Branch name**: Prefix and short id, Prefix and words from the
 prompt leaving out secrets and paths, or opt-in Semantic prefix (model)

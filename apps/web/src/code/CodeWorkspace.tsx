@@ -1386,6 +1386,7 @@ function GitWorkspaceSurface(
         : { onReviewPullRequest: () => props.onOpenSurface!("code-pr") })}
       {...(props.approvals?.git === undefined ? {} : { requestApproval: props.approvals.git })}
       scope={effectiveScope}
+      strict={props.controller.activeView?.thread.strict ?? props.strictDefault ?? true}
     />
   );
 }

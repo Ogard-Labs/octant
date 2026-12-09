@@ -109,6 +109,10 @@ interface MutationPort {
   ): Promise<void>;
   /** Optional: a mutation fake without it cannot settle a push the host lost. */
   remoteHead?: GitMutationPort["remoteHead"];
+  /** Optional: a mutation fake without it refuses a pull as unavailable. */
+  fastForward?: GitMutationPort["fastForward"];
+  /** Optional: a mutation fake without it leaves the background fetch off. */
+  fetchRemote?: GitMutationPort["fetchRemote"];
   /** Optional: a mutation fake without it refuses to bring a run home. */
   mergeBranch?: (
     input: Parameters<GitMutationPort["mergeBranch"]>[0],
@@ -767,6 +771,85 @@ export class GitService {
   ): ReturnType<GitMutationPort["remoteHead"]> {
     if (this.#mutation.remoteHead === undefined) return { status: "unavailable" };
     return this.#mutation.remoteHead(input, signal);
+  }
+
+  /**
+   * Fetch a remote into its remote-tracking refs without touching the
+   * checkout. It is not queued behind the checkout's mutations: it writes no
+   * branch, index or file a mutation reads.
+   */
+  async fetchRemote(
+    input: Parameters<GitMutationPort["fetchRemote"]>[0],
+    signal?: AbortSignal,
+  ): ReturnType<GitMutationPort["fetchRemote"]> {
+    if (this.#mutation.fetchRemote === undefined) return { status: "failed", reason: "failed" };
+    return this.#mutation.fetchRemote(input, signal);
+  }
+
+  /**
+   * Fast-forward the checked-out branch to the remote's branch of the same
+   * name, against the checkout as it was read when the pull was sent: a
+   * changed state token or head refuses it as stale, before the fetch and
+   * again after it, and a branch that diverged is left as it was.
+   */
+  pull(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly remote: string;
+      readonly expectedHeadOid: string;
+      readonly expectedStateToken: string;
+      readonly git: "host" | "confined";
+      readonly timeoutMs: number;
+      readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The request's live admission, asked again once the queue reaches it. */
+      readonly current?: () => boolean;
+      /** The remote branch was fetched just now; the pull does not fetch it again. */
+      readonly fetched?: true;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitServiceResult> {
+    return this.#serialized(input.checkoutId, async () => {
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
+      const current = await this.#ready(input.checkoutRoot, signal);
+      if (!current) return { status: "unavailable" };
+      if (current.stateToken !== input.expectedStateToken)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "unborn") return { status: "rejected", reason: "unborn-head" };
+      if (current.head.oid !== input.expectedHeadOid)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "detached") return { status: "rejected", reason: "detached-head" };
+      if (!current.remotes.some((remote) => remote.name === input.remote))
+        return { status: "rejected", reason: "remote-unavailable" };
+      if (this.#mutation.fastForward === undefined) return { status: "unavailable" };
+      const branch = current.head.name;
+      return this.#mutation.fastForward(
+        {
+          checkoutRoot: current.checkoutRoot,
+          remote: input.remote,
+          branch,
+          expectedHeadOid: input.expectedHeadOid,
+          git: input.git,
+          timeoutMs: input.timeoutMs,
+          ...(input.fetched === true ? { fetched: true as const } : {}),
+          // Read again after the fetch: the token covers the index and the
+          // files as well as the branch and head.
+          stillCurrent: async () => {
+            if (input.current?.() === false) return false;
+            const after = await this.#ready(input.checkoutRoot, signal);
+            return (
+              after !== undefined &&
+              after.stateToken === input.expectedStateToken &&
+              after.head.kind === "branch" &&
+              after.head.name === branch &&
+              after.head.oid === input.expectedHeadOid
+            );
+          },
+          ...mutationPolicy(input.executionPolicy),
+        },
+        signal,
+      );
+    });
   }
 
   push(

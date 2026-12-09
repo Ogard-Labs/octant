@@ -542,6 +542,103 @@ decision, 2026-11-12; a browser the host's own person paired does both as a
 window does, and a hub-introduced or restricted device is refused); nothing is journaled, because none of
 these folders is Octant's.
 
+## Background fetch and pull
+
+The host keeps each active local Code Project's remote-tracking branches
+current, so Environment can say how far a thread's branch is behind without a
+network read of its own (maintainer decision, 2026-12-07).
+
+- **Background fetch.** For each remote the Project's threads deliver to
+  (`origin` when none names one), the host runs
+  `git fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head -- <remote>`
+  in the Project's own folder. It writes remote-tracking refs and objects only:
+  no branch, index, file, tag, submodule or `FETCH_HEAD` changes, and nothing
+  is pruned. Settings › Worktrees › **Fetch in the background** sets the
+  interval in seconds for every Project (0 to 86,400; absent is 30; 0 turns
+  it off). The host checks every five seconds, so a shorter interval acts as
+  five; while both fetch slots are busy, or fetch is off, the check reads no
+  Project at all. The most overdue repository is fetched first, so slow
+  repositories that hold both slots cannot keep the others from ever being
+  fetched. Fetch keeps running while no window or client is connected:
+  routines and pull request watches read the same refs. A server Project's
+  folder is not fetched.
+- **Which Git.** Outside Strict the fetch runs on the host's own Git with the
+  person's configuration, including the system configuration that holds the
+  macOS keychain helper Apple's Git ships with, credential helpers and SSH
+  agent, with every prompt off (`GIT_TERMINAL_PROMPT=0`,
+  `GCM_INTERACTIVE=Never`). When the Project or any
+  of its threads is under Strict, it runs on the confined Git every other
+  mutation uses. Octant supplies no credential of its own either way. Host
+  Git runs in a session of its own, with `SSH_ASKPASS_REQUIRE=never` and no
+  inherited `GIT_ASKPASS` or `SSH_ASKPASS`, so nothing can prompt, and its
+  whole process group stops at the time limit.
+- **What the background fetch runs.** Nobody asked for the background fetch,
+  so it runs no code the repository names beyond what reaching the remote
+  needs: `-c core.hooksPath=/dev/null -c core.fsmonitor=false` and
+  `--no-auto-maintenance` keep hooks (`reference-transaction` among them), the
+  file monitor and automatic `gc` or maintenance from running, and
+  `-c core.askPass=` keeps an askpass program the person's configuration names
+  from opening a prompt. The automatic pull's fast-forward runs with the same
+  `-c` settings, so no `post-merge` hook runs with nobody watching. Credential
+  helpers, `core.sshCommand` and URL rewrites stay, because the fetch cannot
+  reach the remote without them; a provider outside Strict that can write
+  `.git/config` can therefore name a command the fetch runs, as it can for the
+  person's own `git pull`. The person's own Pull runs Git as their own
+  `git pull` would.
+- **Bounds.** At most two fetches run at once across the host, and each stops
+  after five minutes. A failed fetch backs off on the shared cache backoff
+  (30 seconds, doubling to 15 minutes) instead of retrying hot. These, and the
+  five-second check, are resource bounds on a background job the host starts
+  by itself: they limit no action of the person, whose own Pull is not paced
+  by them. Environment names
+  why a repository's fetch is paused: `off`, `no-remote-branch`,
+  `auth-failed`, `timeout` or `backoff`. Nothing about a background fetch is
+  journaled.
+- **Commits behind.** Environment counts
+  `git rev-list --count HEAD..refs/remotes/<delivery remote>/<branch>` for the
+  branch the checkout holds, against the ref the last fetch wrote. It is
+  absent when that ref does not exist or a detached HEAD holds no branch,
+  never invented as zero.
+- **Pull.** `pull-git` (the operation scope, `gitOperationId`,
+  `expectedStateToken`, `expectedHeadOid`) fetches the delivery remote's
+  branch of the checkout's own name, then runs `git merge --ff-only`. It never
+  merges or rebases: a branch that has diverged is refused as
+  `not-fast-forward` and left as it was, and a branch the remote lacks as
+  `no-remote-branch`. Pull fast-forwards to what the remote holds when it
+  runs, not to the count Environment showed. The token and head bind it to
+  the checkout as it was read when the person clicked: they are checked
+  before the fetch and again after it, together with the branch, so a switch,
+  a commit or a staged file that lands while the fetch is on the network
+  stops the pull as `stale-state` and no other branch is fast-forwarded.
+  Only the person, or a device paired as the person, sends it; an agent's
+  route never carries it, which holds nothing back because the agent's own
+  shell can still run `git pull` (hard line: authority is checked on the host
+  before any side effect). Plan refuses it (hard line: Plan is read-only). It
+  shows no card outside Strict; under Strict below Full access it needs the
+  approval bound to it. It runs while a turn runs, as the person's own
+  `git pull` would, and is refused only while another overwrite of the folder
+  (a switch, a restore, an automatic pull) is in flight, because two writers
+  of one folder's branch and files would leave it half of each (this protects
+  the folder's data). Git gets five minutes for it: a Git process that never
+  ends would hold the folder's overwrite slot forever, so the pull stops
+  there, says Git did not finish in five minutes, and can be run again. Its
+  result is `git-mutation-state` with mutation `pull`; its runtime work is
+  kind `git` and reaches the network.
+- **Auto-pull.** Settings › Worktrees › **Pull the default branch** (every
+  Project, or per Project; absent is off) fast-forwards a Project's own folder
+  after a background fetch when the folder is on the remote's default branch
+  (`refs/remotes/<remote>/HEAD`), clean, with nothing to push and something
+  to take, and only after a fetch of the remote that branch tracks. Worktrees
+  and other branches are never pulled. It uses the branch the background
+  fetch just wrote, takes the same per-checkout Git queue as the person's
+  Pull and registers as an overwrite of the folder, so a switch, restore or
+  Pull is refused while it runs and it never starts during one. It waits
+  (`turn-running`) while any thread in that folder, Plan included, has a
+  running turn, because a turn that read a file before the pull would write
+  its stale copy back; the next fetch tries again. The person's own Pull does
+  not wait for turns. A refused or failed auto-pull leaves the folder as it
+  was and is logged on the host only.
+
 ## Forking a checkout
 
 A Code fork (`fork-code-thread`) is a managed-worktree creation the host

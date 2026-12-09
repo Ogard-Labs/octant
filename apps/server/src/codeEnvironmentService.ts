@@ -54,7 +54,15 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
   constructor(
     private readonly options: {
       readonly projects: Pick<ProjectServiceApi, "bootstrap">;
-      readonly git: Pick<GitEnvironmentPort, "observe">;
+      readonly git: Pick<GitEnvironmentPort, "observe"> &
+        Partial<Pick<GitEnvironmentPort, "commitsBehind">>;
+      /**
+       * Why background fetch is not keeping a Project's remote-tracking refs
+       * current, or undefined while it runs as set.
+       */
+      readonly backgroundFetchStopped?: (
+        projectId: ProjectId,
+      ) => "off" | "no-remote-branch" | "auth-failed" | "timeout" | "backoff" | undefined;
       readonly clock: () => string;
       readonly code?: CodeEnvironmentThreadSource;
       readonly now?: () => number;
@@ -207,8 +215,22 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
       observedAt: this.options.clock(),
     };
     if (result.status === "ready") {
+      // Behind is counted for the branch HEAD holds, against the delivery
+      // remote the thread pushes to; a detached HEAD has no such branch.
+      const countBehind = this.options.git.commitsBehind;
+      const remote = countBehind === undefined ? undefined : thread.deliveryTarget.remoteName;
+      const commitsBehind =
+        countBehind !== undefined && remote !== undefined && result.branch.kind === "named"
+          ? await countBehind.call(this.options.git, root, remote, result.branch.name, signal)
+          : undefined;
+      const stopped = this.options.backgroundFetchStopped?.(project.id);
       return {
-        observation: decodeCodeEnvironmentObservation({ ...base, ...withoutChangedFiles(result) }),
+        observation: decodeCodeEnvironmentObservation({
+          ...base,
+          ...withoutChangedFiles(result),
+          ...(commitsBehind === undefined ? {} : { commitsBehind }),
+          ...(stopped === undefined ? {} : { backgroundFetchStopped: stopped }),
+        }),
         ...(result.changedFiles === undefined ? {} : { changedFiles: result.changedFiles }),
       };
     }

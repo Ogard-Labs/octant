@@ -4454,7 +4454,10 @@ decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
    Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
    reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`), or
-   `Clean`, with `Commit or push` (for changes or a named branch) and `Create pull request` (for a
+   `Clean`; commits behind the delivery remote's branch (`N commits behind`, with **Pull**,
+   counted against the ref the host's background fetch keeps current, and a muted line when that
+   fetch is paused for credentials, a time-out or a missing remote; see
+   [Background fetch and pull](code-worktrees.md#background-fetch-and-pull)); with `Commit or push` (for changes or a named branch) and `Create pull request` (for a
    named branch) sitting side by side when readable. A `…` menu (`More for changes`) at the group
    header's right edge holds `New thread in this Project`.
 3. **Pull requests** (omitted when the Project is not on GitHub): lists only pull requests linked

@@ -49,6 +49,13 @@
   host is contacted, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
+  Git traffic is the last kind: the host fetches each active local Code
+  Project's delivery remotes in the background (on by default, every 30
+  seconds; Settings › Worktrees › Fetch in the background, 0 for off). It
+  reaches only the remotes the repository already names, with the person's
+  own Git setup and credentials, or confined Git under Strict, and Octant adds
+  no credential of its own
+  ([Background fetch and pull](code-worktrees.md#background-fetch-and-pull)).
 
 ## Request and response decoding
 

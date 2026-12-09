@@ -777,6 +777,20 @@ const SwitchGitBranch = Schema.Struct({
   expectedStateToken: GitStateToken,
   dirty: Schema.Literals(["refuse", "stash"]),
 });
+/**
+ * Fast-forward this thread's checkout to the delivery remote's branch of the
+ * same name. The host fetches that branch first and refuses a branch that has
+ * diverged; it never merges or rebases. Only the person, or a device paired as
+ * the person, sends it; no agent tool does. The state token and head bind the
+ * pull to the checkout as it was read when the person clicked.
+ */
+const PullGit = Schema.Struct({
+  kind: Schema.Literal("pull-git"),
+  ...OperationScope,
+  gitOperationId: CodeGitOperationId,
+  expectedStateToken: GitStateToken,
+  expectedHeadOid: GitObjectId,
+});
 const PushGit = Schema.Struct({
   kind: Schema.Literal("push-git"),
   ...OperationScope,
@@ -1431,6 +1445,7 @@ export const CODE_OPERATION_COMMAND_KINDS = [
   "stage-git",
   "commit-git",
   "switch-git-branch",
+  "pull-git",
   "push-git",
   "create-pull-request",
   "update-pull-request",
@@ -1476,6 +1491,7 @@ export const CodeOperationCommand = Schema.Union([
   DiscardGitChanges,
   CommitGit,
   SwitchGitBranch,
+  PullGit,
   PushGit,
   UnstageGit,
   DraftGitText,
@@ -1656,6 +1672,7 @@ const GitMutationResult = Schema.Struct({
     "discard",
     "commit",
     "switch-branch",
+    "pull",
     "push",
     "revert",
     "restore-checkpoint",
@@ -1689,6 +1706,8 @@ const GitMutationResult = Schema.Struct({
       "branch-in-use",
       "dirty-checkout",
       "unsupported-git",
+      "no-remote-branch",
+      "not-fast-forward",
     ]),
   ),
   /**
@@ -3114,6 +3133,7 @@ const APPROVAL_GATED_OPERATION_KINDS = new Set([
   "rewind-code-thread",
   "commit-git",
   "switch-git-branch",
+  "pull-git",
   "push-git",
   "create-pull-request",
   "update-pull-request",

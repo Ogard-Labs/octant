@@ -4948,6 +4948,171 @@ function providerTurnFixture(
   return { service, turns, events, git, evidence };
 }
 
+describe("CodeOperationService pull", () => {
+  const pullCommand = {
+    kind: "pull-git",
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    gitOperationId: decodeCodeOperationId("54545454-5454-4545-8545-545454545454"),
+    expectedStateToken: "f".repeat(64),
+    expectedHeadOid: "a".repeat(40),
+  } as const;
+
+  function pullFixture(
+    input: {
+      readonly executionPolicy?: CodeThread["executionPolicy"];
+      readonly strict?: boolean;
+      readonly approved?: boolean;
+      readonly runningTurn?: boolean;
+    } = {},
+  ) {
+    const activeThread = decodeCodeThread({
+      ...thread(),
+      executionPolicy: input.executionPolicy ?? "auto-accept-edits",
+    });
+    const pull = vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) }));
+    const validate = vi.fn(async () => input.approved === true);
+    const service = new CodeOperationService({
+      authority: {
+        readThread: vi.fn(() => activeThread),
+        readCheckout: vi.fn(() =>
+          decodeCodeCheckoutIdentity({
+            id: ids.checkout,
+            repositoryId: activeThread.repositoryId,
+            kind: "existing-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T10:00:00.000Z",
+          }),
+        ),
+        canAccessProject: vi.fn(async () => true),
+        approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+        resolveCheckoutRoot: vi.fn(async () => ({
+          checkoutRoot: "/tmp/repo",
+          credentialReferences: [],
+        })),
+      } as never,
+      approvals: { validate },
+      threadStrict: () => input.strict ?? true,
+      terminals: {} as never,
+      repositoryTests: {} as never,
+      git: { observe: vi.fn(), pull } as never,
+      pullRequests: {} as never,
+      reviewFindings: {} as never,
+      turns: {
+        start: vi.fn(),
+        answerInput: vi.fn(),
+        answerApproval: vi.fn(),
+        cancel: vi.fn(),
+        holdsTurn: () => input.runningTurn === true,
+        threadsWritingIn: () => [],
+        turnRunningIn: () => input.runningTurn === true,
+      },
+      evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
+      events: {
+        replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+        append: vi.fn(),
+      } as never,
+    });
+    return { service, pull, validate };
+  }
+
+  it("pulls on the person's click outside Strict with no card, while a turn runs, on the host's Git", async () => {
+    const { service, pull, validate } = pullFixture({ strict: false, runningTurn: true });
+    await expect(
+      service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "git-mutation-state",
+      mutation: "pull",
+      state: "completed",
+      headOid: "b".repeat(40),
+    });
+    expect(validate).not.toHaveBeenCalled();
+    expect(pull).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/tmp/repo",
+        remote: "origin",
+        expectedHeadOid: "a".repeat(40),
+        expectedStateToken: "f".repeat(64),
+        git: "host",
+      }),
+    );
+  });
+
+  it("needs the bound approval under Strict below Full access and then pulls on confined Git", async () => {
+    const waiting = pullFixture({ strict: true });
+    await expect(
+      waiting.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "waiting", message: "Code operation requires approval." },
+    });
+    expect(waiting.pull).not.toHaveBeenCalled();
+
+    const approved = pullFixture({ strict: true, approved: true });
+    await expect(
+      approved.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "git-mutation-state", mutation: "pull", state: "completed" });
+    expect(approved.pull).toHaveBeenCalledWith(expect.objectContaining({ git: "confined" }));
+  });
+
+  const folderPull = {
+    checkoutId: String(ids.checkout),
+    checkoutRoot: "/tmp/repo",
+    remote: "origin",
+    expectedHeadOid: "a".repeat(40),
+    expectedStateToken: "f".repeat(64),
+    git: "host" as const,
+    timeoutMs: 1_000,
+  };
+
+  it("leaves the Project folder for the next fetch while any turn runs in it", async () => {
+    const { service, pull } = pullFixture({ runningTurn: true, executionPolicy: "plan" });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({
+      status: "turn-running",
+    });
+    expect(pull).not.toHaveBeenCalled();
+  });
+
+  it("takes the person's Pull queue without fetching again, and refuses the person's Pull while it runs", async () => {
+    const { service, pull } = pullFixture({ strict: false });
+    let finish: (() => void) | undefined;
+    pull.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ status: "applied", oid: "b".repeat(40) });
+        }),
+    );
+    const automatic = service.pullProjectFolder(folderPull);
+    await Promise.resolve();
+    expect(pull).toHaveBeenCalledWith(
+      expect.objectContaining({ checkoutId: String(ids.checkout), fetched: true }),
+    );
+    await expect(
+      service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({ status: "busy" });
+    finish?.();
+    await expect(automatic).resolves.toEqual({ status: "applied" });
+  });
+
+  it("refuses a pull an agent sends, and any pull in Plan", async () => {
+    const agent = pullFixture({ strict: false });
+    await expect(agent.service.execute(ids.window, pullCommand)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    expect(agent.pull).not.toHaveBeenCalled();
+
+    const plan = pullFixture({ strict: false, executionPolicy: "plan" });
+    await expect(
+      plan.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(plan.pull).not.toHaveBeenCalled();
+  });
+});
+
 describe("CodeOperationService branch switch", () => {
   const switchCommand = {
     kind: "switch-git-branch",

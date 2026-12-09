@@ -658,6 +658,82 @@ describe("GitService", () => {
     );
   });
 
+  it("pulls only the checked-out branch from the observation the person saw", async () => {
+    const observation = readyObservation();
+    const mutation = {
+      ...mutationPort(),
+      fastForward: vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) })),
+    };
+    const service = new GitService({ observe: vi.fn(async () => observation) }, mutation);
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      expectedHeadOid: headOid,
+      expectedStateToken: observation.stateToken,
+      git: "host" as const,
+      timeoutMs: 1_000,
+    };
+
+    await expect(service.pull({ ...base, expectedStateToken: "stale" })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, expectedHeadOid: "c".repeat(40) })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, remote: "upstream" })).resolves.toEqual({
+      status: "rejected",
+      reason: "remote-unavailable",
+    });
+    await expect(service.pull({ ...base, current: () => false })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    expect(mutation.fastForward).not.toHaveBeenCalled();
+
+    await expect(service.pull(base)).resolves.toEqual({ status: "applied", oid: "b".repeat(40) });
+    expect(mutation.fastForward).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/repo",
+        remote: "origin",
+        branch: "main",
+        expectedHeadOid: headOid,
+        git: "host",
+        timeoutMs: 1_000,
+      }),
+      undefined,
+    );
+  });
+
+  it("refuses a pull as stale when the checkout changed while the branch was fetched", async () => {
+    const observation = readyObservation();
+    const observe = vi.fn(async () => observation);
+    const mutation = {
+      ...mutationPort(),
+      fastForward: vi.fn(async (input: { readonly stillCurrent?: () => Promise<boolean> }) => {
+        // The person stages a file while the fetch is on the network.
+        observe.mockResolvedValue({ ...observation, stateToken: "after-staging" });
+        return (await input.stillCurrent?.()) === false
+          ? ({ status: "rejected", reason: "stale-state" } as const)
+          : ({ status: "applied", oid: "b".repeat(40) } as const);
+      }),
+    };
+    const service = new GitService({ observe }, mutation);
+    await expect(
+      service.pull({
+        checkoutId: "checkout-1",
+        checkoutRoot: "/repo",
+        remote: "origin",
+        expectedHeadOid: headOid,
+        expectedStateToken: observation.stateToken,
+        git: "host",
+        timeoutMs: 1_000,
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+  });
+
   it("lets a detached checkout switch to a local branch with the same protections", async () => {
     const observation = {
       ...readyObservation(),

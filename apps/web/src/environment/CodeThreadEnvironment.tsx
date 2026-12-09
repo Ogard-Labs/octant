@@ -96,6 +96,7 @@ const MoveToWorktreeDialog = lazy(() =>
 const LinkedIssuesDialog = lazy(() =>
   import("./LinkedIssuesDialog").then((module) => ({ default: module.LinkedIssuesDialog })),
 );
+import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
 import { CODE_DELIVERY_OUTCOME_OPTIONS } from "../code/composer/CodeDeliveryOutcomeSelector";
 
@@ -170,6 +171,11 @@ export interface CodeThreadEnvironmentProps {
     readonly dirty: "refuse" | "stash";
     readonly expectedStateToken: string;
   }) => Promise<SwitchCodeBranchOutcome>;
+  /**
+   * Fast-forwards this thread's branch to its remote. Absent hides Pull on
+   * the commits-behind row; the host refuses a branch that diverged.
+   */
+  readonly onPull?: () => Promise<PullCodeBranchOutcome>;
   /** Opens the existing Move to Project dialog for this thread. */
   readonly onMoveToProject?: () => void;
   /**
@@ -315,6 +321,31 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     readyObservation?.commitsAhead !== undefined && readyObservation.commitsAhead > 0
       ? readyObservation.commitsAhead
       : undefined;
+  // Counted against the remote-tracking branch the host's background fetch
+  // keeps current; nothing is fetched to draw it.
+  const commitsBehind =
+    readyObservation?.commitsBehind !== undefined && readyObservation.commitsBehind > 0
+      ? readyObservation.commitsBehind
+      : undefined;
+  const backgroundFetchStopped = readyObservation?.backgroundFetchStopped;
+  const [pulling, setPulling] = useState(false);
+  const [pullMessage, setPullMessage] = useState<string | undefined>(undefined);
+  const onPull = props.onPull;
+  const pull = useCallback(async () => {
+    if (onPull === undefined) return;
+    setPulling(true);
+    setPullMessage(undefined);
+    try {
+      const outcome = await onPull();
+      if (outcome.status === "refused") setPullMessage(outcome.message);
+      void controller.refresh();
+    } catch {
+      // The pull is loaded on first use; a failed load sent nothing.
+      setPullMessage("Pull could not load. Check the connection and try again.");
+    } finally {
+      setPulling(false);
+    }
+  }, [onPull, controller]);
   const [prReviewSettingsOpen, setPrReviewSettingsOpen] = useState(false);
   const [prSnapshot, setPrSnapshot] = useState<CodeProjectPullRequestView | undefined>(undefined);
   const [prRefreshing, setPrRefreshing] = useState(false);
@@ -410,7 +441,11 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       if (onSwitchBranch === undefined) {
         return { status: "refused" as const, message: "Branch switching is unavailable." };
       }
-      const outcome = await onSwitchBranch(request);
+      // The switch is loaded on first use; a failed load sent nothing.
+      const outcome = await onSwitchBranch(request).catch(() => ({
+        status: "refused" as const,
+        message: "Branch switching could not load. Check the connection and try again.",
+      }));
       // A completed switch moved the head this panel reports; the host already
       // journaled it and this read only follows what was recorded.
       if (outcome.status === "ok") void controller.refresh();
@@ -423,7 +458,10 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     if (onObserveBranchState === undefined) {
       return { status: "refused", message: "The checkout could not be read." };
     }
-    return onObserveBranchState();
+    return onObserveBranchState().catch(() => ({
+      status: "refused" as const,
+      message: "The checkout could not be read.",
+    }));
   }, [onObserveBranchState]);
   // Only a local checkout has a HEAD the switch can move: a remote root and a
   // plain folder are reported as themselves, and "New task in this Project" is
@@ -826,6 +864,42 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 label="Commit or push"
                 onClick={props.onOpenGit}
               />
+            ) : null}
+            {commitsBehind !== undefined ? (
+              <div className="environment-row environment-row--with-action">
+                <EnvironmentTile icon={GitCommitHorizontal} />
+                <span className="environment-row__title">
+                  {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
+                </span>
+                {onPull === undefined ? null : (
+                  <OctantButton
+                    className="environment-row__inline-action window-no-drag"
+                    disabled={pulling || props.threadPolicy === "plan"}
+                    onClick={() => void pull()}
+                    size="xs"
+                    type="button"
+                    variant="outline"
+                  >
+                    Pull
+                  </OctantButton>
+                )}
+              </div>
+            ) : null}
+            {pullMessage === undefined ? null : (
+              <p className="environment-row__note" role="status">
+                {pullMessage}
+              </p>
+            )}
+            {backgroundFetchStopped === "auth-failed" ||
+            backgroundFetchStopped === "timeout" ||
+            backgroundFetchStopped === "no-remote-branch" ? (
+              <p className="environment-row__note">
+                {backgroundFetchStopped === "auth-failed"
+                  ? "Background fetch paused: the remote refused Git's credentials."
+                  : backgroundFetchStopped === "timeout"
+                    ? "Background fetch paused: the last fetch took too long."
+                    : "Background fetch paused: the remote could not be found."}
+              </p>
             ) : null}
             <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
             {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (

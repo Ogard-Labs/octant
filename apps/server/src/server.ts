@@ -1023,6 +1023,7 @@ export function startOctantServer(
       projectPullRequestActionService,
       projectPullRequestSummary,
       observeProjectRemotes,
+      checkoutFetchCadence,
       projectPullRequestCadence,
       projectPullRequestService,
       projectRoutes,
@@ -1042,6 +1043,7 @@ export function startOctantServer(
       codeEvidence,
       isProjectPolicyTargetAllowed,
       resolveHostStrict,
+      resolveProjectStrict,
       resolveThreadStrict,
       selectCodeConversation,
       worktreeBranchSuggestion,
@@ -3765,6 +3767,12 @@ export function startOctantServer(
           }
           try {
             projectPullRequestCadence.stop();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
+            // Aborts any background fetch or auto-pull still running.
+            checkoutFetchCadence.stop();
           } catch (error) {
             shutdownFailure ??= error;
           }

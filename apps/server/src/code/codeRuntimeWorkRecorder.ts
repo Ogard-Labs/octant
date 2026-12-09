@@ -327,6 +327,7 @@ export function codeRuntimeWorkPlan(
     case "cancel-repository-test":
       return { id: command.testRunId, kind: "test", starts: false, reachesNetwork: false };
     case "commit-git":
+    case "pull-git":
     case "push-git":
     case "reverse-git-hunks":
     case "discard-git-changes":
@@ -336,7 +337,8 @@ export function codeRuntimeWorkPlan(
         id: command.gitOperationId,
         kind: "git",
         starts: true,
-        reachesNetwork: command.kind === "push-git",
+        // A pull fetches its branch before it fast-forwards.
+        reachesNetwork: command.kind === "push-git" || command.kind === "pull-git",
         ...(command.kind === "push-git"
           ? {
               remoteStep: {
