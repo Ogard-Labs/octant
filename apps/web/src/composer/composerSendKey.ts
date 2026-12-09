@@ -138,12 +138,23 @@ export function composerEnterIntent(
 ): ComposerEnterIntent | undefined {
   if (event.isComposing === true || event.nativeEvent?.isComposing === true) return undefined;
   const chord = chordFromEvent(event, apple);
+  // On a Mac, Ctrl+Enter has always done what ⌘↩ does in the composer; it
+  // still does for the default chords, while a recorded chord is used as recorded.
+  const controlAsCommand =
+    apple && event.ctrlKey && !event.metaKey
+      ? chordFromEvent({ ...event, ctrlKey: false, metaKey: true }, apple)
+      : undefined;
+  const pressed = (target: OctantChord) =>
+    sameChord(chord, target) ||
+    (controlAsCommand !== undefined &&
+      (sameChord(target, MOD_ENTER) || sameChord(target, MOD_SHIFT_ENTER)) &&
+      sameChord(controlAsCommand, target));
   const other = otherSendChord(keybindings, sendKey, value);
   if (sendNeedsMod(sendKey, value)) {
-    if (sameChord(chord, MOD_ENTER)) return "send";
-    return other !== undefined && sameChord(chord, other) ? "send-other" : undefined;
+    if (pressed(MOD_ENTER)) return "send";
+    return other !== undefined && pressed(other) ? "send-other" : undefined;
   }
-  if (other !== undefined && sameChord(chord, other)) return "send-other";
+  if (other !== undefined && pressed(other)) return "send-other";
   if (event.key !== "Enter" || event.shiftKey) return undefined;
   return "send";
 }

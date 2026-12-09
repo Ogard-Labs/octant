@@ -1411,11 +1411,6 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   );
 }
 
-/**
- * “medium” reads as “Medium” beside the model the control belongs to. A
- * provider's “xhigh” capitalised as “Xhigh”, which reads as a typo, so it is
- * spelled out.
- */
 interface ChordTarget {
   readonly listed: boolean;
   readonly hasLevels: boolean;
@@ -1430,6 +1425,11 @@ const NO_CHORD_TARGET: ChordTarget = {
   stepProvider: () => undefined,
 };
 
+/**
+ * “medium” reads as “Medium” beside the model the control belongs to. A
+ * provider's “xhigh” capitalised as “Xhigh”, which reads as a typo, so it is
+ * spelled out.
+ */
 function levelLabel(value: string): string {
   if (value === "xhigh") return "Extra high";
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;

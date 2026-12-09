@@ -958,7 +958,9 @@ describe("ComposerModelPicker", () => {
       expect(chord(prompt, "M", { metaKey: true, shiftKey: true })).toBe(true);
       const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
       const group = within(menu).getByRole("group", { name: "Effort level" });
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The effort chord's focus move runs once the dialog has opened; by the
+      // time the dialog holds focus, the model chord has had its chance to move it.
+      await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(within(group).getByRole("button", { name: "Medium" })).not.toHaveFocus();
     });
 

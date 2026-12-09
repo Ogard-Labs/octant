@@ -85,6 +85,19 @@ describe("the composer's send key", () => {
     ).toBe("send");
   });
 
+  it("on a Mac, Control+Enter does what ⌘↩ does for the default chords", () => {
+    const defaults = resolveKeybindings({}, true);
+    expect(composerEnterIntent(enter({ ctrl: true }), "enter", "x", true, defaults)).toBe(
+      "send-other",
+    );
+    expect(composerEnterIntent(enter({ ctrl: true }), "mod-enter", "x", true, defaults)).toBe(
+      "send",
+    );
+    expect(
+      composerEnterIntent(enter({ ctrl: true, shift: true }), "mod-enter", "x", true, defaults),
+    ).toBe("send-other");
+  });
+
   it("with ⌘↩ for multi-line prompts, Enter sends one line and breaks the line once the prompt has two", () => {
     expect(sendNeedsMod("mod-enter-multiline", "one line")).toBe(false);
     expect(sendNeedsMod("mod-enter-multiline", "two\nlines")).toBe(true);
