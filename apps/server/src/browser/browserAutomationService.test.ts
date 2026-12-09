@@ -3225,7 +3225,7 @@ describe("BrowserAutomationService", () => {
           request: request({ kind: "record-start" }),
           capturedBy: "person",
         });
-        expect(started.recording).toMatchObject({ by: "person" });
+        expect(started.recording).toEqual({ by: "person", startedAt: expect.any(String) });
         expect(service.inspect(windowId, threadOne, contextOne).recording).toMatchObject({
           by: "person",
         });
