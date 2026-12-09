@@ -1283,7 +1283,9 @@ thread recorded. It answers the bytes as data only: `application/octet-stream`
 whatever the file is, `nosniff`, `Content-Security-Policy: default-src 'none';
 sandbox`, `Content-Disposition: attachment`, and `Cache-Control: private,
 no-store`, so a file is never rendered as a page with the app's origin and is
-not kept in the HTTP cache. A sent picture's chip is drawn from the host's small picture in Chat and
+not kept in the HTTP cache. It serves the sent file's original bytes, a
+picture's metadata included, unlike the picture read, whose pictures carry
+none. A sent picture's chip is drawn from the host's small picture in Chat and
 Work, and from the file in Code, read once for each file and not again when
 the thread refreshes; the viewer reads the file (in Work the host's large
 picture) when a chip opens, together with the strip's other pictures so it can
