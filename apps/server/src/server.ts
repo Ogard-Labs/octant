@@ -1578,6 +1578,7 @@ export function startOctantServer(
       hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
+      githubAdmittedHosts,
       threadUnfinishedWork,
       imageDescriber,
       resolveThreadStrict,

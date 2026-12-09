@@ -53,6 +53,28 @@ describe("where a composer's Project keeps its pull requests and issues", () => 
     await expect(find(windowId, "work")).resolves.toEqual({});
   });
 
+  it("keeps an Enterprise repository's host, for a Code Project and for a Work folder on an admitted host", async () => {
+    const find = createTrackerMentionProjects({
+      projects: projects([
+        {
+          id: "code",
+          type: "code",
+          connectedRepository: { host: "github.acme.example", owner: "acme", repository: "app" },
+        },
+        { id: "work", type: "work", binding: { canonicalRoot: "/notes" } },
+      ]),
+      remotes: async () => [remote("https://code.acme.example/acme/notes.git")],
+      admittedHosts: () => new Set(["code.acme.example"]),
+    });
+
+    await expect(find(windowId, "code")).resolves.toEqual({
+      repository: { owner: "acme", name: "app", host: "github.acme.example" },
+    });
+    await expect(find(windowId, "work")).resolves.toEqual({
+      repository: { owner: "acme", name: "notes", host: "code.acme.example" },
+    });
+  });
+
   it("answers nothing for a Project the window does not hold", async () => {
     const find = createTrackerMentionProjects({ projects: projects([]), remotes: vi.fn() });
 

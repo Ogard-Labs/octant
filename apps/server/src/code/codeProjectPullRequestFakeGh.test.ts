@@ -474,6 +474,26 @@ describe("fake-gh project pull-request port", () => {
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
   });
 
+  it("lists each connected repository with its own host, so Home reads none on another host", async () => {
+    const { service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+
+    const listed = await service.listConnectedRepositories(windowId);
+
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ projectId: projectA, repositoryName: "r1", host: "github.com" }),
+        expect.objectContaining({
+          projectId: projectB,
+          repositoryName: "r2",
+          host: "code.example.com",
+        }),
+      ]),
+    );
+  });
+
   it("waits for gh's first profile read before naming an Enterprise Project's host after a restart", async () => {
     let hosts: ReadonlySet<string> = new Set();
     const { service } = enterpriseBoard(

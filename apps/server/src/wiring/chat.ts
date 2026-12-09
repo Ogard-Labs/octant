@@ -160,6 +160,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     IntegrationsWiring,
     | "agentMessageProjection"
     | "agentMessageService"
+    | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearIssueContextService"
     | "threadOutsideContentMarks"
@@ -227,6 +228,7 @@ export function wireChat(deps: ChatDependencies) {
     gitObservationPort,
     projectService,
     trackerMentionTrackers,
+    githubAdmittedHosts,
     threadAwaitsHarnessApproval,
     agentMessageProjection,
     agentMessageService,
@@ -1097,6 +1099,7 @@ export function wireChat(deps: ChatDependencies) {
       windowProject: createTrackerMentionProjects({
         projects: projectService,
         remotes: (root) => gitObservationPort.observeRemotes(root),
+        admittedHosts: () => githubAdmittedHosts.current(),
       }),
     });
     const threadMentionRoutes = createThreadMentionRouteHandler({

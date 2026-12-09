@@ -1799,6 +1799,7 @@ export class CodeProjectPullRequestService {
       readonly projectId: ProjectId;
       readonly repositoryOwner: string;
       readonly repositoryName: string;
+      readonly host: string;
     }>
   > {
     return (await this.#resolveProjects(windowId))
@@ -1810,6 +1811,7 @@ export class CodeProjectPullRequestService {
         projectId: project.projectId,
         repositoryOwner: project.repositoryOwner,
         repositoryName: project.repositoryName,
+        host: this.repositoryHost(project.projectId),
       }));
   }
 
