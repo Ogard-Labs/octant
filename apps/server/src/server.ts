@@ -2667,7 +2667,7 @@ export function startOctantServer(
             return targets.map((target) => ({
               memberId: target.memberId,
               displayName: target.name,
-              reachable: target.accepting !== false,
+              reachable: target.reachable && target.accepting !== false,
             }));
           },
           updatePreferences: async (patch) => {

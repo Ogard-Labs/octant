@@ -986,14 +986,18 @@ export class DelegatingSpokeService {
   }
 
   /**
-   * Each reachable member's Projects this host may delegate to, as that member
-   * lists them under the grant it gave this host. A member that cannot be
-   * reached or refuses is left out rather than failing the list.
+   * Every member this host may ask, with the Projects each lets this host
+   * delegate to under the grant it gave this host. A member that does not
+   * answer stays listed as unreachable, and one that answers but refuses or
+   * lists nothing stays listed with no Projects, so the agent sees every
+   * computer and knows why it cannot place work on one.
    */
   async listTargets(): Promise<
     ReadonlyArray<{
       readonly memberId: string;
       readonly name: string;
+      /** False when the member did not answer just now; nothing is queued for it. */
+      readonly reachable: boolean;
       readonly projects: DelegationProjectListing["projects"];
       /** False when that member's person stopped accepting delegated work. */
       readonly accepting?: boolean;
@@ -1003,26 +1007,27 @@ export class DelegatingSpokeService {
     const listed = await Promise.all(
       (this.#options.members?.() ?? []).map(async (memberId) => {
         const target = this.#options.target(memberId);
-        const origin = target.status === "member" ? memberOrigin(target.member) : undefined;
-        if (target.status !== "member" || origin === undefined) return [];
+        if (target.status !== "member") return [];
+        const name = target.member.name;
+        const origin = memberOrigin(target.member);
+        const unreachable = [{ memberId, name, reachable: false, projects: [] }];
+        if (origin === undefined) return unreachable;
         const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.projects, {});
-        if (answer.status === "unreachable" || !answer.response.ok) return [];
+        if (answer.status === "unreachable") return unreachable;
+        const answered = { memberId, name, reachable: true, projects: [] };
+        if (!answer.response.ok) return [answered];
         try {
           const listing = decodeDelegationProjectListing(await answer.response.json());
-          // A member that stopped accepting stays listed, so the agent knows why
-          // it cannot place work there.
-          if (listing.projects.length === 0 && listing.accepting !== false) return [];
           return [
             {
-              memberId,
-              name: target.member.name,
+              ...answered,
               projects: listing.projects,
               ...(listing.accepting === undefined ? {} : { accepting: listing.accepting }),
               ...(listing.load === undefined ? {} : { load: listing.load }),
             },
           ];
         } catch {
-          return [];
+          return [answered];
         }
       }),
     );

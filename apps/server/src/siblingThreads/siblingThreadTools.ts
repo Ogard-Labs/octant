@@ -332,12 +332,22 @@ export class SiblingThreadsService {
         : projectId === undefined
           ? []
           : source.projectThreads(projectId);
+    // Each connected computer is named with whether it answered just now, so
+    // the agent sees one that is asleep instead of losing it from the list.
+    const remote = caller.widerView === true ? source.remote : undefined;
+    const members =
+      remote === undefined
+        ? []
+        : await Promise.all(
+            remote.members().map(async (member) => ({
+              ...member,
+              reachable: await remote.reachable(member.memberId),
+            })),
+          );
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
     const listed = listSiblingThreads(liveCaller, candidates);
-    const members =
-      liveCaller.widerView === true && source.remote !== undefined ? source.remote.members() : [];
     const answer = decodeSiblingThreadsToolResult({
       status: "listed",
       threads: listed.threads.map((thread) => ({

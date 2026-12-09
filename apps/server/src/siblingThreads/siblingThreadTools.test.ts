@@ -122,6 +122,8 @@ interface HarnessOptions {
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
+  /** Other computers' threads: the caller's turn is a person's, so it sees wider. */
+  readonly remote?: SiblingThreadSource["remote"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -177,6 +179,7 @@ function harness(options: HarnessOptions = {}) {
       readOptions?.observeAnswerProvider?.(options.answerProvider);
       return transcripts.get(String(threadId));
     },
+    ...(options.remote === undefined ? {} : { widerView: true, remote: options.remote }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -352,6 +355,33 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
+  it("a list on a person's turn names each connected computer and whether it answered", async () => {
+    const desk = "d0000000-0000-4000-8000-000000000001";
+    const laptop = "d0000000-0000-4000-8000-000000000002";
+    const { call, marks } = harness({
+      remote: {
+        members: () => [
+          { memberId: desk as never, name: "Desk" },
+          { memberId: laptop as never, name: "Laptop" },
+        ],
+        reachable: async (memberId) => String(memberId) === desk,
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "refused", kind: "unavailable" }),
+      },
+    });
+
+    const { result, isError } = await call({ operation: "list" });
+
+    expect(isError).toBe(false);
+    expect(unframe(result).members).toEqual([
+      { memberId: desk, name: "Desk", reachable: true },
+      { memberId: laptop, name: "Laptop", reachable: false },
+    ]);
+    // Their names are another computer's text: the caller is marked first.
+    expect(marks()).toHaveLength(1);
+  });
+
   it("lists only the other open Code threads of the caller's Project, most recently changed first", async () => {
     const { call, threads } = harness();
     threads.set(

@@ -188,6 +188,8 @@ export type SiblingThreadRefuseReason = typeof SiblingThreadRefuseReason.Type;
 export const SiblingThreadMemberSummary = Schema.Struct({
   memberId: HubMemberId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  /** Whether that computer answered just now; one that did not stays listed, and nothing is queued for it. */
+  reachable: Schema.Boolean,
 });
 export type SiblingThreadMemberSummary = typeof SiblingThreadMemberSummary.Type;
 

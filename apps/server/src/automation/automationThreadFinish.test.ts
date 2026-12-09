@@ -1844,6 +1844,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     const memberId = "d0000000-0000-4000-8000-000000000009";
     const listed = await listRemoteFinishWaitTargets({
       members: () => [{ memberId: memberId as never, name: "Workstation" }],
+      reachable: async () => true,
       list: async () => ({
         status: "listed",
         response: {
