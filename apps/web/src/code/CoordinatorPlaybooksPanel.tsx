@@ -1,5 +1,9 @@
-import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
-import type { CodeThreadId } from "@octant/contracts";
+import {
+  createPlaybookClient,
+  PlaybookClientFailure,
+  type PlaybookClient,
+} from "@octant/client-runtime/playbook-client";
+import { decodeCodeThreadId } from "@octant/contracts";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -67,8 +71,11 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
   const load = useCallback(async () => {
     try {
       setView(await hostClient.read(coordinatorThreadId));
-    } catch {
-      setMessage("Playbooks are unavailable.");
+      setMessage(undefined);
+    } catch (error) {
+      setMessage(
+        error instanceof PlaybookClientFailure ? error.message : "Playbooks are unavailable.",
+      );
     }
   }, [hostClient, coordinatorThreadId]);
 
@@ -81,11 +88,10 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
   const act = async (command: PlaybookPersonCommand) => {
     setBusy(true);
     try {
+      // The client answers every refusal, including one it could not send, as a value.
       const result = await hostClient.execute(command);
-      setMessage(result.status === "ok" ? undefined : result.message);
-      await load();
-    } catch {
-      setMessage("Octant could not reach the host.");
+      if (result.status === "ok") await load();
+      else setMessage(result.message);
     } finally {
       setBusy(false);
     }
@@ -153,7 +159,7 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
                       void act({
                         kind: "delete-playbook",
                         // The pane names its own coordinator thread.
-                        threadId: coordinatorThreadId as CodeThreadId,
+                        threadId: decodeCodeThreadId(coordinatorThreadId),
                         name: playbook.name,
                       })
                     }

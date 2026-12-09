@@ -2459,15 +2459,6 @@ function renderCodeTab(
                       : props.onSelectPullRequest?.(row.pullRequest.identity)
                   }
                   source={coordinatorWorkers}
-                  {...(props.projectServerUrl === undefined ||
-                  props.projectWindowCapability === undefined
-                    ? {}
-                    : {
-                        playbookHost: {
-                          serverUrl: props.projectServerUrl,
-                          windowCapability: props.projectWindowCapability,
-                        },
-                      })}
                 />
               )}
             </CodeThreadEnvironment>

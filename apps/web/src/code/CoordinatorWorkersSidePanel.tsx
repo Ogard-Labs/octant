@@ -1,7 +1,7 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { BookOpen, X } from "../ui/icons";
+import { X } from "../ui/icons";
 import { PullRequestChip } from "./PullRequestChip";
 import {
   COORDINATOR_WORKER_STATE_WORDS,
@@ -12,51 +12,9 @@ import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 
 /**
- * The Workers panel beside a coordinator's transcript, with its Playbooks
- * entry. It loads when Workers is first opened, so it costs the window's
- * first load nothing.
+ * The Workers panel beside a coordinator's transcript. It loads when Workers
+ * is first opened, so it costs the window's first load nothing.
  */
-
-const CoordinatorPlaybooksPanel = lazy(() => import("./CoordinatorPlaybooksPanel"));
-
-/**
- * The Playbooks button in the Workers panel's header. The dialog it opens, and
- * the client and schemas behind it, load on first press.
- */
-function CoordinatorPlaybooksButton(props: {
-  readonly coordinatorThreadId: string;
-  readonly serverUrl: string;
-  readonly windowCapability: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <OctantButton
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-        ref={button}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        <BookOpen aria-hidden="true" size={14} />
-        Playbooks
-      </OctantButton>
-      {open ? (
-        <Suspense fallback={null}>
-          <CoordinatorPlaybooksPanel
-            coordinatorThreadId={props.coordinatorThreadId}
-            onClose={() => setOpen(false)}
-            restoreFocus={button}
-            serverUrl={props.serverUrl}
-            windowCapability={props.windowCapability}
-          />
-        </Suspense>
-      ) : null}
-    </>
-  );
-}
 
 function WorkerRow(props: {
   readonly row: CoordinatorWorkerRow;
@@ -179,8 +137,6 @@ export default function CoordinatorWorkersPanel(props: {
   readonly source: CoordinatorWorkersSource;
   readonly now?: number;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
-  /** The host the coordinator's playbooks are read from; absent hides Playbooks. */
-  readonly playbookHost?: { readonly serverUrl: string; readonly windowCapability: string };
 }) {
   const [, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   const now = props.now ?? Date.now();
@@ -192,12 +148,6 @@ export default function CoordinatorWorkersPanel(props: {
     >
       <header className="coordinator-workers-panel__header">
         <h2>Workers</h2>
-        {props.playbookHost === undefined ? null : (
-          <CoordinatorPlaybooksButton
-            coordinatorThreadId={props.coordinatorThreadId}
-            {...props.playbookHost}
-          />
-        )}
         <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
           <X aria-hidden="true" size={14} />
         </OctantIconButton>

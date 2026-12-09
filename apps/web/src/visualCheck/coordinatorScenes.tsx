@@ -1,5 +1,10 @@
 import { decodePlaybooksView } from "@octant/contracts/playbook";
 import CoordinatorPlaybooksPanel from "../code/CoordinatorPlaybooksPanel";
+import {
+  CoordinatorDoneWhenButton,
+  CoordinatorPlaybooksButton,
+  CoordinatorWorkersToggle,
+} from "../code/CoordinatorWorkersPanel";
 import CoordinatorWorkersPanel from "../code/CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
 import { VISUAL_NOW } from "./fixtures";
@@ -7,8 +12,9 @@ import { drawn } from "./surfaceScenes";
 import "../code/coordinator-workers.css";
 
 /**
- * Scenes for a coordinator thread's Workers panel and the Playbooks dialog it
- * opens, drawn by the real components over fixed data with no host behind them.
+ * Scenes for a coordinator thread's pane header with its Workers panel, and the
+ * Playbooks dialog its header opens, drawn by the real components over fixed
+ * data with no host behind them.
  */
 
 const THREAD = "11111111-1111-4111-8111-111111111111";
@@ -90,22 +96,33 @@ function workerRow(
   };
 }
 
-function WorkersScene() {
+function HeaderAndWorkersScene() {
   return (
-    <div style={{ display: "flex", height: "100vh", justifyContent: "flex-end" }}>
-      <CoordinatorWorkersPanel
-        coordinatorThreadId={THREAD}
-        coordinatorTitle="Backlog"
-        now={Date.parse(VISUAL_NOW)}
-        playbookHost={{ serverUrl: "http://127.0.0.1:1", windowCapability: "visual-check" }}
-        source={{
-          rows: [
-            workerRow("w1", "Pick a fix for the build", "needs-you"),
-            workerRow("w2", "Sort the failures", "working"),
-          ],
-          onOpenWorker: () => undefined,
-        }}
-      />
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      <span className="coordinator-header-controls">
+        <CoordinatorDoneWhenButton count={2} onClick={() => undefined} />
+        <CoordinatorWorkersToggle coordinatorThreadId={THREAD} needsYouCount={1} workerCount={2} />
+        <CoordinatorPlaybooksButton
+          coordinatorThreadId={THREAD}
+          serverUrl="http://127.0.0.1:1"
+          windowCapability="visual-check"
+        />
+      </span>
+      <div style={{ display: "flex", flex: 1, justifyContent: "flex-end", minHeight: 0 }}>
+        {/* The real slot loads this body on first open; the scene draws it directly. */}
+        <CoordinatorWorkersPanel
+          coordinatorThreadId={THREAD}
+          coordinatorTitle="Backlog"
+          now={Date.parse(VISUAL_NOW)}
+          source={{
+            rows: [
+              workerRow("w1", "Pick a fix for the build", "needs-you"),
+              workerRow("w2", "Sort the failures", "working"),
+            ],
+            onOpenWorker: () => undefined,
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -116,5 +133,5 @@ export const COORDINATOR_RENDERERS = [
     render: () => <PlaybooksScene />,
     settled: drawn(".coordinator-playbooks__run"),
   },
-  { id: "coordinator-workers-playbooks", render: () => <WorkersScene /> },
+  { id: "coordinator-header-workers", render: () => <HeaderAndWorkersScene /> },
 ];

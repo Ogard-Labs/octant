@@ -1,5 +1,5 @@
-import { ListChecks, Network } from "../ui/icons";
-import { lazy, Suspense } from "react";
+import { BookOpen, ListChecks, Network } from "../ui/icons";
+import { Suspense, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
@@ -7,6 +7,7 @@ import {
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
+import { RetryOnLoadFailure, retryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
 
 /** The workers a coordinator's thread shows, and the action that opens one. */
@@ -160,9 +161,10 @@ export function CoordinatorWorkerCards(props: {
   );
 }
 
-// The panel, and the Playbooks dialog it opens, load when Workers is first
-// opened, so a coordinator's pane adds nothing to the window's first load.
-const CoordinatorWorkersSidePanel = lazy(() => import("./CoordinatorWorkersSidePanel"));
+// The Workers panel and the Playbooks dialog load on first open, so a
+// coordinator's pane adds only its header buttons to the window's first load.
+const CoordinatorWorkersSidePanel = retryableLazy(() => import("./CoordinatorWorkersSidePanel"));
+const CoordinatorPlaybooksPanel = retryableLazy(() => import("./CoordinatorPlaybooksPanel"));
 
 /** The panel beside the transcript while this coordinator's Workers button has it open. */
 export function CoordinatorWorkersPanelSlot(props: {
@@ -170,12 +172,66 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorTitle: string;
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
-  readonly playbookHost?: { readonly serverUrl: string; readonly windowCapability: string };
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (
-    <Suspense fallback={null}>
-      <CoordinatorWorkersSidePanel {...props} />
-    </Suspense>
+    <RetryOnLoadFailure what="Workers">
+      {(attempt) => {
+        const Panel = CoordinatorWorkersSidePanel(attempt);
+        return (
+          <Suspense fallback={null}>
+            <Panel {...props} />
+          </Suspense>
+        );
+      }}
+    </RetryOnLoadFailure>
   ) : null;
+}
+
+/**
+ * The Playbooks button in a coordinator's pane header beside Workers. The
+ * dialog it opens, and the client and schemas behind it, load on first press.
+ */
+export function CoordinatorPlaybooksButton(props: {
+  readonly coordinatorThreadId: string;
+  readonly serverUrl: string;
+  readonly windowCapability: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <OctantButton
+        aria-expanded={open}
+        className="coordinator-workers-toggle window-no-drag"
+        onClick={() => setOpen(true)}
+        onPointerDown={(event) => event.stopPropagation()}
+        ref={button}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        <BookOpen aria-hidden="true" size={14} />
+        Playbooks
+      </OctantButton>
+      {open ? (
+        <RetryOnLoadFailure what="Playbooks">
+          {(attempt) => {
+            const Dialog = CoordinatorPlaybooksPanel(attempt);
+            return (
+              <Suspense fallback={null}>
+                <Dialog
+                  coordinatorThreadId={props.coordinatorThreadId}
+                  onClose={() => setOpen(false)}
+                  restoreFocus={button}
+                  serverUrl={props.serverUrl}
+                  windowCapability={props.windowCapability}
+                />
+              </Suspense>
+            );
+          }}
+        </RetryOnLoadFailure>
+      ) : null}
+    </>
+  );
 }

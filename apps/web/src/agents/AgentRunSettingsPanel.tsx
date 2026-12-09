@@ -267,31 +267,49 @@ export function AgentRunSettingsPanel(props: {
   );
 }
 
-const PLAYBOOK_LIMIT_ROWS: ReadonlyArray<{
-  readonly key: keyof PlaybookLimits;
-  readonly label: string;
-  readonly description: string;
-  readonly settingId: string;
-}> = [
-  {
-    key: "stepsPerPlaybook",
+const PLAYBOOK_LIMIT_ROWS: Readonly<
+  Record<keyof PlaybookLimits, { readonly label: string; readonly description: string }>
+> = {
+  stepsPerPlaybook: {
     label: "Steps per playbook",
     description: "How many steps a coordinator's saved playbook may have.",
-    settingId: "playbook-steps",
   },
-  {
-    key: "playbooksPerProject",
+  playbooksPerProject: {
     label: "Playbooks per Project",
     description: "How many playbooks one Project may keep.",
-    settingId: "playbook-count",
   },
-  {
-    key: "resultBytes",
+  resultBytes: {
     label: "Bytes per step result",
     description: "How large one step's result may be.",
-    settingId: "playbook-result-bytes",
   },
-];
+};
+
+/** One playbook limit's row; each caller names its Settings id so search indexes it. */
+function PlaybookLimitRow(props: {
+  readonly limit: keyof PlaybookLimits;
+  readonly settingId: string;
+  readonly value: number;
+  readonly onChange: (limit: keyof PlaybookLimits, value: number) => void;
+}) {
+  const row = PLAYBOOK_LIMIT_ROWS[props.limit];
+  return (
+    <SettingRow
+      description={row.description}
+      label={row.label}
+      scope="app"
+      settingId={props.settingId}
+    >
+      <OctantNumberStepper
+        field
+        label={row.label}
+        max={Number.MAX_SAFE_INTEGER}
+        min={1}
+        onChange={(value) => props.onChange(props.limit, value)}
+        value={props.value}
+      />
+    </SettingRow>
+  );
+}
 
 /**
  * The three coordinator playbook limits. They have defaults and no ceiling;
@@ -368,24 +386,24 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
   return (
     <SettingsSection title="Coordinator playbooks">
       <div className="setgroup">
-        {PLAYBOOK_LIMIT_ROWS.map((row) => (
-          <SettingRow
-            description={row.description}
-            key={row.key}
-            label={row.label}
-            scope="app"
-            settingId={row.settingId}
-          >
-            <OctantNumberStepper
-              field
-              label={row.label}
-              max={Number.MAX_SAFE_INTEGER}
-              min={1}
-              onChange={(value) => change(row.key, value)}
-              value={view.limits[row.key]}
-            />
-          </SettingRow>
-        ))}
+        <PlaybookLimitRow
+          limit="stepsPerPlaybook"
+          onChange={change}
+          settingId="playbook-steps"
+          value={view.limits.stepsPerPlaybook}
+        />
+        <PlaybookLimitRow
+          limit="playbooksPerProject"
+          onChange={change}
+          settingId="playbook-count"
+          value={view.limits.playbooksPerProject}
+        />
+        <PlaybookLimitRow
+          limit="resultBytes"
+          onChange={change}
+          settingId="playbook-result-bytes"
+          value={view.limits.resultBytes}
+        />
       </div>
       {message === undefined ? null : (
         <p className="agent-run-settings-panel__message" role="status">

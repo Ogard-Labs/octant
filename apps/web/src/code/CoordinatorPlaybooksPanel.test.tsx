@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { PlaybookClientFailure } from "@octant/client-runtime/playbook-client";
 import type { PlaybooksView } from "@octant/contracts/playbook";
 import CoordinatorPlaybooksPanel from "./CoordinatorPlaybooksPanel";
 
@@ -75,5 +76,43 @@ describe("the coordinator's Playbooks panel", () => {
       choice: "Revert",
       reason: "Smaller change",
     });
+  });
+
+  it("shows the host's reason for a refusal and clears it once the playbooks load", async () => {
+    const user = userEvent.setup();
+    const read = vi
+      .fn<() => Promise<PlaybooksView>>()
+      .mockRejectedValueOnce(
+        new PlaybookClientFailure("You cannot reach that thread's playbooks from here.", 403),
+      )
+      .mockResolvedValue(view());
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "refused",
+        error: "http-413",
+        message: "That command is too large.",
+      })
+      .mockResolvedValue({ status: "ok" });
+    const props = {
+      client: { read, execute },
+      coordinatorThreadId: THREAD,
+      onClose: () => undefined,
+      serverUrl: "http://127.0.0.1:1",
+      windowCapability: "cap",
+    };
+    const { rerender } = render(<CoordinatorPlaybooksPanel {...props} />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "You cannot reach that thread's playbooks from here.",
+    );
+
+    rerender(<CoordinatorPlaybooksPanel {...props} coordinatorThreadId={THREAD} key="again" />);
+    const run = await screen.findByRole("article", { name: "Fix the build" });
+    expect(screen.queryByRole("status")).toBeNull();
+
+    await user.click(within(run).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("That command is too large.");
+    await user.click(within(run).getByRole("button", { name: "Revert" }));
+    await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 });

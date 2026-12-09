@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CoordinatorPlaybooksButton,
   CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
@@ -67,26 +68,20 @@ describe("the coordinator's Workers panel", () => {
     expect(onOpenWorker).toHaveBeenCalledWith("d1");
   });
 
-  it("offers Playbooks only when it knows the host, and gives focus back when the dialog closes", async () => {
+  it("opens Playbooks from the pane header and gives focus back when the dialog closes", async () => {
     const user = userEvent.setup();
     // The dialog's read fails here; the dialog still opens and closes.
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("{}", { status: 500 })),
     );
-    const panel = (playbookHost?: { serverUrl: string; windowCapability: string }) => (
-      <CoordinatorWorkersPanel
+    render(
+      <CoordinatorPlaybooksButton
         coordinatorThreadId="c"
-        coordinatorTitle="Backlog"
-        now={NOW}
-        source={{ rows, onOpenWorker: vi.fn() }}
-        {...(playbookHost === undefined ? {} : { playbookHost })}
-      />
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
     );
-    const { rerender } = render(panel());
-    expect(screen.queryByRole("button", { name: "Playbooks" })).toBeNull();
-
-    rerender(panel({ serverUrl: "http://127.0.0.1:1", windowCapability: "cap" }));
     const playbooks = screen.getByRole("button", { name: "Playbooks" });
     await user.click(playbooks);
     const dialog = await screen.findByRole("dialog", { name: "Playbooks" });
