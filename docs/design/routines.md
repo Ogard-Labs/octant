@@ -320,14 +320,24 @@ Chat still take no app-managed tools.
   the person or an agent. A longer prompt is cut, never refused: a task with
   no placeholder sends the framed event, which loses its end; a task with
   placeholders sends only their values, whose longest lose their ends and then
-  whole values are left out from the last, each marked where it was cut. A
+  whole values are left out from the last. The prompt bound's cuts are marked
+  in place, `[cut: N characters]` in the event and `[value left out]` for a
+  whole value, rather than in the data's `cut` list, which sits inside the
+  data being cut. A
   webhook routine's task may name placeholders: `{{body.<path>}}`,
   `{{headers.<name>}}` and `{{query.<name>}}` fill with one value of the
   delivery (an object or list as indented JSON), and `{{body}}`,
   `{{headers}}`, `{{query}}` and `{{request}}` with the whole of each. Each
   filled value is framed as untrusted data, a sentence after the task says
   so, a missing value fills empty and is named after the task, and text in
-  braces that is no placeholder stays as written. A run started by hand with
+  braces that is no placeholder stays as written. The filled task carries the
+  data's `cut` list too: it names each part that was cut or lost (headers,
+  query, body) in the host's words, never the sender's own names; a
+  placeholder that reads such a part and found nothing is named as one the
+  delivery may have had, never as one it lacked, and one that found a value
+  there is named as possibly incomplete. A list at its bound counts as
+  touching every part, and a part emptied whole is listed ahead of the paths
+  inside the body, so it is never the entry the bound drops. A run started by hand with
   no delivery fills every placeholder empty and says it was started by hand,
   so no placeholder reaches the agent as raw text. A run a delivery starts
   runs at the routine's level like any other run, and under Strict it asks
