@@ -317,6 +317,37 @@ describe("fake-gh project pull-request port", () => {
     ).toMatchObject({ status: "authorized", host: "code.example.com" });
   });
 
+  it("keeps a signed-in Enterprise host when github.com answers signed out while one github.com Project refreshes alone", async () => {
+    let githubSignedIn = true;
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () =>
+        githubSignedIn
+          ? { exitCode: 0, stdout: activeListJson(1) }
+          : { exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" },
+    );
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    githubSignedIn = false;
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-project", projectId: projectA },
+      new AbortController().signal,
+    );
+
+    expect(refreshed.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(service.connectionRevoked("github.com")).toBe(true);
+    expect(service.connectionRevoked("code.example.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized", host: "code.example.com" });
+  });
+
   it("hides github.com's pull requests once its gh login is found signed out, keeping the Enterprise host's", async () => {
     const { service } = enterpriseBoard(() => ({
       exitCode: 0,

@@ -1410,12 +1410,14 @@ export class CodeProjectPullRequestService {
     // With Projects on more than one host, each host's login is its own: a
     // signed-out login, github.com's included, quiets that host's Projects
     // alone. With one host, a signed-out login revokes access as it always has.
-    const listedHosts = new Set(
-      listedResults.map(({ repository }) => this.repositoryHost(repository.projectId)),
-    );
+    // The hosts come from every resolved Project, not this refresh's selection:
+    // the background cadence refreshes one Project at a time, and a github.com
+    // Project refreshed alone must not revoke a signed-in Enterprise host.
+    const projectHosts = new Set(this.#hostByProject.values());
     for (const { repository, listed } of listedResults) {
       const host = this.repositoryHost(repository.projectId);
-      if (listed.status === "unauthorized" && (host !== "github.com" || listedHosts.size > 1)) {
+      const anotherHost = Array.from(projectHosts).some((other) => other !== host);
+      if (listed.status === "unauthorized" && (host !== "github.com" || anotherHost)) {
         // The board keeps the other hosts' pull requests.
         this.#cacheStats?.recordRefreshFailed("pull-request-list");
         this.#revokedHosts.add(host);
