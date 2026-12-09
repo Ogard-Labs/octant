@@ -172,8 +172,22 @@ export function recordingLength(durationMs: number): string {
 function dataUrlBytes(dataUrl: string): Uint8Array<ArrayBuffer> | undefined {
   const comma = dataUrl.indexOf(",");
   if (comma < 0) return undefined;
+  const base64 = dataUrl.slice(comma + 1);
   try {
-    return Uint8Array.from(atob(dataUrl.slice(comma + 1)), (character) => character.charCodeAt(0));
+    // Decoded natively where the engine has it (the desktop app's does): a
+    // 200 MiB video decoded through `atob` and a call per byte held about
+    // 1.1 GiB and ran 200 million callbacks on the main thread. A paired
+    // device's own browser may lack it, and decodes the slower way.
+    const native: unknown = Reflect.get(Uint8Array, "fromBase64");
+    if (typeof native === "function") {
+      const decoded: unknown = native.call(Uint8Array, base64);
+      if (decoded instanceof Uint8Array && decoded.buffer instanceof ArrayBuffer)
+        return new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength);
+    }
+    const text = atob(base64);
+    const bytes = new Uint8Array(text.length);
+    for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
+    return bytes;
   } catch {
     return undefined;
   }

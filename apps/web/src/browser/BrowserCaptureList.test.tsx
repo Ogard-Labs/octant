@@ -310,6 +310,37 @@ describe("a kept recording", () => {
     expect(client.readCapture).toHaveBeenCalledTimes(1);
   });
 
+  it("decodes the video natively where the engine can, and to the same bytes where it cannot", async () => {
+    const played: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => {
+        played.push(blob);
+        return "blob:recording";
+      },
+    });
+    const engines = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+    const fromBase64 = vi.fn((text: string) => new Uint8Array(Buffer.from(text, "base64")));
+    for (const native of [fromBase64, undefined]) {
+      if (native === undefined) Reflect.deleteProperty(Uint8Array, "fromBase64");
+      else Object.assign(Uint8Array, { fromBase64: native });
+      const { unmount } = render(
+        <BrowserCaptureList client={recordingClient()} threadId={threadId} />,
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Play recording of Page 1, 2.5 s" }),
+      );
+      await screen.findByTestId("browser-capture-view");
+      await waitFor(() => expect(played).toHaveLength(native === undefined ? 2 : 1));
+      unmount();
+    }
+    Reflect.deleteProperty(Uint8Array, "fromBase64");
+    if (engines !== undefined) Object.defineProperty(Uint8Array, "fromBase64", engines);
+    expect(fromBase64).toHaveBeenCalledOnce();
+    for (const blob of played) {
+      expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    }
+  });
+
   it("shows a video recording still until the person plays it, says how it ended, and stops on request", async () => {
     render(<BrowserCaptureList client={recordingClient()} threadId={threadId} />);
     await userEvent.click(
