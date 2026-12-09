@@ -612,7 +612,9 @@ marked source starts marked (label `work-fork`).
   side effect" ([architecture](../architecture.md#hard-lines)). A link above
   the root, such as a folder of Projects the person moved to another disk,
   or a parent renamed by case only, still resolves, since an agent cannot
-  replace a parent of its own root.
+  replace a parent of its own root. When a Project's folder itself was moved and a
+  link left at its old path, the person relinks the Project to the folder's
+  new place.
 - **Work and Code share one capability set.** Chat Projects are virtual,
   memory-scoped containers with no implicit filesystem or shell authority.
   Work binds one project root and Code binds one directory (each with any extra

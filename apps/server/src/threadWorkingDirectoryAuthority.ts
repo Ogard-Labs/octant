@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { ThreadWorkingDirectory } from "@octant/contracts";
 
 export async function resolveThreadWorkingDirectory(
@@ -34,7 +34,15 @@ export async function resolveBoundThreadWorkingDirectory(
   if (metadata === undefined || metadata.isSymbolicLink()) {
     throw new Error("Thread root is unavailable.");
   }
-  return resolveThreadWorkingDirectory(boundRoot, relativeDirectory);
+  const resolved = await resolveThreadWorkingDirectory(boundRoot, relativeDirectory);
+  // A root swapped for a link between the check above and the resolve would
+  // resolve elsewhere; the folder must still be the root's own name under its
+  // parent's real path.
+  const parent = await realpath(dirname(boundRoot)).catch(() => undefined);
+  if (parent === undefined || !isWithin(join(parent, basename(boundRoot)), resolved)) {
+    throw new Error("Thread root is unavailable.");
+  }
+  return resolved;
 }
 
 async function canonicalDirectory(path: string, label: string): Promise<string> {
