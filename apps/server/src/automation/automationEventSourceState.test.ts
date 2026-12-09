@@ -268,6 +268,61 @@ describe("routine integration observations", () => {
     });
   });
 
+  it("stays healthy with more than 256 waiting events, as waiting ids are kept out of seen", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    const look = (checkpoint: Parameters<typeof observe>[0], ids: ReadonlyArray<string>) =>
+      observe(checkpoint, ids.map(event), {
+        trigger: unlimited,
+        readsBack: true,
+        window: { ids, atLimit: false },
+      });
+    const baseline = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    const first = Array.from({ length: 200 }, (_, index) => `a${String(index).padStart(3, "0")}`);
+    const second = Array.from({ length: 250 }, (_, index) => `b${String(index).padStart(3, "0")}`);
+    const afterFirst = state(look(baseline, first));
+    const afterSecond = look(afterFirst, second);
+    expect(afterSecond.kind).toBe("claim");
+    expect(state(afterSecond).pending.length).toBeGreaterThan(256);
+    expect(state(afterSecond).seen.length).toBeLessThanOrEqual(256);
+    const third = look(state(afterSecond), ["c000", ...second.slice(0, 200)]);
+    expect(third).toMatchObject({ kind: "claim", receipt: { checkpoint: { phase: "watching" } } });
+    expect(state(third).pending).toHaveLength(state(afterSecond).pending.length);
+  });
+
+  it("does not queue a waiting event twice when it leaves the window and is offered again", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    const look = (
+      checkpoint: Parameters<typeof observe>[0],
+      ids: ReadonlyArray<string>,
+      busy = false,
+    ) =>
+      observe(checkpoint, ids.map(event), {
+        trigger: unlimited,
+        readsBack: true,
+        window: { ids, atLimit: false },
+        busy,
+      });
+    const baseline = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    const claimedA = state(look(baseline, ["a", "b"]));
+    expect(claimedA.pending.map((item) => item.id)).toEqual(["b"]);
+    const away = state(look(claimedA, [], true));
+    expect(away.pending.map((item) => item.id)).toEqual(["b"]);
+    const back = look(away, ["b"], true);
+    expect(back).toMatchObject({ kind: "checkpoint", checkpoint: { phase: "watching" } });
+    expect(state(back).pending.map((item) => item.id)).toEqual(["b"]);
+    const claimedB = look(state(back), ["b"]);
+    expect(claimedB).toMatchObject({ kind: "claim", receipt: { event: { id: "b" } } });
+    expect(state(claimedB).pending).toEqual([]);
+    expect(look(state(claimedB), ["b"])).toMatchObject({
+      kind: "checkpoint",
+      checkpoint: { phase: "watching", pending: [] },
+    });
+  });
+
   it("reports acknowledged event ids only for baselined, claimed, or dropped events and never while busy", () => {
     const baselined = observe(initial, [event("base-1"), event("base-2")]);
     expect(baselined.acknowledgedEventIds).toEqual(["base-1", "base-2"]);

@@ -203,7 +203,12 @@ export function reconcileAutomationEventObservation(input: {
   )
     return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
   const seenBefore = new Set(previous.seen);
-  const fresh = input.events.filter((event) => !seenBefore.has(event.id));
+  const waitingIds = new Set(previous.pending.map((event) => event.id));
+  // A waiting event is no new event while it waits, whether or not seen
+  // also holds it.
+  const fresh = input.events.filter(
+    (event) => !seenBefore.has(event.id) && !waitingIds.has(event.id),
+  );
   const windowIds = input.window?.ids ?? input.events.map((event) => event.id);
   const previousWindow = new Set(previous.observedWindow ?? previous.seen);
   const currentWindow = new Set(windowIds);
@@ -222,21 +227,34 @@ export function reconcileAutomationEventObservation(input: {
   const keptHeld = (input.held ?? []).filter((id) => !previous.baselineReady || seenBefore.has(id));
   // A source that reads back to its previous window drops a row older than
   // that window, which a deleted newer item can pull back into view, so only
-  // the ids it still shows, and those still waiting, need remembering: a
-  // long-lived routine never fills its seen list.
-  const waitingIds = new Set(previous.pending.map((event) => event.id));
+  // the ids it still shows need remembering, and a waiting event is held by
+  // pending alone: seen stays within the 256-id window however many events
+  // wait, and a long-lived routine never fills it.
+  const readsBackWindow = input.readsBack === true && input.window !== undefined;
   const seen = [
     ...new Set([
       ...(input.semantics === "assignment-set"
         ? []
-        : input.readsBack === true && input.window !== undefined
-          ? previous.seen.filter((id) => currentWindow.has(id) || waitingIds.has(id))
+        : readsBackWindow
+          ? previous.seen.filter((id) => currentWindow.has(id))
           : previous.seen),
       ...input.events.map((event) => event.id),
       ...keptHeld,
     ]),
   ];
   if (seen.length > 256) return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
+  // Once an event stops waiting (claimed, skipped over a gap, or left out
+  // under edited filters), seen holds it while the window still shows it.
+  const seenBeside = (waiting: ReadonlyArray<AutomationIntegrationEvent>) => {
+    if (!readsBackWindow) return seen;
+    const ids = new Set(waiting.map((event) => event.id));
+    return [
+      ...new Set([
+        ...seen,
+        ...previous.pending.map((event) => event.id).filter((id) => currentWindow.has(id)),
+      ]),
+    ].filter((id) => !ids.has(id));
+  };
   if (!previous.baselineReady) {
     return checkpoint(
       { baselineReady: true, seen, phase: "watching" },
@@ -266,14 +284,19 @@ export function reconcileAutomationEventObservation(input: {
   if (pendingLimit !== undefined && pending.length > pendingLimit)
     return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
   if (pending.some((event) => event.routineOutput))
-    return checkpoint({ seen, pending, phase: "held", reason: "routine-output" });
+    return checkpoint({
+      seen: seenBeside(pending),
+      pending,
+      phase: "held",
+      reason: "routine-output",
+    });
   if (input.busy && fresh.length > 0)
-    return checkpoint({ seen, pending, phase: "held", reason: "busy-input" });
+    return checkpoint({ seen: seenBeside(pending), pending, phase: "held", reason: "busy-input" });
   let droppedIds: ReadonlyArray<string> = [];
   if (input.coverageGap) {
     if (input.missedRunPolicy === "skip") {
       return checkpoint(
-        { seen, pending: [], phase: "watching" },
+        { seen: seenBeside([]), pending: [], phase: "watching" },
         pending.map((event) => event.id),
       );
     }
@@ -284,17 +307,18 @@ export function reconcileAutomationEventObservation(input: {
     previous.automaticStarts >= input.trigger.automaticStartLimit
   )
     return checkpoint(
-      { seen, pending, phase: "needs-rearm", reason: "automatic-start-limit" },
+      { seen: seenBeside(pending), pending, phase: "needs-rearm", reason: "automatic-start-limit" },
       droppedIds,
     );
   const event = input.busy ? undefined : pending.shift();
-  if (event === undefined) return checkpoint({ seen, pending, phase: "watching" }, droppedIds);
+  if (event === undefined)
+    return checkpoint({ seen: seenBeside(pending), pending, phase: "watching" }, droppedIds);
   return {
     kind: "claim",
     receipt: {
       event,
       checkpoint: next({
-        seen,
+        seen: seenBeside(pending),
         pending,
         phase: "watching",
         automaticStarts: previous.automaticStarts + 1,
