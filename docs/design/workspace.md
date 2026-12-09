@@ -2113,7 +2113,13 @@ side panel's visibility is the window's, so it holds across threads, and
 thread has one, a focused Browser page and a text field included. With only
 Environment's card open the panel is not drawn, so its toggle reads **Show side
 panel** and shows the panel, + and all, beside the card. That ask is the
-thread's own: another thread with only its card open still shows the card alone. Hiding the bottom panel
+thread's own: another thread with only its card open still shows the card alone.
+Environment's button never shows a panel the person hid: pressed while the side
+panel is hidden, it opens the card alone, though the panel holds tools, and the
+panel stays hidden in every thread until its own toggle, a tool's button or
+something that opens a tool asks for it. Closing the card leaves it hidden too
+(maintainer report, 2026-12-09: the card brought the hidden panel back whenever
+the panel held a tool, because one flag showed both). Hiding the bottom panel
 is the panel's own Hide; shown with nothing in it, it opens on the thread's
 Terminal (the shell beside the thread, if it is there, moves below), so it
 is never blank. In every pane of a split the header has its own controls, from

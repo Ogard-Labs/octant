@@ -7010,6 +7010,91 @@ describe("App", () => {
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("leaves a hidden side panel hidden when Environment opens, though the panel holds a tool", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await screen.findByRole("region", { name: "Files" });
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).toHaveClass("shell--wide-context-open");
+    await user.click(paneHeaderButton("Hide side panel"));
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // Closing the card does not bring the panel back either.
+    await user.click(environmentButton());
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // The panel's own toggle does, with the tool it held.
+    await user.click(environmentButton());
+    await screen.findByRole("region", { name: "Environment" });
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
+
+    // Hidden with the card open, the card's button shows the card alone again.
+    await user.click(screen.getByRole("button", { name: "Hide side panel" }));
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+  });
+
+  it.each([{ sidePanel: "shown" as const }, { sidePanel: "hidden" as const }])(
+    "leaves a hidden sidebar hidden when Environment opens and closes, with the side panel $sidePanel",
+    async ({ sidePanel }) => {
+      window.localStorage.clear();
+      const user = userEvent.setup();
+      render(
+        <App
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      if (sidePanel === "hidden") await user.click(paneHeaderButton("Hide side panel"));
+      await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+
+      await user.click(environmentButton());
+      expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+
+      await user.click(environmentButton());
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    },
+  );
+
   it.each([
     { turn: "idle", awaitingInput: false },
     { turn: "waiting for input", awaitingInput: true },
