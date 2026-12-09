@@ -3,10 +3,7 @@ import type {
   HumanBrowserResult,
 } from "@octant/contracts/browser-presentation";
 import type { WindowId } from "@octant/contracts/shell";
-import type {
-  BrowserContextId,
-  BrowserRecordingTruncation,
-} from "@octant/contracts/browser-automation";
+import type { BrowserContextId } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseId } from "@octant/contracts/persistent-browser-owner";
 import {
   BrowserProfileUnavailableError,
