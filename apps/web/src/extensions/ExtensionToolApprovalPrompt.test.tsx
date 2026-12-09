@@ -139,7 +139,11 @@ describe("ExtensionToolApprovalPrompt", () => {
     ]);
     renderPrompt(extensionClient);
     const card = await screen.findByRole("group", { name: "Connector app tool approval" });
-    expect(card).toHaveTextContent("The app asks to run read_file from Project files");
+    // The plugin's name comes from a package snapshot that resolves after the
+    // card first renders with the unnamed fallback.
+    await waitFor(() =>
+      expect(card).toHaveTextContent("The app asks to run read_file from Project files"),
+    );
     expect(card).toHaveTextContent("asked for this call, not the model");
     expect(
       within(card)
