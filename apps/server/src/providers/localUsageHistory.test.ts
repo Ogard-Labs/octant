@@ -997,6 +997,43 @@ describe("local provider usage history", () => {
     expect(turns).toBeGreaterThan(0);
   });
 
+  it("gives each OpenCode table its own row cap, so one long table does not cut the next short", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    await writeFile(join(root, "opencode.db"), "");
+    const start = Date.parse("2026-09-09T10:00:00.000Z");
+    const total = { session_message: 100_500, message: 2_500 } as const;
+    const offset = { session_message: 0, message: 10_000_000 } as const;
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({
+        dataDirectory: root,
+        readDatabase: (_path, sql) => {
+          if (sql.includes("sqlite_master"))
+            return [{ name: "session_message" }, { name: "message" }];
+          const table = sql.includes("FROM session_message") ? "session_message" : "message";
+          // Rows numbered newest first; the keyset bound names the last rowid read.
+          const after = /rowid < (\d+)/u.exec(sql)?.[1];
+          const first = after === undefined ? total[table] : Number(after) - 1;
+          return Array.from({ length: Math.max(0, Math.min(1_000, first)) }, (_, index) => {
+            const rowId = first - index;
+            return {
+              rowId,
+              sessionId: table,
+              timeCreated: start + offset[table] + rowId,
+              tokens: JSON.stringify({ input: 1, output: 1 }),
+              modelID: "m",
+              providerID: "p",
+            };
+          });
+        },
+      }).read(request),
+    );
+    const fromMessageTable = result.records.filter(
+      (entry) => Date.parse(String(entry.observedAt)) > start + 10_000_000,
+    );
+    expect(fromMessageTable).toHaveLength(2_500);
+    expect(result.coverage.status).not.toBe("ready");
+  });
+
   it("reads an OpenCode message file only when it is a plain file of message size", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
     const folder = join(root, "storage", "message", "ses_files");

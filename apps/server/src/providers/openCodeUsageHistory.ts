@@ -173,11 +173,14 @@ async function readOpenCodeUsage(
       });
       for (const table of tables) {
         let read = 0;
+        // Each table has its own cap; an earlier table that hit it must not cut this one short.
+        let tableTruncated = false;
         let after: RowsCursor | undefined;
         for (;;) {
           const rows = readDatabase(path, rowsSql(table, from, to, after));
           for (const row of rows) {
             if (read >= MAX_ROWS_PER_TABLE) {
+              tableTruncated = true;
               truncated = true;
               break;
             }
@@ -188,7 +191,7 @@ async function readOpenCodeUsage(
           const timeCreated = last?.timeCreated;
           const rowId = last?.rowId;
           if (
-            truncated ||
+            tableTruncated ||
             rows.length < ROWS_PER_CHUNK ||
             typeof timeCreated !== "number" ||
             typeof rowId !== "number"
