@@ -101,4 +101,64 @@ describe("BrowserRecordingVideo", () => {
     expect(encoded).toEqual([0]);
     expect(result).toMatchObject({ status: "recorded", frames: 1, truncated: "viewport-changed" });
   });
+
+  it("says the encoder failed when a frame fails part way, and keeps what it encoded before", async () => {
+    const encoder: BrowserRecordingEncoder = {
+      codec: "V_VP9",
+      async encode(toEncode) {
+        if (toEncode.timestampMs > 0) return { status: "failed" };
+        return {
+          status: "encoded",
+          width: 2,
+          height: 1,
+          chunks: [{ data: new Uint8Array([1]), timestampMs: 0, keyFrame: true }],
+        };
+      },
+      async finish() {
+        return { status: "failed", chunks: [] };
+      },
+    };
+    const video = new BrowserRecordingVideo(
+      new BrowserRecordingFrames(0, browserRecordingLimits(30)),
+      encoder,
+      "image/jpeg",
+    );
+    await video.offer(frame(2, 1), 0);
+    await video.offer(frame(2, 2), 40);
+    await video.offer(frame(2, 3), 80);
+    const result = await video.finish(120);
+
+    expect(result).toMatchObject({ status: "recorded", frames: 1, truncated: "encoder-failed" });
+  });
+
+  it("says the encoder failed when only its final flush fails", async () => {
+    const encoder: BrowserRecordingEncoder = {
+      codec: "V_VP9",
+      async encode(toEncode) {
+        return {
+          status: "encoded",
+          width: 2,
+          height: 1,
+          chunks: [
+            {
+              data: new Uint8Array([1]),
+              timestampMs: toEncode.timestampMs,
+              keyFrame: toEncode.keyFrame,
+            },
+          ],
+        };
+      },
+      async finish() {
+        return { status: "failed", chunks: [] };
+      },
+    };
+    const frames = new BrowserRecordingFrames(0, browserRecordingLimits(30));
+    const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
+    await video.offer(frame(2, 1), 0);
+    // The call's own stop, as a runtime stops the frames before it finishes.
+    frames.stop(40);
+    const result = await video.finish(40);
+
+    expect(result).toMatchObject({ status: "recorded", frames: 1, truncated: "encoder-failed" });
+  });
 });

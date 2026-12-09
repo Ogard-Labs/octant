@@ -82,21 +82,35 @@ export function encodeBrowserRecordingWebm(video: BrowserRecordingVideo): Uint8A
       ]),
     ]),
   ]);
-  const clusters: Array<{ readonly timestampMs: number; readonly bytes: Uint8Array }> = [];
-  let open: { timestampMs: number; parts: Uint8Array[] } | undefined;
+  // Each cluster is kept as its parts, the frames' own bytes among them, and
+  // the file is written once at the end: joining each cluster, then the
+  // segment, then the file, copied a video of up to 200 MiB three times over.
+  const clusters: Array<{
+    readonly timestampMs: number;
+    readonly parts: ReadonlyArray<Uint8Array>;
+    readonly length: number;
+  }> = [];
+  let open: { timestampMs: number; parts: Uint8Array[]; length: number } | undefined;
   const close = () => {
     if (open === undefined) return;
+    const timestamp = uintElement(CLUSTER_TIMESTAMP, open.timestampMs);
+    const length = timestamp.length + open.length;
+    const head = joined([Uint8Array.from(CLUSTER), elementSize(length)]);
     clusters.push({
       timestampMs: open.timestampMs,
-      bytes: element(CLUSTER, [uintElement(CLUSTER_TIMESTAMP, open.timestampMs), ...open.parts]),
+      parts: [head, timestamp, ...open.parts],
+      length: head.length + length,
     });
   };
   for (const chunk of video.chunks) {
     if (open === undefined || chunk.keyFrame || chunk.timestampMs - open.timestampMs > 0x7fff) {
       close();
-      open = { timestampMs: chunk.timestampMs, parts: [] };
+      open = { timestampMs: chunk.timestampMs, parts: [], length: 0 };
     }
-    open.parts.push(simpleBlock(chunk, chunk.timestampMs - open.timestampMs));
+    for (const part of simpleBlock(chunk, chunk.timestampMs - open.timestampMs)) {
+      open.parts.push(part);
+      open.length += part.length;
+    }
   }
   close();
   const seekHeadLength = seekHead(0, 0, 0).length;
@@ -113,17 +127,20 @@ export function encodeBrowserRecordingWebm(video: BrowserRecordingVideo): Uint8A
         ]),
       ]),
     );
-    position += cluster.bytes.length;
+    position += cluster.length;
   }
   const cues = element(CUES, cuePoints);
-  const segment = element(SEGMENT, [
+  const segmentLength = position + cues.length;
+  return joined([
+    header,
+    Uint8Array.from(SEGMENT),
+    elementSize(segmentLength),
     seekHead(seekHeadLength, seekHeadLength + info.length, position),
     info,
     tracks,
-    ...clusters.map((cluster) => cluster.bytes),
+    ...clusters.flatMap((cluster) => cluster.parts),
     cues,
   ]);
-  return joined([header, segment]);
 }
 
 /**
@@ -299,6 +316,11 @@ export class BrowserRecordingFrames {
   #size: { readonly width: number; readonly height: number } | undefined;
   #stoppedAtMs: number | undefined;
   #truncated: BrowserRecordingTruncation | undefined;
+  /**
+   * A chunk was refused at the byte bound. Every later chunk depends on it,
+   * so none is kept, whatever other reason stopped the recording first.
+   */
+  #sizeExhausted = false;
   #withheld = false;
   #leftOut = false;
 
@@ -360,11 +382,12 @@ export class BrowserRecordingFrames {
    * is dropped too, since each depends on the one before.
    */
   keep(chunks: ReadonlyArray<BrowserRecordingChunk>, atMs: number): void {
-    if (this.#withheld || this.#truncated === "size-limit") return;
+    if (this.#withheld || this.#sizeExhausted) return;
     for (const chunk of chunks) {
       if (this.#chunks.length === 0 && !chunk.keyFrame) continue;
       const grown = this.#sizeBound + browserRecordingWebmSizeBound([chunk]) - FILE_OVERHEAD;
       if (grown > this.#limits.maxBytes) {
+        this.#sizeExhausted = true;
         this.#held = undefined;
         // A size bound met after a stop still names why the video is short.
         if (this.#stoppedAtMs === undefined) this.stop(atMs, "size-limit");
@@ -384,6 +407,18 @@ export class BrowserRecordingFrames {
     if (this.#stoppedAtMs !== undefined) return;
     this.#stoppedAtMs = atMs;
     this.#truncated = reason;
+  }
+
+  /**
+   * The video encoder failed: the video ends at the last chunk it handed
+   * back, and says so. A failure after a stop still names why the video is
+   * short, since the frames the encoder still held are lost; only the byte
+   * bound, which already dropped every later chunk, stays its reason.
+   */
+  encoderFailed(atMs: number): void {
+    this.#held = undefined;
+    if (this.#stoppedAtMs === undefined) this.stop(atMs, "encoder-failed");
+    else if (!this.#sizeExhausted) this.#truncated = "encoder-failed";
   }
 
   /**
@@ -417,10 +452,10 @@ export class BrowserRecordingFrames {
     }
     const interval = Math.round(1_000 / this.#limits.frameRate);
     const stoppedMs = Math.round(Math.max(0, (this.#stoppedAtMs ?? atMs) - this.#startedAtMs));
-    // A recording cut short by its size ends at its last frame kept, not at
-    // the stop that came later.
+    // A recording cut short by its size or its encoder ends at its last
+    // frame kept, not at the stop that came later.
     const durationMs =
-      this.#truncated === "size-limit"
+      this.#truncated === "size-limit" || this.#truncated === "encoder-failed"
         ? last.timestampMs + interval
         : Math.max(last.timestampMs + interval, stoppedMs);
     return {
@@ -510,13 +545,19 @@ function seekHead(infoAt: number, tracksAt: number, cuesAt: number): Uint8Array 
   return element(SEEK_HEAD, [seek(INFO, infoAt), seek(TRACKS, tracksAt), seek(CUES, cuesAt)]);
 }
 
-function simpleBlock(chunk: BrowserRecordingChunk, relativeMs: number): Uint8Array {
+/** A simple block as its parts: its header, then the frame's own bytes, not copied. */
+function simpleBlock(chunk: BrowserRecordingChunk, relativeMs: number): ReadonlyArray<Uint8Array> {
   const head = new Uint8Array(4);
   head[0] = 0x81; // track 1, as a one-byte variable-length integer
   head[1] = (relativeMs >> 8) & 0xff;
   head[2] = relativeMs & 0xff;
   head[3] = chunk.keyFrame ? 0x80 : 0x00;
-  return element(SIMPLE_BLOCK, [head, chunk.data]);
+  return [
+    Uint8Array.from(SIMPLE_BLOCK),
+    elementSize(head.length + chunk.data.length),
+    head,
+    chunk.data,
+  ];
 }
 
 function element(id: ReadonlyArray<number>, children: ReadonlyArray<Uint8Array>): Uint8Array {

@@ -249,6 +249,10 @@ const RECORDING_TRUNCATION: Readonly<
   "size-limit": "stopped at its size limit",
   "viewport-changed": "stopped when the page was resized",
   "tab-changed": "stopped when another tab came to the front",
+  "sign-in": "stopped when the page was handed to you to sign in",
+  "taken-over": "stopped when you took the page over",
+  "turn-ended": "stopped when the agent's turn ended",
+  "encoder-failed": "stopped when the video encoder failed",
 };
 
 /** The system's or Octant's own reduced-motion choice, read when a recording opens. */

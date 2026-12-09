@@ -834,6 +834,7 @@ export const BrowserCaptureNotKeptReason = Schema.Literals([
   "no-page-origin",
   "no-picture",
   "unavailable",
+  "handed-to-person",
 ]);
 export type BrowserCaptureNotKeptReason = typeof BrowserCaptureNotKeptReason.Type;
 
@@ -862,9 +863,11 @@ export const MAX_BROWSER_RECORDING_BYTES = 200 * 1024 * 1024;
 
 /**
  * Why a recording stopped taking frames before the call it covered ended. A
- * new recording ends only at `size-limit`, `viewport-changed` or
- * `tab-changed`; the duration and frame-count reasons stay so recordings kept
- * under the earlier bounds still read.
+ * new recording ends early at `size-limit`, `viewport-changed`, `tab-changed`,
+ * a hand-off of the page to the person (`sign-in`, `taken-over`), the end of
+ * the agent's turn (`turn-ended`), or a video encoder that failed part way
+ * (`encoder-failed`). The duration and frame-count reasons stay so recordings
+ * kept under the earlier bounds still read.
  */
 export const BrowserRecordingTruncation = Schema.Literals([
   "duration-limit",
@@ -872,6 +875,10 @@ export const BrowserRecordingTruncation = Schema.Literals([
   "size-limit",
   "viewport-changed",
   "tab-changed",
+  "sign-in",
+  "taken-over",
+  "turn-ended",
+  "encoder-failed",
 ]);
 export type BrowserRecordingTruncation = typeof BrowserRecordingTruncation.Type;
 

@@ -3093,6 +3093,8 @@ function captureNotKeptNotice(
     "no-page-origin": "the page has no web address",
     "no-picture": "the Browser gave no picture of this page",
     unavailable: "this computer could not store it",
+    "handed-to-person":
+      "the page was handed to you while it was recorded, and this Browser could not stop the recording first",
   };
   if (purpose === "drawing") {
     // Draw on page keeps a screenshot to draw on, so the words say what is missing.

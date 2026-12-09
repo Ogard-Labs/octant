@@ -357,6 +357,20 @@ describe("BrowserRecordingFrames", () => {
     expect(read.blocks).toHaveLength(result.frames);
   });
 
+  it("keeps no chunk after one the size limit refused, though a resize stopped it first", () => {
+    const frames = new BrowserRecordingFrames(0, limits({ maxBytes: 1_000 }));
+    record(frames, [0, 100]);
+    frames.stop(150, "viewport-changed");
+    const kept = (atMs: number, size: number) =>
+      frames.keep([{ data: new Uint8Array(size), timestampMs: atMs, keyFrame: false }], atMs);
+    kept(160, 2_000);
+    kept(170, 10);
+    const result = frames.finish(200, "V_VP9");
+    if (result.status !== "recorded") throw new Error(result.status);
+    expect(result.frames).toBe(1);
+    expect(result.truncated).toBe("viewport-changed");
+  });
+
   it("ends at the last frame of the old size when the page is resized", () => {
     const frames = new BrowserRecordingFrames(0, limits());
     record(frames, [0, 100, 200]);

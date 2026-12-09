@@ -36,7 +36,17 @@ const ENCODER_SCRIPT = `(() => {
   let encoder;
   let size;
   let failed = false;
+  let drained = [];
   const chunks = [];
+  // Waits for the encoder to take a frame off its queue, or to fail.
+  const dequeued = () => new Promise((resolve) => {
+    drained.push(resolve);
+  });
+  const wake = () => {
+    const waiting = drained;
+    drained = [];
+    for (const resolve of waiting) resolve();
+  };
   const configFor = (name, width, height, frameRate) => ({
     codec: codecs[name],
     width,
@@ -79,8 +89,9 @@ const ENCODER_SCRIPT = `(() => {
               chunk.copyTo(data);
               chunks.push({ data: base64(data), timestampMs: Math.round(chunk.timestamp / 1000), keyFrame: chunk.type === "key" });
             },
-            error: () => { failed = true; },
+            error: () => { failed = true; wake(); },
           });
+          encoder.addEventListener("dequeue", wake);
           encoder.configure(configFor(codec, size.width, size.height, frameRate));
         } else if (bitmap.width !== size.width || bitmap.height !== size.height) {
           return { status: "resized", width: bitmap.width, height: bitmap.height };
@@ -91,6 +102,11 @@ const ENCODER_SCRIPT = `(() => {
         } finally {
           frame.close();
         }
+        // The call answers only once the encoder holds at most two frames,
+        // so the runtime, which takes the page's next frame only after this
+        // answer, never queues frames inside the encoder without bound.
+        while (!failed && encoder.encodeQueueSize > 2) await dequeued();
+        if (failed) return { status: "failed" };
       } catch {
         failed = true;
         return { status: "failed" };
@@ -259,6 +275,7 @@ export class BrowserRecordingVideo {
     if (held !== undefined) await this.#encode(held);
     const rest = await this.#encoder.finish();
     this.#frames.keep(rest.chunks, atMs);
+    if (rest.status === "failed") this.#frames.encoderFailed(atMs);
     return this.#frames.finish(atMs, this.#encoder.codec);
   }
 
@@ -272,8 +289,9 @@ export class BrowserRecordingVideo {
     const answer = await this.#encoder.encode(frame, this.#imageType);
     const now = performance.now();
     if (answer.status === "failed") {
-      // The encoder gave up: the video keeps what it already encoded.
-      this.#frames.stop(now);
+      // The encoder gave up: the video keeps what it already encoded, and
+      // says it ended there.
+      this.#frames.encoderFailed(now);
       return;
     }
     if (!this.#frames.sized(answer.width, answer.height, now)) return;
