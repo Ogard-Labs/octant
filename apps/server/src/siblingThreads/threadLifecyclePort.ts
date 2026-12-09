@@ -35,6 +35,17 @@ export interface ThreadWorkspaceStrategy {
   readonly worktreePath?: string;
 }
 
+/**
+ * The thread a call acts for when it is not one of the port's own mode: a
+ * thread of the other mode in another Project, or (with `fromComputer`) an
+ * agent's thread on another of the person's computers, whose messages say so.
+ */
+export interface OutsideCaller {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly fromComputer?: string;
+}
+
 /** The levels a launched Code thread may name. */
 export const CODE_LAUNCH_LEVELS = ["approval-gated", "auto-accept-edits", "full-access"] as const;
 /** The levels a launched Work thread may name. */
@@ -82,6 +93,8 @@ export type CrossProjectLaunch = (
     readonly mode: "work" | "code";
     readonly strict: boolean;
     readonly threads: ReadonlyArray<ThreadLaunchSpec>;
+    /** The other computer an agent's launch came from, named in each first message. */
+    readonly fromComputer?: string;
   },
   signal?: AbortSignal,
 ) => Promise<ThreadLifecycleToolOutcome>;

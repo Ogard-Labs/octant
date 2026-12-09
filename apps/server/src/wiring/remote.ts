@@ -32,6 +32,7 @@ import {
   decodeCanvasVersionId,
   decodeWindowId,
   decodeProjectId,
+  decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWorkThreadId,
   type EventActor,
@@ -136,7 +137,8 @@ import { appleSpeechOffered } from "../speech/appleSpeechEngine";
 import { HostMemoryLimitsService } from "../hostMemoryLimitsService";
 import { ThreadRetentionService } from "../threadRetentionService";
 import { createLiveHostExportService } from "../hostExportService";
-import { createAgentRemoteDelegation } from "../hub/agentRemoteDelegation";
+import { createAgentRemoteDelegation, heldToStartingMember } from "../hub/agentRemoteDelegation";
+import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { createDelegationJournal } from "../hub/delegationJournal";
 import { createDelegationStateStore, delegationAcceptingSwitch } from "../hub/delegationStateStore";
 import { DelegatingSpokeService } from "../hub/delegatingSpokeService";
@@ -156,6 +158,7 @@ import { turnTakesHelperQuestion } from "../agentRun/helperQuestionDeliveryServi
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import type { CodeRouteService } from "../codeRoutes";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
+import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
@@ -212,6 +215,9 @@ import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
 import { createHubMemberSenders } from "../hub/memberSenders";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
+import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
+import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
+import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
 import { PeerThreadsService } from "../hub/peerThreadsService";
@@ -458,12 +464,21 @@ export type RemoteDependencies = {
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
   Pick<
     FoundationsWiring,
-    "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict" | "codeBoardEventStore"
+    | "workThreadProjection"
+    | "workTurnProjection"
+    | "resolveThreadStrict"
+    | "resolveProjectStrict"
+    | "codeBoardEventStore"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled"> &
+  Pick<
+    CodeRuntimeWiring,
+    "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled" | "codeThreadActionsFor"
+  > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
+    /** Work's thread actions and launch host, which another member's agent acts through here. */
+    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
     /** The Code route service a delegated Code thread is created and started through. */
     readonly routeCodeService: Pick<
       CodeRouteService,
@@ -1806,7 +1821,10 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   scheduleBackgroundInterval(reconcilePublicEntrance, PUBLIC_ENTRANCE_LOOK_MS);
   scheduleBackgroundTimeout(reconcilePublicEntrance, 0);
+  // Bound below, once the thread actions journal and the stop exist.
+  let holdMemberThreadsToGrant: ((memberId: string) => Promise<void>) | undefined;
   const hubAdministrationRoutes = createHubAdministrationRouteHandler({
+    peerGrantChanged: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
     // Read at each request: the delegation state is opened below.
     delegationAccepting: {
       read: () => delegationAcceptingSwitch(delegationState).read(),
@@ -2165,14 +2183,17 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   delegationResultDelivery.start();
   // An agent's helper request that names a member starts the same delegation.
-  remoteDelegationHolder.port = createAgentRemoteDelegation({
-    delegation: delegatingSpoke,
-    readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
-    isWorkEnabled: () =>
-      enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-        "work",
-      ),
-  });
+  remoteDelegationHolder.port = heldToStartingMember(
+    createAgentRemoteDelegation({
+      delegation: delegatingSpoke,
+      readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
+      isWorkEnabled: () =>
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "work",
+        ),
+    }),
+    (threadId) => peerThreadActionsJournal.startedBy(threadId),
+  );
   // A result arrives without anyone asking for it: the host reads each open
   // delegation now and then. With none sent, a pass reads nothing.
   scheduleBackgroundInterval(() => void delegatingSpoke.trackOpen().catch(() => undefined), 5_000);
@@ -2655,6 +2676,14 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
+  const peerThreadActionsJournal = createPeerThreadActionsJournal({
+    journal: persistence.journal,
+    connection: persistence.connection,
+    hostId: () => String(resolveHubIdentity().hostId),
+    localActorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+  });
   const peerThreadsService = new PeerThreadsService({
     authenticate: hubMemberSenders.authenticate,
     host: {
@@ -2664,11 +2693,11 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : createPeerThreadsHostPort(host).readProject(projectId);
       },
-      listOpenThreads: async (projectIds) => {
+      listOpenThreads: async (admits) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
           ? []
-          : await createPeerThreadsHostPort(host).listOpenThreads(projectIds);
+          : await createPeerThreadsHostPort(host).listOpenThreads(admits);
       },
       readOpenThread: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
@@ -2682,6 +2711,12 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : await createPeerThreadsHostPort(host).readTranscript(projectId, threadId);
       },
+      mayShareText: (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return (
+          host !== undefined && createPeerThreadsHostPort(host).mayShareText(projectId, threadId)
+        );
+      },
       readThreadState: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
@@ -2689,9 +2724,29 @@ export function wireRemote(deps: RemoteDependencies) {
           : createPeerThreadsHostPort(host).readThreadState(projectId, threadId);
       },
     },
+    // Another member's agent starts and steers threads here through the same
+    // thread actions a Work turn uses on a thread in another Project.
+    actions: createPeerThreadActionsHost({
+      readCodeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      readWorkThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+      journal: peerThreadActionsJournal,
+      code: () => deps.codeThreadActionsFor,
+      work: () => deps.workThreadActionsSlot?.current,
+      // A launch reads the target Project's own Strict, as a launch from a
+      // turn here does; an action on a thread reads that thread's.
+      strict: (target) =>
+        "threadId" in target
+          ? deps.resolveThreadStrict(target.threadId)
+          : deps.resolveProjectStrict(target.projectId),
+      recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    }),
     record: peerThreadsJournal,
     now: Date.now,
     clock: () => new Date().toISOString(),
+    liveThreadActionLevel: hubMemberSenders.threadActionsLevel,
+    holdMemberThreads: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
   });
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
@@ -2700,7 +2755,11 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
   });
-  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient);
+  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    recordSent: peerThreadActionsJournal.recordSent,
+    startedBy: peerThreadActionsJournal.startedBy,
+    threadActionsLevel: hubMemberSenders.threadActionsLevel,
+  });
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
   // child run the thread started here and every child it delegated elsewhere.
@@ -2763,6 +2822,83 @@ export function wireRemote(deps: RemoteDependencies) {
       // A stop the mode refused leaves the turn as it was; the move does not start.
       return { status: "refused" };
     }
+  };
+  // A lowered grant holds every thread that member's agents started here to it.
+  holdMemberThreadsToGrant = async (memberId) => {
+    const actor = { kind: "system" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
+    await holdThreadsToPeerGrant(
+      {
+        startedThreads: peerThreadActionsJournal.startedThreads,
+        thread: (threadId) => {
+          const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          if (code !== undefined) {
+            return {
+              threadId,
+              mode: "code",
+              projectId: code.projectId,
+              level: workThreadAccessOfMode(permissionModeOf(code)),
+            };
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return work === undefined
+            ? undefined
+            : { threadId, mode: "work", projectId: work.projectId, level: work.access };
+        },
+        grantLevel: hubMemberSenders.threadActionsLevel,
+        setLevel: async (thread, level) => {
+          if (thread.mode === "code") {
+            const code = persistence.readCodeThread(decodeCodeThreadId(thread.threadId));
+            if (code === undefined) return;
+            await deps.codeService.execute(
+              ROUTINE_HOST_SCOPE_ID,
+              {
+                kind: "change-code-thread-access",
+                threadId: code.id,
+                expectedVersion: code.version,
+                permissionPersistence: code.permissionPersistence,
+                ...threadAccessOf(permissionModeOfWorkAccess(level)),
+              },
+              undefined,
+              { actor },
+            );
+            return;
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(thread.threadId));
+          if (work === undefined) return;
+          await workThreadService.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "change-work-thread-access",
+              threadId: work.id,
+              expectedVersion: work.version,
+              access: level,
+            },
+            { actor },
+          );
+        },
+        stop: async (thread) => {
+          await stopThreadWork({ mode: thread.mode, threadId: thread.threadId });
+        },
+        pauseQueue: async (thread) => {
+          const scope = decodeThreadMessageQueueScope({
+            mode: thread.mode,
+            threadId: thread.threadId,
+          });
+          const queue = await threadMessageQueue.read(ROUTINE_HOST_SCOPE_ID, scope);
+          if (queue.status !== "ready" || queue.snapshot.paused) return;
+          await threadMessageQueue.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            decodeThreadMessageQueueCommand({
+              kind: "pause",
+              scope,
+              requestId: randomUUID(),
+              expectedVersion: queue.snapshot.version,
+            }),
+          );
+        },
+      },
+      memberId,
+    );
   };
   if (deps.navigatorStopSlot !== undefined) {
     deps.navigatorStopSlot.current = async (thread) =>
@@ -3397,6 +3533,25 @@ export function wireRemote(deps: RemoteDependencies) {
       service: agentAccessService,
       windowAuthorityStore,
       stopRunningTurns: stopAgentGrantTurns,
+      memberStartedThreads: () => {
+        const names = new Map(
+          hubMemberSenders
+            .listFullMembers()
+            .map((member) => [String(member.memberId), member.name]),
+        );
+        return peerThreadActionsJournal.startedThreads().flatMap((started) => {
+          const name = names.get(started.memberId);
+          if (name === undefined) return [];
+          // The name fits the attribution label: one line, no slashes, 64
+          // characters in all; a name that does not would refuse the whole
+          // answer, and every label with it.
+          const plain = plainComputerName(name);
+          const fitted = plain.length > 52 ? `${plain.slice(0, 51).trimEnd()}…` : plain;
+          return fitted === ""
+            ? []
+            : [{ threadId: started.threadId, agentName: `an agent on ${fitted}` }];
+        });
+      },
     }),
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({

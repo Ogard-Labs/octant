@@ -138,8 +138,12 @@ export class HubLinkVerifier {
 
 export type HubLinkAnswer =
   | { readonly status: "answered"; readonly response: Response }
-  /** Nothing was sent, or nothing came back: the pin refused, the address was not private, or the host is down. */
-  | { readonly status: "unreachable" };
+  /**
+   * Nothing was sent, or nothing came back: the pin refused, the address was
+   * not private, or the host is down. `timedOut` when the deadline passed
+   * first: the request may have reached the host and run there.
+   */
+  | { readonly status: "unreachable"; readonly timedOut?: true };
 
 /**
  * Sends one signed request to a member's listener over a connection held to
@@ -189,6 +193,8 @@ export async function sendHubLinkRequest(input: {
     });
     return { status: "answered", response };
   } catch {
-    return { status: "unreachable" };
+    return deadline.aborted && input.signal?.aborted !== true
+      ? { status: "unreachable", timedOut: true }
+      : { status: "unreachable" };
   }
 }

@@ -113,14 +113,14 @@ export const PeerProjectScope = Schema.Union([
 ]);
 export type PeerProjectScope = typeof PeerProjectScope.Type;
 
-/** An owner's recorded choice to let one peer run at Full access in named Projects. */
+/** An owner's recorded choice to let one peer run at Full access in named Projects, or in all of them. */
 export const PeerFullAccessChoice = Schema.Struct({
   chosenBy: HubMemberId,
   chosenAt: UtcTimestamp,
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMinLength(1),
-    Schema.makeFilter(unique, uniqueMessage),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(Schema.isMinLength(1), Schema.makeFilter(unique, uniqueMessage)),
+  ]),
 });
 export type PeerFullAccessChoice = typeof PeerFullAccessChoice.Type;
 
@@ -130,8 +130,13 @@ export const PeerDelegationGrant = Schema.Struct({
     Schema.isMinLength(1),
     Schema.makeFilter(unique, uniqueMessage),
   ),
-  /** The highest posture the work may run at without `fullAccess`; never `full-access`. */
-  posture: Schema.Literals(["plan", "approval-gated"]),
+  /**
+   * The grant's level without `fullAccess`: the highest a member's agents may
+   * run at here, never `full-access`. A delegated helper takes at most
+   * `approval-gated` from it; a thread another member's agent starts or acts
+   * on takes it whole.
+   */
+  posture: Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"]),
   fullAccess: Schema.optional(PeerFullAccessChoice),
   providerProfiles: Schema.Struct({
     allowDefault: Schema.Boolean,
@@ -147,16 +152,18 @@ export type PeerReadThreadsDepth = typeof PeerReadThreadsDepth.Type;
 
 /**
  * What a spoke lets one other member read of its open Work and Code threads:
- * named Projects only, at the chosen depth, bound to the member's identity key
- * fingerprint when granted. Absent is off, never in the full-member grant, and
- * a swapped key drops it.
+ * every Project or named ones (none is off), at the chosen depth, bound to the
+ * member's identity key fingerprint when granted. The full-member grant reads
+ * every Project with text; a swapped key drops it.
  */
 export const PeerReadThreadsGrant = Schema.Struct({
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(unique, uniqueMessage),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(unique, uniqueMessage),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
   identityKeyFingerprint: digest,
 });
@@ -167,14 +174,36 @@ export type PeerReadThreadsGrant = typeof PeerReadThreadsGrant.Type;
  * names the Projects here that full members may read, and at what depth.
  */
 export const HubReadThreadsScope = Schema.Struct({
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(unique, uniqueMessage),
-  ),
+  /** Every Project, named ones, or none (the hub's person turned reads off). */
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(unique, uniqueMessage),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
 });
 export type HubReadThreadsScope = typeof HubReadThreadsScope.Type;
+
+/**
+ * Where another member's agents may start and steer threads here, bound to the
+ * member's identity key fingerprint when granted, as Read threads is: a
+ * swapped key ends it.
+ */
+export const PeerThreadActionsGrant = Schema.Struct({
+  projects: PeerProjectScope,
+  identityKeyFingerprint: digest,
+  /**
+   * The level for a grant that holds no delegation item, such as the one a
+   * spoke gives the hub: the delegation item's own `posture` and
+   * `fullAccess` otherwise, so setting it never hands that member helpers.
+   * Absent is Ask first.
+   */
+  level: Schema.optional(Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"])),
+  fullAccess: Schema.optional(PeerFullAccessChoice),
+});
+export type PeerThreadActionsGrant = typeof PeerThreadActionsGrant.Type;
 
 /**
  * What a spoke lets another member do to it. Without `delegation` the member
@@ -196,6 +225,13 @@ export const PeerGrant = Schema.Struct({
    * bound to the member's identity key fingerprint when granted. Absent is off.
    */
   readThreads: Schema.optional(PeerReadThreadsGrant),
+  /**
+   * Start and steer threads: the Projects where the member's agents may start
+   * threads and send, steer, stop and organize them, at most at the grant's
+   * level. Below Full access they change only threads that member's agents
+   * started here. An empty list is off.
+   */
+  threadActions: Schema.optional(PeerThreadActionsGrant),
 });
 export type PeerGrant = typeof PeerGrant.Type;
 

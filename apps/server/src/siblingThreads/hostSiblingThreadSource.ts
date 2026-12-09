@@ -20,11 +20,12 @@ import {
   type SiblingThreadKind,
   type SiblingThreadState,
   type WindowId,
+  type WorkAccess,
   type WorkThread,
   type WorkThreadId,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen } from "@octant/domain";
+import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -34,6 +35,7 @@ import type {
   PeerThreadsOpenRow,
   PeerThreadsStateSummary,
 } from "../hub/peerThreadsService";
+import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { codeSiblingThreadState, type CodeSiblingThreadEvidence } from "./codeSiblingThreadSource";
@@ -64,27 +66,36 @@ export interface HostSiblingThreadsDependencies {
  */
 export interface HostSiblingThreadsSlot {
   readonly bindHost: (deps: HostSiblingThreadsDependencies) => void;
-  readonly bindRemote: (remote: RemoteThreadsPort) => void;
+  readonly bindRemote: (remote: RemoteThreadsPort, actions?: PeerActionsRecord) => void;
   readonly currentHost: () => HostSiblingThreadsDependencies | undefined;
   readonly currentRemote: () => RemoteThreadsPort | undefined;
+  readonly currentRemoteActions: () => PeerActionsRecord | undefined;
   /** Runs when `bindRemote` attaches the hub remote-threads client (or immediately if already bound). */
   readonly onRemoteBound: (listener: () => void) => () => void;
 }
 
+/** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
+export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
+  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+};
+
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
   let host: HostSiblingThreadsDependencies | undefined;
   let remote: RemoteThreadsPort | undefined;
+  let remoteActions: PeerActionsRecord | undefined;
   const remoteListeners = new Set<() => void>();
   return {
     bindHost: (deps) => {
       host = deps;
     },
-    bindRemote: (port) => {
+    bindRemote: (port, actions) => {
       remote = port;
+      remoteActions = actions;
       for (const listener of remoteListeners) listener();
     },
     currentHost: () => host,
     currentRemote: () => remote,
+    currentRemoteActions: () => remoteActions,
     onRemoteBound: (listener) => {
       remoteListeners.add(listener);
       if (remote !== undefined) listener();
@@ -129,6 +140,19 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   const host = input.slot.currentHost();
   if (host === undefined) return input.fallback;
   const remote = input.hubReads ? input.slot.currentRemote() : undefined;
+  // Acting on another member's threads is open to every turn with the wider
+  // view; the member's grant, its level and its fence decide there.
+  const actingRemote = input.widerView ? input.slot.currentRemote() : undefined;
+  const actionsRecord = input.slot.currentRemoteActions();
+  const remoteActions =
+    actingRemote === undefined || actionsRecord === undefined
+      ? undefined
+      : {
+          members: actingRemote.members,
+          grant: actingRemote.grant,
+          act: actingRemote.act,
+          recordSent: actionsRecord.recordSent,
+        };
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
@@ -188,7 +212,21 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   return {
     widerView: input.widerView,
     ...(remote === undefined ? {} : { remote }),
+    ...(remoteActions === undefined ? {} : { remoteActions }),
+    // Held for every turn, wider view or not: a thread another member's agent
+    // started works for that member alone.
+    ...(actionsRecord === undefined
+      ? {}
+      : {
+          memberStart: actionsRecord.startedBy,
+          memberActs: actionsRecord.threadActionsLevel,
+        }),
     thread: lookupThread,
+    threadLevel: (threadId) => {
+      const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) return workThreadAccessOfMode(permissionModeOf(code));
+      return host.work.thread(decodeWorkThreadId(String(threadId)))?.access;
+    },
     project: (projectId) => {
       const project = host.readProject(projectId);
       return project === undefined || project.type === "chat"
@@ -263,7 +301,7 @@ export function createPeerThreadsHostPort(
         ...(project.type === "chat" ? {} : { providerPolicy: project.providerPolicy }),
       };
     },
-    listOpenThreads: async (projectIds) => {
+    listOpenThreads: async (admits) => {
       const [codeFacts, workFacts] = await Promise.all([
         deps.codeActiveWork(ROUTINE_HOST_SCOPE_ID),
         deps.workActiveWork(ROUTINE_HOST_SCOPE_ID),
@@ -277,7 +315,7 @@ export function createPeerThreadsHostPort(
       const rows: PeerThreadsOpenRow[] = [];
       for (const thread of deps.code.threads()) {
         if (thread.lifecycle === "archived" || thread.completedAt !== undefined) continue;
-        if (!projectIds.has(String(thread.projectId))) continue;
+        if (!admits(thread.projectId)) continue;
         const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
@@ -304,7 +342,7 @@ export function createPeerThreadsHostPort(
         ) {
           continue;
         }
-        if (!projectIds.has(String(thread.projectId))) continue;
+        if (!admits(thread.projectId)) continue;
         const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
@@ -361,6 +399,15 @@ export function createPeerThreadsHostPort(
         decodeMentionableThreadId(String(threadId)),
       );
       return deps.canSharePeerTranscript(threadId) ? entries : undefined;
+    },
+    mayShareText: (projectId, threadId) => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      return (
+        thread !== undefined &&
+        String(thread.projectId) === String(projectId) &&
+        deps.canSharePeerTranscript(threadId)
+      );
     },
     readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
       const code = deps.code.thread(decodeCodeThreadId(String(threadId)));

@@ -33,6 +33,7 @@ import {
   NewMemberAlert,
   OwnerWindowAcceptance,
   PeerGrant,
+  PeerThreadActionsGrant,
   PublicFunnelPort,
   RelayAddress,
   SignedVisitorLinkGrant,
@@ -297,6 +298,8 @@ export const HubSideState = Schema.Struct({
   owners: Schema.optional(Schema.Array(HostOwnerRecord)),
   /** Accept moved threads, which is on unless a window on the hub turned it off. */
   acceptMovedThreads: Schema.optional(Schema.Literal(false)),
+  /** Other computers' agents may start and steer threads here, unless a window on the hub turned it off. */
+  acceptThreadActions: Schema.optional(Schema.Literal(false)),
   /**
    * The hub's own Act list: the Projects here a member's desktop window may
    * start threads in, answer, and stop. Set only from a window on the hub;
@@ -732,8 +735,51 @@ function withoutUnknownGrantItems(raw: unknown): unknown {
   };
 }
 
+const KNOWN_PEER_GRANT_FIELDS: ReadonlySet<string> = new Set(Object.keys(PeerGrant.fields));
+const KNOWN_THREAD_ACTIONS_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(PeerThreadActionsGrant.fields),
+);
+
+const knownFieldsOnly = (value: Record<string, unknown>, known: ReadonlySet<string>) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => known.has(key)));
+
+/**
+ * Drop a peer grant item, or a Start and steer threads field, this build does
+ * not know, as {@link withoutUnknownGrantItems} does for the hub's grant.
+ *
+ * A newer build that adds one and is then rolled back to this one would
+ * otherwise fail the strict decode and drop the whole link, roster and every
+ * grant. Dropping an unknown item only takes away what this build cannot
+ * enforce. A build from before Start and steer threads existed has no such
+ * guard, so a grant holding it cannot be read by that build; see "Messaging
+ * between members" in the hub-and-spokes design.
+ */
+function withoutUnknownPeerGrantItems(raw: unknown): unknown {
+  if (!isObject(raw)) return raw;
+  const link = raw.link;
+  if (!isObject(link) || !Array.isArray(link.peerGrants)) return raw;
+  return {
+    ...raw,
+    link: {
+      ...link,
+      peerGrants: link.peerGrants.map((grant: unknown) => {
+        if (!isObject(grant)) return grant;
+        const known = knownFieldsOnly(grant, KNOWN_PEER_GRANT_FIELDS);
+        return isObject(known.threadActions)
+          ? {
+              ...known,
+              threadActions: knownFieldsOnly(known.threadActions, KNOWN_THREAD_ACTIONS_FIELDS),
+            }
+          : known;
+      }),
+    },
+  };
+}
+
 function decodeStoredHubState(raw: unknown): HubState {
-  return decodeState(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw)));
+  return decodeState(
+    withoutUnknownPeerGrantItems(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw))),
+  );
 }
 
 /**

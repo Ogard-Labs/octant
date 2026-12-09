@@ -1844,6 +1844,8 @@ describe("thread-finished follow-ups and routine waits", () => {
     const memberId = "d0000000-0000-4000-8000-000000000009";
     const listed = await listRemoteFinishWaitTargets({
       members: () => [{ memberId: memberId as never, name: "Workstation" }],
+      reachable: async () => true,
+      grant: async () => ({ status: "refused", kind: "unsupported" }),
       list: async () => ({
         status: "listed",
         response: {
@@ -1872,6 +1874,7 @@ describe("thread-finished follow-ups and routine waits", () => {
       }),
       read: async () => ({ status: "refused", kind: "unavailable" }),
       state: async () => ({ status: "refused", kind: "unavailable" }),
+      act: async () => ({ status: "refused", kind: "unavailable" }),
     });
     expect(listed.targets).toHaveLength(2);
     expect(listed.targets[0]).toMatchObject({

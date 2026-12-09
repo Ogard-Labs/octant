@@ -152,6 +152,8 @@ export interface RemoteDelegationPort {
     ReadonlyArray<{
       readonly memberId: string;
       readonly name: string;
+      /** False when the member did not answer just now; it stays listed. */
+      readonly reachable: boolean;
       readonly projects: ReadonlyArray<{
         readonly projectId: string;
         readonly name: string;

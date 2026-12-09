@@ -15,7 +15,7 @@ import {
   type HandoverOutcome,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { handoverBranch } from "@octant/domain";
+import { handoverBranch, remoteWithoutCredentials } from "@octant/domain";
 import { Schema } from "effect";
 import { redactHostSecrets } from "../process/secretRedaction";
 import {
@@ -238,7 +238,10 @@ export class ThreadHandovers {
     });
     if (pushed.status === "pushed" && destinationMemberId !== undefined) {
       const provider = this.#options.code.provider(thread.threadId);
-      const remoteUrl = planned.remoteUrl;
+      // The destination fetches through its own remote for that repository,
+      // so the notice names it without a token the clone's URL may hold.
+      const remoteUrl =
+        planned.remoteUrl === undefined ? undefined : remoteWithoutCredentials(planned.remoteUrl);
       if (remoteUrl !== undefined) {
         void this.#options.notify?.(destinationMemberId, {
           handoverId,

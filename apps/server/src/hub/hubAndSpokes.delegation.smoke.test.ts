@@ -632,6 +632,7 @@ describe("a spoke delegating work to another spoke", () => {
       {
         memberId: b.hostId,
         name: "Desktop B",
+        reachable: true,
         projects: [{ projectId: String(PROJECT), name: "Service", modes: ["code"] }],
         accepting: true,
         load: "busy",
@@ -686,7 +687,14 @@ describe("a spoke delegating work to another spoke", () => {
     expect(await refused?.json()).toMatchObject({ kind: "not-accepting" });
     expect(child.started).toHaveLength(0);
     expect(await a.delegating.listTargets()).toEqual([
-      { memberId: b.hostId, name: "Desktop B", projects: [], accepting: false, load: "busy" },
+      {
+        memberId: b.hostId,
+        name: "Desktop B",
+        reachable: true,
+        projects: [],
+        accepting: false,
+        load: "busy",
+      },
     ]);
 
     b.setDelegationAccepting(true);
@@ -961,6 +969,33 @@ describe("a delegation whose answer never reached the delegating spoke", () => {
 
     expect(child.interrupted).toHaveLength(1);
     expect(a.delegationState.load().sent[0]?.state).toBe("cancelled");
+  });
+
+  it("keeps a member that does not answer in the listing as unreachable, and one that refuses as reachable with no Projects", async () => {
+    const down = { now: true };
+    const unreachable: Parameters<typeof startHubTestHost>[0]["delegatingTransport"] = (inner) => {
+      return (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          if (down.now) throw new Error("connection refused");
+          return send(url, init);
+        };
+      };
+    };
+    const { a, b } = await threeHosts({
+      aTransport: unreachable,
+      bProjects: () => [{ projectId: PROJECT, name: "Service" }],
+    });
+
+    expect(await a.delegating.listTargets()).toEqual([
+      { memberId: b.hostId, name: "Desktop B", reachable: false, projects: [] },
+    ]);
+
+    down.now = false;
+    setGrantHeldBy(b, a, ({ delegation: _dropped, ...grant }) => grant as PeerGrant);
+    expect(await a.delegating.listTargets()).toEqual([
+      { memberId: b.hostId, name: "Desktop B", reachable: true, projects: [] },
+    ]);
   });
 
   it("never resends a start whose cancel was asked, so the same delegate again is a new helper", async () => {

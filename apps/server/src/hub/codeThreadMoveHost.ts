@@ -20,7 +20,11 @@ import {
   type CodeThread,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { mayRemoveMovedWorktree, normalizeRepositoryRemote } from "@octant/domain";
+import {
+  mayRemoveMovedWorktree,
+  normalizeRepositoryRemote,
+  remoteWithoutCredentials,
+} from "@octant/domain";
 import { Schema } from "effect";
 import {
   branchExists,
@@ -166,7 +170,14 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         busy: options.isBusy(code.id),
         delegated: options.isDelegated(code.id),
         ...(isWorktreeSet(code) ? { worktreeSet: true } : {}),
-        repositoryRemotes: root === undefined ? [] : await repositoryRemotes(root),
+        // Sent to other computers to ask which Project takes the thread, so
+        // a token a clone's URL holds stays here.
+        repositoryRemotes:
+          root === undefined
+            ? []
+            : (await repositoryRemotes(root)).flatMap(
+                (remote) => remoteWithoutCredentials(remote) ?? [],
+              ),
       };
     },
     freeze: (thread) => options.holds.hold(thread),

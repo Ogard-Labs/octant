@@ -3,12 +3,18 @@
 // move; nothing from a remote host is cached.
 
 import {
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
+  decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
+  decodePeerThreadsGrantResponse,
   decodePeerThreadsListResponse,
   type HubMemberId,
+  type PeerThreadActRequest,
+  type PeerThreadActResponse,
   type PeerThreadReadResponse,
   type PeerThreadStateResponse,
+  type PeerThreadsGrantResponse,
   type PeerThreadsListResponse,
   type ProjectId,
   type SiblingThreadId,
@@ -19,6 +25,7 @@ import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
+import { PEER_DELEGATION_ROUTES } from "./peerDelegationRoutes";
 import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";
 import type { HubTransport } from "./pinnedHubTransport";
 
@@ -48,9 +55,34 @@ export type RemoteThreadsStateResult =
       readonly kind: "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
     };
 
+export type RemoteThreadsActResult =
+  | { readonly status: "acted"; readonly response: PeerThreadActResponse }
+  | {
+      readonly status: "refused";
+      /** `no-answer`: the request went and no answer came in time; it may have run there. */
+      readonly kind:
+        | "no-answer"
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
+
 export interface RemoteThreadsPort {
   readonly members: () => ReadonlyArray<{ readonly memberId: HubMemberId; readonly name: string }>;
+  /**
+   * Whether a member answers a signed request now, asked through the same
+   * Project listing the agents tool's capabilities reads. Any answer, a
+   * refusal included, counts; only a member that cannot be reached is false.
+   */
+  readonly reachable: (memberId: HubMemberId) => Promise<boolean>;
   readonly list: (memberId: HubMemberId) => Promise<RemoteThreadsListResult>;
+  /**
+   * What that member's grant lets this computer's agents do there. A member
+   * from before the route answers `unsupported`; it stays listed without it.
+   */
+  readonly grant: (memberId: HubMemberId) => Promise<RemoteThreadsGrantResult>;
   readonly read: (
     memberId: HubMemberId,
     projectId: ProjectId,
@@ -62,6 +94,16 @@ export interface RemoteThreadsPort {
     threadId: SiblingThreadId,
     options?: { readonly signal?: AbortSignal },
   ) => Promise<RemoteThreadsStateResult>;
+  /**
+   * Asks a member to run one thread action there under the grant it gave this
+   * computer. Nothing is queued: a member that does not answer is
+   * `unreachable` at once, and one that does not know the route `unsupported`.
+   */
+  readonly act: (
+    memberId: HubMemberId,
+    request: PeerThreadActRequest,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<RemoteThreadsActResult>;
 }
 
 export interface RemoteThreadsClientOptions {
@@ -69,14 +111,37 @@ export interface RemoteThreadsClientOptions {
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly now: () => number;
+  /** Only tests shorten it; absent, {@link PEER_THREAD_ACT_TIMEOUT_MS}. */
+  readonly actTimeoutMs?: number;
 }
+
+export type RemoteThreadsGrantResult =
+  | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
   | { readonly status: "ok"; readonly body: string }
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
+      /** The deadline passed after the request went: it may have run there. */
+      readonly timedOut?: true;
     };
+
+/**
+ * How long an action on another computer may take to answer. A launch of
+ * several worktree threads there takes far longer than the eight seconds a
+ * read gets, and an answer that comes after the deadline still ran.
+ */
+export const PEER_THREAD_ACT_TIMEOUT_MS = 120_000;
 
 export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): RemoteThreadsPort {
   const send = async <TTransport extends "unreachable" | "unavailable">(
@@ -85,6 +150,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     body: unknown,
     onTransportFailure: TTransport,
     signal?: AbortSignal,
+    limits?: { readonly timeoutMs: number; readonly maxResponseBytes: number },
   ): Promise<SendOutcome<TTransport>> => {
     const resolved = options.senders.target(String(memberId));
     if (
@@ -111,9 +177,12 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey },
       now: options.now(),
       ...(signal === undefined ? {} : { signal }),
+      ...limits,
     });
     if (sent.status === "unreachable") {
-      return { status: "refused", kind: onTransportFailure };
+      return sent.timedOut === true
+        ? { status: "refused", kind: onTransportFailure, timedOut: true }
+        : { status: "refused", kind: onTransportFailure };
     }
     const statusCode = sent.response.status;
     if (statusCode === 404 || statusCode === 405) {
@@ -137,6 +206,10 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
 
   return {
     members: () => options.senders.listFullMembers(),
+    reachable: async (memberId) => {
+      const sent = await send(memberId, PEER_DELEGATION_ROUTES.projects, {}, "unreachable");
+      return sent.status === "ok" || sent.kind !== "unreachable";
+    },
     list: async (memberId) => {
       const sent = await send(memberId, PEER_THREADS_ROUTES.list, {}, "unreachable");
       if (sent.status === "refused") return sent;
@@ -149,6 +222,18 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         });
         if (!allMatch) return { status: "refused", kind: "unavailable" };
         return { status: "listed", response };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    grant: async (memberId) => {
+      const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
+      if (sent.status === "refused") return sent;
+      try {
+        return {
+          status: "granted",
+          response: decodePeerThreadsGrantResponse(JSON.parse(sent.body)),
+        };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }
@@ -168,6 +253,29 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           return { status: "refused", kind: "unavailable" };
         }
         return { status: "read", response };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    act: async (memberId, request, callOptions) => {
+      const sent = await send(
+        memberId,
+        PEER_THREADS_ROUTES.act,
+        request,
+        "unreachable",
+        callOptions?.signal,
+        // The answer may carry a queued message of 120,000 characters, so it
+        // gets the route's own 512 KiB rather than the transport's usual 256.
+        {
+          timeoutMs: options.actTimeoutMs ?? PEER_THREAD_ACT_TIMEOUT_MS,
+          maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+        },
+      );
+      if (sent.status === "refused") {
+        return { status: "refused", kind: sent.timedOut === true ? "no-answer" : sent.kind };
+      }
+      try {
+        return { status: "acted", response: decodePeerThreadActResponse(JSON.parse(sent.body)) };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }

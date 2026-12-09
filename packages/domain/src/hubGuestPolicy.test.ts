@@ -105,7 +105,7 @@ describe("a spoke accepting the guests a verified roster lists", () => {
     expect(result.dropped).toEqual([id("3")]);
   });
 
-  it("accepts another spoke as a full member that may delegate, and never the hub or itself", () => {
+  it("accepts another spoke as a full member that may read, act on threads and delegate, and never the hub or itself", () => {
     const result = introduceGuests({
       spokeId,
       roster: rosterOf(member("1", "hub"), member("2", "spoke"), member("5", "spoke")),
@@ -126,6 +126,13 @@ describe("a spoke accepting the guests a verified roster lists", () => {
           posture: "approval-gated",
           providerProfiles: { allowDefault: true, profileIds: [] },
         },
+        // Reads and thread actions are bound to the key the member joined with.
+        readThreads: {
+          projects: "all",
+          depth: "status-and-text",
+          identityKeyFingerprint: digest,
+        },
+        threadActions: { projects: "all", identityKeyFingerprint: digest },
       },
     ]);
   });

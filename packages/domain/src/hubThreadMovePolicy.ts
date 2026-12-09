@@ -98,6 +98,32 @@ export function normalizeRepositoryRemote(remote: string): string | undefined {
   return `${lowerHost}${port.length > 0 ? `:${port}` : ""}/${comparedPath}`;
 }
 
+/**
+ * A remote URL as it may be sent to another computer: a URL's user name,
+ * password, query, and fragment removed, since a clone made with a token
+ * names it there (`https://<token>@host/...`). A path or an SCP-style
+ * remote (`git@host:path`) carries none and is sent as it is; a URL that
+ * does not parse is not sent. The receiver still matches it with
+ * {@link normalizeRepositoryRemote}.
+ */
+export function remoteWithoutCredentials(remote: string): string | undefined {
+  const trimmed = remote.trim();
+  if (!trimmed.includes("://") || trimmed.startsWith("file://")) {
+    return trimmed.length === 0 ? undefined : trimmed;
+  }
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
 /** A member as Prepare to shut down reads it when choosing the destination. */
 export type ShutdownMember = {
   readonly memberId: HubMemberId;

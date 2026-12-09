@@ -50,9 +50,11 @@ describe("hub member senders", () => {
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,
+        acceptsThreadActions: () => true,
         ownReadThreads: () => undefined,
       },
       spoke: {
+        peerThreadActionLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },
@@ -102,6 +104,9 @@ describe("hub member senders", () => {
       actingPrincipal: { kind: "peer", memberId: laptopId },
       moveIn: false,
       readThreads: { projects: [projectId], depth: "status-and-text" },
+      // Read threads alone lets its agents start and steer nothing here.
+      mayDo: {},
+      threadActions: expect.any(Function),
     });
     expect(senders.target(String(laptopId)).status).toBe("member");
     expect(senders.listFullMembers().map((member) => String(member.memberId))).toEqual([
@@ -117,9 +122,11 @@ describe("hub member senders", () => {
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,
+        acceptsThreadActions: () => true,
         ownReadThreads: () => ({ projects: [projectId], depth: "status" }),
       },
       spoke: {
+        peerThreadActionLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },

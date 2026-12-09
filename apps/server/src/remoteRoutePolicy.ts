@@ -33,6 +33,7 @@ import {
   SERVICE_OFFER_DECISION_MAX_BYTES,
   WORK_ATTACHMENT_MEDIA_TYPES,
   RELAYED_ADMIN_REFUSED,
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
 } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { CANVAS_DESIGN_PAGE_POLICY } from "./canvas/canvasDesignPage";
@@ -281,6 +282,8 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsList: "hub-link-peer-threads-list",
   peerThreadsRead: "hub-link-peer-threads-read",
   peerThreadsState: "hub-link-peer-threads-state",
+  peerThreadsAct: "hub-link-peer-threads-act",
+  peerThreadsGrant: "hub-link-peer-threads-grant",
   personMemory: "hub-link-peer-person-memory",
 } as const;
 
@@ -972,6 +975,30 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsAct,
+    match: { kind: "exact", path: "/api/hub/peer/threads/act" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+    // A queue read answers up to 16,000 characters, which JSON escaping can
+    // grow sixfold; a cut answer would read as unavailable.
+    maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsGrant,
+    match: { kind: "exact", path: "/api/hub/peer/threads/grant" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 131_072,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,

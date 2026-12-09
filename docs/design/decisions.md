@@ -703,7 +703,7 @@ The desktop main process owns native windows, menus, the system keychain and all
 - A paired browser mounts the remote shell; the window-bound sidebar, dock and Settings are not served remotely.
 - Process-local approvals and grants expire on the process authority clock, so a clock change cannot extend one and a restart discards them; no persisted clock value may block startup.
 - Shared product state is host-owned; window layout and unsaved drafts stay client-context state.
-- The renderer's first load stays within an exact byte budget that CI enforces.
+- The renderer's first load stays within an exact byte budget that CI enforces. The budget is a fixed ceiling: bytes a change frees stay as shared headroom, and only a maintainer raises or lowers it (maintainer decision, 2026-12-09).
 - A window with no saved size, or one whose size is reset, opens centred over 80% of the display's work area in width and 85% in height, never under 1440 by 900 where the display holds it; a saved size and place are restored (maintainer request, 2026-12-03: the first window covered a sixth of a 3840 by 2160 display).
 - Crash recovery is bounded and an explicit quit wins.
 
@@ -1227,12 +1227,12 @@ Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads
 - Plan leaves messaging out. A non-empty profile allowlist must name `octant_threads.send` to send, so merging tools widens no allowlist.
 - Every running Work or Code turn outside Plan, routine runs, message wakes and launched threads included, gets the thread actions on its own Project's threads of its mode, and on another Project's Work and Code threads where that Project's switch is on, but none for a paired device below Full access, whose grant is its ceiling (hard line: a remote client never exceeds what the person allowed); Work gets each action it has a command for, the rest refuse (maintainer decisions, 2026-12-07; approved 2026-12-08). Plan refuses, Strict asks, otherwise only a `launch` above the caller's level asks (hard line: the journal records every lowered guardrail). One `launch` takes 1 to 20 threads; into another Code Project it takes a worktree and an output schema, a routine's run may make it (maintainer decisions, 2026-12-08); a half-named model pairs with a ready provider; a pair that cannot run is refused first ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
 - A helper of a Work or Code turn outside Plan gets `octant_threads` at its own level, acting as its parent thread and reading with its parent turn's scope, hub members only when that turn reads them, under provider rules checked against its own model; Strict is the parent's, and a helper nobody attends is refused where a card would be needed (maintainer decision, 2026-12-08) ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+- An agent's thread on one member reads, starts, messages, steers and stops Work and Code threads on another member under its key-bound `readThreads` and `threadActions` grant, sent as a signed member request with no hub, relay or queue; the full-member grant holds both in every Project at Ask first, and the hub's **Agents from other computers** switch is on by default (maintainer decisions, 2026-12-07; amended 2026-12-08). A thread runs at most at the lower of the caller's level and the grant's, any level, the hub's on a spoke included; a higher launch or target is refused (hard line: a remote client never exceeds what the person allowed), and lowering the grant lowers every thread that member started. Below Full access an agent changes only threads its computer's agents started there, journaled on both computers; a member that does not answer fails at once ([Hub and spokes](hub-and-spokes.md#messaging-between-members)).
 - Work-to-Work messaging and wakes have not run against a real provider.
 
 Not built yet:
 
-- Messaging and wakes across a hub: built on one host only.
-- A tagged Code thread messaging one on another hub member under that member's Message peer-grant item (maintainer request, 2026-11-07): designed, not built ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
+- Cross-computer thread actions between two real computers: built and tested over loopback members, not yet run between two computers; a maintainer gate.
 
 Status: Partly built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
 
@@ -4279,10 +4279,10 @@ Credentials and work move between spokes only by explicit, narrowed, journaled a
 - After a thread has read outside content, handing work to another computer follows the same-computer helper rule: Full access does not refuse it, below Full access it needs the person's one `delegation` standing answer, and Plan refuses it (maintainer decision, 2026-11-13).
 - A member takes delegated Code work only into a Code Project its person marked as accepting it, with the delivery target they confirmed (maintainer decision, 2026-11-19). The receiving thread is approval-gated at most, outside content from its first turn, and never moves.
 - Provisioning offers land as proposals, auto-apply is off by default, and a routine always asks. The wake service and push sender are each off until turned on.
+- Agents on one member act on another member's threads only under its `threadActions` grant, at most at the grant's level and, below Full access, only on threads they started there; they are not delegation and hand over no task (maintainer decisions, 2026-12-07 and 2026-12-08; [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
 
 Not built yet:
 
-- Agent messages between members: designed, not built. They reach only Code threads tagged Reachable on both ends, grant nothing, and can start only a bounded wake turn the recipient's person allowed.
 - The three-host loopback smoke for a Code delegation: not yet exercised. A real-provider run is a maintainer gate.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Hub and spokes: shared sign-ins](hub-and-spokes.md#shared-sign-ins), [delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation) and [wake service](hub-and-spokes.md#wake-service).

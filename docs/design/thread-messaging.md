@@ -161,14 +161,14 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   messages per sender that no turn has carried yet; a waiting message whose
   recipient closed or left the Project is refused at the sender's next send,
   so it stops holding a slot.
-- **Across a person's computers.** A tagged Code thread may also message a
-  tagged Code thread on another member of its hub, under that member's peer
-  grant. Each host applies the rules above to its own end, and the receiver
-  keeps the final say; the extra rules (the Reachable tag, the Message item,
-  remote references, waiting on the sender while the receiver is unreachable,
-  a bounded wake turn for an idle recipient, receipts back) are in
+- **Across a person's computers.** An agent's thread reads, starts,
+  messages, steers and stops Work and Code threads on another member of its
+  hub with the same `octant_threads` actions, under the grant that member
+  gave this computer: its Projects, its level (nothing runs above the lower
+  of the caller's level and the grant) and, below Full access, a fence to
+  threads this computer's agents started there. A member that does not
+  answer returns `unreachable` at once and nothing waits. The rules are in
   [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members).
-  Designed, not built.
 - **Delivery.** Admission is not delivery. When the recipient's next Code turn
   assembles its context, the host rechecks that the sender is still active,
   that both threads still share a Project, and that the recipient is active,
@@ -239,8 +239,9 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   recipient's agent may do. It is off by default on one host because a thread's
   siblings were never asked whether they may start its turns; the hop count and
   hourly bound keep two agents from turning one message into unbounded turns.
-  Waking across a person's computers adds the rules in
-  [Hub and spokes: waking an idle thread](hub-and-spokes.md#waking-an-idle-thread).
+  A message from another of the person's computers starts the recipient's
+  turn the way `send` does on one host, under that member's grant
+  ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
 
 - **Bodies.** A body lives only while its message waits: delivery and refusal
   delete it, purging either thread deletes it with the message, and at start

@@ -29,6 +29,7 @@ import type {
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
   ThreadWorkspaceStrategy,
+  OutsideCaller,
 } from "./threadLifecyclePort";
 
 type AskPerson = (
@@ -50,7 +51,7 @@ export type ThreadActionsForOutsideCaller = (input: {
   readonly windowId: WindowId;
   readonly callerProviderInstanceId: ProviderInstanceId;
   readonly askApproval: AskPerson;
-  readonly outsideCaller: { readonly threadId: string; readonly projectId: string };
+  readonly outsideCaller: OutsideCaller;
 }) => ThreadLifecycleToolPort | undefined;
 
 /** One mode's thread actions for a turn: its own mode's, or (with `outsideCaller`) the other's. */
@@ -58,7 +59,7 @@ export type ThreadActionsForCaller = (input: {
   readonly windowId: WindowId;
   readonly callerProviderInstanceId: ProviderInstanceId;
   readonly askApproval?: AskPerson;
-  readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
+  readonly outsideCaller?: OutsideCaller;
 }) => ThreadLifecycleToolPort | undefined;
 
 /**
@@ -128,7 +129,19 @@ export interface CrossProjectLaunchDeps {
   readonly askApproval?: AskPerson;
   /** Where a launched Code thread's structured result is expected and kept. */
   readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
+  /**
+   * Records who started a thread before its first message goes; false keeps
+   * that message back. Another member's launch records its start, and the
+   * fence with it, here, so the new thread's first turn is already held.
+   */
+  readonly onStarted?: (threadId: string) => LaunchStartRecord;
 }
+
+/**
+ * Whether a launched thread's start is on record, and may take its first
+ * message: `unrecorded` and `above-grant` hold that message back.
+ */
+export type LaunchStartRecord = "recorded" | "unrecorded" | "above-grant";
 
 /**
  * Starts threads an agent launches in another Project of this host. Every
@@ -238,6 +251,20 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         continue;
       }
       const reference = `${started.threadId}@${input.projectId}`;
+      const record = deps.onStarted?.(started.threadId) ?? "recorded";
+      if (record !== "recorded") {
+        launched.push({
+          title: spec.title,
+          status: "created",
+          reference,
+          level,
+          error:
+            record === "unrecorded"
+              ? "Created the thread, but could not record who started it, so no message was sent."
+              : "Created the thread, but the grant here was lowered meanwhile, so it is held to the grant and no message was sent.",
+        });
+        continue;
+      }
       // Expected before the first message, so a result submitted on the
       // thread's first turn is kept.
       const schema = spec.outputSchema;
@@ -276,6 +303,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       const prompt = formatAgentAuthoredPrompt({
         callerThreadId: input.callerThreadId,
         callerProjectId: input.callerProjectId,
+        ...(input.fromComputer === undefined ? {} : { fromComputer: input.fromComputer }),
         targetProjectId: input.projectId,
         sentAt: deps.clock(),
         body: spec.message,
@@ -460,7 +488,8 @@ export function createCrossProjectLaunchHost(
 }
 
 /** What the card names beside a thread's level: its worktree and a structured result. */
-function launchDetails(spec: {
+/** A launch entry's workspace and structured result, as its approval names them. */
+export function launchDetails(spec: {
   readonly workspaceStrategy?: ThreadWorkspaceStrategy;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }): string {
@@ -483,7 +512,7 @@ function launchDetails(spec: {
 }
 
 /** A launch level in the Work vocabulary: Code's levels read as their Work equivalents. */
-function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
+export function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
   return level === "approval-gated" ? workAccessOfPosture(level) : level;
 }
 

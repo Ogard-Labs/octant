@@ -2217,6 +2217,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "hub move thread moved threads shut down restart another computer touch id owner accept",
         },
         {
+          id: settingId("hub-accept-thread-actions"),
+          label: "Agents from other computers",
+          scope: "host",
+          keywords: "hub start steer threads act ask first members on by default",
+        },
+        {
+          id: settingId("hub-peer-thread-actions"),
+          label: "Agents from other computers, per member",
+          scope: "host",
+          keywords: "hub members start steer threads projects level full access grant",
+        },
+        {
           id: settingId("hub-wake-service"),
           label: "Wake service",
           scope: "host",

@@ -2,6 +2,7 @@
 // state reads on the private listener. Signed with the sender's identity key
 // and pinned like delegation; never carries a paired device's session.
 
+import { MAX_PEER_THREAD_ACT_BODY_BYTES } from "@octant/contracts";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hubLink";
 import { readBody, refused } from "./hubLinkRoutes";
 import type { PeerThreadsRefusal, PeerThreadsService } from "./peerThreadsService";
@@ -10,6 +11,10 @@ export const PEER_THREADS_ROUTES = {
   list: "/api/hub/peer/threads",
   read: "/api/hub/peer/threads/read",
   state: "/api/hub/peer/threads/state",
+  /** One thread action from another member's agent: start, send, steer, stop, and the rest. */
+  act: "/api/hub/peer/threads/act",
+  /** What the asking member's agents may do here: its own grant's items, never another's. */
+  grant: "/api/hub/peer/threads/grant",
 } as const;
 
 type RouteValue = (typeof PEER_THREADS_ROUTES)[keyof typeof PEER_THREADS_ROUTES];
@@ -54,7 +59,11 @@ export function createPeerThreadsRouteHandler(
       : undefined;
     if (route === undefined) return undefined;
     if (request.method !== "POST" || url.search !== "") return refused(405, "invalid");
-    const body = await readBody(request);
+    // An act carries a whole message, up to 120,000 characters in any script.
+    const body = await readBody(
+      request,
+      ...(route === PEER_THREADS_ROUTES.act ? [MAX_PEER_THREAD_ACT_BODY_BYTES] : []),
+    );
     if (body === undefined) return refused(413, "invalid");
     const signed = {
       header: request.headers.get(HUB_LINK_HEADER),
@@ -72,6 +81,18 @@ export function createPeerThreadsRouteHandler(
     if (route === PEER_THREADS_ROUTES.read) {
       const outcome = await options.peerThreads.read(signed);
       return outcome.status === "read"
+        ? Response.json(outcome.response, { headers: NO_STORE })
+        : refusedWith(outcome);
+    }
+    if (route === PEER_THREADS_ROUTES.act) {
+      const outcome = await options.peerThreads.act(signed);
+      return outcome.status === "acted"
+        ? Response.json(outcome.response, { headers: NO_STORE })
+        : refusedWith(outcome);
+    }
+    if (route === PEER_THREADS_ROUTES.grant) {
+      const outcome = options.peerThreads.grant(signed);
+      return outcome.status === "granted"
         ? Response.json(outcome.response, { headers: NO_STORE })
         : refusedWith(outcome);
     }

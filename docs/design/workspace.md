@@ -5608,8 +5608,10 @@ The renderer's first load has a byte budget, recorded in
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B (1,515 KiB), the initial CSS at most 664,204 B
 (649 KiB), and the initial JavaScript and CSS at most 1,149,626 B after gzip
-level 6. A change that grows any measure past its budget fails. A change that
-shrinks one lowers the recorded budget. Raising a budget is a maintainer
+level 6. A change that grows any measure past its budget fails. The budgets
+are a fixed ceiling: a change that shrinks a measure leaves the recorded budget
+as it is, and the bytes it frees stay as headroom any later change may use
+(maintainer decision, 2026-12-09). Raising or lowering a budget is a maintainer
 decision; the editable composer prompt that holds inline `@model` chips raised
 it once (maintainer decision, 2026-11-23), its picker and chip loading on first
 use. Before the workspace tree-shaking re-baseline, the maintainer also

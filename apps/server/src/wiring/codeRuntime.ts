@@ -4060,12 +4060,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         toolConstraints: thread.toolConstraints ?? [],
         profileDisplayName: thread.profileDisplayName ?? "the bound profile",
         readPosture,
+        callerAccess,
         messaging: agentMessageService,
         ...(ownTurn?.planner === undefined ? {} : { planner: ownTurn.planner }),
         ...(ownTurn === undefined ? {} : { coordinator: coordinatorToolPort }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         uuid: randomUUID,
         strict: () => resolveThreadStrict(String(thread.id)),
+        ...(askApproval === undefined ? {} : { askApproval }),
         readsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadReadsPerTurn,

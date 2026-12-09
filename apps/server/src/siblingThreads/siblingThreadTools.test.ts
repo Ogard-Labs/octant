@@ -25,8 +25,13 @@ import {
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
-import { SIBLING_THREAD_UNREACHABLE } from "@octant/domain";
+import {
+  SIBLING_THREAD_UNACTIONABLE,
+  SIBLING_THREAD_UNREACHABLE,
+  remoteSiblingThreadReference,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXTERNAL_CONTENT_FRAME_OPEN_PREFIX } from "../context/externalContentFraming";
@@ -117,11 +122,22 @@ interface HarnessOptions {
   readonly planner?: CodePlannerToolPort;
   readonly coordinator?: CoordinatorToolPort;
   readonly strict?: () => boolean;
+  readonly askApproval?: Parameters<typeof createThreadsTools>[0]["askApproval"];
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
+  /** Other computers' threads: the caller's turn is a person's, so it sees wider. */
+  readonly remote?: SiblingThreadSource["remote"];
+  /** Thread actions on other computers' threads; the turn sees wider. */
+  readonly remoteActions?: SiblingThreadSource["remoteActions"];
+  readonly lifecycle?: Parameters<typeof createThreadsTools>[0]["lifecycle"];
+  readonly callerAccess?: Parameters<typeof createThreadsTools>[0]["callerAccess"];
+  /** Which member's agent started each thread here. */
+  readonly memberStart?: SiblingThreadSource["memberStart"];
+  readonly memberActs?: SiblingThreadSource["memberActs"];
+  readonly threadLevel?: SiblingThreadSource["threadLevel"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -177,6 +193,13 @@ function harness(options: HarnessOptions = {}) {
       readOptions?.observeAnswerProvider?.(options.answerProvider);
       return transcripts.get(String(threadId));
     },
+    ...(options.remote === undefined ? {} : { widerView: true, remote: options.remote }),
+    ...(options.remoteActions === undefined
+      ? {}
+      : { widerView: true, remoteActions: options.remoteActions }),
+    ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
+    ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
+    ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -233,11 +256,14 @@ function harness(options: HarnessOptions = {}) {
       recordExternalContentIngestion: (input) => ingestion.record(input),
       uuid: randomUUID,
       ...(options.strict === undefined ? {} : { strict: options.strict }),
+      ...(options.askApproval === undefined ? {} : { askApproval: options.askApproval }),
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
+      ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
+      ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -352,6 +378,52 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
+  it("a list on a person's turn names each connected computer, whether it answered, and what this computer's agents may do there", async () => {
+    const desk = "d0000000-0000-4000-8000-000000000001";
+    const laptop = "d0000000-0000-4000-8000-000000000002";
+    const { call, marks } = harness({
+      remote: {
+        members: () => [
+          { memberId: desk as never, name: "Desk" },
+          { memberId: laptop as never, name: "Laptop" },
+        ],
+        reachable: async (memberId) => String(memberId) === desk,
+        grant: async (memberId) =>
+          String(memberId) === desk
+            ? {
+                status: "granted",
+                response: {
+                  threadActions: { projects: "all", level: "auto-accept-edits" },
+                  providerProfiles: { allowDefault: true, profileIds: [] },
+                },
+              }
+            : { status: "refused", kind: "unreachable" },
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "refused", kind: "unavailable" }),
+        act: async () => ({ status: "refused", kind: "unreachable" }),
+      },
+    });
+
+    const { result, isError } = await call({ operation: "list" });
+
+    expect(isError).toBe(false);
+    expect(unframe(result).members).toEqual([
+      {
+        memberId: desk,
+        name: "Desk",
+        reachable: true,
+        mayDo: {
+          threadActions: { projects: "all", level: "auto-accept-edits" },
+          providerProfiles: { allowDefault: true, profileIds: [] },
+        },
+      },
+      { memberId: laptop, name: "Laptop", reachable: false },
+    ]);
+    // Their names are another computer's text: the caller is marked first.
+    expect(marks()).toHaveLength(1);
+  });
+
   it("lists only the other open Code threads of the caller's Project, most recently changed first", async () => {
     const { call, threads } = harness();
     threads.set(
@@ -1289,5 +1361,256 @@ describe("moving the caller's own thread into a worktree through the threads too
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe("acting on another computer's threads", () => {
+  const memberX = "d0000000-0000-4000-8000-0000000000aa";
+  const memberY = "d0000000-0000-4000-8000-0000000000bb";
+  const remoteThread = thread("e0000000-0000-4000-8000-000000000001");
+  function remoteHarness(
+    answer: Awaited<ReturnType<NonNullable<SiblingThreadSource["remoteActions"]>["act"]>>,
+    fencedTo?: string,
+    strict?: {
+      readonly askApproval: NonNullable<HarnessOptions["askApproval"]>;
+      readonly readsPerTurn: number;
+    },
+  ) {
+    const asked: Array<{ readonly memberId: string; readonly request: unknown }> = [];
+    const sent: Array<{ readonly outcome: string; readonly action: string }> = [];
+    const h = harness({
+      ...(strict === undefined
+        ? { strict: () => false }
+        : {
+            strict: () => true,
+            askApproval: strict.askApproval,
+            readsPerTurn: () => strict.readsPerTurn,
+          }),
+      // A send or launch needs the caller's own thread actions to be on offer.
+      lifecycle: {} as never,
+      callerAccess: () => "auto",
+      remoteActions: {
+        members: () => [],
+        grant: async () => ({ status: "refused", kind: "unsupported" }),
+        act: async (memberId, request) => {
+          asked.push({ memberId: String(memberId), request });
+          return answer;
+        },
+        recordSent: (_callerThreadId, entry) => {
+          sent.push({ outcome: entry.outcome, action: entry.action });
+        },
+      },
+      ...(fencedTo === undefined
+        ? {}
+        : { memberStart: () => ({ memberId: fencedTo, fenced: true }) }),
+    });
+    return { ...h, asked, sent };
+  }
+  const reference = remoteSiblingThreadReference({
+    threadId: remoteThread,
+    projectId: projectA,
+    memberId: memberX as never,
+  });
+
+  it("sends a message on another computer's thread to that computer with the turn's level, and marks the caller before it reads the answer", async () => {
+    const h = remoteHarness({
+      status: "acted",
+      response: { result: { status: "sent" }, isError: false },
+    });
+
+    const { result, isError } = await h.call({
+      operation: "send",
+      reference,
+      message: "Also check lint.",
+      mode: "steer",
+    });
+
+    expect(isError).toBe(false);
+    expect(unframe(result)).toEqual({ status: "sent" });
+    expect(h.asked).toEqual([
+      {
+        memberId: memberX,
+        request: {
+          operation: "send",
+          projectId: projectA,
+          threadId: remoteThread,
+          callerThreadId: ids.caller,
+          callerLevel: "auto",
+          fields: { message: "Also check lint.", mode: "steer" },
+        },
+      },
+    ]);
+    expect(h.sent).toEqual([{ action: "send", outcome: "done" }]);
+    expect(h.marks()).toHaveLength(1);
+  });
+
+  it("under Strict on this thread asks before any write on another computer, in the words the same write asks with here, and counts its reads against the read cap", async () => {
+    const summaries: string[] = [];
+    let answer: "approved" | "denied" = "denied";
+    const h = remoteHarness(
+      { status: "acted", response: { result: { status: "sent" }, isError: false } },
+      undefined,
+      {
+        askApproval: async (summary) => {
+          summaries.push(summary);
+          return answer;
+        },
+        readsPerTurn: 1,
+      },
+    );
+
+    const declined = await h.call({ operation: "send", reference, message: "Ship it." });
+    expect(declined.isError).toBe(true);
+    expect(JSON.stringify(declined.result)).toContain("The person declined this action.");
+    expect(summaries[0]).toBe(
+      `Send message (auto) to thread "${reference}" on another computer?\n\nShip it.`,
+    );
+    expect(h.asked).toHaveLength(0);
+
+    answer = "approved";
+    expect((await h.call({ operation: "interrupt", reference })).isError).toBe(false);
+    expect(summaries[1]).toBe(
+      `Interrupt active turn on thread "${reference}" on another computer?`,
+    );
+    expect(h.asked).toHaveLength(1);
+    // Every detail the same write's card shows here is on this one too.
+    await h.call({
+      operation: "send",
+      reference,
+      message: "Report back.",
+      freshContext: true,
+      outputSchema: { type: "object" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Send message (auto, fresh context, structured output) to thread "${reference}" on another computer?\n\nReport back.`,
+    );
+    await h.call({
+      operation: "configure",
+      reference,
+      modelSelection: { modelId: "model-b", reasoning: "high" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Change model on thread "${reference}" on another computer to model-b (reasoning: high)?`,
+    );
+    await h.call({
+      operation: "launch",
+      member: memberX,
+      projectId: String(projectA),
+      title: "Helper",
+      message: "Run it.",
+      level: "auto-accept-edits",
+      workspaceStrategy: { type: "worktree", branch: "feat/helper" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at auto-accept-edits or lower [workspace: worktree:feat/helper]: Run it.`,
+    );
+    h.asked.splice(1);
+
+    // Reading its queue asks nothing, and the second read passes the cap.
+    const asks = summaries.length;
+    expect((await h.call({ operation: "queue", action: "list", reference })).isError).toBe(false);
+    const capped = await h.call({ operation: "queue", action: "list", reference });
+    expect(capped.isError).toBe(true);
+    expect(summaries).toHaveLength(asks);
+    expect(h.asked).toHaveLength(2);
+  });
+
+  it("starts threads on the computer a launch names, and fails at once when it does not answer", async () => {
+    const h = remoteHarness({ status: "refused", kind: "unreachable" });
+
+    const { result, isError } = await h.call({
+      operation: "launch",
+      member: memberX,
+      projectId: String(projectA),
+      title: "Remote helper",
+    });
+
+    expect(isError).toBe(true);
+    expect(JSON.stringify(result)).toContain("That computer is unreachable right now.");
+    expect(h.asked).toHaveLength(1);
+    expect(h.sent).toEqual([{ action: "launch", outcome: "unreachable" }]);
+    expect(h.marks()).toHaveLength(0);
+  });
+
+  it("refuses a thread another computer's agent started here when it acts on a third computer", async () => {
+    const h = remoteHarness(
+      { status: "acted", response: { result: { status: "sent" }, isError: false } },
+      memberY,
+    );
+
+    const { result, isError } = await h.call({
+      operation: "send",
+      reference,
+      message: "Pass this on.",
+    });
+
+    expect(isError).toBe(true);
+    expect(JSON.stringify(result)).toContain(SIBLING_THREAD_UNREACHABLE);
+    expect(h.asked).toHaveLength(0);
+  });
+
+  it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {
+    const steered: string[] = [];
+    let grant: WorkAccess | undefined = "auto";
+    const h = harness({
+      lifecycle: {
+        sendDirect: async (call: { readonly reference: string }) => {
+          steered.push(call.reference);
+          return { result: { status: "sent" }, isError: false };
+        },
+      } as never,
+      callerAccess: () => "auto",
+      // The caller and the working thread were started by member X's agent;
+      // the idle thread is the person's own.
+      memberStart: (threadId) =>
+        threadId === String(ids.caller) || threadId === String(ids.working)
+          ? { memberId: memberX, fenced: true }
+          : undefined,
+      memberActs: () => grant,
+      threadLevel: () => "auto",
+    });
+
+    const own = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(own.isError).toBe(false);
+    expect(steered).toEqual([String(ids.working)]);
+
+    const persons = await h.call({
+      operation: "send",
+      reference: String(ids.idle),
+      message: "Carry on.",
+    });
+    expect(persons.isError).toBe(true);
+    expect(JSON.stringify(persons.result)).toContain(SIBLING_THREAD_UNACTIONABLE);
+    expect(steered).toHaveLength(1);
+
+    const launched = await h.call({ operation: "launch", title: "More help" });
+    expect(launched.isError).toBe(true);
+    expect(JSON.stringify(launched.result)).toContain("no threads here");
+
+    // A grant lowered below the target's level holds it as well: a held
+    // thread's send never reaches a thread running above the grant now.
+    grant = "ask-first";
+    const lowered = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(lowered.isError).toBe(true);
+    expect(JSON.stringify(lowered.result)).toContain(SIBLING_THREAD_UNACTIONABLE);
+    expect(steered).toHaveLength(1);
+
+    // Turning that computer's grant off holds the threads it started too.
+    grant = undefined;
+    const revoked = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(revoked.isError).toBe(true);
+    expect(steered).toHaveLength(1);
   });
 });

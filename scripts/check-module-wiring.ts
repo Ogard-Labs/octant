@@ -748,12 +748,16 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     endpoint,
     "A delegating spoke signs and sends this over the private listener from apps/server (delegatingSpokeService.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
-  ...["/api/hub/peer/threads", "/api/hub/peer/threads/read", "/api/hub/peer/threads/state"].map(
-    (endpoint): [string, string] => [
-      endpoint,
-      "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-    ],
-  ),
+  ...[
+    "/api/hub/peer/threads",
+    "/api/hub/peer/threads/read",
+    "/api/hub/peer/threads/state",
+    "/api/hub/peer/threads/act",
+    "/api/hub/peer/threads/grant",
+  ].map((endpoint): [string, string] => [
+    endpoint,
+    "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
+  ]),
   ...[
     "/api/hub/peer/thread-moves",
     "/api/hub/peer/thread-moves/chunk",

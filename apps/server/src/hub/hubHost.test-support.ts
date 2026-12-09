@@ -29,6 +29,7 @@ import type {
   AppReleaseRing,
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
+  HubThreadActionsGrantChangedPayload,
   HubSignInKind,
   PublicForwardAnswer,
   PublicForwardEnvelope,
@@ -101,9 +102,17 @@ import {
   type PeerDelegationHost,
 } from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
+import {
+  createPeerThreadActionsJournal,
+  type PeerThreadActionsJournal,
+} from "./peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "./peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
-import { PeerThreadsService, type PeerThreadsHostPort } from "./peerThreadsService";
+import {
+  PeerThreadsService,
+  type PeerThreadActionsHostPort,
+  type PeerThreadsHostPort,
+} from "./peerThreadsService";
 import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
@@ -315,6 +324,8 @@ export interface HubTestHost {
   readonly schedulerPokes: { count: number };
   readonly state: HubStatePort;
   readonly records: HubMembershipChangedPayload[];
+  /** Changes to what members' agents may do here, kept apart from membership changes. */
+  readonly grantRecords: HubThreadActionsGrantChangedPayload[];
   /** This host's delegations, sent and received, as the delegation routes keep them. */
   readonly delegationState: DelegationStatePort;
   readonly delegationRecords: HubDelegationRecordedPayload[];
@@ -324,6 +335,8 @@ export interface HubTestHost {
   readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
+  /** This host's record of thread actions between members, both directions. */
+  readonly peerThreadActions: PeerThreadActionsJournal;
   readonly startPersonMemory: () => {
     readonly store: PersonMemoryStore;
     readonly network: PersonMemorySyncNetwork;
@@ -356,6 +369,16 @@ export interface HubTestHost {
   readonly forwardPublicRequest: (
     envelope: PublicForwardEnvelope,
   ) => Promise<PublicForwardAnswer | undefined>;
+}
+
+function isThreadActionsGrantChange(
+  change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload,
+): change is HubThreadActionsGrantChangedPayload {
+  return (
+    change.change === "accept-thread-actions-changed" ||
+    change.change === "peer-thread-actions-changed" ||
+    change.change === "peer-grant-level-changed"
+  );
 }
 
 export async function startHubTestHost(input: {
@@ -436,6 +459,12 @@ export async function startHubTestHost(input: {
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
+  /** What this host does when another member's agent acts on a thread here. */
+  readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
+  /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
+  readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
+  /** How long this host's agents wait for an action on another computer to answer. */
+  readonly remoteThreadsActTimeoutMs?: number;
   /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
   /** Optional rate limit override for `/api/hub/peer/threads*`. */
@@ -548,6 +577,14 @@ export async function startHubTestHost(input: {
 
   const state = createHubStateStore(directory);
   const records: HubMembershipChangedPayload[] = [];
+  const grantRecords: HubThreadActionsGrantChangedPayload[] = [];
+  const keep = (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => {
+    if (isThreadActionsGrantChange(change)) {
+      grantRecords.push(change);
+    } else {
+      records.push(change);
+    }
+  };
   const transport = createPinnedHubTransport(input.network.networkFor(input.address));
   let gateway: RemoteGateway | undefined;
   const hubPairing = (): HubPairingPort | undefined => {
@@ -595,9 +632,7 @@ export async function startHubTestHost(input: {
     listener: () => listener,
     pairing: hubPairing,
     transport: input.hubTransport?.(transport) ?? transport,
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     onWindowAdmitted: (device) => {
       pairedDeviceAlerts.raise(device);
     },
@@ -631,9 +666,7 @@ export async function startHubTestHost(input: {
         },
       };
     },
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     serverBuildVersion: "0.1.0",
     now: input.now ?? input.wakeClock ?? Date.now,
   });
@@ -1171,6 +1204,15 @@ export async function startHubTestHost(input: {
     uuid: randomUUID,
     clock: isoNow,
   });
+  const peerThreadActions = createPeerThreadActionsJournal({
+    journal,
+    connection,
+    hostId: () => String(hostId),
+    localActorId: randomUUID(),
+    uuid: randomUUID,
+    clock: isoNow,
+  });
+  const actionsHost = input.peerThreadActionsHost;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
@@ -1178,9 +1220,22 @@ export async function startHubTestHost(input: {
           peerThreads: new PeerThreadsService({
             authenticate: memberSenders.authenticate,
             host: input.peerThreadsHost,
+            ...(actionsHost === undefined
+              ? {}
+              : {
+                  actions: {
+                    ...actionsHost,
+                    startedBy: peerThreadActions.startedBy,
+                    record: peerThreadActions.recordReceived,
+                  },
+                }),
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
+            liveThreadActionLevel: memberSenders.threadActionsLevel,
+            ...(input.peerThreadsHoldMember === undefined
+              ? {}
+              : { holdMemberThreads: input.peerThreadsHoldMember }),
             ...(input.peerThreadsMaxPerMinute === undefined
               ? {}
               : { maxRequestsPerMinute: input.peerThreadsMaxPerMinute }),
@@ -1191,6 +1246,9 @@ export async function startHubTestHost(input: {
     identity: () => identity,
     transport,
     now: input.now ?? Date.now,
+    ...(input.remoteThreadsActTimeoutMs === undefined
+      ? {}
+      : { actTimeoutMs: input.remoteThreadsActTimeoutMs }),
   });
   let memory: PersonMemoryStore | undefined;
   let memoryRoute: ReturnType<typeof createPersonMemorySyncTransport>["route"] | undefined;
@@ -1381,11 +1439,13 @@ export async function startHubTestHost(input: {
     schedulerPokes,
     state,
     records,
+    grantRecords,
     delegationState,
     delegationRecords,
     delegating,
     restartDelegating: startDelegating,
     remoteThreads,
+    peerThreadActions,
     startPersonMemory,
     journal,
     connection,
