@@ -2354,8 +2354,11 @@ nothing, and a thread that kept screenshots shows a
 _Browser captures_ strip in its transcript beside the generated images, and a
 thread with Browser steps also shows a folded _Browser proof_ panel there: the
 agent's steps as a numbered list with each capture under the step that took it.
-An agent's recording sits in the strip and the panel like a screenshot, still,
-with a play mark and its length, and plays when the person opens it.
+A recording, the agent's or the person's, sits in the strip and the panel like
+a screenshot, still, with a play mark and its length, and plays when the person
+opens it. More also holds **Record** (a video-camera icon; a Shift-click on
+Screenshot records too), and while the person records, a **Stop recording**
+button sits in the toolbar with the elapsed length in its label.
 The rules are in [Browser captures](browser-captures.md),
 [Marking up a capture](browser-captures.md#marking-up-a-capture) and
 [Proof](browser-captures.md#proof). The iOS Simulator and Android emulator are separate device destinations. An
@@ -4672,14 +4675,15 @@ the control corner (`--oct-radius-sm`, never a pill), the field border, the hove
 edge and the keyboard-focus fill, at the 28px rail height. It holds at most one
 mark: the connection mark (lock or globe) of a loaded page. With no page it is
 empty but for its placeholder. After the field, in this order and each only when
-it applies: a **status** icon (who may use the page, who holds it, how long it
+it applies: **Stop recording** while the person records the page, a **status** icon (who may use the page, who holds it, how long it
 idles, or that the agent cannot use it, as its name and tooltip; a spinner while
 the page loads or the agent drives it), **Take over** or **Hand back**, the
 extensions button (when an extension is on in the page's profile), and the
 **profile** icon, a menu button named for the page's profile that also signs out
 of a stored profile. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
-Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
+Browser actions**, which holds Screenshot, Record (Stop recording while the
+person records), Draw on page (only in a Work or Code
 thread's Browser), Find on page, Zoom in, Zoom out and Reset zoom (desktop),
 Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
@@ -4694,7 +4698,8 @@ Private page, which signs nothing in, stays an icon. The name shortens with an
 ellipsis before the address gives up width, and the icon and tooltip stay. No
 more than three icons trail the field besides More. When there would be more, or
 the address would otherwise be narrower than 120px, the left-most move into More
-(status as a non-interactive first line, then Take over, then the extensions),
+(Stop recording first, then status as a non-interactive first line, then Take
+over, then the extensions),
 each counted at its own width (the extensions button grows a count while the
 agent drives). When only the profile is left and the floor still fails, the
 profile's choices and its sign-out move into More as well. Back, forward and

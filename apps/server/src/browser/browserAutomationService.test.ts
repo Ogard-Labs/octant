@@ -3206,19 +3206,109 @@ describe("BrowserAutomationService", () => {
         );
       });
 
-      it("records only for the agent's own call, never for the pane or an unnamed caller", async () => {
+      it("records for the agent's call and the person's Record, never for an unnamed caller", async () => {
         const captures = { keep: keep() };
         const { runtime, service } = harness({ captures });
         await service.create({ windowId, threadId: threadOne, action: action(), policy });
-        for (const capturedBy of ["person", undefined] as const) {
-          const refused = await service.act({
-            windowId,
-            request: request({ kind: "record-start" }),
-            ...(capturedBy === undefined ? {} : { capturedBy }),
-          });
-          expect(refused.failure).toMatchObject({ category: "policy-denied" });
-        }
+        const refused = await service.act({ windowId, request: request({ kind: "record-start" }) });
+        expect(refused.failure).toMatchObject({ category: "policy-denied" });
         expect(runtime.act).not.toHaveBeenCalled();
+        expect(captures.keep).not.toHaveBeenCalled();
+      });
+
+      it("keeps the person's recording as theirs and shows who records the page meanwhile", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const started = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        expect(started.recording).toMatchObject({ by: "person" });
+        expect(service.inspect(windowId, threadOne, contextOne).recording).toMatchObject({
+          by: "person",
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: recorded,
+        });
+        const stopped = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "person",
+        });
+        expect(captures.keep).toHaveBeenCalledWith(
+          expect.objectContaining({ dataUrl: recorded.dataUrl, takenBy: "person" }),
+        );
+        expect(stopped.recording).toBeUndefined();
+      });
+
+      it("runs the agent's recorded call without a recording while the person records", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        vi.mocked(runtime.act).mockClear();
+        const agentStart = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        const agentStop = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "agent",
+        });
+        // No second screencast: neither reached the runtime.
+        expect(runtime.act).not.toHaveBeenCalled();
+        expect(agentStart.failure).toBeUndefined();
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "person-recording",
+        });
+        expect(agentStop.recording).toMatchObject({ by: "person" });
+        expect(captures.keep).not.toHaveBeenCalled();
+      });
+
+      it("stops the agent's recording without keeping it when the person presses Record, starts the person's, and tells the agent", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        vi.mocked(runtime.act).mockClear();
+        const personStart = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-stop",
+          "record-start",
+        ]);
+        expect(personStart.recording).toMatchObject({ by: "person" });
+        vi.mocked(runtime.act).mockClear();
+        const agentStop = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "agent",
+        });
+        expect(runtime.act).not.toHaveBeenCalled();
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "person-started-recording",
+        });
         expect(captures.keep).not.toHaveBeenCalled();
       });
 

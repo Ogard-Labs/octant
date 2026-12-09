@@ -186,6 +186,12 @@ export interface OctantMenuProps {
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
   readonly onValueChange: (value: string) => void;
+  /**
+   * An action menu that offers a variant of an item under Shift (Shift on
+   * Screenshot records instead) takes its choices here, with the modifier,
+   * in place of `onValueChange`.
+   */
+  readonly onActionChosen?: (value: string, modifiers: { readonly shiftKey: boolean }) => void;
   readonly trigger: ReactNode;
   /**
    * Replaces `octant-menu__trigger` rather than adding to it: the caller's
@@ -262,7 +268,11 @@ export function OctantMenu(props: OctantMenuProps) {
                   key={item.value}
                   {...(item.destructive === true ? { destructive: true } : {})}
                   {...(item.disabled === true ? { disabled: true } : {})}
-                  onClick={() => props.onValueChange(item.value)}
+                  onClick={(event) =>
+                    props.onActionChosen === undefined
+                      ? props.onValueChange(item.value)
+                      : props.onActionChosen(item.value, { shiftKey: event.shiftKey })
+                  }
                 >
                   {itemBody(item, index)}
                 </DropdownMenuItem>

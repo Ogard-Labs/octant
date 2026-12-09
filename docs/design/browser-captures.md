@@ -14,11 +14,14 @@ the Browser pane
   picture the model receives after any other action is not kept.
 - The agent's recording is kept the same way: a `steps` or `flow-run` call
   with `record: true` keeps one WebM video of its page while the call ran
-  ([Recordings](#recordings)). Nothing else records, and the person's pane has
-  no record control.
+  ([Recordings](#recordings)). The person's recording is kept the same way: the
+  pane's Record control, or a Shift-click on Screenshot, starts one and Stop
+  recording ends it ([Recordings: The person's Record](#recordings)). Nothing
+  else records.
 - The Screenshot control is the pane toolbar's camera button. It posts to its
   own route, `POST /api/browser/captures/take`, which wraps the ordinary action
-  request and refuses any kind but `screenshot`. "Refresh preview" and every other
+  request and refuses any kind but `screenshot`, `record-start` and
+  `record-stop`. "Refresh preview" and every other
   pane action use the ordinary action route and keep nothing.
 - The host decides who asked from the route, never from tool input: the agent
   tools name themselves, the take route names the person, and a caller that names
@@ -777,9 +780,32 @@ attached the same way.
   ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode);
   maintainer decision, 2026-12-07). The
   recorded observation marks the thread as having read outside content, as a
-  screenshot's does. Only the agent tool records: the service refuses a
-  recording from the pane, a paired device, a terminal CLI, and any caller that
-  does not name the agent, and the product route refuses a paired device first.
+  screenshot's does. The agent tool and the person record: the person through
+  the take route, from a window or a device the host's own person paired at
+  Full, as their screenshot is kept. The take route refuses a recording from an
+  agent grant ("Only the person records the page.") and keeps nothing from any
+  other device, and the service refuses a recording from a terminal CLI and any
+  caller that names no one.
+- **The person's Record.** More Browser actions holds **Record** after
+  Screenshot (a video-camera icon), and a Shift-click on Screenshot records
+  instead of taking a picture. While the person's recording runs, a **Stop
+  recording** button sits in the toolbar before the status icon, folding into
+  More like the other trailing buttons, More's item reads Stop recording, and
+  the pane's control label starts with "Recording" and the elapsed length, so
+  the state is shown in a word and a shape, never colour alone. The person's
+  recording obeys the bounds above and is kept as the agent's is, under the
+  person's name.
+- **One recording a page; the person's wins** (maintainer decision,
+  2026-12-08). A page has one screencast at a time. When the person presses
+  Record while the agent records the page, the agent's recording stops and is
+  not kept, the person's starts, and the agent's call that would have returned
+  it answers `recordingNotKept` with `person-started-recording` ("the person
+  started recording this page"). An agent's `record: true` call or
+  `record-start` while the person records runs and keeps no recording: its
+  `record-stop` answers `recordingNotKept` with `person-recording` ("the person
+  is recording this page"). The Browser state names who records and since when
+  (`recording`), so every window shows the same thing. No hard line is
+  involved: the person's choice is what decides, and nothing is refused.
   A Browser that cannot record (no screencast, or a video encoder that takes
   neither VP9 nor VP8) refuses in words, and the call does not run
   (`recording-refused`).

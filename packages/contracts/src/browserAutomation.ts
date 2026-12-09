@@ -835,6 +835,10 @@ export const BrowserCaptureNotKeptReason = Schema.Literals([
   "no-picture",
   "unavailable",
   "handed-to-person",
+  /** An agent's recording asked for while the person records the page. */
+  "person-recording",
+  /** An agent's recording the person's own Record stopped and replaced. */
+  "person-started-recording",
 ]);
 export type BrowserCaptureNotKeptReason = typeof BrowserCaptureNotKeptReason.Type;
 

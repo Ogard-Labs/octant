@@ -1591,6 +1591,80 @@ describe("BrowserWorkspace", () => {
       expect(await moreActionNames()).toContain("Screenshot");
     });
 
+    it("records from More and from a Shift-click on Screenshot", async () => {
+      const takeCapture = vi.fn(
+        async () =>
+          ({
+            status: "running",
+            threadId,
+            context,
+            observation: observation(),
+            evidence: [],
+          }) as any,
+      );
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      await chooseMoreAction("Record");
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenLastCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-start", contextId: context.contextId }),
+        }),
+      );
+      await openMore();
+      const screenshot = await screen.findByRole("menuitem", { name: "Screenshot" });
+      expect(screenshot).toHaveAccessibleDescription("Shift-click to record");
+      fireEvent.click(screenshot, { shiftKey: true });
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(2));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "record-start" }),
+      });
+    });
+
+    it("shows Stop recording in the toolbar while the person records, and stops there", async () => {
+      let recording = true;
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: observation(),
+          evidence: [],
+          ...(recording
+            ? {
+                recording: { by: "person", startedAt: new Date(Date.now() - 65_000).toISOString() },
+              }
+            : {}),
+        }) as any;
+      const takeCapture = vi.fn(async () => {
+        recording = false;
+        return {
+          ...answer(),
+          observation: observation({
+            capture: { status: "kept", captureId: "a0000000-0000-4000-8000-000000000003" },
+          }),
+        } as any;
+      });
+      const browser = withContext(takeCapture);
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      const stop = await screen.findByRole("button", { name: "Stop recording" });
+      expect(stop).toHaveAttribute("title", expect.stringMatching(/^Stop recording \(1:0\d\)$/));
+      expect(await moreActionNames()).toContain("Stop recording");
+      expect(await moreActionNames()).not.toContain("Record");
+      await userEvent.click(stop);
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-stop" }),
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Stop recording" })).not.toBeInTheDocument(),
+      );
+      expect(await moreActionNames()).toContain("Record");
+    });
+
     it("is absent when the client cannot keep a capture", async () => {
       render(<BrowserWorkspace client={withContext()} tab={tab} />);
       expect(await screen.findByRole("button", { name: "More Browser actions" })).toBeVisible();

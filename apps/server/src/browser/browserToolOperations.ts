@@ -1826,9 +1826,19 @@ export async function runRecordedBrowserCall(
       ...result,
       ...(page?.captureId !== undefined && page.recording !== undefined
         ? { recording: { captureId: page.captureId, ...page.recording } }
-        : { recordingNotKept: page?.captureNotKept ?? refusalOf(stopped) }),
+        : { recordingNotKept: recordingNotKeptWords(page?.captureNotKept) ?? refusalOf(stopped) }),
     },
   };
+}
+
+/**
+ * The person's recording wins over the agent's, and the agent is told so in
+ * words rather than by a code it would have to look up.
+ */
+function recordingNotKeptWords(reason: string | undefined): string | undefined {
+  if (reason === "person-recording") return "the person is recording this page";
+  if (reason === "person-started-recording") return "the person started recording this page";
+  return reason;
 }
 
 function recordingPageOf(result: unknown):

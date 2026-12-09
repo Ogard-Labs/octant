@@ -265,6 +265,16 @@ export const BrowserAutomationSnapshot = Schema.Struct({
       expiresAt: UtcTimestamp,
     }),
   ),
+  /**
+   * The page's one running recording: who records it and since when. The
+   * person's recording wins over an agent's.
+   */
+  recording: Schema.optional(
+    Schema.Struct({
+      by: Schema.Literals(["agent", "person"]),
+      startedAt: UtcTimestamp,
+    }),
+  ),
   /** Returned to the person-paired device that opened a live lease through Take over. */
   pairedLease: Schema.optional(
     Schema.Struct({

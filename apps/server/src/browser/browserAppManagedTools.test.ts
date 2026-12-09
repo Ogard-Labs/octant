@@ -2889,6 +2889,32 @@ describe("octant_browser recording", () => {
     });
   });
 
+  it("tells the agent in words that the person's recording took the page's recording", async () => {
+    for (const [reason, words] of [
+      ["person-recording", "the person is recording this page"],
+      ["person-started-recording", "the person started recording this page"],
+    ] as const) {
+      const { tools } = recordingTools((kind) =>
+        kind === "record-stop"
+          ? snapshot({
+              status: "running",
+              context,
+              observation: { revision: 5, capture: { status: "not-kept", reason } } as never,
+            })
+          : kept(kind),
+      );
+      const result = await tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({
+          operation: "steps",
+          record: true,
+          steps: [{ operation: "click", selector: "#save" }],
+        }),
+      });
+      expect(result.result).toMatchObject({ recordingNotKept: words });
+    }
+  });
+
   it("runs nothing when the Browser cannot record", async () => {
     const { tools, kinds } = recordingTools((kind) =>
       kind === "record-start"

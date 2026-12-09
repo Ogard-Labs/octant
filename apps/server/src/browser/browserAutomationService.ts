@@ -303,6 +303,14 @@ interface OwnedContext {
    * kept unchecked. Stopped once the thread is under Strict, it keeps nothing.
    */
   recordingFramesUnchecked: boolean;
+  /**
+   * The page's one running recording. The person's recording wins: an agent's
+   * recording asked for while the person records runs nothing, and the
+   * person's Record stops the agent's without keeping it.
+   */
+  recording: { readonly by: BrowserCaptureTaker; readonly startedAt: string } | undefined;
+  /** Why the agent's current recording will not be kept, told on its stop. */
+  agentRecordingNotKept: "person-recording" | "person-started-recording" | undefined;
   /** The page's start is in the journal and its end is not yet. */
   pageRecorded: boolean;
   /**
@@ -801,6 +809,8 @@ export class BrowserAutomationService {
       threadId: input.threadId,
       agentRecording: undefined,
       recordingFramesUnchecked: false,
+      recording: undefined,
+      agentRecordingNotKept: undefined,
       pageRecorded: false,
       dedicated,
       action: input.action,
@@ -2072,15 +2082,23 @@ export class BrowserAutomationService {
         "failed",
       );
     }
-    // A recording happens only because the agent tool asked for one around a
-    // call of its own. The pane, a paired device, and an unnamed caller reach
-    // this service through the ordinary action route, which names no one.
-    if (RECORDING_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
+    // A recording happens because the agent tool asked for one around a call
+    // of its own, or the person pressed Record through the capture route. The
+    // ordinary action route names no one, so it never records.
+    if (
+      RECORDING_ACTIONS.has(input.request.kind) &&
+      input.capturedBy !== "agent" &&
+      input.capturedBy !== "person"
+    ) {
       return this.#failure(
         owned,
         { category: "policy-denied", message: "Only the agent's own call can record the page." },
         "failed",
       );
+    }
+    if (RECORDING_ACTIONS.has(input.request.kind)) {
+      const settled = await this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
     }
     if (PAGE_TOOL_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
       return this.#failure(
@@ -2263,6 +2281,11 @@ export class BrowserAutomationService {
         return this.#interruptedAction(owned);
       }
       const observed = effect.value;
+      if (input.request.kind === "record-start" && input.capturedBy !== undefined) {
+        owned.recording = { by: input.capturedBy, startedAt: this.#clock() };
+      } else if (input.request.kind === "record-stop") {
+        owned.recording = undefined;
+      }
       if (activityBy === "agent" && !this.#flowRunAllows(owned.threadId, input.flowRun, true))
         return this.#failure(
           owned,
@@ -2967,6 +2990,65 @@ export class BrowserAutomationService {
       { truncated: "turn-ended" },
     );
   }
+
+  /**
+   * One recording a page, and the person's wins (maintainer decision,
+   * 2026-12-08). Answers the call itself when it must not reach the runtime;
+   * otherwise clears the way for it and returns nothing.
+   * - The agent's start while the person records runs nothing, and its stop
+   *   says the recording was not kept because the person is recording.
+   * - The person's start while the agent records stops the agent's
+   *   recording without keeping it; the agent's stop then says why.
+   * - The person stops only their own recording.
+   */
+  async #arbitrateRecording(
+    owned: OwnedContext,
+    request: BrowserActionRequest,
+    by: BrowserCaptureTaker | undefined,
+  ): Promise<BrowserAutomationSnapshot | undefined> {
+    const running = owned.recording?.by;
+    if (by === "agent" && request.kind === "record-start") {
+      if (running !== "person") return undefined;
+      owned.agentRecordingNotKept = "person-recording";
+      return snapshot(owned);
+    }
+    if (by === "agent" && request.kind === "record-stop") {
+      const reason =
+        owned.agentRecordingNotKept ?? (running === "person" ? "person-recording" : undefined);
+      if (reason === undefined) return undefined;
+      owned.agentRecordingNotKept = undefined;
+      return {
+        ...snapshot(owned),
+        ...(owned.observation === undefined
+          ? {}
+          : { observation: { ...owned.observation, capture: { status: "not-kept", reason } } }),
+      };
+    }
+    if (by === "person" && request.kind === "record-start") {
+      if (running === "person") return snapshot(owned);
+      if (running === "agent") {
+        // No second screencast on a page: the agent's recording ends here and
+        // nothing of it is kept.
+        owned.agentRecordingNotKept = "person-started-recording";
+        owned.recording = undefined;
+        owned.recordingFramesUnchecked = false;
+        await this.#runtime
+          .act(owned.record.contextId, { ...request, kind: "record-stop" }, owned.abort.signal)
+          .catch(() => undefined);
+      }
+      return undefined;
+    }
+    if (by === "person" && request.kind === "record-stop" && running !== "person") {
+      return this.#failure(
+        owned,
+        { category: "invalid", message: "The person is not recording this page." },
+        owned.status,
+      );
+    }
+    return undefined;
+  }
+
+  /** A recording's start: the person's frame rate, and the frame check only under Strict. */
 
   /**
    * A recording's start: the person's frame rate and size limit, and the frame
@@ -5307,6 +5389,14 @@ function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
     ...(owned.failure === undefined ? {} : { failure: owned.failure }),
     ...(owned.waitingForPerson === undefined ? {} : { waitingForPerson: owned.waitingForPerson }),
     ...(owned.remoteHolder === undefined ? {} : { remoteHolder: owned.remoteHolder }),
+    ...(owned.recording === undefined
+      ? {}
+      : {
+          recording: {
+            by: owned.recording.by,
+            startedAt: owned.recording.startedAt as UtcTimestamp,
+          },
+        }),
   };
 }
 

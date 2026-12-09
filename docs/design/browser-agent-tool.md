@@ -200,7 +200,9 @@ the page, the workspace, or the person is reached.
   a start that is refused answers `recording-refused` with the refusal, and the call does
   not run. The call's answer carries `recording` (`captureId`, `frames`,
   `durationMs`, and `truncated` when a bound cut it short) or
-  `recordingNotKept` with the reason. Starting and ending a recording leave
+  `recordingNotKept` with the reason; while the person records the page, or
+  once they start recording it, the reason says so in words and nothing of the
+  agent's is kept ([Browser captures: Recordings](browser-captures.md#recordings)). Starting and ending a recording leave
   the observation revision where it was, so a batch's first step may name the
   revision the call before it returned, and the next call may name the one the
   batch returned. The bounds, the frames, the credential rule, and the
