@@ -406,7 +406,9 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       },
       acceptedOutput: (helperRunId) => {
         const entry = deps.structuredOutputs.read(helperRunId);
-        return entry?.submittedAt === undefined ? undefined : { output: entry.output };
+        return entry?.submittedAt === undefined
+          ? undefined
+          : { output: entry.output, submittedAt: entry.submittedAt };
       },
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
       now: () => Date.now(),

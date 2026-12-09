@@ -1,9 +1,10 @@
 import type { UtcTimestamp } from "@octant/contracts";
-import type { PlaybookLimits } from "@octant/contracts/playbook";
 import {
   decodePlaybookStep,
   MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH,
+  MAX_PLAYBOOK_NAME_LENGTH,
   type Playbook,
+  type PlaybookLimits,
   type PlaybookId,
   type PlaybookRevisionId,
   type PlaybookRun,
@@ -32,7 +33,9 @@ export interface PlaybookServiceOptions {
   /** Whether `helperRunId` is a helper run this thread started. */
   readonly isOwnHelper: (helperRunId: string, threadId: string) => boolean;
   /** A helper's output the host accepted before `begin` bound it, if any. */
-  readonly acceptedOutput?: (helperRunId: string) => { readonly output: unknown } | undefined;
+  readonly acceptedOutput?: (
+    helperRunId: string,
+  ) => { readonly output: unknown; readonly submittedAt: string } | undefined;
   /** Removes secrets and private keys from text before it is journaled. */
   readonly redact: (text: string) => string;
   readonly now: () => number;
@@ -75,6 +78,17 @@ export class PlaybookService {
   stop(): void {
     if (this.#deadlineTimer !== undefined) clearInterval(this.#deadlineTimer);
     this.#deadlineTimer = undefined;
+  }
+
+  /** A thread purge erased its runs from the journal; drop them from the served view too. */
+  forgetThread(threadId: string): void {
+    this.#options.store.forgetThread(threadId);
+    this.#changed.delete(threadId);
+  }
+
+  /** A Project erase took its playbooks from the journal. */
+  forgetProject(projectId: string): void {
+    this.#options.store.forgetProject(projectId);
   }
 
   playbooksOf(projectId: string): ReadonlyArray<Playbook> {
@@ -170,6 +184,14 @@ export class PlaybookService {
               "That helper run was not started by this thread, so it cannot do a step here.",
             );
           }
+          if (request.helperRunId !== undefined && this.#helperIsBusy(request.helperRunId)) {
+            // One output completes every step its helper is bound to, so a
+            // helper does one step at a time.
+            return refused(
+              "helper-busy",
+              "That helper run is already doing a step. Give this step another helper, or begin it once that step is settled.",
+            );
+          }
           const begun = this.#apply(threadId, request.playbookRunId, {
             kind: "begin",
             step: request.step,
@@ -179,7 +201,10 @@ export class PlaybookService {
           if (begun.status === "ok" && request.helperRunId !== undefined) {
             // A helper that answered before it was bound keeps its answer.
             const accepted = this.#options.acceptedOutput?.(request.helperRunId);
-            if (accepted !== undefined) {
+            if (
+              accepted !== undefined &&
+              !this.#outputAlreadyRecorded(threadId, request.helperRunId, accepted.submittedAt)
+            ) {
               this.#recordHelperOutput(
                 threadId,
                 request.playbookRunId,
@@ -189,7 +214,7 @@ export class PlaybookService {
               const run = this.#ownRun(threadId, request.playbookRunId);
               return {
                 status: "ok",
-                result: { run: run === undefined ? undefined : runView(run) },
+                result: { run: run === undefined ? undefined : runReceipt(run) },
               };
             }
           }
@@ -275,6 +300,16 @@ export class PlaybookService {
     readonly replace: boolean;
     readonly savedBy: "agent" | "person";
   }): PlatformPlaybookOutcome {
+    const trimmedName = input.name.trim();
+    if (trimmedName.length === 0 || trimmedName.length > MAX_PLAYBOOK_NAME_LENGTH) {
+      return refused(
+        "invalid-name",
+        `A playbook name is 1 to ${MAX_PLAYBOOK_NAME_LENGTH} characters.`,
+      );
+    }
+    if (input.steps.length === 0) {
+      return refused("no-steps", "A playbook needs at least one step.");
+    }
     const steps: Array<PlaybookStep> = [];
     for (const [index, raw] of input.steps.entries()) {
       let step: PlaybookStep;
@@ -474,7 +509,38 @@ export class PlaybookService {
     const written = this.#options.store.writeRun(playbookRunId, outcome.events);
     if (written.status !== "stored") return refused(written.status, written.message);
     const after = this.#options.store.run(playbookRunId);
-    return { status: "ok", result: { run: after === undefined ? undefined : runView(after) } };
+    return { status: "ok", result: { run: after === undefined ? undefined : runReceipt(after) } };
+  }
+
+  /** Whether a live step is running with this helper bound to it. */
+  #helperIsBusy(helperRunId: string): boolean {
+    return this.#options.store
+      .liveRuns()
+      .some((run) =>
+        run.stepStates.some(
+          (state) => state.status === "running" && state.helperRunId === helperRunId,
+        ),
+      );
+  }
+
+  /**
+   * Whether a step of this thread already settled on this helper's output, so
+   * an output it submitted before that step settled is not used twice. A
+   * follow-up clears the helper's stored output, so a newer one is its next answer.
+   */
+  #outputAlreadyRecorded(threadId: string, helperRunId: string, submittedAt: string): boolean {
+    const submitted = Date.parse(submittedAt);
+    return this.#options.store
+      .runsOfThread(threadId)
+      .some((run) =>
+        run.stepStates.some(
+          (state) =>
+            state.helperRunId === helperRunId &&
+            (state.status === "done" || state.status === "failed") &&
+            state.at !== undefined &&
+            Date.parse(state.at) >= submitted,
+        ),
+      );
   }
 
   /** A run of this thread only, so one coordinator never acts on another's run. */
@@ -489,6 +555,9 @@ export class PlaybookService {
       ...step,
       title: redact(step.title),
       instructions: redact(step.instructions),
+      ...(step.resultSchema === undefined
+        ? {}
+        : { resultSchema: this.#redactValue(step.resultSchema) as typeof step.resultSchema }),
       ...(step.question === undefined
         ? {}
         : { question: { ...step.question, choices: step.question.choices.map(redact) } }),
@@ -500,7 +569,10 @@ export class PlaybookService {
     if (Array.isArray(value)) return value.map((entry) => this.#redactValue(entry));
     if (typeof value === "object" && value !== null) {
       return Object.fromEntries(
-        Object.entries(value).map(([key, entry]) => [key, this.#redactValue(entry)]),
+        Object.entries(value).map(([key, entry]) => [
+          this.#options.redact(key),
+          this.#redactValue(entry),
+        ]),
       );
     }
     return value;
@@ -538,6 +610,29 @@ function playbookSummary(playbook: Playbook): Readonly<Record<string, unknown>> 
       step: index + 1,
       title: step.title,
       kind: step.kind,
+    })),
+  };
+}
+
+/**
+ * What a write answers with: host facts only. A step's result, failure text
+ * and title are agent-written, so only a read, which marks the thread,
+ * returns them.
+ */
+function runReceipt(run: PlaybookRun): Readonly<Record<string, unknown>> {
+  return {
+    playbookRunId: run.playbookRunId,
+    ...(run.settled === undefined
+      ? { live: true }
+      : { live: false, settled: { status: run.settled.status, reason: run.settled.reason } }),
+    steps: run.stepStates.map((state) => ({
+      step: state.step,
+      status: state.status,
+      attempt: state.attempt,
+      ...(state.helperRunId === undefined ? {} : { helperRunId: state.helperRunId }),
+      ...(state.failure === undefined ? {} : { failure: state.failure.reason }),
+      ...(state.unanswered === undefined ? {} : { unanswered: state.unanswered }),
+      ...(state.deadline === undefined ? {} : { deadline: state.deadline }),
     })),
   };
 }

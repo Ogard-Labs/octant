@@ -398,7 +398,7 @@ export type RemoteDependencies = {
     | "providerUsageLimitsService"
     | "providerService"
   > &
-  Pick<WorkspaceWiring, "shellService" | "projectService"> &
+  Pick<WorkspaceWiring, "shellService" | "projectService" | "playbookService"> &
   Pick<
     BrowserWiring,
     | "browserUploadPermissions"
@@ -3645,6 +3645,7 @@ export function wireRemote(deps: RemoteDependencies) {
     // already happened; a settings write that loses a race is left to the
     // 500-entry bound rather than failing the purge.
     forgetThreadPresentation: (threads) => {
+      for (const thread of threads) deps.playbookService.forgetThread(String(thread.threadId));
       try {
         shellService.forgetThreadReplyDetails(
           threads.map((thread) => ({ mode: thread.mode, threadId: String(thread.threadId) })),
@@ -3680,6 +3681,7 @@ export function wireRemote(deps: RemoteDependencies) {
       return kept;
     },
     forgetProjectData: (projectId) => {
+      deps.playbookService.forgetProject(projectId);
       // The erase took the Project's instructions from the journal; turns
       // stop receiving them now.
       octantInstructions.forgetProject(projectId);

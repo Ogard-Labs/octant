@@ -70,7 +70,9 @@ const uuid = randomUUID;
 
 function harness(path = storePath(), clock = { now: Date.parse("2026-12-09T10:00:00.000Z") }) {
   const opened = openJournal(path);
-  const outputs = new StructuredOutputStore();
+  const outputs = new StructuredOutputStore({
+    clock: () => new Date(clock.now).toISOString(),
+  });
   const helpers = new Map<string, string>([
     [ids.helper, ids.coordinator],
     [ids.othersHelper, ids.otherCoordinator],
@@ -81,7 +83,9 @@ function harness(path = storePath(), clock = { now: Date.parse("2026-12-09T10:00
     isOwnHelper: (helperRunId, threadId) => helpers.get(helperRunId) === threadId,
     acceptedOutput: (helperRunId) => {
       const entry = outputs.read(helperRunId);
-      return entry?.submittedAt === undefined ? undefined : { output: entry.output };
+      return entry?.submittedAt === undefined
+        ? undefined
+        : { output: entry.output, submittedAt: entry.submittedAt };
     },
     redact: (text) => text.replaceAll("sk-live-SECRET", "[redacted]"),
     now: () => clock.now,
@@ -184,6 +188,53 @@ describe("PlaybookService", () => {
     });
   });
 
+  it("redacts secrets in result keys and in a step's result schema", async () => {
+    const { port, service } = harness();
+    const runId = await startRun(port(), [
+      {
+        title: "Fetch",
+        instructions: "Fetch it.",
+        kind: "work",
+        resultSchema: { type: "object", description: "Key sk-live-SECRET" },
+      },
+    ]);
+    expect(service.playbooksOf(ids.project)[0]?.steps[0]?.resultSchema).toEqual({
+      type: "object",
+      description: "Key [redacted]",
+    });
+    ok(await port().complete({ playbookRunId: runId, step: 1, json: '{"sk-live-SECRET":true}' }));
+    expect(service.runsOf(ids.coordinator)[0]?.stepStates[0]?.result).toEqual({
+      "[redacted]": true,
+    });
+  });
+
+  it("refuses a playbook with no steps or a name over its length, by name", async () => {
+    const { port } = harness();
+    expect(await port().save({ name: "Empty", steps: [], replace: true })).toMatchObject({
+      status: "refused",
+      error: "no-steps",
+    });
+    expect(
+      await port().save({ name: "n".repeat(61), steps: reviewSteps, replace: true }),
+    ).toMatchObject({ status: "refused", error: "invalid-name" });
+  });
+
+  it("answers a write with host facts only, never a helper's result, failure text or a title", async () => {
+    const { port, outputs } = harness();
+    const runId = await startRun(port(), [
+      { title: "Survey title", instructions: "Survey.", kind: "work" },
+      { title: "Change title", instructions: "Change.", kind: "work" },
+    ]);
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"notes":"Text a helper wrote"}');
+    const receipt = JSON.stringify(ok(await port().begin({ playbookRunId: runId, step: 2 })));
+    expect(receipt).toContain('"status":"done"');
+    for (const agentText of ["Text a helper wrote", "Survey title", "Change title"]) {
+      expect(receipt).not.toContain(agentText);
+    }
+  });
+
   it("records a helper's accepted output as the step's result as soon as it is accepted, and a restarted host still has it", async () => {
     const first = harness();
     const runId = await startRun(first.port());
@@ -230,6 +281,32 @@ describe("PlaybookService", () => {
       status: "done",
       result: { verdict: "hold" },
     });
+  });
+
+  it("binds a helper to one step at a time and never reuses an output an earlier step recorded", async () => {
+    const steps = [
+      { title: "One", instructions: "One.", kind: "work" },
+      { title: "Two", instructions: "Two.", kind: "work" },
+      { title: "Three", instructions: "Three.", kind: "work" },
+    ];
+    const { port, outputs, service, clock } = harness();
+    const runId = await startRun(port(), steps);
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    expect(
+      await port().begin({ playbookRunId: runId, step: 2, helperRunId: ids.helper }),
+    ).toMatchObject({ status: "refused", error: "helper-busy" });
+
+    outputs.submit(ids.helper, '{"n":1}');
+    clock.now += 1_000;
+    ok(await port().begin({ playbookRunId: runId, step: 2, helperRunId: ids.helper }));
+    expect(stepOf(service, ids.coordinator, 2)?.status).toBe("running");
+
+    // A follow-up clears the old output; the helper's next answer is step 2's.
+    outputs.resetForGeneration(ids.helper, 2);
+    outputs.submit(ids.helper, '{"n":2}');
+    expect(stepOf(service, ids.coordinator, 2)).toMatchObject({ status: "done", result: { n: 2 } });
+    expect(stepOf(service, ids.coordinator, 3)?.status).toBe("pending");
   });
 
   it("refuses to bind another thread's helper to a step", async () => {

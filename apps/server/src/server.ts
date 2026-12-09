@@ -3335,6 +3335,7 @@ export function startOctantServer(
       browserDownloadPermissions,
       browserAutomationService,
       codeService,
+      playbookService,
       projectService,
       browserExtensionService,
       browserFlowService,

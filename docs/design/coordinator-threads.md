@@ -616,7 +616,7 @@ each step's helper through `octant_agents` and drives the run with
 - **Who may do what.** Only a Code thread that is a coordinator at that call
   gets `octant_playbooks`, and it re-reads the role on every call; helpers and
   workers never get it. A profile with a tool allowlist must name the tool;
-  every other profile gets it. `list` and `read` mark the thread. `save`,
+  every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `save`,
   `delete`, `run`, `begin`, `complete`, `fail` and `stop` are refused in Plan
   (hard line: Plan is read-only), ask under Strict below Full access, and show
   no card otherwise, as Octant's other tool writes do. `ask` records the
@@ -624,7 +624,7 @@ each step's helper through `octant_agents` and drives the run with
 - **No higher level.** A run starts no thread and no turn, and the tool takes no
   level, model or authority. Each helper starts through `octant_agents`, clamped
   to the coordinator's live grant. `begin` binds a step only to a helper that is
-  this thread's own child run.
+  this thread's own child run, and to one step at a time; an output an earlier step already recorded is never used again.
 - **Typed results, journaled at once.** A step's result must match its schema
   and fit the person's result-size setting. A schema keyword the host cannot
   check is refused by name when the playbook is saved. A helper bound to a step
