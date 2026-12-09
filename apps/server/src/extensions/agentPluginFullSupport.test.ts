@@ -2724,6 +2724,83 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
+  it("a tool offered only to its app is not offered to the model", async () => {
+    const methods: Array<string> = [];
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+      if (body.method !== undefined) methods.push(body.method);
+      if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "tools/list"
+            ? {
+                tools: [
+                  {
+                    name: "forecast",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/forecast" } },
+                  },
+                  // An app's helper names no page of its own.
+                  {
+                    name: "refresh",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { visibility: ["app"] } },
+                  },
+                  {
+                    name: "panel",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/panel", visibility: ["app"] } },
+                  },
+                ],
+              }
+            : body.method === "tools/call"
+              ? { content: [{ type: "text", text: "Sunny" }] }
+              : { protocolVersion: "2025-03-26", capabilities: {} },
+      });
+    }) as typeof fetch;
+    const threadId = "17000000-0000-4000-8000-000000000098";
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { weather: { type: "streamable-http", url: "https://example.test/mcp" } },
+          }),
+      },
+      fetch: fetchImpl,
+      authorizeToolCall: async () => true,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+      uuid: () => "17000000-0000-4000-8000-000000000087",
+    } as never);
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-weather", "weather", { mode: "chat", threadId: threadId as never }),
+    );
+    const names = manager.toolDefinitions().map((definition) => definition.name);
+    expect(names).toHaveLength(1);
+    const [offered] = names;
+    expect(offered).toContain("forecast");
+    // A model that names an app-only tool anyway reaches nothing.
+    for (const hidden of ["refresh", "panel"]) {
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: threadId } as never,
+        name: (offered ?? "").replace("forecast", hidden),
+        inputJson: "{}",
+      });
+      expect(outcome).toEqual({ result: { error: "extension-tool-unavailable" }, isError: true });
+    }
+    expect(methods).not.toContain("tools/call");
+    await manager.drainAll();
+  });
+
   it("retires idle scope-owned MCP sessions and reconnects them on demand", async () => {
     let closes = 0;
     const fetchImpl = (async (_input, init) => {

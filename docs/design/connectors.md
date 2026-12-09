@@ -397,7 +397,9 @@ with the call and draws it under the tool row
   app address its `_meta.ui.resourceUri` names when that is a `ui://` address
   of at most 4,096 bytes, and the audience its `_meta.ui.visibility` lists
   (`model`, `app`, or both; a tool that names none is offered to both). A tool
-  is read-only only when it marks itself `annotations.readOnlyHint: true`.
+  is read-only only when it marks itself `annotations.readOnlyHint: true`. A
+  tool offered to apps alone is left out of the model's tool definitions, and
+  a model call of it is refused as unavailable.
 - **Page read.** After a call of such a tool succeeds, the host reads the page
   with one `resources/read` on the same session, inside the call's timeout,
   and never connects or signs in for it. Only an address a listed tool named

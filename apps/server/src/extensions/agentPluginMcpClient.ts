@@ -44,6 +44,12 @@ export interface McpToolDefinition {
   readonly description?: string;
   readonly inputSchema?: unknown;
   readonly app?: McpToolApp;
+  /**
+   * Who the tool is offered to, from its `_meta.ui.visibility`, whether or not
+   * it names a page of its own: an app's helper tool names none. Absent means
+   * both.
+   */
+  readonly offeredTo?: ReadonlyArray<McpToolAudience>;
   /** Only a tool that says so itself (`annotations.readOnlyHint`) is read-only. */
   readonly readOnly?: true;
 }
@@ -328,24 +334,24 @@ function recordField(value: unknown, key: string): unknown {
 
 function toolAppFields(tool: ListedMcpTool): {
   readonly app?: McpToolApp;
+  readonly offeredTo?: ReadonlyArray<McpToolAudience>;
   readonly readOnly?: true;
 } {
   const ui = recordField(tool._meta, "ui");
   const resourceUri = recordField(ui, "resourceUri");
   const visibility = recordField(ui, "visibility");
+  const offeredTo = Array.isArray(visibility)
+    ? (["model", "app"] as const).filter((audience) => visibility.includes(audience))
+    : undefined;
   const app =
     typeof resourceUri === "string" &&
     resourceUri.startsWith("ui://") &&
     Buffer.byteLength(resourceUri, "utf8") <= MCP_APP_ADDRESS_MAX_BYTES
-      ? {
-          resourceUri,
-          offeredTo: Array.isArray(visibility)
-            ? (["model", "app"] as const).filter((audience) => visibility.includes(audience))
-            : (["model", "app"] as const),
-        }
+      ? { resourceUri, offeredTo: offeredTo ?? (["model", "app"] as const) }
       : undefined;
   return {
     ...(app === undefined ? {} : { app }),
+    ...(offeredTo === undefined ? {} : { offeredTo }),
     ...(recordField(tool.annotations, "readOnlyHint") === true ? { readOnly: true as const } : {}),
   };
 }

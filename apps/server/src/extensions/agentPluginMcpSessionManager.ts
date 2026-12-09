@@ -28,6 +28,7 @@ import {
   type AgentPluginMcpSession,
   type AgentPluginMcpStdioProcessPort,
   type McpAppPageRead,
+  type McpToolAudience,
   type McpToolDefinition,
 } from "./agentPluginMcpClient";
 import {
@@ -469,7 +470,8 @@ export class AgentPluginMcpSessionManager {
           return { result: { error: "extension-tool-authority-mismatch" }, isError: true };
         }
         const tool = record.tools.find((candidate) => candidate.listed.name === indexed.toolName);
-        if (tool === undefined) {
+        // A tool offered to its app alone was never in the model's definitions.
+        if (tool === undefined || !offeredTo(tool.listed, "model")) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
         let args: unknown;
@@ -1483,8 +1485,18 @@ export class AgentPluginMcpSessionManager {
   #definitions(
     records: ReadonlyArray<AgentPluginMcpSessionRecord>,
   ): ReadonlyArray<ProviderToolDefinition> {
-    return records.flatMap((record) => record.tools.map((tool) => tool.providerDefinition));
+    // A tool offered to its app alone is never offered to the model.
+    return records.flatMap((record) =>
+      record.tools.flatMap((tool) =>
+        offeredTo(tool.listed, "model") ? [tool.providerDefinition] : [],
+      ),
+    );
   }
+}
+
+/** Who a listed tool is offered to; a tool that names no audience is offered to both. */
+function offeredTo(tool: McpToolDefinition, audience: McpToolAudience): boolean {
+  return (tool.offeredTo ?? ["model", "app"]).includes(audience);
 }
 
 function duplicatedMcpToolNames(tools: ReadonlyArray<McpToolDefinition>): ReadonlySet<string> {
