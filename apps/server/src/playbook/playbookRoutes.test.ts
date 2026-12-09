@@ -98,6 +98,7 @@ function deviceRequest(
   admission: "host-person" | "hub-roster" | "agent-grant",
   path: string,
   body?: unknown,
+  accessLevel?: "approve-and-steer" | "read-only",
 ): Request {
   const request = new Request(`http://127.0.0.1${path}`, {
     method: body === undefined ? "GET" : "POST",
@@ -116,6 +117,7 @@ function deviceRequest(
       sessionId: "55000000-0000-4000-8000-0000000000aa",
       ...(admission === "host-person" ? { admittedBy: "host-person" } : {}),
       ...(admission === "hub-roster" ? { admittedBy: "hub-roster" } : {}),
+      ...(accessLevel === undefined ? {} : { accessLevel }),
     } as never,
     scopeId: deviceId as never,
   });
@@ -147,6 +149,22 @@ describe("playbook routes", () => {
 
     const refused = await route(deviceRequest("hub-roster", "/api/playbooks/commands", stop));
     expect(refused?.status).toBe(403);
+    // A device the person paired at a narrower level does not act as the person.
+    for (const level of ["read-only", "approve-and-steer"] as const) {
+      const narrower = await route(
+        deviceRequest("host-person", "/api/playbooks/commands", stop, level),
+      );
+      expect(narrower?.status).toBe(403);
+    }
+    // No window capability and no bound principal: nobody is asking.
+    const anonymous = await route(
+      new Request("http://127.0.0.1/api/playbooks/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(stop),
+      }),
+    );
+    expect(anonymous?.status).toBe(401);
     expect(service.runsOf(ids.coordinator)[0]?.settled).toBeUndefined();
 
     const stopped = await route(windowRequest("/api/playbooks/commands", stop));
@@ -295,6 +313,14 @@ describe("playbook routes", () => {
     );
     expect(huge?.status).toBe(413);
     expect(await huge?.json()).toMatchObject({ status: "refused", error: "too-large" });
+    // A declared length over the limit is refused before the body is read.
+    const declared = windowRequest("/api/playbooks/commands", { kind: "delete-playbook" });
+    const overLength = new Request(declared, {
+      headers: { ...Object.fromEntries(declared.headers), "content-length": "70000" },
+    });
+    const early = await route(overLength);
+    expect(early?.status).toBe(413);
+    expect(overLength.bodyUsed).toBe(false);
   });
 
   it("the person raises a playbook limit with no ceiling; a session not acting as the person cannot", async () => {

@@ -119,6 +119,12 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
       return json(dependencies.service.limits(), 200, origin);
     }
     if (request.method === "POST" && url.pathname === PLAYBOOK_COMMANDS_PATH) {
+      // Refused before reading when the sender declares too much; the byte
+      // check after reading covers a body sent without a length.
+      const declared = Number(request.headers.get("content-length") ?? "0");
+      if (declared > BODY_LIMIT) {
+        return json(refused("too-large", "That command is too large."), 413, origin);
+      }
       const raw = await request.arrayBuffer();
       if (raw.byteLength > BODY_LIMIT) {
         return json(refused("too-large", "That command is too large."), 413, origin);
