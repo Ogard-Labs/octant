@@ -469,7 +469,8 @@ with the call and draws it under the tool row
   ([Canvas: design block](canvas.md#design-block)).
 - **Phone.** The phone draws a Work or Code call's app under the turn's calls
   in a `react-native-webview` WebView, asked for through the gateway with
-  `platform: "mobile"`, under the same policy and gate. The page is the
+  `platform: "mobile"`, under the same policy and gate, once the turn's run
+  of calls is open, so a settled turn's folded calls start no WebView. The page is the
   WebView's own document (the adapter makes it its own parent), so the phone
   injects no script and reads no message from it, and the page route admits a
   document load only for a ticket asked for by the phone. The WebView's own

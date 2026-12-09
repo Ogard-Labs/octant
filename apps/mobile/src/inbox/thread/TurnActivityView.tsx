@@ -36,6 +36,10 @@ export function TurnActivityView(props: {
 }) {
   const { activity, connectorApps } = props;
   const { colors } = useTheme();
+  // An app is drawn only while its turn's calls are open. A drawn app asks
+  // for its page and starts a WebView, so with every run drawn a long
+  // thread started one for each past app as it opened.
+  const [callsOpen, setCallsOpen] = useState(false);
   const presentation = mobileReplyDetailPresentation(props.replyDetail, "");
   const styles = useMemo(
     () =>
@@ -95,11 +99,12 @@ export function TurnActivityView(props: {
           calls={activity.calls}
           defaultDetailOpen={presentation.toolDetailOpen}
           defaultOpen={presentation.toolCallsOpen}
+          onOpenChange={setCallsOpen}
           testID={`${props.testID}-calls`}
         />
       )}
-      {/* Under the calls rather than inside the rail, so a folded run still shows its apps. */}
-      {connectorApps === undefined
+      {/* Under the calls rather than inside the rail, once the run is open. */}
+      {connectorApps === undefined || !callsOpen
         ? null
         : activity.apps.map((app) => (
             <ConnectorAppView
