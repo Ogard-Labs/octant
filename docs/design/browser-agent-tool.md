@@ -1441,7 +1441,10 @@ control path was removed with this build.
 - **Frames back.** The host sends JPEG frames of that one tab at the page's
   own size, at most 7680 by 4320 and 16 MiB each, at most 30 a second, fewer
   when the device reads them slowly (a frame the device has not read is
-  replaced, never queued). A headless page's picture is taken at most once a
+  replaced, never queued). These are resource bounds on one stream, not
+  limits on the person: the largest frame a decoder takes in one piece, the
+  largest message the stream carries, and the screen's own rate, and they
+  apply with Strict off. A headless page's picture is taken at most once a
   frame and shared by the lease and every watcher of the page. Frames are person-only and volatile: they never enter agent
   observations, captures, artifacts, the journal, an export or a log, and a
   client keeps none beyond the one it shows. The phone hides the frame when

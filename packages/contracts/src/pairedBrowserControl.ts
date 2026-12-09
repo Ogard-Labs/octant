@@ -254,6 +254,7 @@ export const PairedBrowserResponse = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("held"),
     leaseId: PairedBrowserLeaseId,
+    /** When the hold ends if the device has opened no frame stream by then. */
     expiresAt: UtcTimestamp,
     target: PairedBrowserTarget,
   }),
