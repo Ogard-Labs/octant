@@ -352,7 +352,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
               }}
               type="button"
             >
-              <RotateCw aria-hidden="true" size={20} />
+              <RotateCw aria-hidden="true" size={16} />
             </OctantIconButton>
           ) : null}
         </header>

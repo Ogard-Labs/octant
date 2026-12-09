@@ -215,31 +215,38 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
-  it("lights every float's top edge under Glass only, and never under reduced transparency or increased contrast", () => {
+  it("lights no surface's top edge under Glass: a composer notice and the activity overlay draw no lit line, as a menu draws none", () => {
     const css = read("styles.css");
     const glass =
       /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
     expect(glass[1]).toContain('[data-octant-reduced-transparency="true"]');
     expect(glass[1]).toContain('[data-octant-increased-contrast="true"]');
-    expect(glass[2]).toContain("--octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);");
-    const lit = [...css.matchAll(/--octant-float-rim:\s*([^;]*);/g)].map((match) => match[1]);
-    expect(lit).toEqual(["0 0 transparent", "inset 0 1px 0 var(--octant-float-rim-lit)"]);
+    // After the menus lost their lit edge (2026-12-09), a composer notice
+    // still lit its top line under Glass and read as the glass the product
+    // had dropped. No slot for that line is left to light.
+    expect(css).not.toContain("--octant-float-rim");
     for (const pop of css.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)) {
-      expect(pop[1]?.trim().startsWith("var(--octant-float-rim),")).toBe(true);
+      expect(pop[1]).not.toContain("inset");
     }
-    // A composer notice floats on its own soft shadow and carries the same rim.
+    // A composer notice floats on its own soft shadow alone.
     const notice =
       /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(
         read("styles/octant.css"),
       )?.[1] ?? "";
-    expect(notice).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float);");
-    // The picture-in-picture draws one lit line under Glass, not its own on top of the rim.
+    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
+    expect(notice).not.toMatch(/inset|\brim\b/);
+    // The picture-in-picture draws no highlight in any mode, and no Glass rule
+    // gives it one.
+    const components = read("styles/components.css");
     const pip =
-      /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*:is\(([^)]*)\)\s*\{([^}]*)\}/.exec(
-        read("styles/components.css"),
-      ) ?? [];
-    expect(pip[1]).toContain(".thread-activity-pip__card");
-    expect(pip[2]?.trim()).toBe("box-shadow: var(--octant-shadow-pop);");
+      /\n\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{([^}]*)\}/.exec(
+        components,
+      )?.[1] ?? "";
+    expect(pip).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(pip).not.toMatch(/glass-highlight|glass-border|inset/);
+    expect(components).not.toMatch(
+      /html\[data-octant-host-vibrancy="active"\][^{]*thread-activity-pip__card[^{]*\{/,
+    );
   });
 
   it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {
@@ -780,21 +787,21 @@ describe("the ground behind a thread and Home", () => {
     const surface = flat(read("styles/surface.css"));
     expect(surface).not.toContain("dock-env-strip");
     expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
-    // It joins the float recipe, so the frosted fill, the dense float under
-    // reduced transparency and increased contrast, and the system's own
-    // fallback all reach it as they reach a menu.
+    // It wears the in-page card's look (dock.css), not the float's shadow and
+    // frost, but takes the floats' fallbacks: the dense float under reduced
+    // transparency and increased contrast, and the system's own setting.
     const components = flat(read("styles/components.css"));
-    expect(components).toMatch(
-      /\.thread-info__panel, \.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
+    expect(components).not.toMatch(
+      /\.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
     );
-    // Every list that names the thread's info panel as a float names the card
-    // after it: the glass, the three fallbacks (reduced transparency, increased
-    // contrast, the system's setting), the forced-colours edge and the strong
-    // border.
+    // Every other list that names the thread's info panel as a float names
+    // the card after it: the three fallbacks (reduced transparency, increased
+    // contrast, the system's setting), the forced-colours edge, the strong
+    // border and the float's roles.
     const lists = components.match(/\.thread-info__panel, /g) ?? [];
     expect(lists.length).toBeGreaterThanOrEqual(7);
     expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
-      lists.length,
+      lists.length - 1,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
@@ -814,7 +821,7 @@ describe("the ground behind a thread and Home", () => {
       .split(/[{}]/)
       .filter((part) => part.includes(".floating-environment, "));
     const environments = (part: string) => count(part, /\.floating-environment, /g);
-    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(7);
+    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(6);
     expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
       [],
     );

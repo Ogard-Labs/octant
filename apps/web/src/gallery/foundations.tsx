@@ -1,12 +1,15 @@
 import {
+  Bot,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
+  Compass,
   Folder,
   GitBranch,
   House,
   Inbox,
+  Layers,
   MessageSquare,
   Search,
   Settings,
@@ -232,7 +235,7 @@ function IconCell(props: { readonly sizeKey: unknown; readonly children: ReactNo
 export function IconScale(props: { readonly sizeKey: unknown }) {
   return (
     <Section
-      caption="The four steps the family draws each glyph at, Regular and Filled. 12 is for small marks (a disclosure chevron, a tick, a close in a chip), 16 for rows and buttons, 20 for header and toolbar controls, 24 for the icon rail alone. The size printed is measured from the drawn svg."
+      caption="The four steps the family draws each glyph at, Regular and Filled. 12, 16 and 20 stand on a 1px line, 24 on a 1.5px one. 12 is for small marks (a disclosure chevron, a tick, a close in a chip), 16 for every control (rows, menus, buttons, and header and toolbar controls on their 28px faces), 20 for a standalone mark such as an empty state's, 24 for the icon rail's controls alone. The size printed is measured from the drawn svg."
       id="icons"
       title="Icon steps and weights"
     >
@@ -269,15 +272,13 @@ export function IconScale(props: { readonly sizeKey: unknown }) {
       <Specimen props="size={20}">
         <span className="gallery-icons">
           <IconCell sizeKey={props.sizeKey}>
-            <Folder aria-hidden="true" size={20} />
-            <GitBranch aria-hidden="true" size={20} />
-            <Search aria-hidden="true" size={20} />
-            <Star aria-hidden="true" size={20} />
-            <X aria-hidden="true" size={20} />
+            <Inbox aria-hidden="true" size={20} />
+            <Bot aria-hidden="true" size={20} />
+            <Layers aria-hidden="true" size={20} />
+            <Compass aria-hidden="true" size={20} />
           </IconCell>
           <IconCell sizeKey={props.sizeKey}>
-            <Star aria-hidden="true" size={20} weight="fill" />
-            <Stop aria-hidden="true" size={20} weight="fill" />
+            <Compass aria-hidden="true" size={20} weight="fill" />
           </IconCell>
         </span>
       </Specimen>

@@ -7,7 +7,7 @@ import { Network } from "../ui/icons";
  * a child of it. Both stand in place of the thread's provider mark wherever
  * the role matters, and both carry an accessible name.
  */
-export function CoordinatorMark(props: { readonly size?: 16 | 20 }) {
+export function CoordinatorMark(props: { readonly size?: 16 }) {
   return (
     <Network
       aria-label="Coordinator"

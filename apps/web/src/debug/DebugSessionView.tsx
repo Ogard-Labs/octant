@@ -110,7 +110,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("continue")}
           type="button"
         >
-          <Play aria-hidden="true" size={20} />
+          <Play aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!running || busy}
@@ -119,7 +119,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("pause")}
           type="button"
         >
-          <Pause aria-hidden="true" size={20} />
+          <Pause aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -128,7 +128,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("next")}
           type="button"
         >
-          <Redo2 aria-hidden="true" size={20} />
+          <Redo2 aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -137,7 +137,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-in")}
           type="button"
         >
-          <Download aria-hidden="true" size={20} />
+          <Download aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -146,7 +146,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-out")}
           type="button"
         >
-          <Upload aria-hidden="true" size={20} />
+          <Upload aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={view.pending === "stop"}
@@ -155,7 +155,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={controls.stop}
           type="button"
         >
-          <Stop aria-hidden="true" size={20} weight="fill" />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantIconButton>
       </div>
       {view.state?.status === "stopped" && view.state.description !== undefined ? (

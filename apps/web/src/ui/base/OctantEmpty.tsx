@@ -39,10 +39,10 @@ const stateIcons: Record<OctantEmptyState, IconComponent> = {
 };
 
 /**
- * The page mark's glyphs, drawn Filled at 24 so the dots have a solid shape
+ * The page mark's glyphs, drawn Filled at 20 so the dots have a solid shape
  * to fill. A loading state is never a page, and the warning is drawn by hand.
  */
-const pageMarkIcons: Record<"disconnected" | "neutral", IconComponent<24>> = {
+const pageMarkIcons: Record<"disconnected" | "neutral", IconComponent<20>> = {
   disconnected: Unplug,
   neutral: Compass,
 };
@@ -222,26 +222,26 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
   const MarkIcon =
     props.state === "disconnected" ? pageMarkIcons.disconnected : pageMarkIcons.neutral;
   return (
-    <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 20 20">
       <defs>
         {/* About a dot every 6px at the mark's 96px, each under 2px: the
             open grain of the reference, not a halftone. */}
-        <pattern height="1.5" id={pattern} patternUnits="userSpaceOnUse" width="1.5">
-          <circle cx="0.75" cy="0.75" fill="currentColor" r="0.22" />
+        <pattern height="1.25" id={pattern} patternUnits="userSpaceOnUse" width="1.25">
+          <circle cx="0.625" cy="0.625" fill="currentColor" r="0.18" />
         </pattern>
         <mask id={mask}>
           {props.state === "warning" ? (
             <>
-              <path d="M12 2.5 L22.5 21 L1.5 21 Z" fill="white" />
-              <rect fill="black" height="7" rx="0.6" width="2.2" x="10.9" y="8.5" />
-              <rect fill="black" height="2.2" rx="0.6" width="2.2" x="10.9" y="17" />
+              <path d="M10 2.08 L18.75 17.5 L1.25 17.5 Z" fill="white" />
+              <rect fill="black" height="5.83" rx="0.5" width="1.83" x="9.08" y="7.08" />
+              <rect fill="black" height="1.83" rx="0.5" width="1.83" x="9.08" y="14.17" />
             </>
           ) : (
-            <MarkIcon color="white" size={24} weight="fill" />
+            <MarkIcon color="white" size={20} weight="fill" />
           )}
         </mask>
       </defs>
-      <rect fill={`url(#${pattern})`} height="24" mask={`url(#${mask})`} width="24" />
+      <rect fill={`url(#${pattern})`} height="20" mask={`url(#${mask})`} width="20" />
     </svg>
   );
 }

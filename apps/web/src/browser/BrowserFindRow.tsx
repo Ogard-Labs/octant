@@ -135,7 +135,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           aria-label="Previous match"
           disabled={cannotStep}
           onClick={() => step(false)}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >
@@ -145,7 +145,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           aria-label="Next match"
           disabled={cannotStep}
           onClick={() => step(true)}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >
@@ -154,7 +154,7 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
         <OctantButton
           aria-label="Close find"
           onClick={props.onClose}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >

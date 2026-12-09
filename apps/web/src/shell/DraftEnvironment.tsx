@@ -41,6 +41,12 @@ const NO_DRAFTS_SUBSCRIPTION = () => () => {};
 export function DraftEnvironment(props: DraftEnvironmentProps) {
   const [ownOpen, setOwnOpen] = useState(false);
   const slot = useContext(DraftHeaderToolsContext);
+  // Where no header offers a place, the button is placed against the pane:
+  // on a start screen's ground the stage around the draft is a positioned box
+  // starting under the sheet's top row, so placed against the stage it stood
+  // a row lower than on a start screen with no ground (seen at 1280 and 760).
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const pane = anchor?.closest(".workspace-pane") ?? null;
   const drafts = useContext(NewTaskDraftsContext);
   const scope = useContext(NewTaskDraftScopeContext);
   // The window's draft keeps the card open with it. Held by this component,
@@ -94,16 +100,23 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
   return (
     <>
       {/* The button ends the draft pane's header, where a thread's
-          Environment stands; a draft drawn with no pane around it keeps it at
-          its own top corner. */}
-      {slot === null ? control : createPortal(control, slot)}
+          Environment stands; with no header it stands at the pane's top
+          corner, and a draft drawn with no pane around it keeps it at its own. */}
+      {slot !== null ? (
+        createPortal(control, slot)
+      ) : (
+        <>
+          <span hidden ref={setAnchor} />
+          {pane === null ? control : createPortal(control, pane)}
+        </>
+      )}
       {open ? (
         <FloatingEnvironment onClose={() => setOpen(false)}>
           <section
             aria-label="Environment details"
             className="thread-environment-dock draft-environment"
           >
-            <EnvironmentCard>
+            <EnvironmentCard caption="Where" controls>
               <EnvironmentRow
                 icon={HostTower}
                 label={props.computer.name}

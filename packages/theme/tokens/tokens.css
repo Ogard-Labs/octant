@@ -279,7 +279,6 @@
   --oct-icon-lg: 20px;
   --oct-icon-mark: 32px;
   --oct-icon-md: 16px;
-  --oct-icon-rail: 24px;
   --oct-icon-sm: 14px;
   --oct-icon-xs: 12px;
   /* ── Elevation: the shadow recipes for a control, a card, a well and a floating surface ── */
@@ -293,8 +292,7 @@
   --octant-shadow-lg: none;
   --octant-shadow-md: none;
   --octant-shadow-overlay: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%);
-  --octant-shadow-pop:
-    var(--octant-float-rim), 0 0 0 1px rgb(255 255 255 / 10%), 0 16px 40px -14px rgb(0 0 0 / 70%);
+  --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
   --octant-shadow-primary: none;
   --octant-shadow-raised-glass: none;
   --octant-shadow-selected: none;
@@ -379,7 +377,6 @@
   --oct-line-chrome: round(calc(1.23 * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
   --oct-type-row-label: var(--oct-text-detail);
-  --octant-float-rim: 0 0 transparent;
 }
 
 :root[data-theme="light"] {
@@ -453,8 +450,7 @@
   --octant-focus: #1f6f96;
   --octant-focus-ring: #1f6f96;
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
-  --octant-shadow-pop:
-    var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
+  --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
   --oct-glass-highlight: rgba(255, 255, 255, 0.85);
   --oct-glass-pane: rgba(244, 244, 244, 0.6);
   --oct-glass-pane-clear: rgba(244, 244, 244, 0.54);
@@ -546,8 +542,7 @@
     --octant-focus: #1f6f96;
     --octant-focus-ring: #1f6f96;
     --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
-    --octant-shadow-pop:
-      var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
+    --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
     --oct-glass-highlight: rgba(255, 255, 255, 0.85);
     --oct-glass-pane: rgba(244, 244, 244, 0.6);
     --oct-glass-pane-clear: rgba(244, 244, 244, 0.54);

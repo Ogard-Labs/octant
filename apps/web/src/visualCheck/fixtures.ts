@@ -630,11 +630,46 @@ const RAIL_STANDINGS = [
 
 export const RAIL_ACCOUNTS = RAIL_STANDINGS.map((standing) => standing.account);
 
-export function planUsageClient(): ProviderUsageLimitsClient {
+/**
+ * A Claude account and a Codex one, the Codex one nearer its limit: the rail's
+ * foot in each way plan usage can show, the ring in Codex's hue.
+ */
+const RAIL_USAGE_STANDINGS = [
+  {
+    account: claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Max"),
+    status: "allowed",
+    utilization: 0.4,
+  },
+  {
+    account: decodeProviderInstance({
+      id: "30000000-0000-4000-8000-000000000002",
+      displayName: "Codex",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: VISUAL_NOW,
+      updatedAt: VISUAL_NOW,
+    }),
+    status: "allowed",
+    utilization: 0.7,
+  },
+] as const;
+
+export const RAIL_USAGE_ACCOUNTS = RAIL_USAGE_STANDINGS.map((standing) => standing.account);
+
+export function planUsageClient(
+  standings: ReadonlyArray<{
+    readonly account: ProviderInstance;
+    readonly status: "allowed" | "warning" | "exhausted";
+    readonly utilization: number;
+  }> = RAIL_STANDINGS,
+): ProviderUsageLimitsClient {
   const snapshot = decodeProviderUsageLimitsSnapshot({
     version: 1,
     refreshedAt: VISUAL_NOW,
-    entries: RAIL_STANDINGS.map(({ account, status, utilization }) => ({
+    entries: standings.map(({ account, status, utilization }) => ({
       providerInstanceId: account.id,
       status: "available",
       source: "provider-runtime",
@@ -658,6 +693,11 @@ export function planUsageClient(): ProviderUsageLimitsClient {
     })),
   });
   return { list: async () => snapshot } as unknown as ProviderUsageLimitsClient;
+}
+
+/** The plan readings of the rail-usage scene's two accounts. */
+export function railUsageClient(): ProviderUsageLimitsClient {
+  return planUsageClient(RAIL_USAGE_STANDINGS);
 }
 
 /**
@@ -738,12 +778,14 @@ export const SIDEBAR_THREADS = [
     updatedAt: new Date(Date.parse(VISUAL_NOW) - (index + 2) * 3_600_000).toISOString(),
   })),
   {
-    // A thread carrying every counted mark, with a long issue key, so the
-    // check shows the row's third line at the sidebar's widths.
+    // A thread carrying every counted mark, with a long issue key and its
+    // provider, so the check shows the row's whole third line at the
+    // sidebar's widths.
     projectId: String(CODE_PROJECT.id),
     threadId: "sidebar-counted",
     title: "Move the phone app to the new SDK",
     updatedAt: "2026-08-18T08:40:00.000Z",
+    provider: { displayName: "Codex", driverKind: "codex" },
     pullRequests: {
       items: [1205, 1204, 1203].map((number, index) => ({
         identity: {
@@ -783,7 +825,11 @@ export const SIDEBAR_THREADS = [
     threadId: "sidebar-working",
     title: "Fix the export of wide tables",
     activity: "working" as const,
+    // A working thread carries when its turn started, as the host reports it,
+    // so the row says how long the turn has run.
+    turnStartedAt: "2026-08-18T08:51:00.000Z",
     updatedAt: "2026-08-18T08:55:00.000Z",
+    provider: { displayName: "Claude", driverKind: "claude" },
   },
   {
     projectId: String(CODE_PROJECT.id),

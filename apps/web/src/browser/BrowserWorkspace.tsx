@@ -1929,7 +1929,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 (feedbackPointing.pointing
                   ? "Finish or cancel pointing at an element first"
                   : "Adds the element's selector, markup and style to the message")),
-            icon: <MousePointerClick aria-hidden="true" size={20} />,
+            icon: <MousePointerClick aria-hidden="true" size={16} />,
             pressed: elementPicking.pointing,
             disabled:
               !elementPicking.pointing &&
@@ -1956,7 +1956,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               : elementPicking.pointing
                 ? "Finish or stop picking an element first"
                 : (feedbackSelectionUnavailable ?? "Leaves a note on it for your next message"),
-            icon: <MessageSquarePlus aria-hidden="true" size={20} />,
+            icon: <MessageSquarePlus aria-hidden="true" size={16} />,
             pressed: feedbackPointing.pointing,
             disabled:
               feedback.busy ||
@@ -1969,9 +1969,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
     ...(canDraw
       ? [
-          drawTool("pen", "Draw on page", <PenLine aria-hidden="true" size={20} />),
-          drawTool("box", "Box on page", <Square aria-hidden="true" size={20} />),
-          drawTool("text", "Text on page", <Type aria-hidden="true" size={20} />),
+          drawTool("pen", "Draw on page", <PenLine aria-hidden="true" size={16} />),
+          drawTool("box", "Box on page", <Square aria-hidden="true" size={16} />),
+          drawTool("text", "Text on page", <Type aria-hidden="true" size={16} />),
         ]
       : []),
     ...(showFeedback
@@ -1979,7 +1979,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {
             id: "refresh",
             label: "Refresh notes",
-            icon: <RefreshCw aria-hidden="true" size={20} />,
+            icon: <RefreshCw aria-hidden="true" size={16} />,
             disabled: feedback.busy || feedbackPointing.pointing,
             onPress: () => void feedback.refresh(),
             group: "notes",
@@ -1997,7 +1997,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             id: "end",
             label: drawing ? "Discard the drawing" : "Cancel",
             hint: armed ? undefined : "Nothing is armed",
-            icon: <X aria-hidden="true" size={20} />,
+            icon: <X aria-hidden="true" size={16} />,
             disabled: !armed,
             onPress: () => {
               if (feedbackPointing.pointing) feedbackPointing.toggle();
@@ -2074,14 +2074,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   title: "Use the page yourself. The agent can take it back when it needs it",
                 } as const)
               : undefined;
-  // 16 in the more menu's rows; 20 on the toolbar, whose buttons are 28px.
-  const holdIcon = (hold: "hand-back" | "take-over" | "reclaim", size: 16 | 20 = 16) =>
+  // 16 in the more menu's rows and on the toolbar's 28px buttons alike.
+  const holdIcon = (hold: "hand-back" | "take-over" | "reclaim") =>
     hold === "hand-back" ? (
-      <Undo2 aria-hidden="true" size={size} />
+      <Undo2 aria-hidden="true" size={16} />
     ) : hold === "reclaim" ? (
-      <HostTower aria-hidden="true" size={size} />
+      <HostTower aria-hidden="true" size={16} />
     ) : (
-      <Hand aria-hidden="true" size={size} />
+      <Hand aria-hidden="true" size={16} />
     );
   const showStatus =
     activeContext ||
@@ -2481,7 +2481,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           onClick={() => nativeCommand("back")}
           type="button"
         >
-          <ArrowLeft aria-hidden="true" size={20} />
+          <ArrowLeft aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!nativeContext || !nativeState?.canGoForward}
@@ -2489,7 +2489,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           onClick={() => nativeCommand("forward")}
           type="button"
         >
-          <ArrowRight aria-hidden="true" size={20} />
+          <ArrowRight aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!activeContext}
@@ -2508,9 +2508,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           type="button"
         >
           {nativeState?.loading ? (
-            <X aria-hidden="true" size={20} />
+            <X aria-hidden="true" size={16} />
           ) : (
-            <RotateCw aria-hidden="true" size={20} />
+            <RotateCw aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
         <div className="browser-workspace__field">
@@ -2584,9 +2584,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             title={statusText}
           >
             {nativeState?.loading || agentDriving ? (
-              <OctantSpinner size={20} />
+              <OctantSpinner size={16} />
             ) : (
-              <Eye aria-hidden="true" size={20} />
+              <Eye aria-hidden="true" size={16} />
             )}
           </span>
         )}
@@ -2600,7 +2600,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             title={holdAction.title}
             type="button"
           >
-            {holdIcon(holdAction.hold, 20)}
+            {holdIcon(holdAction.hold)}
           </OctantIconButton>
         )}
         {!showsTrailing("extensions") ? null : (
@@ -2661,7 +2661,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 moreShift.current = false;
               }}
               selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={20} />}
+              trigger={<Ellipsis aria-hidden="true" size={16} />}
               triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
               triggerLabel="More Browser actions"
               triggerTitle="More Browser actions"

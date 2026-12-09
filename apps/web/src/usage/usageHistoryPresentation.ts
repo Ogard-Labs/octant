@@ -1,5 +1,6 @@
 import { compactTokenCount } from "../context/contextInspectorModel";
-import { hasProviderLogo, providerGlyphColor } from "../providers/ProviderGlyph";
+import { providerUsageColorForKind } from "@octant/theme";
+import { hasProviderLogo } from "../providers/ProviderGlyph";
 
 export type HistoryMetric = "tokens" | "cost";
 export type HistoryCostBasis = "apiEstimateUsd" | "providerRecordedUsd";
@@ -61,5 +62,5 @@ export function historyProviderName(key: string, fallback = key): string {
 /** The provider's own colour whenever its driver identity is known. */
 export function historyProviderColor(key: string): string | undefined {
   const driver = historyProviderDriverKind(key);
-  return hasProviderLogo(driver) ? providerGlyphColor(driver) : undefined;
+  return hasProviderLogo(driver) ? providerUsageColorForKind(driver) : undefined;
 }

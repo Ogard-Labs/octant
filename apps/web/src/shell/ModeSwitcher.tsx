@@ -16,7 +16,7 @@ const modeDescriptions: Readonly<Record<OctantMode, string>> = {
   work: "Chat, or work with the files in a folder",
   code: "Build, debug, and ship software",
 };
-export const modeIcons: Readonly<Record<OctantMode, IconComponent<16 | 20 | 24>>> = {
+export const modeIcons: Readonly<Record<OctantMode, IconComponent<16>>> = {
   chat: MessageSquare,
   work: FolderOpen,
   code: Code,
@@ -43,6 +43,11 @@ export interface ModeSwitcherProps {
  * compact icon pair; dropdown still names the current mode. The active
  * surface is marked with `aria-current="page"` in both, so what a screen
  * reader announces never depends on which presentation is on.
+ *
+ * This is the switch the window's row and the remote client draw. Where the
+ * icon rail stands in both sidebar states, Buttons heads the rail instead
+ * (`SidebarRail`), with the same names, group name and current mark
+ * (maintainer decision, 2026-12-09); the dropdown stays in the window's row.
  */
 export function ModeSwitcher(props: ModeSwitcherProps) {
   const separate = props.separateChat === true;
@@ -132,12 +137,8 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
 
 /**
  * Work is a conversation surface beside Code; keep the folder mark when Chat stands apart.
- * The icon rail reads this too, so a collapsed sidebar shows the same Work mark as the switcher.
  */
-export function iconForVisibleMode(
-  mode: OctantMode,
-  separate: boolean,
-): IconComponent<16 | 20 | 24> {
+export function iconForVisibleMode(mode: OctantMode, separate: boolean): IconComponent<16> {
   if (mode === "work" && !separate) return MessageSquare;
   return modeIcons[mode];
 }

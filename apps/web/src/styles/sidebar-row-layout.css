@@ -305,11 +305,17 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
   gap: var(--oct-space-3);
 }
 
+/* A card holds its words: the button recipe keeps its text on one line, and
+   "Every row keeps matching tracks" ran 43px past a 264px card at 1280 and
+   the page's columns 103px past a 421px page at 760. The words wrap, and a
+   page too narrow for two cards stacks them. */
 .sidebar-row-layout-height__option {
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
   width: 100%;
+  min-width: 0;
+  white-space: normal;
   height: auto;
   justify-content: flex-start;
   padding: var(--oct-space-3);
@@ -354,6 +360,7 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 
 .sidebar-row-layout-height__copy {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -449,6 +456,10 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 
   .sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
     max-height: 248px;
+  }
+
+  .sidebar-row-layout-page .sidebar-row-layout-height__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

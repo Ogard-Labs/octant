@@ -624,7 +624,7 @@ function AvailableDiff(
   const controls = (
     <div className="code-diff-pane__controls">
       {props.onRefresh === undefined ? null : (
-        <OctantIconButton label="Refresh review" onClick={props.onRefresh} size="icon-sm">
+        <OctantIconButton label="Refresh review" onClick={props.onRefresh}>
           <RefreshCw aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
@@ -687,7 +687,7 @@ function AvailableDiff(
         <span className="code-diff-pane__trail">
           {props.statusTrail}
           {props.info === undefined ? null : (
-            <OctantIconButton className="code-diff-pane__info" label={props.info} size="icon-sm">
+            <OctantIconButton className="code-diff-pane__info" label={props.info}>
               <Info aria-hidden="true" size={16} />
             </OctantIconButton>
           )}

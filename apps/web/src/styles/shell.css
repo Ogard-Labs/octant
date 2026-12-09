@@ -440,8 +440,11 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   pointer-events: none;
 }
 
-/* The window's own controls: Hide or Show sidebar, Back and Forward, then
-   Search and New thread while the list that offers them is hidden. They hang
+/* The window's own controls: Hide or Show sidebar, Back and Forward, the mode
+   switch, then Search and New thread while the list that offers them is
+   hidden. The mode switch moved here from the sidebar's head (maintainer
+   decision, 2026-12-07), so the head is one row and the switch stands at one
+   place whether the sidebar is open or hidden. They hang
    from the window's corner and read nothing of the sidebar or the rail, so they
    stand at one place in the window while everything under them opens, shuts and
    slides. On the same line as the headers (y 18), 28px each and touching, as
@@ -479,8 +482,30 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-2);
 }
 
+/* The switch keeps its own width after Forward, 8px past it so the tray does
+   not read as a fourth button of the history pair. */
+.window-controls > :is(.modeswitch, .mode-trigger, .mode-switcher__solo) {
+  flex: none;
+  margin-left: var(--oct-space-2);
+  pointer-events: auto;
+}
+
 .window-controls__zen {
   display: flex;
+}
+
+/* In a window 840px or narrower, with the sidebar hidden and the side panel
+   open, the cluster (Show sidebar, Back, Forward, the mode switch, Search and
+   New thread) crowded the row; Back and Forward give way, and Show sidebar,
+   Search, New thread and the panel toggles stay. They come back as the panel
+   closes, and while it is open the narrow window's panel is a modal sheet that
+   holds the keyboard, so nothing in the row is reached then anyway
+   (maintainer decision, 2026-12-09). The cluster's measured width follows,
+   so the first header starts after what is left. */
+@media (max-width: 840px) {
+  .window-controls[data-history-gives-way="true"] > .window-controls__history {
+    display: none;
+  }
 }
 
 /* The line round the notch; drawn only while there is one (see below). */
@@ -573,8 +598,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 38 and the edge its icons fade at lies clear of the
-   badge on that face. */
+   first face, or the mode tray when it heads the rail, stands at y 38 and the
+   edge its icons fade at lies clear of the badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }
@@ -594,7 +619,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
    edge. Now the list ends in a short fade rather than a half icon, and the
-   foot is always on screen. The rail is only 12px wider than its 32px
+   foot is always on screen. The rail is only 16px wider than its 36px
    faces: a classic scrollbar took 10px of that once the list overflowed and
    clipped every face, so it scrolls without drawing one. */
 .sidebar-rail__scroll {
@@ -622,7 +647,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: none;
 }
 
-.sidebar-rail__modes,
 .sidebar-rail__foot {
   display: flex;
   flex: none;
@@ -631,34 +655,43 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   gap: var(--oct-space-2);
 }
 
-/* The sidebar's mode tray, stood on end. Its two faces are one switch, so they
-   share the tray's ground; drawn bare between dividers, the chosen mode read as
-   a second current place beside the one that was showing. The rail's own
-   selected wash is fainter than that ground, so the chosen face takes the
-   tray's step. It is the same tray: 24px segments 2px apart inside 2px, with
-   the 16px glyph. Two of them are 54px, so 2px under it puts the Projects after
-   it back on the faces' grid. */
+/* The window's mode tray, stood on end at the head of the rail. Its two faces
+   are one switch, so they share the tray's ground: drawn bare among the
+   places, the chosen mode read as a second current place beside the one that
+   was showing. The faces are the rail's own (36px, the 24px drawing), each on
+   the column the places below it use. A rail button is its face, so in the
+   tray alone the button stands 2px round it: each face sits 2px inside the
+   tray, which is 40px wide and 80px tall. The tray takes the face's corner
+   token and its faces that less the 2px, as the window's tray and its
+   segments do, because every corner is a token or a token less a gap. */
 .sidebar-rail__modes {
-  --oct-wash-selected: color-mix(in srgb, var(--oct-fg) 12%, transparent);
-  gap: 2px;
-  margin-bottom: 2px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-well);
+}
+
+.sidebar-rail__modes .sidebar-rail__button {
   padding: 2px;
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
 }
 
-/* Two pixels inside the tray's corner, as a segment of the sidebar's tray is. */
 .sidebar-rail__modes .sidebar-rail__face {
-  width: var(--oct-tray-segment-h);
-  height: var(--oct-tray-segment-h);
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+  border-radius: calc(var(--oct-radius-md) - 2px);
 }
 
-.sidebar-rail__modes .sidebar-rail__face > svg {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
+/* The chosen mode takes the tray's chosen fill and no hairline, as a segment
+   of the window's tray does. */
+.sidebar-rail__modes .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
+  --sidebar-rail-fill: var(--oct-fill-2);
+  box-shadow: none;
 }
 
+/* The button is its 36px face, and the 8px gap between buttons keeps 44px
+   from one destination to the next. The face was 32px on a 36px button for
+   the morning of 2026-12-09, round the 20px drawings, and came back to 36px
+   with the 24px ones that afternoon (maintainer decision). */
 .sidebar-rail__button {
   display: block;
   width: auto;
@@ -681,15 +714,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-2);
 }
 
-/* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px. The rail draws the icon family's own 24px
-   drawings 1:1 inside the 36px face; a CSS size other than the drawing's
-   would scale it and soften its line. */
-.sidebar-rail__face > svg {
-  width: var(--oct-icon-rail);
-  height: var(--oct-icon-rail);
-}
-
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
@@ -701,7 +725,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* A face whose menu is open or that names the current place lifts to strong
-   ink with a clean soft fill and no boxy rim. */
+   ink with the one selected look: the selected wash and its faint hairline,
+   as a selected row draws them (Navigator's face too). */
 .sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
@@ -709,19 +734,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-strong);
 }
 
-.sidebar-rail__modes .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
-  box-shadow: none;
-}
-
 /* A count is a small filled badge on the face's top-right corner, covering the
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It hangs 3px past the face and grows inward,
-   and a ring of the ground parts it from the glyph, so the ring ends a pixel
-   inside the rail's edge, where the line between the rail and the list starts,
-   whatever the count is. The fill is the destination's hue in the
-   colour style and the ink in Mono; the digits take the ground's colour, which
-   reads on both. */
+   maintainer request, 2026-11-30). It sits in the face's corner and grows
+   inward, and a ring of the ground parts it from the glyph. It is 14px over
+   the 24px glyphs, so it covers about a third of the drawing's corner (8px
+   into the 24px box); it was 12px over the 20px ones for the morning of
+   2026-12-09. The numeral keeps the smallest type step. The badge is
+   neutral, a quiet fill with strong ink, in the rail and in the list alike: a
+   count says how many, and a hue on it read as an alarm the state words
+   already carry (maintainer decision, 2026-12-07). */
 .sidebar-rail__badge {
   position: absolute;
   top: 0;
@@ -730,9 +753,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   height: 14px;
   padding: 0 4px;
   border-radius: var(--oct-radius-pill);
-  background: var(--sidebar-tile-hue, var(--oct-fg-2));
+  background:
+    linear-gradient(var(--oct-fill-1), var(--oct-fill-1)),
+    var(--octant-ground-opaque, var(--oct-bg));
   box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));
-  color: var(--octant-ground-opaque, var(--oct-bg));
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
@@ -749,10 +774,23 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* Navigator is the first bot, someone rather than a place, so its face is
    round as the person's own is at the rail's foot. The button keeps the
-   shared control's shape; only the face it holds is round. */
+   shared control's shape; only the face it holds is round. Its quiet resting
+   fill gives way to the hover wash and to the one selected look: written as
+   one rule, it came after the selected rule with the same specificity and
+   kept the resting fill while Navigator was the current place. */
 .sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face {
-  --sidebar-rail-fill: var(--oct-fill-4);
   border-radius: var(--oct-radius-pill);
+}
+
+.sidebar-rail__button[data-rail-item="navigator"]:not(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-current="page"],
+    [aria-expanded="true"]
+  )
+  .sidebar-rail__face {
+  --sidebar-rail-fill: var(--oct-fill-4);
   color: var(--oct-fg);
 }
 
@@ -837,8 +875,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   pointer-events: none;
 }
 
+/* A flex box, not an inline one: inline, it sat on its host's text line, and
+   the compact menu (a glyph and no word) sat on that line's baseline with the
+   descent under it, which made the thread's header 2px taller at 760. */
 .project-action-buttons {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--oct-space-1);
 }
@@ -929,50 +970,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 0 0 var(--oct-space-6);
   align-items: center;
   padding: 0 var(--oct-space-3);
-}
-
-/* Which app this is stands at the list's foot as a hairline utility strip,
-   level with the rail's account face (36px face + 8px bottom inset) and on the
-   rows' own text line (the content column's 8px and a row's 12px). It sits over
-   a picture behind the list, as the rows do. The chip's fill is the control's,
-   which in light was mixed for a lighter surface and is all but the ground's
-   own colour here (1.03:1), so on the ground it takes the soft ink. */
-.sidebar__primary > .sidebar__application-identity {
-  --secondary: var(--oct-fg-soft);
-  position: relative;
-  z-index: 2;
-  flex-basis: calc(var(--oct-rail-face-h) + var(--oct-space-2));
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  margin-bottom: 0;
-  padding-block: var(--oct-space-1) var(--oct-space-2);
-  padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset)) var(--oct-space-3);
-  border-top: 1px solid var(--oct-border-faint);
-}
-
-.sidebar__footer-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-}
-
-.sidebar__footer-button {
-  color: var(--oct-meta);
-}
-
-.sidebar__footer-button:hover {
-  color: var(--oct-fg);
-}
-
-/* The name's own row holds the 8px the list ends with; kept twice, they took a
-   row from a list in a short window and parted the name from the person's row
-   it stands under with no rail. */
-.shell-frame
-  > .sidebar
-  > .sidebar__primary
-  > .sidebar__content:has(+ .sidebar__application-identity) {
-  padding-bottom: 0;
 }
 
 /* Settings' rail the same way: its content's 8px and its title's 8px, so the
@@ -1128,186 +1125,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-nav-inset) - 1px);
 }
 
-/* ── Sidebar count tiles and thread filter ────────────────────────────────
-   The tiles are the four counts a person checks first, so they get shape:
-   a 2×2 grid of faces with the count large and the name small. The button
-   is the link recipe, which paints nothing; the face inside it carries the
-   fill, so the shared button recipe is never repainted here. */
-
-.sidebar-tiles {
-  display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-2);
-  margin: var(--oct-space-1) 0 var(--oct-space-2);
-}
-
-.sidebar-tile {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  text-align: start;
-}
-
-.sidebar-tile__face {
-  --sidebar-tile-fill: color-mix(in oklab, var(--oct-fg) 6%, transparent);
-  display: flex;
-  min-height: 64px;
-  box-sizing: border-box;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: var(--sidebar-tile-fill);
-  color: var(--oct-fg);
-}
-
-.sidebar-tile:hover .sidebar-tile__face,
-.sidebar-tile:focus-visible .sidebar-tile__face {
-  --sidebar-tile-fill: color-mix(in oklab, var(--oct-fg) 9%, transparent);
-}
-
-.sidebar-tile[aria-current="page"] .sidebar-tile__face {
-  --sidebar-tile-fill: color-mix(in oklab, var(--oct-fg) 12%, transparent);
-}
-
-.sidebar-tile__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.sidebar-tile__count {
-  font-size: var(--oct-text-xl);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-tight);
-  line-height: 1;
-}
-
-.sidebar-tile__label {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-  line-height: 1.2;
-}
-
-/* Colour style: each tile takes a palette hue. In the light theme the palette roles
-   are dark enough to carry primary-foreground text on a solid face, the
-   look the style was approved in; in the dark theme they are light, so the
-   face is a tint and the hue moves to the count and icon instead. */
-.sidebar-tile[data-tile="inbox"],
-.sidebar-rail__button[data-tile="inbox"] {
-  --sidebar-tile-hue: var(--oct-colour-inbox, var(--octant-palette-blue, currentColor));
-}
-.sidebar-tile[data-tile="running"] {
-  --sidebar-tile-hue: var(--oct-colour-running, var(--octant-palette-orange, currentColor));
-}
-.sidebar-tile[data-tile="review"] {
-  --sidebar-tile-hue: var(--oct-colour-review, var(--octant-palette-purple, currentColor));
-}
-.sidebar-tile[data-tile="done"] {
-  --sidebar-tile-hue: var(--oct-colour-done, var(--octant-palette-green, currentColor));
-}
-
-:root[data-octant-style="colour"] .sidebar-tile__face {
-  --sidebar-tile-fill: color-mix(in oklab, var(--sidebar-tile-hue) 18%, transparent);
-  border-color: color-mix(in oklab, var(--sidebar-tile-hue) 30%, transparent);
-}
-
-:root[data-octant-style="colour"] .sidebar-tile__icon,
-:root[data-octant-style="colour"] .sidebar-tile__count {
-  color: var(--sidebar-tile-hue);
-}
-
-:root[data-octant-style="colour"][data-octant-theme-mode="light"] .sidebar-tile__face {
-  border-color: color-mix(in oklab, var(--sidebar-tile-hue) 70%, transparent);
-  background: var(--sidebar-tile-hue);
-  color: var(--octant-primary-foreground);
-}
-
-:root[data-octant-style="colour"][data-octant-theme-mode="light"] .sidebar-tile__icon,
-:root[data-octant-style="colour"][data-octant-theme-mode="light"] .sidebar-tile__count,
-:root[data-octant-style="colour"][data-octant-theme-mode="light"] .sidebar-tile__label {
-  color: var(--octant-primary-foreground);
-}
-
-:root[data-octant-style="colour"][data-octant-theme-mode="light"]
-  .sidebar-tile:hover
-  .sidebar-tile__face {
-  filter: brightness(1.06);
-}
-
-/* Rows, not tiles, in the drawer: icon, name, and the count at the trailing
-   edge, with no fill and no hue. The selectors outrank the colour tile paint
-   above, which would otherwise colour them. */
-.sidebar-tiles--rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-:root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__face {
-  min-height: var(--oct-rail-button-h);
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0 var(--oct-space-3);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--oct-fg);
-}
-
-:root[data-octant-style][data-octant-theme-mode]
-  .sidebar-tiles--rows
-  .sidebar-tile:hover
-  .sidebar-tile__face {
-  background: var(--oct-fg-soft);
-  filter: none;
-}
-
-:root[data-octant-style][data-octant-theme-mode]
-  .sidebar-tiles--rows
-  .sidebar-tile[aria-current="page"]
-  .sidebar-tile__face {
-  background: transparent;
-  font-weight: var(--oct-weight-strong);
-}
-
-:root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__icon {
-  color: var(--oct-muted);
-}
-
-:root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__label {
-  min-width: 0;
-  flex: 1 1 auto;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-regular);
-}
-
-:root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__count {
-  margin-inline-start: auto;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-}
-
-/* The rail's icons and the count rows' icons stay in the sidebar ink in every
-   style. Under Colour four of them took the tiles' hues, so a column of
-   otherwise grey marks carried a blue, an orange, a purple and a green one;
-   the tile faces above keep their hue, where it is a fill and not a glyph. */
-
-/* The list's head: two rows on the ground. The first, 36px, finds and starts:
-   the filter field and New thread, from the rows' own left edge to their right
-   one. The second, 32px, says what the list shows: the Project scope and the
-   view control at its start, the mode switch at its end. Nothing in it comes or
-   goes with what the list holds, so the first row under it never moves. */
+/* The list's head: one 36px row on the ground (maintainer decision,
+   2026-12-07), from the rows' own left edge to their right one. At rest it is
+   the search control, the Project scope (which takes the room and truncates),
+   the view control the list hands up, then New thread. While the search is in
+   use (a press, the thread-search key, typing) or holds text the field takes
+   the row up to New thread and the scope and the view control are hidden;
+   focus that arrives by Tab alone leaves the row at rest. The mode switch is in the window's own
+   row. Nothing in it comes or goes with what the list holds, so the first row
+   under it never moves. */
 .sidebar__head {
   display: flex;
   flex: 0 0 auto;
@@ -1322,9 +1148,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: 36px;
   align-items: center;
   gap: var(--oct-space-1);
+  /* The search's 16px glyph, centred in its 28px face, stands on the rows'
+     text edge; the face started 8px short of it, at the column's edge. */
+  padding-inline-start: calc(
+    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
 }
 
 .sidebar__head-row > .sidebar__primary-actions {
+  flex: none;
   margin-inline-start: auto;
 }
 
@@ -1335,32 +1167,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: var(--oct-rail-button-h);
 }
 
-.sidebar__head-scope {
-  min-height: var(--oct-nav-row-h);
-}
-
+/* The Project scope takes the room the 28px controls leave, and its name
+   truncates inside its chip; its glyph, its chevron and the view control
+   beside it never shrink. Measured before this, the scope took its full width
+   first and squeezed the search to 0-39px with its glyph on the scope's
+   folder. Empty, the slot takes no room; while the search is in use it is
+   hidden, not covered. */
 .sidebar__head-scope-slot {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
 }
 
+.sidebar__head-scope-slot:empty,
+.sidebar__head-scope-slot[hidden] {
+  display: none;
+}
+
 .sidebar__head-scope-slot > .project-nav__toolbar {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   padding-inline-end: 0;
-}
-
-/* The switch keeps its own width at the row's end and the scope gives way: a
-   tray that shrank let Code slide under its neighbour in the narrowest sidebar
-   (220px). The dropdown's trigger names the mode and stands in the same place. */
-.sidebar__head-scope > .modeswitch {
-  flex: none;
-}
-
-.sidebar__head-scope .mode-trigger {
-  flex: none;
 }
 
 /* A list drawn outside a sidebar keeps its controls at its own start. */
@@ -1368,37 +1196,66 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread search is the head's field, always shown. The input keeps the
-   field recipe at the head's 28px control height; only its room for the glyph
-   at its start and for the key hint or the clear button at its end is set
-   here. */
+/* The thread search is a 28px control at rest and the head's field while it
+   is used. At rest it is the field itself drawn as a square: one "Search
+   threads" control, the 16px glyph centred, no room for text, so the scope
+   beside it keeps the row. The glyph stands 6px into the face, on the rows'
+   text edge, and stays there as the field opens. */
 .sidebar-search {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: none;
+  width: var(--oct-rail-button-h);
   min-width: 0;
   align-items: center;
-  gap: var(--oct-space-1);
   container-type: inline-size;
+}
+
+.sidebar__head-row[data-search-open="true"] > .sidebar-search {
+  flex: 1 1 auto;
+  width: auto;
 }
 
 .sidebar-search__icon {
   position: absolute;
-  inset-inline-start: var(--oct-space-2);
+  inset-inline-start: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
   color: var(--oct-meta);
   pointer-events: none;
 }
 
 .sidebar-search__field {
   flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   height: var(--oct-rail-button-h);
-  padding-block: var(--oct-space-1);
-  padding-inline-start: calc(var(--oct-space-2) + 20px);
-  padding-inline-end: var(--oct-space-8);
+  padding: 0;
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   background: transparent;
+  color: transparent;
+  text-overflow: ellipsis;
+}
+
+.sidebar-search__field::placeholder {
+  color: transparent;
+}
+
+.sidebar__head-row[data-search-open="true"] .sidebar-search__field {
+  padding-block: var(--oct-space-1);
+  padding-inline-start: var(--oct-rail-button-h);
+  padding-inline-end: var(--oct-space-2);
+  /* The open field keeps a quiet fill after focus leaves it: text held in a
+     field with no face read as a label lying in the head. */
+  background: var(--oct-fill-4);
+  color: var(--octant-text-primary);
+}
+
+.sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {
+  background: var(--oct-fill-3);
+}
+
+.sidebar__head-row[data-search-open="true"] .sidebar-search__field::placeholder {
+  color: var(--octant-text-primary);
 }
 
 .sidebar-search__field:hover {
@@ -1411,17 +1268,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--oct-fill-3);
 }
 
-.sidebar-search__field:focus-visible::placeholder {
-  color: var(--octant-text-primary);
-}
-
-/* Reserve room for the shortcut hint while hovered or focused, and hide it at
-   rest so long modifier labels ("Ctrl+Shift+K") never clutter the sidebar head. */
-.sidebar-search:has(.sidebar-search__hint) .sidebar-search__field {
+/* Room for the shortcut hint while the open field is empty. */
+.sidebar__head-row[data-search-open="true"]
+  .sidebar-search:has(.sidebar-search__hint)
+  .sidebar-search__field {
   padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-4));
 }
 
-/* The key that finds a thread, quietly revealed on hover or focus. */
+/* The key that finds a thread, shown in the open field while it is empty and
+   only when there is room for it; long modifier labels ("Ctrl+Shift+K")
+   never clutter the head at rest. */
 .sidebar-search__hint {
   position: absolute;
   inset-inline-end: var(--oct-space-2);
@@ -1429,25 +1285,33 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   pointer-events: none;
 }
 
-.sidebar-search:is(:hover, :focus-within) .sidebar-search__hint {
+.sidebar__head-row[data-search-open="true"] .sidebar-search__hint {
   opacity: 0.75;
 }
 
-@container (max-width: 159px) {
+/* The hint shows only beside the whole placeholder: the glyph's 28px, "Search
+   threads" (104px at 13px, 112px in the narrow window's larger face) and the
+   hint's 48px. Measured with the hint's room always kept, the open field left
+   7px for text at 760 and read "Search thre". */
+@container (max-width: 187px) {
   .sidebar-search__hint {
     display: none;
   }
 
-  .sidebar-search:has(.sidebar-search__hint) .sidebar-search__field {
-    padding-inline-end: var(--oct-space-3);
+  .sidebar__head-row[data-search-open="true"]
+    .sidebar-search:has(.sidebar-search__hint)
+    .sidebar-search__field {
+    padding-inline-end: var(--oct-space-2);
   }
 }
 
-/* Clear stands where the hint stood once there is text: 24px, inside the
-   field's 28px, so the field never changes size as it fills. The head's own
-   28px icon-button size is set on the same class, so this rule names the
-   field too. */
-.sidebar-search .sidebar-search__clear {
+/* Clear stands at the open field's end once there is text: 24px, inside the
+   field's 28px, so the field never changes size as it fills, and the typed
+   text runs from the glyph to it. The head's own 28px icon-button size is set
+   on the same class, and the shared icon button's own 28px rule outranks a
+   two-class rule (measured: Clear drew 28x28 over the glyph), so this rule
+   names the row, the field and the button. */
+.sidebar__head-row .sidebar-search .shell-icon-button.sidebar-search__clear {
   position: absolute;
   inset-inline-end: 2px;
   width: 24px;
@@ -1456,8 +1320,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: 24px;
 }
 
-/* While the field holds text its results stand where the count tiles and the
-   list stood. The list stays drawn underneath, hidden, so each Project's fold
+.sidebar__head-row[data-search-open="true"]
+  .sidebar-search:has(.sidebar-search__clear)
+  .sidebar-search__field {
+  padding-inline-end: calc(24px + var(--oct-space-2));
+}
+
+/* While the field holds text its results stand where the list stood. The list stays drawn underneath, hidden, so each Project's fold
    and the view it reports to the search are kept. */
 .sidebar__browse {
   display: contents;
@@ -1603,6 +1472,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    of it under the age. A forked row keeps its older room for the fork mark. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
   .sidebar-navigation__thread-context {
+  --thread-action-room: 28px;
   padding-inline-end: 28px;
 }
 
@@ -1610,6 +1480,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    from the right, so the quiet line still stops before it there. */
 @media (pointer: coarse), (max-width: 560px) {
   .sidebar-navigation__thread-context {
+    --thread-action-room: 28px;
     padding-inline-end: 28px;
   }
 }
@@ -1623,6 +1494,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     inline-size: 50px;
     justify-content: flex-end;
     margin-inline-start: 0;
+  }
+
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
+      .sidebar-navigation__thread-context
+    ):not(:has(.sidebar-navigation__thread-lineage))
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
+    --thread-provider-slot: 50px;
   }
 
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
@@ -1698,8 +1576,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   padding-block: var(--oct-space-1);
 }
 
-/* The Project's mark on a row is 12px, the size of the line's other glyphs, so
-   the quiet line reads as one run of small marks and words under the title.
+/* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
    Its two letters are decoration beside the name that follows them. The
    neutral folder is a glyph, which is never scaled, so it keeps its 16px. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
@@ -1727,29 +1604,148 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
    counted marks, and the provider's mark at its end, all in the meta ink so
    the title above is the only strong text in the row. A long Project or branch
    truncates; the marks stay whole. The third line, for who started a thread or
-   its coordinator, is drawn the same way. */
+   its coordinator, is drawn the same way.
+
+   When even every name's floor does not fit, whole chips leave the line from
+   its end: the line wraps inside a box one line tall, so a chip that does not
+   fit moves to a second line that is never shown. Clipping the line at its
+   end instead cut chips through (measured at 760: the stack mark kept 2px of
+   its 28px, and the editor's preview showed a branch's glyph without its
+   name). The second line starts a full gap below the first, past the box. A
+   layout can put the title on one of these lines; that line keeps its height
+   and never wraps. */
 .sidebar-navigation__thread-context,
 .sidebar-navigation__thread-detail {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
+  overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--thread-line-context);
 }
 
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+  :has(.sidebar-navigation__thread-title)
+) {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: max(var(--thread-line-context), 16px);
+}
+
+/* The provider's mark is what every row ends with, so it does not come and go
+   with how much a row carries. Where it ends a line that wraps this way it
+   stands out of the wrapping run, on the line's end, and the line keeps its
+   room (the mark's slot and the gap before it), so the chips before it are the
+   ones that leave. Last in the run, it left first: the fullest row read
+   "PLATFORM-… · +1 · #1205 · +2 · 3" and no provider. The slot is the mark's
+   width, or the trailing column it ends (below); a row whose action keeps room
+   at the line's end keeps the mark before that room. Out of the run the mark
+   no longer gives the line its height, so a line with nothing else on it
+   keeps the mark's. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+  :has(.sidebar-navigation__thread-title)
+):has(> .sidebar-navigation__thread-provider:last-child) {
+  --thread-provider-mark: 12px;
+  position: relative;
+  min-block-size: var(--thread-provider-mark);
+  padding-inline-end: calc(
+    var(--thread-action-room, 0px) + var(--thread-provider-slot, var(--thread-provider-mark)) +
+      var(--oct-space-2)
+  );
+}
+
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+  :has(.sidebar-navigation__thread-title)
+):has(> .sidebar-navigation__thread-provider:last-child .coordinator-mark) {
+  --thread-provider-mark: 16px;
+}
+
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+    :has(.sidebar-navigation__thread-title)
+  )
+  > .sidebar-navigation__thread-provider:last-child {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--thread-action-room, 0px);
+}
+
+/* With provider marks off in Settings the mark is not drawn, and its room is
+   not kept. */
+.shell[data-thread-provider-icons="false"]
+  :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+    :has(.sidebar-navigation__thread-title)
+  ):has(> .sidebar-navigation__thread-provider:last-child) {
+  min-block-size: 0;
+  padding-inline-end: var(--thread-action-room, 0px);
+}
+
+/* A quiet line never shrinks a name to nothing. The counted marks and the
+   pull request never shrink; the names (the Project, the computer, the
+   branch or worktree, the issue key) share what is left and truncate, each
+   keeping its glyph and about four characters before the ellipsis. Measured
+   before this, the row editor's preview cut "Studio Mac" to 21px (it read
+   "S") and "feat/row-layout" to "f..", and at 760 an issue key had 18px. The
+   name's column is a grid track whose floor is fixed, which is what lets the
+   chip shrink to that floor and no further; a flex child's floor would be its
+   whole text. A name that fits its floor whole asks for none, so it leaves no
+   gap after it. On a quiet line a name starts at its floor (its basis is
+   zero and its floor is its minimum) and grows toward its whole text far
+   faster than a spacer grows, so the names fill out before a spacer takes
+   what is left, and a chip leaves the line only once every name is at its
+   floor. */
 .sidebar-navigation__thread-project,
 .sidebar-navigation__thread-checkout,
 .sidebar-navigation__thread-environment {
-  display: inline-flex;
-  min-width: 0;
+  display: inline-grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(5ch, max-content);
   flex: 0 1 auto;
+  min-width: auto;
   align-items: center;
   gap: var(--oct-space-1);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--thread-line-context);
+}
+
+/* A glyph before the name takes its own column. */
+:is(
+  .sidebar-navigation__thread-project,
+  .sidebar-navigation__thread-checkout,
+  .sidebar-navigation__thread-environment
+):has(
+  > :not(
+    .sidebar-navigation__thread-project-label,
+    .sidebar-navigation__thread-checkout-label,
+    .sidebar-navigation__thread-environment-label
+  )
+) {
+  grid-template-columns: auto minmax(5ch, max-content);
+}
+
+:is(
+  .sidebar-navigation__thread-project,
+  .sidebar-navigation__thread-checkout,
+  .sidebar-navigation__thread-environment,
+  .sidebar-navigation__thread-count[data-count="issue-key"]
+)[data-floor="none"] {
+  grid-template-columns: auto;
+}
+
+/* The quiet line's names: basis zero, floor as minimum, growing to their
+   whole text (see above). */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail)
+  :is(
+    .sidebar-navigation__thread-project,
+    .sidebar-navigation__thread-checkout,
+    .sidebar-navigation__thread-environment,
+    .sidebar-navigation__thread-count[data-count="issue-key"]
+  ) {
+  flex: 1000 1 0;
+  max-width: max-content;
 }
 
 .sidebar-navigation__thread-project-icon {
@@ -1803,12 +1799,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-end: calc(-1 * var(--oct-space-2));
 }
 
+/* The live group's names (who started the thread, its coordinator) are chips
+   of the line in their own right, so each can leave it whole. */
 .sidebar-navigation__thread-live-group {
-  display: inline-flex;
-  min-width: 0;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--oct-space-2);
+  display: contents;
 }
 
 .sidebar-navigation__thread-pinned-status {
@@ -1869,7 +1863,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
    way first: it truncates, and the server's name after it stays whole. */
 .sidebar-navigation__thread-activity {
   min-width: 0;
-  flex: 0 1 auto;
+  max-width: max-content;
+  /* Its basis is about four characters, so on a wrapping line it stays and
+     truncates rather than leaving whole with the name after it. */
+  flex: 1000 1 5ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1985,19 +1982,32 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--thread-line-context);
 }
 
-.sidebar-navigation__thread-state[data-activity="working"],
+/* The labelled state's mark and word, which take the state's ink; the time
+   after them stays a time. */
+.sidebar-navigation__thread-state-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.sidebar-navigation__thread-state-time {
+  color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
+}
+
+.sidebar-navigation__thread-state-word[data-activity="working"],
 .sidebar-navigation__thread-word[data-activity="working"] {
   color: var(--oct-in-progress);
 }
 
-.sidebar-navigation__thread-state[data-activity="attention"],
-.sidebar-navigation__thread-state[data-activity="limited"],
+.sidebar-navigation__thread-state-word[data-activity="attention"],
+.sidebar-navigation__thread-state-word[data-activity="limited"],
 .sidebar-navigation__thread-word[data-activity="attention"],
 .sidebar-navigation__thread-word[data-activity="limited"] {
   color: var(--octant-warning-text);
 }
 
-.sidebar-navigation__thread-state[data-activity="unread"],
+.sidebar-navigation__thread-state-word[data-activity="unread"],
 .sidebar-navigation__thread-word[data-activity="unread"] {
   color: var(--oct-success-fg);
 }
@@ -2746,7 +2756,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   }
 
   /* One hairline parts the rail from the list while the list stands beside it,
-     from under the window row to the window's bottom edge, in the sheet's own
+     unbroken from the window's top edge to its bottom edge (maintainer
+     decision, 2026-12-07), in the sheet's own
      line colour. Without it the rail and the list read as one column of marks
      and words (maintainer request, 2026-12-03). Hidden, the sheet's outline
      stands at the rail's edge and is the line, so none is drawn twice. */
@@ -2756,9 +2767,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after {
     position: absolute;
-    top: calc(var(--oct-window-row-h) + var(--oct-space-2));
+    top: 0;
     right: 0;
-    bottom: var(--oct-space-2);
+    bottom: 0;
     width: 1px;
     background: var(--oct-border-faint);
     content: "";
@@ -2853,8 +2864,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      again above the content by a pseudo-element, on the edge the pane shares
      with the one above or beside it: that edge is the other pane's bottom or
      right, which draws nothing. An edge of the sheet is the outline's. A border
-     rather than a shadow, so forced colours keeps it. */
-  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::after {
+     rather than a shadow, so forced colours keeps it. The panel draws its own
+     leading line, from the sheet's top edge to its foot, whether or not a tool
+     is open: drawn by the first tool's pane, it started under the panel's tab
+     bar and the bar's run of the top row had no edge. */
+  .shell-frame .right-utility-dock::after {
     position: absolute;
     z-index: 4;
     inset: 0;
@@ -3043,7 +3057,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     box-shadow: var(--octant-shadow-overlay);
     /* The wide sidebar is transparent over the window surface; as an overlay
        that let the start screen's question, hint, and composer chips print
-       through the header and count tiles at 640px under the colour style and Glass. The
+       through the header at 640px under the colour style and Glass. The
        drawer reads on the opaque sidebar colour in every material. */
     background: var(--octant-sidebar-opaque);
   }
@@ -4053,6 +4067,13 @@ form > .work-composer-adapter__attachments {
   color: inherit;
 }
 
+/* The issue chip's count of other issues reads as the pull request's "+2"
+   does, and stays whole while the key before it gives way. */
+.sidebar-navigation__thread-issue-more {
+  flex: none;
+  color: inherit;
+}
+
 /* The pull-request mark is the one count that spends colour: its first pull
    request's state, so a list of rows reads open, merged or closed at a glance.
    The state is also in the mark's name and tooltip, never colour alone. */
@@ -4108,14 +4129,18 @@ form > .work-composer-adapter__attachments {
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one
-   mark that gives way in a narrow sidebar: it truncates, and the counts after
-   it stay whole. Its tooltip and name keep the full key. */
+   mark that gives way in a narrow sidebar: the key truncates, and its "+N" and
+   the counts after it stay whole. Its tooltip and name keep the full key. */
 .sidebar-navigation__thread-count[data-count="issue-key"] {
-  min-width: 0;
+  display: inline-grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: auto minmax(5ch, max-content);
+  min-width: auto;
   flex: 0 1 auto;
 }
 
-.sidebar-navigation__thread-count[data-count="issue-key"] > span {
+.sidebar-navigation__thread-issue-key {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

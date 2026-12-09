@@ -517,7 +517,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         type="button"
         variant="ghost"
       >
-        <RefreshCw aria-hidden="true" size={20} />
+        <RefreshCw aria-hidden="true" size={16} />
       </OctantButton>
     </>
   );

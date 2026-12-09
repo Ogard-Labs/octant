@@ -216,7 +216,6 @@ function BoundHistory(props: GitHistoryPanelProps) {
             disabled={busy}
             label="Refresh history"
             onClick={() => setRefresh((value) => value + 1)}
-            size="icon-sm"
           >
             <RefreshCw aria-hidden="true" size={16} />
           </OctantIconButton>

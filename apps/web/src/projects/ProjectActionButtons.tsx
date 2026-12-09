@@ -1,15 +1,17 @@
 import type { ProjectAction } from "@octant/contracts/projects";
-import { ChevronDown, Play } from "../ui/icons";
+import { ChevronDown, Ellipsis, Play } from "../ui/icons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { usePaneActionsHost } from "../shell/paneActionsHost";
 import {
   RETURN_MARGIN,
   headerIsSqueezed,
   headerRoomWatchers,
   headerSpareRoom,
+  titleIsUnderItsFloor,
 } from "../shell/paneHeaderRoom";
 import {
   OctantMenuGroup,
@@ -58,6 +60,20 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   // time when the next one fits. The Project's name drops to its mark only after
   // every action has gone, and the title truncates after that.
   const [inlineCount, setInlineCount] = useState(INLINE_ACTIONS);
+  // The last step, once every action is in the menu and the Project's name has
+  // dropped: the menu drops its word and chevron and stands as the header's
+  // other 28px icon controls do. At 760 wide with the sidebar hidden the
+  // window's controls took most of a thread's header, and the worded menu
+  // pushed the thread's Environment button past the pane's edge, where it was
+  // clipped yet still in the tab order. Leaving the header instead left "Run
+  // in" and "Worktrees…" with no route at all. It is the first to come back.
+  const [compact, setCompact] = useState(false);
+  const compactNow = useRef(false);
+  compactNow.current = compact;
+  // The menu's width with its word and without: the word returns only with
+  // room for the difference it makes.
+  const menuWidth = useRef(0);
+  const compactWidth = useRef(0);
   const group = useRef<HTMLDivElement>(null);
   const widths = useRef(new Map<string, number>());
   const standing = useRef(0);
@@ -68,16 +84,43 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   useLayoutEffect(() => {
     const row = group.current;
     const lead = host?.closest(".workspace-pane__lead");
-    if (row === null || !(lead instanceof HTMLElement)) return;
+    if (!(lead instanceof HTMLElement)) return;
     const measure = () => {
       // A button's width is known only while it is inline, so it is kept for
-      // the time it stands in the menu.
-      for (const button of row.querySelectorAll<HTMLElement>("[data-action-id]")) {
+      // the time it stands in the menu; the menu's, while it stands.
+      const shown = group.current;
+      for (const button of shown?.querySelectorAll<HTMLElement>("[data-action-id]") ?? []) {
         const id = button.dataset["actionId"];
         if (id !== undefined) widths.current.set(id, button.getBoundingClientRect().width);
       }
+      const menu = shown?.querySelector<HTMLElement>("[data-project-actions-menu]");
+      if (menu !== null && menu !== undefined) {
+        if (compactNow.current) compactWidth.current = menu.getBoundingClientRect().width;
+        else menuWidth.current = menu.getBoundingClientRect().width;
+      }
       if (headerIsSqueezed(lead)) {
         if (standing.current > 0) setInlineCount(standing.current - 1);
+        // The title truncating is the handle giving way, which comes before
+        // this: the menu drops its word only while the lead's content still
+        // overflows it, so the controls after it would cross the pane's edge,
+        // or once the title is cut under its six characters. At 900 wide with
+        // the sidebar hidden nothing overflowed, and the title drew 4px of
+        // itself beside a menu that still had its word.
+        else if (
+          !compactNow.current &&
+          (lead.scrollWidth > lead.clientWidth || titleIsUnderItsFloor(lead)) &&
+          (lead.querySelector(".workspace-pane__context-name") === null ||
+            lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
+        )
+          setCompact(true);
+        return;
+      }
+      if (compactNow.current) {
+        if (
+          headerSpareRoom(lead) >=
+          Math.max(0, menuWidth.current - compactWidth.current) + RETURN_MARGIN
+        )
+          setCompact(false);
         return;
       }
       // The Project's name comes back before any action does: an action
@@ -95,11 +138,26 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
     const observer = new ResizeObserver(measure);
     // The drag space too: a status chip that goes frees room for nothing else.
     for (const watched of headerRoomWatchers(lead)) observer.observe(watched);
-    observer.observe(row);
-    return () => observer.disconnect();
+    if (row !== null) observer.observe(row);
+    return () => {
+      observer.disconnect();
+    };
     // The ids, not the array: a parent that rebuilds the list each render
     // would otherwise reconnect the observer every time.
   }, [host, hasActions, actionIdsKey]);
+  // The Project's name waits for the menu: it comes back only once the menu
+  // has its word again (usePaneNameFold reads this mark).
+  useLayoutEffect(() => {
+    if (host === null) return;
+    host.toggleAttribute("data-actions-compact", compact && hasActions);
+    return () => host.removeAttribute("data-actions-compact");
+  }, [host, compact, hasActions]);
+  // With no action left there is no menu to wait for. The mark stayed on a
+  // header whose actions were removed while it was narrow, and the Project's
+  // name stayed folded with nothing left that would bring it back.
+  useLayoutEffect(() => {
+    if (!hasActions) setCompact(false);
+  }, [hasActions]);
   const extras = props.extraFolders ?? [];
   const [chosen, setChosen] = useState<string>("");
   // A removed folder falls back to the main one rather than staying chosen.
@@ -165,13 +223,25 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
       ))}
       {inMenu ? (
         <OctantMenuRoot>
-          <OctantMenuTrigger
-            aria-label="More Project actions"
-            render={<OctantButton size="sm" variant="ghost" />}
-          >
-            <span>More</span>
-            <ChevronDown aria-hidden="true" size={12} />
-          </OctantMenuTrigger>
+          {/* Compact, its word gone, the tooltip names it; one tree either
+              way, so the trigger is not remounted as the header resizes. */}
+          <OctantTooltip disabled={!compact} label="More Project actions">
+            <OctantMenuTrigger
+              aria-label="More Project actions"
+              {...(compact ? { className: "window-chrome__button", "data-compact": "" } : {})}
+              data-project-actions-menu=""
+              render={<OctantButton size={compact ? "icon" : "sm"} variant="ghost" />}
+            >
+              {compact ? (
+                <Ellipsis aria-hidden="true" size={16} />
+              ) : (
+                <>
+                  <span>More</span>
+                  <ChevronDown aria-hidden="true" size={12} />
+                </>
+              )}
+            </OctantMenuTrigger>
+          </OctantTooltip>
           <OctantMenuPortal>
             <OctantMenuPositioner align="end">
               <OctantMenuPopup>

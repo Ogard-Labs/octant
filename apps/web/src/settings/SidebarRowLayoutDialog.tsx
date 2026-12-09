@@ -172,7 +172,9 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     id: "working",
     title: "Add customizable sidebar thread row layout",
     projectName: "octant",
-    environment: { label: "Studio Mac", kind: "local" },
+    // The one sample on another computer, so the Environment field shows: a
+    // row on this computer names none.
+    environment: { label: "Studio Mac", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
     issueCount: 2,
@@ -280,7 +282,8 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            environment={sample.environment}
+            // As a real row: the computer is named only when it is not this one.
+            {...(sample.environment.kind === "remote" ? { environment: sample.environment } : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}
             {...(sample.pullRequest === undefined ? {} : { pullRequest: sample.pullRequest })}
             {...(sample.morePullRequests === undefined

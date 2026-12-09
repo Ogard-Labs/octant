@@ -38,10 +38,7 @@ import type { FederatedReadItem } from "@octant/client-runtime/host-federation-m
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { useProjectController } from "../projects/useProjectController";
-import {
-  isThreadBoardAvailable,
-  resolveSidebarDestinationContributions,
-} from "../shell/contributionRegistry";
+import { resolveSidebarDestinationContributions } from "../shell/contributionRegistry";
 import { describeChord } from "@octant/domain";
 import { isApplePlatform } from "../platform";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
@@ -61,9 +58,10 @@ import {
 } from "../shell/pluginSidebarDestinationRegistry";
 import type { projectThreadsAccessForMode } from "../shell/shellModeRouting";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
+import { visibleModeOf, visibleModes } from "../shell/workKind";
+import { enabledModes } from "@octant/domain/mode-policy";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
-import type { countSidebarTiles } from "../shell/sidebarTileCounts";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { exportThreadBundle, type resolveThreadExportClient } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
@@ -95,7 +93,6 @@ export interface SidebarContainerProps {
     | "completeCodeThread"
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
-    | "handleSelectVisibleMode"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -108,6 +105,7 @@ export interface SidebarContainerProps {
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
     | "startNewThreadDraft"
+    | "handleSelectVisibleMode"
     | "openDraftInProject"
     | "openGithubIssues"
     | "openHome"
@@ -119,14 +117,11 @@ export interface SidebarContainerProps {
     | "openProjectCreate"
     | "openProjects"
     | "openPullRequests"
-    | "openReview"
     | "openSelectedProject"
     | "openSearchResult"
     | "openSettings"
-    | "openSidebarList"
     | "openSkillsSettings"
     | "openThreadBoard"
-    | "openThreadSearch"
     | "openTodos"
     | "pinChatThreadInPane"
     | "pinCodeThreadInPane"
@@ -218,9 +213,13 @@ export interface SidebarContainerProps {
   };
   readonly sidebarRail: boolean;
   readonly sidebarRailBeside: boolean;
+  /**
+   * The rail heads with the mode switch, because it stands in both sidebar
+   * states and the style is Buttons; the window's own row then leaves it out.
+   */
+  readonly modeSwitchInRail: boolean;
   /** The update card at the sidebar's foot; the rail never draws it. */
   readonly whatsNew: WhatsNewController;
-  readonly sidebarTileCounts: ReturnType<typeof countSidebarTiles>;
   readonly threadErrorMessage?: string;
   readonly threadExportClient: ReturnType<typeof resolveThreadExportClient>;
   readonly threadHandOffClient: ReturnType<typeof resolveThreadHandOffClient>;
@@ -232,7 +231,7 @@ export interface SidebarContainerProps {
 }
 
 /**
- * The left sidebar: mode buttons, count tiles, destinations, the Project tree
+ * The left sidebar: its one-row head, destinations, the Project tree
  * with its thread rows, and the profile row. It reads the shell's navigation
  * model and primitives, never a controller, so a streaming turn that moves
  * only a transcript leaves it alone; a row's menu acts through the shell's
@@ -288,9 +287,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     sidebarListRequest,
     sidebarRail,
     sidebarRailBeside,
+    modeSwitchInRail,
     homeActive,
     whatsNew,
-    sidebarTileCounts,
     threadErrorMessage,
     threadExportClient,
     threadHandOffClient,
@@ -301,7 +300,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   } = props;
   const {
     enterZen,
-    handleSelectVisibleMode,
     openAgentsCenter,
     openArchive,
     openArtifactLibrary,
@@ -316,12 +314,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openProjectContextHealth,
     openProjectCreate,
     openProjects,
-    openReview,
     openSelectedProject,
     openSettings,
-    openSidebarList,
     openSkillsSettings,
-    openThreadSearch,
     renameCodeThread,
     retryActiveModeThreads,
     retryChat,
@@ -784,9 +779,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       />
       <ShellSidebar
         drafts={props.drafts}
-        {...(hostBridge?.applicationIdentity === undefined
-          ? {}
-          : { applicationIdentity: hostBridge.applicationIdentity })}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}
@@ -864,26 +856,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenArchive={openArchive}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
-        onOpenSearch={openThreadSearch}
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
         onRetryChat={() => void retryChat()}
-        onSelectMode={handleSelectVisibleMode}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
-        countTiles={{
-          ...sidebarTileCounts,
-          // Chat has no board (and a switched-off Board plugin has none), so its Running tile opens the Activity feed,
-          // where running threads lead.
-          ...(activeMode === "chat" ||
-          !isThreadBoardAvailable(activeMode, firstPartyPluginsEffective)
-            ? { onOpenRunning: () => openSidebarList("activity") }
-            : {}),
-          onOpenReview: openReview,
-          onOpenDone: () => openSidebarList("completed"),
-        }}
         {...(sidebarRail || sidebarRailBeside
           ? {
               railPins: {
@@ -903,6 +882,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             }
           : {})}
         railBeside={sidebarRailBeside}
+        {...(modeSwitchInRail
+          ? {
+              railModes: {
+                active: visibleModeOf(activeMode),
+                enabled: visibleModes(enabledModes(settings)),
+                onSelect: actions.handleSelectVisibleMode,
+              },
+            }
+          : {})}
         {...(settingsShortcut === undefined ? {} : { settingsShortcut })}
         {...(whatsNew.card === undefined
           ? {}
@@ -952,6 +940,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    statusHeadings={settings.sidebarListHeadings === true}
                     projectViewsMode={activeMode === "code" ? "code" : "work"}
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>

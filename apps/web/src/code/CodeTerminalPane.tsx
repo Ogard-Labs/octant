@@ -929,6 +929,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             icon: Ellipsis,
             items: actions.map((action) => ({ id: action.value, label: action.label })),
             onSelect: selectAction,
+            alsoInContextMenu: true,
           },
         ],
   );

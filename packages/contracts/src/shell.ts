@@ -260,6 +260,13 @@ export type ModeSwitcherPresentation = typeof ModeSwitcherPresentation.Type;
 export const SidebarSearchPresentation = Schema.Literals(["icon", "field"]);
 export type SidebarSearchPresentation = typeof SidebarSearchPresentation.Type;
 
+/**
+ * How plan usage shows at the icon rail's foot: a ring round the account face,
+ * a Usage button above it, or not at all.
+ */
+export const SidebarUsagePresentation = Schema.Literals(["ring", "button", "hidden"]);
+export type SidebarUsagePresentation = typeof SidebarUsagePresentation.Type;
+
 /** What a collapsed sidebar becomes: an icon rail, or hidden outright. */
 /**
  * Where the icon rail shows: beside the open sidebar and in its place when it
@@ -591,43 +598,48 @@ export const SidebarRowLayouts = Schema.Struct({
 );
 export type SidebarRowLayouts = typeof SidebarRowLayouts.Type;
 
+/**
+ * The row a new install draws (maintainer decision, 2026-12-07): a quiet line
+ * of where the thread lives and how it stands (its state in a word with its
+ * mark, and the age), then the title, then a quiet line of what it carries
+ * with the provider's mark at the end. A Projects row sits under its Project's
+ * heading, so its first line is the title with the state, over the same quiet
+ * line.
+ */
+const DEFAULT_ROW_CARRIES: SidebarRowLines["bottom"] = [
+  { kind: "field", field: "environment", display: "icon-and-name" },
+  { kind: "field", field: "running-terminals" },
+  { kind: "field", field: "running-subagents" },
+  { kind: "field", field: "linked-issues" },
+  { kind: "field", field: "pull-request", display: "icon-and-number" },
+  { kind: "field", field: "branch", display: "icon-and-name" },
+  { kind: "spacer" },
+  { kind: "field", field: "provider" },
+];
+
 export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   projects: {
     lines: {
       top: [
         { kind: "field", field: "title", display: "one-line" },
         { kind: "spacer" },
-        { kind: "field", field: "time-and-status" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
       ],
-      middle: [
-        { kind: "field", field: "branch", display: "icon-and-name" },
-        { kind: "field", field: "pull-request" },
-        { kind: "field", field: "linked-issues" },
-        { kind: "spacer" },
-        { kind: "field", field: "running-terminals" },
-        { kind: "field", field: "running-subagents" },
-        { kind: "field", field: "provider" },
-      ],
-      bottom: [{ kind: "field", field: "live-step" }],
+      middle: DEFAULT_ROW_CARRIES,
+      bottom: [],
     },
     rowHeight: "fit",
   },
   activity: {
     lines: {
       top: [
-        { kind: "field", field: "title", display: "one-line" },
-        { kind: "spacer" },
-        { kind: "field", field: "time-and-status" },
-      ],
-      middle: [
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
         { kind: "spacer" },
-        { kind: "field", field: "running-terminals" },
-        { kind: "field", field: "running-subagents" },
-        { kind: "field", field: "provider" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
       ],
-      bottom: [{ kind: "field", field: "live-step" }],
+      middle: [{ kind: "field", field: "title", display: "one-line" }],
+      bottom: DEFAULT_ROW_CARRIES,
     },
     rowHeight: "fit",
   },
@@ -1158,11 +1170,18 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarMoreEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * Whether Inbox, Running, To review, and Done today sit in the sidebar as
-   * count tiles. Off keeps the plain Inbox and Board rows. A store persisted
-   * before the tiles shipped decodes to on.
+   * Chose whether the sidebar drew four count tiles. The tiles were deleted on
+   * 2026-12-07 and nothing reads this any more; it stays so a stored settings
+   * event decodes to what it did, and a store that holds it loads without a
+   * warning.
    */
   sidebarCountTiles: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  /**
+   * Whether the Status list groups its threads under headings (Needs you,
+   * Ready for review, Waiting, Idle, Working). Absent or off lists them in one
+   * run, what waits on the person first (maintainer decision, 2026-12-07).
+   */
+  sidebarListHeadings: Schema.optional(Schema.Boolean),
   /**
    * Whether the spend ceiling row shows on threads and Projects. A ceiling that
    * is set always shows, so this only hides the way to set the first one. A
@@ -1175,6 +1194,14 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarSearchPresentation: SidebarSearchPresentation.pipe(
     Schema.withDecodingDefaultType(Effect.succeed("icon" as const)),
+  ),
+  /**
+   * Plan usage at the icon rail's foot: a ring round the account face, a
+   * Usage button above it, or neither. A store persisted before the choice
+   * decodes to the ring, which is what the rail drew before it.
+   */
+  sidebarUsagePresentation: SidebarUsagePresentation.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed("ring" as const)),
   ),
   /**
    * What Hide sidebar leaves behind: a narrow rail of icons, or nothing (the

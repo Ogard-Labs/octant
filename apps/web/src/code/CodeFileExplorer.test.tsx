@@ -16,7 +16,6 @@ const codeStylesheet = readFileSync(
   "utf8",
 );
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
-const systemStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/octant.css"), "utf8");
 
 describe("CodeFileExplorer", () => {
   it("hands Refresh up to its tile's bar and keeps only the filter in its own row", async () => {
@@ -411,13 +410,26 @@ describe("CodeFileExplorer", () => {
     expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
   });
 
-  it("keeps the docked head at the rail height: 4px, the 28px field, then 3px and the hairline, centred", () => {
-    // The head's minimum height is the rail's; the 28px field is centred in it,
-    // and the 3px below plus the hairline keep a plain 4px from overflowing it.
-    expect(systemStylesheet).toMatch(/--oct-rail-pad-end:\s*calc\(var\(--oct-space-1\) - 1px\)/);
-    expect(dockStylesheet).toMatch(
-      /padding:\s*4px var\(--oct-space-3\) var\(--oct-rail-pad-end\);/,
-    );
+  it("keeps the docked head at the sheet's header height, the 28px field centred and the hairline drawn inside it", () => {
+    // Padded over a border, the head was 36px and its rule stood 4px under
+    // its neighbours'; inside the 32px header the rules meet at one y.
+    const hosted =
+      /\.right-utility-dock__tool \[data-bar-hosted="true"\] > \.code-file-explorer__head \{([^}]*)\}/.exec(
+        dockStylesheet,
+      )?.[1];
+    expect(hosted).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
+    expect(hosted).toMatch(/border-bottom:\s*0/);
+    expect(hosted).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
+    // Every tool's own head in the side panel shares the rule: the header
+    // token, no padding above or below, and the hairline inside its last row.
+    const shared =
+      /\.right-utility-dock__tool\s*:is\(\s*\.code-file-explorer__head,[^)]*\)\s*\{([^}]*)\}/.exec(
+        dockStylesheet,
+      )?.[1];
+    expect(shared).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
+    expect(shared).toMatch(/padding:\s*0 var\(--oct-space-3\);/);
+    expect(shared).toMatch(/border-bottom:\s*0/);
+    expect(shared).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
     expect(codeStylesheet).toMatch(/\.code-file-explorer__search input \{[^}]*height:\s*28px/);
   });
 

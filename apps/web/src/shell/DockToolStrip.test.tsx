@@ -328,9 +328,11 @@ describe("the dock tool strip", () => {
     expect(shown.slice(0, shown.indexOf("}"))).toMatch(/\[aria-selected="true"\]/);
   });
 
-  it("draws a tile bar's actions as 16px icons", () => {
+  it("draws a tile bar's actions at the glyph's own 16px drawing, never sized by the stylesheet", () => {
     const dock = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
-    const from = dock.indexOf(".dock-tile__control > svg {");
-    expect(dock.slice(from, dock.indexOf("}", from))).toMatch(/var\(--oct-icon-md\)/);
+    expect(dock).not.toContain(".dock-tile__control > svg");
+    const row = readFileSync(resolve(import.meta.dirname, "DockBarRow.tsx"), "utf8");
+    expect(row).toMatch(/dock-tile__control[^>]*>\s*<[A-Za-z]+ aria-hidden="true" size=\{16\}/);
+    expect(row).not.toMatch(/dock-tile__control[^>]*>\s*<[A-Za-z]+ aria-hidden="true" size=\{20\}/);
   });
 });

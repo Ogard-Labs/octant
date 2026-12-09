@@ -48,15 +48,17 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground",
         link: "h-auto p-0 text-foreground underline-offset-4 hover:underline",
-        // A card-shaped button (a count tile, a rail entry, a live card) whose
+        // A card-shaped button (a rail entry, a live card, a Home tile) whose
         // feature stylesheet owns the paint. It keeps the button's behaviour,
         // focus handling, and disabled state and draws nothing of its own, so
         // the feature never fights a ghost hover fill or a fixed height.
         bare: "h-auto rounded-none p-0 text-inherit",
         // An icon rail entry: bare, and without the recipe's transparent 1px
-        // border, so the button is exactly its 32px face and needs no negative
-        // margin to give the border back.
-        rail: "h-auto rounded-none border-0 p-0 text-foreground",
+        // border, so the button is its face and the 2px the rail's stylesheet
+        // stands round it, and needs no negative margin to give the border back.
+        // Its corner is the face's, because the keyboard's focus edge follows
+        // the button: square, it drew square corners round a rounded face.
+        rail: "h-auto rounded-xl border-0 p-0 text-foreground",
         // A small outlined chip that suggests something to type or pick: a
         // suggestion chip. Quiet until hovered, so a row of them reads as a
         // set rather than a row of calls to action.

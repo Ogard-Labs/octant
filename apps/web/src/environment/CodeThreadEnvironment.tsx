@@ -32,7 +32,6 @@ import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ChevronRight,
   Eye,
   FolderOpen,
   GitBranch,
@@ -728,16 +727,13 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         <span className="environment-row__detail">Shared folder</span>
                       ) : (
                         <span className="environment-row__detail">
+                          {/* The checkout the branch is on: "Main folder" here
+                              read the same as the Working folder row above it. */}
                           {readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                            ? "Main folder"
+                            ? "Main checkout"
                             : "Worktree"}
                         </span>
                       )}
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="environment-row__trailing"
-                        size={16}
-                      />
                     </>
                   }
                   triggerClassName="environment-row environment-link"
@@ -843,22 +839,15 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               failureRef={failure}
               status={controller.status}
             />
+            {/* The row is its action, as every row that opens a tool is: a
+                text button at its end was the one row action not drawn as the
+                rows' ghost icon control. */}
             {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
-              <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={Upload} />
-                <span className="environment-row__title">
-                  {`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
-                </span>
-                <OctantButton
-                  className="environment-row__inline-action window-no-drag"
-                  onClick={props.onOpenGit}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  Push
-                </OctantButton>
-              </div>
+              <EnvironmentRow
+                icon={Upload}
+                label={`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
+                onClick={props.onOpenGit}
+              />
             ) : offersCommitOrPush ? (
               <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
             ) : null}
@@ -946,11 +935,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                     <span className="environment-row__detail">
                       {deliveryOutcomeLabel(props.deliveryOutcome)}
                     </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="environment-row__trailing"
-                      size={16}
-                    />
                   </>
                 }
                 triggerClassName="environment-row environment-link"
@@ -1129,7 +1113,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   readyObservation.workingFolder?.kind === "extra"
                     ? "Shared folder"
                     : readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                      ? "Main folder"
+                      ? "Main checkout"
                       : "Worktree",
               }),
           ...(workingDirectory === undefined ? {} : { workingLocation: String(workingDirectory) }),

@@ -1389,7 +1389,9 @@ describe("SettingsView", () => {
       expect.objectContaining({
         sidebarRowProperties: expect.objectContaining({
           projects: expect.objectContaining({ branch: false, pullRequest: true }),
-          activity: expect.objectContaining({ project: true, branch: false }),
+          // The Activity row carries its branch by default (2026-12-07), and
+          // hiding it on Projects rows does not hide it there.
+          activity: expect.objectContaining({ project: true, branch: true }),
         }),
       }),
     );
@@ -1656,6 +1658,21 @@ describe("SettingsView", () => {
       await screen.findByRole("listbox", { name: "Settings search results" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Mode switcher" })).not.toBeInTheDocument();
+  });
+
+  it("lets the person show plan usage at the rail's foot as a ring, a button or not at all", () => {
+    const { props } = renderSettings();
+    navigateTo("Sidebar");
+
+    const usage = screen.getByRole("group", { name: "Plan usage" });
+    expect(within(usage).getByRole("button", { name: "Ring" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(within(usage).getByRole("button", { name: "Button" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "button" });
+    fireEvent.click(within(usage).getByRole("button", { name: "Hidden" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "hidden" });
   });
 
   it("changes the project view switcher presentation from Code settings", () => {

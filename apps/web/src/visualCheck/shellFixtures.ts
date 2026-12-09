@@ -73,7 +73,7 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
   };
 })();
 
-const STOREFRONT = {
+export const STOREFRONT = {
   ...CODE_PROJECT,
   id: decodeProjectId("00000000-0000-4000-8000-000000000902"),
   name: "Storefront",
@@ -210,14 +210,18 @@ const ENVIRONMENT_TAB = { id: "environment", surface: "environment" } as const;
 const TERMINAL_TAB = { id: "terminal", surface: "terminal" } as const;
 const REVIEW_TAB = { id: "review", surface: "review" } as const;
 const FILES_TAB = { id: "files", surface: "files" } as const;
+// Browser is a repeatable tool, so its tab is named by an id of its own.
+const BROWSER_TAB = { id: "00000000-0000-4000-8000-000000000b01", surface: "browser" } as const;
 
 /**
  * What stands beside the thread: Environment, the thread's shell, the two
- * together, several tools as tabs, or two of them side by side.
+ * together, Environment with a Browser, several tools as tabs, or two of them
+ * side by side.
  */
 export const SHELL_DOCKS = {
   both: { tabs: [ENVIRONMENT_TAB, TERMINAL_TAB], active: TERMINAL_TAB.id },
   tool: { tabs: [TERMINAL_TAB], active: TERMINAL_TAB.id },
+  browser: { tabs: [ENVIRONMENT_TAB, BROWSER_TAB], active: BROWSER_TAB.id },
   environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
   tabs: { tabs: [TERMINAL_TAB, REVIEW_TAB, FILES_TAB], active: TERMINAL_TAB.id },
   split: {

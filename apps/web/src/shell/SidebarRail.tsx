@@ -1,15 +1,21 @@
-import type { OctantMode } from "@octant/contracts/modes";
-import { Compass, Folders, House, Settings, type IconComponent } from "../ui/icons";
+import {
+  Code,
+  Compass,
+  Folders,
+  House,
+  MessageSquare,
+  Settings,
+  type IconComponent,
+} from "../ui/icons";
 import type { ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { iconForVisibleMode, modeLabels } from "./ModeSwitcher";
-import { visibleModeOf, visibleModes, type VisibleMode } from "./workKind";
-import { TILE_ICONS, type SidebarTile, type SidebarTileId } from "./SidebarCountTiles";
+import { modeLabels } from "./ModeSwitcher";
 import { navigationIcon } from "./SidebarNavigation";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
+import type { VisibleMode } from "./workKind";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
 import { BotStatusMark } from "../bots/BotStatusMark";
 
@@ -25,16 +31,25 @@ export interface SidebarRailProps {
   /**
    * `beside` stands next to the open sidebar; `collapsed` is what a hidden one
    * leaves. It is the same rail, so a place never moves when the sidebar is
-   * hidden or shown: `collapsed` only adds, at the end, the mode switch and the
-   * Projects that the hidden list would have offered.
+   * hidden or shown: `collapsed` only adds, at the end, the Projects that the
+   * hidden list would have offered.
    */
   readonly placement?: "collapsed" | "beside";
-  readonly activeMode: OctantMode;
-  readonly modes: ReadonlyArray<OctantMode>;
-  readonly onSelectMode: (mode: VisibleMode) => void;
+  /**
+   * The mode switch, first in the rail, above Home: the rail's places change
+   * with the mode (Code adds Issues, Pull requests and Linear), so the switch
+   * heads the column it changes (maintainer decision, 2026-12-09). Given only
+   * while the rail stands in both sidebar states, so the switch never moves
+   * when the sidebar is hidden; absent, the window's own row draws it.
+   */
+  readonly modes?: {
+    readonly active: VisibleMode;
+    readonly enabled: ReadonlyArray<VisibleMode>;
+    readonly onSelect: (mode: VisibleMode) => void;
+  };
   /**
    * Navigator, the lead bot, anchored in the lower rail directly above the
-   * usage rings and account control. Its icon opens and closes Navigator's
+   * account face and its usage ring. Its icon opens and closes Navigator's
    * workspace conversation, and its badge says what Navigator is doing.
    */
   readonly navigator?: {
@@ -44,15 +59,13 @@ export interface SidebarRailProps {
   };
   /** The way back to the mode's start screen, first among the places. */
   readonly home?: { readonly onOpen: () => void; readonly active: boolean };
-  /** The count tiles, drawn as icons with their counts as badges. */
-  readonly tiles: ReadonlyArray<SidebarTile>;
-  /** Destination rows still shown beside the tiles (Board, Pull requests, …). */
+  /** The places (Inbox, Board, Pull requests, …), with what each counts as a badge. */
   readonly destinations: ReadonlyArray<{
     readonly id: SidebarNavigationDescriptorId;
     readonly label: string;
     readonly onSelect: () => void;
     readonly active: boolean;
-    /** What the sidebar row counts (To-dos' open ones), drawn as the tiles' badge. */
+    /** What the sidebar row counts (the Inbox's waiting threads, To-dos' open ones). */
     readonly count?: number;
   }>;
   /** The automatic list: the first Projects, drawn only while the sidebar is hidden. */
@@ -68,8 +81,6 @@ export interface SidebarRailProps {
   /** Whether the Projects page is the one showing. */
   readonly projectsActive?: boolean;
   readonly onOpenSettings: () => void;
-  /** What is left of each account's plan, above the person's face. */
-  readonly usage?: ReactNode;
   /**
    * The person's face, which opens the account menu (Settings among it).
    * Without it the foot is a plain Settings button.
@@ -78,15 +89,6 @@ export interface SidebarRailProps {
   /** The More menu: destinations the rail does not list, and Customize sidebar. */
   readonly more?: ReactNode;
 }
-
-const TILE_RAIL: Readonly<
-  Record<SidebarTileId, { readonly label: string; readonly icon: IconComponent<16 | 20 | 24> }>
-> = {
-  inbox: { label: "Inbox", icon: TILE_ICONS.inbox },
-  running: { label: "Running", icon: TILE_ICONS.running },
-  review: { label: "To review", icon: TILE_ICONS.review },
-  done: { label: "Done today", icon: TILE_ICONS.done },
-};
 
 /**
  * Project tiles past this many wait behind the folder button, so a short window
@@ -155,27 +157,25 @@ function railProjectTiles(
 }
 
 /**
- * The window's places, as one column of icons at its left edge: Home and the
- * places at the top, then Projects and More, and in the foot Navigator (and
- * future pinned bots) above the usage rings and account control. It is one
+ * The window's places, as one column of icons at its left edge: the mode
+ * switch when it is given, then Home and the places at the top, then Projects
+ * and More, and in the foot Navigator (and
+ * future pinned bots) above the account face, which carries the one usage ring. It is one
  * rail in both sidebar states. With a rail of its own for each, every icon
  * stood at two heights, and the eye had to find it again each time the sidebar
  * was hidden.
  *
- * What a hidden sidebar takes with it comes after More: the mode switch and the
- * first Projects. Search and New thread are the list's, and the window draws
- * them beside its own controls while the list is hidden.
+ * What a hidden sidebar takes with it comes after More: the first Projects.
+ * Search and New thread are the list's, and the window draws them beside its
+ * own controls while the list is hidden.
  */
 export function SidebarRail(props: SidebarRailProps) {
-  const modes = visibleModes(props.modes);
-  const activeMode = visibleModeOf(props.activeMode);
   const beside = props.placement === "beside";
   const { pins, others } = railProjectTiles(
     beside ? "beside" : "collapsed",
     props.pinnedProjects ?? [],
     props.projects,
   );
-  const switchesModes = !beside && modes.length > 1;
   return (
     <aside
       aria-label={beside ? "Destinations" : "Octant sidebar, collapsed"}
@@ -187,6 +187,24 @@ export function SidebarRail(props: SidebarRailProps) {
         className="sidebar-rail__column"
       >
         <div className="sidebar-rail__scroll">
+          {props.modes === undefined || props.modes.enabled.length < 2 ? null : (
+            // A tray, as the window's own switch is: drawn bare among the
+            // places, the chosen mode read as a second current place beside
+            // the one that was showing.
+            <div aria-label="Workspace mode" className="sidebar-rail__modes" role="group">
+              {props.modes.enabled.map((mode) => (
+                <RailButton
+                  active={mode === props.modes?.active}
+                  icon={RAIL_MODE_ICONS[mode]}
+                  key={mode}
+                  label={modeLabels[mode]}
+                  onSelect={() => {
+                    if (mode !== props.modes?.active) props.modes?.onSelect(mode);
+                  }}
+                />
+              ))}
+            </div>
+          )}
           {props.home === undefined ? null : (
             <RailButton
               active={props.home.active}
@@ -195,20 +213,6 @@ export function SidebarRail(props: SidebarRailProps) {
               onSelect={props.home.onOpen}
             />
           )}
-          {props.tiles.map((tile) => {
-            const rail = TILE_RAIL[tile.id];
-            return (
-              <RailButton
-                active={tile.active === true}
-                badge={tile.count}
-                icon={rail.icon}
-                key={tile.id}
-                label={`${rail.label}, ${tile.count}`}
-                tile={tile.id}
-                {...(tile.onSelect === undefined ? {} : { onSelect: tile.onSelect })}
-              />
-            );
-          })}
           {props.destinations.map((destination) => {
             const Icon = navigationIcon(destination.id);
             return Icon === undefined ? null : (
@@ -236,10 +240,9 @@ export function SidebarRail(props: SidebarRailProps) {
             />
           )}
           {props.more}
-          {pins.length === 0 && others.length === 0 && !switchesModes ? null : <RailDivider />}
+          {pins.length === 0 && others.length === 0 ? null : <RailDivider />}
           {/* The pins lead what follows More, because they alone stand in both
-              sidebar states: after the mode switch they would move 60px each
-              time the sidebar was hidden. */}
+              sidebar states. */}
           {pins.map((project) =>
             props.onUnpinProject === undefined ? (
               <RailProject key={project.id} project={project} />
@@ -254,30 +257,12 @@ export function SidebarRail(props: SidebarRailProps) {
               </OctantContextMenu>
             ),
           )}
-          {switchesModes ? (
-            // A tray, as the sidebar's own switch is: which mode is on stands
-            // apart from which place is showing, and needs no dividers.
-            <div aria-label="Workspace mode" className="sidebar-rail__modes" role="group">
-              {modes.map((mode) => (
-                <RailButton
-                  active={mode === activeMode}
-                  icon={iconForVisibleMode(mode, false)}
-                  inTray
-                  key={mode}
-                  label={modeLabels[mode]}
-                  onSelect={() => {
-                    if (mode !== activeMode) props.onSelectMode(mode);
-                  }}
-                />
-              ))}
-            </div>
-          ) : null}
           {others.map((project) => (
             <RailProject key={project.id} project={project} />
           ))}
         </div>
         <div className="sidebar-rail__foot">
-          {/* Anchored bots zone above the usage rings and account control, so
+          {/* Anchored bots zone above the account face and its ring, so
               Home leads the top of the rail while Navigator stays one click away. */}
           {props.navigator === undefined ? null : (
             <>
@@ -294,7 +279,6 @@ export function SidebarRail(props: SidebarRailProps) {
               <RailDivider />
             </>
           )}
-          {props.usage}
           {props.account ?? (
             <RailButton icon={Settings} label="Settings" onSelect={props.onOpenSettings} />
           )}
@@ -303,6 +287,12 @@ export function SidebarRail(props: SidebarRailProps) {
     </aside>
   );
 }
+
+/** A mode's glyph at the rail's size: the conversation mark for Work, as the window's switch draws it. */
+const RAIL_MODE_ICONS: Readonly<Record<VisibleMode, IconComponent<24>>> = {
+  work: MessageSquare,
+  code: Code,
+};
 
 function RailProject(props: { readonly project: SidebarRailProject }) {
   const { project } = props;
@@ -341,19 +331,14 @@ function RailDivider() {
 
 /**
  * One rail control. The link recipe paints nothing; the face inside carries
- * the hover and current fills, as the count tiles do, so the shared button
+ * the hover and current fills, as a sidebar row does, so the shared button
  * recipe is never repainted. The name also shows as a label beside the rail
  * on hover and keyboard focus, because an icon alone names nothing for a
  * sighted reader, and the native title tooltip was slow and easy to miss.
  */
 function RailButton(props: {
   readonly label: string;
-  readonly icon?: IconComponent<16 | 24>;
-  /**
-   * A segment of the mode tray, whose 24px face draws the 16px glyph; the
-   * tray's own fill says which mode is on.
-   */
-  readonly inTray?: boolean;
+  readonly icon?: IconComponent<24>;
   readonly badge?: number;
   readonly active?: boolean;
   /** For a control that opens and closes a panel: whether it is open. */
@@ -361,8 +346,6 @@ function RailButton(props: {
   readonly onSelect?: () => void;
   /** The key that does the same, drawn as a key cap in the label. */
   readonly shortcut?: string | undefined;
-  /** Which count this is; the Colour style gives its icon the tile's hue. */
-  readonly tile?: SidebarTileId;
   /** Names the button for code that must find it again, such as a focus return. */
   readonly item?: string;
   readonly children?: ReactNode;
@@ -382,7 +365,6 @@ function RailButton(props: {
         aria-label={props.label}
         className="sidebar-rail__button window-no-drag hover:no-underline"
         data-rail-item={props.item}
-        data-tile={props.tile}
         disabled={props.onSelect === undefined}
         onClick={() => props.onSelect?.()}
         type="button"
@@ -392,9 +374,7 @@ function RailButton(props: {
           {/* Rail glyphs are the family's 24px drawings, shown 1:1 in the
               36px face: Regular at rest, Filled for the current or open
               destination, so the place you are on reads as a solid shape. */}
-          {Icon === undefined ? null : props.inTray === true ? (
-            <Icon size={16} />
-          ) : (
+          {Icon === undefined ? null : (
             <Icon
               size={24}
               weight={props.active === true || props.expanded === true ? "fill" : "regular"}

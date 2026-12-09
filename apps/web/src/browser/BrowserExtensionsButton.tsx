@@ -160,7 +160,7 @@ export function BrowserExtensionsButton(props: BrowserExtensionsButtonProps) {
         selectionMode="action"
         trigger={
           <>
-            <Puzzle aria-hidden="true" size={20} />
+            <Puzzle aria-hidden="true" size={16} />
             {props.agentDriving ? <span>{extensions.length}</span> : null}
           </>
         }

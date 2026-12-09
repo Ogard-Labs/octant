@@ -6,6 +6,7 @@ import { IconButton } from "./IconButton";
 import {
   moveSidebarDestination,
   setSidebarDestinationVisibility,
+  sidebarDestinationAlwaysShown,
   sidebarDestinationOrder,
   sidebarDestinationVisibility,
   type SidebarDestinationPlacement,
@@ -31,7 +32,7 @@ export interface SidebarDestinationSettingsProps {
 /**
  * Editor for where each destination lives: a sidebar row, the account menu,
  * or nowhere — and in what order. The rows mirror the live sidebar, so moving
- * a destination here moves it there.
+ * a destination here moves it there. Inbox can move but not be hidden.
  */
 export function SidebarDestinationSettings(props: SidebarDestinationSettingsProps) {
   const destinations = sidebarDestinationOrder(props.customization);
@@ -41,19 +42,23 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
         {destinations.map((destination, index) => (
           <li className="flex items-center justify-between gap-2 py-1" key={destination.id}>
             <span className="min-w-0 flex-1 truncate text-sm">{destination.label}</span>
-            <OctantSelectField
-              aria-label={`${destination.label} visibility`}
-              onValueChange={(value) => {
-                if (value === "shown" || value === "menu" || value === "hidden") {
-                  props.onChange(
-                    setSidebarDestinationVisibility(props.customization, destination.id, value),
-                  );
-                }
-              }}
-              options={visibilityOptions[destination.placement]}
-              triggerClassName="w-[9rem] shrink-0"
-              value={sidebarDestinationVisibility(props.customization, destination.id)}
-            />
+            {sidebarDestinationAlwaysShown(destination.id) ? (
+              <span className="oct-meta w-[9rem] shrink-0">Always shown</span>
+            ) : (
+              <OctantSelectField
+                aria-label={`${destination.label} visibility`}
+                onValueChange={(value) => {
+                  if (value === "shown" || value === "menu" || value === "hidden") {
+                    props.onChange(
+                      setSidebarDestinationVisibility(props.customization, destination.id, value),
+                    );
+                  }
+                }}
+                options={visibilityOptions[destination.placement]}
+                triggerClassName="w-[9rem] shrink-0"
+                value={sidebarDestinationVisibility(props.customization, destination.id)}
+              />
+            )}
             <span className="flex shrink-0 items-center gap-1">
               <IconButton
                 disabled={index === 0}

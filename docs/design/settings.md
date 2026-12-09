@@ -22,8 +22,8 @@ width is the full-window page's). A section's card steps up from the sheet's
 own fill. A native Browser page leaves the window while the sheet is up, as it
 does for a dialog. It closes with the
 close control in its top right corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. The close control's glyph stands 20px
-in from the top and from the right edge, in a corner rounded at 20px, on the
+it, and focus returns to where it was. The close control's glyph stands as far
+in from the top as from the right edge, in a corner rounded at 20px, on the
 line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
 close control is looked for). On the page gutter it stood 38px in from the
 right and 14px from the top; on the reading column's edge, tried the same day,
@@ -162,8 +162,9 @@ instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
-and a separate Sidebar page (layout, destinations, sidebar
-background, and Thread rows: the slot-based row editor on the page itself, one
+and a separate Sidebar page (layout, plan usage at the icon rail's foot,
+destinations, where every place but Inbox can be hidden and Inbox's row says
+"Always shown" in place of the choice, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (Activity & Status, Projects), with Copy from the other list and
 Reset on its first line and a live preview beside the layout at a sidebar's
 width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names

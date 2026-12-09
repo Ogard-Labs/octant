@@ -54,6 +54,21 @@ function issueCountWords(count: number): string {
   return `${String(count)} ${count === 1 ? "issue" : "issues"}`;
 }
 
+/**
+ * The issue chip's name, also read in the row's: "issue KEY and 2 issues",
+ * the key alone, or the count alone.
+ */
+function issuesWords(
+  issueKey: { readonly reference: string } | undefined,
+  count: number,
+): string | undefined {
+  const others = count > 0 ? issueCountWords(count) : undefined;
+  if (issueKey === undefined) return others;
+  return others === undefined
+    ? `issue ${issueKey.reference}`
+    : `issue ${issueKey.reference} and ${others}`;
+}
+
 /** "in a stack of 3": the stack mark's name. */
 function stackWords(stack: PullRequestStackPlace): string {
   return `in a stack of ${String(stack.size)}`;
@@ -65,6 +80,15 @@ function terminalCountWords(count: number): string {
 
 function subagentCountWords(count: number): string {
   return `${String(count)} running ${count === 1 ? "agent" : "agents"}`;
+}
+
+/**
+ * A name on a quiet line keeps a floor of about four characters and its
+ * ellipsis when the line is short of room. A name that fits that floor whole,
+ * or a chip drawn as its glyph alone, asks for none, so it leaves no gap.
+ */
+function nameFloor(name: string | undefined): { readonly "data-floor"?: "none" } {
+  return name === undefined || [...name].length <= 5 ? { "data-floor": "none" } : {};
 }
 
 /** The longest branch a row writes out before it folds the middle away. */
@@ -144,10 +168,7 @@ export function sidebarThreadRowLabel(input: {
       ? undefined
       : pullRequestWords(input.pullRequest, input.morePullRequests),
     input.stack === undefined ? undefined : stackWords(input.stack),
-    input.issueKey === undefined ? undefined : `issue ${input.issueKey.reference}`,
-    input.issueCount === undefined || input.issueCount <= 0
-      ? undefined
-      : `${input.issueKey === undefined ? "" : "and "}${issueCountWords(input.issueCount)}`,
+    issuesWords(input.issueKey, input.issueCount ?? 0),
     input.runningTerminalCount === undefined || input.runningTerminalCount <= 0
       ? undefined
       : terminalCountWords(input.runningTerminalCount),
@@ -239,30 +260,43 @@ export function SidebarThreadRowContent(props: {
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
-  // draws the time alone. Ready counts nothing of its own, so the field names it
-  // with the row's age ("Ready 12m"), as Working names its run ("Working 4m");
-  // without it the field dropped the time a finished turn had shown. A snoozed
+  // draws the time alone. Named, the state keeps the time the row would show in
+  // that field: how long a turn has run ("Working 4m"), how long the thread has
+  // waited on the person ("Permission 3m", "Waiting 5m"), how long ago a turn
+  // finished ("Ready 12m"), or how long until a limit resets ("Limited 2h").
+  // The caller hands that time in as `age` (`threadRowTime`), and nothing for a
+  // snooze that ended. Only Ready once carried it, and a Permission or Working
+  // row showed no time while a row with no state showed its age. A snoozed
   // row's time counts to when it wakes, which "Ready 3h" would misread as three
   // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
   const renderLabelledState = (): ReactNode => {
     if (props.state === undefined) return null;
-    const ready = props.state.status === "unread";
-    const wakes = ready && props.age?.wakes === true;
-    const labelled =
-      ready && props.age !== undefined && !wakes
-        ? `${props.state.text} ${props.age.label}`
-        : props.state.text;
+    const wakes = props.age?.wakes === true;
+    const time = props.age === undefined || wakes ? undefined : props.age.label;
+    // The mark and the word take the state's ink; the time after them is a
+    // time, in the muted ink at the regular weight, as the age is elsewhere.
+    // In one coloured run, "Working 9m" drew the 9m in the in-progress blue.
     return (
       <>
         <span
           className="sidebar-navigation__thread-state"
-          data-activity={props.state.status}
-          data-glyph={props.state.glyph}
-          data-tone={props.state.tone}
-          title={labelled}
+          title={time === undefined ? props.state.text : `${props.state.word} ${time}`}
         >
-          {stateGlyph}
-          <span>{labelled}</span>
+          <span
+            className="sidebar-navigation__thread-state-word"
+            data-activity={props.state.status}
+            data-glyph={props.state.glyph}
+            data-tone={props.state.tone}
+          >
+            {stateGlyph}
+            <span>{props.state.word}</span>
+          </span>
+          {time === undefined ? null : (
+            <>
+              {" "}
+              <span className="sidebar-navigation__thread-state-time">{time}</span>
+            </>
+          )}
         </span>
         {wakes ? whenNode : null}
       </>
@@ -380,34 +414,43 @@ export function SidebarThreadRowContent(props: {
 
   const pullRequestNode = renderPullRequestNode("icon-and-number");
 
+  // One chip for the thread's issues, read the way the pull request's is
+  // (a number, then "+2"): one ticket, the key of the issue it belongs to, then how many
+  // others it wrote to. Two tickets side by side read as two marks of one kind.
+  const issuesWordsForChip = issuesWords(props.issueKey, issueCount);
   const issuesNode =
-    props.issueKey === undefined && issueCount <= 0 ? null : (
-      <>
-        {props.issueKey === undefined ? null : (
-          <span
-            aria-label={`issue ${props.issueKey.reference}`}
-            className="sidebar-navigation__thread-count"
-            data-count="issue-key"
-            role="img"
-            title={props.issueKey.name}
-          >
-            <Ticket aria-hidden="true" size={16} />
-            <span aria-hidden="true">{props.issueKey.reference}</span>
-          </span>
+    issuesWordsForChip === undefined ? null : (
+      <span
+        aria-label={issuesWordsForChip}
+        className="sidebar-navigation__thread-count"
+        data-count={props.issueKey === undefined ? "issues" : "issue-key"}
+        {...(props.issueKey === undefined ? {} : nameFloor(props.issueKey.reference))}
+        role="img"
+        title={[
+          props.issueKey?.name,
+          issueCount <= 0
+            ? undefined
+            : `Wrote to ${issueCountWords(issueCount)}${props.issueKey === undefined ? "" : ` besides ${props.issueKey.reference}`}`,
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · ")}
+      >
+        <Ticket aria-hidden="true" size={16} />
+        {props.issueKey === undefined ? (
+          <span aria-hidden="true">{String(issueCount)}</span>
+        ) : (
+          <>
+            <span aria-hidden="true" className="sidebar-navigation__thread-issue-key">
+              {props.issueKey.reference}
+            </span>
+            {issueCount <= 0 ? null : (
+              <span aria-hidden="true" className="sidebar-navigation__thread-issue-more">
+                +{String(issueCount)}
+              </span>
+            )}
+          </>
         )}
-        {issueCount <= 0 ? null : (
-          <span
-            aria-label={`${props.issueKey === undefined ? "" : "and "}${issueCountWords(issueCount)}`}
-            className="sidebar-navigation__thread-count"
-            data-count="issues"
-            role="img"
-            title={`Wrote to ${issueCountWords(issueCount)}${props.issueKey === undefined ? "" : ` besides ${props.issueKey.reference}`}`}
-          >
-            <Ticket aria-hidden="true" size={16} />
-            <span aria-hidden="true">{String(issueCount)}</span>
-          </span>
-        )}
-      </>
+      </span>
     );
 
   const terminalsNode =
@@ -419,7 +462,7 @@ export function SidebarThreadRowContent(props: {
         role="img"
         title={terminalCountWords(terminalCount)}
       >
-        <Terminal aria-hidden="true" size={12} />
+        <Terminal aria-hidden="true" size={16} />
         <span aria-hidden="true">{String(terminalCount)}</span>
       </span>
     );
@@ -433,7 +476,7 @@ export function SidebarThreadRowContent(props: {
         role="img"
         title={subagentCountWords(subagentCount)}
       >
-        <Bot aria-hidden="true" size={12} />
+        <Bot aria-hidden="true" size={16} />
         <span aria-hidden="true">{String(subagentCount)}</span>
       </span>
     );
@@ -448,7 +491,7 @@ export function SidebarThreadRowContent(props: {
     <>
       {startedBy === undefined ? null : (
         <span className="sidebar-navigation__thread-project" title={`Started by ${startedBy}`}>
-          <Bot aria-hidden="true" size={12} />
+          <Bot aria-hidden="true" size={16} />
           <span className="sidebar-navigation__thread-project-label">
             {`Started by ${startedBy}`}
           </span>
@@ -459,7 +502,7 @@ export function SidebarThreadRowContent(props: {
           className="sidebar-navigation__thread-project"
           title={`Coordinator: ${props.coordinatorName}`}
         >
-          <Network aria-hidden="true" size={12} />
+          <Network aria-hidden="true" size={16} />
           <span className="sidebar-navigation__thread-project-label">{props.coordinatorName}</span>
         </span>
       )}
@@ -470,7 +513,7 @@ export function SidebarThreadRowContent(props: {
       )}
       {props.host === undefined ? null : (
         <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-          <HostTower aria-hidden="true" size={12} />
+          <HostTower aria-hidden="true" size={16} />
           <span className="sidebar-navigation__thread-host-label">{props.host}</span>
         </span>
       )}
@@ -564,6 +607,7 @@ export function SidebarThreadRowContent(props: {
               className="sidebar-navigation__thread-project"
               key={key}
               title={props.projectName}
+              {...nameFloor(props.projectName)}
             >
               <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
             </span>
@@ -575,11 +619,12 @@ export function SidebarThreadRowContent(props: {
               aria-label={item.display === "icon-only" ? props.environment.label : undefined}
               className="sidebar-navigation__thread-environment"
               data-display={item.display}
+              {...nameFloor(item.display === "icon-only" ? undefined : props.environment.label)}
               key={key}
               role={item.display === "icon-only" ? "img" : undefined}
               title={props.environment.label}
             >
-              {item.display === "name-only" ? null : <HostTower aria-hidden="true" size={12} />}
+              {item.display === "name-only" ? null : <HostTower aria-hidden="true" size={16} />}
               {item.display === "icon-only" ? null : (
                 <span className="sidebar-navigation__thread-environment-label">
                   {props.environment.label}
@@ -594,6 +639,9 @@ export function SidebarThreadRowContent(props: {
               aria-label={item.display === "icon-only" ? props.checkout.label : undefined}
               className="sidebar-navigation__thread-checkout"
               data-display={item.display}
+              {...nameFloor(
+                item.display === "icon-only" ? undefined : middleTruncate(props.checkout.label),
+              )}
               key={key}
               role={item.display === "icon-only" ? "img" : undefined}
               title={props.checkout.label}
@@ -628,7 +676,7 @@ export function SidebarThreadRowContent(props: {
                   className="sidebar-navigation__thread-project"
                   title={`Started by ${startedBy}`}
                 >
-                  <Bot aria-hidden="true" size={12} />
+                  <Bot aria-hidden="true" size={16} />
                   <span className="sidebar-navigation__thread-project-label">
                     {`Started by ${startedBy}`}
                   </span>
@@ -639,7 +687,7 @@ export function SidebarThreadRowContent(props: {
                   className="sidebar-navigation__thread-project"
                   title={`Coordinator: ${props.coordinatorName}`}
                 >
-                  <Network aria-hidden="true" size={12} />
+                  <Network aria-hidden="true" size={16} />
                   <span className="sidebar-navigation__thread-project-label">
                     {props.coordinatorName}
                   </span>
@@ -652,7 +700,7 @@ export function SidebarThreadRowContent(props: {
               )}
               {!showsEnvironment && props.host !== undefined ? (
                 <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-                  <HostTower aria-hidden="true" size={12} />
+                  <HostTower aria-hidden="true" size={16} />
                   <span className="sidebar-navigation__thread-host-label">{props.host}</span>
                 </span>
               ) : null}
@@ -770,7 +818,11 @@ export function SidebarThreadRowContent(props: {
       {hasQuietLine ? (
         <span className="sidebar-navigation__thread-context">
           {props.projectName === undefined ? null : (
-            <span className="sidebar-navigation__thread-project" title={props.projectName}>
+            <span
+              className="sidebar-navigation__thread-project"
+              title={props.projectName}
+              {...nameFloor(props.projectName)}
+            >
               <ProjectMark
                 name={props.projectName}
                 {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
@@ -782,15 +834,20 @@ export function SidebarThreadRowContent(props: {
             <span
               className="sidebar-navigation__thread-environment"
               title={props.environment.label}
+              {...nameFloor(props.environment.label)}
             >
-              <HostTower aria-hidden="true" size={12} />
+              <HostTower aria-hidden="true" size={16} />
               <span className="sidebar-navigation__thread-environment-label">
                 {props.environment.label}
               </span>
             </span>
           )}
           {props.checkout === undefined ? null : (
-            <span className="sidebar-navigation__thread-checkout" title={props.checkout.label}>
+            <span
+              className="sidebar-navigation__thread-checkout"
+              title={props.checkout.label}
+              {...nameFloor(middleTruncate(props.checkout.label))}
+            >
               <CheckoutGlyph checkout={props.checkout} />
               <span className="sidebar-navigation__thread-checkout-label">
                 {middleTruncate(props.checkout.label)}

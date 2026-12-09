@@ -75,6 +75,28 @@ describe("WindowControls", () => {
     );
   });
 
+  it("lets Back and Forward give way in a window 840px or narrower while the sidebar is hidden and the side panel is open, and keeps every other control", () => {
+    const { rerender } = render(controls({ sidePanelOpen: true, sidebarHidden: true }).element);
+    expect(cluster()).toHaveAttribute("data-history-gives-way", "true");
+    // Only Back and Forward carry the mark the narrow window reads; Show
+    // sidebar, Search and New thread stay.
+    const marked = within(cluster())
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("window-controls__history"))
+      .map((button) => button.getAttribute("aria-label"));
+    expect(marked).toEqual(["Back", "Forward"]);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+    // With the sidebar open, or the side panel shut, they stay at every width.
+    rerender(controls({ sidePanelOpen: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    rerender(controls({ sidebarHidden: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    // The window's width is the stylesheet's to read, at 840px and under.
+    expect(shellStyles.replace(/\s+/g, " ")).toContain(
+      '@media (max-width: 840px) { .window-controls[data-history-gives-way="true"] > .window-controls__history { display: none; } }',
+    );
+  });
+
   it("offers Back and Forward in both states, off at either end of where the window has been", async () => {
     const user = userEvent.setup();
     const { element, props } = controls();
@@ -98,6 +120,37 @@ describe("WindowControls", () => {
     expect(tooltip.querySelector("kbd")).toHaveTextContent(/^(⌘N|Ctrl\+N)$/);
     await user.click(screen.getByRole("button", { name: "New chat" }));
     expect(props.onNewThread).toHaveBeenCalledOnce();
+  });
+
+  it("holds the mode switch after Forward in both sidebar states, and it still switches mode", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const modes = {
+      active: "work" as const,
+      enabled: ["chat", "work", "code"] as const,
+      onSelect,
+      presentation: "buttons" as const,
+    };
+    const { rerender } = render(controls({ modes }).element);
+    const modeSwitch = within(cluster()).getByRole("group", { name: "Workspace mode" });
+    expect(within(modeSwitch).getByRole("button", { name: "Work" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
+    expect(onSelect).toHaveBeenCalledWith("code");
+    expect(names()).toEqual(["Hide sidebar", "Back", "Forward", "Work", "Code"]);
+
+    rerender(controls({ modes, sidebarHidden: true }).element);
+    expect(names()).toEqual([
+      "Show sidebar",
+      "Back",
+      "Forward",
+      "Work",
+      "Code",
+      "Search",
+      "New thread",
+    ]);
   });
 
   it("ends the window's controls with Recover Zen, announced as a status, in both sidebar states", async () => {

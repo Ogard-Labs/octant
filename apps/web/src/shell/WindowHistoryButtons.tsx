@@ -18,7 +18,6 @@ export function WindowHistoryButtons(props: {
         className={props.className}
         disabled={!props.history.canGoBack}
         icon={ChevronLeft}
-        iconSize={20}
         label="Back"
         onClick={props.history.goBack}
       />
@@ -26,7 +25,6 @@ export function WindowHistoryButtons(props: {
         className={props.className}
         disabled={!props.history.canGoForward}
         icon={ChevronRight}
-        iconSize={20}
         label="Forward"
         onClick={props.history.goForward}
       />

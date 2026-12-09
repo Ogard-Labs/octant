@@ -242,7 +242,7 @@ function ProjectPageMark(props: { readonly project: ProjectOverviewProps["projec
     <ProjectIcon
       fallback={<ProjectTile project={props.project} />}
       projectId={String(props.project.id)}
-      size={24}
+      size={20}
     />
   );
 }

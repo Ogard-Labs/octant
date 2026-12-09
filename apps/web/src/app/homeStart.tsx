@@ -376,7 +376,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     else if (mode === "work") actions.selectWorkThread(threadId);
     else actions.selectCodeThread(threadId);
   };
-  // The same place the sidebar's Running tile goes: Chat has no board, so
+  // Running work opens the board: Chat has no board, so
   // its running threads lead the Activity feed instead.
   const openRunning = () => {
     if (activeMode === "chat" || !threadBoardAvailable) {

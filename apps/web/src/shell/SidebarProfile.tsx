@@ -1,4 +1,4 @@
-import type { SettingsDeepLink } from "@octant/contracts";
+import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contracts";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
@@ -21,7 +21,16 @@ import { UserAvatar } from "../profile/UserAvatar";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { RAIL_USAGE_LIMIT, useAccountUsage } from "../usage/accountUsage";
+import { useId, useRef, useState } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
+import {
+  tightestUsageLine,
+  useAccountUsage,
+  usageStandingWords,
+  type AccountUsageLine,
+} from "../usage/accountUsage";
+import { RailUsage, RailUsageDetails } from "../usage/RailUsage";
 import { openGuidedTour } from "../tour/guidedTourState";
 import {
   OctantMenuGroup,
@@ -103,27 +112,132 @@ export function SidebarProfile(props: SidebarProfileProps) {
   );
 }
 
+export interface RailAccountProps extends SidebarProfileProps {
+  /** How plan usage shows at the rail's foot; the ring when absent. */
+  readonly usagePresentation?: SidebarUsagePresentation;
+}
+
 /**
  * The same person at the foot of the icon rail: one round face, their picture
- * or initials, opening the account menu that holds Settings. What is left of
- * each plan stands above it as its own rings, so the face says only who.
+ * or initials, opening the account menu that holds Settings. Plan usage shows
+ * there as the person chose (maintainer request, 2026-12-09): one ring round
+ * the face for the plan that stops work first, across every account; a Usage
+ * button above the face whose card lists every account; or nothing. With no
+ * reading there is no ring. The face's name says who; the standing is its
+ * description, in words, so the ring's ink is never the only way to read it.
  */
-export function RailAccount(props: SidebarProfileProps) {
+export function RailAccount(props: RailAccountProps) {
+  const { usagePresentation = "ring", ...accountProps } = props;
   const label = profileLabel(props.profile);
+  const usage = useAccountUsage();
+  const line = usagePresentation === "ring" ? tightestUsageLine(usage) : undefined;
+  const standingId = useId();
+  // The usage card gives way to the face's menu: it closes as the menu opens
+  // and stays closed while focus comes back to the face (Escape), until the
+  // keyboard leaves the face or the pointer leaves or comes back to it. Focus returning from the menu is
+  // not a request to see the card, and the card then stood over the face.
+  const menuOpen = useRef(false);
+  const [cardHeld, setCardHeld] = useState(false);
+  const releaseCard = () => {
+    if (!menuOpen.current) setCardHeld(false);
+  };
+  const trigger = (
+    <OctantMenuTrigger
+      aria-label={`Account menu, ${label}`}
+      className="sidebar-rail__button rail-account window-no-drag"
+      onBlur={releaseCard}
+      onPointerEnter={releaseCard}
+      onPointerLeave={releaseCard}
+      {...(line === undefined ? {} : { "aria-describedby": standingId })}
+    >
+      <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
+        {line === undefined ? null : <RailUsage line={line} />}
+        <UserAvatar profile={props.profile} size={24} />
+      </span>
+    </OctantMenuTrigger>
+  );
   return (
-    <OctantMenuRoot>
-      <OctantTooltip align="center" compact label={label} side="right">
-        <OctantMenuTrigger
-          aria-label={`Account menu, ${label}`}
-          className="sidebar-rail__button rail-account window-no-drag"
-        >
-          <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
-            <UserAvatar profile={props.profile} size={24} />
-          </span>
-        </OctantMenuTrigger>
+    <>
+      {usagePresentation === "button" ? (
+        <RailUsageButton lines={usage} onOpen={() => props.onOpenSettings({ section: "usage" })} />
+      ) : null}
+      <OctantMenuRoot
+        onOpenChange={(next) => {
+          menuOpen.current = next;
+          if (next) setCardHeld(true);
+        }}
+      >
+        {line === undefined ? (
+          <OctantTooltip align="center" compact label={label} side="right">
+            {trigger}
+          </OctantTooltip>
+        ) : (
+          <>
+            <span className="sr-only" id={standingId}>
+              {`Plan usage, ${usageStandingWords(line)}`}
+            </span>
+            <OctantPreviewCard
+              align="end"
+              content={<RailUsageDetails line={line} />}
+              held={cardHeld}
+              label={`${line.instance.displayName} plan usage`}
+              side="right"
+            >
+              {trigger}
+            </OctantPreviewCard>
+          </>
+        )}
+        <AccountMenuPopup {...accountProps} side="right" />
+      </OctantMenuRoot>
+    </>
+  );
+}
+
+/**
+ * Plan usage as a rail button above the face: it opens Usage, and on hover or
+ * keyboard focus shows every account that reports a reading, in the person's
+ * order. With no reading it is named as any rail button is.
+ */
+function RailUsageButton(props: {
+  readonly lines: ReadonlyArray<AccountUsageLine>;
+  readonly onOpen: () => void;
+}) {
+  const button = (
+    <OctantButton
+      aria-label="Usage"
+      className="sidebar-rail__button window-no-drag hover:no-underline"
+      data-rail-item="usage"
+      onClick={props.onOpen}
+      type="button"
+      variant="rail"
+    >
+      <span aria-hidden="true" className="sidebar-rail__face">
+        <ChartNoAxesColumn size={24} weight="regular" />
+      </span>
+    </OctantButton>
+  );
+  if (props.lines.length === 0) {
+    return (
+      <OctantTooltip align="center" compact label="Usage" side="right">
+        {button}
       </OctantTooltip>
-      <AccountMenuPopup {...props} side="right" />
-    </OctantMenuRoot>
+    );
+  }
+  return (
+    <OctantPreviewCard
+      align="end"
+      content={
+        <div className="rail-usage-cards">
+          {props.lines.map((line) => (
+            <RailUsageDetails key={String(line.instance.id)} line={line} />
+          ))}
+        </div>
+      }
+      label="Plan usage of every account"
+      side="right"
+    >
+      {button}
+    </OctantPreviewCard>
   );
 }
 
@@ -136,9 +250,9 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
   const openZen = props.onOpenZen;
   const usage = useAccountUsage();
   const openUsage = () => props.onOpenSettings({ section: "usage" });
-  // The rail's rings already say this; the menu repeats it only where no rail
-  // stands, or where the rail has more accounts than it rings.
-  const usageLines = props.side === "top" || usage.length > RAIL_USAGE_LIMIT ? usage : [];
+  // The rail's one ring shows a single account, so the menu lists them all,
+  // beside the rail and under a sidebar alike.
+  const usageLines = usage;
   const name = props.profile.displayName ?? "";
   return (
     <OctantMenuPortal>

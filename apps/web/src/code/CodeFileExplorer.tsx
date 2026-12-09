@@ -468,7 +468,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
             onClick={props.onRefresh}
             type="button"
           >
-            <RefreshCw aria-hidden="true" size={20} />
+            <RefreshCw aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
       </div>

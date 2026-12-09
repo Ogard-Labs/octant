@@ -16,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DesktopOwnerUnlockPort } from "@octant/client-runtime";
-import { ArrowRight, ChevronRight, HostTower, Share2 } from "../../ui/icons";
+import { ArrowRight, HostTower, Share2 } from "../../ui/icons";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   getInjectedHostBridge,
@@ -161,7 +161,6 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
             {pill.label === props.hostName ? null : (
               <OctantStatusChip tone={pill.tone}>{pill.label}</OctantStatusChip>
             )}
-            <ChevronRight aria-hidden="true" className="environment-group__chevron" size={16} />
           </OctantButton>
           {open ? (
             <div className="environment-move__content" id={contentId}>

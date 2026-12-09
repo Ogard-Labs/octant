@@ -209,7 +209,7 @@ export function FolderPicker(props: FolderPickerProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={20} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p className="folder-picker__hint" id={hintId}>

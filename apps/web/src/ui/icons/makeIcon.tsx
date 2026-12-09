@@ -10,8 +10,10 @@ import {
  * The sizes an icon is drawn at. The family draws each glyph separately at
  * each of these (a 1px line at 12, 16 and 20, a 1.5px line at 24), so a
  * drawing is only ever shown at its own size: a 16px drawing shown at 14px
- * gets a 0.875px line and reads soft. The few drawings in ./fittedDrawings
- * are the exception, for sizes the family lacks.
+ * gets a 0.875px line and reads soft. 24 is the rail's alone: its
+ * destinations draw the heavier drawing in their 36px faces, and every other
+ * control draws 16 (maintainer decision, 2026-12-09). The few drawings in
+ * ./fittedDrawings are the exception, for sizes the family lacks.
  */
 export type IconSize = 12 | 16 | 20 | 24;
 
@@ -53,10 +55,11 @@ export type IconProps<S extends IconSize = IconSize> = Omit<
 /**
  * An icon that accepts `size` from `S`. The parameter names the sizes a caller
  * needs, so an icon drawn at more sizes fits wherever fewer are asked for:
- * `IconComponent` (16 and 20) is the common currency, `IconComponent<24>` is
- * what the rail asks for, and `IconComponent<12>` a small mark.
+ * `IconComponent` (16, what every control draws) is the common currency,
+ * `IconComponent<24>` is what the rail asks for, `IconComponent<20>` a
+ * standalone mark, and `IconComponent<12>` a small mark.
  */
-export type IconComponent<S extends IconSize = 16 | 20> = ((
+export type IconComponent<S extends IconSize = 16> = ((
   props: IconProps<S> & RefAttributes<SVGSVGElement>,
 ) => ReactNode) & { readonly displayName?: string | undefined };
 

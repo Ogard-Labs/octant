@@ -24,7 +24,7 @@
   backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
 }
 
-/* Floating glass is reserved for the thread activity picture-in-picture. */
+/* Floating glass adds the pop shadow under the highlight. */
 .octant-glass--overlay {
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
 }
@@ -35,8 +35,9 @@
    coloured rail, no tinted ring and no filled badge: those made each card a
    different object from the next one (a 2% wash on Home, a 12px corner on a
    pull request, a tinted icon dot on a notice). A feature sheet lays a card
-   out but never repaints it. Floats (menus, popovers, dialogs, tooltips, the
-   floating Environment card) keep the float recipe below. A card in the page
+   out but never repaints it. The Environment card, which stands over the
+   thread, wears this look too (dock.css), with no float shadow or frost.
+   Floats (menus, popovers, dialogs, tooltips) keep the float recipe below. A card in the page
    is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
    2026-12-03), so the card draws no blur of its own. The cards that ask above
    the composer have this look by their own locked rule, not this one. */
@@ -181,11 +182,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 }
 
 /* Level 4, floating: frosted over the page content behind it (a blur and a
-   saturation lift), the brightest rim, a short shadow that seats it and a long
-   one that lifts it. The rim and both shadows are one token, so a surface that
-   also set a border or a ring drew two lines on one edge: the border is gone.
-   The frost is for content behind the window's own page; it is not asked to
-   blur the desktop. */
+   saturation lift), the in-page card's one hairline outline (drawn inside the
+   edge, so it follows the corner and no border or shadow ring doubles it), and
+   one drop that stands it off the page. A white ring and a lit top line made a
+   menu read as a different material from the cards (2026-12-09). The frost is
+   for content behind the window's own page; it is not asked to blur the
+   desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .workspace-disclosure,
@@ -199,7 +201,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.floating-environment,
 .home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
@@ -211,6 +212,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
      the row's 8px corner is concentric); a dialog and a sheet take one more. */
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
@@ -1110,48 +1113,56 @@ html[data-octant-reduced-motion="true"]
 }
 
 /* The native activity overlay may keep translucency because it floats above
-   the workspace instead of behaving like an application menu or form. */
+   the workspace instead of behaving like an application menu or form. Its
+   edge is a float's: the card's one hairline outline inside the edge (it is
+   painted over the picture, so it follows the corner there too) and the drop.
+   A lit top line and a white border made it read as the glass the floats had
+   dropped (2026-12-09). */
 .thread-activity-pip__card,
 .thread-activity-pip__collapsed-controls {
   background: var(--octant-glass-bg);
-  border: 1px solid var(--octant-glass-border);
-  box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
-  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
-}
-
-/* Under window Glass the floating shadow already lights the top edge, so the
-   overlay drops its own highlight rather than paint the same line twice. */
-html[data-octant-host-vibrancy="active"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(
-    .octant-glass--overlay,
-    .thread-activity-pip__card,
-    .thread-activity-pip__collapsed-controls
-  ) {
+  border: 0;
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
 }
 
 /* ── Accessibility and capability fallbacks ────────────────────────── */
 
 /* Reduced transparency (app setting or OS): opaque floating surface. */
-html[data-octant-reduced-transparency="true"] .octant-glass,
-html[data-octant-reduced-transparency="true"] .thread-activity-pip__card,
-html[data-octant-reduced-transparency="true"] .thread-activity-pip__collapsed-controls {
+html[data-octant-reduced-transparency="true"] .octant-glass {
   background: var(--octant-floating);
   border-color: var(--octant-border-strong);
   box-shadow: var(--octant-shadow-overlay);
   backdrop-filter: none;
 }
 
+html[data-octant-reduced-transparency="true"]
+  :is(.thread-activity-pip__card, .thread-activity-pip__collapsed-controls) {
+  background: var(--octant-floating);
+  backdrop-filter: none;
+}
+
+/* The activity overlay's one outline takes the strong line where its fill is
+   opaque or the person asks for more contrast, as a composer notice's does. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  :is(.thread-activity-pip__card, .thread-activity-pip__collapsed-controls) {
+  outline-color: var(--octant-border-strong);
+}
+
 @media (prefers-reduced-transparency: reduce) {
-  .octant-glass,
-  .thread-activity-pip__card,
-  .thread-activity-pip__collapsed-controls {
+  .octant-glass {
     background: var(--octant-floating);
     border-color: var(--octant-border-strong);
     box-shadow: var(--octant-shadow-overlay);
+    backdrop-filter: none;
+  }
+
+  .thread-activity-pip__card,
+  .thread-activity-pip__collapsed-controls {
+    background: var(--octant-floating);
+    outline-color: var(--octant-border-strong);
     backdrop-filter: none;
   }
 }
@@ -1169,8 +1180,6 @@ html[data-octant-increased-contrast="true"] .octant-glass,
 html[data-octant-increased-contrast="true"] .octant-chip,
 html[data-octant-increased-contrast="true"] .octant-dialog__popup,
 html[data-octant-increased-contrast="true"] .composer-folder-selector__menu,
-html[data-octant-increased-contrast="true"] .thread-activity-pip,
-html[data-octant-increased-contrast="true"] .thread-activity-pip__collapsed-controls,
 html[data-octant-increased-contrast="true"] .project-dialog,
 html[data-octant-increased-contrast="true"] .folder-picker {
   border-color: var(--octant-border-strong);

@@ -123,6 +123,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "mode-picker", open: "button[aria-haspopup='menu']" },
   { id: "rail", waitFor: ".rail-usage-ring" },
   { id: "rail-beside", open: "button[aria-label^='Account menu']" },
+  { id: "rail-usage", waitFor: ".rail-usage-ring" },
   { id: "subagent-progress", narrow: true },
   // The application ground under the sidebar and a workspace column; see
   // groundScenes.tsx for what each one covers.
@@ -277,8 +278,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
-  { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
-  { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
+  // At 760 with the sidebar collapsed the header is at its narrowest: its
+  // Environment mark was cut to a sliver there.
+  { id: "shell-collapsed", narrow: true, waitFor: ".rail-usage-ring" },
+  // The floating Environment over the thread at 1280 and 760: the thread's
+  // column keeps clear of the card at both.
+  { id: "shell-collapsed-plain", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
   { id: "shell-open-no-rail", waitFor: ".environment-open-in__action" },
   // The Inbox reads its sources after it mounts: wait for both cards' rows.
@@ -299,7 +304,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
+  // The sidebar's default three-line rows, flat and with headings on, at both
+  // widths. The usage ring loads after the rows at both, so it is what to
+  // wait for: a capture taken on the rows alone drew the face without it.
+  { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

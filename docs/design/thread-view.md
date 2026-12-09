@@ -1107,8 +1107,8 @@ cost with Previous and Next turn controls. There is no hide control and no
 setting: the panel is closed until asked for, so the figures cost the page
 nothing.
 
-**Plan meters.** Remaining plan usage shows in the rail's usage rings (the
-account menu where no rail shows), on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
+**Plan meters.** Remaining plan usage shows in the usage ring round the rail's
+account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
 centred under the composer, and in Settings › Usage. It
 does not stand beside a thread's composer, and the Environment panel's Usage row
 shows the thread's own tokens and cost, not the plan. Its form is the start

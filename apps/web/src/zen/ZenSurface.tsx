@@ -1206,7 +1206,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
               aria-label="Close"
               className="zen-panel__close"
               onClick={() => setManualPanel(null)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
@@ -1879,7 +1879,7 @@ function AddTile(props: {
       type="button"
       variant="outline"
     >
-      <Icon aria-hidden="true" size={20} />
+      <Icon aria-hidden="true" size={16} />
       <span>{props.text}</span>
     </OctantButton>
   );

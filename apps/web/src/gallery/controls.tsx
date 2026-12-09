@@ -183,13 +183,12 @@ function IconButtons() {
     <>
       <Specimen
         adapters={["OctantIconButton"]}
-        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px glyph; iconSize={20} for a header or toolbar control)`}
+        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px glyph, in a header or toolbar as well)`}
       >
         <div className="gallery-row">
           <IconButton icon={Settings} label="Settings" />
           <IconButton icon={Bell} label="Notifications" />
           <IconButton icon={Trash2} label="Delete" />
-          <IconButton icon={Settings} iconSize={20} label="Settings, in a header" />
         </div>
       </Specimen>
       <StateRow
@@ -518,12 +517,11 @@ function Labels() {
     <>
       <Specimen
         adapters={["OctantSpinner"]}
-        props={`size={16 | 20}; label names the wait when no word beside it does`}
+        props={`size={16}; label names the wait when no word beside it does`}
         note="the one spinner; it turns slowly under reduced motion"
       >
         <div className="gallery-row">
           <OctantSpinner />
-          <OctantSpinner size={20} />
           <span className="oct-row-detail">
             <OctantSpinner size={16} /> Loading issues
           </span>

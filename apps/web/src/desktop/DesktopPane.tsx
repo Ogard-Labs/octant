@@ -582,7 +582,7 @@ export function DesktopToolbar(props: {
           title={`Add ${extensionMinutes(lease)} minutes`}
           type="button"
         >
-          <Clock aria-hidden="true" size={20} />
+          <Clock aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : null}
       {running ? (
@@ -593,7 +593,7 @@ export function DesktopToolbar(props: {
           title="Release desktop"
           type="button"
         >
-          <Power aria-hidden="true" size={20} />
+          <Power aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : null}
     </PaneBar>

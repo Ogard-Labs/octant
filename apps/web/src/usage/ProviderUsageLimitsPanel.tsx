@@ -27,7 +27,8 @@ import { formatDateTime, type TimestampFormatPreference } from "../theme/timesta
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
-import { ProviderGlyph, providerGlyphColor } from "../providers/ProviderGlyph";
+import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { providerUsageColorForKind } from "@octant/theme";
 import { driverLabel } from "../providers/providerSettingsPresentation";
 import {
   poolProviderLimits,
@@ -429,7 +430,9 @@ export function ProviderUsageLimitsPanel(props: {
                 className="surface-row provider-limits__row"
                 key={account.key}
                 style={
-                  { "--usage-limit-color": providerGlyphColor(account.driverKind) } as CSSProperties
+                  {
+                    "--usage-limit-color": providerUsageColorForKind(account.driverKind),
+                  } as CSSProperties
                 }
               >
                 <div className="surface-row__copy">
@@ -619,7 +622,9 @@ function PooledProviderRow(props: {
     <li
       className="surface-row provider-limits__row provider-limits__row--pooled"
       style={
-        { "--usage-limit-color": providerGlyphColor(props.provider.driverKind) } as CSSProperties
+        {
+          "--usage-limit-color": providerUsageColorForKind(props.provider.driverKind),
+        } as CSSProperties
       }
     >
       <div className="surface-row__copy">

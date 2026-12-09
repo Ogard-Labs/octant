@@ -307,9 +307,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 52px, so its 36px squircle faces have 8px either side and
+  /* The icon rail is 52px, so its 36px faces have 8px either side and
      corner badges stay comfortably inside their face with breathing room
-     between neighbours (maintainer request, 2026-12-07). */
+     between neighbours (maintainer request, 2026-12-07). A face holds a 24px
+     glyph with 6px round it (maintainer decision, 2026-12-09). */
   --oct-rail-w: 52px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 36px;
@@ -319,10 +320,6 @@
   --oct-tray-segment-h: 24px;
   /* The toast's dismiss button, and so its first line: the small control step. */
   --oct-toast-control-h: 24px;
-  /* The bottom edge of a rail head: the 4px step less the hairline, so a 30px
-     field between 4px above and this below, centred in the rail's minimum
-     height, keeps the head at the rail's height with its 1px border. */
-  --oct-rail-pad-end: calc(var(--oct-space-1) - 1px);
   --oct-nav-head-h: 44px;
   --oct-nav-row-h: 32px;
   --oct-nav-inset: 12px;
@@ -348,16 +345,18 @@
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
 
-  /* The four sizes the icon family draws each glyph at, so an icon is only
-     ever shown at its own drawing (maintainer decision, 2026-12-07): 12 a mark
-     drawn at 12, 16 rows, menus and buttons, 20 toolbars and headers, 24 the
-     rail's destinations in their 36px faces. */
+  /* The sizes the icon family draws each glyph at, so an icon is only ever
+     shown at its own drawing (maintainer decision, 2026-12-07): 12 a mark
+     drawn at 12, 16 every control (rows, menus, buttons, and header and
+     toolbar controls on their 28px faces), 20 a standalone mark, and 24 the
+     rail's controls alone, in their 36px faces (maintainer decision,
+     2026-12-09). The rail's 24 has no token: the drawing carries its own
+     width, and no rule sizes it. */
   --oct-icon-xs: 12px;
   /* Not an icon step: the box of a checkbox and the ask cards' radio and
      check marks, which are drawn in CSS. */
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  --oct-icon-rail: 24px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first
@@ -682,6 +681,28 @@ html:not([data-octant-input="keyboard"]) :is(h1, h2, h3)[tabindex="-1"]:focus-vi
    a field keeps its caret and a border at 30% ink. See inputModality.ts. */
 html[data-octant-input="pointer"] :focus-visible {
   outline: none;
+}
+
+/* A popup can hold the keyboard itself (a dialog with nothing to tab to, a
+   menu opened from the keyboard), and the two rules above then set
+   `outline: none` on it: the one for a container that takes focus only to hold
+   the keyboard, and the one that hides every focus edge while the person uses
+   the pointer. A float's edge is its outline (components.css), so there it
+   kept its fill and its shadow and lost its only line. It keeps the edge
+   whatever holds focus; the selector is weighted to outrank both rules. */
+html:root
+  :is(
+    .octant-dialog__popup,
+    .octant-sheet__popup,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .octant-preview-card
+  ):focus-visible {
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
 html[data-octant-input="pointer"] [data-slot="input"]:focus-visible,
@@ -4251,8 +4272,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--oct-wash-pressed);
 }
 
+/* The sidebar's one selected look, the same on a thread row and a Project
+   row: the neutral selected wash, not the theme's selection hue, which read as
+   a different state beside them (maintainer decision, 2026-12-07). */
 .sidebar-item[aria-current="page"] {
-  background: var(--oct-selection);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
   color: var(--oct-fg);
 }
 .sidebar-item .count {
@@ -5480,9 +5505,10 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   /* The in-page card's fill, frosted as the composer under it is. */
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  /* A notice is a floating card, so its top edge catches the light under
-     Glass like every other float's (the rim slot is empty elsewhere). */
-  box-shadow: var(--octant-float-rim), var(--oct-shadow-float);
+  /* Its edge is the in-page card's hairline (`.octant-card`) and it lifts
+     on the soft float shadow alone: a top line lit under Glass made it the
+     one surface still reading as glass beside the menus (2026-12-09). */
+  box-shadow: var(--oct-shadow-float);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 /* The tone's icon on the family's tile: 16px on a 28px square of the tone at
@@ -6901,8 +6927,9 @@ html[data-octant-reduced-motion="true"] .callout {
    so a tiled card carries its hairline and no shadow; an arranged card still
    floats and keeps the shadow. */
 .zen-surface[data-layout="wall"] .zen-el {
-  /* The rim is the pane's own edge, not its elevation, so glass keeps it. */
-  box-shadow: var(--zen-glass-rim, none);
+  /* The pane's edge is its hairline outline (zen.css), not a shadow, so a
+     tiled pane keeps it. */
+  box-shadow: none;
 }
 .zen-el-head {
   display: flex;

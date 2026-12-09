@@ -15,7 +15,7 @@ export interface ThreadEnvironmentSummaryFacts {
   readonly branch?: string;
   /** The checkout's folder on disk, shown under the name. */
   readonly path?: string;
-  /** What kind of checkout the branch is on: a worktree, the main folder or a shared one. */
+  /** What kind of checkout the branch is on: a worktree, the main checkout or a shared folder. */
   readonly checkout?: string;
   readonly changes?: "clean" | "dirty";
   readonly workingLocation?: string;
@@ -110,7 +110,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           five plain groups below read in work order. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentCard groupId="where">
+        <EnvironmentCard caption="Where" controls groupId="where">
           {props.computer === undefined ? null : (
             <div className="thread-environment-dock__computer">{props.computer}</div>
           )}

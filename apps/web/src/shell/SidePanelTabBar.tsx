@@ -418,7 +418,6 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
             <IconButton
               className="side-panel-bar__add window-no-drag"
               icon={Plus}
-              iconSize={20}
               label={label}
               title=""
               type="button"

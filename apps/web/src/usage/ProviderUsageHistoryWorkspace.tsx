@@ -207,7 +207,7 @@ export function ProviderUsageHistoryWorkspace(props: {
               size="icon"
               aria-label="Back to app"
             >
-              <ArrowLeft aria-hidden="true" size={20} />
+              <ArrowLeft aria-hidden="true" size={16} />
             </OctantButton>
           )}
           {props.embedded === true ? null : <h2>Usage</h2>}
@@ -223,7 +223,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                 size="icon"
                 onClick={() => setRevision((value) => value + 1)}
               >
-                <RefreshCw aria-hidden="true" size={20} />
+                <RefreshCw aria-hidden="true" size={16} />
               </OctantButton>
               <UsageInfoMark label="About this history">
                 {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}

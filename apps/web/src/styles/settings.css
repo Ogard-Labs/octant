@@ -4658,8 +4658,8 @@ html[data-octant-increased-contrast="true"]
    the rail head's inset from the top, so the control is on the line of the
    rail's "Settings" title, and its box then stands 14px from the top: that
    inset and the 2px a 28px button stands inside the head's 32px line. The end
-   inset is the same 14px, so the glyph is 20px from both edges of a corner
-   rounded at 20px. On the page gutter the glyph stood 38px in from the right
+   inset is the same 14px, so the glyph stands as far from both edges of a
+   corner rounded at 20px. On the page gutter the glyph stood 38px in from the right
    and 14px from the top; on the reading column's edge, 64px in. */
 .settings-view--sheet .settings-view__workspace-titlebar {
   padding-top: var(--oct-space-3);

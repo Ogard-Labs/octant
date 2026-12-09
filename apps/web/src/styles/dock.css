@@ -61,9 +61,9 @@
 /* Environment floats over the focused thread (the pane's own place for it,
    `.workspace-pane__environment`), so with only Environment open the dock
    has no column at all, and beside a tool it is exactly the tool columns. The
-   card is a float: its fill, corner and shadow come from the float recipe in
-   components.css. One head names it and closes it; the body scrolls under the
-   head and holds Environment's panel. */
+   card has no head: its Pin and Close end its first section's caption row
+   (FloatingEnvironment), and the body that holds Environment's panel scrolls
+   as one. */
 .right-utility-dock[data-dock-card-only="true"] {
   display: none;
 }
@@ -77,18 +77,41 @@
   pointer-events: auto;
 }
 
-/* The float recipe in components.css loads last and sets the large corner; the
-   card takes the sheet's and steps just one whisper above the thread canvas so
-   it blends quietly instead of reading as a bright slab (maintainer request,
-   2026-12-07). */
-.workspace-pane__environment > .floating-environment,
-.shell-frame__environment > .floating-environment {
-  --octant-float: color-mix(in oklab, var(--octant-workspace) 97%, var(--octant-text-strong));
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
-  border-radius: var(--oct-radius-md);
-  box-shadow:
-    0 0 0 1px var(--octant-pane-line, var(--oct-border-soft)),
-    var(--oct-shadow-float);
+/* Every card has one surface, edge and corner: the composer's (maintainer
+   decision, 2026-12-07), the in-page card's recipe (.octant-card in
+   components.css): its fill, the large corner and one hairline drawn inside
+   the box, with no shadow and no frost. It stood a whisper off the thread with
+   the sheet's corner, a ring and a float shadow, three edges no other card
+   wore, and the float recipe's 40px blur stayed on it in a plain window. The
+   reduced-transparency and increased-contrast fills still come from the float
+   lists in components.css, as the in-page card's do. Every place the card
+   stands takes this (the thread's, the shell's corner a draft uses). */
+.floating-environment {
+  background: var(--octant-float-glass);
+  border: 0;
+  border-radius: var(--oct-radius-lg);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* The edge is drawn only where the card floats: pinned on a wide window it is
+   a column of the pane, and is given no edge rather than having one taken
+   away, which would read as a suppressed focus edge. */
+.floating-environment:not([data-pinned="true"]) {
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+@media (max-width: 680px) {
+  .workspace-pane__environment > .floating-environment[data-pinned="true"] {
+    outline: 1px solid var(--oct-hairline);
+    outline-offset: -1px;
+  }
+}
+
+html[data-octant-increased-contrast="true"] .floating-environment {
+  outline-color: var(--octant-border-strong);
 }
 
 /* Pinned inside the thread pane's trailing edge on wide windows: flat on the
@@ -105,35 +128,38 @@
   }
 }
 
-.floating-environment__head {
-  display: flex;
-  height: var(--oct-pane-header-h);
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
-  background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
-  box-shadow: inset 0 -1px 0 var(--oct-border-faint);
-}
-
-.floating-environment__actions {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-}
-
-.floating-environment__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-strong);
-}
-
+/* The body scrolls as one. It keeps the rows' inset above the first caption
+   and under the last row, so the last row does not sit on the card's edge. */
 .floating-environment__body {
   min-height: 0;
   flex: 1 1 auto;
+  padding: var(--oct-space-1) 0 var(--oct-space-2);
   overflow: hidden auto;
+}
+
+/* Pin and Close where no caption row holds them: a row of their own, ending
+   on the edge the caption row's controls end on. */
+.floating-environment__controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  padding-inline-end: calc(
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+
+.floating-environment__controls:empty {
+  display: none;
+}
+
+/* The one element Pin and Close live in, moved between the caption row and
+   the row above: it takes no box, so they lay out as the row's own items. */
+.floating-environment__controls-group {
+  display: contents;
+}
+
+.floating-environment__control {
+  flex: none;
 }
 
 /* The list takes its own height and the card scrolls as one, under its head. */
@@ -573,7 +599,9 @@
 /* The strip names the tool, so a tool's own head is the sheet's header row:
    one height, one ground, one hairline. Measured before this rule, seven
    heads stood 34–59px tall on three tints, and two hairline bars a few
-   pixels apart read as two rails. */
+   pixels apart read as two rails. The hairline is inside the row, as the tile
+   bar's is: a padded row over a border made the Browser's 36px, and its rule
+   stood 4px under the rule of the tile beside it. */
 .right-utility-dock__tool
   :is(
     .code-file-explorer__head,
@@ -585,9 +613,10 @@
   min-height: var(--oct-pane-header-h);
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 4px var(--oct-space-3) var(--oct-rail-pad-end);
+  padding: 0 var(--oct-space-3);
   background: transparent;
-  border-bottom: 1px solid var(--octant-pane-line, var(--oct-border));
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border));
 }
 
 /* A tool whose controls stand in the tile's bar keeps no header of its own. A
@@ -600,8 +629,8 @@
 }
 
 .right-utility-dock__tool [data-bar-hosted="true"] > .code-file-explorer__head {
-  height: 32px;
-  min-height: 32px;
+  height: var(--oct-pane-header-h);
+  min-height: var(--oct-pane-header-h);
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
@@ -741,25 +770,16 @@
 }
 
 /* Hosted, the header is the one 32px row on the bar's insets and hairline: it
-   says what the chat is about, and the thread menu stands in it as a 24px
-   control at the bar's 8px end inset. */
+   says what the chat is about, and the thread menu stands in it as a header
+   control, the 28px face with the 16px drawing, at the bar's 8px end inset.
+   The title stops a 4px step before it. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__header {
-  height: 32px;
-  min-height: 32px;
-  padding: 0 calc(var(--oct-space-2) + 24px + var(--oct-space-1)) 0 var(--oct-space-3);
+  height: var(--oct-pane-header-h);
+  min-height: var(--oct-pane-header-h);
+  padding: 0 calc(var(--oct-space-2) + var(--oct-rail-button-h) + var(--oct-space-1)) 0
+    var(--oct-space-3);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
-}
-
-.right-utility-dock__tool
-  .side-chat[data-bar-hosted="true"]
-  .chat-workspace__thread-actions
-  > .shell-icon-button {
-  top: var(--oct-space-1);
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
 }
 
 /* The side conversation's own thread menu joins the Side Chat rail at its
@@ -919,16 +939,33 @@
 
 /* The side panel's one bar: every open tool a tab, the + after the last. It
    is the sheet's top row beside the thread's header and drawn as that header
-   is, as tall, with no fill and no rule, so the two read as one line. Tabs
-   shrink together and their names ellipsize, as a browser's do; the bar never
-   takes a second row. */
+   is, as tall, with no fill. Tabs shrink together and their names ellipsize,
+   as a browser's do; the bar never takes a second row. */
 .side-panel-bar {
+  position: relative;
   display: flex;
   height: var(--oct-pane-header-h);
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
+}
+
+/* Over the tools, the bar's rule is its own last pixel row, as every tool
+   row's is (the Browser's address row draws its rule inside itself). Drawn as
+   the first tile's top edge it stood one row below the bar, so the bar was
+   33px with its rule and every other header 32px. A border, so forced colours
+   keeps it. */
+@media (min-width: 681px) {
+  .side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-bottom: 1px solid var(--octant-pane-line);
+    content: "";
+    pointer-events: none;
+  }
 }
 
 .side-panel-bar__tabs {
@@ -1137,6 +1174,20 @@
     border-top: 1px solid var(--octant-pane-line);
     border-left: 1px solid var(--octant-pane-line);
   }
+
+  /* On the sheet the panel draws its own leading line from the top edge (see
+     shell.css); a pane on that edge drawing it again doubled a line whose
+     colour is translucent. */
+  .shell-frame .dock-tile[data-leading="true"]::after {
+    border-left: 0;
+  }
+
+  /* A tile right under the panel's bar leaves the line between them to the
+     bar, which draws it inside itself. A tile under another tile keeps its
+     top edge: that is the line between the two. */
+  .dock-tile[data-top="true"]::after {
+    border-top: 0;
+  }
 }
 /* The tool gets a definite height to scroll within: the tile's body flexes to
    what the caption leaves, and the tool's own root flexes to the body, so a
@@ -1169,9 +1220,12 @@
 
 /* One bar per pane, under the tabs: the tool's own tabs (Files' open files)
    and its controls, the same for a tool alone and for one side of a split.
-   32px, on its own surface (a step off the pane) with the hairline inside it;
-   the tabs lead from the 12px inset, and the last control ends 8px from the
-   edge. A tool with nothing to put there has no bar at all. */
+   The sheet's header height, on the pane's own ground with the hairline
+   inside it: a pane's header has no tint of its own (a step off the pane read
+   as a second, darker header beside the thread's). The tabs lead from the
+   12px inset, and the last control ends 8px from the edge. A tool with
+   nothing to put there has no bar at all, and neither has one whose bar would
+   hold its More menu alone (SidePanelPanes). */
 .dock-tile__bar {
   display: flex;
   height: var(--oct-pane-header-h);
@@ -1181,7 +1235,7 @@
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
-  background: var(--octant-sidebar-fill);
+  background: transparent;
   /* The hairline is inside the bar, not a border that takes a pixel off the
      content box: the controls centre on the whole-pixel row. */
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
@@ -1442,13 +1496,13 @@
   right: 0;
   left: 0;
   flex-wrap: wrap;
-  min-height: 32px;
+  min-height: var(--oct-pane-header-h);
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .dock-tile__bar[data-fold="row"] .dock-tile__tool-cues > * {
-  min-height: 32px;
+  min-height: var(--oct-pane-header-h);
   max-width: 100%;
   align-items: center;
   flex: none;
@@ -1560,19 +1614,16 @@
   flex: none;
 }
 
+/* A header's icon control: the 28px ghost face with the 16px drawing, as
+   every control in a header on the sheet is. At 24px a tile's controls stood
+   a size under the thread header's beside them. */
 .dock-tile__control {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
   flex: none;
   padding: 0;
-}
-
-/* One glyph size in a 24px control (16), for Arrange and Close alike. */
-.dock-tile__control > svg {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
 }
 
 /* The hit area is 8px wide, centred on the edge between two tiles; the line
@@ -1656,9 +1707,11 @@
 
 /* A terminal is a screen set into the dock, not the dock itself. Run edge to
    edge, its cells' ground met the glass sheet as a hard black slab with no
-   frame, flush under the tab band; inset and rounded it reads as a plate. */
+   frame; inset and rounded it reads as a plate, with one gap all round. Flush
+   under the side panel's bar (from when the bar was a filled band), its own
+   top border stood one row under the bar's rule and read as a doubled line. */
 .right-utility-dock__tool:has(.code-terminal-pane) {
-  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  padding: var(--oct-space-2);
 }
 
 .right-utility-dock__tool .code-terminal-pane {
@@ -1982,7 +2035,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 
 .dock-artifacts__bar {
   display: flex;
-  height: 32px;
+  height: var(--oct-pane-header-h);
   align-items: center;
   justify-content: flex-end;
   padding: 0 var(--oct-space-2);

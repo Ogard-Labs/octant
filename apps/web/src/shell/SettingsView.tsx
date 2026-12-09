@@ -808,7 +808,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <X aria-hidden="true" size={20} />
+                  <X aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             ) : null}
@@ -920,7 +920,7 @@ export function SettingsView(props: SettingsViewProps) {
                 ref={navigationClose}
                 type="button"
               >
-                <X aria-hidden="true" size={20} />
+                <X aria-hidden="true" size={16} />
               </OctantIconButton>
             </header>
             <div className="settings-view__drawer-body">{navigation}</div>
@@ -3654,21 +3654,21 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-count-tiles") ? (
+          {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Show Inbox, Running, To review, and Done today as count tiles."
-              more="Off shows plain Inbox and Board rows."
-              focused={focusedSetting === settingId("sidebar-count-tiles")}
-              label="Count tiles"
+              description="Group the Status list under headings such as Needs you and Idle."
+              more="Off lists every thread in one run: what waits on you first, then the rest by activity."
+              focused={focusedSetting === settingId("sidebar-list-headings")}
+              label="Headings in the thread list"
               scope="app"
-              settingId="sidebar-count-tiles"
+              settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarCountTiles}
-                describedBy="sidebar-count-tiles-description"
-                label="Count tiles"
+                checked={props.settings.sidebarListHeadings === true}
+                describedBy="sidebar-list-headings-description"
+                label="Headings in the thread list"
                 onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarCountTiles: checked })
+                  props.onSettingsChange({ sidebarListHeadings: checked })
                 }
               />
             </SettingRow>
@@ -3697,9 +3697,33 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
+          {isAvailable("sidebar-usage") ? (
+            <SettingRow
+              description="A ring round your account face for the plan that runs out first, a Usage button above it, or neither."
+              focused={focusedSetting === settingId("sidebar-usage")}
+              label="Plan usage"
+              scope="app"
+              settingId="sidebar-usage"
+            >
+              <OctantToggleGroup<ShellSettings["sidebarUsagePresentation"]>
+                aria-label="Plan usage"
+                onValueChange={(value) => {
+                  const selected = value[0];
+                  if (selected !== undefined) {
+                    props.onSettingsChange({ sidebarUsagePresentation: selected });
+                  }
+                }}
+                value={[props.settings.sidebarUsagePresentation]}
+              >
+                <OctantToggleGroupItem value="ring">Ring</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="button">Button</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="hidden">Hidden</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </SettingRow>
+          ) : null}
           {isAvailable("mode-switcher") ? (
             <SettingRow
-              description="Two icon buttons, or a dropdown showing the current mode."
+              description="Two icon buttons, at the top of the icon rail when it always shows, or a dropdown showing the current mode."
               focused={focusedSetting === settingId("mode-switcher")}
               label="Mode switcher"
               scope="app"

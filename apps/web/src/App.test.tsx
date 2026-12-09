@@ -260,6 +260,13 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
 }
 
 /** Tests that need the side panel show it as a person does, from the thread's header. */
+/** The Board place, a row in the sidebar's list or a face on the rail beside it. */
+async function boardButton(): Promise<HTMLElement> {
+  const [board] = await screen.findAllByRole("button", { name: "Board" });
+  if (board === undefined) throw new Error("No Board place is offered.");
+  return board;
+}
+
 async function showRightUtilityDock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   const toggle = await waitFor(() => paneHeaderButton(/^(Show|Hide) side panel$/));
   if (toggle.getAttribute("aria-expanded") === "true") return;
@@ -1665,7 +1672,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).not.toBeInTheDocument();
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
-    expect(within(rail).getByRole("button", { name: /^Inbox, \d+$/ })).toBeVisible();
+    expect(within(rail).getByRole("button", { name: /^Inbox\b/ })).toBeVisible();
     // Show sidebar is one of the window's own controls, not the rail's, and only once.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Show sidebar" })).toHaveLength(1);
@@ -1727,12 +1734,33 @@ describe("App", () => {
         within(cluster)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label"));
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
+      const modeSwitch = () => screen.getByRole("group", { name: "Workspace mode" });
+      const modes = within(modeSwitch())
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+      expect(modes.length).toBeGreaterThanOrEqual(2);
+      // The mode switch heads a rail that stands in both sidebar states, and
+      // otherwise stands after Forward; in neither case does it move when the
+      // sidebar is hidden.
+      const modesInRail = iconRail === "always";
+      const modesInRow = modesInRail ? [] : modes;
+      const modeSwitchHome = () =>
+        modesInRail ? document.querySelector(".sidebar-rail") : cluster;
+      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modesInRow]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      expect(names()).toEqual([
+        "Show sidebar",
+        "Back",
+        "Forward",
+        ...modesInRow,
+        "Search",
+        "New thread",
+      ]);
       for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
@@ -1740,6 +1768,38 @@ describe("App", () => {
       expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
     },
   );
+
+  it("keeps the dropdown mode switch in the window's row, even where the rail stands in both sidebar states", async () => {
+    const shell = codeShellBootstrap();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client({
+          ...shell,
+          settings: {
+            ...shell.settings,
+            modeSwitcherPresentation: "dropdown",
+            sidebarCollapsedPresentation: "always",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+    ).toBeVisible();
+    const cluster = screen.getByRole("group", { name: "Window controls" });
+    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    const rail = document.querySelector<HTMLElement>(".sidebar-rail");
+    expect(rail).not.toBeNull();
+    expect(rail?.querySelector(".sidebar-rail__modes")).toBeNull();
+  });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
     const user = userEvent.setup();
@@ -2533,9 +2593,8 @@ describe("App", () => {
     await user.keyboard("review finished");
     await user.keyboard("{Enter}");
 
-    // Nothing in this fixture is waiting, and the tile says the same.
+    // Nothing in this fixture is waiting, and the page says so.
     expect(await screen.findByRole("heading", { level: 1, name: "To review" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "To review, 0" })).toBeVisible();
     expect(screen.getByText("Nothing waiting for review")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back to workspace" }));
@@ -4266,10 +4325,11 @@ describe("App", () => {
       expect.objectContaining({
         kind: "replace-settings",
         settings: expect.objectContaining({
-          sidebarRowProperties: {
-            ...defaults,
+          // The Activity row's mirrored properties follow its three-line
+          // layout, which carries the branch; only the Projects row changes.
+          sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
-          },
+          }),
         }),
       }),
     );
@@ -7024,7 +7084,13 @@ describe("App", () => {
       );
 
       await openSidebarProject(user, "Octant");
-      const report = await screen.findByRole("region", { name: "Project report" });
+      // The report arrives after on-demand loads that took 2.9 to 4.2 seconds
+      // when no earlier test had opened a Project, past the default wait.
+      const report = await screen.findByRole(
+        "region",
+        { name: "Project report" },
+        { timeout: 10_000 },
+      );
       await user.click(
         within(report).getByRole("button", { name: "Open Fix updater retries beside the Project" }),
       );
@@ -7867,7 +7933,9 @@ describe("App", () => {
     expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
-    expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
+    // The mode switch is one of the window's own controls, out of the drag.
+    expect(within(sidebar).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(within(controls).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
     // The head finds with a field, always shown, and starts with an icon button
@@ -7890,8 +7958,8 @@ describe("App", () => {
     expect(composeButton("New thread")).toBeVisible();
     await user.click(within(sidebar).getByRole("button", { name: "More destinations" }));
     expect(await screen.findByRole("menuitem", { name: "Plugins" })).toBeVisible();
-    // The Board's row became the Running tile; the tile goes to the same place.
-    expect(screen.getByRole("button", { name: /^Running, \d+$/ })).toBeVisible();
+    // The Board is a place of its own, a row in the list.
+    expect(within(sidebar).getByRole("button", { name: "Board" })).toBeVisible();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);
     // The directory loads on demand.
@@ -7912,7 +7980,7 @@ describe("App", () => {
         name: /Octant, Code Project, Relink required/,
       }),
     ).toBeVisible();
-    for (const destination of [/^Running, \d+$/, "Pull requests", /^Inbox, \d+$/]) {
+    for (const destination of ["Board", "Pull requests", /^Inbox\b/]) {
       await user.click(within(sidebar).getByRole("button", { name: destination }));
       expect(within(sidebar).queryByRole("region", { name: "Projects sidebar" })).toBeNull();
       expect(document.querySelector(".shell-frame")).not.toHaveClass(
@@ -8919,7 +8987,7 @@ describe("App", () => {
 
     // The Board is a page about many threads; while it is up the dock steps
     // aside and the page has the pane.
-    await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
+    await user.click(await boardButton());
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument(),
     );
@@ -8968,7 +9036,7 @@ describe("App", () => {
     // The Board is a page about many threads and shows none of them, so the
     // panel steps aside the way the dock does instead of keeping a quarter of
     // the viewport for one thread's terminal.
-    await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
+    await user.click(await boardButton());
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument(),
     );
