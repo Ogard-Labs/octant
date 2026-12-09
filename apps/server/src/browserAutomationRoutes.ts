@@ -1396,6 +1396,10 @@ export function createBrowserAutomationRouteHandler(
                 windowId,
                 request: pictured,
                 actor,
+                relayedBy:
+                  authenticatedPrincipal.kind === "remote-device"
+                    ? { kind: "device", deviceId: String(authenticatedPrincipal.deviceId) }
+                    : { kind: "local-window" },
                 // The person's own typed address: a window of this computer,
                 // or a device the host's own person paired at Full, which is
                 // that person (maintainer decision, 2026-11-26). Its redirects

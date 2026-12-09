@@ -742,6 +742,51 @@ describe("browser automation routes", () => {
     );
   });
 
+  it("names who relayed an action, so a window's click on a held headless page takes it back and another device's is refused", async () => {
+    const body = JSON.stringify({
+      actionId: "70000000-0000-4000-8000-000000000001",
+      contextId,
+      correlationId: "80000000-0000-4000-8000-000000000001",
+      authority,
+      kind: "click",
+      point: { x: 0.5, y: 0.5 },
+    });
+    const fromWindow = new Request("http://127.0.0.1/api/browser/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body,
+    });
+    expect((await handler(fromWindow))?.status).toBe(200);
+    expect(service.act).toHaveBeenLastCalledWith(
+      expect.objectContaining({ relayedBy: { kind: "local-window" } }),
+    );
+
+    const fromDevice = new Request("http://127.0.0.1/api/browser/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body,
+    });
+    bindPrincipalRouteContext(fromDevice, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "90000000-0000-4000-8000-000000000001" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: windowId,
+    });
+    expect((await handler(fromDevice))?.status).toBe(200);
+    expect(service.act).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        relayedBy: { kind: "device", deviceId: "90000000-0000-4000-8000-000000000001" },
+      }),
+    );
+  });
+
   it("refuses a paired device that asks to record the host's page", async () => {
     for (const kind of ["record-start", "record-stop"]) {
       const request = new Request("http://127.0.0.1/api/browser/actions", {

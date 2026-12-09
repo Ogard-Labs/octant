@@ -112,7 +112,7 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
 
   pairedControl: NonNullable<BrowserRuntimePort["pairedControl"]> = async (command, signal) => {
     const owner = this.#owned(command.contextId);
-    if (owner !== this.#native || owner.pairedControl === undefined) return { status: "refused" };
+    if (owner.pairedControl === undefined) return { status: "refused" };
     return owner.pairedControl(command, signal);
   };
 

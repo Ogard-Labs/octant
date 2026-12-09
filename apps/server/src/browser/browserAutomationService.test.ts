@@ -438,11 +438,13 @@ describe("BrowserAutomationService", () => {
   });
 
   it.each([
-    { mode: "code" as const, unattended: true, dedicated: false },
-    { mode: "code" as const, unattended: false, dedicated: true },
-  ])(
+    { mode: "code" as const, unattended: true, dedicated: false, presentation: "native-live" },
+    { mode: "code" as const, unattended: false, dedicated: true, presentation: "native-live" },
+    { mode: "code" as const, unattended: false, dedicated: true, presentation: "headless" },
+    { mode: "chat" as const, unattended: false, dedicated: false, presentation: "headless" },
+  ] as const)(
     "does not offer a paired hold target for excluded resource %j",
-    async ({ mode, unattended, dedicated }) => {
+    async ({ mode, unattended, dedicated, presentation }) => {
       const authority = { ...authorityOne, mode };
       const pairedControl = vi.fn<NonNullable<BrowserRuntimePort["pairedControl"]>>(async () => ({
         status: "refused",
@@ -450,7 +452,7 @@ describe("BrowserAutomationService", () => {
       const f = harness({ authority, unattended, pairedControl });
       vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
         f.contexts.add(id);
-        return "native-live";
+        return presentation;
       });
       await f.service.create({
         windowId,
@@ -465,6 +467,266 @@ describe("BrowserAutomationService", () => {
       await f.service.close();
     },
   );
+
+  describe("a paired device's hold on a headless page", () => {
+    const headlessTarget = () =>
+      Schema.decodeUnknownSync(PairedBrowserNativeTarget)({
+        tabId: "tab-1",
+        documentVersion: "b".repeat(64),
+        origin: "https://example.com",
+        originPolicyVersion: "policy-v1",
+        viewport: { width: 1280, height: 800 },
+        devicePixelRatio: 1,
+      });
+    const headlessControl = () =>
+      vi.fn<NonNullable<BrowserRuntimePort["pairedControl"]>>(async (command) => {
+        if (command.operation === "inspect") return { status: "target", target: headlessTarget() };
+        if (command.operation === "claim") return { status: "claimed" };
+        if (command.operation === "frame")
+          return {
+            status: "frame",
+            frame: {
+              frameId: 1,
+              documentVersion: headlessTarget().documentVersion,
+              viewport: { width: 1280, height: 800 },
+              devicePixelRatio: 1,
+              jpegBase64: "AAAA",
+            },
+          };
+        if (command.operation === "release") return { status: "released" };
+        return { status: "refused" };
+      });
+    const leaseId = decodePairedBrowserLeaseId("a7880000-0000-4000-8000-000000000003");
+    const expiresAt = () =>
+      Schema.decodeUnknownSync(UtcTimestamp)(new Date(Date.now() + 30_000).toISOString());
+
+    it("lets a person-paired device take over a headless page and stream its frames", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        expect(
+          await host.claim({
+            target: inspected.target,
+            nativeTarget: inspected.nativeTarget,
+            leaseId,
+            deviceId: "device-1",
+            deviceName: "Paired phone",
+            expiresAt: expiresAt(),
+          }),
+        ).toBe(true);
+        expect(await host.frame(inspected.target, leaseId)).toMatchObject({
+          status: "frame",
+          frame: { frameId: 1 },
+        });
+        expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
+          waitingForPerson: "take-over",
+          remoteHolder: { deviceName: "Paired phone" },
+        });
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("refuses the agent's next call while a device holds a headless page", async () => {
+      const f = harness({ pairedControl: headlessControl() });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+        });
+        vi.mocked(f.runtime.act).mockClear();
+        const answered = await f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        expect(answered.failure?.category).toBe("unavailable");
+        expect(f.runtime.act).not.toHaveBeenCalled();
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("a take-over asked while an agent action runs waits for it and then holds the page, and no new agent action starts in between", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        const step = Promise.withResolvers<void>();
+        vi.mocked(f.runtime.act).mockImplementationOnce(async () => {
+          await step.promise;
+          return { url: "https://example.com/start", title: "Thread one" };
+        });
+        const running = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(f.runtime.act).toHaveBeenCalledTimes(1));
+        let claimed: boolean | undefined;
+        const claiming = host
+          .claim({
+            target: inspected.target,
+            nativeTarget: inspected.nativeTarget,
+            leaseId,
+            deviceId: "device-1",
+            deviceName: "Paired phone",
+            expiresAt: expiresAt(),
+          })
+          .then((value) => {
+            claimed = value;
+            return value;
+          });
+        await Promise.resolve();
+        expect(claimed).toBeUndefined();
+        expect(pairedControl.mock.calls.map(([command]) => command.operation)).toEqual(["inspect"]);
+        // The reservation holds the page: the agent's next call, queued
+        // behind its running step, does not run.
+        const next = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        step.resolve();
+        await running;
+        expect((await next).failure?.category).toBe("unavailable");
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(await claiming).toBe(true);
+        expect(pairedControl.mock.calls.map(([command]) => command.operation)).toEqual([
+          "inspect",
+          "claim",
+        ]);
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("gives the page back when the device goes away while the agent's step runs", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        const step = Promise.withResolvers<void>();
+        vi.mocked(f.runtime.act).mockImplementationOnce(async () => {
+          await step.promise;
+          return { url: "https://example.com/start", title: "Thread one" };
+        });
+        const running = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(f.runtime.act).toHaveBeenCalledTimes(1));
+        const device = new AbortController();
+        const claiming = host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+          signal: device.signal,
+        });
+        device.abort();
+        expect(await claiming).toBe(false);
+        expect(f.service.inspectThread(windowId, threadOne).waitingForPerson).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+        step.resolve();
+        await running;
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("a window's action on a held headless page takes it back and runs, and another device's is refused", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      const reclaimed: Array<string> = [];
+      f.service.onPairedLeaseReclaimed((contextId) => reclaimed.push(String(contextId)));
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+        });
+        vi.mocked(f.runtime.act).mockClear();
+        const elsewhere = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "device", deviceId: "device-2" },
+        });
+        expect(elsewhere.failure?.message).toContain("Another paired device holds this page");
+        expect(f.runtime.act).not.toHaveBeenCalled();
+        expect(reclaimed).toEqual([]);
+
+        const atWindow = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "local-window" },
+        });
+        expect(atWindow.failure).toBeUndefined();
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(reclaimed).toEqual([String(contextOne)]);
+        expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
+          waitingForPerson: "take-over",
+        });
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+      } finally {
+        await f.service.close();
+      }
+    });
+  });
 
   it("keeps the person hold when revocation overlaps a delayed native paired hand-back", async () => {
     const now = Date.now();

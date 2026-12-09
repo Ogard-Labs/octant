@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { decodeBrowserFlow } from "@octant/contracts";
+import { decodePairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
 import { isBrowserRecordingPoster } from "@octant/domain";
 import type {
   BrowserAccessibilityAudit,
@@ -89,6 +90,15 @@ const pages: Record<string, string> = {
       <button type="submit">Continue</button>
     </form>
     <script>document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); document.title = "Submitted"; });</script>`,
+  "/held": `<!doctype html><title>Held</title>
+    <style>body{margin:0}</style>
+    <input id="field" style="position:absolute;left:0;top:0;width:100%;height:100px;font-size:40px"
+      oninput="document.title='typed:'+this.value">
+    <a id="next" href="/held-next" style="position:absolute;left:0;top:300px;width:100%;height:100px;display:block">Next</a>`,
+  "/held-next": `<!doctype html><title>Held next</title>
+    <style>body{margin:0;height:5000px}</style>
+    <script>addEventListener("scroll", () => { document.title = "scrolled:" + (scrollY > 0); });</script>
+    <p>Next page</p>`,
   "/form": `<!doctype html><title>Form</title>
     <h1>Order</h1>
     <p>Pick a size and press Save.</p>
@@ -2014,6 +2024,95 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(after.isError).toBe(false);
     expect(after.result.note).toBeUndefined();
+    await tool.stop();
+  });
+
+  it("a device's tap, scroll and typing reach a headless page, and a tap aimed at an old frame is refused", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const { height } = inspected.nativeTarget.viewport;
+    const frame = async () => {
+      const answered = await host.frame(inspected.target, leaseId);
+      if (answered.status !== "frame") throw new Error(`Expected a frame, got ${answered.status}`);
+      return answered.frame;
+    };
+    const first = await frame();
+    expect(first.jpegBase64.startsWith("/9j/")).toBe(true);
+    const context = tool.service.inspectThread(windowId, threadId).context;
+    if (context === undefined) throw new Error("no page");
+    const title = async () =>
+      (await runtime.peek(context.contextId, new AbortController().signal)).title;
+
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: first.frameId, x: 0.5, y: 50 / height },
+        { kind: "text", text: "hello" },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hello"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "key", phase: "down", key: "Backspace", code: "Backspace" },
+        { kind: "key", phase: "up", key: "Backspace", code: "Backspace" },
+        { kind: "composition", phase: "start", text: "x" },
+        { kind: "composition", phase: "commit", text: "x" },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hellx"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "long-press", frameId: first.frameId, x: 0.5, y: 50 / height, durationMs: 300 },
+        {
+          kind: "drag",
+          frameId: first.frameId,
+          points: [
+            { x: 0.2, y: 600 / height },
+            { x: 0.4, y: 600 / height },
+          ],
+        },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+
+    const second = await frame();
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 350 / height },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toBe("Held next"));
+
+    // The tap's own frame showed the page before it moved on.
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 0.5 },
+      ]),
+    ).toMatchObject({ status: "refused", reason: "stale-frame" });
+
+    const third = await frame();
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "scroll", frameId: third.frameId, x: 0.5, y: 0.5, deltaX: 0, deltaY: 600 },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toBe("scrolled:true"));
+
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
     await tool.stop();
   });
 

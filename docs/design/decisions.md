@@ -3836,13 +3836,14 @@ Status: Built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Cook
 
 ### A paired device holds a Browser page
 
-A Full device takes over, drives and hands back a page of the desktop's native Browser, answers `sign-in`, uses profile pages, and runs flows, as a window does (maintainer request, 2026-11-18). Who counts is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
+A Full device takes over, drives and hands back a page of the desktop's native Browser or the headless Browser, answers `sign-in`, uses profile pages, and runs flows, as a window does (maintainer request, 2026-11-18; headless pages 2026-12-07). Who counts is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
 
-- Take over opens a lease bound to the page and the device's session; local input at the Mac reclaims the page at once.
+- Take over opens a lease bound to the page and the device's session; local input at the Mac reclaims the page at once. On a headless page a window's relayed action takes the page back and runs, and another device's is refused.
+- A take-over asked while the agent acts reserves the page and starts when the running action ends (2026-12-07). A lease has no idle end, no input rate cap and no host lease cap; frames reach 7680 by 4320 at 30 a second.
 - The device sends only input events, never a URL, script, clipboard read, path or credential operation. The host's clipboard never reaches it.
 - Frames and input are person-only: never in observations, captures, the journal or logs, and the agent is paused for the lease. Holds are journaled.
 - A hub-roster device, an agent grant and a caller with no session are refused `remote-control-not-person`.
-- On the page it holds, the device grants a site login permission and runs its fill steps (maintainer decision, 2026-12-01). It picks from the saved logins for the page's exact site, listed by name and id alone; its review and fill plan are bound to its session; it sees only the page's own site among the item's websites; the host types the value; the journal names the device. A device below Full, another hub member, an agent grant and a device not holding the page are refused.
+- On the native page it holds, the device grants a site login permission and runs its fill steps (maintainer decision, 2026-12-01); a headless page has no brokered fill. It picks from the saved logins for the page's exact site, listed by name and id alone; its review and fill plan are bound to its session; it sees only the page's own site among the item's websites; the host types the value; the journal names the device. A device below Full, another hub member, an agent grant and a device not holding the page are refused.
 - A live real-device smoke in the packaged app is still owed.
 
 Status: Built. Since: 2026-11-18. Detail: [Browser for agents: A paired device holds the page](browser-agent-tool.md#a-paired-device-holds-the-page) and [Browser profiles: What a paired device sees of a signed-in page](browser-profiles.md#what-a-paired-device-sees-of-a-signed-in-page).

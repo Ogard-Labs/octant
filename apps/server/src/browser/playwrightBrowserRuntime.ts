@@ -1,7 +1,10 @@
 import {
   BROWSER_RECORDING_ENCODER_PAGE,
   BROWSER_RECORDING_ENCODER_URL,
+  BrowserPairedControl,
   BrowserRecordingVideo,
+  dispatchPairedInputEvent,
+  type PairedControlPage,
   captureBrowserFeedbackPoint,
   pickReadsAddress,
   startBrowserRecordingEncoder,
@@ -15,6 +18,7 @@ import {
   awaitQuietPage,
   BrowserRecordingFrames,
   browserRecordingFrameKept,
+  browserRecordingFrameSize,
   browserRecordingLimits,
   answerBrowserDialog,
   BROWSER_SETTLE_CAP_MS,
@@ -78,6 +82,13 @@ import {
   MAX_BROWSER_DIAGNOSTIC_TEXT_CHARACTERS,
 } from "@octant/contracts/browser-automation";
 import { browserDownloadHoldRoot, prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
+import {
+  MAX_PAIRED_BROWSER_FRAME_HEIGHT,
+  MAX_PAIRED_BROWSER_FRAME_WIDTH,
+  PairedBrowserDocumentVersion,
+  type PairedBrowserNativeCommand,
+  type PairedBrowserNativeResult,
+} from "@octant/contracts/paired-browser-control";
 import {
   DownloadFolderWatch,
   PlaywrightDownloadHold,
@@ -200,6 +211,12 @@ export interface PlaywrightPagePort {
   on?(event: "download", listener: (download: PlaywrightDownloadPort) => void): void;
   /** The page closed; the navigation guard's protocol session ends with it. */
   on?(event: "close", listener: () => void): void;
+  /**
+   * A file chooser opened. Only a paired device's hold listens: while it
+   * does, the page's choosers wait for the device's file.
+   */
+  on?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
+  off?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
   locator(selector: string): {
     evaluate<T, Argument = void>(
       expression: (element: Element, argument: Argument) => T,
@@ -263,6 +280,12 @@ export type PlaywrightDocumentPort = Pick<
   | "url"
   | "$"
 >;
+
+export interface PlaywrightFileChooserPort {
+  isMultiple(): boolean;
+  setFiles(files: ReadonlyArray<string>): Promise<void>;
+  element(): { getAttribute(name: string): Promise<string | null> };
+}
 
 export interface PlaywrightElementPort {
   contentFrame(): Promise<PlaywrightDocumentPort | null>;
@@ -466,6 +489,9 @@ interface StartingRecording {
   answer?: (recording: Promise<BrowserRuntimeRecording>) => void;
 }
 
+/** A device's hold and its watchers share one picture of the page for this long: 30 a second. */
+const PAIRED_FRAME_REUSE_MS = 1_000 / 30;
+
 /** How long starting a recording waits for the page's first frame. */
 const FIRST_FRAME_WAIT_MS = 2_000;
 
@@ -559,6 +585,24 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
   readonly #processExitListeners = new Set<() => void>();
+  /** A paired device's hold on a headless page; see `pairedControl`. */
+  readonly #paired = new BrowserPairedControl({ page: (command) => this.#pairedPage(command) });
+  readonly #pairedSessions = new WeakMap<
+    PlaywrightPagePort,
+    Promise<PlaywrightProtocolSessionPort>
+  >();
+  /**
+   * The device's own inputs and file choices on a page. The engine counts
+   * them on the lease too, and a page whose count runs ahead of the lease's
+   * was used by someone else: the server takes a headless page back for a
+   * window's action, so only the device moves this one.
+   */
+  readonly #pairedInputs = new WeakMap<PlaywrightPagePort, number>();
+  /** One picture of a page at a time, shared by a device's hold and its watchers. */
+  readonly #pairedFrames = new WeakMap<
+    PlaywrightPagePort,
+    { readonly at: number; readonly bytes: Promise<Uint8Array> }
+  >();
   #browser: PlaywrightBrowserPort | undefined;
   #launching: Promise<PlaywrightBrowserPort> | undefined;
   #launchGeneration = 0;
@@ -1026,6 +1070,139 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     } finally {
       if (safetyTimer !== undefined) clearTimeout(safetyTimer);
     }
+  }
+
+  /**
+   * A person-paired device's hold on a headless page: the page's picture and
+   * the device's touch, scroll, key, text and composition input, through the
+   * same engine and debugger commands as the desktop's native page. The
+   * server decides who holds the page; this only serves the lease it names.
+   */
+  pairedControl = (
+    command: PairedBrowserNativeCommand,
+    signal: AbortSignal,
+  ): Promise<PairedBrowserNativeResult> => this.#paired.execute(command, signal);
+
+  #pairedPage(command: PairedBrowserNativeCommand): PairedControlPage | undefined {
+    const owned = this.#contexts.get(command.contextId);
+    const page = owned?.page;
+    const tab = owned?.tabs.find((entry) => entry.page === page);
+    if (owned === undefined || page === undefined || tab === undefined) return undefined;
+    let origin: string;
+    try {
+      origin = new URL(page.url()).origin;
+    } catch {
+      return undefined;
+    }
+    if (origin === "null") return undefined;
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    const viewport = {
+      width: Math.min(MAX_PAIRED_BROWSER_FRAME_WIDTH, Math.max(1, Math.round(size.width))),
+      height: Math.min(MAX_PAIRED_BROWSER_FRAME_HEIGHT, Math.max(1, Math.round(size.height))),
+    };
+    const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+    return {
+      identity: page,
+      contextId: String(command.contextId),
+      target: {
+        tabId: tab.tabId,
+        documentVersion: PairedBrowserDocumentVersion.make(
+          digest(`${tab.tabId}\n${tab.navigation.documentGeneration}\n${page.url()}`),
+        ),
+        origin,
+        originPolicyVersion: digest([...owned.allowedOrigins].sort().join("\n")).slice(0, 32),
+        viewport,
+        devicePixelRatio: 1,
+      },
+      inputViewport: viewport,
+      personInputs: this.#pairedInputs.get(page) ?? 0,
+      privateCustody: this.#activeScriptPages.has(page),
+      nativePromptOpen: false,
+      capture: async () => {
+        const bytes = await this.#pairedFrame(page);
+        return {
+          isEmpty: () => bytes.byteLength === 0,
+          toJPEG: () => bytes,
+          getSize: () => browserRecordingFrameSize(bytes) ?? { width: 0, height: 0 },
+        };
+      },
+      input: async (events, width, height, canContinue) => {
+        this.#pairedInputs.set(page, (this.#pairedInputs.get(page) ?? 0) + 1);
+        const session = await this.#pairedSession(page);
+        const send = (method: string, parameters?: Record<string, unknown>) =>
+          session.send(method, parameters);
+        const toPoint = (nx: number, ny: number) => ({
+          x: Math.min(width - 1, Math.max(0, Math.floor(nx * width))),
+          y: Math.min(height - 1, Math.max(0, Math.floor(ny * height))),
+        });
+        try {
+          for (const event of events) {
+            if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
+            await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue);
+          }
+        } catch (error) {
+          await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }).catch(
+            () => undefined,
+          );
+          throw error;
+        }
+      },
+      observe: () => () => {
+        if (this.#activeScriptPages.has(page)) throw new Error("A page script holds the page.");
+      },
+      startFileChooserInterception: (onChooser) => {
+        if (page.on === undefined || page.off === undefined) return () => undefined;
+        const listener = (chooser: PlaywrightFileChooserPort) => {
+          void chooser
+            .element()
+            .getAttribute("accept")
+            .catch(() => null)
+            .then((accept) =>
+              onChooser({
+                accept: (accept ?? "")
+                  .split(",")
+                  .map((entry) => entry.trim().slice(0, 128))
+                  .filter((entry) => entry.length > 0),
+                multiple: chooser.isMultiple(),
+                resolve: async (paths) => {
+                  this.#pairedInputs.set(page, (this.#pairedInputs.get(page) ?? 0) + 1);
+                  await chooser.setFiles(chooser.isMultiple() ? paths : paths.slice(0, 1));
+                  return true;
+                },
+              }),
+            );
+        };
+        page.on("filechooser", listener);
+        return () => page.off?.("filechooser", listener);
+      },
+    };
+  }
+
+  /** The page's JPEG picture, taken at most once per frame interval however many read it. */
+  #pairedFrame(page: PlaywrightPagePort): Promise<Uint8Array> {
+    const now = performance.now();
+    const cached = this.#pairedFrames.get(page);
+    if (cached !== undefined && now - cached.at < PAIRED_FRAME_REUSE_MS) return cached.bytes;
+    const bytes = page.screenshot({ type: "jpeg", quality: 70, scale: "css" });
+    this.#pairedFrames.set(page, { at: now, bytes });
+    return bytes;
+  }
+
+  #pairedSession(page: PlaywrightPagePort): Promise<PlaywrightProtocolSessionPort> {
+    const existing = this.#pairedSessions.get(page);
+    if (existing !== undefined) return existing;
+    const opening = page.context?.().newCDPSession(page);
+    if (opening === undefined) return Promise.reject(new Error("No protocol session."));
+    const kept = opening
+      .then(async (session) => {
+        return session;
+      })
+      .catch((error: unknown) => {
+        this.#pairedSessions.delete(page);
+        throw error;
+      });
+    this.#pairedSessions.set(page, kept);
+    return kept;
   }
 
   async inspectTarget(

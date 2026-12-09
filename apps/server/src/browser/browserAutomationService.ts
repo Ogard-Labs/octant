@@ -344,6 +344,8 @@ interface OwnedContext {
   peekedAt: number | undefined;
   /** Agent actions queued or running on this page. */
   agentActions: number;
+  /** Called once each when `agentActions` next reaches zero: a take-over waiting for the agent's step. */
+  agentIdle: Array<() => void>;
   credentialEpoch: number;
   credentialFill:
     | {
@@ -802,6 +804,7 @@ export class BrowserAutomationService {
       contentHash: undefined,
       peekedAt: undefined,
       agentActions: 0,
+      agentIdle: [],
       credentialEpoch: 0,
       credentialFill: undefined,
       agentActedAt: undefined,
@@ -1296,8 +1299,7 @@ export class BrowserAutomationService {
             stale: true,
           };
       }
-      owned.agentActions--;
-      owned.agentActedAt = this.#now();
+      this.#agentActionEnded(owned);
     }
   }
 
@@ -1369,6 +1371,15 @@ export class BrowserAutomationService {
      * never added, and the agent stays off it.
      */
     readonly startedBy?: "person";
+    /**
+     * Set only by the action route, for the person's own relayed action: a
+     * window of this computer, or the paired device it came from. On a
+     * headless page a device holds, a window's action takes the page back and
+     * another device's is refused.
+     */
+    readonly relayedBy?:
+      | { readonly kind: "local-window" }
+      | { readonly kind: "device"; readonly deviceId: string };
   }): Promise<BrowserAutomationSnapshot> {
     const owned = this.#contexts.get(input.request.contextId);
     const foreign =
@@ -1396,6 +1407,29 @@ export class BrowserAutomationService {
         { category: "unauthorized", message: "Browser context is not owned by this thread." },
         "failed",
       );
+    }
+    const heldBy = this.#pairedLeases.get(owned.record.contextId);
+    if (
+      heldBy !== undefined &&
+      input.relayedBy !== undefined &&
+      owned.record.presentation !== "native-live"
+    ) {
+      // A native page's own input gate reclaims it; a headless page has none,
+      // so the window's relayed action is the person taking the page back.
+      if (input.relayedBy.kind === "local-window") {
+        this.#reclaimPairedLease(owned.record.contextId);
+      } else if (input.relayedBy.deviceId !== heldBy.deviceId) {
+        if (input.releaseUpload !== undefined) void input.releaseUpload().catch(() => undefined);
+        // Answer the caller alone: the refusal is not the page's failure.
+        return failedSnapshot(
+          owned.threadId,
+          {
+            category: "unavailable",
+            message: "Another paired device holds this page, so this action did not run.",
+          },
+          owned.status,
+        );
+      }
     }
     let releaseUpload = input.releaseUpload;
     if (
@@ -1466,8 +1500,7 @@ export class BrowserAutomationService {
       return byAgent ? this.#withPersonNotice(owned, answered) : answered;
     } finally {
       if (byAgent) {
-        owned.agentActions -= 1;
-        owned.agentActedAt = this.#now();
+        this.#agentActionEnded(owned);
       }
       if (releaseUpload !== undefined) this.#keepUpload(owned, releaseUpload);
     }
@@ -1662,8 +1695,7 @@ export class BrowserAutomationService {
         };
       });
     } finally {
-      owned.agentActions -= 1;
-      owned.agentActedAt = this.#now();
+      this.#agentActionEnded(owned);
     }
   }
 
@@ -4282,6 +4314,33 @@ export class BrowserAutomationService {
     return () => this.#pairedSignInSettled.delete(listener);
   }
 
+  #agentActionEnded(owned: OwnedContext): void {
+    owned.agentActions -= 1;
+    owned.agentActedAt = this.#now();
+    if (owned.agentActions > 0) return;
+    const waiting = owned.agentIdle.splice(0);
+    for (const resume of waiting) resume();
+  }
+
+  /** Resolves true once no agent action runs on the page, false if `signal` ends first. */
+  #agentActionsSettled(owned: OwnedContext, signal: AbortSignal): Promise<boolean> {
+    if (owned.agentActions === 0) return Promise.resolve(!signal.aborted);
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const resume = () => {
+        signal.removeEventListener("abort", stop);
+        resolve(!signal.aborted);
+      };
+      const stop = () => {
+        const index = owned.agentIdle.indexOf(resume);
+        if (index >= 0) owned.agentIdle.splice(index, 1);
+        resolve(false);
+      };
+      owned.agentIdle.push(resume);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+  }
+
   #reclaimPairedLease(contextId: BrowserContextId): void {
     this.#pairedLeases.delete(contextId);
     const owned = this.#contexts.get(contextId);
@@ -4296,7 +4355,10 @@ export class BrowserAutomationService {
     for (const listener of this.#pairedPageEnded) listener(contextId);
   }
 
-  /** Paired-device remote hold over any active, non-dedicated native page (Work or Code, Private or Profile). */
+  /**
+   * Paired-device remote hold over any active, non-dedicated page of the
+   * native or the headless Browser (Work or Code, Private or Profile).
+   */
   pairedBrowserHost(): PairedBrowserHost {
     const profileKindOf = (owned: OwnedContext): PairedBrowserProfileKind =>
       owned.record.policy.profile?.kind ?? "private";
@@ -4305,7 +4367,6 @@ export class BrowserAutomationService {
       owned.record.state === "active" &&
       !owned.dedicated &&
       owned.record.authority.mode !== "chat" &&
-      owned.record.presentation === "native-live" &&
       !owned.abort.signal.aborted &&
       !this.#isUnattendedScope(owned.windowId) &&
       this.#authorityIsActive(owned) &&
@@ -4373,23 +4434,48 @@ export class BrowserAutomationService {
         const owned = this.#contexts.get(target.contextId);
         return eligible(owned) && String(owned.threadId) === String(target.threadId);
       },
-      claim: async ({ target, nativeTarget, leaseId, deviceId, deviceName, expiresAt }) => {
+      claim: async ({ target, nativeTarget, leaseId, deviceId, deviceName, expiresAt, signal }) => {
         const owned = this.#contexts.get(target.contextId);
-        if (!eligible(owned) || owned.agentActions > 0 || this.#pairedLeases.has(target.contextId))
-          return false;
+        if (!eligible(owned) || this.#pairedLeases.has(target.contextId)) return false;
+        // The page is reserved at once: the person's hold refuses the agent's
+        // next call while its running action finishes, then the lease starts.
+        let releasedHold: (() => void) | undefined;
         if (owned.waitingForPerson === undefined) {
           const release = this.holdForPerson(owned.windowId, owned.threadId, "take-over");
           if (release === undefined) return false;
           owned.releaseTakeOver = release;
+          releasedHold = release;
           this.#notePersonInput(owned);
         }
-        this.#pairedLeases.set(target.contextId, { id: leaseId, deviceId, target });
+        const reservation = { id: leaseId, deviceId, target };
+        this.#pairedLeases.set(target.contextId, reservation);
         owned.remoteHolder = {
           deviceId,
           deviceName: deviceName.slice(0, 128),
           leaseId,
           expiresAt,
         };
+        // A window that took the page back meanwhile keeps its hold; only a
+        // reservation still this device's gives the page back to the agent.
+        const undo = () => {
+          if (this.#pairedLeases.get(target.contextId) !== reservation) return;
+          this.#pairedLeases.delete(target.contextId);
+          owned.remoteHolder = undefined;
+          if (releasedHold !== undefined && owned.releaseTakeOver === releasedHold) releasedHold();
+        };
+        const settled = await this.#agentActionsSettled(
+          owned,
+          signal === undefined ? owned.abort.signal : AbortSignal.any([signal, owned.abort.signal]),
+        );
+        if (
+          !settled ||
+          this.#pairedLeases.get(target.contextId) !== reservation ||
+          this.#contexts.get(target.contextId) !== owned ||
+          !eligible(owned)
+        ) {
+          undo();
+          return false;
+        }
         owned.abort.signal.addEventListener(
           "abort",
           () => this.#notifyPairedPageEnded(owned.record.contextId),
@@ -4403,8 +4489,7 @@ export class BrowserAutomationService {
           target: nativeTarget,
         }));
         if (result.status !== "claimed") {
-          this.#pairedLeases.delete(target.contextId);
-          owned.remoteHolder = undefined;
+          undo();
           return false;
         }
         return true;

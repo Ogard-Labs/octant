@@ -433,3 +433,4 @@ export {
   writeHostUpdatePendingFile,
   writeHostUpdateResultFile,
 } from "./hostUpdateResult";
+export * from "./browserPairedControl";
