@@ -2957,7 +2957,8 @@ describe("webhook routines an agent proposes", () => {
       },
       readPosture: () => "approval-gated",
       startsActiveAtFullAccess: () => false,
-      readStrict: () => false,
+      // Outside Strict an agent's own webhook suggestion is created with no card.
+      readStrict: () => true,
       readOutsideContent: () => false,
       now: () => NOW_MS,
     });
