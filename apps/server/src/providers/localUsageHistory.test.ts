@@ -960,6 +960,68 @@ describe("local provider usage history", () => {
     expect(result.coverage.omittedRecordCount).toBe(2);
   });
 
+  it("reads a long OpenCode history in chunks and lets the host answer other work meanwhile", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    const start = Date.parse("2026-09-09T10:00:00.000Z");
+    openCodeDatabase(
+      join(root, "opencode.db"),
+      Array.from({ length: 2_500 }, (_, index) =>
+        openCodeRow(`r${String(index)}`, "ses_1", "assistant", {
+          tokens: { input: index + 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+          model: { id: "m", providerID: "p" },
+          time: { created: start + index * 1_000 },
+        }),
+      ),
+    );
+    let queries = 0;
+    let turns = 0;
+    const counting = setInterval(() => (turns += 1), 0);
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({
+        dataDirectory: root,
+        readDatabase: (path, sql) => {
+          queries += 1;
+          const database = openSqlite(path);
+          try {
+            return database.prepare(sql).all();
+          } finally {
+            database.close();
+          }
+        },
+      }).read(request),
+    ).finally(() => clearInterval(counting));
+    expect(result.records).toHaveLength(2_500);
+    expect(result.coverage.status).toBe("ready");
+    // One query for the tables, then three chunks of at most 1,000 rows.
+    expect(queries).toBe(4);
+    expect(turns).toBeGreaterThan(0);
+  });
+
+  it("reads an OpenCode message file only when it is a plain file of message size", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    const folder = join(root, "storage", "message", "ses_files");
+    await mkdir(folder, { recursive: true });
+    const message = (input: number) =>
+      JSON.stringify({
+        role: "assistant",
+        sessionID: "ses_files",
+        tokens: { input, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+        modelID: "m",
+        providerID: "p",
+        time: { created: Date.parse("2026-09-09T10:00:00.000Z") + input },
+      });
+    await writeFile(join(folder, "msg_1.json"), message(1));
+    const outside = join(root, "outside.json");
+    await writeFile(outside, message(2));
+    await symlink(outside, join(folder, "msg_2.json"));
+    await writeFile(join(folder, "msg_3.json"), `${message(3)}${" ".repeat(1024 * 1024)}`);
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({ dataDirectory: root }).read(request),
+    );
+    expect(result.records.map((entry) => entry.uncachedInputTokens)).toEqual([1]);
+    expect(result.coverage.status).toBe("partial");
+  });
+
   it("keeps a local usage source for each Codex account", () => {
     const first = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
     const second = "22222222-2222-4222-8222-222222222222" as ProviderInstanceId;

@@ -10,13 +10,20 @@
  * `storage/message`. Checked against a real OpenCode 2 database, 2026-12.
  *
  * Every database is opened read-only with a short busy wait, so a running
- * OpenCode is never blocked, and only the message tables are read. A fork
+ * OpenCode is never blocked, and only the message tables are read. Rows come
+ * in chunks along OpenCode's `time_created` index, newest first, and the read
+ * yields to the event loop between chunks, so a large history never holds up
+ * the host's other requests. A message file is read only when it is a
+ * regular file inside the message folder (never through a link) and no
+ * larger than 1 MiB. A fork
  * copies a session's messages under new ids with the same data, so a
  * message's identity is its creation time, model and counts, never its id.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { constants } from "node:fs";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { Effect } from "effect";
 import {
   decodeLocalUsageHistoryCoverage,
@@ -32,6 +39,10 @@ import { stableUsageId } from "./localUsageHistoryReader";
 /** Bounds one read; a larger history reads as partial, never as zero. */
 const MAX_ROWS_PER_TABLE = 100_000;
 const MAX_MESSAGE_FILES = 20_000;
+/** One synchronous query reads at most this many rows before the read yields. */
+const ROWS_PER_CHUNK = 1_000;
+/** A message file is a few kilobytes; anything past this is not one. */
+const MAX_MESSAGE_FILE_BYTES = 1024 * 1024;
 
 /** OpenCode's data folder, as OpenCode resolves it from the XDG base directories. */
 export function openCodeDataDirectory(environment: NodeJS.ProcessEnv = process.env): string {
@@ -69,18 +80,33 @@ function readOnlyRows(path: string, sql: string): ReadonlyArray<unknown> {
 const TABLES_SQL =
   "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('session_message', 'message')";
 
-function rowsSql(table: "session_message" | "message", from: number, to: number): string {
+interface RowsCursor {
+  readonly timeCreated: number;
+  readonly rowId: number;
+}
+
+function rowsSql(
+  table: "session_message" | "message",
+  from: number,
+  to: number,
+  after: RowsCursor | undefined,
+): string {
   const kind =
     table === "session_message"
       ? "type IN ('assistant', 'compaction')"
       : "json_extract(data, '$.role') = 'assistant'";
-  return `SELECT session_id AS sessionId, time_created AS timeCreated,
+  // Every interpolated value is a number the host computed, never text.
+  const resume =
+    after === undefined
+      ? ""
+      : ` AND (time_created < ${after.timeCreated} OR (time_created = ${after.timeCreated} AND rowid < ${after.rowId}))`;
+  return `SELECT rowid AS rowId, session_id AS sessionId, time_created AS timeCreated,
     json_extract(data, '$.tokens') AS tokens, json_extract(data, '$.cost') AS cost,
     json_extract(data, '$.model') AS model, json_extract(data, '$.modelID') AS modelID,
     json_extract(data, '$.providerID') AS providerID,
     json_extract(data, '$.time.created') AS created
-    FROM ${table} WHERE ${kind} AND time_created >= ${from} AND time_created <= ${to}
-    ORDER BY time_created DESC LIMIT ${MAX_ROWS_PER_TABLE + 1}`;
+    FROM ${table} WHERE ${kind} AND time_created >= ${from} AND time_created <= ${to}${resume}
+    ORDER BY time_created DESC, rowid DESC LIMIT ${ROWS_PER_CHUNK}`;
 }
 
 export function createOpenCodeLocalUsageHistorySource(
@@ -89,7 +115,7 @@ export function createOpenCodeLocalUsageHistorySource(
   return {
     sourceKind: "opencode",
     read: (request: LocalUsageHistoryRequest) =>
-      Effect.try({
+      Effect.tryPromise({
         try: () => readOpenCodeUsage(options, request),
         catch: (): ProviderFailure => ({
           category: "provider-failed",
@@ -99,7 +125,7 @@ export function createOpenCodeLocalUsageHistorySource(
   };
 }
 
-function readOpenCodeUsage(
+async function readOpenCodeUsage(
   options: OpenCodeUsageHistoryOptions,
   request: LocalUsageHistoryRequest,
 ) {
@@ -129,7 +155,7 @@ function readOpenCodeUsage(
 
   let names: ReadonlyArray<string> = [];
   try {
-    names = readdirSync(options.dataDirectory);
+    names = await readdir(options.dataDirectory);
   } catch {
     names = [];
   }
@@ -146,9 +172,31 @@ function readOpenCodeUsage(
             : [];
       });
       for (const table of tables) {
-        const rows = readDatabase(path, rowsSql(table, from, to));
-        if (rows.length > MAX_ROWS_PER_TABLE) truncated = true;
-        for (const row of rows.slice(0, MAX_ROWS_PER_TABLE)) accept(openCodeRow(record(row)));
+        let read = 0;
+        let after: RowsCursor | undefined;
+        for (;;) {
+          const rows = readDatabase(path, rowsSql(table, from, to, after));
+          for (const row of rows) {
+            if (read >= MAX_ROWS_PER_TABLE) {
+              truncated = true;
+              break;
+            }
+            read += 1;
+            accept(openCodeRow(record(row)));
+          }
+          const last = record(rows.at(-1));
+          const timeCreated = last?.timeCreated;
+          const rowId = last?.rowId;
+          if (
+            truncated ||
+            rows.length < ROWS_PER_CHUNK ||
+            typeof timeCreated !== "number" ||
+            typeof rowId !== "number"
+          )
+            break;
+          after = { timeCreated, rowId };
+          await yieldToEventLoop();
+        }
       }
     } catch {
       // A locked or unreadable database: the others still count.
@@ -157,18 +205,23 @@ function readOpenCodeUsage(
   }
 
   const messageFolder = join(options.dataDirectory, "storage", "message");
+  let folderRoot: string | undefined;
   let sessions: ReadonlyArray<string> = [];
   try {
-    sessions = readdirSync(messageFolder);
+    folderRoot = await realpath(messageFolder);
+    sessions = await readdir(folderRoot);
   } catch {
     sessions = [];
   }
   let files = 0;
   for (const session of sessions) {
-    if (truncated) break;
+    if (truncated || folderRoot === undefined) break;
+    const sessionFolder = join(folderRoot, session);
     let messages: ReadonlyArray<string>;
     try {
-      messages = readdirSync(join(messageFolder, session)).filter((file) => file.endsWith(".json"));
+      // A link out of the folder is never followed.
+      if (!(await lstat(sessionFolder)).isDirectory()) continue;
+      messages = (await readdir(sessionFolder)).filter((file) => file.endsWith(".json"));
     } catch {
       failed = true;
       continue;
@@ -180,26 +233,24 @@ function readOpenCodeUsage(
       }
       files += 1;
       scanned += 1;
-      const path = join(messageFolder, session, file);
-      try {
-        const stat = statSync(path);
-        if (stat.mtimeMs < from) continue;
-        const data = record(JSON.parse(readFileSync(path, "utf8")) as unknown);
-        if (data?.role !== "assistant") continue;
-        const time = record(data.time);
-        accept({
-          sessionId: data.sessionID ?? session,
-          timeCreated: time?.created,
-          tokens: data.tokens,
-          cost: data.cost,
-          model: data.model,
-          modelID: data.modelID,
-          providerID: data.providerID,
-          created: time?.created,
-        });
-      } catch {
+      const data = await readMessageFile(folderRoot, join(sessionFolder, file), from);
+      if (data === "skip") continue;
+      if (data === undefined) {
         omitted += 1;
+        continue;
       }
+      if (data.role !== "assistant") continue;
+      const time = record(data.time);
+      accept({
+        sessionId: data.sessionID ?? session,
+        timeCreated: time?.created,
+        tokens: data.tokens,
+        cost: data.cost,
+        model: data.model,
+        modelID: data.modelID,
+        providerID: data.providerID,
+        created: time?.created,
+      });
     }
   }
 
@@ -236,6 +287,35 @@ function readOpenCodeUsage(
             : "OpenCode usage was read.",
     }),
   };
+}
+
+/**
+ * One message file's JSON, or "skip" for a file older than the range or not a
+ * plain file, or undefined when it cannot be read as a message.
+ */
+async function readMessageFile(
+  root: string,
+  path: string,
+  from: number,
+): Promise<Record<string, unknown> | "skip" | undefined> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    const entry = await lstat(path);
+    if (!entry.isFile()) return "skip";
+    if (entry.mtimeMs < from) return "skip";
+    const resolved = await realpath(path);
+    const inside = relative(root, resolved);
+    if (inside.startsWith("..") || inside.startsWith(sep)) return undefined;
+    handle = await open(resolved, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > MAX_MESSAGE_FILE_BYTES) return undefined;
+    const text = await handle.readFile({ encoding: "utf8" });
+    return record(JSON.parse(text) as unknown);
+  } catch {
+    return undefined;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
 }
 
 interface OpenCodeUsageRow {
