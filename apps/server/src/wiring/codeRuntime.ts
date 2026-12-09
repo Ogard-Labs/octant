@@ -808,11 +808,22 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   const pullRequestTargetOnHost = async (
     thread: Parameters<typeof serverPullRequestTarget>[1],
   ): Promise<{ readonly repository: string; readonly host: string } | undefined> => {
+    // After a restart gh's Enterprise hosts are not read yet; a server
+    // thread's remote on one not recognised by its name would otherwise
+    // answer unavailable until the first profile read.
+    await githubAdmittedHosts.firstRead();
     const target = await serverPullRequestTarget(
       { store: serverProjectStore, connection: serverConnection },
       thread,
       githubAdmittedHosts.current(),
     );
+    // A proposed repository was saved when the thread was made and its host
+    // is the Project's now. They can only disagree when the Project's remote
+    // moved to another host since; the thread delivers through that remote,
+    // so its branch and pull request are on the new host under the
+    // repository's name there, read with the person's own sign-in on it. A
+    // name that does not exist there is refused by the forge, and nothing
+    // reaches github.com for a repository that left it.
     const host =
       target.source === "remote"
         ? target.host
