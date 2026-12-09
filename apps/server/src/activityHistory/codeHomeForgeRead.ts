@@ -67,12 +67,6 @@ export interface CodeHomeForgeReadPorts {
       readonly host?: string;
     }>
   >;
-  /**
-   * Hosts the window's Projects name that nobody is signed in to. Their
-   * repositories resolve to no owner and name, so they are not listed above;
-   * a read names these hosts so the person sees where to sign in.
-   */
-  readonly listSignedOutHosts?: (windowId: WindowId) => Promise<ReadonlyArray<string>>;
   /** Milliseconds now, for the cache lifetime and observation times. */
   readonly now: () => number;
 }
@@ -165,11 +159,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       const github = connection.status === "connected" ? connection.account : undefined;
       const repositories = await ports.listRepositories(windowId);
       if (ports.source() !== source) return undefined;
-      if (
-        github === undefined &&
-        !repositories.some(onOtherHost) &&
-        ((await ports.listSignedOutHosts?.(windowId)) ?? []).length === 0
-      ) {
+      if (github === undefined && !repositories.some(onOtherHost)) {
         cache.clear();
         bindingByWindow.clear();
         return undefined;
@@ -230,21 +220,15 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     const github = connection.status === "connected" ? connection.account : undefined;
 
     const repositories = await ports.listRepositories(input.windowId);
-    let unreadHosts: ReadonlyArray<string> = [];
-    try {
-      unreadHosts = (await ports.listSignedOutHosts?.(input.windowId)) ?? [];
-    } catch {
-      unreadHosts = [];
-    }
     if (ports.source() !== source) return sourceLost();
-    // Signed out of github.com, a person signed in to an Enterprise host
-    // still reads that host's repositories, and one with a Project on a
-    // signed-out host is told where to sign in; with neither, Home shows
-    // what Octant recorded, as before.
-    if (github === undefined && !repositories.some(onOtherHost) && unreadHosts.length === 0) {
+    // Signed out of github.com, a person with a repository on another GitHub
+    // host still reads it, or is told where to sign in; with none, Home shows
+    // what Octant recorded, as before. A Project on GitLab or any host that is
+    // not GitHub has no connected repository and changes none of this.
+    if (github === undefined && !repositories.some(onOtherHost)) {
       return noConnection("no-github-connection");
     }
-    if (repositories.length === 0 && unreadHosts.length === 0) {
+    if (repositories.length === 0) {
       return { status: "unavailable", reason: "not-connected" };
     }
     const binding = await bindingOf(source, github, repositories, signal);
@@ -296,8 +280,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     let partial = false;
     let rateLimited = false;
     let checkedAt: string | undefined;
-    const signedOutHosts = new Set<string>(unreadHosts.map((host) => host.toLowerCase()));
-    if (signedOutHosts.size > 0) partial = true;
+    const signedOutHosts = new Set<string>();
     for (const repository of repositories) {
       if (!admitted()) return { status: "unavailable", reason: "read-failed" };
       const repositoryKey = `${repository.repositoryOwner.toLowerCase()}/${repository.repositoryName.toLowerCase()}`;

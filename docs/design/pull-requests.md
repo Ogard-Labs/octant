@@ -120,10 +120,12 @@ hold for every action in it:
   signed out, not unconnected: `gh` is not asked, its reads answer
   `unauthenticated`, and the view names `gh auth login --hostname HOST`. A
   `gh` profile keeps the port it was signed in with, so a `host:port` remote
-  matches it. A Project whose remote names a host that does not connect has no
-  forge host, and so does one whose remotes could not be read (git timed out,
-  a volume is not mounted) and whose host is not already known; a failed read
-  keeps a host the Project already resolved. A remote counts by the host it
+  matches it. A Project whose remotes name several repositories on one GitHub
+  host (a fork's `origin` and `upstream`) is on that host, `github.com` or an
+  Enterprise host `gh` is signed in to. A Project whose remote names a host
+  that does not connect has no forge host, and so does one whose remotes could
+  not be read (git timed out, a volume is not mounted) and whose host is not
+  already known; a failed read keeps a host the Project already resolved. A remote counts by the host it
   names in any form (credentialed, plain `http`, one label, a trailing dot),
   so one that names any host but `github.com` is never read as `github.com`.
   Nothing is asked of any forge for such a
@@ -131,9 +133,12 @@ hold for every action in it:
   where a same-named repository is someone else's. Watch, Auto-fix, Merge when
   ready, turning auto-merge off, CI logs and reruns, the reviewer, the
   coordinator's evidence and the agent's pull-request calls answer
-  unavailable, and the agent's reads and issue writes refuse with
-  `gh auth login --hostname HOST`. Only a Project whose remotes name no host
-  but `github.com` uses `github.com`. The host and the repository both come
+  unavailable, and the agent's reads and issue writes refuse with a line that
+  names no host: such a remote may be on GitLab, a look-alike or an SSH alias,
+  and nobody is told to sign in there. A pasted issue address names its host
+  in the sign-in line only when that host is recognised as GitHub's. Only a
+  Project whose remotes name no host but `github.com`, or no remote at all,
+  uses `github.com`. The host and the repository both come
   from the delivery remote, never one from each source. A resolved host is
   forgotten when the Project resolves unconnected, and an unconnected answer
   is remembered for 30 seconds. The Project's GitHub issues, the agent's issue
@@ -152,9 +157,12 @@ hold for every action in it:
   its own host, as the login `gh` is signed in as there, so a person signed in
   to an Enterprise host alone still sees that host's activity. Its cache is
   kept per sign-in on every host read, so a login change on any of them reads
-  again. A repository whose host has no sign-in, and a Project whose remote
-  names such a host, is left out; the view is partial with the reason
-  `signed-out`, names the hosts, and shows `gh auth login --hostname HOST`.
+  again. A connected repository whose host has no sign-in is left out; the
+  view is partial with the reason `signed-out`, names the hosts, and shows
+  `gh auth login --hostname HOST`. A Project on a host that is not GitHub's
+  is never named there and leaves the view as it is. An exported token
+  (`GH_TOKEN` and its siblings) does not stop Home: it reads as the login `gh`
+  holds for each host.
   When every repository is signed out the view is that partial view with no
   rows. A person signed out of `github.com` with no repository on another host
   sees what Octant recorded, as before. A delivery on a host other than

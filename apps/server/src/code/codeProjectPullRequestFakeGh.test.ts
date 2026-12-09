@@ -177,11 +177,16 @@ describe("fake-gh project pull-request port", () => {
       readonly read?: () => Promise<void>;
     } = { hosts: () => new Set(["code.example.com"]) },
     overrides: {
-      /** Undefined is a remote read that failed, as a git timeout does. */
-      readonly remote?: (root: string) => string | undefined;
+      /**
+       * Undefined is a remote read that failed, as a git timeout does; a list
+       * is several remotes, such as a fork's \`origin\` and \`upstream\`.
+       */
+      readonly remote?: (root: string) => string | ReadonlyArray<string> | undefined;
       readonly clock?: () => string;
       readonly withoutProjectB?: () => boolean;
       readonly enterpriseHost?: string;
+      /** Answers gh's viewer-login query. */
+      readonly viewer?: () => Promise<GhCommandResult>;
     } = {},
   ) {
     const enterpriseHost = overrides.enterpriseHost ?? "code.example.com";
@@ -189,6 +194,13 @@ describe("fake-gh project pull-request port", () => {
     const command: GhCommandPort = {
       run: vi.fn(async (arguments_) => {
         calls.push([...arguments_]);
+        if (
+          arguments_[0] === "api" &&
+          overrides.viewer !== undefined &&
+          arguments_.some((argument: string) => argument.includes("viewer"))
+        ) {
+          return overrides.viewer();
+        }
         if (arguments_[0] === "api") {
           return {
             exitCode: 0,
@@ -220,8 +232,14 @@ describe("fake-gh project pull-request port", () => {
       },
       remotes: {
         remotes: async (root) => {
-          const url = remote(root);
-          return url === undefined ? undefined : [{ name: "origin", fetchUrl: url, pushUrl: url }];
+          const read = remote(root);
+          if (read === undefined) return undefined;
+          const urls = typeof read === "string" ? [read] : read;
+          return urls.map((url, index) => ({
+            name: index === 0 ? "origin" : `remote${String(index)}`,
+            fetchUrl: url,
+            pushUrl: url,
+          }));
         },
       },
       // The person's gh is signed in to this Enterprise host.
@@ -476,10 +494,9 @@ describe("fake-gh project pull-request port", () => {
     );
 
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
-    await expect(service.projectHost(projectB)).resolves.toEqual({
-      status: "unresolved",
-      host: "ghe.example.com",
-    });
+    // The host is not recognised as GitHub's by its name, so no sign-in line names it.
+    await expect(service.projectHost(projectB)).resolves.toEqual({ status: "unresolved" });
+    await expect(service.forgeHost(projectB)).resolves.toEqual({ status: "signed-out" });
     await expect(service.projectHost(projectA)).resolves.toEqual({
       status: "resolved",
       host: "github.com",
@@ -487,14 +504,78 @@ describe("fake-gh project pull-request port", () => {
     expect(
       await service.observeViewerLogin(projectB, new AbortController().signal),
     ).toBeUndefined();
-    // Home lists it apart from the connected repositories, with the host to sign in to.
-    await expect(service.listSignedOutHosts(windowId)).resolves.toEqual([
-      { projectId: projectB, host: "ghe.example.com" },
-    ]);
     expect((await service.listConnectedRepositories(windowId)).map((entry) => entry.host)).toEqual([
       "github.com",
     ]);
     expect(calls).toEqual([]);
+  });
+
+  it("keeps a fork with two github.com remotes on github.com, as a Project with no remote is", async () => {
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      {
+        remote: (root) =>
+          root === "/repos/1"
+            ? ["git@github.com:me/octant.git", "https://github.com/acme/octant.git"]
+            : [],
+      },
+    );
+
+    // The pull-request tool, link recording and the watch all take this host.
+    await expect(service.resolveRepositoryHost(projectA)).resolves.toBe("github.com");
+    await expect(service.forgeHost(projectA)).resolves.toEqual({
+      status: "host",
+      host: "github.com",
+    });
+    // No remote at all reads as github.com too, as every Project did before
+    // Enterprise hosts: the thread's saved repository is used there.
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("github.com");
+  });
+
+  it("keeps a fork on an Enterprise host gh is signed in to on that host", async () => {
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      {
+        remote: (root) =>
+          root === "/repos/1"
+            ? "https://github.com/octant/r1.git"
+            : ["git@code.example.com:me/r2.git", "https://code.example.com/acme/r2.git"],
+      },
+    );
+
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+    await expect(service.forgeHost(projectB)).resolves.toEqual({
+      status: "host",
+      host: "code.example.com",
+    });
+  });
+
+  it("names nobody a sign-in for a Project on GitLab, a look-alike or an SSH alias, and lists none of them for Home", async () => {
+    for (const remote of [
+      "git@gitlab.com:acme/r2.git",
+      "https://github.com.evil.com/acme/r2.git",
+      "git@github.com-work:acme/r2.git",
+      ["https://github.com/acme/r2.git", "https://gitlab.com/acme/r2.git"],
+    ]) {
+      const { calls, service } = enterpriseBoard(
+        () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+        undefined,
+        undefined,
+        { remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : remote) },
+      );
+
+      await expect(service.projectHost(projectB)).resolves.toEqual({ status: "unresolved" });
+      await expect(service.forgeHost(projectB)).resolves.toEqual({ status: "signed-out" });
+      await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+      expect(
+        (await service.listConnectedRepositories(windowId)).map((entry) => entry.projectId),
+      ).toEqual([projectA]);
+      expect(calls.flat().join(" ")).not.toContain("acme/r2");
+    }
   });
 
   it("forgets a Project's host once its remote moves off it, after the unconnected memory runs out", async () => {
@@ -517,10 +598,11 @@ describe("fake-gh project pull-request port", () => {
     expect(service.knownRepositoryHost(projectB)).toBeUndefined();
     await expect(service.projectHost(projectB)).resolves.toEqual({ status: "none" });
 
-    // Within the memory the remotes are not read again.
+    // Within the memory the remotes are not read again: a local path names no
+    // host, so the Project is on github.com, as every such Project always was.
     remoteB = "git@code.example.com:octant/r2.git";
     clockMs += 10_000;
-    await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("github.com");
     // Past both the memory and the remembered remotes, the remote is read again.
     clockMs += 60_000;
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
@@ -569,6 +651,52 @@ describe("fake-gh project pull-request port", () => {
     );
     await expect(loose.service.forgeHost(projectB)).resolves.toEqual({ status: "signed-out" });
     expect([...calls, ...loose.calls].flat().join(" ")).not.toContain("github.com/octant/r2");
+  });
+
+  it("returns no viewer login read across a sign-out on its host, even after a sign-in, or across a move to another host", async () => {
+    let listed: GhCommandResult = { exitCode: 0, stdout: activeListJson(2, "code.example.com") };
+    let remoteB = "git@code.example.com:octant/r2.git";
+    let clockMs = Date.parse(now);
+    let answer: (result: GhCommandResult) => void = () => undefined;
+    const viewer = () =>
+      new Promise<GhCommandResult>((resolve) => {
+        answer = resolve;
+      });
+    const { service } = enterpriseBoard(() => listed, undefined, undefined, {
+      remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : remoteB),
+      clock: () => new Date(clockMs).toISOString(),
+      viewer,
+    });
+    const signedIn = {
+      exitCode: 0,
+      stdout: JSON.stringify({ data: { viewer: { login: "mona" } } }),
+    };
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+
+    // Signed out and back in on the host while the read flies.
+    const acrossSignOut = service.observeViewerLogin(projectB, new AbortController().signal);
+    listed = { exitCode: 4, stdout: "", stderr: "HTTP 401: Bad credentials" };
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    listed = { exitCode: 0, stdout: activeListJson(2, "code.example.com") };
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    expect(service.connectionRevoked("code.example.com")).toBe(false);
+    answer(signedIn);
+    await expect(acrossSignOut).resolves.toBeUndefined();
+
+    // A read that flies alone still answers.
+    const alone = service.observeViewerLogin(projectB, new AbortController().signal);
+    await Promise.resolve();
+    answer(signedIn);
+    await expect(alone).resolves.toBe("mona");
+
+    // The Project's remote moves to github.com while the read flies.
+    const acrossMove = service.observeViewerLogin(projectB, new AbortController().signal);
+    remoteB = "https://github.com/octant/r2.git";
+    clockMs += 120_000;
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    expect(service.knownRepositoryHost(projectB)).toBe("github.com");
+    answer(signedIn);
+    await expect(acrossMove).resolves.toBeUndefined();
   });
 
   it("lists each connected repository with its own host, so Home reads none on another host", async () => {

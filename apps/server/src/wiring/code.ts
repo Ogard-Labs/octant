@@ -1,3 +1,4 @@
+import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { projectReportsReader } from "../code/projectReports";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createXcodeDerivedData } from "../apple/xcodeDerivedData";
@@ -1765,9 +1766,14 @@ export function wireCode(deps: CodeDependencies) {
             unlink: (threadId, issue, actor) => linkedIssues.store.unlink(threadId, issue, actor),
             githubHost: async (threadId, named) => {
               if (named !== undefined) {
-                return named === "github.com" || githubAdmittedHosts.current().has(named)
-                  ? { status: "host", host: named }
-                  : { status: "signed-out", host: named };
+                if (named === "github.com" || githubAdmittedHosts.current().has(named)) {
+                  return { status: "host", host: named };
+                }
+                // A pasted address on a look-alike or another forge gets no
+                // line telling the person to sign in there.
+                return isRecognisedGithubHost(named)
+                  ? { status: "signed-out", host: named }
+                  : { status: "signed-out" };
               }
               const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
               return thread === undefined
@@ -2056,10 +2062,6 @@ export function wireCode(deps: CodeDependencies) {
         (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
           canAccessCodeProject(windowId, repository.projectId),
         ),
-      listActivitySignedOutHosts: async (windowId: WindowId) =>
-        (await projectPullRequestService.listSignedOutHosts(windowId))
-          .filter((project) => canAccessCodeProject(windowId, project.projectId))
-          .map((project) => project.host),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,

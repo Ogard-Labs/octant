@@ -192,7 +192,6 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "codeFileWatch"
     | "codeWorkingDirectoryProbePath"
     | "listActivityRepositories"
-    | "listActivitySignedOutHosts"
     | "resolveThreadExtraFolders"
     | "roots"
   > &
@@ -235,7 +234,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     agentRunPersistence,
     repositoryActivitySource,
     listActivityRepositories,
-    listActivitySignedOutHosts,
     canAccessCodeProject,
     codeProjectAccess,
     isPairedDeviceScope,
@@ -1114,7 +1112,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
       source: repositoryActivitySource,
       listRepositories: listActivityRepositories,
-      listSignedOutHosts: listActivitySignedOutHosts,
       now: Date.now,
     });
     // Code Home history reads authorized thread-by-thread against the same

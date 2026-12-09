@@ -97,7 +97,6 @@ function fixture(options: {
   ) => Promise<{ host: string; login: string; active: boolean } | undefined>;
   readonly results?: ReadonlyArray<GhHomeActivityResult>;
   readonly observe?: ObserveCall;
-  readonly signedOutHosts?: ReadonlyArray<string>;
   /** Repositories a given window admits; overrides `repositories` when given. */
   readonly repositoriesFor?: (
     windowId: WindowId,
@@ -136,9 +135,6 @@ function fixture(options: {
   const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
     source: slot.current,
     listRepositories,
-    ...(options.signedOutHosts === undefined
-      ? {}
-      : { listSignedOutHosts: async () => options.signedOutHosts ?? [] }),
     now: () => nowMs,
   });
   return {
@@ -182,15 +178,39 @@ describe("createCodeHomeForgeRead", () => {
     expect(observe).not.toHaveBeenCalled();
   });
 
-  it("treats an external token as insecure storage, not a connection", async () => {
+  it("treats an external token with no stored github.com login as insecure storage, not a connection", async () => {
     const { forgeRead, observe } = fixture({
       snapshot: { state: "external-token", capabilities: [] },
+      hostProfile: async () => undefined,
     });
     expect(await read(forgeRead)).toEqual({
       status: "fallback",
       fallback: "insecure-github-storage",
     });
     expect(observe).not.toHaveBeenCalled();
+  });
+
+  it("reads Home as gh's stored login when a token is exported beside it, on github.com and an Enterprise host", async () => {
+    const enterprise = "github.acme.example";
+    const { forgeRead, observe } = fixture({
+      snapshot: { state: "external-token", capabilities: [] },
+      repositories: [repository, { ...repository, repositoryName: "Widgets", host: enterprise }],
+      hostProfile: async (asked) =>
+        asked === "github.com"
+          ? { host: "github.com", login: "Henrik", active: true }
+          : asked === enterprise
+            ? { host: enterprise, login: "Mona", active: true }
+            : undefined,
+    });
+
+    const result = await read(forgeRead);
+
+    expect(result).toMatchObject({ status: "ready" });
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(observe.mock.calls.map(([input]) => input.profile?.host ?? "github.com")).toEqual([
+      "github.com",
+      enterprise,
+    ]);
   });
 
   it("refuses a disconnected account as a labeled fallback", async () => {
@@ -384,24 +404,23 @@ describe("createCodeHomeForgeRead", () => {
     });
   });
 
-  it("names a Project's signed-out host even when it is the window's only GitHub Project", async () => {
-    const signedIn = fixture({ repositories: [], signedOutHosts: ["github.acme.example"] });
-    expect(await read(signedIn.forgeRead)).toMatchObject({
-      status: "partial",
-      records: [],
-      signedOutHosts: ["github.acme.example"],
-    });
-    expect(signedIn.observe).not.toHaveBeenCalled();
+  it("reads Home as ready beside a Project on GitLab, and shows a person signed out of github.com with only GitLab beside it what Octant recorded", async () => {
+    // A Project on GitLab, a look-alike or an SSH alias has no connected
+    // repository, so it is never listed here and never named as signed out.
+    const signedIn = fixture({ repositories: [repository] });
+    const ready = await read(signedIn.forgeRead);
+    expect(ready).toMatchObject({ status: "ready" });
+    expect(ready).not.toHaveProperty("signedOutHosts");
 
-    const signedOutEverywhere = fixture({
+    const signedOut = fixture({
       snapshot: { state: "unauthorized", capabilities: [] },
       repositories: [],
-      signedOutHosts: ["github.acme.example"],
     });
-    expect(await read(signedOutEverywhere.forgeRead)).toMatchObject({
-      status: "partial",
-      signedOutHosts: ["github.acme.example"],
+    expect(await read(signedOut.forgeRead)).toEqual({
+      status: "fallback",
+      fallback: "no-github-connection",
     });
+    expect(signedOut.observe).not.toHaveBeenCalled();
   });
 
   it("lets two windows that read different Projects read side by side, and retires both windows' rows on an access loss either confirms", async () => {

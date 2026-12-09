@@ -61,9 +61,24 @@ export function contributeGithubActivity(
     // A disconnected or insecure account is a labeled non-connection; a live
     // account that cannot be observed is a read failure, never a connection
     // claim.
-    if (snapshot.state === "insecure-storage" || snapshot.state === "external-token") {
-      return { status: "insecure-storage" };
+    if (snapshot.state === "external-token") {
+      // An exported token (GH_TOKEN and its siblings) is never read, but it
+      // hides none of gh's stored logins: Home's reads run gh without it, as
+      // the github.com login gh holds. With none stored, nothing is read.
+      let stored: ResolvedGithubProfileTarget | undefined;
+      try {
+        stored = await ports.hostProfile?.("github.com", signal);
+      } catch {
+        stored = undefined;
+      }
+      if (!ports.effective() || signal.aborted) {
+        return { status: "unavailable", reason: "not-connected" };
+      }
+      return stored === undefined
+        ? { status: "insecure-storage" }
+        : { status: "connected", account: stored.login.toLowerCase() };
     }
+    if (snapshot.state === "insecure-storage") return { status: "insecure-storage" };
     if (snapshot.state === "unauthorized") return { status: "disconnected" };
     if (snapshot.state === "unavailable") return { status: "unavailable", reason: "read-failed" };
     if (snapshot.state === "rate-limited") {
