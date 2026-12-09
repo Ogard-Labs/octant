@@ -897,7 +897,9 @@ member are the ones it gave other members on itself.
   names the thread whose agent did it. Plan refuses it and Strict asks, as for
   any change through Octant's own tools. A thread that works for another
   computer (one that computer's agent started here, a helper it delegated
-  here, or a thread that moved in limited to it) is refused `forget` and
+  here while the delegated turn runs, or a thread that moved in limited to it;
+  once the delegated turn ends, the person's later turns there act for this
+  computer, and a turn that cannot be read counts as running) is refused `forget` and
   `link`; that refusal applies with Strict off and protects the hard line
   "Authority is checked on the host before any side effect", because such a
   thread acts under that computer's grant here, and no grant lets another

@@ -355,6 +355,35 @@ export const NO_SUCH_COMPUTER: ComputerLinkRefusal = {
 };
 
 /**
+ * Whether a thread acts for another computer: one that computer's agent
+ * started here, one that moved in limited to it, or a helper it delegated here
+ * while the delegated turn still runs. Once that turn has ended the thread's
+ * later turns are the person's here, so it acts for this computer again. A
+ * delegated turn that cannot be read counts as running, so the check fails
+ * closed.
+ */
+export async function actsForAnotherComputer(input: {
+  readonly threadId: string;
+  readonly startedByAnotherComputer: boolean;
+  readonly arrivedLimited: boolean;
+  readonly received: ReadonlyArray<{ readonly threadId: string; readonly turnId: string }>;
+  readonly readTurn: (
+    threadId: string,
+    turnId: string,
+  ) => Promise<{ readonly state: string } | undefined>;
+}): Promise<boolean> {
+  if (input.startedByAnotherComputer || input.arrivedLimited) return true;
+  for (const delegation of input.received) {
+    if (delegation.threadId !== input.threadId) continue;
+    const reading = await input.readTurn(delegation.threadId, delegation.turnId);
+    if (reading === undefined || !DELEGATED_TURN_ENDED.has(reading.state)) return true;
+  }
+  return false;
+}
+
+const DELEGATED_TURN_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
+
+/**
  * An agent's forget does what the person's own action for that computer
  * does here, with no card: Remove on the hub, Leave for the hub itself on a
  * spoke, and on a spoke, for a computer only the hub introduced, ending what
@@ -368,11 +397,11 @@ export function forgetComputer(options: {
   readonly state: HubStatePort;
   readonly record: Pick<ComputerLinkRecorder, "computerForgotten">;
   /** A thread that works for another computer acts under that computer's grant here. */
-  readonly actsForAnotherComputer: (threadId: string) => boolean;
+  readonly actsForAnotherComputer: (threadId: string) => Promise<boolean>;
 }): ComputerLinksPort["forget"] {
   const principal = { kind: "local-window" } as const;
   return async (thread, memberId) => {
-    if (options.actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
+    if (await options.actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
     const member = Schema.decodeUnknownOption(HubMemberId)(memberId);
     if (Option.isNone(member)) return NO_SUCH_COMPUTER;
     const forgotten = (how: "removed-from-hub" | "left-hub" | "grants-ended") => {

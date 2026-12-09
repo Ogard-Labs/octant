@@ -209,6 +209,7 @@ import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRou
 import { ThreadMoveRequests, movedThreadContinuationPrompt } from "../hub/threadMoveRequests";
 import {
   ACTING_FOR_ANOTHER_COMPUTER,
+  actsForAnotherComputer as actsForAnotherComputerHere,
   ComputerLinkRequests,
   NO_SUCH_COMPUTER,
   forgetComputer,
@@ -1995,97 +1996,97 @@ export function wireRemote(deps: RemoteDependencies) {
       }
       return "steered" as const;
     };
+  // Each Project goes to the host for its type: Work as before, and Code
+  // only into a Project its person marked as taking delegated Code work.
+  const peerDelegationHost = delegationHostByProjectType({
+    readType: (projectId) => persistence.readProject(projectId)?.type,
+    work: createWorkDelegationHost({
+      readProject: (projectId) => persistence.readProject(projectId),
+      isWorkEnabled: () =>
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "work",
+        ),
+      threads: {
+        execute: async (scope, command) =>
+          workThreadServiceWithWorkflows.execute(scope, command as never),
+        bootstrap: async (scope) => workThreadServiceWithWorkflows.bootstrap(scope),
+      },
+      turns: {
+        startFirstTurn: async (scope, command, startOptions) =>
+          workTurnService.startFirstTurn(scope, command, startOptions),
+        turns: async (scope, threadId) => workTurnService.turns(scope, threadId),
+        cancelFirstTurn: async (scope, command) => workTurnService.cancelFirstTurn(scope, command),
+      },
+      scope: ROUTINE_HOST_SCOPE_ID,
+      helperRunRefusal: (providerInstanceId) =>
+        personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
+      chooseProvider: (projectId, choice, instanceId) => {
+        const project = persistence.readProject(projectId);
+        return project === undefined
+          ? undefined
+          : providerForDelegatedModel({
+              project,
+              instances: persistence.readProviderInstances(),
+              providerOrder: persistence.readProviderDefaults().providerOrder ?? [],
+              catalogs: persistence.readProviderCatalogs?.() ?? [],
+              choice,
+              ...(instanceId === undefined ? {} : { instanceId }),
+            });
+      },
+      strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
+      onDelegatedThreadCreated: withholdThreadFromPersonMemory,
+      readThread: (threadId) => {
+        let thread;
+        try {
+          thread = deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+        } catch {
+          return undefined;
+        }
+        return thread === undefined
+          ? undefined
+          : {
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory,
+              providerInstanceId: String(thread.providerInstanceId),
+              modelId: String(thread.modelId),
+              done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+              archived: thread.lifecycle !== "active",
+            };
+      },
+      steer: steerDelegatedTurn("work"),
+    }),
+    code: createCodeDelegationHost(
+      createCodeDelegationServices({
+        scope: ROUTINE_HOST_SCOPE_ID,
+        readProject: (projectId) => persistence.readProject(projectId),
+        readProviderInstances: () => persistence.readProviderInstances(),
+        readProviderDefaults: () => persistence.readProviderDefaults(),
+        readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
+        remoteUrl: remoteFetchUrl,
+        admittedGithubHosts: () => deps.githubAdmittedHosts.current(),
+        defaultRemoteBranch,
+        strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
+        code: deps.routeCodeService,
+        steer: steerDelegatedTurn("code"),
+      }),
+    ),
+    // A delegated thread's reads and stops go back to the host that made it.
+    codeThreads: {
+      has: (threadId) => {
+        try {
+          return persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined;
+        } catch {
+          return false;
+        }
+      },
+    },
+  });
   const peerDelegationRoutes = createPeerDelegationRouteHandler({
     delegation: new PeerDelegationService({
       authenticate: (input) => spokeLinkService.authenticatePeer(input),
       currentPeer: (memberId) => spokeLinkService.currentPeer(memberId),
-      // Each Project goes to the host for its type: Work as before, and Code
-      // only into a Project its person marked as taking delegated Code work.
-      host: delegationHostByProjectType({
-        readType: (projectId) => persistence.readProject(projectId)?.type,
-        work: createWorkDelegationHost({
-          readProject: (projectId) => persistence.readProject(projectId),
-          isWorkEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("work"),
-          threads: {
-            execute: async (scope, command) =>
-              workThreadServiceWithWorkflows.execute(scope, command as never),
-            bootstrap: async (scope) => workThreadServiceWithWorkflows.bootstrap(scope),
-          },
-          turns: {
-            startFirstTurn: async (scope, command, startOptions) =>
-              workTurnService.startFirstTurn(scope, command, startOptions),
-            turns: async (scope, threadId) => workTurnService.turns(scope, threadId),
-            cancelFirstTurn: async (scope, command) =>
-              workTurnService.cancelFirstTurn(scope, command),
-          },
-          scope: ROUTINE_HOST_SCOPE_ID,
-          helperRunRefusal: (providerInstanceId) =>
-            personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
-          chooseProvider: (projectId, choice, instanceId) => {
-            const project = persistence.readProject(projectId);
-            return project === undefined
-              ? undefined
-              : providerForDelegatedModel({
-                  project,
-                  instances: persistence.readProviderInstances(),
-                  providerOrder: persistence.readProviderDefaults().providerOrder ?? [],
-                  catalogs: persistence.readProviderCatalogs?.() ?? [],
-                  choice,
-                  ...(instanceId === undefined ? {} : { instanceId }),
-                });
-          },
-          strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
-          onDelegatedThreadCreated: withholdThreadFromPersonMemory,
-          readThread: (threadId) => {
-            let thread;
-            try {
-              thread = deps.workThreadProjection.read(decodeWorkThreadId(threadId));
-            } catch {
-              return undefined;
-            }
-            return thread === undefined
-              ? undefined
-              : {
-                  projectId: thread.projectId,
-                  bindingRevisionId: thread.bindingRevisionId,
-                  workingDirectory: thread.workingDirectory,
-                  providerInstanceId: String(thread.providerInstanceId),
-                  modelId: String(thread.modelId),
-                  done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-                  archived: thread.lifecycle !== "active",
-                };
-          },
-          steer: steerDelegatedTurn("work"),
-        }),
-        code: createCodeDelegationHost(
-          createCodeDelegationServices({
-            scope: ROUTINE_HOST_SCOPE_ID,
-            readProject: (projectId) => persistence.readProject(projectId),
-            readProviderInstances: () => persistence.readProviderInstances(),
-            readProviderDefaults: () => persistence.readProviderDefaults(),
-            readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
-            remoteUrl: remoteFetchUrl,
-            admittedGithubHosts: () => deps.githubAdmittedHosts.current(),
-            defaultRemoteBranch,
-            strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
-            code: deps.routeCodeService,
-            steer: steerDelegatedTurn("code"),
-          }),
-        ),
-        // A delegated thread's reads and stops go back to the host that made it.
-        codeThreads: {
-          has: (threadId) => {
-            try {
-              return persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined;
-            } catch {
-              return false;
-            }
-          },
-        },
-      }),
+      host: peerDelegationHost,
       projects: () =>
         persistence
           .readProjects()
@@ -3065,13 +3066,17 @@ export function wireRemote(deps: RemoteDependencies) {
   // A thread that works for another computer (one its agent started, a
   // helper it delegated here, or a thread that moved in limited to it) acts
   // under that computer's grant, which never covers who this computer trusts.
-  const actsForAnotherComputer = (threadId: string): boolean =>
-    peerThreadActionsJournal.startedBy(threadId) !== undefined ||
-    threadMoveJournal.limitedArrival(threadId) !== undefined ||
-    delegationState.load().received.some((delegation) => delegation.threadId === threadId);
+  const actsForAnotherComputer = (threadId: string): Promise<boolean> =>
+    actsForAnotherComputerHere({
+      threadId,
+      startedByAnotherComputer: peerThreadActionsJournal.startedBy(threadId) !== undefined,
+      arrivedLimited: threadMoveJournal.limitedArrival(threadId) !== undefined,
+      received: delegationState.load().received,
+      readTurn: (thread, turn) => peerDelegationHost.readThread(thread, turn),
+    });
   remoteDelegationHolder.computers = {
     link: async (thread, request) => {
-      if (actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
+      if (await actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
       const outcome = computerLinks.request({ thread, ...request });
       return outcome.status === "pending"
         ? { status: "pending", requestId: String(outcome.requestId) }

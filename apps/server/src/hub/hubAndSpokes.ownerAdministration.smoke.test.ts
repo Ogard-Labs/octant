@@ -52,7 +52,7 @@ import {
   type SoftwareAuthenticator,
 } from "./hubOwner.test-support";
 import { PEER_CREDENTIAL_ROUTE } from "./ownerCredentialCopy";
-import { forgetComputer } from "../environment/computerLinkRequests";
+import { actsForAnotherComputer, forgetComputer } from "../environment/computerLinkRequests";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -1624,7 +1624,7 @@ describe("an agent forgetting a computer", () => {
       spoke: host.spoke,
       state: host.state,
       record: { computerForgotten: (input) => forgotten.push(input) },
-      actsForAnotherComputer: () => actsForAnotherComputer,
+      actsForAnotherComputer: async () => actsForAnotherComputer,
     });
 
   it("a computer an agent forgot on the hub leaves the next roster", async () => {
@@ -1673,7 +1673,7 @@ describe("an agent forgetting a computer", () => {
       spoke: hub.spoke,
       state: { ...hub.state, load: withPhone },
       record: { computerForgotten: (input) => forgotten.push(input) },
-      actsForAnotherComputer: () => false,
+      actsForAnotherComputer: async () => false,
     });
 
     expect(await forget(thread, phone)).toMatchObject({ error: "no-such-computer" });
@@ -1706,5 +1706,43 @@ describe("an agent forgetting a computer", () => {
     });
     expect(changes(hub, "member-removed")).toHaveLength(0);
     expect(forgotten).toEqual([]);
+  });
+
+  it("refuses a helper thread another computer delegated here while its delegated turn runs, and lets the person's later turns forget once it ended", async () => {
+    const { hub, b } = await startWorld();
+    // The same check guards link and forget.
+    let state: string | undefined = "running";
+    const acting = (threadId: string) =>
+      actsForAnotherComputer({
+        threadId,
+        startedByAnotherComputer: false,
+        arrivedLimited: false,
+        received: [{ threadId: THREAD, turnId: "delegated-turn" }],
+        readTurn: async (_thread, turnId) =>
+          turnId === "delegated-turn" && state !== undefined ? { state } : undefined,
+      });
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    const forget = forgetComputer({
+      hub: hub.hub,
+      spoke: hub.spoke,
+      state: hub.state,
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: acting,
+    });
+
+    expect(await forget(thread, b.hostId)).toMatchObject({
+      error: "acting-for-another-computer",
+    });
+    state = "waiting-for-approval";
+    expect(await acting(THREAD)).toBe(true);
+    // A delegated turn that cannot be read counts as running.
+    state = undefined;
+    expect(await acting(THREAD)).toBe(true);
+    expect(forgotten).toEqual([]);
+
+    state = "completed";
+    expect(await acting(THREAD)).toBe(false);
+    expect(await forget(thread, b.hostId)).toMatchObject({ status: "forgotten" });
+    expect(changes(hub, "member-removed")).toHaveLength(1);
   });
 });
