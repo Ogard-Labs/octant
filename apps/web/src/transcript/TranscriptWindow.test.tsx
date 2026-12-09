@@ -1,8 +1,9 @@
 import { WorkspaceViewStateContext, type WorkspaceViewStore } from "../shell/workspaceViewState";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TranscriptWindow } from "./TranscriptWindow";
+import { outlineExcerpt } from "./TranscriptOutline";
 import { TurnActivityRows } from "./TurnActivityRows";
 import { ReplyDetailContext } from "./replyDetail";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
@@ -1016,6 +1017,115 @@ describe("TranscriptWindow", () => {
     // 100 rows of 80px: the end is past 7000px, the remembered offset was 640.
     await waitFor(() => {
       expect(scroller().scrollTop).toBeGreaterThan(7000);
+    });
+  });
+
+  describe("the turn rail", () => {
+    // Every tenth row opens a turn, as a person's message does in Work and Code.
+    const opensTurn = (item: Row) => Number(item.id.slice("row-".length)) % 10 === 0;
+    const preview = (items: ReadonlyArray<Row>, index: number) => ({
+      prompt: `Prompt of ${items[index]?.label ?? ""}`,
+      reply: `**Reply** to ${items[index]?.label ?? ""}`,
+    });
+
+    function renderRail(items: ReadonlyArray<Row>) {
+      return render(
+        <TranscriptWindow
+          itemKey={(item) => item.id}
+          items={items}
+          listLabel="Transcript"
+          outlineMarks={opensTurn}
+          outlinePreview={preview}
+          renderItem={(item) => <button type="button">{item.label}</button>}
+          restoreKey="rail"
+        />,
+      );
+    }
+
+    it("marks each turn once and takes the reader to the turn a mark names", async () => {
+      renderRail(rows(1000));
+      const rail = screen.getByRole("navigation", { name: "Turns in this thread" });
+      const marks = rail.querySelectorAll("button");
+      expect(marks).toHaveLength(100);
+      // A following thread opens at its end, on its newest turn.
+      expect(screen.getByRole("button", { name: "Turn 100 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 50 of 100" }));
+      // The test document does not report a scroll it was told to make.
+      fireEvent.scroll(scroller());
+
+      expect(await screen.findByRole("button", { name: "Row 490" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Turn 50 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("previews the prompt and the reply as words when a mark is pointed at", async () => {
+      renderRail(rows(1000));
+      const mark = screen.getByRole("button", { name: "Turn 3 of 100" });
+
+      fireEvent.pointerEnter(mark);
+
+      expect(await screen.findByText("Prompt of Row 20")).toBeInTheDocument();
+      expect(screen.getByText("Reply to Row 20")).toBeInTheDocument();
+      expect(mark).toHaveAccessibleDescription("Prompt of Row 20 Reply to Row 20");
+      fireEvent.pointerLeave(
+        within(screen.getByRole("navigation", { name: "Turns in this thread" })).getByRole("list"),
+      );
+      expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
+    });
+
+    it("is one tab stop the arrow keys move along", () => {
+      renderRail(rows(1000));
+      const tabStops = screen
+        .getByRole("navigation", { name: "Turns in this thread" })
+        .querySelectorAll('button[tabindex="0"]');
+      expect(tabStops).toHaveLength(1);
+      const newest = screen.getByRole("button", { name: "Turn 100 of 100" });
+      newest.focus();
+
+      fireEvent.keyDown(newest, { key: "ArrowUp" });
+      expect(screen.getByRole("button", { name: "Turn 99 of 100" })).toHaveFocus();
+      fireEvent.keyDown(document.activeElement ?? newest, { key: "Home" });
+      expect(screen.getByRole("button", { name: "Turn 1 of 100" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Turn 1 of 100" })).toHaveAttribute(
+        "tabindex",
+        "0",
+      );
+    });
+
+    it("hands the tab stop back to the current turn once focus leaves the rail", () => {
+      renderRail(rows(1000));
+      const newest = screen.getByRole("button", { name: "Turn 100 of 100" });
+      newest.focus();
+      fireEvent.keyDown(newest, { key: "Home" });
+      const first = screen.getByRole("button", { name: "Turn 1 of 100" });
+      expect(first).toHaveAttribute("tabindex", "0");
+
+      fireEvent.blur(first, { relatedTarget: scroller() });
+
+      expect(first).toHaveAttribute("tabindex", "-1");
+      expect(newest).toHaveAttribute("tabindex", "0");
+    });
+
+    it("is left out while the whole thread fits in the frame", () => {
+      renderRail(rows(4));
+      expect(screen.queryByRole("navigation", { name: "Turns in this thread" })).toBeNull();
+    });
+
+    it("reads a reply's Markdown as words", () => {
+      expect(
+        outlineExcerpt(
+          "## Done\n\n- Fixed **user_id** in [the parser](https://x.test)\n```ts\nconst a = 1;\n```\nShipped `v2`.",
+          200,
+        ),
+      ).toBe("Done Fixed user_id in the parser Shipped v2.");
+      expect(outlineExcerpt("a".repeat(20), 10)).toBe(`${"a".repeat(9)}…`);
     });
   });
 });

@@ -2956,6 +2956,15 @@ of its rows is here.
   words in the body size (13px) and the secondary
   ink, 8px padding, `--oct-radius-sm`, `--oct-wash-hover` under the pointer, a chevron that rotates when open. Its body is
   indented 24px.
+- **The turn rail** ([Thread view](docs/design/thread-view.md#turn-rail)) is
+  a column of 8px steps, 12px in from the pane's left edge. A mark is a 1px
+  line 8px long in the meta ink at 60%, 16px and full strength under the
+  pointer or keyboard focus, and the current turn's is 2px by 24px in the
+  ink. Past 40% of the window's height the steps shrink to 4px, then the rail
+  scrolls. Its preview is the floating card, 8px right of the rail and centred
+  on the mark, at most 320px with 12px padding: the prompt in the ink at the
+  body size, weight 500, on one line, and the reply in the meta ink, clamped to
+  three 20px lines.
 - **A thinking row** (`.thinking`) is a 12px meta summary over a 1px rule in
   the strong border at its leading edge, with 16px between rule and text; its
   body is 14px secondary ink.

@@ -1228,6 +1228,117 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   transform: translateX(-50%);
 }
 
+/* The turn rail stands in the gutter left of the thread column, centred on
+   the frame. Its anchor is sticky at half the frame's height and has no height
+   itself, so it moves no row and leaves the virtualizer's margin alone. */
+.transcript-outline-anchor {
+  position: sticky;
+  top: 50%;
+  z-index: 3;
+  height: 0;
+}
+
+.transcript-outline {
+  position: absolute;
+  left: var(--oct-space-3);
+  transform: translateY(-50%);
+}
+
+.transcript-outline__marks {
+  display: flex;
+  flex-direction: column;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+/* A mark is a whole 8px step of the rail, so the pointer never falls between
+   two; a thread with more turns than fit shrinks the steps before it scrolls. */
+.transcript-outline__item {
+  display: flex;
+  flex: 0 1 8px;
+  min-height: 4px;
+}
+
+.transcript-outline__mark {
+  display: flex;
+  align-items: center;
+  width: 24px;
+  min-height: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.transcript-outline__mark::before {
+  content: "";
+  width: 8px;
+  height: 1px;
+  background: var(--oct-meta);
+  opacity: 0.6;
+  transition:
+    width var(--oct-motion-fast) ease,
+    opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline__mark:hover::before,
+.transcript-outline__mark:focus-visible::before {
+  width: 16px;
+  opacity: 1;
+}
+
+.transcript-outline__mark[aria-current]::before {
+  width: 24px;
+  height: 2px;
+  background: var(--oct-fg);
+  opacity: 1;
+}
+
+/* The preview card stands 8px right of the rail, centred on its mark. */
+.transcript-outline__card {
+  position: absolute;
+  left: calc(100% + var(--oct-space-2));
+  width: max-content;
+  max-width: 320px;
+  padding: var(--oct-space-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.transcript-outline__prompt,
+.transcript-outline__reply {
+  margin: 0;
+  overflow: hidden;
+}
+
+.transcript-outline__prompt {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.transcript-outline__reply {
+  display: -webkit-box;
+  margin-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-outline__mark::before {
+    transition: none;
+  }
+}
+
 .transcript-find__status {
   min-width: 4.5rem;
   font-size: var(--oct-text-xs);

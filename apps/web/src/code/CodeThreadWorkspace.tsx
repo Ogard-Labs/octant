@@ -257,6 +257,7 @@ import {
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
 import {
   composerAfterRewind,
@@ -2655,6 +2656,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
                 items={messages}
+                outlineMarks={opensCodeTurn}
+                outlinePreview={codeTurnPreview}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
                   return earlierConversation === "idle" || earlierConversation === "loading";
@@ -4606,6 +4609,25 @@ function observedTaskChangedFiles(
     insertions: state.insertions,
     deletions: state.deletions,
   };
+}
+
+/** A person's message opens a turn, which the turn rail marks. */
+function opensCodeTurn(message: CodeConversationMessage): boolean {
+  return message.role === "user";
+}
+
+/** The turn's prompt, and the first reply text after it before the next prompt. */
+function codeTurnPreview(
+  messages: ReadonlyArray<CodeConversationMessage>,
+  index: number,
+): TranscriptOutlinePreview {
+  const prompt = messages[index]?.text ?? "";
+  for (let next = index + 1; next < messages.length; next += 1) {
+    const message = messages[next];
+    if (message === undefined || message.role === "user") break;
+    if (message.text.trim() !== "") return { prompt, reply: message.text };
+  }
+  return { prompt };
 }
 
 function codeMessageKey(message: CodeConversationMessage): string {
