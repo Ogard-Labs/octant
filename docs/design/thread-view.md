@@ -1160,6 +1160,38 @@ Settings › Keybindings; a chord the person records there is used as recorded
 under every value. Hints that name a chord follow the setting: the Work
 composer's "Enter saves a Markdown artifact" line, and While a turn runs.
 
+**Markdown as you type** (Settings › Keybindings › Composer, on by default, kept
+on this client only) makes the prompt read as it will send, while its value
+stays the plain Markdown text, markers included: that text is what is sent,
+queued, copied, stashed and drafted (maintainer decisions, 2026-12-07). A line
+break on a bullet (`- `, `* `, `+ `), a numbered item (`1. `, `1) `) or a task
+(`- [ ] `) starts the next item with the same indent, the next number and an
+empty box; on an item that holds only its marker it ends the list instead. One
+undo takes either back. Bold (`**`), italic (`*`), strike-through (`~~`) and
+inline code (one backtick pair) are drawn styled with their markers hidden;
+a run's markers show, muted, while the caret or the selection touches it.
+`_` and `__` stay text, links stay plain, a backslash escapes the next
+character, and an unclosed marker is text. Headings (`#` to `######`), quotes
+(`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
+lists as lists: a task's box can be clicked, or `Mod+Shift+C` pressed on its
+line, which checks or clears it in the text as one undo step and leaves the
+caret where it was. The box is a checkbox to assistive technology, a heading
+line a heading of its level, a rule a separator and a quote's mark is read as
+"Quote", because the hidden markers themselves are not read; a bullet's or
+number's drawn mark is read as it is. A fenced block is drawn as a code block in the editor's
+colours, its fence lines hidden unless the caret is on one and its language
+named in its corner; a fence longer than 20,000 characters shows uncoloured,
+and one longer than 2,000 recolours once typing pauses for 300 ms. Backspace
+where a heading's, quote's or list item's text begins removes that line's
+marker, and at the start of a fenced block's first line removes both fence
+lines. `Mod+B`, `Mod+I`, `Mod+Shift+S` and `Mod+E` wrap the selection in bold,
+italic, strike-through or code, take the markers away when the selection is
+exactly what they wrap, or put a pair at the caret; inside a fence or across a
+chip they do nothing. A chip's text, and a line that holds one, is never drawn
+as Markdown. An input method's composition is never redrawn and adds no
+marker. Off, lists do not continue, nothing is styled and the five keys do
+nothing.
+
 A start-screen composer in a window that reaches more than one computer shows
 a computer picker. The thread is made on the computer it names, in one of that
 computer's Projects, with its providers, models and defaults, and never on

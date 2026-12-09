@@ -308,8 +308,10 @@ inside a section. Everything inside takes the card's 16px inset, including
 content that is not a row. Keybindings have their own destination and raw JSON
 stays behind an advanced disclosure. Below the shortcuts, a Composer section
 holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
-default, kept on this device only), which says which key sends a prompt
-([Thread view](thread-view.md#composer-behavior)). It sits with the keys rather
+default, kept on this device only), which says which key sends a prompt, and
+**Markdown as you type** (on by default, kept on this device only: lists
+continue, the prompt's Markdown is drawn formatted, ⌘B, ⌘I, ⌘⇧S and ⌘E
+format the selection, and ⌘⇧C checks a task) ([Thread view](thread-view.md#composer-behavior)). They sit with the keys rather
 than in General's Composer group because General is at the thirty-setting cap. Inline profile and provider editors keep
 their aligned row edges, measured from the card's inset. Ready providers
 open onto a bounded model list with search, shown counts, and shared visibility

@@ -379,10 +379,14 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  */
 /**
  * A thread; with `modelPicker`, its composer row also carries the model
- * picker, and with `asks`, those cards stand in the stack above its composer
- * in place of the one approval.
+ * picker, with `asks`, those cards stand in the stack above its composer
+ * in place of the one approval, and with `prompt`, the composer holds it.
  */
-function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: ReactNode }) {
+function ThreadScene(props: {
+  readonly modelPicker?: boolean;
+  readonly asks?: ReactNode;
+  readonly prompt?: string;
+}) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -424,7 +428,7 @@ function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: Re
             className="composer-input"
             onChange={noop}
             placeholder="Reply…"
-            value=""
+            value={props.prompt ?? ""}
           />
         }
         notices={[]}
@@ -450,6 +454,23 @@ function ThreadModelPicker() {
     />
   );
 }
+
+/**
+ * A prompt that uses every Markdown kind the composer draws as it is typed:
+ * a heading, a list, a task, a quote, bold, italic, strike-through, inline
+ * code and a fenced block in a language the editor colours.
+ */
+const MARKDOWN_PROMPT = [
+  "## Fix the focus loss",
+  "Keep the editor keyed by **thread**, not by *revision*; ~~remount~~ is gone.",
+  "- Check `ThreadComposer`",
+  "1. Send, then type",
+  "- [x] Repro on a fresh thread",
+  "> Focus returns once the send resolves.",
+  "```ts",
+  "const key = threadId;",
+  "```",
+].join("\n");
 
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
@@ -1001,6 +1022,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     environment: () => <ThreadEnvironmentScene />,
   }),
   ...shellRenderers(() => <ThreadScene />),
+  { id: "thread-composer-markdown", render: () => <ThreadScene prompt={MARKDOWN_PROMPT} /> },
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...askRenderers((asks) => <ThreadScene asks={asks} />),

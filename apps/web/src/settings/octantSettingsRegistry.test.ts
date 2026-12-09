@@ -494,7 +494,18 @@ describe("octantSettingsRegistry", () => {
       label: "Keybindings",
       scope: "app",
     });
-    expect(keybindings?.settings.map((setting) => setting.id)).toEqual(["keybindings", "send-key"]);
+    expect(keybindings?.settings.map((setting) => setting.id)).toEqual([
+      "keybindings",
+      "send-key",
+      "markdown-as-you-type",
+    ]);
+  });
+
+  it("search finds Markdown as you type under Composer", () => {
+    const keybindings = octantSettingsRegistry.sections.find((s) => s.id === "keybindings");
+    expect(
+      keybindings?.settings.find((setting) => setting.id === "markdown-as-you-type"),
+    ).toMatchObject({ label: "Markdown as you type", scope: "app" });
   });
 
   it("search finds Send with beside the composer's shortcuts", () => {

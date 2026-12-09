@@ -1,0 +1,141 @@
+/* Markdown as you type: the prompt's value stays plain Markdown; these
+   elements only draw it. Loaded with the styled prompt's code, so the first
+   window's stylesheet carries none of it. Markers are hidden until the caret touches their
+   run, a line's own marker is drawn as the block it makes, and fence lines
+   show only while the caret is on them. Every element is a span, so the
+   line kinds are blocks by CSS alone. */
+octant-composer-input [data-composer-line] {
+  display: block;
+  min-height: 1lh;
+}
+octant-composer-input [data-composer-marker="line"],
+octant-composer-input [data-composer-marker=""] {
+  display: none;
+}
+octant-composer-input [data-composer-marker="shown"] {
+  color: var(--oct-fg-faint);
+}
+octant-composer-input [data-composer-style~="bold"] {
+  font-weight: var(--oct-weight-strong);
+}
+octant-composer-input [data-composer-style~="italic"] {
+  font-style: italic;
+  /* The interface face has no italic of its own and the app turns synthesis
+     off, so an italic run drew upright; it may slant here. */
+  font-synthesis: style;
+}
+octant-composer-input [data-composer-style~="strike"] {
+  text-decoration: line-through;
+}
+octant-composer-input [data-composer-style~="code"] {
+  padding: 1px 2px;
+  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  border-radius: 4px;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-transcript-code);
+}
+octant-composer-input [data-composer-line="heading"] {
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-weight: var(--oct-weight-strong);
+}
+octant-composer-input [data-composer-line="heading"][data-composer-level="1"] {
+  font-size: var(--oct-text-xl);
+}
+octant-composer-input [data-composer-line="heading"][data-composer-level="2"] {
+  font-size: var(--oct-text-lg);
+}
+octant-composer-input [data-composer-line="heading"][data-composer-level="3"] {
+  font-size: var(--oct-text-base);
+}
+octant-composer-input [data-composer-line="quote"] {
+  padding-left: var(--oct-space-3);
+  color: var(--oct-muted);
+  border-left: 1px solid var(--oct-border);
+}
+octant-composer-input
+  :is([data-composer-line="bullet"], [data-composer-line="ordered"], [data-composer-line="task"]) {
+  position: relative;
+  padding-left: calc(var(--composer-indent, 0) * 0.5em + 1.5em);
+}
+octant-composer-input :is([data-composer-line="bullet"], [data-composer-line="ordered"])::before {
+  position: absolute;
+  left: calc(var(--composer-indent, 0) * 0.5em);
+  color: var(--oct-muted);
+  content: "•";
+}
+octant-composer-input [data-composer-line="ordered"]::before {
+  content: attr(data-composer-number);
+  font-variant-numeric: tabular-nums;
+}
+octant-composer-input [data-composer-anchor] {
+  display: inline-block;
+  width: 0;
+  height: 1lh;
+  vertical-align: top;
+}
+octant-composer-input [data-composer-box] {
+  position: absolute;
+  top: calc((1lh - 12px) / 2);
+  left: calc(var(--composer-indent, 0) * 0.5em + 1px);
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--oct-border-strong, var(--oct-border));
+  border-radius: 3px;
+}
+octant-composer-input [data-composer-checked="true"] > [data-composer-box] {
+  background: var(--oct-accent);
+  border-color: var(--oct-accent);
+}
+octant-composer-input [data-composer-checked="true"] > [data-composer-box]::after {
+  position: absolute;
+  inset: 1px 3px 3px;
+  border: solid var(--oct-accent-on);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+octant-composer-input [data-composer-checked="true"] {
+  color: var(--oct-muted);
+}
+/* A rule keeps its dashes, unseen, so the caret has somewhere to stand. */
+octant-composer-input [data-composer-line="rule"] {
+  background: linear-gradient(var(--oct-border), var(--oct-border)) center / 100% 1px no-repeat;
+}
+octant-composer-input [data-composer-marker="rule"] {
+  color: transparent;
+}
+octant-composer-input :is([data-composer-line="code"], [data-composer-line^="fence"]) {
+  position: relative;
+  padding-inline: var(--oct-space-2);
+  background: var(--octant-app-background);
+  border-inline: 1px solid var(--oct-border);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-transcript-code);
+}
+octant-composer-input [data-composer-line^="fence"][data-composer-marker="shown"] {
+  color: var(--oct-fg-faint);
+}
+octant-composer-input [data-composer-line="code"][data-composer-first] {
+  padding-top: var(--oct-space-1);
+  border-top: 1px solid var(--oct-border);
+  border-start-start-radius: var(--oct-radius-sm);
+  border-start-end-radius: var(--oct-radius-sm);
+}
+octant-composer-input [data-composer-line="code"][data-composer-last] {
+  padding-bottom: var(--oct-space-1);
+  border-bottom: 1px solid var(--oct-border);
+  border-end-start-radius: var(--oct-radius-sm);
+  border-end-end-radius: var(--oct-radius-sm);
+}
+octant-composer-input [data-composer-line="code"][data-composer-language]::after {
+  position: absolute;
+  top: var(--oct-space-1);
+  right: var(--oct-space-2);
+  color: var(--oct-meta);
+  content: attr(data-composer-language);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xs);
+  pointer-events: none;
+  user-select: none;
+}
