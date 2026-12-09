@@ -49,10 +49,10 @@ export function CoordinatorDoneWhenButton(props: {
 const CoordinatorPlaybooksPanel = lazy(() => import("./CoordinatorPlaybooksPanel"));
 
 /**
- * The Playbooks button in a coordinator's pane header beside Workers. The
- * panel it opens, and the client and schemas behind it, load on first press.
+ * The Playbooks button in the Workers panel's header. The dialog it opens, and
+ * the client and schemas behind it, load on first press.
  */
-export function CoordinatorPlaybooksButton(props: {
+function CoordinatorPlaybooksButton(props: {
   readonly coordinatorThreadId: string;
   readonly serverUrl: string;
   readonly windowCapability: string;
@@ -63,9 +63,7 @@ export function CoordinatorPlaybooksButton(props: {
     <>
       <OctantButton
         aria-expanded={open}
-        className="coordinator-workers-toggle window-no-drag"
         onClick={() => setOpen(true)}
-        onPointerDown={(event) => event.stopPropagation()}
         ref={button}
         size="sm"
         type="button"
@@ -279,6 +277,8 @@ export function CoordinatorWorkersPanel(props: {
   readonly source: CoordinatorWorkersSource;
   readonly now?: number;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  /** The host the coordinator's playbooks are read from; absent hides Playbooks. */
+  readonly playbookHost?: { readonly serverUrl: string; readonly windowCapability: string };
 }) {
   const [, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   const now = props.now ?? Date.now();
@@ -290,6 +290,12 @@ export function CoordinatorWorkersPanel(props: {
     >
       <header className="coordinator-workers-panel__header">
         <h2>Workers</h2>
+        {props.playbookHost === undefined ? null : (
+          <CoordinatorPlaybooksButton
+            coordinatorThreadId={props.coordinatorThreadId}
+            {...props.playbookHost}
+          />
+        )}
         <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
           <X aria-hidden="true" size={14} />
         </OctantIconButton>
@@ -392,6 +398,7 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorTitle: string;
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly playbookHost?: { readonly serverUrl: string; readonly windowCapability: string };
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? <CoordinatorWorkersPanel {...props} /> : null;
