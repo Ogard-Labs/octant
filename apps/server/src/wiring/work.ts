@@ -1,4 +1,5 @@
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
 import {
@@ -365,6 +366,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     ProvidersWiring,
     | "chatAttachmentStore"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "configuredDriverOptions"
     | "imageJobService"
     | "videoJobService"
@@ -1273,6 +1275,13 @@ export function wireWork(deps: WorkDependencies) {
       stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
       turnRuntime: new WorkTurnRuntime({
         outlivingSessions: outlivingWorkSessions,
+        connectorAppNotes: (threadId) =>
+          connectorAppNotesContext(
+            persistence.connection,
+            "work",
+            threadId,
+            deps.connectorAppNoteOff,
+          ),
         stalledTurnLimitMs: (turn) =>
           stalledTurnLimitMs(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),

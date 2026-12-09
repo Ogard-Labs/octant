@@ -43,10 +43,14 @@ import {
 } from "@octant/contracts/extension-rpc";
 import {
   CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  decodeConnectorAppHostRequest,
   decodeConnectorAppToolCallRequest,
+  type ConnectorAppHostOutcome,
+  type ConnectorAppHostRequest,
   type ConnectorAppToolCallOutcome,
   type ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
+import type { ConnectorAppRequests } from "./extensions/connectorAppRequests";
 import type { ConnectorAppToolCalls } from "./extensions/connectorAppToolCalls";
 import type { McpSignInDeviceBinding } from "./extensions/mcpServerSignIn";
 import type { ThreadMcpSignInRequest } from "./extensions/threadMcpSignIn";
@@ -66,6 +70,7 @@ import type { LocalPluginImportReceiptStore } from "./extensions/localPluginImpo
 import type { ExtensionToolApprovalAnswerer } from "./extensions/extensionToolApprovalService";
 import type { DiscoveredServerRefusal } from "./extensions/agentToolingDiscovery";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
+import { REMOTE_DEFAULT_RESPONSE_MAX_BYTES } from "./remoteRoutePolicy";
 
 export interface ExtensionRouteService {
   snapshot(): ExtensionSnapshot;
@@ -208,6 +213,8 @@ export function createExtensionRouteHandler(options: {
   ) => Promise<ConnectorAccessView>;
   /** A connector app's page asking for one of its server's tools, through approvals. */
   readonly appToolCalls?: ConnectorAppToolCalls;
+  /** A connector app's page reading its server, writing a note, sending a message or saving. */
+  readonly appRequests?: ConnectorAppRequests;
 }): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
   const maximumBodySize = options.maxRequestBodySize ?? 1_048_576;
@@ -373,6 +380,42 @@ export function createExtensionRouteHandler(options: {
           actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
         },
         call,
+        request.signal,
+      );
+      return response(outcome, 200, origin);
+    }
+    if (url.pathname === "/api/extensions/app-requests") {
+      if (options.appRequests === undefined) {
+        return response(
+          failure("unauthorized", "Connector app requests are unavailable."),
+          401,
+          origin,
+        );
+      }
+      // Embedded file bytes and text come inside the JSON body, so escaping may double them.
+      const body = await readBody(request, 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let asked: ConnectorAppHostRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        asked = decodeConnectorAppHostRequest(body.value);
+      } catch {
+        return response(failure("invalid", "The app's request is invalid."), 400, origin);
+      }
+      // A message or a save stays open while its ask waits; the view going
+      // away aborts it, which withdraws the ask. Anything but a local window
+      // is answered through the gateway, so a save is held to its bound.
+      const outcome = await options.appRequests(
+        {
+          scopeId: principalContext.scopeId,
+          actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+          ...(principalContext.principal.kind === "local-window"
+            ? {}
+            : { answerMaxBytes: REMOTE_DEFAULT_RESPONSE_MAX_BYTES }),
+        },
+        asked,
         request.signal,
       );
       return response(outcome, 200, origin);
@@ -1269,7 +1312,8 @@ function response(
     | McpServerConnectionListing
     | McpServerReconnectResult
     | ExtensionProjectPinListing
-    | ConnectorAppToolCallOutcome,
+    | ConnectorAppToolCallOutcome
+    | ConnectorAppHostOutcome,
   status: number,
   origin: string | null,
 ) {

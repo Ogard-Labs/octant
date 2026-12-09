@@ -2,7 +2,13 @@ import {
   CONNECTOR_APP_BRIDGE_CHANNEL,
   CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   CONNECTOR_APP_CALLS_IN_FLIGHT_MAX,
+  CONNECTOR_APP_FILE_MAX_BYTES,
   CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+  decodeConnectorAppPageRequest,
+  type ConnectorAppHostAsk,
+  type ConnectorAppHostOutcome,
+  type ConnectorAppPageRequest,
+  type ConnectorAppSavedFile,
   type ConnectorAppToolCallOutcome,
   type ConnectorAppToolCallRefusal,
 } from "@octant/contracts/connector-apps";
@@ -14,12 +20,17 @@ import {
  * answered at most once; what the call may do is the host's decision.
  */
 
-/** One call an app's page asked for, as the host is asked it. */
-export interface ConnectorAppCall {
+/** One tool call an app's page asked for, as the host is asked it. */
+export interface ConnectorAppToolCall {
   readonly id: number;
   readonly name: string;
   readonly inputJson: string;
 }
+
+/** A tool call, or one of the app's other requests. */
+export type ConnectorAppCall =
+  | ConnectorAppToolCall
+  | { readonly id: number; readonly request: ConnectorAppPageRequest };
 
 const encoder = new TextEncoder();
 
@@ -41,6 +52,13 @@ export function readConnectorAppCall(data: unknown): ConnectorAppCall | undefine
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  if ("request" in parsed) {
+    try {
+      return { id, request: decodeConnectorAppPageRequest(parsed.request) };
+    } catch {
+      return undefined;
+    }
+  }
   const { name, arguments: args } = parsed as Readonly<Record<string, unknown>>;
   if (typeof name !== "string" || name.trim() === "" || name.length > 255) return undefined;
   if (args !== undefined && (typeof args !== "object" || args === null || Array.isArray(args))) {
@@ -103,5 +121,80 @@ export function relayConnectorAppCalls(options: {
       for (const controller of waiting.values()) controller.abort();
       waiting.clear();
     },
+  };
+}
+
+/** What a surface grants itself and asks its host, for one running app. */
+export interface ConnectorAppSurface {
+  readonly tool: (
+    call: ConnectorAppToolCall,
+    signal: AbortSignal,
+  ) => Promise<ConnectorAppToolCallOutcome>;
+  readonly host: (
+    ask: ConnectorAppHostAsk,
+    signal: AbortSignal,
+  ) => Promise<ConnectorAppHostOutcome>;
+  /** Opens an http(s) link; false when no click in the app is current. */
+  readonly openLink: (url: string) => boolean;
+  /** Sets the display mode the surface allows now, and says which it is. */
+  readonly displayMode: (mode: "inline" | "fullscreen" | "pip") => "inline" | "fullscreen";
+  /** Hands files the person allowed to the platform's own save. */
+  readonly save: (files: ReadonlyArray<ConnectorAppSavedFile>) => Promise<boolean>;
+}
+
+const result = (value: unknown): ConnectorAppToolCallOutcome => ({
+  kind: "result",
+  resultJson: JSON.stringify(value),
+  isError: false,
+});
+const refusal = (reason: ConnectorAppToolCallRefusal): ConnectorAppToolCallOutcome => ({
+  kind: "refused",
+  reason,
+});
+
+function webAddress(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.username === "" &&
+      parsed.password === ""
+      ? parsed.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Bytes a base64 text holds, read without decoding it. */
+function base64Bytes(text: string): number {
+  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+  return Math.floor((text.length * 3) / 4) - padding;
+}
+
+/**
+ * Answers each of an app page's calls on one surface: a tool call and the
+ * host's requests go to the host, which checks and asks; a link and full
+ * screen are the surface's own; files come back from the host only once the
+ * person allowed them, and each is checked against the bound before it is saved.
+ */
+export function answerConnectorAppCalls(
+  surface: ConnectorAppSurface,
+): (call: ConnectorAppCall, signal: AbortSignal) => Promise<ConnectorAppToolCallOutcome> {
+  return async (call, signal) => {
+    if (!("request" in call)) return surface.tool(call, signal);
+    const { request } = call;
+    if (request.kind === "open-link") {
+      const url = webAddress(request.url);
+      if (url === undefined) return refusal("input-invalid");
+      return surface.openLink(url) ? result({}) : refusal("not-now");
+    }
+    if (request.kind === "display-mode") return result({ mode: surface.displayMode(request.mode) });
+    const outcome = await surface.host(request, signal);
+    if (outcome.kind !== "files") return outcome;
+    if (request.kind !== "save-files") return refusal("failed");
+    if (outcome.files.some((file) => base64Bytes(file.base64) > CONNECTOR_APP_FILE_MAX_BYTES)) {
+      return refusal("too-large");
+    }
+    return (await surface.save(outcome.files).catch(() => false)) ? result({}) : refusal("failed");
   };
 }

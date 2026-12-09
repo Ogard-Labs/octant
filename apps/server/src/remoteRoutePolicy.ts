@@ -53,7 +53,9 @@ import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
-const DEFAULT_RESPONSE_BYTES = 8 * 1_024 * 1_024;
+/** The largest answer the gateway passes to a paired device unless a route sets less. */
+export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024;
+const DEFAULT_RESPONSE_BYTES = REMOTE_DEFAULT_RESPONSE_MAX_BYTES;
 /** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
 const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "application/x-ndjson",
@@ -1434,6 +1436,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     // The call's JSON text is itself escaped inside the body, which can
     // triple it; the route reads the same bound, so a call a local window
     // may make is never cut off on a paired device.
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
+  {
+    // A connector app's other requests: a read of its own server, a note,
+    // and a message or a save the person is asked about first. A saved
+    // file comes back within the gateway's answer bound.
+    kind: "exact" as const,
+    path: "/api/extensions/app-requests",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   },
   // Each mode's own attachment route, under that thread's authority, for the

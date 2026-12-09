@@ -1087,9 +1087,12 @@ export const CONNECTOR_APP_DATA_ISLAND_ID = "octant-connector-app-data";
  * itself before the app's own listeners can. It answers `ui/initialize`
  * itself, delivers the call's input and result from the data island, sends a
  * `tools/call` to the host it captured as an `app-call` on the bridge (on the
- * phone, the WebView's message channel), and answers every other request "not
- * supported". An `app-result` from that host becomes the request's reply: the
- * tool's result, or an error naming the host's refusal. Replies are dispatched as
+ * phone, the WebView's message channel), and maps the app's other requests
+ * (`resources/read`, `ui/message`, `ui/update-model-context`, `ui/open-link`,
+ * `ui/download-file`, `ui/request-display-mode`) to Octant's request kinds sent
+ * the same way. The MCP Apps names stop here. It answers every other request
+ * "not supported". An `app-result` from that host becomes the request's reply:
+ * the result, or an error naming the host's refusal. Replies are dispatched as
  * message events from the page's own window, which is what the app's
  * `event.source === window.parent` check expects. The page gains nothing
  * here: the adapter holds no credential and reaches only the bridge.
@@ -1130,9 +1133,11 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
       delivering = false;
     }
   };
-  var answer = function (id, result) { deliver({ jsonrpc: "2.0", id: id, result: result }); };
+  // A request the adapter makes on its own behalf; its answer goes to no one.
+  var quiet = {};
+  var answer = function (id, result) { if (id !== quiet) deliver({ jsonrpc: "2.0", id: id, result: result }); };
   var refuse = function (id, code, message) {
-    deliver({ jsonrpc: "2.0", id: id, error: { code: code, message: message } });
+    if (id !== quiet) deliver({ jsonrpc: "2.0", id: id, error: { code: code, message: message } });
   };
   var notify = function (method, params) { deliver({ jsonrpc: "2.0", method: method, params: params }); };
   var scheme = function () {
@@ -1144,7 +1149,7 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     return {
       theme: scheme(),
       displayMode: "inline",
-      availableDisplayModes: ["inline", "fullscreen"],
+      availableDisplayModes: read().platform === "mobile" ? ["inline"] : ["inline", "fullscreen"],
       containerDimensions: { width: Math.round(window.innerWidth || 0) },
       platform: read().platform === "mobile" ? "mobile" : read().platform === "desktop" ? "desktop" : "web",
       locale: (navigator.language || "en").slice(0, 35)
@@ -1161,13 +1166,61 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
   };
   var waiting = {};
   var lastCall = 0;
-  var call = function (id, params) {
-    var name = params && typeof params.name === "string" ? params.name : "";
-    var args = params && params.arguments !== undefined ? params.arguments : {};
+  var texts = function (content) {
+    var list = Array.isArray(content) ? content : content ? [content] : [];
+    var found = [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && list[i].type === "text" && typeof list[i].text === "string") found.push(list[i].text);
+    }
+    return found;
+  };
+  var named = function (uri) {
+    var tail = typeof uri === "string" ? uri.split(/[\\/?#]/).filter(Boolean).pop() : undefined;
+    return tail || "download";
+  };
+  var file = function (item) {
+    if (item && item.type === "resource_link" && typeof item.uri === "string") {
+      return { name: typeof item.name === "string" && item.name ? item.name : named(item.uri), mimeType: item.mimeType, uri: item.uri };
+    }
+    var resource = item && item.type === "resource" ? item.resource : undefined;
+    if (!resource) return undefined;
+    var base = { name: named(resource.uri), mimeType: resource.mimeType };
+    if (typeof resource.text === "string") base.text = resource.text;
+    else if (typeof resource.blob === "string") base.base64 = resource.blob;
+    else return undefined;
+    return base;
+  };
+  var requestOf = function (method, params) {
+    params = params || {};
+    if (method === "resources/read") return typeof params.uri === "string" ? { kind: "read-resource", uri: params.uri } : undefined;
+    if (method === "ui/message") return params.role === "user" ? { kind: "message", text: texts(params.content).join("\\n") } : undefined;
+    if (method === "ui/update-model-context") {
+      var note = texts(params.content);
+      if (params.structuredContent !== undefined) {
+        try { note.push(JSON.stringify(params.structuredContent)); } catch (_) { return undefined; }
+      }
+      return { kind: "note", text: note.join("\\n") };
+    }
+    if (method === "ui/open-link") return typeof params.url === "string" ? { kind: "open-link", url: params.url } : undefined;
+    if (method === "ui/request-display-mode") return { kind: "display-mode", mode: params.mode };
+    if (method === "ui/download-file") {
+      var files = Array.isArray(params.contents) ? params.contents.map(file) : [];
+      return files.length > 0 && files.every(Boolean) ? { kind: "save-files", files: files } : undefined;
+    }
+    return undefined;
+  };
+  var call = function (id, params, method) {
     var payload;
-    try { payload = JSON.stringify({ name: name, arguments: args }); } catch (_) { payload = undefined; }
-    if (name === "" || typeof payload !== "string") { refuse(id, -32602, "The call names no tool."); return; }
-    if (new Blob([payload]).size > ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES)}) { refuse(id, -32602, "The call is too large."); return; }
+    if (method === "tools/call") {
+      var name = params && typeof params.name === "string" ? params.name : "";
+      var args = params && params.arguments !== undefined ? params.arguments : {};
+      try { payload = name === "" ? undefined : JSON.stringify({ name: name, arguments: args }); } catch (_) { payload = undefined; }
+    } else {
+      var asked = requestOf(method, params);
+      try { payload = asked === undefined ? undefined : JSON.stringify({ request: asked }); } catch (_) { payload = undefined; }
+    }
+    if (typeof payload !== "string") { refuse(id, -32602, "Octant could not read the request."); return; }
+    if (new Blob([payload]).size > ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES)}) { refuse(id, -32602, "The request is too large."); return; }
     lastCall += 1;
     waiting[lastCall] = id;
     var message = { channel: channel, type: "app-call", id: lastCall, payload: payload };
@@ -1203,14 +1256,24 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
       answer(id, {
         protocolVersion: asked,
         hostInfo: { name: "Octant", version: "1" },
-        hostCapabilities: {},
+        hostCapabilities: {
+          serverTools: {},
+          serverResources: {},
+          openLinks: {},
+          downloadFile: {},
+          message: { text: {} },
+          updateModelContext: { text: {}, structuredContent: {} }
+        },
         hostContext: context()
       });
       return;
     }
     if (method === "ui/notifications/initialized") { deliverCall(); return; }
     if (method === "ping" && request) { answer(id, {}); return; }
-    if (method === "tools/call" && request) { call(id, message.params); return; }
+    if (request && (method === "tools/call" || method === "resources/read" || method.slice(0, 3) === "ui/")) {
+      call(id, message.params, method);
+      return;
+    }
     if (request) refuse(id, -32601, "Octant does not support " + method.slice(0, 64) + " for this app yet.");
   };
   page.addEventListener("message", function (event) {
@@ -1219,6 +1282,11 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
     event.stopImmediatePropagation();
     handle(message);
+  }, true);
+  // In a browser the page's frame holds the keyboard, so Octant's window never
+  // hears Escape; the page asks to return inline itself.
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") call(quiet, { mode: "inline" }, "ui/request-display-mode");
   }, true);
   window.addEventListener("message", function (event) {
     // Beside a frame's real parent, the desktop's preload posts the answer as

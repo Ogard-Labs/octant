@@ -1,5 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
@@ -595,6 +596,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     ProvidersWiring,
     | "codeThreadDrivers"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "configuredDriverOptions"
     | "extensionApiService"
     | "extensionPackageStore"
@@ -1819,6 +1821,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         providerToolCallPauseLimitMs: () =>
           providerToolCallPauseLimitMs(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          ),
+        connectorAppNotes: (threadId) =>
+          connectorAppNotesContext(
+            persistence.connection,
+            "code",
+            threadId,
+            deps.connectorAppNoteOff,
           ),
         moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "code", threadId }),
         // Only Nightly's own host imports from Octant. The service exists only

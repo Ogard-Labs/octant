@@ -2013,21 +2013,23 @@ describe("remote route policy", () => {
 
   it("carries a connector app's largest call from a paired device as far as the route reads it", () => {
     const policy = createRemoteRoutePolicy({ origin });
-    const appCall = policy.inspect(
-      request("/api/extensions/app-tool-calls", {
-        method: "POST",
-        headers: {
-          origin,
-          "sec-fetch-site": "same-origin",
-          "content-type": "application/json",
-          "content-length": String(1_500_000),
-        },
-      }),
-    );
-    expect(appCall).toMatchObject({
-      kind: "allow",
-      maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
-    });
+    for (const path of ["/api/extensions/app-tool-calls", "/api/extensions/app-requests"]) {
+      const appCall = policy.inspect(
+        request(path, {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "content-length": String(1_500_000),
+          },
+        }),
+      );
+      expect(appCall).toMatchObject({
+        kind: "allow",
+        maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+      });
+    }
   });
 
   it("preserves explicit high body and response budgets and allows queries on sandbox-restrictions and todos/changes", () => {

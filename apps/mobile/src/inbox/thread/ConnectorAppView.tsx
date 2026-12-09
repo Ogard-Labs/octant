@@ -5,10 +5,14 @@ import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { ConnectorAppPage } from "./ConnectorAppPage";
-import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
+import type {
+  ConnectorAppToolCall,
+  ConnectorAppSurface,
+} from "@octant/client-runtime/connector-app-calls";
 import {
   askForConnectorApp,
   askForConnectorAppCall,
+  askForConnectorAppRequest,
   connectorAppLeftOutNote,
   connectorAppOpening,
   connectorAppPageUrl,
@@ -102,8 +106,12 @@ export function ConnectorAppView(props: {
 
   // Kept stable so the page's waiting calls outlive a re-render.
   const ask = useCallback(
-    (call: ConnectorAppCall, signal: AbortSignal) =>
+    (call: ConnectorAppToolCall, signal: AbortSignal) =>
       askForConnectorAppCall(turn.current, toolCallId, call, signal),
+    [toolCallId],
+  );
+  const askHost = useCallback<ConnectorAppSurface["host"]>(
+    (request, signal) => askForConnectorAppRequest(turn.current, toolCallId, request, signal),
     [toolCallId],
   );
 
@@ -171,6 +179,7 @@ export function ConnectorAppView(props: {
       {running ? (
         <ConnectorAppPage
           ask={ask}
+          askHost={askHost}
           // A new ticket is a new page.
           frameOrigins={app.frameOrigins}
           key={state.page}
