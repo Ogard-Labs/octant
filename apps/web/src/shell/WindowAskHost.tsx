@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { openDialogOverDocument } from "./documentLock";
 import type { OctantHostBridge } from "./hostBridge";
 import type { WindowNotice } from "./windowNotice";
 
@@ -26,10 +25,12 @@ interface AskedDialog {
  * dialog away without answering.
  *
  * An interactive Quit has already locked every window's document inert for
- * its unsaved-edits check. While the dialog is open the document lock keeps
- * the page's own content inert and leaves only the dialog's portal live, and
- * it follows what is held at the moment either side lets go, so a release that
- * came first is never undone (see `documentLock`).
+ * its unsaved-edits check, and a page can open its own portals into `body`
+ * while the question stands (a search overlay, say). The dialog therefore
+ * mounts in an element of its own outside `body`: the page, and anything the
+ * page adds later, stays inert, and the question is the only thing answerable.
+ * If this host unmounts while the question is open it answers Cancel, so the
+ * desktop never waits on a dialog that is gone.
  */
 export function WindowAskHost(props: {
   readonly hostBridge: OctantHostBridge | undefined;
@@ -49,11 +50,23 @@ export function WindowAskHost(props: {
   const reply = props.hostBridge?.replyWindowAsk;
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
   const activeId = useRef(0);
+  const activeCancel = useRef(0);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (subscribe === undefined) return;
+    const element = document.createElement("div");
+    element.dataset.octantWindowAsk = "";
+    document.documentElement.append(element);
+    setContainer(element);
+    return () => {
+      element.remove();
+      setContainer(null);
+    };
+  }, [subscribe]);
 
   const leave = (requestId: number) => {
     if (activeId.current !== requestId) return;
     activeId.current = 0;
-    openDialogOverDocument(false);
     setAsked(undefined);
   };
 
@@ -85,7 +98,15 @@ export function WindowAskHost(props: {
       // The desktop asks one question per window; a second never replaces the first.
       if (activeId.current !== 0) return;
       activeId.current = request.requestId;
-      openDialogOverDocument(true);
+      activeCancel.current = request.dialog.cancelId;
+      // Outside `body` the dialog does not inherit the page's type, so it takes it.
+      if (container !== null) {
+        const type = getComputedStyle(document.body);
+        container.style.fontFamily = type.fontFamily;
+        container.style.fontSize = type.fontSize;
+        container.style.lineHeight = type.lineHeight;
+        container.style.color = type.color;
+      }
       setAsked({ requestId: request.requestId, ...request.dialog });
       // The dialog commits before the acknowledgement: `shown` is only true once mounted.
       requestAnimationFrame(() => {
@@ -100,10 +121,14 @@ export function WindowAskHost(props: {
     });
     return () => {
       unsubscribe();
-      if (activeId.current !== 0) leave(activeId.current);
+      const open = activeId.current;
+      if (open !== 0) {
+        void reply(open, { kind: "choice", index: activeCancel.current }).catch(() => undefined);
+        leave(open);
+      }
     };
     // `leave` only reads refs and the stable state setter.
-  }, [subscribe, reply]);
+  }, [subscribe, reply, container]);
 
   const answer = (dialog: AskedDialog, index: number) => {
     void reply?.(dialog.requestId, { kind: "choice", index }).catch(() => undefined);
@@ -115,8 +140,9 @@ export function WindowAskHost(props: {
   const alternate = 2;
   return (
     <OctantDialogPresence>
-      {asked === undefined ? null : (
+      {asked === undefined || container === null ? null : (
         <OctantConfirmDialog
+          portalContainer={container}
           title={asked.title}
           details={asked.detail}
           confirmLabel={asked.buttons[confirm] ?? ""}

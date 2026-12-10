@@ -16,8 +16,8 @@ import {
  * time, a send that failed, a renderer that stopped responding, a window a
  * native sheet holds disabled, a question already open in that window —
  * resolves `unavailable`, and the caller shows its native dialog instead. A
- * window that closes, loses its render process or navigates after it showed
- * the question resolves `lost`: the person never answered, and the caller
+ * window that closes, loses its render process or navigates while a dialog is
+ * open, shown or not, resolves `lost`: the person never answered, and the caller
  * treats it as Cancel, because those paths also drop the holds a native answer
  * would need. A choice
  * only counts for the request the registry holds for that window and id, and
@@ -109,6 +109,15 @@ export function createDesktopWindowAsk(options?: {
     question.resolve(outcome);
   }
 
+  /**
+   * A window that closes, loses its render process or navigates drops the
+   * Files hold of the quit that asked, shown or not, so a native answer would
+   * be thrown away: for a dialog that is `lost`, not `unavailable`.
+   */
+  function goneOutcome(question: Question): WindowAskOutcome {
+    return { status: question.notice ? "unavailable" : "lost" };
+  }
+
   function reveal(window: BrowserWindow): void {
     try {
       if (window.isMinimized()) window.restore();
@@ -167,8 +176,7 @@ export function createDesktopWindowAsk(options?: {
     install: (window) => {
       const invalidate = () => {
         const question = questions.get(window);
-        if (question !== undefined)
-          end(window, question, { status: question.shown ? "lost" : "unavailable" });
+        if (question !== undefined) end(window, question, goneOutcome(question));
       };
       // A renderer that hangs after acknowledging would leave the quit waiting
       // forever: the person is asked natively instead, and the dismissal waits
@@ -216,8 +224,7 @@ export function createDesktopWindowAsk(options?: {
     },
     invalidate: (window) => {
       const question = questions.get(window);
-      if (question !== undefined)
-        end(window, question, { status: question.shown ? "lost" : "unavailable" });
+      if (question !== undefined) end(window, question, goneOutcome(question));
     },
   };
 }

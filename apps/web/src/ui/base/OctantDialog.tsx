@@ -22,6 +22,8 @@ export interface OctantDialogProps {
   readonly onClose: () => void;
   readonly open: boolean;
   readonly popupId?: string;
+  /** Mounts the dialog here instead of in `body`; an element outside the page's own tree. */
+  readonly portalContainer?: HTMLElement | null;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
 }
 
@@ -71,7 +73,9 @@ export function OctantDialog(props: OctantDialogProps) {
       }}
       open={open}
     >
-      <DialogPortal>
+      <DialogPortal
+        {...(props.portalContainer == null ? {} : { container: props.portalContainer })}
+      >
         {/* A dialog that is leaving is only there to be seen. Its scrim and its
             controls take no press and no key, so the page under it answers at
             once and a second press cannot repeat what the first one did. */}

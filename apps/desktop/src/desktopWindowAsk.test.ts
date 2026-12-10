@@ -122,10 +122,30 @@ describe("desktopWindowAsk", () => {
     }
   });
 
-  it("is unavailable, not lost, when the window goes before it acknowledged", async () => {
+  it("is lost when the window goes before it acknowledged, because its Files hold goes with it", async () => {
+    for (const end of ["closed", "render-process-gone", "navigation"] as const) {
+      const { ask, window } = setup();
+      const outcome = ask.ask(window, dialog);
+      if (end === "navigation") window.emit("did-start-navigation", {}, "x", false, true);
+      else if (end === "closed") window.destroy();
+      else window.emit("render-process-gone");
+      await expect(outcome).resolves.toEqual({ status: "lost" });
+      vi.useRealTimers();
+    }
+  });
+
+  it("is unavailable, not lost, for a notice whose window goes", async () => {
+    const { ask, window } = setup();
+    const outcome = ask.notify(window, { title: "T", detail: "D", tone: "warning" });
+    window.emit("render-process-gone");
+    await expect(outcome).resolves.toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("is unavailable when the window stops responding before it acknowledged", async () => {
     const { ask, window } = setup();
     const outcome = ask.ask(window, dialog);
-    window.emit("render-process-gone");
+    window.emit("unresponsive");
     await expect(outcome).resolves.toEqual({ status: "unavailable" });
     vi.useRealTimers();
   });

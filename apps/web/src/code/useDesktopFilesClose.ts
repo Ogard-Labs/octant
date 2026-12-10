@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { holdDocumentForFiles } from "../shell/documentLock";
 import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
 
 /**
@@ -21,11 +20,11 @@ export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): 
     if (subscribe === undefined || reply === undefined) return;
     let activeId = 0;
     let controller: AbortController | undefined;
-    let locked = false;
+    let priorInert: boolean | undefined;
     const finish = () => {
-      if (locked) {
-        locked = false;
-        holdDocumentForFiles(false);
+      if (priorInert !== undefined) {
+        document.body.inert = priorInert;
+        priorInert = undefined;
       }
       controller = undefined;
       activeId = 0;
@@ -74,8 +73,8 @@ export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): 
           }
           // The document locks before the answer leaves: the main process
           // must never see an allow beside a page that still accepts input.
-          locked = true;
-          holdDocumentForFiles(true);
+          priorInert = document.body.inert;
+          document.body.inert = true;
           if (!(await reply(requestId, "allow"))) throw new Error("reply refused");
           // The request now stays held: only its release unlocks it.
         } catch {

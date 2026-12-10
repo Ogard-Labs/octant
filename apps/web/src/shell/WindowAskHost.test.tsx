@@ -1,14 +1,16 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OctantHostBridge } from "./hostBridge";
-import { holdDocumentForFiles } from "./documentLock";
 import { WindowAskHost } from "./WindowAskHost";
 
 type Listener =
   NonNullable<OctantHostBridge["subscribeWindowAskRequest"]> extends (listener: infer L) => unknown
     ? L
     : never;
+
+// The dialog stands outside `body`, so queries start at the document element.
+const root = () => within(document.documentElement);
 
 const dialog = {
   title: "Quit Octant?",
@@ -35,7 +37,7 @@ function setup(accept = true) {
   } as unknown as OctantHostBridge;
   const onNotice = vi.fn();
   const onNoticeDismissed = vi.fn();
-  render(
+  const { unmount } = render(
     <WindowAskHost hostBridge={bridge} onNotice={onNotice} onNoticeDismissed={onNoticeDismissed} />,
   );
   return {
@@ -43,11 +45,11 @@ function setup(accept = true) {
     replies,
     onNotice,
     onNoticeDismissed,
+    unmount,
   };
 }
 
 afterEach(() => {
-  holdDocumentForFiles(false);
   document.body.inert = false;
 });
 
@@ -58,21 +60,20 @@ describe("WindowAskHost", () => {
       ["Quit and stop work", 1],
       ["Move threads first…", 2],
     ] as const) {
-      holdDocumentForFiles(true);
+      document.body.inert = true;
       const { send, replies } = setup();
       send({ requestId: 4, kind: "dialog", dialog });
-      const open = await screen.findByRole("dialog", { name: "Quit Octant?" });
+      const open = await root().findByRole("dialog", { name: "Quit Octant?" });
       expect(open).toHaveTextContent("1 provider session is still open.");
       expect(open).toHaveTextContent("Quitting closes these sessions");
-      // The unsaved-edits hold must not leave the question unanswerable.
-      expect(document.body.inert).toBe(false);
+      // The unsaved-edits hold stays on the page; the dialog stands outside it.
+      expect(document.body.inert).toBe(true);
       await waitFor(() =>
         expect(replies).toContainEqual({ requestId: 4, answer: { kind: "shown" } }),
       );
-      await userEvent.setup().click(screen.getByRole("button", { name }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await userEvent.setup().click(root().getByRole("button", { name }));
+      await waitFor(() => expect(root().queryByRole("dialog")).toBeNull());
       expect(replies).toContainEqual({ requestId: 4, answer: { kind: "choice", index } });
-      // The lock the Files check put on the document is back.
       expect(document.body.inert).toBe(true);
       cleanup();
     }
@@ -81,7 +82,7 @@ describe("WindowAskHost", () => {
   it("answers Cancel on Escape", async () => {
     const { send, replies } = setup();
     send({ requestId: 2, kind: "dialog", dialog });
-    await screen.findByRole("dialog", { name: "Quit Octant?" });
+    await root().findByRole("dialog", { name: "Quit Octant?" });
     await userEvent.setup().keyboard("{Escape}");
     await waitFor(() =>
       expect(replies).toContainEqual({ requestId: 2, answer: { kind: "choice", index: 0 } }),
@@ -95,17 +96,17 @@ describe("WindowAskHost", () => {
       kind: "dialog",
       dialog: { ...dialog, buttons: ["Cancel", "Quit and stop work"] },
     });
-    await screen.findByRole("dialog");
-    expect(screen.queryByRole("button", { name: "Move threads first…" })).toBeNull();
+    await root().findByRole("dialog");
+    expect(root().queryByRole("button", { name: "Move threads first…" })).toBeNull();
   });
 
   it("takes the dialog away without answering when the desktop dismisses it", async () => {
     const { send, replies } = setup();
     send({ requestId: 9, kind: "dialog", dialog });
-    await screen.findByRole("dialog");
+    await root().findByRole("dialog");
     await waitFor(() => expect(replies).toHaveLength(1));
     send({ requestId: 9, kind: "dismiss" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(root().queryByRole("dialog")).toBeNull());
     expect(replies).toHaveLength(1);
   });
 
@@ -113,7 +114,7 @@ describe("WindowAskHost", () => {
     const { send, replies } = setup(false);
     send({ requestId: 3, kind: "dialog", dialog });
     await waitFor(() => expect(replies).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(root().queryByRole("dialog")).toBeNull());
     expect(document.body.inert).toBe(false);
   });
 
@@ -130,7 +131,7 @@ describe("WindowAskHost", () => {
       tone: "warning",
     });
     await waitFor(() => expect(replies).toEqual([{ requestId: 6, answer: { kind: "shown" } }]));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(root().queryByRole("dialog")).toBeNull();
   });
 
   it("takes back a notice the desktop dismisses after it showed its own", async () => {
@@ -147,30 +148,34 @@ describe("WindowAskHost", () => {
     expect(onNoticeDismissed).toHaveBeenCalledExactlyOnceWith(drawn);
   });
 
-  it("keeps the page inert under the dialog and leaves only the dialog answerable", async () => {
-    const page = document.createElement("div");
-    document.body.append(page);
-    holdDocumentForFiles(true);
+  it("mounts the dialog outside the inert page, so a portal the page adds later stays inert", async () => {
+    document.body.inert = true;
     const { send } = setup();
-    // setup's render container is part of the page too.
     send({ requestId: 1, kind: "dialog", dialog });
-    await screen.findByRole("dialog");
-    expect(document.body.inert).toBe(false);
-    expect(page.inert).toBe(true);
-    await userEvent.setup().keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(page.inert).toBe(false);
+    const open = await root().findByRole("dialog");
+    // The dialog stands outside `body`, which the Files check keeps inert.
+    expect(document.body.contains(open)).toBe(false);
+    expect(open.closest("[data-octant-window-ask]")?.parentElement).toBe(document.documentElement);
     expect(document.body.inert).toBe(true);
+    // A portal the page opens while the question stands lands in the inert body.
+    const late = document.createElement("div");
+    document.body.append(late);
+    expect(late.closest("body")?.inert).toBe(true);
+    await userEvent.setup().keyboard("{Escape}");
+    await waitFor(() => expect(root().queryByRole("dialog")).toBeNull());
+    // Nothing here ever clears or re-applies the page's own lock.
+    expect(document.body.inert).toBe(true);
+    document.body.inert = false;
+    expect(late.closest("body")?.inert).toBe(false);
   });
 
-  it("never re-applies a lock the Files release cleared while the dialog was open", async () => {
-    holdDocumentForFiles(true);
-    const { send } = setup();
-    send({ requestId: 1, kind: "dialog", dialog });
-    await screen.findByRole("dialog");
-    holdDocumentForFiles(false);
-    send({ requestId: 1, kind: "dismiss" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(document.body.inert).toBe(false);
+  it("answers Cancel for a dialog still open when the host unmounts", async () => {
+    const { send, replies, unmount } = setup();
+    send({ requestId: 11, kind: "dialog", dialog });
+    await root().findByRole("dialog");
+    await waitFor(() => expect(replies).toHaveLength(1));
+    unmount();
+    expect(replies).toContainEqual({ requestId: 11, answer: { kind: "choice", index: 0 } });
+    expect(document.querySelector("[data-octant-window-ask]")).toBeNull();
   });
 });

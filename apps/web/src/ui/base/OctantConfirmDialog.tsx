@@ -17,6 +17,8 @@ export function OctantConfirmDialog(props: {
   readonly alternateLabel?: string;
   readonly onAlternate?: () => void;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  /** Mounts the dialog outside `body`, where an inert page cannot reach it. */
+  readonly portalContainer?: HTMLElement | null;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }) {
@@ -35,6 +37,7 @@ export function OctantConfirmDialog(props: {
       describedBy={descriptionId}
       initialFocus={cancel}
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
+      {...(props.portalContainer === undefined ? {} : { portalContainer: props.portalContainer })}
       onClose={() => {
         if (!props.pending) props.onCancel();
       }}

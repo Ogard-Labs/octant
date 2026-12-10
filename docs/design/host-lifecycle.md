@@ -143,7 +143,7 @@ message box without a window) runs a nested modal loop (`-[NSAlert runModal]`)
 on macOS, and a packaged launch was observed to stay in it for twenty seconds
 after a SIGTERM; other failures raised outside a live window, such as a failed
 host restart or a failed tray action, go first to the notice stack of the
-focused Octant window when it is visible and not minimised, as a notice with
+window chosen as below when it is visible and not minimised, as a notice with
 its own title and a warning or danger tone (maintainer request, 2026-12-10);
 the window acknowledges over the same window question channels within 2 seconds
 and a notice nobody acknowledged falls through, so a failure is never lost.
@@ -158,17 +158,23 @@ action keeps its parent window and is unchanged. A question that belongs to
 the app rather than to one thread, the quit confirmation, is not a sheet while
 a window can show it: the desktop sends the window its finished copy over the
 window question channels (`octant:window-ask:request` and `:reply`, one question
-per window, the focused Octant window asked), the window acknowledges within 2
+per window), the window acknowledges within 2
 seconds that the dialog is on screen and then answers with the chosen button's
-index, and the person may take as long as they need. Only a visible, un-minimised, enabled window is asked (a window a native
-sheet holds disabled is not), and a quit asks only while the app is active.
+index, and the person may take as long as they need. The window asked is the focused Octant window, else the main window, else the
+first ready one, and it must be visible, un-minimised and enabled (a window a
+native sheet holds disabled is not); a focused window that is not ready sends
+the question native rather than to another. A quit asks only while the app is
+active, while a notice is also drawn when it is not.
 The native dialog is the fallback, with the same copy, when no such window
 exists, the acknowledgement does not come, the send fails, or the renderer
 stops responding; a late or unacknowledged answer never counts, and a dialog
 or notice the desktop gives up on is taken back so the person never sees two.
-A window that closes, loses its render process or navigates after it showed
-the quit question answers Cancel, because those paths also drop the quit's
-holds; no native dialog opens while an update restart or the system is
+A window that closes, loses its render process or navigates while the quit
+question is open, shown or not, answers Cancel, because those paths also drop
+the quit's holds; a notice's window going only sends it native. The dialog
+stands in an element outside the page's `body`, so the page, and any overlay it
+opens meanwhile, stays inert; if the renderer's host unmounts with the question
+open it answers Cancel; no native dialog opens while an update restart or the system is
 quitting, since a window-less box would block that exit. The Nightly client has no such
 channel and keeps the native dialog.
 
