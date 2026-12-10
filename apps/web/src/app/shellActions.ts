@@ -19,6 +19,7 @@ import type {
 } from "@octant/contracts";
 import type { SavedComposerDraft } from "../composer/composerStashStore";
 import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
+import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
@@ -431,7 +432,7 @@ export type ShellActions = {
   readonly setSelectedProjectPullRequest: Dispatch<
     SetStateAction<CodeProjectPullRequestDetailQuery | undefined>
   >;
-  readonly setThreadExportNotice: Dispatch<SetStateAction<string | undefined>>;
+  readonly setWindowNotice: (notice: WindowNotice | undefined) => void;
   readonly setUsageOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkComposerSelection: Dispatch<

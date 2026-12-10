@@ -10826,7 +10826,7 @@ describe("App", () => {
     ).toBeVisible();
   });
 
-  it("reports no open renderer overlay after launch until a toast appears and clears it on dismiss", async () => {
+  it("reports no open renderer overlay after launch until the quit hint appears and clears it when the hint leaves", async () => {
     const user = userEvent.setup();
     let triggerQuitHint: (() => void) | undefined;
     const setRendererOverlayOpen = vi.fn(async (_open: boolean) => undefined);
@@ -10868,12 +10868,18 @@ describe("App", () => {
       triggerQuitHint?.();
     });
 
-    expect(await screen.findByText("Quit Octant?")).toBeVisible();
+    const hint = await screen.findByText("Press ⌘Q again to quit Octant");
+    expect(hint).toHaveAttribute("role", "status");
+    // The hint stands at the window's centre, outside the notice stack, with no button.
+    expect(hint.closest(".quit-hint")).not.toBeNull();
+    expect(hint.closest(".toast-stack")).toBeNull();
+    expect(within(hint).queryByRole("button")).toBeNull();
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).not.toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(true));
 
-    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
-    await waitFor(() => expect(screen.queryByText("Quit Octant?")).toBeNull());
+    await waitFor(() => expect(document.querySelector(".quit-hint")).toBeNull(), {
+      timeout: 4_000,
+    });
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
   });

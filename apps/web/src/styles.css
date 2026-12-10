@@ -629,14 +629,12 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   }
 }
 
+/* A card in the window's notice stack, not a fixed panel of its own: in the
+   bottom corner it stood apart from every other alert. The stack takes no
+   press itself, so the card takes its own. */
 .computer-use-activity {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: var(--oct-z-toast);
   display: grid;
-  width: min(340px, calc(100vw - 32px));
-  max-height: min(440px, calc(100vh - 32px));
+  max-height: min(440px, calc(100vh - 120px));
   overflow: auto;
   gap: var(--oct-space-2);
   padding: 12px;
@@ -645,6 +643,7 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   border: 1px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-md);
   box-shadow: var(--octant-shadow-overlay);
+  pointer-events: auto;
 }
 
 .computer-use-lifecycle {
@@ -1164,27 +1163,6 @@ strong {
   background: var(--octant-workspace);
 }
 
-.workspace-cross-context-banner {
-  position: absolute;
-  z-index: 20;
-  top: 38px;
-  left: 50%;
-  display: flex;
-  width: min(660px, calc(100% - 32px));
-  min-height: 36px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: var(--oct-space-2) 8px var(--oct-space-2) 12px;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-floating);
-  box-shadow: none;
-  color: var(--octant-text-secondary);
-  transform: translateX(-50%);
-  backdrop-filter: blur(10px) saturate(110%);
-}
-
 .composer-notice-fallback {
   position: absolute;
   inset-inline: 16px;
@@ -1201,24 +1179,6 @@ strong {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.workspace-cross-context-banner__message {
-  min-width: 0;
-  font-size: var(--oct-text-detail);
-  line-height: 1.35;
-}
-
-.workspace-cross-context-banner__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.workspace-cross-context-banner__hint {
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
 }
 
 .workspace-root {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
 import { threadRestRowActions, type ThreadRestUndoNotice } from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
@@ -39,7 +40,7 @@ function shellActions() {
     ),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => ({ status: "ok" })),
-    setThreadExportNotice: vi.fn(),
+    setWindowNotice: vi.fn(),
     threadRestRow: vi.fn(
       (): {
         title: string;
@@ -75,7 +76,9 @@ describe("Undo after a sidebar state change", () => {
     });
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.setThreadExportNotice).toHaveBeenCalledWith("This thread is waiting on you."),
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNotDo("This thread is waiting on you."),
+      ),
     );
     expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID);
     // An Undo is itself a person's command, not a change that offers another Undo.
@@ -86,7 +89,9 @@ describe("Undo after a sidebar state change", () => {
     const shell = shellActions();
     shell.completeCodeThread.mockResolvedValueOnce({ status: "refused", message: "Not done." });
     threadRestRowActions(shell).code.onCompleteThread?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.setThreadExportNotice).toHaveBeenCalledWith("Not done."));
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Not done.")),
+    );
     expect(shell.offered).toHaveLength(0);
   });
 
@@ -173,7 +178,9 @@ describe("Undo after a sidebar state change", () => {
     threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setThreadExportNotice).toHaveBeenCalledWith("Not now."));
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Not now.")),
+    );
     expect(shell.completeCodeThread).not.toHaveBeenCalled();
   });
 
@@ -185,8 +192,8 @@ describe("Undo after a sidebar state change", () => {
     });
     threadRestRowActions(shell).code.onPinThread?.(CODE_ID, true);
     await vi.waitFor(() =>
-      expect(shell.setThreadExportNotice).toHaveBeenCalledWith(
-        "This thread changed in another window.",
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNotDo("This thread changed in another window."),
       ),
     );
     expect(shell.offered).toHaveLength(0);

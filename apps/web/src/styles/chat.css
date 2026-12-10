@@ -86,21 +86,16 @@
   margin: var(--oct-space-2) auto 0;
 }
 
-.chat-workspace__error {
-  width: min(100% - var(--oct-thread-gutter), 720px);
-  margin: var(--oct-space-2) auto 0;
-  padding: 8px var(--oct-space-3);
-  color: var(--oct-danger-fg);
-  background: color-mix(in srgb, var(--oct-danger-fg) 10%, var(--oct-bg));
-  border: 1px solid color-mix(in srgb, var(--oct-danger-fg) 32%, var(--oct-border));
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-detail);
-  line-height: 1.4;
-}
-
 /* Placement only: the recipe is the system's card above the composer, the
    measure the shared `.thread-column`. It sits 8px above the composer, as
    every card in that family does. */
+/* This computer's host is out of reach and the window says so once, in its notice
+   stack: the panes dim rather than repeat it. They stay as interactive as they
+   were, so a draft can still be written. */
+[data-connection-lost="true"] {
+  opacity: var(--oct-disabled-opacity);
+}
+
 .chat-workspace__tool-approval {
   flex: 0 0 auto;
   margin: 0 auto 8px;
