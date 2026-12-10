@@ -1,7 +1,15 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-native-approval-")));
@@ -121,7 +129,15 @@ try {
   const config = join(authority, "config");
   const home = join(authority, "home");
   mkdirSync(config);
-  mkdirSync(home);
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  if (codeModeSuppressed) {
+    // Also place an opt-in inside the user settings files loaded via
+    // `settingSources: ["user"]` to prove process env `=0` wins over both
+    // `~/.claude/settings.json` and `--settings`.
+    const optIn = JSON.stringify({ env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } });
+    writeFileSync(join(config, "settings.json"), optIn);
+    writeFileSync(join(home, ".claude", "settings.json"), optIn);
+  }
   const unavailable = process.argv[4] === "missing-sandbox";
   const emptyPath = unavailable || process.argv[4] === "no-hook-empty-path";
   const environment = {
@@ -144,7 +160,7 @@ try {
       permissionMode: process.argv[3] ?? "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       tools: codeModeProbe ? { type: "preset", preset: "claude_code" } : ["Bash"],
-      settingSources: [],
+      settingSources: codeModeSuppressed ? ["user"] : [],
       ...(codeModeProbe ? { settings: { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } } } : {}),
       sandbox:
         unavailable || process.argv[4] === "native-boundary"

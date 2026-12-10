@@ -1825,38 +1825,45 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 - Only Work and Code sessions outside Plan and Strict, on a non-gateway account
   whose person enabled **Enable Claude Code Mode**, running Claude Code 2.1.330
   or later, request Code Mode (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
-  Single-use turns and hosts whose own environment sets
+  Full access threads that kept their command sandbox still allow Code Mode
+  (maintainer decision, 2026-12-10): `REPL` executes generated JavaScript in
+  Claude's own process outside the kept command sandbox there, while inner shell
+  commands remain confined to the sandbox and file tools stay confined to the
+  Project. Single-use turns and hosts whose own environment sets
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `0` or `false` leave it off. Every
   ineligible launch (account switch off, Chat, Plan, Strict, single-use,
   gateway, or CLI older than 2.1.330) explicitly sets
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in the spawned process environment
   (and forwards that fixed `0` switch over SSH for Server Projects, never `1`)
   so host or server environment variables and `~/.claude/settings.json` cannot
-  activate Code Mode behind Octant's back without its dedicated `REPL` hook.
+  activate Code Mode behind Octant's back.
 - Because Code Mode dispatches `REPL` `PreToolUse` hooks only to matchers that
-  name `REPL` explicitly, a Code Mode launch registers both a matcher-less
-  `PreToolUse` hook (skipping `REPL`, guarding every inner tool call the
-  generated JavaScript makes) and a dedicated `REPL` `PreToolUse` matcher, both
-  with `onFailure: "block"` (Agent SDK 0.3.341; supported on Claude Code
-  2.1.317+). Below Full access, `PreToolUse` forces `"ask"` for `REPL` even
-  outside Strict so generated JavaScript running outside the command sandbox
-  always goes through Octant approval (protecting the hard line that unreviewed
-  code outside the sandbox asks below Full access), with a bounded,
-  secret-redacted single-line preview of `tool_input.code` in the approval
-  description. At Full access outside Strict with the person's settings loaded,
-  calls allowed unasked by `PreToolUse` hold a bounded one-shot grant so a
-  native `permissions.ask` rule (such as `ask: ["REPL"]`) opens one Octant
-  approval rather than failing closed as ungated. The `REPL` tool itself keeps
-  the shell's rules outside Plan (see [Native plan capture](#native-plan-capture)).
-- `code-mode-opt-in` system notifications emitted when Code Mode cannot start
-  (for example on an unsupported model or a host/organization opt-out) are
-  decoded before and after `system/init` (foreign pre-init notices are dropped
-  against the validated init session ID) and logged as bounded diagnostics
-  without failing the turn.
-- A session started with Code Mode records `codeMode: true` on its Claude
+  name `REPL` explicitly, every Claude SDK launch registers both a matcher-less
+  `PreToolUse` hook (skipping `REPL`, guarding non-`REPL` tools including every
+  inner tool call generated JavaScript makes) and a dedicated `REPL`
+  `PreToolUse` matcher, both with `onFailure: "block"` on Claude Code 2.1.317 or
+  later (Agent SDK 0.3.341). Outside Strict and Plan, `REPL` keeps the shell's
+  rules (see [Native plan capture](#native-plan-capture)): Claude's own
+  permission engine and the person's rules decide `REPL` below Full access
+  (matching native Claude Code and `Workflow`, honoring `permissions.allow`,
+  `permissions.deny`, and `permissions.ask: ["REPL"]`), Reviewed's reviewer
+  decides `REPL` at Auto, and Full access runs it unasked while keeping a
+  bounded one-shot grant when the person's settings are loaded so a native
+  `permissions.ask` rule (such as `ask: ["REPL"]`) opens one Octant approval
+  rather than failing closed as ungated. When an Octant approval opens for
+  `REPL`, its description carries a bounded (up to 1,024 characters),
+  secret-redacted preview of `tool_input.code`.
+- `code-mode-opt-in` system notifications emitted by Claude Code (activation or
+  refusal on an unsupported model or host/organization opt-out) are decoded
+  before and after `system/init` (foreign pre-init notices are dropped against
+  the validated init session ID) and logged as bounded, secret-redacted
+  diagnostics without failing the turn.
+- A session launched with Code Mode on records `codeMode: true` on its Claude
   resume identity (cleared if `code-mode-opt-in` reports Code Mode did not
-  activate). When a later turn resumes that session with Code Mode off (in Plan,
-  under Strict, or after disabling the account switch):
+  activate). Entering Plan mid-turn refuses in-place switching while Code Mode
+  is active so the thread relaunches into Plan on its next turn with ordinary
+  read-only tools. When a later turn resumes a Code Mode session with Code Mode
+  off (in Plan, under Strict, or after disabling the account switch):
   - On Claude Code 2.1.330–2.1.338 (which refuses resuming a Code Mode session
     without Code Mode on), the driver preserves the narrower posture and refuses
     before launch with `stale-resume`, keeping the stored resume identity intact
@@ -1866,8 +1873,9 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
     with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` so Plan and Strict stay enforced
     without stranding the thread, keeps `codeMode: true` on the stored identity
     until Claude confirms ordinary-tools initialization (`system/init`) before
-    clearing it, and maps any pre-init refusal (at startup or after the first
-    prompt) to `stale-resume` without discarding the stored identity.
+    clearing it, and maps a mismatched resumed session identity to
+    `stale-resume` without falsely relabeling ordinary crashes or tool setup
+    errors.
 - A person-operated [provider terminal](workspace.md) (maintainer decision,
   2026-11-21) still opens Claude Code's own interface in a Code thread with the
   thread's launch environment, and Octant adds no separate terminal mode for it.

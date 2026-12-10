@@ -336,11 +336,16 @@ export interface ClaudeOpenQueryInput {
   /**
    * The account opted into Claude Code's experimental Code Mode for this
    * launch: passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag settings
-   * (`settings.env`) and registers a dedicated `PreToolUse` matcher for `REPL`
-   * with `onFailure: "block"`. Only set outside Strict, Plan, and Chat on
-   * Claude Code 2.1.330 or later.
+   * (`settings.env`). Only set outside Strict, Plan, and Chat on Claude Code
+   * 2.1.330 or later.
    */
   readonly codeMode?: true;
+  /**
+   * The configured CLI supports `onFailure: "block"` on `PreToolUse` hooks
+   * (Claude Code 2.1.317 or later). Kept off for older CLIs that reject the
+   * field.
+   */
+  readonly blockOnHookFailure?: true;
   readonly canUseTool: (request: ClaudeToolRequest) => Promise<ClaudeToolDecision>;
   readonly preToolUse: (request: ClaudePreToolRequest) => Promise<ClaudePreToolDecision>;
   /**
@@ -2126,37 +2131,41 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               },
               canUseTool,
               hooks: {
-                // In Code Mode Claude Code only dispatches `REPL` to a
+                // Claude Code dispatches `REPL` in Code Mode only to a
                 // `PreToolUse` matcher that names `REPL` explicitly; a
-                // matcher-less hook receives only the inner tool calls the
-                // generated JavaScript makes. Guarding both sides avoids any
-                // double invocation if a future CLI also sends `REPL` to the
-                // matcher-less hook, and `onFailure: "block"` fails closed on
-                // CLI 2.1.317+ (Code Mode requires 2.1.330+).
-                PreToolUse:
-                  input.codeMode === true
-                    ? [
-                        {
-                          onFailure: "block",
-                          hooks: [
-                            async (hookInput, toolUseId, callback) =>
-                              hookInput.tool_name === "REPL"
-                                ? {}
-                                : preToolUse(hookInput, toolUseId, callback),
-                          ],
-                        },
-                        {
-                          matcher: "REPL",
-                          onFailure: "block",
-                          hooks: [
-                            async (hookInput, toolUseId, callback) =>
-                              hookInput.tool_name === "REPL"
-                                ? preToolUse(hookInput, toolUseId, callback)
-                                : {},
-                          ],
-                        },
-                      ]
-                    : [{ hooks: [preToolUse] }],
+                // matcher-less hook receives non-`REPL` tools (including inner
+                // `toolu_cc_*` calls). Always registering both matchers keeps
+                // `REPL` gated even on launches where Code Mode is suppressed,
+                // while guarding both sides avoids double invocation if a CLI
+                // dispatches `REPL` to both. `onFailure: "block"` is enabled
+                // on CLI 2.1.317+ (including every Code Mode launch).
+                PreToolUse: (() => {
+                  const hookFailure =
+                    input.codeMode === true || input.blockOnHookFailure === true
+                      ? { onFailure: "block" as const }
+                      : {};
+                  return [
+                    {
+                      ...hookFailure,
+                      hooks: [
+                        async (hookInput, toolUseId, callback) =>
+                          hookInput.tool_name === "REPL"
+                            ? {}
+                            : preToolUse(hookInput, toolUseId, callback),
+                      ],
+                    },
+                    {
+                      matcher: "REPL",
+                      ...hookFailure,
+                      hooks: [
+                        async (hookInput, toolUseId, callback) =>
+                          hookInput.tool_name === "REPL"
+                            ? preToolUse(hookInput, toolUseId, callback)
+                            : {},
+                      ],
+                    },
+                  ];
+                })(),
                 UserPromptSubmit: [{ hooks: [userPromptSubmit] }],
               },
             };

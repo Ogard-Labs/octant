@@ -438,7 +438,8 @@ describe("Claude Agent SDK port", () => {
           expect(harness.invocation?.options).not.toHaveProperty("allowedTools");
           expect(harness.invocation?.options.allowDangerouslySkipPermissions).toBeUndefined();
           expect(harness.invocation?.options.canUseTool).toBeTypeOf("function");
-          expect(harness.invocation?.options.hooks?.PreToolUse).toHaveLength(1);
+          expect(harness.invocation?.options.hooks?.PreToolUse).toHaveLength(2);
+          expect(harness.invocation?.options.hooks?.PreToolUse?.[1]?.matcher).toBe("REPL");
         }),
       ),
     );
@@ -3551,12 +3552,15 @@ describe("Claude's full built-in tool set", () => {
             preToolUse,
           });
           yield* Stream.runHead(query.messages);
-          const preTool = harness.invocation?.options.hooks.PreToolUse[0]?.hooks[0];
-          if (preTool === undefined) throw new Error("Expected the injected hook.");
+          const nonReplHook = harness.invocation?.options.hooks.PreToolUse[0]?.hooks[0];
+          const replHook = harness.invocation?.options.hooks.PreToolUse[1]?.hooks[0];
+          if (nonReplHook === undefined || replHook === undefined) {
+            throw new Error("Expected both injected hooks.");
+          }
           const signal = new AbortController().signal;
           const call = (toolName: string, toolUseId: string) =>
             Effect.promise(() =>
-              preTool(
+              (toolName === "REPL" ? replHook : nonReplHook)(
                 {
                   hook_event_name: "PreToolUse",
                   session_id: "session-1",
@@ -4104,12 +4108,12 @@ describe("Claude running as itself", () => {
     ]);
   });
 
-  test("explicitly suppresses Code Mode in process env and omits hook onFailure when Code Mode is off, even if host env sets 1", async () => {
-    const harness = makeHarness([safeRuntimeInitialization]);
+  test("explicitly suppresses Code Mode in process env, still registers the REPL matcher, and toggles onFailure by blockOnHookFailure", async () => {
+    const olderHarness = makeHarness([safeRuntimeInitialization]);
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const query = yield* harness.port.openQuery({
+          const query = yield* olderHarness.port.openQuery({
             ...openInput,
             authEnvironment: {
               ...openInput.authEnvironment,
@@ -4117,11 +4121,35 @@ describe("Claude running as itself", () => {
             },
           });
           yield* Stream.runHead(query.messages);
-          expect(harness.invocation?.options.settings?.env).toBeUndefined();
-          expect(harness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe("0");
-          expect(harness.invocation?.options.hooks.PreToolUse).toHaveLength(1);
-          expect(harness.invocation?.options.hooks.PreToolUse[0]?.matcher).toBeUndefined();
-          expect(harness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBeUndefined();
+          expect(olderHarness.invocation?.options.settings?.env).toBeUndefined();
+          expect(olderHarness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe("0");
+          expect(olderHarness.invocation?.options.hooks.PreToolUse).toHaveLength(2);
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[0]?.matcher).toBeUndefined();
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBeUndefined();
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[1]?.matcher).toBe("REPL");
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[1]?.onFailure).toBeUndefined();
+        }),
+      ),
+    );
+
+    const modernHarness = makeHarness([safeRuntimeInitialization]);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* modernHarness.port.openQuery({
+            ...openInput,
+            blockOnHookFailure: true,
+          });
+          yield* Stream.runHead(query.messages);
+          expect(modernHarness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe(
+            "0",
+          );
+          expect(modernHarness.invocation?.options.hooks.PreToolUse).toHaveLength(2);
+          expect(modernHarness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBe("block");
+          expect(modernHarness.invocation?.options.hooks.PreToolUse[1]).toMatchObject({
+            matcher: "REPL",
+            onFailure: "block",
+          });
         }),
       ),
     );

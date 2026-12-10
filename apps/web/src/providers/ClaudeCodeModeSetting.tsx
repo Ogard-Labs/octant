@@ -48,9 +48,8 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
             {unsupportedReason === undefined ? null : `${ENABLES} `}
             Claude writes short JavaScript that chains and parallelizes tool calls inside a turn
             instead of running them one model turn at a time. Needs Claude Code{" "}
-            {CLAUDE_CODE_MODE_MIN_VERSION} or later and a supported model (Opus 5.5, Sonnet 5.5,
-            Haiku 5.5, or Fable 5.2). Stays off in Chat, Plan, and Strict, and does not require
-            turning on Claude telemetry.
+            {CLAUDE_CODE_MODE_MIN_VERSION} or later and a supported Claude model. Stays off in Chat,
+            Plan, and Strict, and does not require turning on Claude telemetry.
           </>
         }
         label="Enable Claude Code Mode"

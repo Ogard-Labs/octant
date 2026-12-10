@@ -107,7 +107,7 @@ describe.skipIf(process.platform === "win32" || executable === undefined)(
       });
     }, 35000);
 
-    it("suppresses Code Mode on the real Claude Code runtime when process env sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 even if settings.env sets 1", () => {
+    it("suppresses Code Mode on the real Claude Code runtime when process env sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 even if user settings.json and settings.env set 1", () => {
       const result = spawnSync(
         process.execPath,
         [fixture, executable ?? "", "default", "code-mode-suppressed"],
