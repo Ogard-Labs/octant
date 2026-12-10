@@ -1750,7 +1750,7 @@ html[data-octant-native-host="true"]
   max-width: 24ch;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

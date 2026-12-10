@@ -1365,15 +1365,15 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 }
 
 .settings-card-section--open > .settings-fact-list dt {
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.35;
 }
 
 .settings-card-section--open > .settings-fact-list dd {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
   text-align: end;
 }
 
@@ -2246,8 +2246,8 @@ textarea.settings-view__text-input {
 
 .settings-theme-editor .settings-view__field > span:first-child {
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.3;
 }
 
