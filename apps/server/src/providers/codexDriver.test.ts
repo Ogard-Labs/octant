@@ -1588,7 +1588,99 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
-  it("refuses a changed immutable tool catalogue before resuming the native conversation", async () => {
+  it("refuses a changed external or connector tool catalogue before resuming the native conversation", async () => {
+    const f = fixture();
+    const driver = makeCodexDriver(f.options());
+    const acquired = await acquireConnection(driver);
+    const connectorTool = {
+      name: "ext_mcp_linear_list_issues_0123456789abcdef",
+      description: "List Linear issues",
+      inputSchema: { type: "object", properties: {} },
+    };
+    const handle = await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "approval-gated",
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool],
+      }),
+    );
+    if (handle.resumeCursor === undefined) throw new Error("Expected a saved native session.");
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: handle.resumeCursor,
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool],
+      }),
+    ).toBe("unchanged");
+    expect(driver.toolCatalogContinuation?.({ resumeCursor: handle.resumeCursor, tools: [] })).toBe(
+      "unchanged",
+    );
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: handle.resumeCursor,
+        tools: [
+          BROWSER_TOOL_DEFINITION,
+          connectorTool,
+          { ...connectorTool, name: "ext_mcp_linear_create_issue_fedcba9876543210" },
+        ],
+      }),
+    ).toBe("handoff-required");
+    const changed = [
+      BROWSER_TOOL_DEFINITION,
+      { ...connectorTool, description: "Changed connector tool contract" },
+    ];
+    expect(
+      driver.toolCatalogContinuation?.({ resumeCursor: handle.resumeCursor, tools: changed }),
+    ).toBe("handoff-required");
+    // Contributed plugin tools use `octant_plugin_*` and must not inherit the
+    // first-party built-in `octant_*` exemption (both when added and when changed).
+    const contributedPluginTool = {
+      name: "octant_plugin_10000000000040008000000000000001_code_check",
+      description: "Run plugin code check",
+      inputSchema: { type: "object", properties: {} },
+    };
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: handle.resumeCursor,
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    ).toBe("handoff-required");
+    const withRecordedPlugin = {
+      ...handle.resumeCursor,
+      toolDefinitions: [
+        ...(handle.resumeCursor.toolDefinitions ?? []),
+        { name: contributedPluginTool.name, digest: "a".repeat(64) },
+      ],
+    };
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: withRecordedPlugin,
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    ).toBe("handoff-required");
+    const result = await Effect.runPromiseExit(
+      acquired.connection.resume({
+        sessionId,
+        resumeCursor: handle.resumeCursor,
+        executionPolicy: "approval-gated",
+        tools: changed,
+      }),
+    );
+    expect(Exit.isFailure(result)).toBe(true);
+    const pluginResult = await Effect.runPromiseExit(
+      acquired.connection.resume({
+        sessionId,
+        resumeCursor: handle.resumeCursor,
+        executionPolicy: "approval-gated",
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    );
+    expect(Exit.isFailure(pluginResult)).toBe(true);
+    expect(f.calls.some(({ method }) => method === "thread/resume")).toBe(false);
+    await acquired.close();
+  });
+
+  it("resumes a native Codex session when only Octant's built-in tools changed or grew", async () => {
     const f = fixture();
     const driver = makeCodexDriver(f.options());
     const acquired = await acquireConnection(driver);
@@ -1601,35 +1693,71 @@ describe("Codex thread and turn lifecycle", () => {
       }),
     );
     if (handle.resumeCursor === undefined) throw new Error("Expected a saved native session.");
+    const updatedBuiltInTools = [
+      { ...BROWSER_TOOL_DEFINITION, description: "Updated built-in browser description" },
+      {
+        name: "octant_pull_request",
+        description: "Manage pull requests",
+        inputSchema: { type: "object", properties: {} },
+      },
+    ];
     expect(
       driver.toolCatalogContinuation?.({
         resumeCursor: handle.resumeCursor,
-        tools: [BROWSER_TOOL_DEFINITION],
+        tools: updatedBuiltInTools,
       }),
     ).toBe("unchanged");
-    expect(driver.toolCatalogContinuation?.({ resumeCursor: handle.resumeCursor, tools: [] })).toBe(
-      "unchanged",
-    );
+    const legacyCursor = {
+      ...handle.resumeCursor,
+      toolDefinitions: undefined,
+    };
     expect(
       driver.toolCatalogContinuation?.({
-        resumeCursor: handle.resumeCursor,
-        tools: [{ ...BROWSER_TOOL_DEFINITION, name: "new_tool" }],
+        resumeCursor: legacyCursor,
+        tools: updatedBuiltInTools,
+      }),
+    ).toBe("unchanged");
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: legacyCursor,
+        tools: [
+          ...updatedBuiltInTools,
+          {
+            name: "ext_mcp_linear_list_issues_0123456789abcdef",
+            description: "List issues",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
       }),
     ).toBe("handoff-required");
-    const changed = [{ ...BROWSER_TOOL_DEFINITION, description: "Changed tool contract" }];
-    expect(
-      driver.toolCatalogContinuation?.({ resumeCursor: handle.resumeCursor, tools: changed }),
-    ).toBe("handoff-required");
-    const result = await Effect.runPromiseExit(
+
+    await Effect.runPromise(
       acquired.connection.resume({
         sessionId,
         resumeCursor: handle.resumeCursor,
         executionPolicy: "approval-gated",
-        tools: changed,
+        tools: updatedBuiltInTools,
       }),
     );
-    expect(Exit.isFailure(result)).toBe(true);
-    expect(f.calls.some(({ method }) => method === "thread/resume")).toBe(false);
+    expect(f.calls.some(({ method }) => method === "thread/resume")).toBe(true);
+
+    // Rules for carried built-in tools stay; rules for built-in tools added
+    // after the session started are withheld because Codex does not carry them.
+    await Effect.runPromise(
+      acquired.connection.send({
+        sessionId,
+        prompt: "Carry on.",
+        context: [
+          { kind: "instructions", tool: "octant_browser", text: "Use octant_browser." },
+          { kind: "instructions", tool: "octant_pull_request", text: "Use octant_pull_request." },
+        ],
+        attachments: [],
+        tools: updatedBuiltInTools,
+      }),
+    );
+    const turn = f.calls.find((call) => call.method === "turn/start")?.input as CodexTurnStartInput;
+    expect(JSON.stringify(turn)).toContain("Use octant_browser.");
+    expect(JSON.stringify(turn)).not.toContain("Use octant_pull_request.");
     await acquired.close();
   });
 
