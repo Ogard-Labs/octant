@@ -1,6 +1,6 @@
 // The family's drawings shown at a size the family does not draw them at.
-// Four glyphs have no drawing at a size a surface needs: a terminal at 16
-// (the family draws it at 20 only), a key at 12 for the sign-in card's kind
+// Five glyphs have no drawing at a size a surface needs: a terminal at 16
+// (the family draws it at 20 only), a bottom panel at 16 (20 only), a key at 12 for the sign-in card's kind
 // mark (16 and up only), a power mark at 16 for a menu row (20 and up only),
 // and a pull request at 24 for the rail (16 and 20 only). Each is the family's
 // nearest drawing fitted to the box. The first three draw a line a little
@@ -14,6 +14,7 @@ import {
   BranchRequest20Regular,
 } from "@fluentui/react-icons/headless/svg/branch-request";
 import { Key16Regular } from "@fluentui/react-icons/headless/svg/key";
+import { PanelBottom20Regular } from "@fluentui/react-icons/headless/svg/panel-bottom";
 import { Power20Regular } from "@fluentui/react-icons/headless/svg/power";
 import { WindowConsole20Regular } from "@fluentui/react-icons/headless/svg/window-console";
 import type { DrawingProps, IconDrawing } from "./makeIcon";
@@ -70,3 +71,8 @@ export const PullRequest24FittedFilled = /* @__PURE__ */ fitted(
 );
 export const Key12Fitted = /* @__PURE__ */ fitted("Key12Fitted", Key16Regular, 12);
 export const Power16Fitted = /* @__PURE__ */ fitted("Power16Fitted", Power20Regular, 16);
+export const PanelBottom16Fitted = /* @__PURE__ */ fitted(
+  "PanelBottom16Fitted",
+  PanelBottom20Regular,
+  16,
+);

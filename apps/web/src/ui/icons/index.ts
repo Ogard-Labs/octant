@@ -7,6 +7,7 @@
 import { makeIcon } from "./makeIcon";
 import {
   Key12Fitted,
+  PanelBottom16Fitted,
   Power16Fitted,
   PullRequest24Fitted,
   PullRequest24FittedFilled,
@@ -369,6 +370,7 @@ import {
   TicketDiagonal24Filled,
 } from "@fluentui/react-icons/headless/svg/ticket-diagonal";
 import { Timer16Regular } from "@fluentui/react-icons/headless/svg/timer";
+import { Toolbox16Regular } from "@fluentui/react-icons/headless/svg/toolbox";
 import { VehicleTruckProfile16Regular } from "@fluentui/react-icons/headless/svg/vehicle-truck-profile";
 import { Video16Regular } from "@fluentui/react-icons/headless/svg/video";
 import { Warning12Regular, Warning16Regular } from "@fluentui/react-icons/headless/svg/warning";
@@ -557,6 +559,12 @@ export const Database = /* @__PURE__ */ makeIcon("database", {
 });
 export const Download = /* @__PURE__ */ makeIcon("download", {
   16: ArrowDownload16Regular,
+});
+// The Environment button in a thread's header and the side panel's Environment
+// tab: the toolbox of what the thread runs on. The tower (HostTower) stays the
+// computer (maintainer decision, 2026-12-10).
+export const EnvironmentCard = /* @__PURE__ */ makeIcon("environment-card", {
+  16: Toolbox16Regular,
 });
 export const Ellipsis = /* @__PURE__ */ makeIcon(
   "ellipsis",
@@ -814,6 +822,11 @@ export const OutsideContent = /* @__PURE__ */ makeIcon("outside-content", {
 });
 export const Palette = /* @__PURE__ */ makeIcon("palette", {
   16: Color16Regular,
+});
+// The bottom-panel toggle, paired with PanelRight at 16: the family draws it
+// at 20 only, so the drawing is fitted to the box.
+export const PanelBottom = /* @__PURE__ */ makeIcon("panel-bottom", {
+  16: PanelBottom16Fitted,
 });
 export const PanelLeft = /* @__PURE__ */ makeIcon("panel-left", {
   16: PanelLeft16Regular,

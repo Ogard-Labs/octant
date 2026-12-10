@@ -1,7 +1,9 @@
 import { decodePaneId } from "@octant/contracts/shell";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
   PaneDockToolGroup,
@@ -81,6 +83,21 @@ describe("the thread's own controls at the end of its header", () => {
     // No row of tools: they open from the side panel's +.
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+  });
+
+  it("draws Environment as the toolbox and the bottom panel as its own outline, so the tower stays the computer", () => {
+    header();
+    const drawn = (name: string) => screen.getByRole("button", { name }).querySelector("svg");
+    const markup = (node: ReactElement) => {
+      const { container, unmount } = render(node);
+      const html = container.querySelector("svg")?.innerHTML;
+      unmount();
+      return html;
+    };
+    expect(drawn("Environment")?.innerHTML).toBe(markup(<EnvironmentCard size={16} />));
+    expect(drawn("Environment")?.innerHTML).not.toBe(markup(<HostTower size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).toBe(markup(<PanelBottom size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).not.toBe(markup(<Rows2 size={16} />));
   });
 
   it("moves bottom panel (left) and side panel (right) to the side panel bar while expanded, keeping Environment on the thread header", async () => {

@@ -927,12 +927,14 @@ back that afternoon after the maintainer compared four candidates at real size
 and asked for bigger, heavier glyphs with the current place fully filled: the
 rail draws the family's 24px drawings in 36px faces, and the current place
 draws Filled (maintainer decision, 2026-12-09). The two panel toggles draw the
-family's nearest 16px drawings, the two-row layout for the bottom panel and the
+family's 16px drawings, a bottom-panel outline for the bottom panel and the
 right panel for the side one, in both states: the pressed face and the
 control's name say whether the panel is shown (maintainer decision,
 2026-12-09; until then they drew the panel's opening and closing edges at 20,
 the only size the family draws those at, heavier than the 16px glyphs beside
-them). A Canvas's Open to the side draws the same right panel at 16, as the
+them). The bottom panel's outline is the family's 20px drawing fitted to 16,
+so it pairs with the side panel's outline and replaces the two-row layout the
+bottom toggle drew from 2026-12-09 (maintainer decision, 2026-12-10). A Canvas's Open to the side draws the same right panel at 16, as the
 side panel's toggle does: the family draws its open-panel edge at 20 alone,
 and it was the last control still drawing 20 (maintainer decision,
 2026-12-09). A 20px-high control holds a 12px
@@ -947,12 +949,12 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Fitted drawings.** Four glyphs have no drawing in the family at a size a
+**Fitted drawings.** Five glyphs have no drawing in the family at a size a
 surface needs. There the family's nearest drawing is fitted to the box, in
 `ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the key at 12 for the sign-in card's kind mark (16 and up only), the
+only), the bottom-panel outline at 16 (20 only), the key at 12 for the sign-in card's kind mark (16 and up only), the
 power mark at 16 for a menu row (20 and up only), and the pull request at 24
-for the rail (16 and 20 only). The first three draw a line a little off their
+for the rail (16 and 20 only). The first four draw a line a little off their
 neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
 would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
 shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
@@ -973,7 +975,10 @@ exports register the same drawing:
   from one, and a Canvas's access to the network. It is never a remote
   computer, a public link or a language.
 - The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
-  or phone glyph is a kind of device or a viewport. A local server that is
+  or phone glyph is a kind of device or a viewport. The Environment button and
+  the Environment tab draw a toolbox (`EnvironmentCard`), the card of what the
+  thread runs with, so the tower stays the computer (maintainer decision,
+  2026-12-10). A local server that is
   listening draws the live mark (`Radio`), not the tower.
 - Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
   glyph.

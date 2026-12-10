@@ -3,7 +3,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { PanelRight, Rows2 } from "../ui/icons";
+import { PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
 import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
@@ -131,11 +131,11 @@ function PanelToggleButtons(props: {
             aria-expanded={props.bottomShown}
             className="window-chrome__button"
             data-panel-toggle="bottom"
-            // One drawing in both states, the family's 16px one: the pressed
-            // face and the name say whether the panel is shown. The family
-            // draws the bottom panel's open and closed edges at 20 alone, and
-            // they stood heavier than the 16px glyphs beside them.
-            icon={Rows2}
+            // One drawing in both states: the pressed face and the name say
+            // whether the panel is shown. The bottom-panel outline is the
+            // family's 20px drawing fitted to 16, pairing with the side
+            // toggle's panel (maintainer decision, 2026-12-10).
+            icon={PanelBottom}
             label={bottomLabel}
             onClick={(event) => props.onToggle("bottom", event.currentTarget)}
             title=""
