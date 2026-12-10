@@ -4529,9 +4529,13 @@ glyph and the pull request's title as tooltip, leaving **Review** for local diff
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. A tab is the thread tab's recipe
-([Content tabs](#content-tabs)): the tool's icon, its name truncating with an
-ellipsis, and a close; the tab in front reads as a thread tab in front does.
+Code thread in view. A tab is the pane tab's recipe
+([Content tabs](#content-tabs)): 28px with the control corner, the tool's icon,
+its name truncating with an ellipsis, at a shared width of up to 196px that
+shrinks together to 112px before the bar scrolls, a faint wash at rest, the
+brightest wash with a hairline edge in front, and a close that shows on the tab
+in front, on hover and on focus (maintainer decision, 2026-12-10; the tabs were
+24px at the small text size and unlike the pane's own).
 The bar is the panel's top row, on the thread header's line and as tall, with
 no fill and no rule of its own, and it runs to the sheet's edge, where nothing
 stands any more. On a Mac its empty run moves the window, as the header's

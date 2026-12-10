@@ -608,6 +608,20 @@ describe("the side panel's stylesheet", () => {
     expect(selected).not.toMatch(/box-shadow/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    expect(ruleBody(dockStylesheet, ".side-panel-tab")).toMatch(/flex:\s*0\s+1\s+auto/);
+    // The side panel's tabs are the pane tabs' recipe, which they share by
+    // selector rather than restate: 28px, 196px shared down to 112px, a faint
+    // wash at rest, a brighter one with a hairline edge in front.
+    const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
+    // The long selector wraps onto two lines in the formatted sheet.
+    expect(
+      sharedStylesheet.match(
+        /:is\(\.workspace-content-tabs, \.side-panel-bar__tabs\)\s+\.content-tab:has\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{([^}]*)\}/,
+      )?.[1],
+    ).toMatch(/box-shadow:\s*inset 0 0 0 1px/);
+    expect(ruleBody(dockStylesheet, ".side-panel-tab")).toBe("");
+    expect(dockStylesheet).not.toMatch(/\.side-panel-tab\s*>\s*\.content-tab__select/);
   });
 });

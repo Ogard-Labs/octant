@@ -2478,6 +2478,10 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
 
+The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
+196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
+in front; maintainer decision, 2026-12-10).
+
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a
 panel's own row): a 28px tab in the control radius with a leading mark (a
