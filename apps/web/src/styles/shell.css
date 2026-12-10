@@ -711,13 +711,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: center;
   border-radius: var(--oct-radius-md);
   background: var(--sidebar-rail-fill);
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
 }
 
+/* A glyph rests in the meta ink, as an icon at rest does everywhere, takes the
+   reading ink under the pointer and strong ink only where it names the current
+   place. Resting in secondary and lifting to strong on hover, the rail read as
+   a column of white glyphs (maintainer request, 2026-12-10). */
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
 }
 
 .sidebar-rail__button:active .sidebar-rail__face {
@@ -791,7 +795,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   )
   .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-fill-4);
-  color: var(--oct-fg);
 }
 
 /* A bot's status dot sits at its face's lower shoulder, where the count's
@@ -816,7 +819,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--octant-warning-text);
 }
 
-/* A Project letter is drawn at icon size, as an outline in the icons' muted
+/* A Project letter is drawn at icon size, as an outline in the icons' meta
    ink. Filled 28px tiles in full ink were the loudest thing in the rail, five
    bright blocks that outweighed the places beside them. */
 .sidebar-rail__project {
@@ -829,7 +832,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border: 1px solid color-mix(in oklab, var(--oct-fg) 22%, transparent);
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
@@ -2047,11 +2050,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
-/* Idle thread titles stay in crisp primary ink so the sidebar reads cleanly
-   without looking washed out; active/selected threads still stand out via
-   weight, status marks, and the selected wash. */
+/* A thread with nothing to report (not running, waiting or ready for review)
+   reads one step down, so the rows that want a look stand out of the list.
+   In the reading ink every title in the list read as one bright block
+   (maintainer request, 2026-12-10). */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
 }
 
 .sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {

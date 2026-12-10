@@ -130,13 +130,13 @@ describe("theme semantic token catalog", () => {
       "app-background": "#fafaf9",
       workspace: "#ffffff",
       floating: "#fdfdfc",
-      "text-primary": "#2b2b2f",
+      "text-primary": "#4a4a4e",
     });
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
       "app-background": "#151515",
       workspace: "#1a1a1a",
       floating: "#232323",
-      "text-primary": "#dedee2",
+      "text-primary": "#b8b8ba",
     });
   });
 
@@ -221,18 +221,18 @@ describe("theme semantic token catalog", () => {
       }
     }
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "text-strong": "#f3f3f5",
-      "text-primary": "#dedee2",
-      "text-secondary": "#a1a1a6",
-      "text-muted": "#87878d",
-      "text-faint": "#636369",
+      "text-strong": "#dcdcde",
+      "text-primary": "#b8b8ba",
+      "text-secondary": "#9c9c9f",
+      "text-muted": "#858587",
+      "text-faint": "#666668",
     });
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "text-strong": "#111113",
-      "text-primary": "#2b2b2f",
-      "text-secondary": "#59595f",
-      "text-muted": "#6c6c72",
-      "text-faint": "#9c9ca2",
+      "text-strong": "#1f1f21",
+      "text-primary": "#4a4a4e",
+      "text-secondary": "#646468",
+      "text-muted": "#6e6e72",
+      "text-faint": "#a0a0a4",
     });
   });
 

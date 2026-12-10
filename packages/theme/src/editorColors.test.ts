@@ -15,13 +15,13 @@ describe("editor color projection", () => {
     expect(light).toMatchObject({
       mode: "light",
       background: "#ffffff",
-      foreground: "#2b2b2f",
+      foreground: "#4a4a4e",
       widgetBackground: "#fdfdfc",
     });
     expect(dark).toMatchObject({
       mode: "dark",
       background: "#1a1a1a",
-      foreground: "#dedee2",
+      foreground: "#b8b8ba",
       widgetBackground: "#232323",
     });
   });

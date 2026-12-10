@@ -145,11 +145,11 @@ fourth.
 | Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
 | Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
 | Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
-| Strong text            | `--octant-text-strong`       | `#f3f3f5` | `#111113` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
-| Primary text           | `--octant-text-primary`      | `#dedee2` | `#2b2b2f` | Reading text (replies, the composer), row labels, menu options, navigation names, resting thread row titles                                                         |
-| Secondary text         | `--octant-text-secondary`    | `#a1a1a6` | `#59595f` | Section labels, details, the Project's name in the breadcrumb, a resting tab                                                                                        |
-| Muted text             | `--octant-text-muted`        | `#87878d` | `#6c6c72` | Meta lines, timestamps, counts, identifiers, navigation group captions                                                                                              |
-| Faint text             | `--octant-text-faint`        | `#636369` | `#9c9ca2` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
+| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#646468` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
 | Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | A mark on what is chosen (a checked box, a slider); never a button's fill                                                                                           |
 | Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
 | Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
@@ -168,7 +168,10 @@ names these tokens and never a hue.
 _Why the five steps._ The measured window drew its text in `#f5f5f7`, 96% white
 over the sheet, on two thirds of all characters, every sidebar title included
 at weight 500, with secondary and muted only nine points apart (maintainer
-decision, 2026-12-04, from two drawn levels: Quiet). The steps are about 86, 70,
+decision, 2026-12-04, from two drawn levels: Quiet). An app-wide refresh on
+2026-12-08 raised every step back toward that white, and idle titles and the
+rail's glyphs with them; the maintainer had these steps restored on 2026-12-10.
+The steps are about 86, 70,
 56, 46 and 32% of the ink over the sheet; among text, weight 500 belongs to strong
 (and a sidebar row's state word),
 and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
@@ -1439,10 +1442,10 @@ by its empty run too. Test the row's controls in the packaged app.
 fill and no outer line. While the list stands beside it, one 1px hairline
 (`--oct-border-faint`) parts the two, unbroken from the window's top edge to its
 bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
+the family's 24px glyphs rendered 1:1 in the meta ink (`--oct-meta`), as every icon at rest, 8px apart (the button's `rail` variant, which is its face), so the first face
 stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`). Resting in secondary and lifting to strong under the pointer, the rail read as a column of white glyphs (maintainer request, 2026-12-10).
 A control whose menu is open keeps the active face treatment. A count is a 14px badge
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
