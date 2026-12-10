@@ -1110,6 +1110,14 @@ describe("the public-block visual language", () => {
     expect(chip).not.toMatch(/border:/);
     const tsx = readFileSync(join(webRoot, "composer/OutsideContentNotice.tsx"), "utf8");
     expect(tsx).toMatch(/className="octant-status-chip outside-content-mark"/);
+    // In the composer's tray the mark takes the model trigger's face (28px cell,
+    // 4.5% fill, primary ink, regular weight) instead of the 20px chip's.
+    const tray = /\n\.composer-row \.outside-content-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(tray).toMatch(/min-height:\s*var\(--oct-composer-cell\)/);
+    expect(tray).toMatch(/color-mix\(in oklab, var\(--oct-fg\) 4\.5%, transparent\)/);
+    expect(tray).toMatch(/color:\s*var\(--oct-fg\);/);
+    expect(tray).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
+    expect(css).toMatch(/\.composer-row \.outside-content-mark__icon\s*\{[^}]*var\(--oct-meta\)/);
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
@@ -1942,11 +1950,16 @@ describe("the public-block visual language", () => {
   describe("counts in the rail", () => {
     const shell = readFileSync(join(webRoot, "styles", "shell.css"), "utf8");
 
-    it("keeps the rail's icons in the sidebar ink and its counts neutral in every style", () => {
+    it("rests the rail's icons in the meta ink and keeps its counts neutral in every style", () => {
       // A count is neutral in the rail and the list (2026-12-07): no
       // destination hue is defined or painted on a face, a glyph or a badge.
+      // A glyph rests in the meta ink and takes the reading ink under the
+      // pointer; strong ink is for the current place alone (2026-12-10).
       expect(shell).not.toContain("--sidebar-tile-hue");
-      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg-2\)/);
+      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-meta\)/);
+      expect(shell).toMatch(
+        /\.sidebar-rail__button:hover \.sidebar-rail__face,\s*\.sidebar-rail__button:focus-visible \.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg\);/,
+      );
     });
   });
 

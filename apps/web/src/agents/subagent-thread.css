@@ -40,7 +40,7 @@
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-base);
-  font-weight: 600;
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

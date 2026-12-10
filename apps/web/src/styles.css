@@ -75,12 +75,13 @@
   --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
   --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
-  --octant-float-meta: var(--octant-text-primary);
-  --octant-text-strong: #f3f3f5;
-  --octant-text-primary: #dedee2;
-  --octant-text-secondary: #a1a1a6;
-  --octant-text-muted: #87878d;
-  --octant-text-faint: #636369;
+  --octant-float-meta: var(--octant-text-secondary);
+  --octant-ask-meta: var(--octant-text-primary);
+  --octant-text-strong: #dcdcde;
+  --octant-text-primary: #b8b8ba;
+  --octant-text-secondary: #9c9c9f;
+  --octant-text-muted: #858587;
+  --octant-text-faint: #666668;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
@@ -195,11 +196,11 @@ html[data-octant-theme-mode="light"] {
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-strong: #111113;
-  --octant-text-primary: #2b2b2f;
-  --octant-text-secondary: #59595f;
-  --octant-text-muted: #6c6c72;
-  --octant-text-faint: #9c9ca2;
+  --octant-text-strong: #1f1f21;
+  --octant-text-primary: #4a4a4e;
+  --octant-text-secondary: #58585c;
+  --octant-text-muted: #6e6e72;
+  --octant-text-faint: #a0a0a4;
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #1f6f96;
   --octant-focus: #1f6f96;
@@ -237,6 +238,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
   --octant-float-meta: var(--octant-text-muted);
+  --octant-ask-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -1739,7 +1741,7 @@ html[data-octant-native-host="true"]
   max-width: 24ch;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

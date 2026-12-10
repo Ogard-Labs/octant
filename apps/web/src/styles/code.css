@@ -1283,7 +1283,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   cursor: default;
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .code-where__row:is(button):not(:disabled):hover,
 .code-where__row:is(button)[aria-expanded="true"] {
   --octant-text-muted: var(--octant-text-primary);

@@ -228,11 +228,11 @@ html[data-octant-desktop-window="true"]:not(
 }
 
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
-   opaque coat, so inside the shell meta text takes the secondary ink. Below the
-   secondary ink's own floor (thin glass, every default level) secondary and
-   meta text take the reading ink, which keeps them at 4.3:1 or more over the
-   worst desktop where the quiet steps fell to 3.1:1 (dark Strong). The
-   attribute lists the levels that are thin. */
+   opaque coat, so under Glass, at every coat, the shell's meta text takes the
+   secondary ink. Titles stay in the reading ink and secondary and meta text
+   share the secondary ink, which holds 3.0:1 or more over
+   the worst desktop, the exemption the styleguide glass already carries. Folding
+   them into the reading ink took the quiet steps away from every row. */
 html[data-octant-host-vibrancy="active"]
   :is(
     .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
@@ -242,18 +242,19 @@ html[data-octant-host-vibrancy="active"]
   --oct-meta: var(--octant-text-secondary);
 }
 
-html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"]
-  :is(
-    .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"],
+/* An idle thread's title rests in the secondary ink, which is the ink meta
+   takes under Glass, so the title and the lines under it would read as one
+   step. Under Glass the idle title takes the reading ink instead, and the open
+   row keeps its strong one. The scope is `:where` so this stays under the
+   row's other states. */
+html[data-octant-host-vibrancy="active"]
+  :where(
+    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
     .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
-  ),
-html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="strong"]
-  .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
-  --octant-text-secondary: var(--octant-text-primary);
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-fg-2: var(--octant-text-primary);
-  --oct-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
+  )
+  .sidebar-navigation__thread[data-idle="true"]:not([aria-current="page"])
+  .sidebar-navigation__thread-title {
+  color: var(--oct-fg);
 }
 
 /* The material class already carries the host's contrast and
@@ -668,13 +669,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: center;
   border-radius: var(--oct-radius-md);
   background: var(--sidebar-rail-fill);
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
 }
 
+/* A glyph rests in the meta ink, as an icon at rest does everywhere, takes the
+   reading ink under the pointer and strong ink only where it names the current
+   place. Resting in secondary and lifting to strong on hover, the rail read as
+   a column of white glyphs (maintainer request, 2026-12-10). */
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
 }
 
 .sidebar-rail__button:active .sidebar-rail__face {
@@ -748,7 +753,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   )
   .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-fill-4);
-  color: var(--oct-fg);
 }
 
 /* A bot's status dot sits at its face's lower shoulder, where the count's
@@ -773,7 +777,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--octant-warning-text);
 }
 
-/* A Project letter is drawn at icon size, as an outline in the icons' muted
+/* A Project letter is drawn at icon size, as an outline in the icons' meta
    ink. Filled 28px tiles in full ink were the loudest thing in the rail, five
    bright blocks that outweighed the places beside them. */
 .sidebar-rail__project {
@@ -786,7 +790,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border: 1px solid color-mix(in oklab, var(--oct-fg) 22%, transparent);
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
@@ -1401,7 +1405,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
   /* A row is the sum of its lines and 8px above and below them (4px compact):
-     20px for the title (14px text) and 16px for each quiet line (12px meta)
+     20px for the title (14px text) and 16px for each quiet line (13px meta)
      with a 2px gap between lines, giving single-line rows 36px and two-line
      rows crisp plush breathing room (maintainer request, 2026-12-07). */
   --thread-line-context: 16px;
@@ -1768,7 +1772,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .sidebar-navigation__thread-checkout > svg,
 .sidebar-navigation__thread-environment > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .sidebar-navigation__thread-project-label,
@@ -1883,7 +1887,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 .sidebar-navigation__thread-host > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .sidebar-navigation__thread-host-label {
@@ -2042,11 +2046,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
-/* Idle thread titles stay in crisp primary ink so the sidebar reads cleanly
-   without looking washed out; active/selected threads still stand out via
-   weight, status marks, and the selected wash. */
+/* A thread with nothing to report (not running, waiting or ready for review)
+   reads one step down, so the rows that want a look stand out of the list.
+   In the reading ink every title in the list read as one bright block
+   (maintainer request, 2026-12-10). */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
 }
 
 .sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {
@@ -4039,7 +4044,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .sidebar-navigation__thread-count > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one
