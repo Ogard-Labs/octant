@@ -45,13 +45,15 @@ describe("the shell's edges and gaps", () => {
   });
 
   it("heads the list with the mode switch as its title, then the search field and New thread, then the Project scope", () => {
+    // Every row of the head is a navigation row (2026-12-10: 36px read loose
+    // beside the thread rows), so compact density tightens it with them.
     const row = rule(shell, ".sidebar__head-row");
-    expect(row).toMatch(/min-height:\s*36px/);
+    expect(row).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
     expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
     // The switch heads the list on its own row (2026-12-10): at the end of
     // the scope's row it read as one more control beside the view.
     const mode = rule(shell, ".sidebar__head-mode");
-    expect(mode).toMatch(/min-height:\s*36px/);
+    expect(mode).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
     // The name starts on the rows' text edge: the trigger's 4px inset comes
     // out of the row's.
     expect(mode).toMatch(

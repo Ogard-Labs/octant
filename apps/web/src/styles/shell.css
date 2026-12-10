@@ -1084,10 +1084,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The list's head on the ground, from the rows' own left edge to their right
    one (maintainer decisions, 2026-12-10). The mode switch heads it, alone on
-   its row at the list's start, as the sidebar's title. The next row, 36px,
-   finds and starts: the thread search, which is the row's field, then New
-   thread. The last, 32px, says what the list shows: the Project scope (which
-   takes the room and truncates) and the view control the list hands up. The
+   its row at the list's start, as the sidebar's title. The next row finds
+   and starts: the thread search, which is the row's field, then New thread.
+   The last says what the list shows: the Project scope (which takes the room
+   and truncates) and the view control the list hands up. Each row is a
+   navigation row, 32px (28px compact); the first two were 36px until the
+   maintainer found them loose beside the list (2026-12-10). The
    switch ended that last row for the morning of 2026-12-10, where it read as
    one more control beside the view; the maintainer asked for it above the
    search. Nothing in the head comes or goes with what the list holds, so the
@@ -1103,7 +1105,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar__head-row {
   display: flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--oct-nav-row-h);
   align-items: center;
   gap: var(--oct-space-1);
   /* The search's 16px glyph, centred in its 28px face, stands on the rows'
@@ -1145,7 +1147,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar__head-mode {
   display: flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--oct-nav-row-h);
   align-items: center;
   padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
 }
