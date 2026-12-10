@@ -2165,6 +2165,7 @@ describe("the public-block visual language", () => {
         ".setnav",
         ".settings-view__outline ul",
         ".sidebar-rail__scroll",
+        ".transcript-outline__marks",
         ".workspace-content-tabs",
       ];
       const strays: string[] = [];

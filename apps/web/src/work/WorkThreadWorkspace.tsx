@@ -245,6 +245,7 @@ import {
   ThreadSecrets,
 } from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -321,11 +322,32 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
-/** Only the person's messages carry a time here; the rows after one share it. */
+/** A person's message opens a turn, which the turn rail marks. */
+function opensWorkTurn(row: WorkTranscriptRow): boolean {
+  return row.kind === "message" && row.entry.role === "user";
+}
+
+/** The turn's prompt, and the first reply text after it before the next prompt. */
+function workTurnPreview(
+  rows: ReadonlyArray<WorkTranscriptRow>,
+  index: number,
+): TranscriptOutlinePreview {
+  const opening = rows[index];
+  const prompt = opening?.kind === "message" ? opening.entry.text : "";
+  for (let next = index + 1; next < rows.length; next += 1) {
+    const row = rows[next];
+    if (row?.kind !== "message") continue;
+    if (row.entry.role === "user") break;
+    if (row.entry.text.trim() !== "") return { prompt, reply: row.entry.text };
+  }
+  return { prompt };
+}
+
 function workRowKey(row: WorkTranscriptRow): string {
   return row.key;
 }
 
+/** Only the person's messages carry a time here; the rows after one share it. */
 function workRowHappenedAt(row: WorkTranscriptRow): string | undefined {
   return row.kind === "message" ? row.at : undefined;
 }
@@ -3579,6 +3601,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
               items={transcriptRows}
+              outlineMarks={opensWorkTurn}
+              outlinePreview={workTurnPreview}
               loadResultRow={() => {
                 if (!firstPageSettled) return true;
                 if (!loaded.hasEarlier || earlierState === "failed") return false;

@@ -59,7 +59,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
-| [Workspace](#workspace)                                                               | 24        | 20      | 4            | 0                   |
+| [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **338**   | **236** | **99**       | **3**               |
+| **All areas**                                                                         | **339**   | **237** | **99**       | **3**               |
 
 ## Principles and hard lines
 
@@ -3508,6 +3508,16 @@ Zen is the desk for following several threads at once, from any mode, beside the
 - What the assistant may do to a space is the [Zen assistant tool](#zen-assistant-tool) decision.
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
+
+### Turn rail
+
+A long thread in Chat, Work and Code has a rail of marks beside its transcript, one per loaded turn, that previews a turn and jumps to it (maintainer request, 2026-12-09).
+
+- A person's message opens a turn; each mark previews the prompt and the start of the reply and, when chosen, puts the turn's top in view and stops following new output.
+- The rail shows only with two or more turns loaded, a transcript taller than its frame and a gutter of at least 44px, so it never lies over the text.
+- It is one tab stop: the arrow keys, Home and End move along it, Enter jumps, and each mark is named by its place ("Turn 3 of 12").
+
+Status: Built. Since: 2026-12-09. Detail: [Thread view: Turn rail](thread-view.md#turn-rail).
 
 ## Start screen
 
