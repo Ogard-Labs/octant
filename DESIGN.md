@@ -2736,7 +2736,15 @@ sheets share `--oct-z-floating`; popups stand above them.
   what belongs to the app or the window and is not about one thread: an
   update, a failed open, a link's prompt, a restart or an access change on the
   host. A failure from a part that loads on first use and a failed Open in
-  also say so here, through the window's notice sentence.
+  also say so here, through the window's notice, each with its own title and
+  tone, never a shared heading.
+- **Thread notices** go with their thread (maintainer request, 2026-12-10): what
+  happened in the thread the person is looking at (a link that opened outside
+  Octant, a terminal that could not be stopped, a failed command, the Reply
+  detail change) is a notice card or, when it passes by itself, the quiet line,
+  above that thread's composer, in the one tone set (neutral, warning, danger).
+  It uses the composer's notice recipe; the cards that ask are a separate,
+  locked family ([Cards above the composer](#cards-above-the-composer)).
 - **Field errors** stay by their field; a warning to review stays inline.
 - **A lost host connection** is one `OctantAlert` above the transcript; other
   surfaces dim rather than repeat it (wording in

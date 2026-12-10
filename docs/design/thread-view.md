@@ -536,8 +536,9 @@ as a local window does; any other paired browser shows none).
 default, remappable in Settings › Keyboard shortcuts) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
-in a status toast ("Reply detail: Medium" over "This thread:" and the level's
-sentence). A thread is in front only while it is on screen: behind Settings,
+in a passing line in that thread, above its composer ("Reply detail: Medium.
+This thread:" and the level's sentence; maintainer request, 2026-12-10), not in
+the window's notice stack. A thread is in front only while it is on screen: behind Settings,
 Usage, Review, Zen, or any other page that covers the workspace, the chord does
 nothing and is left to the browser, and the palette offers only the default's
 commands. Mod+Alt+R is held by no other default, no desktop menu item, and no

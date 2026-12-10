@@ -104,7 +104,11 @@ export function useOpenIn(options: OpenInOptions): {
   const launch = (entry: OpenInApplicationDescriptor) => {
     if (open === undefined) return;
     void open({ threadId, applicationId: entry.id }).catch(() => {
-      say?.(`Octant could not open ${entry.label}.`);
+      say?.({
+        title: "Could not open application",
+        detail: `Octant could not open ${entry.label}.`,
+        tone: "warning",
+      });
     });
   };
   const choices =

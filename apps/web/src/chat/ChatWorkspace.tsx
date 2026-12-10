@@ -4,6 +4,7 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
@@ -170,7 +171,6 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
@@ -652,6 +652,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     threadIds.some((threadId) => String(threadId) === String(pageThread.threadId))
       ? threadIds
       : [...threadIds, pageThread.threadId];
+  const threadNotices = useThreadNotices(
+    activeThreadId === undefined ? "" : String(activeThreadId),
+  );
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     ...(activeThreadId === undefined ? {} : { currentThreadId: String(activeThreadId) }),
@@ -1722,17 +1725,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       <ThreadConnectionLostContext value={connectionLost}>
         <section aria-label="Chat workspace" className="chat-workspace">
           <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
-          {/* While the connection is lost, the failure the controller recorded is
-          that loss, which the notice above already says. When tools changed,
-          the notice card directly above the composer carries the explanation
-          and the way on instead of repeating it at the top of the pane. */}
-          {props.controller.errorMessage === undefined ||
-          connectionLost ||
-          (!readOnly && props.controller.toolCatalogHandoffRequired === true) ? null : (
-            <OctantAlert className="chat-workspace__error" tone="danger">
-              {props.controller.errorMessage}
-            </OctantAlert>
-          )}
           <div className="chat-workspace__conversation">
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>
@@ -2304,6 +2296,21 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             readOnly={readOnly}
             benchmarkProjectId={view.thread.projectId}
             notices={[
+              // While the connection is lost, the failure the controller
+              // recorded is that loss, which the notice at the top already
+              // says. When tools changed, the card below carries the
+              // explanation and the way on instead of repeating it.
+              props.controller.errorMessage === undefined ||
+              connectionLost ||
+              (!readOnly && props.controller.toolCatalogHandoffRequired === true)
+                ? undefined
+                : {
+                    key: "error",
+                    tone: "danger" as const,
+                    role: "alert" as const,
+                    text: props.controller.errorMessage,
+                  },
+              ...threadNotices,
               !readOnly && props.controller.toolCatalogHandoffRequired === true
                 ? toolCatalogContinuationNotice({
                     disabled: connectionLost || props.controller.pendingDraft.trim().length === 0,

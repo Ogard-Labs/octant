@@ -4815,6 +4815,25 @@ describe("ChatWorkspace", () => {
     expect(discard).toHaveBeenCalled();
   });
 
+  it("says a failed command in the notice card above the composer, not at the top of the thread", async () => {
+    const { container } = render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: viewWithAttempt("completed"),
+          errorMessage: "The thread could not be renamed.",
+        })}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+
+    const card = (await screen.findByText("The thread could not be renamed.")).closest(
+      ".callout.composer-notice",
+    );
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(container.querySelector(".chat-workspace__error")).toBeNull();
+  });
+
   it("offers Continue with updated tools as a single notice card above the composer without a top error banner", async () => {
     const user = userEvent.setup();
     const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);

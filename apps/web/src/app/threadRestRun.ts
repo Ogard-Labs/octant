@@ -2,6 +2,7 @@ import { decodeUtcTimestamp, decodeWorkThreadId } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
+import { couldNotDo } from "../shell/windowNotice";
 import type {
   ThreadRestChange,
   ThreadRestRow,
@@ -170,7 +171,7 @@ export function runThreadRestChange(input: {
   const { actions, mode, threadId, change, before } = input;
   const send = senders(actions)[mode];
   const noteRefusal = (outcome: RestOutcome): void => {
-    if (outcome.status === "refused") actions.setThreadExportNotice(outcome.message);
+    if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
   };
   return send(threadId, change).then((outcome) => {
     noteRefusal(outcome);
@@ -182,7 +183,11 @@ export function runThreadRestChange(input: {
       undo: () => {
         const inverse = inverseThreadRestChange(change, before, new Date());
         if ("kind" in inverse) {
-          actions.setThreadExportNotice(inverse.reason);
+          actions.setWindowNotice({
+            title: "Couldn't undo",
+            detail: inverse.reason,
+            tone: "warning",
+          });
           return;
         }
         // Each step waits for the one before, and a refusal stops the rest.

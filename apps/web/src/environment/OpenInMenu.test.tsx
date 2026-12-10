@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { WindowNoticeContext } from "../shell/windowNotice";
+import { WindowNoticeContext, type WindowNotice } from "../shell/windowNotice";
 import { OpenInMenu, useOpenIn } from "./OpenInMenu";
 
 const threadId = "20000000-0000-4000-8000-000000000001";
@@ -28,7 +28,7 @@ function Environment(props: {
   readonly applications: ReadonlyArray<OpenInApplicationId>;
   readonly hostBridge?: OctantHostBridge;
   readonly shown?: boolean;
-  readonly say?: (sentence: string) => void;
+  readonly say?: (notice: WindowNotice) => void;
 }) {
   return (
     <WindowNoticeContext.Provider value={props.say}>
@@ -103,7 +103,13 @@ describe("Open in", () => {
     expect(screen.queryByRole("button", { name: "Open in Finder" })).toBeNull();
     fail(new Error("checkout unavailable"));
 
-    await waitFor(() => expect(say).toHaveBeenCalledWith("Octant could not open Finder."));
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith({
+        title: "Could not open application",
+        detail: "Octant could not open Finder.",
+        tone: "warning",
+      }),
+    );
     expect(document.querySelector(".toast-stack")).toBeNull();
   });
 

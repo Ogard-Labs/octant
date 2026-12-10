@@ -1,4 +1,5 @@
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
@@ -1065,6 +1066,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     },
     textarea: () => textareaRef.current,
   });
+  const threadNotices = useThreadNotices(String(props.threadId));
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -2412,16 +2414,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             right-click menu. Live subagents sit in the composer's tray, and the
             guardrail level in force is the first row of the thread's info panel
             above the composer. */}
-          {connectionLost ||
-          props.controller.errorMessage === undefined ||
-          (turnErrorCallout &&
-            props.controller.errorMessage === props.controller.turnError) ? null : (
-            // A refused send sets both messages from one failure; the turn callout
-            // below already says it, so this one does not repeat the sentence.
-            <OctantAlert className="thread-column code-thread-workspace__callout" tone="warning">
-              <p>{props.controller.errorMessage}</p>
-            </OctantAlert>
-          )}
 
           {props.controller.turnStatus === "waiting" ? (
             props.controller.turnUsageLimit === undefined &&
@@ -4091,6 +4083,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               providerChanging ? { text: "Checking the selected provider…" } : undefined
             }
             notices={[
+              // A refused send sets both messages from one failure; the turn
+              // callout in the transcript already says it, so this one does not
+              // repeat the sentence.
+              ...(connectionLost ||
+              props.controller.errorMessage === undefined ||
+              (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
+                ? []
+                : [
+                    {
+                      key: "error",
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: props.controller.errorMessage,
+                    },
+                  ]),
+              ...threadNotices,
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({
