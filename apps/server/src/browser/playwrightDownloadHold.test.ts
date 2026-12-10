@@ -486,6 +486,21 @@ describe("PlaywrightDownloadHold", () => {
       await hold.finish();
     });
 
+    it("waits one bound in all for a hop judged late and the navigation it turns out to start", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold(undefined, 2_000);
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 1_500)).toBe(true);
+      // A new tab's hop after all, whose navigation never settles.
+      hold.newTabNavigationStarted("target-1", report, page);
+      judged();
+      expect(await stillWaitingAfter(finishing, 499)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+    });
+
     it("does not wait for a cancelled action, before or during the wait", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const cancelled = new AbortController();

@@ -218,17 +218,19 @@ export class PlaywrightDownloadHold {
    */
   async finish(signal?: AbortSignal): Promise<void> {
     // First the hops still being judged: one may be a new tab's, which is
-    // awaited only once it has been judged.
-    if (this.#hopsBeingJudged > 0 && signal?.aborted !== true) {
+    // awaited only once it has been judged. Then the navigations awaited. One
+    // bound covers both, so a hop judged late does not buy its navigation a
+    // second full wait and an action never ends later than the bound.
+    if ((this.#hopsBeingJudged > 0 || this.#awaited.size > 0) && signal?.aborted !== true) {
       await this.#waitBounded((resolve) => {
-        this.#hopsJudged = resolve;
+        const awaitNavigations = () => {
+          if (this.#awaited.size === 0) resolve();
+          else this.#navigationSettled = resolve;
+        };
+        if (this.#hopsBeingJudged > 0) this.#hopsJudged = awaitNavigations;
+        else awaitNavigations();
       }, signal);
       this.#hopsJudged = undefined;
-    }
-    if (this.#awaited.size > 0 && signal?.aborted !== true) {
-      await this.#waitBounded((resolve) => {
-        this.#navigationSettled = resolve;
-      }, signal);
       this.#navigationSettled = undefined;
     }
     this.#awaited.clear();
