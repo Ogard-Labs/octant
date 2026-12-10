@@ -122,7 +122,7 @@ describe("WindowControls", () => {
     expect(props.onNewThread).toHaveBeenCalledOnce();
   });
 
-  it("holds the mode switch after Forward in both sidebar states, and it still switches mode", async () => {
+  it("holds the mode switch after Forward only while the sidebar is hidden, and it still switches mode", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const modes = {
@@ -131,7 +131,12 @@ describe("WindowControls", () => {
       onSelect,
       presentation: "buttons" as const,
     };
+    // Shown, the sidebar's own head holds the switch, so the cluster draws none.
     const { rerender } = render(controls({ modes }).element);
+    expect(within(cluster()).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
+
+    rerender(controls({ modes, sidebarHidden: true }).element);
     const modeSwitch = within(cluster()).getByRole("group", { name: "Workspace mode" });
     expect(within(modeSwitch).getByRole("button", { name: "Work" })).toHaveAttribute(
       "aria-current",
@@ -139,9 +144,6 @@ describe("WindowControls", () => {
     );
     await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
     expect(onSelect).toHaveBeenCalledWith("code");
-    expect(names()).toEqual(["Hide sidebar", "Back", "Forward", "Work", "Code"]);
-
-    rerender(controls({ modes, sidebarHidden: true }).element);
     expect(names()).toEqual([
       "Show sidebar",
       "Back",

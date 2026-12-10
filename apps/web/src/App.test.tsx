@@ -1739,14 +1739,18 @@ describe("App", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"));
       expect(modes.length).toBeGreaterThanOrEqual(2);
-      // The mode switch stands after Forward under every Icon rail choice, so
-      // it never moves when the sidebar is hidden, and the rail holds none.
-      expect(cluster).toContainElement(modeSwitch());
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modes]);
+      // Shown, the sidebar's head holds the mode switch under every Icon rail
+      // choice; the window's cluster and the rail hold none.
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toContainElement(
+        modeSwitch(),
+      );
+      expect(cluster).not.toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      // Hidden, the switch follows Forward, before Search and New thread.
       expect(cluster).toContainElement(modeSwitch());
       expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
       expect(names()).toEqual([
@@ -1765,7 +1769,8 @@ describe("App", () => {
     },
   );
 
-  it("keeps the dropdown mode switch in the window's row, even where the rail stands in both sidebar states", async () => {
+  it("draws the dropdown mode switch where the icon pair stands: in the sidebar's head, and after Forward while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
     const shell = codeShellBootstrap();
     render(
       <App
@@ -1791,10 +1796,16 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
     ).toBeVisible();
     const cluster = screen.getByRole("group", { name: "Window controls" });
-    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
     const rail = document.querySelector<HTMLElement>(".sidebar-rail");
     expect(rail).not.toBeNull();
     expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
+
+    await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
+    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
@@ -8023,9 +8034,10 @@ describe("App", () => {
     expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
-    // The mode switch is one of the window's own controls, out of the drag.
-    expect(within(sidebar).queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(within(controls).getByRole("group", { name: "Workspace mode" })).toHaveClass(
+    // The mode switch stands in the sidebar's head while the sidebar is
+    // shown, out of the drag, and the window's controls hold none.
+    expect(within(controls).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
     // The head finds with a field, always shown, and starts with an icon button

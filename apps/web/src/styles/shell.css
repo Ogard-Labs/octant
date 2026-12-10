@@ -1092,15 +1092,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-nav-inset) - 1px);
 }
 
-/* The list's head: one 36px row on the ground (maintainer decision,
-   2026-12-07), from the rows' own left edge to their right one. At rest it is
-   the search control, the Project scope (which takes the room and truncates),
-   the view control the list hands up, then New thread. While the search is in
-   use (a press, the thread-search key, typing) or holds text the field takes
-   the row up to New thread and the scope and the view control are hidden;
-   focus that arrives by Tab alone leaves the row at rest. The mode switch is in the window's own
-   row. Nothing in it comes or goes with what the list holds, so the first row
-   under it never moves. */
+/* The list's head: two rows on the ground (maintainer decision, 2026-12-10),
+   from the rows' own left edge to their right one. The first, 36px, finds and
+   starts: the thread search, which is the row's field, then New thread. The
+   second, 32px, says what the list shows: the Project scope (which takes the
+   room and truncates) and the view control the list hands up, then the mode
+   switch at the row's end. It was one row from 2026-12-07, with the switch in
+   the window's row; with the switch beside the scope in that row the scope's
+   name had about 38px at the sidebar's default 280px. Nothing in it comes or
+   goes with what the list holds, so the first row under it never moves. */
 .sidebar__head {
   display: flex;
   flex: 0 0 auto;
@@ -1134,12 +1134,35 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: var(--oct-rail-button-h);
 }
 
-/* The Project scope takes the room the 28px controls leave, and its name
-   truncates inside its chip; its glyph, its chevron and the view control
-   beside it never shrink. Measured before this, the scope took its full width
-   first and squeezed the search to 0-39px with its glyph on the scope's
-   folder. Empty, the slot takes no room; while the search is in use it is
-   hidden, not covered. */
+/* The second row starts on the rows' text edge: the scope's own chip brings
+   its inset, so the row adds none of the first row's. */
+.sidebar__head-scope {
+  min-height: var(--oct-nav-row-h);
+  padding-inline-start: 0;
+}
+
+/* With no scope handed up and no switch the row holds nothing and takes no
+   room. */
+.sidebar__head-scope:not(:has(> :not(.sidebar__head-scope-slot:empty))) {
+  display: none;
+}
+
+/* The switch keeps its own width at the row's end and the scope gives way: a
+   tray that shrank let Code slide under its neighbour in the narrowest sidebar
+   (220px). The dropdown's trigger names the mode alone here, without the
+   app's name, and stands in the same place. */
+.sidebar__head-scope > :is(.modeswitch, .mode-trigger) {
+  flex: none;
+  width: auto;
+}
+
+.sidebar__head-scope .mode-switcher__brand {
+  display: none;
+}
+
+/* The Project scope takes the room the switch leaves, and its name truncates
+   inside its chip; its glyph, its chevron and the view control beside it never
+   shrink. Empty, the slot takes no room. */
 .sidebar__head-scope-slot {
   display: flex;
   flex: 1 1 auto;
@@ -1147,8 +1170,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   align-items: center;
 }
 
-.sidebar__head-scope-slot:empty,
-.sidebar__head-scope-slot[hidden] {
+.sidebar__head-scope-slot:empty {
   display: none;
 }
 
@@ -1163,24 +1185,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread search is a 28px control at rest and the head's field while it
-   is used. At rest it is the field itself drawn as a square: one "Search
-   threads" control, the 16px glyph centred, no room for text, so the scope
-   beside it keeps the row. The glyph stands 6px into the face, on the rows'
-   text edge, and stays there as the field opens. */
+/* The thread search is the first row's field, always shown: its glyph and
+   "Search threads" at rest on the ground, a quiet fill while it is used. It
+   was a 28px square at rest while the scope shared its row (2026-12-07 to
+   2026-12-10). The glyph stands 6px into the field, on the rows' text edge. */
 .sidebar-search {
   position: relative;
   display: flex;
-  flex: none;
-  width: var(--oct-rail-button-h);
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   container-type: inline-size;
-}
-
-.sidebar__head-row[data-search-open="true"] > .sidebar-search {
-  flex: 1 1 auto;
-  width: auto;
 }
 
 .sidebar-search__icon {
@@ -1195,26 +1210,24 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   width: 100%;
   min-width: 0;
   height: var(--oct-rail-button-h);
-  padding: 0;
+  padding-block: var(--oct-space-1);
+  padding-inline-start: var(--oct-rail-button-h);
+  padding-inline-end: var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: transparent;
+  color: var(--octant-text-primary);
   text-overflow: ellipsis;
 }
 
 .sidebar-search__field::placeholder {
-  color: transparent;
+  color: var(--oct-meta);
 }
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field {
-  padding-block: var(--oct-space-1);
-  padding-inline-start: var(--oct-rail-button-h);
-  padding-inline-end: var(--oct-space-2);
   /* The open field keeps a quiet fill after focus leaves it: text held in a
      field with no face read as a label lying in the head. */
   background: var(--oct-fill-4);
-  color: var(--octant-text-primary);
 }
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {

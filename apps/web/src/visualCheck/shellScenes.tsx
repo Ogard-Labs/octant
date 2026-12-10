@@ -631,6 +631,7 @@ function ShellWindowScene(props: {
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
+              onSelectMode={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}

@@ -3600,15 +3600,14 @@ The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 composer opens with a Chat / In a folder switch in its context tray, and
 **Code**. Work reopens on the kind last used. Mode switching is two compact icon
 buttons when Work and Code are both on: a conversation mark for Work and a code
-mark for Code. They stand among the window's own controls, after Forward, under
-every Icon rail choice
-([Icon rail and window controls](#icon-rail-and-window-controls)), so
-they never move when the sidebar is hidden or shown (maintainer decision,
-2026-12-07; before that the switch stood at the top of the sidebar and on the
-rail only while the sidebar was hidden, so it moved with the sidebar). For a
-day the pair headed the rail as a tray stood on end where the rail shows in
-both sidebar states; the maintainer asked for it back in the window's row
-(2026-12-09).
+mark for Code. They stand at the end of the sidebar head's second row, after
+the Project scope and the view control, and among the window's own controls,
+after Forward, while the sidebar is hidden
+([Icon rail and window controls](#icon-rail-and-window-controls); maintainer
+decision, 2026-12-10). From 2026-12-07 the pair stood among the window's
+controls in both sidebar states, and for a day it headed the rail as a tray
+stood on end; the maintainer asked for it back in the sidebar's head, where it
+stood before the rail.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
@@ -3868,12 +3867,12 @@ Project Overview are real features, not
 decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
-(the mode switch among them) and none of
-the list's. Its head is one row
-(maintainer decision, 2026-12-07): the Search threads field, then the list's own
-controls (the Project scope and the view-and-filter control), then New thread
-(New chat in Chat, New thread in Work and Code), the one such control in the
-list (see above), and Home where no rail stands beside it. The list ends with
+and none of the list's. Its head is two rows
+(maintainer decision, 2026-12-10). The first holds the Search threads field,
+then New thread (New chat in Chat, New thread in Work and Code), the one such
+control in the list (see above), and Home where no rail stands beside it. The
+second holds the list's own controls (the Project scope and the
+view-and-filter control), then the mode switch at its end. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -3932,11 +3931,11 @@ or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
 **Thread search in the sidebar.** Search threads is the first control of
-the list's head: a 28px control at rest, and the head's field while the
+the list's head: the first row's field, always shown. It is in use while the
 person is using it (a press on it, the thread-search key, or typing in it) or
-it holds text, when the Project scope and the view control step out of the row
-until an empty field loses focus. Focus that arrives by Tab alone leaves it at
-rest, so the keyboard still reaches the scope. `thread-search` (Mod+Shift+K
+it holds text, until an empty field loses focus; the Project scope and the view
+control keep their own row throughout. Focus that arrives by Tab alone leaves
+it at rest. `thread-search` (Mod+Shift+K
 by default) focuses it and selects its text; while the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
 opens the full search instead. The open, empty field names that key at its
@@ -4020,17 +4019,16 @@ success ink after the PR number.
 
 ### Icon rail and window controls
 
-**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back,
-Forward and the mode switch are one
-group named "Window controls" at the window's top-left corner. The switch stands
-8px after Forward and keeps its own width, and with one mode on it is the
-single label. The
+**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back
+and Forward are one
+group named "Window controls" at the window's top-left corner. The
 window places them, not the sidebar, the rail or the sheet, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
-screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
-thread follow the mode switch, because the
-list that offers them is away; nothing before them moves. The group's width is
+screen, Windows, Linux, a browser). While the sidebar is hidden, the mode
+switch, Search and New thread follow Forward in that order, because the
+list whose head offers them is away; nothing before them moves. The switch
+stands 8px after Forward and keeps its own width. The group's width is
 measured, so the sheet's first header starts after the whole group whatever it
 holds. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
@@ -4074,11 +4072,11 @@ From the top the rail holds:
 5. The foot: Navigator over a divider, then plan usage and the account face.
 
 The pinned Projects come before the automatic ones because they stand in both
-states. The rail holds no mode switch: it is one of the window's controls under
-every Icon rail choice and with either Mode switcher style
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and
-Search are not on the rail: they are in the sidebar's head, and among the
-window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
+states. The rail holds no mode switch, under every Icon rail choice and with
+either Mode switcher style
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). The mode switch,
+New thread and Search are not on the rail: they are in the sidebar's head, and
+among the window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
 states, Projects among them. Home, the account face, the mode switch (while two
 modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
 on the rail that an agent waits on the person, in every mode (maintainer
@@ -4113,8 +4111,9 @@ outlined at icon size in the icons' muted ink, on the rail's own 36px squircle f
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its one-row head (the search
-control, the Project scope and the view-and-filter control, then New thread,
+maintainer request, 2026-11-25). The sidebar keeps its two-row head (the search
+field and New thread, then the Project scope, the view-and-filter control and
+the mode switch,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
 control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px squircle face (a Project's own icon at 16px, its initial in a 20px outline),
@@ -4144,13 +4143,13 @@ and Plugins a puzzle piece.
 To-dos is a checked box, so it does not read as the ticked circle a finished
 state draws ([To-dos](todos.md#the-to-dos-destination)).
 
-**Sidebar head width.** The head is one row at every sidebar width. At rest the
-search is a 28px control and the Project scope takes the room the other
-controls leave, its name truncating inside its chip; while the search is in use
-or holds text its field takes the row up to New thread and the scope and view
-control are away. The head keeps its height however
+**Sidebar head width.** The head is two rows at every sidebar width. The search
+field takes the first row up to New thread. In the second the Project scope
+takes the room the view control and the mode switch leave, its name truncating
+inside its chip. The head keeps its height however
 long the thread list is, so the list always starts under it. The mode tray never
-shrinks: it keeps its width among the window's controls.
+shrinks: it keeps its width in the head, and among the window's controls while
+the sidebar is hidden.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose

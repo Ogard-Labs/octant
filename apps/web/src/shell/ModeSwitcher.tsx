@@ -44,7 +44,8 @@ export interface ModeSwitcherProps {
  * surface is marked with `aria-current="page"` in both, so what a screen
  * reader announces never depends on which presentation is on.
  *
- * This is the switch the window's row and the remote client draw.
+ * This is the switch the sidebar's head, the window's row while the sidebar is
+ * hidden, and the remote client draw.
  */
 export function ModeSwitcher(props: ModeSwitcherProps) {
   const separate = props.separateChat === true;

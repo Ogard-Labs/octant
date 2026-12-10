@@ -1323,19 +1323,18 @@ window shows the buttons more than 1px off the headers' line, the two tokens
 move, not the buttons; their position is not set without a click test in the
 packaged app and the maintainer's yes.
 
-**The window's controls.** Hide or Show sidebar, Back, Forward and the mode
-switch are one cluster (`WindowControls`, a
+**The window's controls.** Hide or Show sidebar, Back and Forward are one
+cluster (`WindowControls`, a
 group named "Window controls") at the window's top-left corner. The shell owns
 it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
-([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). The
-switch stands 8px after Forward and keeps its own width, so it never moves when
-the sidebar is hidden or shown (maintainer decision, 2026-12-07). For a day it
-headed the rail as a tray stood on end where the rail shows in both sidebar
-states; the maintainer asked for the pair back in the window's row
-(2026-12-09). While the sidebar is hidden, Search and New thread follow
-the mode switch, because the list that
-offers them is away.
+([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). While
+the sidebar is hidden, the mode switch, Search and New thread follow Forward
+in that order, because the list whose head offers them is away; the switch
+stands 8px after Forward and keeps its own width. The switch was in this row
+in both sidebar states from 2026-12-07, and for a day headed the rail as a
+tray stood on end; the maintainer asked for it back in the sidebar's head,
+where it stood before the rail (2026-12-10).
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
@@ -1347,7 +1346,7 @@ moves through the window in reading order. Each control is 28px
 | A Mac window with its window buttons                            | x 80                 | 108  | 136     | 172         |
 | No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 52   | 80      | 116         |
 
-The Mode switch column holds only where the cluster carries the switch. Search
+The Mode switch column holds only while the sidebar is hidden, when the cluster carries the switch. Search
 and New thread, while the sidebar is hidden, follow the last of these at the
 control's 28px pitch, so where they stand depends on whether the cluster holds
 the switch and on its presentation (two segments, or the dropdown's trigger).
@@ -1445,8 +1444,8 @@ A control whose menu is open keeps the active face treatment. A count is a 14px 
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
 strong ink, as a count is in the list (maintainer decision, 2026-12-07). The
-rail holds no mode switch: Home is its first face, and the switch is one of the
-window's controls (maintainer decision, 2026-12-09). The foot is Navigator over a divider, then the person's
+rail holds no mode switch: Home is its first face, and the switch stands in the
+list's head (maintainer decisions, 2026-12-09 and 2026-12-10). The foot is Navigator over a divider, then the person's
 account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
@@ -1463,23 +1462,26 @@ no ring
 and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
-**The list's head.** One 36px row on the ground, from under the window row, as
-wide as the thread rows under them (maintainer decision, 2026-12-07). At rest
-it is the search, a 28px control with its 16px glyph on the rows' text edge,
-then the Project scope with its chevron, which takes the room left and
-truncates its name, then the view-and-filter control the list hands up into
-the row, then New thread, 4px apart; a sidebar with no rail beside it keeps
-Home before New thread, because the start screen has no row of its own. Every
-icon-only control in it is a 28px face with a 16px drawing. While the person
-is using the search (a press on it, the thread-search key, or typing in it) or
-it holds text, it is a field up to New thread: the scope and the view control
-step out of the row, the typed text runs from the glyph to a 24px Clear, and
-the key hint shows only where there is room. Focus that arrives by Tab alone
-leaves the row at rest, so the next Tab reaches the scope. An empty field that
-loses focus returns the row to rest. Nothing in the head comes or goes
-with what the list holds, so the first row under it does not move.
-It replaces two rows, the second of which held the scope and the mode switch;
-the switch stands among the window's controls.
+**The list's head.** Two rows on the ground, from under the window row, as
+wide as the thread rows under them (maintainer decision, 2026-12-10). The
+first, 36px, finds and starts: the thread search, which is the row's field
+with its 16px glyph on the rows' text edge and "Search threads" in the meta
+ink, then New thread; a sidebar with no rail beside it keeps Home before New
+thread, because the start screen has no row of its own. The second, 32px, says
+what the list shows: the Project scope with its chevron, which takes the room
+left and truncates its name, then the view-and-filter control the list hands
+up into the row, then the mode switch at the row's end, 4px apart. The switch
+keeps its own width and the scope gives way. With the Dropdown style the
+trigger stands in the same place and names the mode alone. Every icon-only
+control in the head is a 28px face with a 16px drawing. While the person is
+using the search (a press on it, the thread-search key, or typing in it) or it
+holds text, the field takes a quiet fill, the typed text runs from the glyph
+to a 24px Clear, and the key hint shows only where there is room; the second
+row stays as it is. An empty field that loses focus is at rest again. Nothing
+in the head comes or goes with what the list holds, so the first row under it
+does not move. The head was one row from 2026-12-07 to 2026-12-10, with the
+switch among the window's controls; with the switch beside the scope in that
+one row, the scope's name had about 38px at the sidebar's default width.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
@@ -1501,7 +1503,7 @@ the badge at the upper one.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
-window's controls. Its head is the one row above. The list ends with its own
+window's controls. Its head is the two rows above. The list ends with its own
 rows and no strip under them: the app's name stands in Settings, Keyboard
 shortcuts is a Settings page, and Settings leads the account menu (maintainer
 decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px

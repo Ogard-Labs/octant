@@ -28,8 +28,9 @@ export interface WindowControlsProps {
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
   /**
-   * The mode switch, after Forward in both sidebar states. With one mode
-   * enabled there is nothing to switch and nothing is drawn.
+   * The mode switch, after Forward, drawn here only while the list whose head
+   * holds it is hidden. With one mode enabled there is nothing to switch and
+   * nothing is drawn.
    */
   readonly modes?: {
     readonly active: OctantMode;
@@ -47,14 +48,12 @@ export interface WindowControlsProps {
  * its own and the app's name among them there: Back stood at x 110 over an open
  * sidebar and at x 220 beside a hidden one (measured 2026-12-03).
  *
- * The mode switch follows Forward under every Icon rail choice. It once stood
- * in the sidebar's head, which took a second row for it, and on end in the
- * collapsed rail, so it moved each time the sidebar was hidden; it came here
- * on 2026-12-07. For a day it headed the rail as a tray stood on end where the
- * rail shows in both sidebar states, and the maintainer asked for the pair
- * back (2026-12-09). Search and New thread stand in the list's own head, so they join the
- * cluster only while the list is hidden, after the mode switch, and nothing
- * before them moves.
+ * The mode switch, Search and New thread stand in the list's own head, so they
+ * join the cluster only while the list is hidden, in that order after
+ * Forward, and nothing before them moves. The switch was in this row in both
+ * sidebar states from 2026-12-07, and for a day headed the rail as a tray
+ * stood on end; the maintainer asked for it back in the sidebar's head, where
+ * it stood before the rail (2026-12-10).
  *
  * Where the cluster starts is the stylesheet's business: after the window
  * buttons while the page carries their mark, at the window's inset without it.
@@ -85,7 +84,9 @@ export function WindowControls(props: WindowControlsProps) {
         className="window-chrome__button window-controls__history"
         history={props.history}
       />
-      {props.modes === undefined || visibleModes(props.modes.enabled).length < 2 ? null : (
+      {!props.sidebarHidden ||
+      props.modes === undefined ||
+      visibleModes(props.modes.enabled).length < 2 ? null : (
         <ModeSwitcher
           activeMode={props.modes.active}
           modes={props.modes.enabled}

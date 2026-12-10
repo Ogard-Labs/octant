@@ -91,6 +91,7 @@ export interface SidebarContainerProps {
     | "completeCodeThread"
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
+    | "handleSelectVisibleMode"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -770,6 +771,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       />
       <ShellSidebar
         drafts={props.drafts}
+        onSelectMode={actions.handleSelectVisibleMode}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}

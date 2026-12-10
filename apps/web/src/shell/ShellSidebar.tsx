@@ -4,6 +4,7 @@ import type { FederatedHostState } from "@octant/client-runtime";
 import { EnvironmentFilter } from "./EnvironmentFilter";
 import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
+import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { House, SquarePen } from "../ui/icons";
@@ -19,6 +20,8 @@ import {
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
 import { IconButton } from "./IconButton";
+import { ModeSwitcher } from "./ModeSwitcher";
+import { visibleModes, type VisibleMode } from "./workKind";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
 import {
   SidebarSearchField,
@@ -101,6 +104,11 @@ export interface ShellSidebarProps {
   readonly onRetryChat?: () => void;
   readonly settings: ShellSettings;
   readonly workspace: WindowWorkspace;
+  /**
+   * Chooses Work or Code from the switch at the end of the head's second row.
+   * Absent, or with one mode on, the head draws no switch.
+   */
+  readonly onSelectMode?: (mode: VisibleMode) => void;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -189,6 +197,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     }
   }, [searching]);
   const activeMode = props.workspace.activeMode;
+  const modes = enabledModes(props.settings);
   const chatReady = activeMode === "chat" && props.chatNavigation !== undefined;
   const codeReady = activeMode === "code" && props.codeNavigation !== undefined;
   const workReady = activeMode === "work" && props.workNavigation !== undefined;
@@ -403,15 +412,17 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 selection={props.environments.selection}
               />
             )}
-            {/* The list's head is one row (maintainer decision, 2026-12-07):
-                the thread search (a 28px control at rest, the row's field
-                while it is used), then what the list shows (the Project scope
-                and the view-and-filter control, which the list hands up into
-                the slot and which step out while the search is in use), then
-                New thread. The mode switch is in the window's own row, never
-                here. Home is on the rail; a sidebar with
-                no rail beside it keeps Home here, because the start screen
-                has no row of its own. */}
+            {/* The list's head is two rows (maintainer decision, 2026-12-10).
+                The first finds and starts: the thread search, the row's
+                field, then New thread. The second says what the list shows:
+                the Project scope and the view-and-filter control, which the
+                list hands up into the slot, and the mode switch at the row's
+                end. The head was one row from 2026-12-07 with the switch in
+                the window's row; the maintainer asked for the switch back
+                here, and beside the scope in one row it left the scope's
+                name about 38px at the sidebar's default width. Home is on
+                the rail; a sidebar with no rail beside it keeps Home here,
+                because the start screen has no row of its own. */}
             <div className="sidebar__head">
               <div
                 className="sidebar__head-row"
@@ -424,11 +435,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     search={search}
                   />
                 )}
-                <div
-                  className="sidebar__head-scope-slot"
-                  data-octant-sidebar-scope
-                  hidden={searchOpen}
-                />
                 <span className="sidebar__primary-actions">
                   {props.home === undefined || besideRail !== null ? null : (
                     <IconButton
@@ -453,6 +459,19 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     </OctantTooltip>
                   )}
                 </span>
+              </div>
+              <div className="sidebar__head-row sidebar__head-scope">
+                <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
+                {props.onSelectMode === undefined || visibleModes(modes).length < 2 ? null : (
+                  <ModeSwitcher
+                    activeMode={activeMode}
+                    modes={modes}
+                    onSelectMode={(mode) => {
+                      if (mode !== "chat") props.onSelectMode?.(mode);
+                    }}
+                    presentation={props.settings.modeSwitcherPresentation}
+                  />
+                )}
               </div>
             </div>
             {searching && search?.results !== undefined ? (

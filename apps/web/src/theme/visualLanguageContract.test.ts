@@ -1859,12 +1859,13 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the window's controls shrink the mode switch or the list's head lose its row to a long list", () => {
+  it("never lets the window's controls or the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
     // jsdom has no layout, so the rule is pinned in the CSS. The tray once
     // shrank to 38px in a 220-236px sidebar and Code painted under its
-    // neighbour. The switch now stands in the window's own controls
-    // (2026-12-07) and keeps its own width there; in the head the Project
-    // scope gives way to the search field.
+    // neighbour. The switch stands at the end of the head's second row
+    // (2026-12-10), and among the window's own controls while the sidebar is
+    // hidden; it keeps its own width in both, and in the head the Project
+    // scope gives way to it.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
@@ -1872,6 +1873,9 @@ describe("the public-block visual language", () => {
     expect(
       rule("\\.window-controls > :is\\(\\.modeswitch, \\.mode-trigger, \\.mode-switcher__solo\\)"),
     ).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-scope > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
+      /flex:\s*none/,
+    );
     expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     // The head sits in a scrolling column: a long thread list must not shrink
     // it under its row.

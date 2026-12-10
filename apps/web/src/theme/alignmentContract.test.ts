@@ -44,36 +44,36 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".window-chrome__button")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
   });
 
-  it("draws the list's head as one 36px row: a 28px search control, the Project scope taking the room, the list's own controls, then New thread", () => {
+  it("draws the list's head as two rows: the search field and New thread, then the Project scope with the mode switch at the row's end", () => {
     const row = rule(shell, ".sidebar__head-row");
     expect(row).toMatch(/min-height:\s*36px/);
     expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
-    // The head was two rows, its second for the scope and the mode switch;
-    // the switch moved to the window's own controls (2026-12-07).
-    expect(shell).not.toContain(".sidebar__head-scope {");
-    expect(shell).not.toContain(".sidebar__head-scope > .modeswitch");
-    // At rest the search is one 28px control that never shrinks, and the
-    // Project scope takes what the 28px controls leave and truncates. Before
-    // this the scope took its full width first and squeezed the search to
-    // 0-39px with its glyph on the scope's folder (760 wide, 2026-12-08).
+    // The head was one row from 2026-12-07, with the switch among the
+    // window's controls; the switch came back to the head on 2026-12-10, and
+    // beside the scope in one row it left the scope's name about 38px.
+    expect(rule(shell, ".sidebar__head-scope")).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
+    // The switch keeps its width and the scope gives way: a tray that shrank
+    // let Code slide under its neighbour in the narrowest sidebar.
+    expect(rule(shell, ".sidebar__head-scope > :is(.modeswitch, .mode-trigger)")).toMatch(
+      /flex:\s*none/,
+    );
+    // The search is the first row's field, always shown, and takes the row up
+    // to New thread.
     const search = rule(shell, ".sidebar-search");
-    expect(search).toMatch(/flex:\s*none/);
-    expect(search).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
+    expect(search).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar-search__field")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
-    // The 16px glyph is centred in the 28px face, which puts it on the rows'
-    // text edge, and it stays there as the field opens.
+    expect(rule(shell, ".sidebar-search__field::placeholder")).toMatch(
+      /color:\s*var\(--oct-meta\)/,
+    );
+    // The 16px glyph stands 6px into the field, on the rows' text edge.
     expect(rule(shell, ".sidebar-search__icon")).toMatch(
       /inset-inline-start:\s*calc\(\(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2\)/,
     );
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     expect(rule(shell, ".sidebar__head-row > .sidebar__primary-actions")).toMatch(/flex:\s*none/);
-    // While it is used the field takes the row up to New thread, and the
-    // scope and the view control are hidden, not covered.
-    expect(rule(shell, '.sidebar__head-row[data-search-open="true"] > .sidebar-search')).toMatch(
-      /flex:\s*1 1 auto/,
-    );
-    expect(shell).toMatch(/\.sidebar__head-scope-slot\[hidden\]\s*\{[^}]*display:\s*none/);
+    // The second row is the scope's own: the search never takes or hides it.
+    expect(shell).not.toContain(".sidebar__head-scope-slot[hidden]");
   });
 
   it("shows the open search's key hint only beside the whole placeholder, which ends in an ellipsis if it still does not fit", () => {
