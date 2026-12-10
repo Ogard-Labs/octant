@@ -269,7 +269,8 @@ decisions, 2026-12-07 and 2026-12-08).
 **Palette roles.** Eight categorical hues (`--octant-palette-red`, `-orange`,
 `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`; read through
 `--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, chart
-marks and provider status. Every mark pairs its hue with a label, icon,
+marks, provider status and file kinds in the Files tree (each kind's hue beside
+its own glyph, under Colour alone; maintainer decision, 2026-12-10). Every mark pairs its hue with a label, icon,
 pattern or border style.
 
 **Mono and custom themes.** Settings › Appearance › Style chooses Colour (the

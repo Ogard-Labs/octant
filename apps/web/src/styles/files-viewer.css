@@ -249,7 +249,20 @@
   height: 12px;
 }
 
-.code-file-explorer__entry > svg[data-file-kind="code"] {
+/* Source and config glyphs keep the muted ink, which is all of them under Mono
+   and Increased contrast; the Colour style gives each kind its hue in
+   styles/colour.css. */
+.code-file-explorer__entry
+  > svg:is(
+    [data-file-kind="code"],
+    [data-file-kind="typescript"],
+    [data-file-kind="javascript"],
+    [data-file-kind="data"],
+    [data-file-kind="style"],
+    [data-file-kind="shell"],
+    [data-file-kind="package"],
+    [data-file-kind="git"]
+  ) {
   color: var(--oct-muted);
 }
 

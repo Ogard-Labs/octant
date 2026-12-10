@@ -73,6 +73,7 @@ import {
   Bot24Filled,
 } from "@fluentui/react-icons/headless/svg/bot";
 import { Box16Regular } from "@fluentui/react-icons/headless/svg/box";
+import { Braces16Regular } from "@fluentui/react-icons/headless/svg/braces";
 import { Brain16Regular } from "@fluentui/react-icons/headless/svg/brain";
 import { Branch16Regular } from "@fluentui/react-icons/headless/svg/branch";
 import { BranchFork16Regular } from "@fluentui/react-icons/headless/svg/branch-fork";
@@ -145,6 +146,8 @@ import {
   Code24Filled,
 } from "@fluentui/react-icons/headless/svg/code";
 import { CodeBlock16Regular } from "@fluentui/react-icons/headless/svg/code-block";
+import { CodeJs16Regular } from "@fluentui/react-icons/headless/svg/code-js";
+import { CodeTs16Regular } from "@fluentui/react-icons/headless/svg/code-ts";
 import { Color16Regular } from "@fluentui/react-icons/headless/svg/color";
 import { Comment16Regular } from "@fluentui/react-icons/headless/svg/comment";
 import {
@@ -185,6 +188,7 @@ import {
 import { Document16Regular } from "@fluentui/react-icons/headless/svg/document";
 import { DocumentArrowDown16Regular } from "@fluentui/react-icons/headless/svg/document-arrow-down";
 import { DocumentCopy16Regular } from "@fluentui/react-icons/headless/svg/document-copy";
+import { DocumentCss16Regular } from "@fluentui/react-icons/headless/svg/document-css";
 import { DocumentMultiple16Regular } from "@fluentui/react-icons/headless/svg/document-multiple";
 import { DocumentSearch16Regular } from "@fluentui/react-icons/headless/svg/document-search";
 import { DocumentTable16Regular } from "@fluentui/react-icons/headless/svg/document-table";
@@ -439,6 +443,7 @@ export const Bot = /* @__PURE__ */ makeIcon(
   { 24: Bot24Filled },
 );
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: Box16Regular });
+export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: Braces16Regular });
 export const Brain = /* @__PURE__ */ makeIcon("brain", { 16: Brain16Regular });
 export const Briefcase = /* @__PURE__ */ makeIcon("briefcase", {
   16: Briefcase16Regular,
@@ -542,6 +547,8 @@ export const Code = /* @__PURE__ */ makeIcon(
   { 16: Code16Regular, 24: Code24Regular },
   { 24: Code24Filled },
 );
+export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: CodeJs16Regular });
+export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: CodeTs16Regular });
 export const Compass = /* @__PURE__ */ makeIcon(
   "compass",
   { 16: CompassNorthwest16Regular, 20: CompassNorthwest20Regular, 24: CompassNorthwest24Regular },
@@ -581,6 +588,9 @@ export const EyeOff = /* @__PURE__ */ makeIcon("eye-off", {
 });
 export const File = /* @__PURE__ */ makeIcon("file", {
   16: Document16Regular,
+});
+export const FileCss = /* @__PURE__ */ makeIcon("file-css", {
+  16: DocumentCss16Regular,
 });
 export const FileDown = /* @__PURE__ */ makeIcon("file-down", {
   16: DocumentArrowDown16Regular,

@@ -1411,7 +1411,13 @@ editor), while a paired browser or remote session keeps the plain notice with no
 desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
-file is a 16px glyph by type (code, document, image, file) and its name.
+file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
+(`json`, `yaml`, `toml`, `xml`), style (`css`, `scss`), document (Markdown and
+text), image, shell, package (`package.json`, lock files, `Cargo.toml`,
+`go.mod`), Git (`.gitignore`, `.gitattributes`), other source, and a plain
+file. Under the Colour style each kind takes a hue from the palette roles,
+paired with its own glyph; under Mono and Increased contrast the glyphs keep
+the muted ink (maintainer decision, 2026-12-10; the tool stays named Files).
 Dotfolders, dotfiles and ignored folders (`node_modules`, `dist` and the like)
 are drawn in the muted ink. Rows ellipsise long names, mark the selected file
 with the full-row selected fill, take a hover fill on the others, and end a changed file's row with a small dot (warning for modified,

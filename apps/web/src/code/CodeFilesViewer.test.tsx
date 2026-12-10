@@ -409,7 +409,7 @@ describe("CodeFilesViewer", () => {
         .querySelector("[data-file-kind]")
         ?.getAttribute("data-file-kind");
     await screen.findByRole("treeitem", { name: /^a\.ts/ });
-    expect(kind(/^a\.ts/)).toBe("code");
+    expect(kind(/^a\.ts/)).toBe("typescript");
     expect(kind("notes.md")).toBe("document");
     expect(kind("logo.png")).toBe("image");
     expect(kind("data.bin")).toBe("file");
