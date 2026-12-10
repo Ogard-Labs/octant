@@ -66,7 +66,13 @@ export function HostConnectionNotice(props: {
     return () => window.clearTimeout(timer);
   }, [props.lost, props.recoveries]);
   useEffect(() => {
-    if (props.lost) setReconnected(false);
+    if (props.lost) {
+      setReconnected(false);
+      return;
+    }
+    // A report withdrawn without the host answering (a pane closed during the
+    // outage) never bumps `recoveries`, so a dismissal ends here too.
+    setDismissed(false);
   }, [props.lost]);
   if (props.lost) {
     return dismissed ? null : (

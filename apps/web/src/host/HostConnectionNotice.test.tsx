@@ -88,6 +88,22 @@ describe("the window's lost-connection notice", () => {
     expect(within(screen.getByTestId("stack")).queryByText("Can't reach this computer")).toBeNull();
   });
 
+  it("shows the notice again for a new outage after a dismissed one was withdrawn", async () => {
+    const user = userEvent.setup();
+    const view = (open: boolean) => (
+      <Window>{open ? <ThreadConnectionNotice connected={false} /> : null}</Window>
+    );
+    const { rerender } = render(view(true));
+    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    expect(screen.queryByText("Can't reach this computer")).toBeNull();
+    rerender(view(false));
+    rerender(view(true));
+
+    expect(
+      within(screen.getByTestId("stack")).getByText("Can't reach this computer"),
+    ).toBeVisible();
+  });
+
   it("takes a host id other than this computer's for another computer", () => {
     expect(onAnotherComputer(undefined)).toBe(false);
     expect(onAnotherComputer("11111111-1111-4111-8111-111111111111" as never)).toBe(true);
