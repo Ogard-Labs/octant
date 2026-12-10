@@ -673,17 +673,22 @@ loaded have no mark until Load earlier brings them in.
 
 The current turn's mark is the long one: the turn at the top of the frame
 (the last whose row starts within 32px of it), or the newest once the frame is
-at its end, which a short last turn never reaches otherwise. A line a third of
-the way down named the turn after the one a jump had just shown whenever that
-turn was short. Pointing at a mark previews
+at its very end, which a short last turn never reaches otherwise. A line a
+third of the way down named the turn after the one a jump had just shown
+whenever that turn was short, and the 72px margin that still counts as
+following named the newest turn while the one before it filled the frame.
+Pointing at a mark previews
 its turn in a card beside the rail after 150ms, and at once while a card is
 already open, so moving along the rail reads turn after turn. The card holds
 the person's prompt on one line and the start of the reply below it, Markdown
 read as words; a turn that has not answered yet shows its prompt alone.
 Choosing a mark puts the top of its turn just under the frame's top fade and
-stops following new output, so Jump to latest appears.
+stops following new output, so Jump to latest appears. A turn whose top cannot
+reach the frame's top leaves the frame at its very end, and there the list
+follows again, as after any scroll that ends there.
 
-The rail is one tab stop, on the current turn. The arrow keys, Home and End
+The rail is one tab stop, on the current turn, or on the mark that has focus
+while focus stays on the rail. The arrow keys, Home and End
 move along it and preview the turn they land on, Enter or Space jumps to it,
 and Escape closes the card. Each mark is named "Turn 3 of 12" and described by
 its preview while it shows; the current turn's mark is the current location.

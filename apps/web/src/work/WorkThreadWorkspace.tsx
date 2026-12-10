@@ -322,7 +322,6 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
-/** Only the person's messages carry a time here; the rows after one share it. */
 /** A person's message opens a turn, which the turn rail marks. */
 function opensWorkTurn(row: WorkTranscriptRow): boolean {
   return row.kind === "message" && row.entry.role === "user";
@@ -348,6 +347,7 @@ function workRowKey(row: WorkTranscriptRow): string {
   return row.key;
 }
 
+/** Only the person's messages carry a time here; the rows after one share it. */
 function workRowHappenedAt(row: WorkTranscriptRow): string | undefined {
   return row.kind === "message" ? row.at : undefined;
 }

@@ -1028,15 +1028,20 @@ describe("TranscriptWindow", () => {
       reply: `**Reply** to ${items[index]?.label ?? ""}`,
     });
 
-    function renderRail(items: ReadonlyArray<Row>) {
+    function renderRail(items: ReadonlyArray<Row>, estimateSize?: number) {
       return render(
         <TranscriptWindow
+          {...(estimateSize === undefined ? {} : { estimateSize })}
           itemKey={(item) => item.id}
           items={items}
           listLabel="Transcript"
           outlineMarks={opensTurn}
           outlinePreview={preview}
-          renderItem={(item) => <button type="button">{item.label}</button>}
+          renderItem={(item) => (
+            <div {...(item.height === undefined ? {} : { "data-row-height": String(item.height) })}>
+              <button type="button">{item.label}</button>
+            </div>
+          )}
           restoreKey="rail"
         />,
       );
@@ -1097,6 +1102,59 @@ describe("TranscriptWindow", () => {
         "tabindex",
         "0",
       );
+    });
+
+    it("names the turn a jump shows even when the end of the thread is in view", async () => {
+      // Short turns: the one before the newest fills the frame with the end
+      // 16px below it, inside the margin that still counts as following.
+      renderRail(rows(1000, 16), 16);
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 98 of 100" }));
+      // The test document reports no scroll it was told to make: not the jump,
+      // and not where it settled once the row mounted.
+      fireEvent.scroll(scroller());
+      expect(await screen.findByRole("button", { name: "Row 970" })).toBeVisible();
+      // Settled 16px short of the end, inside the margin that still follows.
+      await waitFor(() =>
+        expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+      );
+      fireEvent.scroll(scroller());
+
+      expect(screen.getByRole("button", { name: "Turn 98 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("keeps following when the turn a mark names ends the thread", async () => {
+      renderRail(rows(1000, 16), 16);
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 100 of 100" }));
+
+      // The jump settles at the very end, which is the latest output.
+      await waitFor(
+        () => expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull(),
+        { timeout: 2_500 },
+      );
+      expect(screen.getByRole("button", { name: "Turn 100 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+    });
+
+    it("steps from the focused mark and keeps it the only tab stop", () => {
+      renderRail(rows(1000));
+      const third = screen.getByRole("button", { name: "Turn 3 of 100" });
+      third.focus();
+      // The reader then reads elsewhere: the current turn moves on without focus.
+      fireEvent.click(screen.getByRole("button", { name: "Turn 50 of 100" }));
+
+      const rail = screen.getByRole("navigation", { name: "Turns in this thread" });
+      expect(rail.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
+      expect(third).toHaveAttribute("tabindex", "0");
+      fireEvent.keyDown(third, { key: "ArrowDown" });
+      expect(screen.getByRole("button", { name: "Turn 4 of 100" })).toHaveFocus();
     });
 
     it("hands the tab stop back to the current turn once focus leaves the rail", () => {

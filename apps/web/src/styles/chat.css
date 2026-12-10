@@ -1254,6 +1254,8 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   list-style: none;
   /* A bar would cover the 24px of marks; the rail scrolls to the current one. */
   scrollbar-width: none;
+  /* Wheeling past either end would otherwise scroll the transcript behind it. */
+  overscroll-behavior-y: contain;
 }
 
 /* A mark is a whole 8px step of the rail, so the pointer never falls between

@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
 
 /** What a turn's mark previews: the person's prompt and the start of the reply. */
 export interface TranscriptOutlinePreview {
@@ -47,9 +48,11 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
   const [shown, setShown] = useState<{ readonly mark: number; readonly top: number } | undefined>(
     undefined,
   );
-  // The one mark Tab lands on: the current turn, or the mark the arrow keys
-  // moved to while focus stays on the rail. Leaving the rail, or turns loading
-  // above (which renumber the marks), hands it back to the current turn.
+  // The one mark Tab lands on: the current turn, or the mark that holds focus
+  // while focus stays on the rail. Leaving the rail, or turns loading above
+  // (which renumber the marks), hands it back to the current turn. A clicked
+  // mark that kept following the current turn left focus on a mark Tab no
+  // longer reached, and Tab then stopped a second time inside the rail.
   const [focusMark, setFocusMark] = useState<number | undefined>(undefined);
   const tabStop = Math.min(focusMark ?? props.current, props.count - 1);
 
@@ -108,11 +111,17 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
       }
       return;
     }
+    // Steps from the mark that has focus, not the tab stop it may have left.
+    const focused =
+      event.target instanceof HTMLElement
+        ? Number(event.target.dataset["outlineMark"])
+        : Number.NaN;
+    const from = Number.isInteger(focused) ? focused : tabStop;
     const target =
       event.key === "ArrowUp"
-        ? tabStop - 1
+        ? from - 1
         : event.key === "ArrowDown"
-          ? tabStop + 1
+          ? from + 1
           : event.key === "Home"
             ? 0
             : event.key === "End"
@@ -160,7 +169,7 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
       >
         {Array.from({ length: props.count }, (_, mark) => (
           <li className="transcript-outline__item" key={mark}>
-            <button
+            <OctantButton
               aria-current={mark === props.current ? "location" : undefined}
               {...(shown?.mark === mark ? { "aria-describedby": cardId } : {})}
               aria-label={`Turn ${String(mark + 1)} of ${String(props.count)}`}
@@ -168,6 +177,7 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
               data-outline-mark={mark}
               onClick={() => props.onJump(mark)}
               onFocus={(event) => {
+                setFocusMark(mark);
                 // A click focuses the mark too; only a key that moved focus
                 // here opens the preview, as a tooltip does.
                 if (event.currentTarget.matches(":focus-visible")) show(mark, true);
@@ -175,6 +185,7 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
               onPointerEnter={() => show(mark, false)}
               tabIndex={mark === tabStop ? 0 : -1}
               type="button"
+              variant="bare"
             />
           </li>
         ))}

@@ -753,13 +753,18 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   }
 
   // A turn's mark puts the top of its row under the frame's top fade. The
-  // reader has left the end on purpose, so the list stops following.
+  // reader has left the end on purpose, so the list stops following, unless
+  // the turn's top cannot reach the frame's top and the jump ends at the very
+  // end: that is the latest output, and the list follows it as it would after
+  // any scroll that ends there. Without this, the same mark left following on
+  // or off depending on where the reader started.
   function jumpToOutlineMark(mark: number): void {
     const index = outlineRows[mark];
     const scroll = scrollElementRef.current;
     const key = index === undefined ? undefined : keyAt(index);
     if (index === undefined || key === undefined || scroll === null) return;
     clearProgrammaticScroll();
+    userDetachedRef.current = true;
     followingRef.current = false;
     setAwayFromEnd(follows);
     setOutlineCurrent(mark);
@@ -771,6 +776,10 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       (offset) => virtualizer.scrollToOffset(offset, { align: "start" }),
       () => {
         outlineSettleRef.current = undefined;
+        if (!isAtTrueEnd(scroll)) return;
+        userDetachedRef.current = false;
+        followingRef.current = follows;
+        setAwayFromEnd(false);
       },
       "start",
     );
@@ -1241,16 +1250,18 @@ function settleReveal(
 /**
  * The turn the reader is on: the last whose row starts at the top of the
  * frame, within the 16px a jump leaves under the top fade and a little more,
- * or the newest once the frame is at its end (a short last turn never reaches
- * the top). A line a third of the way down named the turn after the one a jump
- * had just shown whenever that turn was short.
+ * or the newest once the frame is at its very end (a short last turn never
+ * reaches the top). A line a third of the way down named the turn after the
+ * one a jump had just shown whenever that turn was short, and the 72px follow
+ * margin as the end named the newest turn while the one before it filled the
+ * frame.
  */
 function currentOutlineMark(
   scroll: HTMLElement,
   rows: ReadonlyArray<number>,
   measurements: ReadonlyArray<{ readonly start: number } | undefined>,
 ): number {
-  if (isAtContentEnd(scroll)) return Math.max(0, rows.length - 1);
+  if (isAtTrueEnd(scroll)) return Math.max(0, rows.length - 1);
   const line = scroll.scrollTop + OUTLINE_CURRENT_SLACK_PX;
   let current = 0;
   for (const [mark, row] of rows.entries()) {
@@ -1291,6 +1302,11 @@ function scrollTranscriptTo(
 
 function scrollToContentEnd(element: HTMLElement): void {
   element.scrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
+}
+
+/** At the very end, as a scroll that ends there resumes following. */
+function isAtTrueEnd(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= 4;
 }
 
 function isAtContentEnd(element: HTMLElement): boolean {
