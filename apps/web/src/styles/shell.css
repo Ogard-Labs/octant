@@ -233,11 +233,11 @@ html[data-octant-desktop-window="true"]:not(
 }
 
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
-   opaque coat, so inside the shell meta text takes the secondary ink. Below the
-   secondary ink's own floor (thin glass, every default level) secondary and
-   meta text take the reading ink, which keeps them at 4.3:1 or more over the
-   worst desktop where the quiet steps fell to 3.1:1 (dark Strong). The
-   attribute lists the levels that are thin. */
+   opaque coat, so inside the shell meta text takes the secondary ink. Thin
+   glass (every default level) keeps that: titles stay in the reading ink and
+   secondary and meta text share the secondary ink, which sits near 3.4:1 over
+   the worst desktop, the exemption the styleguide glass already carries. Folding
+   them into the reading ink took the quiet steps away from every row. */
 html[data-octant-host-vibrancy="active"]
   :is(
     .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
@@ -245,20 +245,6 @@ html[data-octant-host-vibrancy="active"]
   ) {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
-}
-
-html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"]
-  :is(
-    .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"],
-    .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
-  ),
-html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="strong"]
-  .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
-  --octant-text-secondary: var(--octant-text-primary);
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-fg-2: var(--octant-text-primary);
-  --oct-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
 }
 
 /* The material class already carries the host's contrast and

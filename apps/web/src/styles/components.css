@@ -175,7 +175,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
   /* A dark float is a step lighter than the sheet, and the quiet meta ink
-     reads 3.6:1 on it, so what a float holds takes the reading ink for meta. */
+     reads 3.6:1 on it, so what a float holds takes the secondary ink for meta,
+     one step under its rows. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);

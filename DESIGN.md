@@ -193,8 +193,10 @@ _Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
 (`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every
 menu shows under reduced transparency. `#9b9b9b` was the first grey that clears
 4.55:1 there and stays 6:1 or more on the page. Under the five steps a float
-takes the reading ink for meta (`--octant-float-meta`; muted itself in light),
-because the quiet meta ink reads 3.6:1 on a dark float.
+takes the secondary ink for meta in dark (`--octant-float-meta`; muted itself in
+light), because the quiet meta ink reads 3.6:1 on a dark float and the reading
+ink drew a float's captions, such as the Environment card's "Where", brighter than
+their rows (maintainer decision, 2026-12-10).
 
 **Derived surfaces.** These are mixed in the stylesheets, never persisted. The
 resolved values are for the default theme.
@@ -435,28 +437,21 @@ text steps up to an ink the coat holds rather than falling under the floor
   needs no migration.
 - Under Glass the muted role inside the shell takes the secondary ink: the meta
   ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
-  either mode (every default level, or a Tint under 89), secondary and meta text
-  take the reading ink as well, so small text stays readable at the cost of the
-  steps under the reading ink; the strong ink and its weight still set titles
-  and the selected row apart. The rule reads the coat and not the denser ground,
-  so the list and the stage wear one ink.
-- At the default levels, what the thread list's smallest text (a row's age, a
-  group's caption) computes to on the ground over the worst bare desktop, and on
-  the sheet:
-
-  | Level         | Ink     | On the ground | On the sheet |
-  | ------------- | ------- | ------------- | ------------ |
-  | Dark, Subtle  | Reading | 5.82:1        | 6.21:1       |
-  | Dark, Strong  | Reading | 4.31:1        | 4.82:1       |
-  | Light, Subtle | Reading | 7.14:1        | 7.37:1       |
-  | Light, Strong | Reading | 6.62:1        | 6.90:1       |
-
-  Dark Strong is the one level under 4.5:1 on the ground, as light Strong's meta
-  ink was (4.31:1) before the quiet steps, and it leans on the material's own
-  tint; in the quiet steps' own inks it would be 3.12:1. The figures are the
-  floors the contract test pins. The composer's notices read their second line
-  and meta in the text ink for the same reason; a card that asks keeps the
-  float fill and reads them in the float's reading ink.
+  either mode (every default level, or a Tint under 89), titles stay in the
+  reading ink and secondary and meta text both take the secondary ink, which sits
+  near 3.4:1 over the worst bare desktop, the exemption the styleguide glass
+  already carries for labels. Why: folding secondary and meta into the reading
+  ink made the quiet-ink steps vanish under thin Glass (maintainer decision,
+  2026-12-10). The rule reads the coat and not the denser ground, so the list
+  and the stage wear one ink.
+- At the default levels the thread list's smallest text (a row's age, a group's
+  caption) wears the secondary ink, near 3.4:1 over the worst bare desktop: the
+  one place the 4.5:1 floor gives way, because it labels and does not carry
+  reading. The reading-ink figures that stood here (4.31:1 to 7.37:1) described
+  the ink it wore before 2026-12-10 and are not remeasured. The composer's
+  notices read their second line and meta in the text ink for the same reason; a
+  card that asks keeps the float fill and reads them in the float's secondary
+  ink.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -2797,7 +2792,7 @@ how the card is drawn, not its words, its answers or which cards exist.
   each made the card a different object from the composer under it. Where the
   composer turns see-through (window glass, an application ground) the card
   keeps the dense fill. It takes the floats' roles, so an outline answer rests clear on
-  it and its meta reads in the float's reading ink. It enters with a fade and
+  it and its meta reads in the float's secondary ink. It enters with a fade and
   a 4px rise over `--oct-motion-base`, none under reduced motion. Reduced
   transparency and increased contrast make it the opaque float; increased
   contrast draws the strong border and forced colours a `CanvasText` edge. A

@@ -75,7 +75,7 @@
   --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
   --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
-  --octant-float-meta: var(--octant-text-primary);
+  --octant-float-meta: var(--octant-text-secondary);
   --octant-text-strong: #dcdcde;
   --octant-text-primary: #b8b8ba;
   --octant-text-secondary: #9c9c9f;

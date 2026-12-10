@@ -508,9 +508,9 @@ export const GLASS_TINT_FLOOR = { light: 45, dark: 45 } as const;
 
 /**
  * Below these coats the secondary ink falls under 4.5:1 over the worst desktop,
- * so secondary and meta text take the reading ink (data-octant-glass-thin). At or
- * over them meta text takes the secondary ink: the meta ink itself holds 4.5:1
- * only on a nearly opaque coat (99% in dark, 98% in light).
+ * to about 3.4:1 (data-octant-glass-thin), which the shell accepts for labels. At or over them it holds 4.5:1. Meta text takes the
+ * secondary ink at every coat: the meta ink itself holds 4.5:1 only on a nearly
+ * opaque coat (99% in dark, 98% in light).
  */
 export const GLASS_TINT_SECONDARY_FLOOR = { light: 89, dark: 89 } as const;
 
