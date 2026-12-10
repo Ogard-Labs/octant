@@ -1068,6 +1068,7 @@ describe("Project icon route", () => {
     );
 
     expect(response?.status).toBe(404);
+    expect(response?.headers.get("vary")).toContain("accept");
     expect(read).toHaveBeenCalledWith(windowId, projectId, new Set(["image/png", "image/x-icon"]));
   });
 

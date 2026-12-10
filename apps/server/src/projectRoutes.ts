@@ -247,11 +247,14 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         )) ?? { status: "none" };
         // No icon is the ordinary case, so it is a plain refusal, not a failure.
         if (icon.status === "none") {
-          return response(
+          const none = response(
             { category: "not-found", message: "This Project has no icon." },
             404,
             origin,
           );
+          // An asker of other types may have an icon here.
+          none.headers.append("vary", "accept");
+          return none;
         }
         const headers = corsHeaders(origin);
         // Which file answers depends on the types the asker says it draws.

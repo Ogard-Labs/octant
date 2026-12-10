@@ -260,4 +260,10 @@ describe("the icon types an asker draws", () => {
     expect([...projectIconTypesAccepted("image/png, image/svg+xml;q=0")]).toEqual(["image/png"]);
     expect([...projectIconTypesAccepted("application/json")]).toEqual([]);
   });
+
+  it("keeps a type refused by name refused beside a range that takes any type", () => {
+    for (const accept of ["image/svg+xml;q=0, */*", "image/*, image/svg+xml;q=0"])
+      expect([...projectIconTypesAccepted(accept)].sort()).toEqual(["image/png", "image/x-icon"]);
+    expect([...projectIconTypesAccepted("image/*;q=0, image/png")]).toEqual(["image/png"]);
+  });
 });

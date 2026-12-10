@@ -75,17 +75,26 @@ const PROJECT_ICON_MEDIA_TYPES: ReadonlyArray<ProjectIconMediaType> = [
  */
 export function projectIconTypesAccepted(accept: string | null): ReadonlySet<ProjectIconMediaType> {
   if (accept === null || accept.trim() === "") return new Set(PROJECT_ICON_MEDIA_TYPES);
-  const accepted = new Set<ProjectIconMediaType>();
+  const named = new Set<ProjectIconMediaType>();
+  const refused = new Set<ProjectIconMediaType>();
+  let any = false;
   for (const range of accept.split(",")) {
     const [name = "", ...parameters] = range.split(";").map((part) => part.trim().toLowerCase());
-    if (parameters.some((parameter) => /^q=0(\.0*)?$/.test(parameter))) continue;
-    if (name === "*/*" || name === "image/*") return new Set(PROJECT_ICON_MEDIA_TYPES);
+    const refuses = parameters.some((parameter) => /^q=0(\.0*)?$/.test(parameter));
+    if (name === "*/*" || name === "image/*") {
+      if (!refuses) any = true;
+      continue;
+    }
     // The registered name for an ICO; the host serves it under the older one.
     const type = name === "image/vnd.microsoft.icon" ? "image/x-icon" : name;
     const known = PROJECT_ICON_MEDIA_TYPES.find((candidate) => candidate === type);
-    if (known !== undefined) accepted.add(known);
+    if (known !== undefined) (refuses ? refused : named).add(known);
   }
-  return accepted;
+  // A type refused by name stays refused beside a range that takes any type:
+  // the more specific range decides, wherever it stands in the header.
+  return new Set(
+    PROJECT_ICON_MEDIA_TYPES.filter((type) => !refused.has(type) && (any || named.has(type))),
+  );
 }
 
 export type ProjectIconLookup =
