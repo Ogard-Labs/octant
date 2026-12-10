@@ -40,7 +40,9 @@ export interface ModeSwitcherProps {
 
 /**
  * The setting keeps its stored "buttons"/"dropdown" values. Buttons is the
- * compact icon pair; dropdown still names the current mode. The active
+ * compact icon pair; dropdown names the current mode alone ("Code", not
+ * "Octant Code": the window already says which app it is, maintainer
+ * request 2026-12-10). The active
  * surface is marked with `aria-current="page"` in both, so what a screen
  * reader announces never depends on which presentation is on.
  *
@@ -70,7 +72,6 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
   if (modes.length <= 1) {
     const switcher = (
       <p className="mode-switcher__solo window-no-drag">
-        <span className="mode-switcher__brand">Octant</span>
         <span className="mode-switcher__context">{modeLabels[activeMode]}</span>
       </p>
     );
@@ -119,7 +120,6 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
         }}
         trigger={
           <>
-            <span className="mode-switcher__brand">Octant</span>
             <span className="mode-switcher__context">{modeLabels[activeMode]}</span>
             <ChevronDown aria-hidden="true" className="icon mode-caret" size={16} />
           </>

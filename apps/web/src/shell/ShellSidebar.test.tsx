@@ -1435,6 +1435,53 @@ describe("ShellSidebar", () => {
     render(<ShellSidebar {...common} rail={{ projects: [] }} />);
     expect(screen.queryByRole("region", { name: "What's new" })).toBeNull();
   });
+
+  it("shows the hidden list beside the rail while the mouse rests on Home, and puts it away once a thread is chosen or the pointer leaves", async () => {
+    const user = userEvent.setup();
+    const openHome = vi.fn();
+    render(
+      <ShellSidebar
+        codeNavigation={{ actions: { "new-code-thread": vi.fn(), projects: vi.fn() } }}
+        home={{ onOpen: openHome, active: true }}
+        onAddFolder={vi.fn()}
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        projectSection={
+          <nav aria-label="Projects">
+            <button data-thread-id="thread-1" type="button">
+              Fix the build
+            </button>
+          </nav>
+        }
+        rail={{ projects: [] }}
+        settings={defaultShellSettings()}
+        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+      />,
+    );
+    const list = () => screen.queryByRole("complementary", { name: "Octant sidebar" });
+    const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
+    const home = within(rail).getByRole("button", { name: "Home" });
+    expect(list()).toBeNull();
+
+    await user.hover(home);
+    const peeked = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    expect(peeked).toHaveAttribute("data-octant-sidebar-peek", "true");
+    // The rail keeps Home and the places, so the list beside it holds the
+    // threads and its head, as it does beside an open sidebar's rail.
+    expect(within(peeked).queryByRole("button", { name: "Home" })).toBeNull();
+    expect(within(peeked).getByRole("button", { name: /^New/ })).toBeVisible();
+    // The rail is the same element throughout, so the pointer stays on Home.
+    expect(screen.getByRole("complementary", { name: "Octant sidebar, collapsed" })).toBe(rail);
+
+    await user.click(within(peeked).getByRole("button", { name: "Fix the build" }));
+    expect(list()).toBeNull();
+    expect(openHome).not.toHaveBeenCalled();
+
+    await user.hover(home);
+    await screen.findByRole("complementary", { name: "Octant sidebar" });
+    await user.unhover(home);
+    await waitFor(() => expect(list()).toBeNull());
+  });
 });
 
 const RELEASE_PROJECT_ID = "00000000-0000-4000-8000-000000000911";

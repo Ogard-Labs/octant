@@ -12,11 +12,6 @@
      (data-octant-sidebar-sliding), so dragging the sidebar's edge or resizing
      the window never trails the pointer. */
   --octant-rendered-sidebar-width: var(--octant-sidebar-target-width);
-  /* Published from the window's own controls' measured width (WindowControls),
-     whose box starts at the window's left edge, so its width is also where
-     they end. The literal is only the pre-measurement fallback: the controls
-     come and go with the sidebar and Zen, so no constant is always right. */
-  --octant-window-chrome-leading-width: 148px;
   display: grid;
   width: 100%;
   max-width: 100vw;
@@ -442,22 +437,18 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 
 /* The window's own controls: Hide or Show sidebar, Back and Forward, the mode
    switch, then Search and New thread while the list that offers them is
-   hidden. The mode switch moved here from the sidebar's head (maintainer
-   decision, 2026-12-07), so the head is one row and the switch stands at one
-   place whether the sidebar is open or hidden. They hang
+   hidden, when the list's head that holds them is hidden too. They hang
    from the window's corner and read nothing of the sidebar or the rail, so they
    stand at one place in the window while everything under them opens, shuts and
    slides. On the same line as the headers (y 18), 28px each and touching, as
    the design draws them after the window buttons. With the sidebar open they
-   stand on the ground over the rail and the list. Hidden, a Mac window's sheet
-   steps aside for them ("The notch" below), and on every other host they lie
-   over the sheet's first header. Either way that header starts after them
-   (--octant-window-controls-reach). One step above the chrome, which paints a
-   row of its own at phone width. */
+   stand on the ground over the rail and the list; hidden, over the sheet,
+   which then starts under their row (below). One step above the chrome, which
+   paints a row of its own at phone width. */
 .shell-frame > .window-controls {
   position: absolute;
   z-index: 8;
-  top: var(--octant-panel-gap-top, 0px);
+  top: var(--octant-window-row-top, 0px);
   left: 0;
   display: flex;
   height: var(--oct-pane-header-h);
@@ -506,11 +497,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   .window-controls[data-history-gives-way="true"] > .window-controls__history {
     display: none;
   }
-}
-
-/* The line round the notch; drawn only while there is one (see below). */
-.shell-frame__notch-line {
-  display: none;
 }
 
 .window-controls__zen > .window-chrome__button {
@@ -1151,16 +1137,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    tray that shrank let Code slide under its neighbour in the narrowest sidebar
    (220px). It holds the end by its own margin, because the scope's slot takes
    no room while the list hands it nothing (no Project or thread yet), and the
-   switch then stood at the row's start. The dropdown's trigger names the mode
-   alone here, without the app's name, and stands in the same place. */
+   switch then stood at the row's start. The dropdown's trigger stands in the
+   same place. */
 .sidebar__head-scope > :is(.modeswitch, .mode-trigger) {
   flex: none;
   width: auto;
   margin-inline-start: auto;
-}
-
-.sidebar__head-scope .mode-switcher__brand {
-  display: none;
 }
 
 /* The Project scope takes the room the switch leaves, and its name truncates
@@ -2475,22 +2457,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     --octant-stage-page: var(--octant-sheet-page);
     --octant-panel-gap: var(--oct-space-1);
     --octant-panel-gap-top: var(--oct-sheet-top);
+    /* Where the window's row starts: the sheet's top while the sidebar is open,
+       and above it while it is hidden (below), so the controls never move. */
+    --octant-window-row-top: var(--oct-sheet-top);
     --octant-stage-gap-left: 0px;
     --octant-sheet-right: var(--octant-panel-gap);
     --octant-sheet-left: calc(
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width) +
         var(--octant-stage-gap-left)
-    );
-    /* How far the window's controls reach over the sheet, from its left edge
-       to 8px after the last of them: what its first header keeps clear.
-       Nothing while the sidebar is open, because the sheet then starts past
-       them, so it follows the edge as the sidebar slides and needs no word
-       about which state the sidebar is in. */
-    --octant-window-controls-reach: max(
-      0px,
-      calc(
-        var(--octant-window-chrome-leading-width) + var(--oct-space-2) - var(--octant-sheet-left)
-      )
     );
     isolation: isolate;
   }
@@ -2523,119 +2497,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-right: 0;
   }
 
-  /* The notch. Hidden on a Mac window, the sheet steps aside for the window
-     buttons and the controls after them: its top-left gives up one header row,
-     as far right as 8px past the last control, so they stand on the ground and
-     never on the stage. In full screen and on every other host the page does not
-     carry the mark this asks for, and has none of it.
-
-     The step is the sheet's own shape. Painting the ground over the sheet there,
-     as a still of it can, is a second coat under Glass and reads as a darker
-     rectangle. So the shape is said here once, as a mask over the sheet's box,
-     and whatever has the sheet's shape takes it: the stage below, and an
-     application ground (surface.css). It lets through, in order: all that is
-     right of the notch; all that is under it; the strip beside its upright edge;
-     the strip under its level one; the round corner where it meets the sheet's
-     top; the one where it meets the sheet's left edge; and the corner between,
-     which is round the other way. It ends at the inside of the line drawn round
-     it, as the stage's own clip does at the other corners, and the half pixel
-     about each arc is its antialiasing. The box it is measured in is the
-     content's, so a ground that starts left of the sheet says where the sheet
-     lies by its padding.
-
-     It is placed by the window's controls and not by the sheet's edge, so it has
-     no part in the slide: hiding, it forms once the edge has passed it; showing,
-     it is gone before the edge moves. */
-  html[data-octant-native-host="true"]
-    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding]) {
-    --octant-sheet-notch-width: var(--octant-window-controls-reach);
-    --octant-sheet-notch-height: var(--oct-pane-header-h);
-    --octant-sheet-shape:
-      linear-gradient(currentColor, currentColor) 100% 0 /
-        calc(100% - var(--octant-sheet-notch-width) - var(--oct-radius-md)) 100% no-repeat
-        content-box,
-      linear-gradient(currentColor, currentColor) 0 100% / 100%
-        calc(100% - var(--octant-sheet-notch-height) - var(--oct-radius-md)) no-repeat content-box,
-      linear-gradient(currentColor, currentColor) calc(var(--octant-sheet-notch-width) + 1px)
-        var(--oct-radius-md) / var(--oct-radius-md) var(--octant-sheet-notch-height) no-repeat
-        content-box,
-      linear-gradient(currentColor, currentColor) var(--oct-radius-md)
-        calc(var(--octant-sheet-notch-height) + 1px) / var(--octant-sheet-notch-width)
-        var(--oct-radius-md) no-repeat content-box,
-      radial-gradient(
-          circle at 100% 100%,
-          currentColor calc(var(--oct-radius-md) - 1.25px),
-          transparent calc(var(--oct-radius-md) - 0.75px)
-        )
-        var(--octant-sheet-notch-width) 0 / var(--oct-radius-md) var(--oct-radius-md) no-repeat
-        content-box,
-      radial-gradient(
-          circle at 100% 100%,
-          currentColor calc(var(--oct-radius-md) - 1.25px),
-          transparent calc(var(--oct-radius-md) - 0.75px)
-        )
-        0 var(--octant-sheet-notch-height) / var(--oct-radius-md) var(--oct-radius-md) no-repeat
-        content-box,
-      radial-gradient(
-          circle at 0 0,
-          transparent calc(var(--oct-radius-md) - 0.25px),
-          currentColor calc(var(--oct-radius-md) + 0.25px)
-        )
-        calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md))
-        calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md)) / var(--oct-radius-md)
-        var(--oct-radius-md) no-repeat content-box;
-  }
-
-  /* A border cannot follow the step, so the sheet's outline gives up the corner
-     the notch is in, up to where its two straight runs begin again. */
-  html[data-octant-native-host="true"]
-    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])::after {
-    mask:
-      linear-gradient(currentColor, currentColor) 100% 0 /
-        calc(100% - var(--octant-sheet-notch-width) - var(--oct-radius-md)) 100% no-repeat,
-      linear-gradient(currentColor, currentColor) 0 100% / 100%
-        calc(100% - var(--octant-sheet-notch-height) - var(--oct-radius-md)) no-repeat;
-  }
-
-  /* The line goes round it in three pieces that meet end to end: the notch's two
-     sides with the corner between them, and at each end a round corner that
-     hands over to the outline. They are lines alone, in the outline's colour: a
-     fill would be a coat. */
-  html[data-octant-native-host="true"]
-    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
-    > .shell-frame__notch-line {
-    position: absolute;
-    z-index: 3;
-    top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));
-    left: calc(var(--octant-sheet-left) + var(--oct-radius-md));
-    display: block;
-    width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));
-    height: calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md));
-    border: solid var(--octant-pane-line);
-    border-width: 0 1px 1px 0;
-    border-bottom-right-radius: var(--oct-radius-md);
-    pointer-events: none;
-  }
-
-  .shell-frame__notch-line::before,
-  .shell-frame__notch-line::after {
-    position: absolute;
-    width: var(--oct-radius-md);
-    height: var(--oct-radius-md);
-    border: solid var(--octant-pane-line);
-    border-width: 1px 0 0 1px;
-    border-top-left-radius: var(--oct-radius-md);
-    content: "";
-  }
-
-  .shell-frame__notch-line::before {
-    top: calc(-1 * var(--oct-radius-md));
-    left: 100%;
-  }
-
-  .shell-frame__notch-line::after {
-    top: 100%;
-    left: calc(-1 * var(--oct-radius-md));
+  /* Hidden, the sheet starts under the window's row, the whole width of the
+     window, so the window buttons and the controls after them stand on the
+     ground above it and the rail below them is icons with the sheet's edge for
+     its one line. From 2026-12-03 the sheet stayed at the window's top and
+     stepped aside for the controls with a notch whose outline wrapped them;
+     the maintainer asked for the borders round them to go (2026-12-10). It is
+     placed by the sidebar's state, so the row is there through the slide; the
+     controls read the row's own top, so they stay where they are. */
+  .shell--sidebar-collapsed.shell-frame {
+    --octant-panel-gap-top: var(--oct-window-row-h);
   }
 
   /* With Navigator's own sheet beside it the stage ends one inset before that,
@@ -2764,14 +2635,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   /* The stage stands on the outline's own box and clips to its inside, so no
      pane paints over a round corner or doubles the line. Its headers are its
-     top row, so nothing of it lies outside that box. The notch is cut from it by
-     the shape said above. */
+     top row, so nothing of it lies outside that box. */
   .shell-frame > .workspace-layer {
     position: relative;
     margin: var(--octant-panel-gap-top) var(--octant-panel-gap) var(--octant-panel-gap)
       var(--octant-stage-gap-left);
     clip-path: inset(1px round calc(var(--oct-radius-md) - 1px));
-    mask: var(--octant-sheet-shape, none);
   }
 
   /* The thread's pane. It is a grid item rather than an absolute piece, so it
@@ -2877,21 +2746,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     background: transparent;
   }
 
-  /* Beside the notch the sheet has no left edge to grab: at full height the
-     handle was a stripe of the window row that moved nothing, in among the
-     window buttons. Its line starts where the corner under the notch ends. */
-  html[data-octant-native-host="true"]
-    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
-    > .shell-frame__sidebar-resize {
-    top: var(--oct-window-row-h);
-  }
-
-  html[data-octant-native-host="true"]
-    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
-    > .shell-frame__sidebar-resize::before {
-    top: var(--oct-radius-md);
-  }
-
   /* The edge between the thread and the dock is the handle: no line of its own
      at rest (the first tile draws it), the strong border under the pointer and
      the meta ink while grabbed, with no accent. */
@@ -2948,6 +2802,27 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* This page lays itself out: its header stands a gap under the row too. */
   .shell-frame .primary-workspace-layer .linear-issues > .surface-header {
     margin-top: calc(var(--oct-pane-header-h) + var(--oct-space-4));
+  }
+
+  /* The list a hidden sidebar shows while the pointer rests on Home in the
+     rail: a float beside the rail, under the window's row, at the sidebar's own
+     width, with the float's glass, line and shadow. It holds what the open
+     list holds beside the rail (shell/useListPeek.ts). */
+  .shell--sidebar-collapsed.shell-frame > .sidebar[data-octant-sidebar-peek] {
+    position: absolute;
+    z-index: 9;
+    top: var(--oct-window-row-h);
+    bottom: var(--oct-space-2);
+    left: calc(var(--oct-rail-w) + var(--oct-space-1));
+    width: var(--octant-sidebar-width);
+    padding-top: var(--oct-space-2);
+    border-radius: var(--oct-radius-lg);
+    background: var(--octant-float-glass);
+    -webkit-backdrop-filter: var(--octant-float-blur);
+    backdrop-filter: var(--octant-float-blur);
+    box-shadow: var(--octant-shadow-pop);
+    outline: 1px solid var(--oct-hairline);
+    outline-offset: -1px;
   }
 
   /* A start screen has no pane heading to hold the sheet's top row open, and

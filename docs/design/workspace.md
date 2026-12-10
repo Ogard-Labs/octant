@@ -3614,8 +3614,10 @@ from view and stays the button's accessible name. The active mode carries
 the primary text at 12%, one step over the tray's 6%: the selection role drew
 as the tray itself (1.01:1 in light). With one
 mode enabled it is a single label and no control. Settings still
-offers a dropdown that names the current mode, always among the window's
-controls; a host that stored that choice keeps it. Code and Work keep separate Project View sets. The
+offers a dropdown that names the current mode, in the same places as the
+segments; a host that stored that choice keeps it. The dropdown and the single
+label name the mode alone ("Code", not "Octant Code"): the window already says
+which app it is (maintainer request, 2026-12-10). Code and Work keep separate Project View sets. The
 sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
@@ -3626,10 +3628,8 @@ occupy the main workspace in turn, following the
 The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
 (`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the sheet
-travels whole, round at all four corners on the way. On a Mac window the notch that
-makes room for the window's controls ([Window frame](../../DESIGN.md#window-frame))
-never travels with it: it forms after the slide has landed when the sidebar shuts,
-and is gone before the edge moves when it opens. The window's controls and the part
+travels whole, round at all four corners on the way. Hidden, the sheet starts one
+window row down ([Window frame](../../DESIGN.md#window-frame)). The window's controls and the part
 of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
 the system's reduced-motion setting or the app's own.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
@@ -4028,9 +4028,7 @@ buttons on a Mac window, and at the window's inset where there are none (macOS f
 screen, Windows, Linux, a browser). While the sidebar is hidden, the mode
 switch, Search and New thread follow Forward in that order, because the
 list whose head offers them is away; nothing before them moves. The switch
-stands 8px after Forward and keeps its own width. The group's width is
-measured, so the sheet's first header starts after the whole group whatever it
-holds. Search there opens the thread search overlay, and New thread starts one
+stands 8px after Forward and keeps its own width. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
 item in both sidebar states, announced as "Zen needs recovery.", and nothing
 else in the window repeats it. The group comes before the
@@ -4039,11 +4037,10 @@ order. Positions, sizes and the reason they are one group are in
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame).
 
 **Where the sheet gives them room.** With the sidebar open they stand on the
-ground, over the rail and the list. Hidden, they stand where the sheet's top-left
-corner would be. On a Mac window that draws its buttons the sheet steps aside for
-them with a notch in its own shape. Everywhere else there is no notch: they float
-over the sheet's first header, which starts after them. A destination page has no
-header there, and starts below the row.
+ground, over the rail and the list. Hidden, the sheet starts under their row, the
+window's whole width, so they stand on the ground there too and nothing on the
+sheet keeps room for them (maintainer request, 2026-12-10; until then the sheet
+stepped aside for them with a notch on a Mac window).
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
 their edges and no scrollbar, above a foot that stays on screen: Navigator over
@@ -4070,6 +4067,10 @@ From the top the rail holds:
 4. Only while the sidebar is hidden: the first Projects of the automatic list,
    up to six tiles with the pinned ones.
 5. The foot: Navigator over a divider, then plan usage and the account face.
+
+While the sidebar is hidden, resting the mouse on Home shows the list floating
+beside the rail, so the person can switch threads without showing the sidebar
+([DESIGN.md: The list beside a hidden sidebar's rail](../../DESIGN.md#window-frame)).
 
 The pinned Projects come before the automatic ones because they stand in both
 states. The rail holds no mode switch, under every Icon rail choice and with
@@ -5491,9 +5492,9 @@ Mark done, preserving its confirmation flow.
 - The native window is transparent; the shell root paints the one window
   surface, so no column may leave its own opaque backing. Without Cover the
   sidebar, an application ground shown behind everything keeps to the sheet, in both
-  sidebar states and with its corners and its notch.
+  sidebar states and with its corners.
 - Whether the window draws its own window buttons can change while the app runs:
-  entering full screen takes the notch, the buttons' room and the dragging row
+  entering full screen takes the buttons' room and the dragging row
   away, and leaving it brings them back, with no reload. Windows, Linux and a
   browser never have them; Windows and Linux keep the system's own title bar above
   the page.

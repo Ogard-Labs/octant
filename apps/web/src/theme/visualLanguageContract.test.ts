@@ -354,14 +354,13 @@ describe("the public-block visual language", () => {
     expect(outline).not.toMatch(/box-shadow|background/);
     // The stage stands on the outline's own box and clips to its inside at all
     // four corners, in both sidebar states, and no corner changes with the
-    // sidebar. Where the sheet steps aside for the window's controls the stage
-    // takes that shape, and nothing else masks it.
+    // sidebar, and nothing masks it.
     const stage = inFrame(".shell-frame > .workspace-layer");
     expect(stage).toMatch(
       /margin:\s*var\(--octant-panel-gap-top\) var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-stage-gap-left\);/,
     );
     expect(stage).toMatch(/clip-path:\s*inset\(1px round calc\(var\(--oct-radius-md\) - 1px\)\)/);
-    expect(stage.match(/mask[^;]*;/g)).toEqual(["mask: var(--octant-sheet-shape, none);"]);
+    expect(stage).not.toMatch(/mask/);
     expect(shell).not.toMatch(
       /octant-stage-(?:top|radius|clip-left|corner-left)|octant-panel-left/,
     );
@@ -449,67 +448,19 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .right-utility-dock__resize")).toMatch(/margin-left:\s*-4px/);
   });
 
-  it("cuts the notch one header row tall and 8px past the window's controls, as the sheet's own shape, with the line round it drawn alone", () => {
+  it("starts a hidden sidebar's sheet one window row down, with nothing cut from it and no line round the window's controls", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ")
-      .replace(/\( /g, "(")
-      .replace(/ \)/g, ")");
+      .replace(/\s+/g, " ");
     const frame = shell.slice(shell.indexOf("--octant-panel-gap: var(--oct-space-1);"));
-    const body = (selector: string) => {
-      const at = frame.indexOf(`${selector} {`);
-      expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
-      return frame.slice(at + selector.length + 2, frame.indexOf("}", at));
-    };
-    const hidden =
-      'html[data-octant-native-host="true"] .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])';
-    const notch = body(hidden);
-    // As far as the controls reach over the sheet, which is measured, and one
-    // header row down: no number of its own, so the cut follows the cluster
-    // when the Zen notice joins it and the sheet when the rail is not drawn.
-    expect(notch).toContain("--octant-sheet-notch-width: var(--octant-window-controls-reach);");
-    expect(notch).toContain("--octant-sheet-notch-height: var(--oct-pane-header-h);");
-    // The shape is gradients that let the sheet through, sized and placed by
-    // those two, the container corner and the line's one pixel. It names no
-    // colour but the ink a mask reads as opaque.
-    const shape = /--octant-sheet-shape: ([^;]*);/.exec(notch)?.[1] ?? "";
-    expect(shape.match(/(?:linear|radial)-gradient\(/g)).toHaveLength(7);
-    expect(shape.match(/no-repeat/g)).toHaveLength(7);
-    expect(shape.match(/radial-gradient\(circle at [\d%]+ [\d%]+, currentColor/g)).toHaveLength(2);
-    expect(shape.match(/radial-gradient\(circle at 0 0, transparent/g)).toHaveLength(1);
-    expect([...new Set(shape.match(/var\([^)]*\)/g))].sort()).toEqual([
-      "var(--oct-radius-md)",
-      "var(--octant-sheet-notch-height)",
-      "var(--octant-sheet-notch-width)",
-    ]);
-    expect([...new Set(shape.match(/[\d.]+px/g))].every((px) => Number.parseFloat(px) < 2)).toBe(
-      true,
+    const at = frame.indexOf(".shell--sidebar-collapsed.shell-frame {");
+    expect(at).toBeGreaterThanOrEqual(0);
+    // The whole window's width, on every host: the controls stand on the ground
+    // above it, as they do over an open sidebar.
+    expect(frame.slice(at, frame.indexOf("}", at))).toContain(
+      "--octant-panel-gap-top: var(--oct-window-row-h);",
     );
-    // A border cannot follow the step, so the outline gives up that corner and
-    // the line goes round it in three pieces: the cut's own two sides with its
-    // round inner corner, and one round corner at each end. A piece is a line
-    // in the pane line's colour and nothing else, so it lays no coat.
-    expect(body(`${hidden}::after`)).toMatch(/^ mask: linear-gradient\([^;]*no-repeat; $/);
-    const line = body(`${hidden} > .shell-frame__notch-line`);
-    expect(line).toContain("top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));");
-    expect(line).toContain("left: calc(var(--octant-sheet-left) + var(--oct-radius-md));");
-    expect(line).toContain(
-      "width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));",
-    );
-    expect(line).toContain(
-      "height: calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md));",
-    );
-    expect(line).toContain("border-width: 0 1px 1px 0;");
-    expect(line).toContain("border-bottom-right-radius: var(--oct-radius-md);");
-    const ends = body(
-      ".shell-frame__notch-line:is(::before, ::after)".replace(/:is\(.*/, "::after"),
-    );
-    expect(ends).toContain("border-width: 1px 0 0 1px;");
-    expect(ends).toContain("border-top-left-radius: var(--oct-radius-md);");
-    for (const piece of [line, ends]) {
-      expect(piece).toContain("border: solid var(--octant-pane-line);");
-      expect(piece).not.toMatch(/background|box-shadow|filter|transition|animation/);
-    }
+    expect(shell).not.toMatch(/sheet-shape|sheet-notch|notch-line|window-controls-reach/);
   });
 
   it("makes every header on the sheet one 32px row, with the pane's body and its fill where the sheet says", () => {
