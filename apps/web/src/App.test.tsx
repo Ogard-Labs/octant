@@ -29,6 +29,7 @@ import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { resultPacketFixture } from "./agents/agentActivityFixtures";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
@@ -181,6 +182,26 @@ vi.mock("./palette/useCommandSkills", async (original) => {
     ) => {
       if (options?.audience !== undefined) commandAudience.latest = options.audience;
       return actual.useCommandExtensions(client, options);
+    },
+  };
+});
+
+// Server Projects come from the host's catalog, which no test here serves; this
+// lets one test name them.
+const serverProjectsStub = vi.hoisted(() => ({
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+}));
+vi.mock("./projects/serverProjectEntries", async (original) => {
+  const actual = await original<typeof import("./projects/serverProjectEntries")>();
+  return {
+    ...actual,
+    useServerCodeProjectsSource: (
+      ...args: Parameters<typeof actual.useServerCodeProjectsSource>
+    ) => {
+      const real = actual.useServerCodeProjectsSource(...args);
+      return serverProjectsStub.projects.length === 0
+        ? real
+        : { ...real, catalog: "ready" as const, projects: serverProjectsStub.projects };
     },
   };
 });
@@ -1806,6 +1827,192 @@ describe("App", () => {
     await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
     expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
+  });
+
+  it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const coordinator = decodeCodeThread({
+      ...view.thread,
+      id: "00000000-0000-4000-8000-000000000893",
+      title: "Release train",
+      coordinator: true,
+    });
+    const threads = [...base.threads, coordinator];
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={{
+          ...api,
+          bootstrap: async () => ({ ...base, threads }),
+          navigation: async () => ({ threads, activity: [] }) as never,
+        }}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    const page = await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const modeSwitch = within(sidebar).getByRole("group", { name: "Workspace mode" });
+    const row = (title: string) =>
+      within(sidebar).queryByRole("button", { name: new RegExp(title) });
+    await waitFor(() => expect(row("Release train")).not.toBeNull());
+    expect(row("Controller foundation")).not.toBeNull();
+
+    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
+    expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(row("Release train")).not.toBeNull();
+    expect(row("Controller foundation")).toBeNull();
+    // Only the list narrowed: the thread that was open stays open.
+    expect(page).toBeVisible();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBe("1");
+
+    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
+    expect(within(modeSwitch).getByRole("button", { name: "Code" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(row("Controller foundation")).not.toBeNull();
+    // Widening the list is no mode switch either: the open thread is not left.
+    expect(page).toBeVisible();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
+
+    // The palette offers the same choice, and a route to a new thread that is
+    // not named New coordinator starts an ordinary one.
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("Switch to Orchestrator{Enter}");
+    await waitFor(() =>
+      expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
+    );
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Search commands" })).toHaveFocus(),
+    );
+    await user.keyboard("New Code thread{Enter}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
+
+    // New thread's own button is named New coordinator: it asks for the
+    // Project as always and then opens a coordinator's draft.
+    await user.click(within(sidebar).getByRole("button", { name: "New coordinator" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("narrows the Projects on your servers to coordinators and their workers on Orchestrator, like the rest of Code's list", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const serverProjectId = "00000000-0000-4000-8000-0000000008a1";
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId(serverProjectId),
+        name: "Build box",
+        location: "devbox:/srv/app",
+      },
+    ];
+    try {
+      const onServer = (title: string, id: string, extra: object) =>
+        decodeCodeThread({
+          ...view.thread,
+          id,
+          title,
+          projectId: serverProjectId,
+          ...extra,
+        });
+      const threads = [
+        ...base.threads,
+        onServer("Remote coordinator", "00000000-0000-4000-8000-0000000008a2", {
+          coordinator: true,
+        }),
+        onServer("Remote ordinary", "00000000-0000-4000-8000-0000000008a3", {}),
+      ];
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={{
+            ...api,
+            bootstrap: async () => ({ ...base, threads }),
+            navigation: async () => ({ threads, activity: [] }) as never,
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+      const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
+      await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
+
+      await user.click(
+        within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+          name: "Orchestrator",
+        }),
+      );
+      expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
+      expect(within(servers).queryByText("Remote ordinary")).toBeNull();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
+  });
+
+  it("reaches Orchestrator from Work by switching to Code, and a chosen mode ends it", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem("octant.shell.orchestrator-view.v1", "1");
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    const mode = (name: string) =>
+      within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+        name,
+      });
+    // The view was kept from the last visit, and Work is still what is on.
+    expect(mode("Work")).toHaveAttribute("aria-current", "page");
+    expect(mode("Orchestrator")).not.toHaveAttribute("aria-current");
+
+    await user.click(mode("Orchestrator"));
+    await waitFor(() => expect(mode("Orchestrator")).toHaveAttribute("aria-current", "page"));
+    expect(mode("Code")).not.toHaveAttribute("aria-current");
+
+    await user.click(mode("Work"));
+    await waitFor(() => expect(mode("Work")).toHaveAttribute("aria-current", "page"));
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {

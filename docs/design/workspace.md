@@ -653,7 +653,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **Menus.** A Code Project's sidebar menu has **New coordinator**, which
+- **Menus.** A Code Project's sidebar menu has **New coordinator**, and New
+  thread's own button becomes it while the mode switch is on Orchestrator
+  ([Sidebar](#sidebar)). It
   opens the ordinary Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first
   message is sent. The heading says in one line what a coordinator does, with
@@ -3598,11 +3600,12 @@ the existing pane title row, the 32px header, rather than adding a second header
 The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two compact icon
-buttons when Work and Code are both on: a conversation mark for Work and a code
-mark for Code. They head the sidebar, on a row of their own above the
-search, at the list's start, and stand among the window's own controls, after
-Forward, while the sidebar is hidden
+**Code**. Work reopens on the kind last used. Mode switching is two or three
+compact icon buttons: a conversation mark for Work, a code mark for Code, and
+after them the Orchestrator choice described below, which is not a mode. They
+head the sidebar, on a row of their own above the search, at the list's start,
+and stand among the window's own controls, after Forward, while the sidebar is
+hidden
 ([Icon rail and window controls](#icon-rail-and-window-controls); maintainer
 decisions, 2026-12-10). From 2026-12-07 the pair stood among the window's
 controls in both sidebar states, for a day it headed the rail as a tray stood
@@ -3615,8 +3618,9 @@ A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
 the primary text at 12%, one step over the tray's 6%: the selection role drew
-as the tray itself (1.01:1 in light). With one
-mode enabled it is a single label and no control. Settings still
+as the tray itself (1.01:1 in light). With Work
+the only mode on, and in the remote client with any one mode on, it is a single
+label and no control. Settings still
 offers a dropdown that names the current mode, in the same places as the
 segments; a host that stored that choice keeps it. The dropdown and the single
 label name the mode alone ("Code", not "Octant Code"): the window already says
@@ -3695,6 +3699,34 @@ terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's wake time pinned at the end of the top line; a thread's state
 word still ends that line.
+
+**Orchestrator.** The switch has a third choice after Code, a network mark
+named Orchestrator, offered while Code is on (maintainer request, 2026-12-10).
+It is not a mode. The server's mode is Code, every thread it lists is a Code
+thread with Code's authority, and the host is told nothing: it is a view this
+window keeps (session storage, so a reload returns to it and another window
+does not share it; a first build kept it in local storage, where one window
+choosing a mode ended it for the next reload of another). It narrows the
+sidebar's thread list, in every arrangement, to coordinators and the workers
+the sidebar lists ([Coordinators](#coordinators)), so an open thread that is
+neither has no row; Home, the board, search, Needs you and the Inbox are not
+narrowed. While it is on, New thread's own button is named New coordinator, in
+the sidebar's head and among the window's controls: the button and its
+shortcut ask for the Project as always and open the New coordinator draft
+there, even over an ordinary draft that holds words (those words are kept as a
+saved draft, as for any other new draft), and with no Code Project they open
+Code's ordinary New thread, where a folder can be added. Every other way to a new thread keeps its name and starts
+an ordinary thread: the palette's New Code thread, Start thread on Home, the
+Inbox and the start screen, thread search, and the menu bar's Start new agent.
+Chosen from Work, Orchestrator
+switches to Code first. Choosing Code from it widens the list and leaves the
+open page where it is, and choosing any mode ends the view. Only a choice ends
+it: Back, Forward and opening another mode's thread leave it as it was, so
+returning to Code returns to it. The command palette offers Switch to
+Orchestrator, and Switch to Code while it is on. With Code the only mode on,
+the switch still stands, as Code and Orchestrator. A coordinator could be
+started only from a Code Project's own menu, which was hard to find. The remote
+client's own switch and the phone do not offer it.
 
 **The default row** (maintainer decision, 2026-12-07). A view the person never
 customised draws the default row; a layout they saved, the earlier default

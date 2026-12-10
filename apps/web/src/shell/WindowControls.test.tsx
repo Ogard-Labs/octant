@@ -155,6 +155,40 @@ describe("WindowControls", () => {
     ]);
   });
 
+  it("offers Orchestrator after Code while the sidebar is hidden, and draws New thread under the name it is given", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const selectOrchestrator = vi.fn();
+    const modes = (active: boolean) => ({
+      active: "code" as const,
+      enabled: ["code"] as const,
+      onSelect,
+      orchestrator: { active, onSelect: selectOrchestrator },
+      presentation: "buttons" as const,
+    });
+    const { rerender } = render(controls({ modes: modes(false), sidebarHidden: true }).element);
+    const modeSwitch = () => within(cluster()).getByRole("group", { name: "Workspace mode" });
+    // Code is the only mode on, and Orchestrator still makes it a choice of two.
+    await user.click(within(modeSwitch()).getByRole("button", { name: "Orchestrator" }));
+    expect(selectOrchestrator).toHaveBeenCalledOnce();
+
+    rerender(
+      controls({ modes: modes(true), newThreadLabel: "New coordinator", sidebarHidden: true })
+        .element,
+    );
+    expect(names()).toEqual([
+      "Show sidebar",
+      "Back",
+      "Forward",
+      "Code",
+      "Orchestrator",
+      "Search",
+      "New coordinator",
+    ]);
+    await user.click(within(modeSwitch()).getByRole("button", { name: "Code" }));
+    expect(onSelect).toHaveBeenCalledWith("code");
+  });
+
   it("ends the window's controls with Recover Zen, announced as a status, in both sidebar states", async () => {
     const user = userEvent.setup();
     const onRecoverZen = vi.fn();

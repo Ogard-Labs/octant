@@ -1351,7 +1351,8 @@ moves through the window in reading order. Each control is 28px
 The Mode switch column holds only while the sidebar is hidden, when the cluster carries the switch. Search
 and New thread, while the sidebar is hidden, follow the last of these at the
 control's 28px pitch, so where they stand depends on whether the cluster holds
-the switch and on its presentation (two segments, or the dropdown's trigger).
+the switch and on its presentation (two or three segments, or the dropdown's
+trigger).
 
 - On a Mac window the controls touch. The renderer keeps
   `--octant-native-traffic-light-leading-width` (80px) clear before them, which
@@ -1478,7 +1479,8 @@ New thread, because the start screen has no row of its own. The last says
 what the list shows: the Project scope with its chevron, which takes the room
 left and truncates its name, then the view-and-filter control the list hands up
 into the row, 4px apart; it takes no room while the list hands it nothing. The
-switch keeps its own width. Every icon-only control in the head is a 28px face
+switch keeps its own width (80px with Work, Code and Orchestrator, 54px with two
+of them). Every icon-only control in the head is a 28px face
 with a 16px drawing. Each row is a navigation row, 32px (28px compact): the
 first two were 36px until the maintainer found them loose beside the list
 (2026-12-10). While the person is using the search (a press on it, the
