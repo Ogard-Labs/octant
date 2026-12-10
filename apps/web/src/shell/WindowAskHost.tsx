@@ -75,11 +75,19 @@ export function WindowAskHost(props: {
   readonly onNotice: (id: number, notice: WindowNotice) => void;
   /** Takes back the notice drawn for this request: the desktop showed its own instead. */
   readonly onNoticeDismissed: (id: number) => void;
+  /**
+   * A question opened. The window takes away the "Press ⌘Q again" hint, which
+   * otherwise stood over the dialog for the rest of its 1.5s (seen on the
+   * packaged app, 2026-12-10).
+   */
+  readonly onQuestionShown?: () => void;
 }) {
   const onNotice = useRef(props.onNotice);
   onNotice.current = props.onNotice;
   const onNoticeDismissed = useRef(props.onNoticeDismissed);
   onNoticeDismissed.current = props.onNoticeDismissed;
+  const onQuestionShown = useRef(props.onQuestionShown);
+  onQuestionShown.current = props.onQuestionShown;
   const subscribe = props.hostBridge?.subscribeWindowAskRequest;
   const reply = props.hostBridge?.replyWindowAsk;
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
@@ -126,6 +134,7 @@ export function WindowAskHost(props: {
       if (activeId.current !== 0) return;
       activeId.current = request.requestId;
       activeCancel.current = request.dialog.cancelId;
+      onQuestionShown.current?.();
       // Outside `body` the dialog does not inherit the page's type, so it takes it.
       if (container !== null) {
         const type = getComputedStyle(document.body);

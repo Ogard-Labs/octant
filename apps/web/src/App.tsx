@@ -11953,6 +11953,7 @@ function LaunchedShell(
           setHostNotices((current) => addHostNotice(current, { id, notice }))
         }
         onNoticeDismissed={(id) => setHostNotices((current) => removeHostNotice(current, id))}
+        onQuestionShown={() => setQuitHintVisible(false)}
       />
       <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||

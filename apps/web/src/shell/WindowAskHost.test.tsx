@@ -37,14 +37,21 @@ function setup(accept = true) {
   } as unknown as OctantHostBridge;
   const onNotice = vi.fn();
   const onNoticeDismissed = vi.fn();
+  const onQuestionShown = vi.fn();
   const { unmount } = render(
-    <WindowAskHost hostBridge={bridge} onNotice={onNotice} onNoticeDismissed={onNoticeDismissed} />,
+    <WindowAskHost
+      hostBridge={bridge}
+      onNotice={onNotice}
+      onNoticeDismissed={onNoticeDismissed}
+      onQuestionShown={onQuestionShown}
+    />,
   );
   return {
     send: (request: Parameters<Listener>[0]) => act(() => listener?.(request)),
     replies,
     onNotice,
     onNoticeDismissed,
+    onQuestionShown,
     unmount,
   };
 }
@@ -87,6 +94,19 @@ describe("WindowAskHost", () => {
     await waitFor(() =>
       expect(replies).toContainEqual({ requestId: 2, answer: { kind: "choice", index: 0 } }),
     );
+  });
+
+  it("tells the window a question opened, so the quit-again hint leaves before the dialog stands", async () => {
+    const { send, onQuestionShown } = setup();
+    send({
+      requestId: 5,
+      kind: "notice",
+      notice: { title: "Octant could not open that thread", detail: "Try again.", tone: "warning" },
+    });
+    expect(onQuestionShown).not.toHaveBeenCalled();
+    send({ requestId: 7, kind: "dialog", dialog });
+    await root().findByRole("dialog", { name: "Quit Octant?" });
+    expect(onQuestionShown).toHaveBeenCalledTimes(1);
   });
 
   it("offers no third button when the dialog has two", async () => {
