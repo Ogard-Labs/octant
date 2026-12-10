@@ -904,6 +904,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         tabs={dockTabs}
         panel={{
           ...(displayedDockState.split === undefined ? {} : { split: displayedDockState.split }),
+          ...(displayedDockState.browserPage === undefined
+            ? {}
+            : { browserPage: displayedDockState.browserPage }),
           narrow: isNarrow,
           asked: emptyPanelAsked,
           onMoveTab: actions.moveDockTab,

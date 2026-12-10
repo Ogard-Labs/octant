@@ -1798,10 +1798,10 @@ authority, native preflight and writer
 rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
 
 Thread utilities live in the side panel (the right dock) outside the split
-tree. Every open tool is a tab in the panel's one tab bar, and every Browser
-page and every Terminal session is a tab of its own;
-[Side panel tabs](#side-panel-tabs) owns the bar, its + menu, the split and
-the moves. Tiles in columns and rows (at most two columns of three) came
+tree. Every open tool is a tab in the panel's one tab bar: the Browser is one
+tab whose pages are a row under its address bar, and every Terminal session is
+a tab of its own; [Side panel tabs](#side-panel-tabs) owns the bar, the page
+row, its + menu, the split and the moves. Tiles in columns and rows (at most two columns of three) came
 before it: a tile's bar named its tool beside the tool's own row of pages,
 arranging lived on a context menu few people found, and three tiles in a
 column left each too short to use, so the panel shows one tool, or two side by
@@ -3527,24 +3527,25 @@ name, and an action returns only while the name is shown. A Project with no acti
 folds its name the same way. The side panel and the
 bottom panel are shown and hidden from the toggles at the end of the thread's
 header, and their tools open from the side panel's + and the bottom panel's
-Add tool. Every Browser page is a tab of its own in the side panel
-([Side panel tabs](#side-panel-tabs)), and closing a tab closes its page. A page opened from
-a new Browser tab (an address, a local server) stays that tab, and the tab
-takes the page's title. A Browser tab is named for its page's live title, as
+Add tool. Every Browser page is a tab of the page row under the Browser's
+address bar in the side panel ([Side panel tabs](#side-panel-tabs)), and closing
+a page's tab closes the page. A page opened from
+a new Browser page (an address, a local server) stays that page, and its tab
+takes the page's title. A Browser page is named for its live title, as
 the pane reports it, else the page's host, and reads "New tab" only while it
-has no page; the side panel's tab, the bottom panel's tab and a tab's close
+has no page; the page row's tab, the bottom panel's tab and a page's close
 label all use that one name, and the server's last
 read of the thread's pages names only a tab whose pane has not reported. The
 title is page-authored text: shown as plain text, trimmed, on one line, with
 control and bidirectional-control characters removed and capped at 200
 characters, and used for nothing but display. A name outlives its pane (a pane
 that has nothing to report never clears it) and goes when the tab leaves the
-thread's stored tabs. Every Browser page tab has one fixed width (160px, the
-label ellipsizing inside it), so a title arriving moves nothing (maintainer
-request, 2026-11-16). The host announces that page as it announces an
-agent's session; an announcement whose every session is already a tab of the
-dock's Browser opens nothing, where it used to open the thread's shared
-Browser tab and leave an empty "New tab" beside the page.
+thread's stored tabs. Every page tab of the page row has one fixed width (160px,
+the label ellipsizing inside it), so a title arriving moves nothing (maintainer
+request, 2026-11-16; the row, 2026-12-10). The host announces that page as it
+announces an agent's session; an announcement whose every session is already a
+page of the dock's Browser opens nothing, where it used to open the thread's
+shared Browser page and leave an empty "New tab" beside the page.
 The Browser's toolbar is one row of plain icon buttons, the address field and
 trailing icons, as the Browser toolbar rules above set out. The side panel's
 tools open from the + at the end of its tab bar ([Side panel tabs](#side-panel-tabs));
@@ -4466,9 +4467,11 @@ point of having both regions. Only a tool the panel is already showing moves out
 of it, because one instance appears in one region at a time; Terminal
 immediately attaches or starts and preserves one server session when moved.
 
-Browser and Terminal are repeatable right-dock workspaces: choosing Terminal or Browser from the side panel's + creates a
-new tab identity, an isolated Browser context or Terminal session, and a stable
-numbered label when siblings are open. The first Browser page opened in a
+Browser and Terminal are repeatable right-dock workspaces: choosing Terminal
+from the side panel's + creates a new tab identity, an isolated Terminal
+session, and a stable numbered label when siblings are open; choosing Browser
+adds a page to the Browser, with an isolated Browser context, and opens the
+Browser when none is open. The first Browser page opened in a
 thread is the thread's shared page, the one the agent's Browser tool uses. A
 Browser page opened while that page is live opens a context of its own and
 says so to the host: an ordinary Open answers with the shared page, so a second
@@ -4524,8 +4527,8 @@ maintainer testing an app in the simulator beside the page it served had to
 choose between them; tiles in columns and rows answered that at the price of a
 bar for every tile, so the panel keeps one bar for everything open and splits
 in two only when the person asks (maintainer decision, 2026-12-05). Every open
-tool is a tab of its own: each Browser page a tab named for what it shows (see
-[Shell grid and thread header](#shell-grid-and-thread-header)), each Terminal session a
+tool is a tab of its own, but the Browser, which is one tab named "Browser"
+whatever its pages (see **The Browser's pages** below): each Terminal session a
 tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), each pull
 request opened beside the thread a tab of its own named `#N` (with the pull request
 glyph and the pull request's title as tooltip, leaving **Review** for local diff review;
@@ -4557,21 +4560,25 @@ cannot use now is listed disabled with its reason (on a new Code task,
 While the menu is open a single letter chooses one of the tools reached for
 most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
-tools have none, since a letter for every tool would collide. Choosing Browser
-or Terminal opens a tab of its own, even while the bottom panel holds one, which
-then steps aside with its tabs kept. Where neither panel holds that tool's own
-tab (the bottom panel holds it, shown or stepped aside, until its Hide), the new
-tab is the tool's own: the thread's Terminal, the shell that moves to the bottom
-panel and back, or the thread's Browser page, where an agent's Browser session
-lands. Otherwise it is a new page or a new shell of its own. Choosing any other
+tools have none, since a letter for every tool would collide. Choosing Terminal
+opens a tab of its own, even while the bottom panel holds one, which then steps
+aside with its tabs kept; choosing Browser adds a page to the Browser (opening
+it with one page when none is open), in front. Where neither panel holds that
+tool's own tab (the bottom panel holds it, shown or stepped aside, until its
+Hide), the new tab is the tool's own: the thread's Terminal, the shell that
+moves to the bottom panel and back, or the thread's Browser page, where an
+agent's Browser session lands, in front of the page row. Otherwise it is a new
+page or a new shell of its own. Choosing any other
 tool opens its tab, or brings it to the front where it is open. A new tab opens
 in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
 screen in a split), **Move to bottom panel**, **Move tab left**, **Move tab
-right**, and **Close <tab>**. A middle press or Delete on a tab closes it as its
-close does, and closing the tab that held the keyboard hands it to the tab now
+right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
+panel**, and its **Close Browser** closes every page at once, with no question,
+each page's context ending as a page's close always did. A middle press or Delete
+on a tab closes it as its close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would
 take with one line between two tabs and takes it on the drop. Closing a tab
 closes that tool as closing a tool always did: a page or a shell the + added
@@ -4596,6 +4603,20 @@ be running. Only the host's answer that it no longer has the shell counts as
 nothing left to stop. A shell a thread ran stays with the checkout it started
 in, so after a move it runs on until the host ends it. Every dock Terminal once
 showed that one shell, so a "new" Terminal was a second view of the first.
+
+**The Browser's pages.** The Browser is one tab of the bar, with the Browser's
+mark and its name, however many pages it holds; its pages stand under its address
+bar as a row of tabs, drawn only with two or more pages (maintainer decision,
+2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
+the bar). A page tab is 160px wide with the page's favicon (the globe when it
+has none), its title ellipsized and a close; the row ends in a + that opens a
+new page, and the arrow keys, Home and End move between pages, with Delete,
+Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
+shows the page that was in front when it last was, and a new page opens after
+the last page, in front. The same row stands in the narrow sheet. The bottom
+panel holds one page and has no row. The panel never shows two pages side by
+side (a stored split of two pages shows the front page alone); reordering pages
+within the row is not built.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and

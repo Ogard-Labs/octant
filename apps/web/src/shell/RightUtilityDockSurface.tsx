@@ -9,12 +9,14 @@ import {
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { X } from "../ui/icons";
 import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { BrowserPagesContext } from "./BrowserPageRow";
 import { DockToolIcon } from "./dockToolIcons";
 import { environmentApart } from "./dockEnvironmentCard";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { IconButton } from "./IconButton";
-import { PageFavicon, type PageIconState } from "./PageFavicon";
+import type { PageIconState } from "./PageFavicon";
 import {
+  browserPageOf,
   showUtilityTabBeside,
   shownUtilityTabIds,
   type DockSplit,
@@ -42,6 +44,8 @@ function unavailableMessage(): string {
 export interface DockPanelControls {
   /** Two tabs side by side; absent, the tab in front is shown alone. */
   readonly split?: DockSplit;
+  /** The Browser page that comes back when the Browser's tab is chosen again. */
+  readonly browserPage?: string;
   /** The narrow window's sheet: one tool at a time, Environment one of the tabs. */
   readonly narrow: boolean;
   /** The panel's toggle asked for it, so it draws its bar beside Environment's card alone. */
@@ -126,13 +130,23 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     tabs: props.tabs.map((tab) => ({ id: tab.id, surface: surfaceOf(tab) })),
     ...(props.activeTabId === undefined ? {} : { active: props.activeTabId }),
     ...(panel.split === undefined ? {} : { split: panel.split }),
+    ...(panel.browserPage === undefined ? {} : { browserPage: panel.browserPage }),
   };
   // Environment is a card of its own over the thread, never a tab beside the
   // tools, so it keeps its width whatever opens or closes in the panel.
   const environmentTab = narrow
     ? undefined
     : props.tabs.find((tab) => surfaceOf(tab) === "environment");
-  const barTabs = props.tabs.filter((tab) => tab !== environmentTab);
+  const toolTabs = props.tabs.filter((tab) => tab !== environmentTab);
+  // The Browser is one tab of the bar however many pages it holds: it stands at
+  // its first page's place and answers to the page that comes back with it.
+  const browserPageId = browserPageOf(state);
+  const pageTabs = toolTabs.filter((tab) => surfaceOf(tab) === "browser");
+  const barTabs = toolTabs.filter((tab) => surfaceOf(tab) !== "browser" || tab === pageTabs[0]);
+  /** The bar entry's id: the Browser's is the page that stands for it. */
+  const entryId = (tab: (typeof barTabs)[number]) =>
+    surfaceOf(tab) === "browser" ? (browserPageId ?? tab.id) : tab.id;
+  const keyboardInPageRow = useRef(false);
   const displayed = narrow ? state : environmentApart(state);
   const front = displayed.active;
   const shown = narrow
@@ -164,20 +178,35 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     if (root.current?.contains(document.activeElement) === true) setRefocus((n) => n + 1);
     props.onCloseTab(tabId);
   }
+  /** Closing the Browser's tab closes every page at once, with no question. */
+  function closeEntry(entry: string) {
+    const browser = pageTabs.some((tab) => tab.id === entry);
+    if (!browser) {
+      closeTab(entry);
+      return;
+    }
+    if (root.current?.contains(document.activeElement) === true) setRefocus((n) => n + 1);
+    for (const page of pageTabs) props.onCloseTab(page.id);
+  }
   /** Takes a tab next to another tab of the bar, before or after it. */
   function moveNextTo(tabId: string, neighbourId: string, after: boolean) {
     panel.onMoveTab(tabId, neighbourId, after);
   }
+  /** A bar entry's name: the Browser is "Browser", not the page it shows. */
   function labelOf(tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) {
-    const surface = surfaceOf(tab);
-    if (surface === "terminal") return terminalTabLabel(tab.label, programOf(tab.id));
-    return surface === "browser" ? (props.pageTitle?.(tab.id) ?? "New tab") : tab.label;
+    if (surfaceOf(tab) === "terminal") return terminalTabLabel(tab.label, programOf(tab.id));
+    // However many pages it holds, the Browser's one tab is named for the tool.
+    return surfaceOf(tab) === "browser" ? dockTabSurface(tab).label : tab.label;
+  }
+  /** What a Browser page shows: its title, else its host. */
+  function pageLabelOf(tabId: string): string {
+    return props.pageTitle?.(tabId) ?? "New tab";
   }
   function programOf(tabId: string): string | undefined {
     return runningPrograms.get(programKey(tabId));
   }
   function menuFor(tabId: string): ReadonlyArray<OctantMenuItem> {
-    const index = barTabs.findIndex((tab) => tab.id === tabId);
+    const index = barTabs.findIndex((tab) => entryId(tab) === tabId);
     const tab = barTabs[index];
     if (tab === undefined) return [];
     const surface = surfaceOf(tab);
@@ -207,19 +236,19 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     return items;
   }
   function runMenu(tabId: string, value: string) {
-    const index = barTabs.findIndex((tab) => tab.id === tabId);
+    const index = barTabs.findIndex((tab) => entryId(tab) === tabId);
     const tab = barTabs[index];
     if (tab === undefined) return;
     if (value === "beside") panel.onShowBeside(tabId);
     else if (value === "alone") panel.onShowAlone(tabId);
     else if (value === "to-bottom") panel.onMoveToBottom?.(surfaceOf(tab));
-    else if (value === "close") closeTab(tabId);
+    else if (value === "close") closeEntry(tabId);
     else if (value === "left") {
       const neighbour = barTabs[index - 1];
-      if (neighbour !== undefined) moveNextTo(tabId, neighbour.id, false);
+      if (neighbour !== undefined) moveNextTo(tabId, entryId(neighbour), false);
     } else if (value === "right") {
       const neighbour = barTabs[index + 1];
-      if (neighbour !== undefined) moveNextTo(tabId, neighbour.id, true);
+      if (neighbour !== undefined) moveNextTo(tabId, entryId(neighbour), true);
     }
   }
 
@@ -270,16 +299,37 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     const tab = props.tabs.find((candidate) => candidate.id === tabId);
     if (tab === undefined) return undefined;
     const tool = dockTabSurface(tab);
+    const body = toolBody(tab);
     return {
-      // Each Browser page and each Terminal is its own tab, so a pane is keyed
-      // by its tab: choosing another page shows that page's own pane.
+      // Each Browser page and each Terminal has a pane of its own, keyed by its
+      // tab: choosing another page shows that page's own pane.
       key: tab.id,
-      label: labelOf(tab),
+      label: tool.id === "browser" ? pageLabelOf(tab.id) : labelOf(tab),
       surface: tool.id,
       bodyClassName: "right-utility-dock__tool",
       inset: tool.id === "plan" || tool.id === "delivery" || tool.id === "agents",
       state: refused(tool.id),
-      children: toolBody(tab),
+      children:
+        tool.id === "browser" ? (
+          <BrowserPagesContext.Provider
+            value={{
+              pages: pageTabs.map((page) => ({
+                id: page.id,
+                title: pageLabelOf(page.id),
+                icon: props.pageIcon?.(page.id),
+              })),
+              front: tab.id,
+              onSelect: props.onSelectSurface,
+              onClose: closeTab,
+              onNew: () => panel.add.onChoose("browser"),
+              keyboardInRow: keyboardInPageRow,
+            }}
+          >
+            {body}
+          </BrowserPagesContext.Provider>
+        ) : (
+          body
+        ),
     };
   }
 
@@ -303,7 +353,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       </div>
     );
   }
-  const frontSurface = barTabs.find((tab) => tab.id === front);
+  const frontSurface = toolTabs.find((tab) => tab.id === front);
   return (
     <div
       className="right-utility-dock__surface"
@@ -315,7 +365,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         activeTabId={front}
         add={panel.add}
         menuFor={menuFor}
-        onClose={closeTab}
+        onClose={closeEntry}
         onMenu={runMenu}
         {...(narrow
           ? {}
@@ -326,20 +376,14 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         onSelect={props.onSelectSurface}
         tabs={barTabs.map((tab) => {
           const surface = surfaceOf(tab);
-          const favicon = surface === "browser" ? props.pageIcon?.(tab.id) : undefined;
           return {
-            id: tab.id,
+            id: entryId(tab),
             surface,
             label: labelOf(tab),
             ...(surface === "terminal" && programOf(tab.id) !== undefined
               ? { busy: runningProgramMarkLabel(labelOf(tab)) }
               : {}),
-            icon:
-              surface === "browser" ? (
-                <PageFavicon {...(favicon ?? {})} />
-              ) : (
-                <DockToolIcon surface={surface} />
-              ),
+            icon: <DockToolIcon surface={surface} />,
           };
         })}
         trailing={

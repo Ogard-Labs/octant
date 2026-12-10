@@ -2482,7 +2482,9 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#to
 
 The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
 196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
-in front; maintainer decision, 2026-12-10).
+in front; maintainer decision, 2026-12-10). The Browser is one of those tabs;
+its pages are a 32px row of 160px page tabs under its address bar, drawn only
+with two or more pages, in the toolbar's inset with a hairline under it.
 
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a

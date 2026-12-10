@@ -8529,9 +8529,8 @@ describe("App", () => {
 
     await showRightUtilityDock(user);
     let dock = await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     await openQuickDockTool(user, dock, "Browser");
-    expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true");
 
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -8545,7 +8544,7 @@ describe("App", () => {
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).not.toHaveAttribute("aria-current");
     // The second thread's side panel holds its own tabs, not the first's.
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "New tab" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull());
     await openQuickDockTool(user, dock, "Terminal");
     dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(toolTab("Terminal")).toHaveAttribute("aria-selected", "true");
@@ -8558,7 +8557,7 @@ describe("App", () => {
         screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
       ).toBeVisible(),
     );
-    await waitFor(() => expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -9410,17 +9409,16 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     expect(
       within(panelTabs())
         .getAllByRole("tab")
         .map(
           (tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}`,
         ),
-    ).toEqual(["Terminal", "New tab*"]);
+    ).toEqual(["Terminal", "Browser*"]);
   });
 
-  it("opens every Browser page as a tab of its own from the side panel's +", async () => {
+  it("opens a second Browser page from the + as a page of the one Browser tab", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9442,11 +9440,15 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Browser");
     await openFromPanelAdd(user, "Browser");
 
-    // A page that has loaded nothing is "New tab"; the new one is in front.
-    const tabs = within(panelTabs()).getAllByRole("tab", { name: "New tab" });
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toBeVisible();
-    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    // The bar keeps one Browser tab; its pages are the row under the address
+    // bar, a page that has loaded nothing is "New tab", and the new one is in front.
+    expect(within(panelTabs()).getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
+    const pages = within(
+      await screen.findByRole("tablist", { name: "Browser pages" }),
+    ).getAllByRole("tab", { name: "New tab" });
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toHaveAttribute("aria-selected", "false");
+    expect(pages[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("hides the side panel from the thread's header and shows it on the next press", async () => {
@@ -9587,7 +9589,7 @@ describe("App", () => {
         within(panelTabs())
           .getAllByRole("tab")
           .map((tab) => tab.textContent),
-      ).toEqual(["Files", "New tab", "Terminal", "Review"]),
+      ).toEqual(["Files", "Browser", "Terminal", "Review"]),
     );
     // The last one opened is in front, and it is the one shown.
     expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toHaveAttribute(
