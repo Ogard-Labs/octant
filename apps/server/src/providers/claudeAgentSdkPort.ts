@@ -333,6 +333,19 @@ export interface ClaudeOpenQueryInput {
    * its sandbox), so the person's own Claude settings configure it.
    */
   readonly ownPermissions?: true;
+  /**
+   * The account opted into Claude Code's experimental Code Mode for this
+   * launch: passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag settings
+   * (`settings.env`). Only set outside Strict, Plan, and Chat on Claude Code
+   * 2.1.330 or later.
+   */
+  readonly codeMode?: true;
+  /**
+   * The configured CLI supports `onFailure: "block"` on `PreToolUse` hooks
+   * (Claude Code 2.1.317 or later). Kept off for older CLIs that reject the
+   * field.
+   */
+  readonly blockOnHookFailure?: true;
   readonly canUseTool: (request: ClaudeToolRequest) => Promise<ClaudeToolDecision>;
   readonly preToolUse: (request: ClaudePreToolRequest) => Promise<ClaudePreToolDecision>;
   /**
@@ -521,6 +534,24 @@ export type ClaudeDecodedMessage =
       readonly kind: "commands-changed";
       readonly sessionId: string;
       readonly commands: ReadonlyArray<ProviderSlashCommand>;
+    }
+  | {
+      /** A bounded runtime notice Octant records in diagnostics, never a turn error. */
+      readonly kind: "notification";
+      readonly sessionId: string;
+      readonly key: "code-mode-opt-in";
+      readonly text: string;
+      /** Claude Code named a closed reason this start runs without Code Mode. */
+      readonly refused?: true;
+    }
+  | {
+      /**
+       * Claude Code refused to resume a session that ran in Code Mode because
+       * this launch has Code Mode off; `reason` is its closed value.
+       */
+      readonly kind: "code-mode-resume-refused";
+      readonly sessionId: string;
+      readonly reason: string;
     }
   | {
       readonly kind: "tool-results";
@@ -980,6 +1011,7 @@ export interface ClaudeFlagSettings {
   readonly autoCompactWindow?: number;
   readonly allowedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
   readonly disableClaudeAiConnectors?: true;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export interface ClaudeNativeQueryOptions {
@@ -1111,17 +1143,17 @@ interface ClaudeAgentSdkInvocationOptions {
     },
   ) => Promise<ClaudeSdkToolDecision>;
   readonly hooks: {
-    readonly PreToolUse: readonly [
-      {
-        readonly hooks: readonly [
-          (
-            input: ClaudeAgentSdkHookInput,
-            toolUseId: string | undefined,
-            options: ClaudeAgentSdkHookOptions,
-          ) => Promise<ClaudeAgentSdkHookOutput>,
-        ];
-      },
-    ];
+    readonly PreToolUse: ReadonlyArray<{
+      readonly matcher?: string;
+      readonly onFailure?: "continue" | "block";
+      readonly hooks: readonly [
+        (
+          input: ClaudeAgentSdkHookInput,
+          toolUseId: string | undefined,
+          options: ClaudeAgentSdkHookOptions,
+        ) => Promise<ClaudeAgentSdkHookOutput>,
+      ];
+    }>;
     readonly UserPromptSubmit: readonly [
       {
         readonly hooks: readonly [
@@ -1149,7 +1181,7 @@ export interface ClaudeAgentSdkQueryLike extends AsyncIterable<unknown> {
   /** Older runtimes cannot stop one task without interrupting the turn. */
   readonly stopTask?: (taskId: string) => Promise<void>;
   readonly backgroundTasks?: (toolUseId?: string) => Promise<boolean>;
-  readonly setPermissionMode: (mode: ClaudePermissionMode) => Promise<void>;
+  readonly setPermissionMode: (mode: ClaudePermissionMode) => Promise<unknown>;
   readonly initializationResult: () => Promise<unknown>;
   /** The runtime's own account of its window; older runtimes do not answer. */
   readonly getContextUsage?: () => Promise<unknown>;
@@ -1552,6 +1584,7 @@ function liveBridge(): ClaudeAgentSdkBridge {
                 ...(settings.autoCompactWindow === undefined
                   ? {}
                   : { autoCompactWindow: settings.autoCompactWindow }),
+                ...(settings.env === undefined ? {} : { env: { ...settings.env } }),
               },
             }),
         settingSources: [...invocation.options.settingSources],
@@ -1587,7 +1620,11 @@ function liveBridge(): ClaudeAgentSdkBridge {
                 },
               }),
         hooks: {
-          PreToolUse: [{ hooks: [...invocation.options.hooks.PreToolUse[0].hooks] }],
+          PreToolUse: invocation.options.hooks.PreToolUse.map((entry) => ({
+            ...(entry.matcher === undefined ? {} : { matcher: entry.matcher }),
+            ...(entry.onFailure === undefined ? {} : { onFailure: entry.onFailure }),
+            hooks: [...entry.hooks],
+          })),
           UserPromptSubmit: [{ hooks: [...invocation.options.hooks.UserPromptSubmit[0].hooks] }],
         },
       };
@@ -2014,11 +2051,22 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               ...(input.autoCompactWindow === undefined
                 ? {}
                 : { autoCompactWindow: input.autoCompactWindow }),
+              ...(input.codeMode === true
+                ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } }
+                : {}),
             };
             const invocationOptions: ClaudeAgentSdkInvocationOptions = {
               cwd: input.projectRoot,
               env: {
                 ...input.authEnvironment,
+                // Explicitly suppress Code Mode whenever Octant did not opt in:
+                // Claude Code treats a `0` in the process environment as
+                // overriding `1` in host env or `~/.claude/settings.json`. The
+                // `REPL` matcher below gates it either way; the suppression
+                // keeps the resume identity's `codeMode` flag true to what ran,
+                // because a session that ran in Code Mode cannot always be
+                // resumed with it off.
+                ...(input.codeMode === true ? {} : { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }),
                 // The runtime says when it goes idle, so the driver can tell a
                 // turn it starts by itself from a queued notice from the end
                 // of the person's turn.
@@ -2096,7 +2144,41 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               },
               canUseTool,
               hooks: {
-                PreToolUse: [{ hooks: [preToolUse] }],
+                // Claude Code dispatches `REPL` in Code Mode only to a
+                // `PreToolUse` matcher that names `REPL` explicitly; a
+                // matcher-less hook receives non-`REPL` tools (including inner
+                // `toolu_cc_*` calls). Always registering both matchers keeps
+                // `REPL` gated even on launches where Code Mode is suppressed,
+                // while guarding both sides avoids double invocation if a CLI
+                // dispatches `REPL` to both. `onFailure: "block"` is enabled
+                // on CLI 2.1.317+ (including every Code Mode launch).
+                PreToolUse: (() => {
+                  const hookFailure =
+                    input.codeMode === true || input.blockOnHookFailure === true
+                      ? { onFailure: "block" as const }
+                      : {};
+                  return [
+                    {
+                      ...hookFailure,
+                      hooks: [
+                        async (hookInput, toolUseId, callback) =>
+                          hookInput.tool_name === "REPL"
+                            ? {}
+                            : preToolUse(hookInput, toolUseId, callback),
+                      ],
+                    },
+                    {
+                      matcher: "REPL",
+                      ...hookFailure,
+                      hooks: [
+                        async (hookInput, toolUseId, callback) =>
+                          hookInput.tool_name === "REPL"
+                            ? preToolUse(hookInput, toolUseId, callback)
+                            : {},
+                      ],
+                    },
+                  ];
+                })(),
                 UserPromptSubmit: [{ hooks: [userPromptSubmit] }],
               },
             };
@@ -2144,6 +2226,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             // still sees the session initialize first and the notes in their
             // own order.
             const heldBeforeInitialization: ClaudeDecodedMessage[] = [];
+            const heldNotificationsBeforeInitialization: Array<
+              Extract<ClaudeDecodedMessage, { readonly kind: "notification" }>
+            > = [];
             const decodeNext = (message: unknown): readonly ClaudeDecodedMessage[] => {
               if (phase.kind !== "initializing")
                 return [decodeMessage(message, decodingInput(), phase)];
@@ -2156,8 +2241,24 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 hasInterruptReceipt = decoded.capabilities.includes("interrupt_receipt_v1");
                 phase = { kind: "active", sessionId: decoded.sessionId };
                 announce(decoded.sessionId);
-                // Each held note already named the session announced here.
-                return [decoded, ...heldBeforeInitialization.splice(0)];
+                // Each held note already named the session announced here;
+                // pre-init notifications are filtered against the validated
+                // init session id so a foreign notice never fails startup.
+                const matchingNotifications = heldNotificationsBeforeInitialization
+                  .splice(0)
+                  .filter((note) => note.sessionId === decoded.sessionId);
+                return [decoded, ...heldBeforeInitialization.splice(0), ...matchingNotifications];
+              }
+              // A refused resume never initializes; the driver must see it
+              // at once to fail the launch as a stale resume.
+              if (decoded.kind === "code-mode-resume-refused") return [decoded];
+              if (decoded.kind === "notification") {
+                if (
+                  heldNotificationsBeforeInitialization.length < MAX_NOTES_BEFORE_INITIALIZATION
+                ) {
+                  heldNotificationsBeforeInitialization.push(decoded);
+                }
+                return [];
               }
               const sessionId = rawSessionId(message);
               if (sessionId !== undefined) announce(sessionId);
@@ -2514,7 +2615,28 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     : ("not-found" as const);
                 }, "task background"),
               setPermissionMode: (mode) =>
-                request(() => query!.setPermissionMode(mode), "permission update"),
+                request(async () => {
+                  const sessionQuery = query;
+                  if (sessionQuery === undefined) {
+                    throw failure("unavailable", "Claude connection is closing.");
+                  }
+                  const response = await sessionQuery.setPermissionMode(mode);
+                  // SDK 0.3.341 can answer with the effective mode now in
+                  // effect, which may differ from what was requested. Older
+                  // CLIs answer with no payload and keep the prior contract.
+                  const effectiveMode =
+                    typeof response === "object" &&
+                    response !== null &&
+                    "mode" in response &&
+                    typeof response.mode === "string"
+                      ? response.mode
+                      : undefined;
+                  if (effectiveMode !== undefined && effectiveMode !== mode) {
+                    throw protocol(
+                      `Claude kept permission mode ${effectiveMode} instead of ${mode}.`,
+                    );
+                  }
+                }, "permission update"),
               supportedModels: () =>
                 request(
                   async () => decodeModels(await query!.supportedModels()),

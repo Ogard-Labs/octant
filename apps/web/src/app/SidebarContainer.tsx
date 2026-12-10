@@ -32,6 +32,7 @@ import {
   SidebarRowPropertiesContext,
 } from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { orchestratorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
 import { PairedComputersSidebarGroup } from "../projects/PairedComputersSidebarGroup";
@@ -59,8 +60,6 @@ import {
 } from "../shell/pluginSidebarDestinationRegistry";
 import type { projectThreadsAccessForMode } from "../shell/shellModeRouting";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
-import { visibleModeOf, visibleModes } from "../shell/workKind";
-import { enabledModes } from "@octant/domain/mode-policy";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
@@ -94,6 +93,8 @@ export interface SidebarContainerProps {
     | "completeCodeThread"
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
+    | "handleSelectVisibleMode"
+    | "selectOrchestrator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -105,8 +106,8 @@ export interface SidebarContainerProps {
     | "openArtifactLibrary"
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
+    | "startNewThread"
     | "startNewThreadDraft"
-    | "handleSelectVisibleMode"
     | "openDraftInProject"
     | "openGithubIssues"
     | "openHome"
@@ -162,6 +163,8 @@ export interface SidebarContainerProps {
   readonly activeChatThreadId?: ChatThreadId;
   readonly activeCodeThreadId?: CodeThreadId;
   readonly activeMode: OctantMode;
+  /** The window is on Orchestrator: Code narrowed to its coordinators. */
+  readonly orchestratorView: boolean;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -214,11 +217,6 @@ export interface SidebarContainerProps {
   };
   readonly sidebarRail: boolean;
   readonly sidebarRailBeside: boolean;
-  /**
-   * The rail heads with the mode switch, because it stands in both sidebar
-   * states and the style is Buttons; the window's own row then leaves it out.
-   */
-  readonly modeSwitchInRail: boolean;
   /** The update card at the sidebar's foot; the rail never draws it. */
   readonly whatsNew: WhatsNewController;
   readonly threadErrorMessage?: string;
@@ -232,7 +230,7 @@ export interface SidebarContainerProps {
 }
 
 /**
- * The left sidebar: its one-row head, destinations, the Project tree
+ * The left sidebar: its two-row head, destinations, the Project tree
  * with its thread rows, and the profile row. It reads the shell's navigation
  * model and primitives, never a controller, so a streaming turn that moves
  * only a transcript leaves it alone; a row's menu acts through the shell's
@@ -288,7 +286,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     sidebarListRequest,
     sidebarRail,
     sidebarRailBeside,
-    modeSwitchInRail,
     homeActive,
     whatsNew,
     threadErrorMessage,
@@ -299,6 +296,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     workStatus,
     workspace,
   } = props;
+  const orchestrator = useMemo(
+    () => ({ active: props.orchestratorView, onSelect: actions.selectOrchestrator }),
+    [actions.selectOrchestrator, props.orchestratorView],
+  );
   const {
     enterZen,
     openAgentsCenter,
@@ -799,6 +800,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       />
       <ShellSidebar
         drafts={props.drafts}
+        onSelectMode={actions.handleSelectVisibleMode}
+        orchestrator={orchestrator}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}
@@ -839,7 +842,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               codeNavigation: {
                 actions: {
-                  "new-code-thread": () => startNewThreadDraft("code"),
+                  "new-code-thread": actions.startNewThread,
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -902,15 +905,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             }
           : {})}
         railBeside={sidebarRailBeside}
-        {...(modeSwitchInRail
-          ? {
-              railModes: {
-                active: visibleModeOf(activeMode),
-                enabled: visibleModes(enabledModes(settings)),
-                onSelect: actions.handleSelectVisibleMode,
-              },
-            }
-          : {})}
         {...(settingsShortcut === undefined ? {} : { settingsShortcut })}
         {...(whatsNew.card === undefined
           ? {}
@@ -1152,7 +1146,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       onOpenProject={(projectId) => void openDraftInProject(projectId)}
                       onSelectThread={selectCodeThread}
                       projects={serverCodeProjects}
-                      threads={codeSidebarThreads.map(withProviderMark)}
+                      threads={(props.orchestratorView
+                        ? orchestratorThreads(codeSidebarThreads)
+                        : codeSidebarThreads
+                      ).map(withProviderMark)}
                     />
                   ) : null}
                   {activeMode === "code" &&

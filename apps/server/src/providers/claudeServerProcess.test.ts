@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -26,6 +27,7 @@ import { makeClaudeProcessLive } from "./claudeProcess";
 import {
   CLAUDE_SERVER_PROGRAM,
   CLAUDE_SERVER_STRICT_REFUSAL,
+  claudeServerProgram,
   claudeSessionOnServer,
   readClaudeInstructionsOnServer,
 } from "./claudeServerProcess";
@@ -44,7 +46,7 @@ afterEach(() => {
  * than `--version` leaves a mark, so a test can tell nothing ran.
  */
 function standInServer() {
-  const scratch = mkdtempSync(join(tmpdir(), "octant-claude-server-"));
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-server-")));
   scratches.push(scratch);
   const bin = join(scratch, "bin");
   const home = join(scratch, "home", "build");
@@ -68,7 +70,8 @@ require('node:fs').writeFileSync(${JSON.stringify(launched)}, 'launched');
 const report = 'cwd=' + process.cwd() + ' args=' + process.argv.slice(2).join(' ') +
   ' key=' + (process.env.ANTHROPIC_API_KEY ?? 'none') + ' home=' + process.env.HOME +
   ' state=' + (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS ?? 'none') +
-  ' entry=' + (process.env.CLAUDE_CODE_ENTRYPOINT ?? 'none');
+  ' entry=' + (process.env.CLAUDE_CODE_ENTRYPOINT ?? 'none') +
+  ' codeMode=' + (process.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE ?? 'none');
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const message = JSON.parse(line);
   if (message.type === 'control_request' && message.request.subtype === 'initialize') {
@@ -91,7 +94,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     ssh,
     `#!/usr/bin/env node
 const { spawn } = require('node:child_process');
-const env = { PATH: ${JSON.stringify(serverPath)}, HOME: ${JSON.stringify(home)} };
+const env = { PATH: ${JSON.stringify(serverPath)}, HOME: ${JSON.stringify(home)}, CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' };
 const child = spawn('sh', ['-c', process.argv[process.argv.length - 1]], { stdio: 'inherit', env });
 child.on('exit', (code) => process.exit(code ?? 1));`,
   );
@@ -190,6 +193,7 @@ describe.skipIf(process.platform === "win32")("Claude Code on a server Project's
           ANTHROPIC_API_KEY: "host-secret-sentinel",
           HOME: "/Users/host-person",
           CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+          CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0",
         },
         spawnClaudeCodeProcess: port.spawn({
           projectRoot: folder,
@@ -207,11 +211,29 @@ describe.skipIf(process.platform === "win32")("Claude Code on a server Project's
       expect(report).toContain(`home=${home}`);
       expect(report).toContain("state=1");
       expect(report).toContain("entry=sdk-ts");
+      expect(report).toContain("codeMode=0");
       expect(report).not.toContain("host-secret-sentinel");
     } finally {
       end();
       session.close();
     }
+    // Only the explicit `0` suppression switch crosses to the server; an
+    // arbitrary or host-inherited `1` is never forwarded via process env.
+    const suppressed = claudeServerProgram({
+      command: CLAUDE_SERVER_PROGRAM,
+      args: ["--print"],
+      env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" },
+      signal: new AbortController().signal,
+    });
+    expect(suppressed).toContain("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0");
+    const hostOptIn = claudeServerProgram({
+      command: CLAUDE_SERVER_PROGRAM,
+      args: ["--print"],
+      env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" },
+      signal: new AbortController().signal,
+    });
+    expect(hostOptIn).not.toContain("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1");
+    expect(hostOptIn).not.toContain("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0");
   });
 
   it("refuses Claude Code on a server under Strict", () => {

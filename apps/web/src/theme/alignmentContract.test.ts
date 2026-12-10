@@ -44,36 +44,50 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".window-chrome__button")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
   });
 
-  it("draws the list's head as one 36px row: a 28px search control, the Project scope taking the room, the list's own controls, then New thread", () => {
+  it("heads the list with the mode switch as its title, then the search field and New thread, then the Project scope", () => {
+    // Every row of the head is a navigation row (2026-12-10: 36px read loose
+    // beside the thread rows), so compact density tightens it with them.
     const row = rule(shell, ".sidebar__head-row");
-    expect(row).toMatch(/min-height:\s*36px/);
+    expect(row).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
     expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
-    // The head was two rows, its second for the scope and the mode switch;
-    // the switch moved to the window's own controls (2026-12-07).
-    expect(shell).not.toContain(".sidebar__head-scope {");
-    expect(shell).not.toContain(".sidebar__head-scope > .modeswitch");
-    // At rest the search is one 28px control that never shrinks, and the
-    // Project scope takes what the 28px controls leave and truncates. Before
-    // this the scope took its full width first and squeezed the search to
-    // 0-39px with its glyph on the scope's folder (760 wide, 2026-12-08).
+    // The switch heads the list on its own row (2026-12-10): at the end of
+    // the scope's row it read as one more control beside the view.
+    const mode = rule(shell, ".sidebar__head-mode");
+    expect(mode).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
+    // The name starts on the rows' text edge: the trigger's 4px inset comes
+    // out of the row's.
+    expect(mode).toMatch(
+      /padding-inline-start:\s*calc\(var\(--oct-nav-inset\) - var\(--oct-space-1\)\)/,
+    );
+    // The icon pair's first glyph stands on the same edge.
+    expect(rule(shell, ".sidebar__head-mode:has(> .modeswitch)")).toMatch(
+      /padding-inline-start:\s*calc\(\s*var\(--oct-nav-inset\) - 2px - \(var\(--oct-tray-segment-h\) - var\(--oct-icon-md\)\) \/ 2\s*\)/,
+    );
+    // It keeps its own width, so the menu drops from the name's start.
+    expect(rule(shell, ".sidebar__head-mode > :is(.modeswitch, .mode-trigger)")).toMatch(
+      /width:\s*auto/,
+    );
+    const title = rule(shell, ".sidebar__head-mode > .mode-trigger .mode-switcher__context");
+    expect(title).toMatch(/color:\s*var\(--oct-fg-strong\)/);
+    expect(title).toMatch(/font-size:\s*var\(--oct-text-lg\)/);
+    expect(rule(shell, ".sidebar__head-scope")).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
+    // The search is the first row's field, always shown, and takes the row up
+    // to New thread.
     const search = rule(shell, ".sidebar-search");
-    expect(search).toMatch(/flex:\s*none/);
-    expect(search).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
+    expect(search).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar-search__field")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
-    // The 16px glyph is centred in the 28px face, which puts it on the rows'
-    // text edge, and it stays there as the field opens.
+    expect(rule(shell, ".sidebar-search__field::placeholder")).toMatch(
+      /color:\s*var\(--oct-meta\)/,
+    );
+    // The 16px glyph stands 6px into the field, on the rows' text edge.
     expect(rule(shell, ".sidebar-search__icon")).toMatch(
       /inset-inline-start:\s*calc\(\(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2\)/,
     );
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     expect(rule(shell, ".sidebar__head-row > .sidebar__primary-actions")).toMatch(/flex:\s*none/);
-    // While it is used the field takes the row up to New thread, and the
-    // scope and the view control are hidden, not covered.
-    expect(rule(shell, '.sidebar__head-row[data-search-open="true"] > .sidebar-search')).toMatch(
-      /flex:\s*1 1 auto/,
-    );
-    expect(shell).toMatch(/\.sidebar__head-scope-slot\[hidden\]\s*\{[^}]*display:\s*none/);
+    // The second row is the scope's own: the search never takes or hides it.
+    expect(shell).not.toContain(".sidebar__head-scope-slot[hidden]");
   });
 
   it("shows the open search's key hint only beside the whole placeholder, which ends in an ellipsis if it still does not fit", () => {
@@ -344,15 +358,10 @@ describe("the shell's edges and gaps", () => {
     // The start is a variable so the lead can take it off its own width.
     expect(rule(root, ".workspace-pane__header")).toMatch(/--pane-header-inset:\s*4px;/);
     expect(rule(root, ".workspace-pane__header")).toMatch(
-      /padding:\s*2px 0 2px var\(--pane-header-start\);/,
+      /padding:\s*2px 0 2px var\(--pane-header-inset\);/,
     );
     expect(splitWorkspace).toContain(
       'data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}',
-    );
-    // With the sidebar hidden the window's controls stand over the same row,
-    // and the title keeps its 20px from where they end.
-    expect(rule(root, ".workspace-pane__header")).toMatch(
-      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
     );
     const title = splitWorkspace.indexOf('className="oct-nav-name workspace-pane__title"');
     const afterTitle = splitWorkspace.indexOf("{gripMark}", title);
@@ -461,7 +470,11 @@ describe("the shell's edges and gaps", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).toContain("top: 0;");
     expect(badge).toContain("right: 0;");
-    expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
+    // Ringed in what the rail stands on: the ground, or the pane's colour
+    // where a hidden sidebar leaves one surface.
+    expect(badge).toContain(
+      "box-shadow: 0 0 0 2px var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));",
+    );
     // The 36px face sits with 8px either side inside the 52px rail, so the
     // tucked badge + 2px ring leaves 6px clear of the rail's right divider.
     expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
@@ -478,17 +491,9 @@ describe("the shell's edges and gaps", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
     expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
-    // The mode tray that heads the rail (2026-12-09) holds the rail's own
-    // buttons, so it sizes neither a glyph nor a face of its own and its faces
-    // stand on the places' column. Its buttons alone stand 2px round their
-    // faces, so each face sits 2px inside the tray, as a segment does in the
-    // window's tray.
-    const tray = rule(shell, ".sidebar-rail__modes");
-    expect(tray).not.toMatch(/(^|[\s;])(width|height|padding):/);
-    expect(rule(shell, ".sidebar-rail__modes .sidebar-rail__button")).toMatch(
-      /\{\s*padding:\s*2px;\s*$/,
-    );
-    expect(shell).not.toContain(".sidebar-rail__modes svg");
+    // The rail holds no mode switch: the sidebar's head draws it, and the
+    // window's row while the sidebar is hidden.
+    expect(shell).not.toContain(".sidebar-rail__modes");
   });
 
   it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {

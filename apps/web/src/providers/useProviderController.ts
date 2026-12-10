@@ -2170,6 +2170,21 @@ export function useProviderController(options: ProviderControllerOptions) {
       }),
     [execute],
   );
+  const setClaudeCodeMode = useCallback(
+    (instanceId: ProviderInstanceId, enabled: boolean) =>
+      execute((current) => {
+        const instance = findProvider(current, instanceId);
+        return instance === undefined
+          ? undefined
+          : {
+              kind: "set-claude-code-mode",
+              instanceId,
+              expectedVersion: instance.version,
+              enabled,
+            };
+      }),
+    [execute],
+  );
   const setProviderNativeSetup = useCallback(
     (instanceId: ProviderInstanceId, enabled: boolean) =>
       execute((current) => {
@@ -2721,6 +2736,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     changeAmazonBedrockConfiguration,
     setEnabled,
     setClaudeArtifactDelivery,
+    setClaudeCodeMode,
     setProviderNativeSetup,
     setProviderOwnMemory,
     acpAgentStep,

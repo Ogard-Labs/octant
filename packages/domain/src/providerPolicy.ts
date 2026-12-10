@@ -268,6 +268,25 @@ export function isNewerProviderRelease(latest: string, installed: string): boole
   return false;
 }
 
+/**
+ * Whether a runtime's reported version is at least `floor`, as a release:
+ * a prerelease such as `2.1.330-beta.1` predates `2.1.330`, while
+ * `2.1.331-beta.1` is newer than `2.1.330`. Shared by drivers and Settings UI.
+ */
+export function isAtLeastProviderRelease(
+  version: string,
+  floor: readonly [number, number, number],
+): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)(-)?/.exec(version.trim());
+  if (match === null) return false;
+  const core = [Number(match[1]), Number(match[2]), Number(match[3])];
+  for (const [index, part] of core.entries()) {
+    const floorPart = floor[index] ?? 0;
+    if (part !== floorPart) return part > floorPart;
+  }
+  return match[4] === undefined;
+}
+
 export function supportsProviderCliUpdate(driverKind: ProviderDriverKind): boolean {
   return providerCliUpdateArgs(driverKind) !== undefined;
 }
@@ -2545,9 +2564,39 @@ export function changeClaudeConfiguration(
   // account to publish to, so moving to one turns it off.
   const keepsArtifactDelivery =
     current.configuration.artifactDelivery === true && normalized.authentication === "subscription";
+  // Code Mode is the person's own switch too, never part of an account edit.
+  // Claude Code refuses Code Mode through a gateway, so moving to one turns it off.
+  const keepsCodeMode =
+    current.configuration.codeMode === true && normalized.authentication !== "gateway";
   return {
     ...current,
-    configuration: keepsArtifactDelivery ? { ...normalized, artifactDelivery: true } : normalized,
+    configuration: {
+      ...normalized,
+      ...(keepsArtifactDelivery ? { artifactDelivery: true as const } : {}),
+      ...(keepsCodeMode ? { codeMode: true as const } : {}),
+    },
+    version: nextVersion(current.version),
+    updatedAt: input.updatedAt,
+  };
+}
+
+/**
+ * Turns Claude Code's experimental Code Mode on or off for this account.
+ * Turning it on works for a claude.ai sign-in or direct API-key account;
+ * Claude Code refuses Code Mode through a gateway. It changes no process
+ * input of a running session: the driver reads the switch again on each launch.
+ */
+export function setClaudeCodeMode(
+  current: ClaudeProviderInstance,
+  input: { readonly enabled: boolean; readonly updatedAt: UtcTimestamp },
+): ClaudeProviderInstance {
+  if (input.enabled && current.configuration.authentication === "gateway") {
+    reject("invalid-authentication", "Claude Code Mode does not work through a gateway account.");
+  }
+  const { codeMode: _previous, ...rest } = current.configuration;
+  return {
+    ...current,
+    configuration: input.enabled ? { ...rest, codeMode: true } : rest,
     version: nextVersion(current.version),
     updatedAt: input.updatedAt,
   };
