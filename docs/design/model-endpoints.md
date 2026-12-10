@@ -485,6 +485,35 @@ Claude Design works; the telemetry warning goes once the telemetry guard
 follows the person's provider telemetry switch outside Strict, and each account
 keeps its own switch ([several Claude accounts](provider-runtimes.md#claude-code)).
 
+### Claude Code Mode
+
+A Claude account's details also carry **Enable Claude Code Mode**, off for
+every account until the person enables it (maintainer request, 2026-12-09). It
+opts the account's Work and Code threads outside Plan and Strict into Claude
+Code's experimental Code Mode on Claude Code 2.1.330 or later, without lifting
+Octant's telemetry guards. Under the switch a standing warning-tone notice says
+that Code Mode is experimental and may change or fall back to ordinary tools in
+any Claude Code release, that generated JavaScript runs in Claude's own process
+outside the command sandbox, and that resuming a Code Mode session with Code
+Mode off may fall back permanently to ordinary tools (Claude Code 2.1.339+) or
+require Code Mode to stay on in older releases. Turning the switch on opens a
+confirmation that repeats the warning, with Cancel focused; turning it off needs
+no confirmation.
+A gateway account cannot enable it ("Claude Code Mode does not work through a
+gateway account"), and an install whose probed version is older than 2.1.330
+disables enabling with the installed version named.
+
+The switch is the account's `codeMode` field, changed only by the
+`set-claude-code-mode` provider command and journaled as an ordinary
+`provider.instance-configuration-changed@1`. Creating an account or saving its
+configuration never sets it; a saved change to gateway authentication clears
+it. The provider route admits the host's own person (a local window or a device
+they paired at Full, journaled with that device's actor) and refuses narrower
+paired devices, hub-introduced devices, agent grants, and unproved pairings
+([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+The command keeps the running runtime, its readiness, and its models; the driver
+reads the setting at each launch ([Provider runtimes: Code Mode](provider-runtimes.md#code-mode)).
+
 ### Add endpoint
 
 Add endpoint opens a dialog: the sign-ins first, then the presets, then a guided flow with a numbered strip of steps. A preset is a named service added with a pasted key (OpenAI API, OpenRouter API, OpenCode Go, OpenCode Zen, Mistral, Requesty): its row sits in the same list as the sign-ins with a one-line description and Add with key, which opens Connect with the name, address and protocol filled in and the key hint naming the page where the key is made, as a link; the address stays editable, and the result is an ordinary endpoint of its kind. On the first-run page the same row opens the dialog on Connect. Kind is five cards (Azure AI Foundry, Amazon Bedrock, OpenAI-compatible, Anthropic-compatible, Local (Ollama)); Amazon Bedrock has its own Connect and ends there (below). Connect asks for a name, the address, and the key, each with a one-line hint, and no control is greyed out without a sentence saying why; protocol, how the key is sent, and "It takes no key" sit under Advanced, and an Azure address entered as OpenAI-compatible offers Switch to Azure AI Foundry. Azure also names at least one deployment, as chips, because the host cannot add it without one. Check and add adds the endpoint and shows its row state in the dialog, with its fix; from then on the endpoint exists, and closing the dialog keeps it. Models lists a short catalogue whole and chosen; a long one is searched, lists at most eight matches with a count of the rest, starts with nothing chosen, and has an Add by ID row; models left unchosen are hidden from the model picker. Azure edits its deployment chips; Local lists the models installed in Ollama, with no Add by ID. Verify tools checks each chosen model, one request at a time, after a button that says how many requests it sends; each model reads Checking…, Verified, or "Chat only" with the reason and Retry, and a failed check never stops the endpoint being added. The same check also runs by itself the first time a model is used, because it is a capability probe and not a grant, and the button stays (maintainer request, 2026-11-12; not built yet: today only the button runs it). Ollama models are checked the same way on this computer: the button says the requests run locally rather than that the service may bill, and a model Ollama says takes no tools reads Chat only without a generating request, with that reason. An Ollama address may be on this computer, the local network, or hosted (see [Endpoint address and stored key](#endpoint-address-and-stored-key)). When the endpoint lists a voice model (a preset's known transcription or speech model, or an id that reads as one), the last step and the endpoint's Voice section (after Models) say so in one line and offer Use for Transcription, which makes that model Voice's choice at once and then reads "Transcription uses <model> on <endpoint>"; a speech model is named with what it still needs, a voice from the provider, and Open Voice settings. Agents is optional: only verified models can be offered to helper agents or given an Octant Harness role (a Chat only model is listed with its checkbox off and a sentence saying why; role choices list verified models only, and Reading images only those that read images). A chosen role makes the model its first choice and keeps what it had as backups, saved with the roles' version; a stale version reloads the roles and asks again. In a browser, a kind that needs a key is added without one and reads Needs key, sending the person to the desktop app; Local works fully. "Chat only · Verify tools" is the one label for an unverified model on the endpoint row (when no shown model is verified), the endpoint's Models, the model pickers, and Add endpoint. Targets are 44px tall at phone width.

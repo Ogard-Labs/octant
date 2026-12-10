@@ -20,8 +20,14 @@ describe("SentMessageText", () => {
   it("shows a mentioned thread as its chip where the message named it", async () => {
     const { container } = renderMessage("Continue from #[Roadmap] today", ["thread-1"]);
 
+    // The chip is a lazy chunk; under a full parallel run its first load
+    // outlasted the default 1s wait and failed this test once.
     expect(
-      await screen.findByRole("button", { name: "Thread: Roadmap, Code, octant" }),
+      await screen.findByRole(
+        "button",
+        { name: "Thread: Roadmap, Code, octant" },
+        { timeout: 5_000 },
+      ),
     ).toBeVisible();
     expect(container.querySelector("p")).toHaveTextContent(/^Continue from .*Roadmap today$/);
     expect(container).not.toHaveTextContent("#[");

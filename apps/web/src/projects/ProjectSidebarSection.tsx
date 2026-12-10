@@ -1873,8 +1873,8 @@ function ActivityThreadList(props: {
 
 /**
  * Hands the list's own controls, the Project scope and the view button, up into
- * the sidebar's one head row, between the search field and New thread, when the
- * list stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
+ * the second row of the sidebar's head, before the mode switch, when the list
+ * stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
  * The slot is looked for before the first paint, so the controls are never seen
  * in one place and then in the other.
  */

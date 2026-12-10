@@ -1739,25 +1739,25 @@ describe("App", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"));
       expect(modes.length).toBeGreaterThanOrEqual(2);
-      // The mode switch heads a rail that stands in both sidebar states, and
-      // otherwise stands after Forward; in neither case does it move when the
-      // sidebar is hidden.
-      const modesInRail = iconRail === "always";
-      const modesInRow = modesInRail ? [] : modes;
-      const modeSwitchHome = () =>
-        modesInRail ? document.querySelector(".sidebar-rail") : cluster;
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modesInRow]);
+      // Shown, the sidebar's head holds the mode switch under every Icon rail
+      // choice; the window's cluster and the rail hold none.
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toContainElement(
+        modeSwitch(),
+      );
+      expect(cluster).not.toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      // Hidden, the switch follows Forward, before Search and New thread.
+      expect(cluster).toContainElement(modeSwitch());
+      expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
       expect(names()).toEqual([
         "Show sidebar",
         "Back",
         "Forward",
-        ...modesInRow,
+        ...modes,
         "Search",
         "New thread",
       ]);
@@ -1769,7 +1769,8 @@ describe("App", () => {
     },
   );
 
-  it("keeps the dropdown mode switch in the window's row, even where the rail stands in both sidebar states", async () => {
+  it("draws the dropdown mode switch where the icon pair stands: in the sidebar's head, and after Forward while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
     const shell = codeShellBootstrap();
     render(
       <App
@@ -1795,10 +1796,16 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
     ).toBeVisible();
     const cluster = screen.getByRole("group", { name: "Window controls" });
-    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
     const rail = document.querySelector<HTMLElement>(".sidebar-rail");
     expect(rail).not.toBeNull();
-    expect(rail?.querySelector(".sidebar-rail__modes")).toBeNull();
+    expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
+
+    await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
+    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
@@ -7010,6 +7017,100 @@ describe("App", () => {
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("leaves a hidden side panel hidden when Environment opens, though the panel holds a tool", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await screen.findByRole("region", { name: "Files" });
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).toHaveClass("shell--wide-context-open");
+    await user.click(paneHeaderButton("Hide side panel"));
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // Closing the card does not bring the panel back either.
+    await user.click(environmentButton());
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // The panel's own toggle does, with the tool it held.
+    await user.click(environmentButton());
+    await screen.findByRole("region", { name: "Environment" });
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
+
+    // Hidden with the card open, the card's button shows the card alone again.
+    await user.click(screen.getByRole("button", { name: "Hide side panel" }));
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // A tool opened another way asks for the panel, so the hold ends with it.
+    await user.keyboard("{Control>}k{/Control}");
+    const commands = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(commands).toHaveFocus());
+    await user.keyboard("Open Files");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+  });
+
+  it.each([{ sidePanel: "shown" as const }, { sidePanel: "hidden" as const }])(
+    "leaves a hidden sidebar hidden when Environment opens and closes, with the side panel $sidePanel",
+    async ({ sidePanel }) => {
+      window.localStorage.clear();
+      const user = userEvent.setup();
+      render(
+        <App
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      if (sidePanel === "hidden") await user.click(paneHeaderButton("Hide side panel"));
+      await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+
+      await user.click(environmentButton());
+      expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+
+      await user.click(environmentButton());
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    },
+  );
+
   it.each([
     { turn: "idle", awaitingInput: false },
     { turn: "waiting for input", awaitingInput: true },
@@ -7933,9 +8034,10 @@ describe("App", () => {
     expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
-    // The mode switch is one of the window's own controls, out of the drag.
-    expect(within(sidebar).queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(within(controls).getByRole("group", { name: "Workspace mode" })).toHaveClass(
+    // The mode switch stands in the sidebar's head while the sidebar is
+    // shown, out of the drag, and the window's controls hold none.
+    expect(within(controls).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
     // The head finds with a field, always shown, and starts with an icon button

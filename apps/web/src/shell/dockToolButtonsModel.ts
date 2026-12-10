@@ -105,6 +105,11 @@ export interface DockToolButtonsInput {
   readonly narrow?: boolean;
   /** The dock is on screen. */
   readonly dockPresentedOpen: boolean;
+  /**
+   * The side panel is on screen with its tools. It is not while Environment's
+   * card shows alone over a panel the person hid; absent, it follows the dock.
+   */
+  readonly panelShown?: boolean;
   /** Tools the bottom panel could take, so a shown tool's menu can offer to move there. */
   readonly bottomAccepts?: ReadonlyArray<RightUtilityDockSurfaceId>;
   /** Tools the open bottom panel holds. */
@@ -155,14 +160,13 @@ function describeButton(
   }
   const menu = toolMenu(tool, input, tabId, shown !== undefined);
   if (shown !== undefined) {
+    const onScreen = input.panelShown ?? input.dockPresentedOpen;
     return {
       ...base,
-      pressed: input.dockPresentedOpen,
+      pressed: onScreen,
       open: false,
       menu,
-      press: input.dockPresentedOpen
-        ? { kind: "close", tabIds: [shown.id] }
-        : { kind: "open-dock" },
+      press: onScreen ? { kind: "close", tabIds: [shown.id] } : { kind: "open-dock" },
     };
   }
   if (input.bottomHeld.includes(tool.id)) {

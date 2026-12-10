@@ -302,8 +302,10 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
         // program Octant did not review, so they are the same person's too, and
         // so is installing a missing Claude Code or Codex, which runs its
         // maker's installer on this computer as the person.
-        // Remote forwarding never admits provider commands; the route refuses
-        // these too.
+        // Remote forwarding admits provider commands only for a device the
+        // host's own person paired at Full (journaled under that device actor);
+        // narrower paired devices, hub-introduced devices, agent grants, and
+        // unproved pairings are refused both at authenticated dispatch and here.
         const principal = readPrincipalRouteContext(request)?.principal;
         if (
           (command.kind === "add-acp-agent" ||
@@ -319,6 +321,7 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
             command.kind === "change-outside-video-configuration" ||
             command.kind === "verify-model-tools" ||
             command.kind === "set-claude-artifact-delivery" ||
+            command.kind === "set-claude-code-mode" ||
             command.kind === "set-provider-native-setup" ||
             command.kind === "set-provider-own-memory") &&
           principal !== undefined &&

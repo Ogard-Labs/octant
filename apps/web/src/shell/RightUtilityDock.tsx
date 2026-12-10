@@ -75,9 +75,9 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // hides a dock marked card-only, so a shown panel must never carry the mark.
   const cardOnly =
     !props.isNarrow &&
-    props.panel.asked !== true &&
     surfaces.includes("environment") &&
-    surfaces.every((surface) => surface === "environment");
+    (props.panel.held === true ||
+      (props.panel.asked !== true && surfaces.every((surface) => surface === "environment")));
   // Fixed tools never resize, so their column draws no handle.
   const columnFixed = dockColumnIsFixed(surfaces);
   const tileColumns = props.isNarrow || props.panel.split === undefined ? 1 : 2;

@@ -42,12 +42,11 @@
 }
 
 /* In the main workspace, Navigator's head stands on the sheet's shared 32px
-   header row and clears the top-left window controls when the sidebar hides. */
+   header row. */
 .navigator-panel--workspace .navigator-panel__header {
   height: var(--oct-pane-header-h);
   min-height: 0;
-  padding: 0 var(--oct-space-3) 0
-    calc(var(--octant-window-controls-reach, 0px) + var(--oct-space-4));
+  padding: 0 var(--oct-space-3) 0 var(--oct-space-4);
   border-bottom: 1px solid var(--oct-border-soft);
 }
 

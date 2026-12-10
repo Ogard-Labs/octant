@@ -102,6 +102,7 @@ import {
   CLAUDE_WORKFLOW_TOOL,
   mapClaudeMessage,
   mapClaudeToolRequest,
+  redactClaudeSecrets,
   claudeToolUseStepId,
   type ClaudeEventContext,
   type ClaudePendingApproval,
@@ -168,6 +169,32 @@ import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./n
  * context framed inside the message.
  */
 const CLAUDE_PROMPT_HOOK_RELEASE = [2, 1, 211] as const;
+/** Earliest Claude Code release supporting `onFailure: "block"` on `PreToolUse` hooks. */
+const CLAUDE_HOOK_BLOCK_ON_FAILURE_RELEASE = [2, 1, 317] as const;
+
+/**
+ * The earliest Claude Code release that runs Code Mode for `sdk-ts` sessions
+ * when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in `--settings` `env`
+ * (also past 2.1.329's telemetry-independent Code Mode and 2.1.317's
+ * `onFailure: "block"` hook support).
+ */
+export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
+/**
+ * First Claude Code release whose resume path usually falls back to ordinary
+ * tools when a Code Mode session is resumed with Code Mode off. Earlier
+ * releases (2.1.330–2.1.338) refuse that resume outright.
+ */
+const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
+const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
+  "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
+/**
+ * Said when Claude Code itself refuses the resume (its result names a closed
+ * `code_mode_refusal`): a session adopted from a terminal that ran in Code
+ * Mode carries no recorded flag, and a later release may refuse where 2.1.339
+ * fell back to ordinary tools.
+ */
+const CLAUDE_CODE_MODE_RUNTIME_REFUSED_RESUME_MESSAGE =
+  "Claude Code refused to resume this session because it ran in Code Mode and Code Mode is off or cannot start here (in Plan, under Strict, with Code Mode disabled, or on an unsupported model or account). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 
 /**
  * Claude Code saves hook context longer than 10,000 characters to a file and
@@ -456,6 +483,7 @@ const DEFAULT_INTERRUPT_TIMEOUT_MS = 5_000;
  */
 const MAX_PENDING_APPROVALS = 4;
 const MAX_PRE_TOOL_GRANTS = 16;
+const MAX_NATIVE_RULE_ASK_GRANTS = 64;
 /**
  * How many tool-use ids a session remembers. Settled ids are forgotten oldest
  * first past this, so a long turn never runs out: a turn used to fail at its
@@ -758,6 +786,50 @@ function claudeArtifactsAvailable(input: {
 }
 
 /**
+ * Whether the host environment explicitly opts out of Code Mode. Claude Code
+ * itself also ignores `--settings` when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`
+ * is `0` in the environment, user settings, or managed settings; checking the
+ * launch environment here avoids asking for Code Mode when the person turned
+ * it off in their shell.
+ */
+function claudeHostOptedOutOfCodeMode(environment: Readonly<NodeJS.ProcessEnv>): boolean {
+  const raw = environment.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE?.trim().toLowerCase();
+  return raw === "0" || raw === "false";
+}
+
+/**
+ * Whether a Claude Code launch requests experimental Code Mode via flag
+ * settings (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
+ *
+ * Only Work and Code sessions outside Plan and Strict, on a non-gateway
+ * account whose person opted in, on Claude Code 2.1.330 or later, and not on
+ * a single-use helper turn or a host that explicitly set the variable to `0`.
+ * Since Claude Code 2.1.329, `DISABLE_TELEMETRY` no longer blocks Code Mode,
+ * so Octant keeps its telemetry guards unchanged.
+ */
+export function claudeOffersCodeMode(input: {
+  readonly authentication: ClaudeAuthentication;
+  readonly codeMode: boolean;
+  readonly runtimeVersion: string;
+  readonly mode: ProviderAcquireInput["mode"];
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly strict: boolean;
+  readonly singleUse: boolean;
+  readonly hostOptedOut: boolean;
+}): boolean {
+  return (
+    input.codeMode &&
+    input.authentication !== "gateway" &&
+    !input.strict &&
+    (input.mode === "work" || input.mode === "code") &&
+    input.executionPolicy !== "plan" &&
+    !input.singleUse &&
+    !input.hostOptedOut &&
+    isAtLeastRelease(input.runtimeVersion, CLAUDE_CODE_MODE_RELEASE)
+  );
+}
+
+/**
  * Why an Artifact call is refused, or undefined when it may go on to the
  * thread's ordinary approval posture. Octant offers the tool to publish one
  * Project file and nothing else: `list` reads titles other people chose from
@@ -851,7 +923,9 @@ function claudeConfinedTarget(
  * thread's schedule and must never run in the runtime, and a workflow's script
  * runs as JavaScript in the runtime process, outside the command sandbox, so
  * the person approves each start below Full access (maintainer decision,
- * 2026-11-14).
+ * 2026-11-14). Code Mode's `REPL` stays withheld in Strict and Plan and takes
+ * the shell's rules outside them (Claude's own permission rules below Full
+ * access, Reviewed's reviewer at Auto, unasked at Full access).
  */
 const CLAUDE_OCTANT_ASKED_TOOLS = new Set<string>([
   "AskUserQuestion",
@@ -1590,6 +1664,11 @@ export interface ClaudeDriverOptions {
    */
   readonly artifactDelivery?: () => boolean;
   /**
+   * The person's current "Enable Claude Code Mode" switch for this account,
+   * read when a session opens. Absent is off.
+   */
+  readonly codeMode?: () => boolean;
+  /**
    * The person's current switch for this account's own memory, read at each
    * launch. Absent is off.
    */
@@ -1654,6 +1733,7 @@ export interface ClaudeResumeIdentity {
   readonly projectRoot: string;
   readonly modelId: ProviderModelId;
   readonly authentication: ClaudeAuthentication;
+  readonly codeMode?: true | undefined;
 }
 
 export interface ClaudeResumeIdentityPort {
@@ -1764,6 +1844,26 @@ interface SessionState {
   >;
   readonly pendingQuestions: Map<string, ClaudePendingQuestionState>;
   readonly preToolRequests: Map<string, ClaudePreToolGrant>;
+  /**
+   * One-shot grants preserved for calls that `PreToolUse` allowed unasked
+   * outside Strict (for example at Full access), in case a native
+   * `permissions.ask` rule (such as `ask: ["REPL"]`) still invokes
+   * `canUseTool`. Evicts oldest first so fast unasked calls never stall.
+   */
+  readonly nativeRuleAskGrants: Map<string, ClaudePreToolGrant>;
+  readonly singleUse: boolean;
+  readonly codeModeOffered: boolean;
+  codeModeRefused: boolean;
+  /**
+   * True while resuming a previously recorded Code Mode session with Code Mode
+   * off on Claude Code 2.1.339+. Kept until Claude confirms ordinary-tools
+   * initialization (`system/init`), so an interrupted or refused resume never
+   * clears `codeMode: true` prematurely.
+   */
+  pendingOrdinaryToolsResume: boolean;
+  initialIdentityRecorded: boolean;
+  readonly backgroundWorkAbort: AbortController;
+  terminalFailure?: ProviderFailure | undefined;
   /**
    * Calls waiting for a free approval, question, or grant slot. Each is woken
    * whenever a slot frees and checks again; every waiter is an admitted tool
@@ -2267,6 +2367,7 @@ function denyClaudeToolRequest(
 ): ClaudeToolDecision {
   if (state !== undefined) {
     if (state.preToolRequests.delete(toolUseId)) freeAuthoritySlot(state);
+    state.nativeRuleAskGrants.delete(toolUseId);
     if (state.observedToolUseIds.has(toolUseId)) state.settledToolUseIds.add(toolUseId);
   }
   return { behavior: "deny", message };
@@ -2327,6 +2428,11 @@ function expireClaudePreToolGrants(state: SessionState, now: number): void {
     state.settledToolUseIds.add(toolUseId);
     freed = true;
   }
+  for (const [toolUseId, grant] of state.nativeRuleAskGrants) {
+    if (grant.expiresAt > now) continue;
+    state.nativeRuleAskGrants.delete(toolUseId);
+    state.settledToolUseIds.add(toolUseId);
+  }
   if (freed) freeAuthoritySlot(state);
 }
 
@@ -2342,6 +2448,15 @@ function forgetSettledToolUses(state: SessionState, limit: number): void {
   for (const toolUseId of state.observedToolUseIds) {
     if (state.observedToolUseIds.size < limit) return;
     if (!state.settledToolUseIds.has(toolUseId)) continue;
+    state.observedToolUseIds.delete(toolUseId);
+    state.settledToolUseIds.delete(toolUseId);
+  }
+  // Unconsumed native-rule fallback grants can also be reclaimed oldest-first
+  // if a tight tracking cap is reached during a burst of unasked calls.
+  for (const toolUseId of state.nativeRuleAskGrants.keys()) {
+    if (state.observedToolUseIds.size < limit) return;
+    if (!state.observedToolUseIds.has(toolUseId)) continue;
+    state.nativeRuleAskGrants.delete(toolUseId);
     state.observedToolUseIds.delete(toolUseId);
     state.settledToolUseIds.delete(toolUseId);
   }
@@ -2932,6 +3047,7 @@ function forkClaudeSession(
             projectRoot: input.projectRoot,
             modelId: input.modelId,
             authentication: options.authentication,
+            ...(source.codeMode === true ? { codeMode: true as const } : {}),
           },
           signal,
         ),
@@ -3343,6 +3459,38 @@ function makeConnection(
   return Effect.gen(function* () {
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessions = new Map<ProviderSessionId, SessionState>();
+    const reportDiagnostic = (message: string, level: "info" | "warning" = "warning") => {
+      if (options.onDiagnostic !== undefined) {
+        options.onDiagnostic(message);
+      } else {
+        Effect.runSync(level === "info" ? Effect.logInfo(message) : Effect.logWarning(message));
+      }
+    };
+    const clearStoredCodeMode = (state: SessionState, sdkSessionId: string) => {
+      if (
+        !state.initialIdentityRecorded ||
+        state.singleUse ||
+        state.backgroundWorkAbort.signal.aborted
+      ) {
+        return;
+      }
+      void options.resumeIdentityPort
+        .put(
+          {
+            providerInstanceId: options.instanceId,
+            octantSessionId: state.sessionId,
+            sdkSessionId,
+            projectRoot: state.projectRoot,
+            modelId: state.modelId,
+            authentication: state.authentication,
+          },
+          state.backgroundWorkAbort.signal,
+        )
+        .catch(() => {
+          if (state.backgroundWorkAbort.signal.aborted) return;
+          reportDiagnostic("Failed to clear stored Claude Code Mode flag on resume identity.");
+        });
+    };
     const reservedSessionIds = new Set<ProviderSessionId>();
     const inFlightSetups = new Set<InFlightSetup>();
     let closing = false;
@@ -3447,9 +3595,13 @@ function makeConnection(
       for (const toolUseId of state.preToolRequests.keys()) {
         state.settledToolUseIds.add(toolUseId);
       }
+      for (const toolUseId of state.nativeRuleAskGrants.keys()) {
+        state.settledToolUseIds.add(toolUseId);
+      }
       state.pendingApprovals.clear();
       state.pendingQuestions.clear();
       state.preToolRequests.clear();
+      state.nativeRuleAskGrants.clear();
       state.approvalReuse.clear();
       freeAuthoritySlot(state);
     };
@@ -3461,6 +3613,7 @@ function makeConnection(
       if (state.released) return;
       state.releasePromise ??= (async () => {
         state.releasing = true;
+        state.backgroundWorkAbort.abort();
         // A tool call held for the host's attach is refused, never left waiting.
         state.runtimeTurn?.opened.resolve(false);
         // A stop or teardown mid-compaction ends the request with it; the
@@ -3525,6 +3678,9 @@ function makeConnection(
       if (state.terminal) return;
       settleCompaction(state);
       state.terminal = true;
+      if (value.kind === "failed") {
+        state.terminalFailure = value.failure;
+      }
       if (state.context !== undefined) state.context.terminal = true;
       const sequence = state.context?.sequence ?? 1;
       if (state.context !== undefined) state.context.sequence += 1;
@@ -3849,6 +4005,14 @@ function makeConnection(
     };
     const handleSessionMessage = (state: SessionState, message: ClaudeDecodedMessage) => {
       if (state.terminal) return;
+      // Claude Code's own refusal, before or after it initialized: the stored
+      // identity is kept, so a posture with Code Mode on still resumes.
+      if (message.kind === "code-mode-resume-refused") {
+        const failed = failure("stale-resume", CLAUDE_CODE_MODE_RUNTIME_REFUSED_RESUME_MESSAGE);
+        state.initialized.reject(failed);
+        terminal(state, { kind: "failed", failure: failed });
+        return;
+      }
       if (state.context === undefined) {
         if (
           message.kind !== "initialized" ||
@@ -3859,7 +4023,14 @@ function makeConnection(
             message.sessionId !== state.expectedClaudeSessionId) ||
           (state.claudeSessionId !== undefined && message.sessionId !== state.claudeSessionId)
         ) {
-          const failed = failure("protocol", "Claude initialization did not match the session.");
+          const resumedWrongSession =
+            message.kind === "initialized" &&
+            state.expectedClaudeSessionId !== undefined &&
+            message.sessionId !== state.expectedClaudeSessionId;
+          const failed =
+            state.pendingOrdinaryToolsResume && resumedWrongSession
+              ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
+              : failure("protocol", "Claude initialization did not match the session.");
           state.initialized.reject(failed);
           terminal(state, { kind: "failed", failure: failed });
           return;
@@ -3867,6 +4038,10 @@ function makeConnection(
         state.claudeSessionId = message.sessionId;
         state.context = makeEventContext(state, message.sessionId, 1);
         state.initialized.resolve(message.sessionId);
+        if (state.pendingOrdinaryToolsResume) {
+          state.pendingOrdinaryToolsResume = false;
+          clearStoredCodeMode(state, message.sessionId);
+        }
         return;
       }
       const pendingCompaction = state.compaction;
@@ -3896,6 +4071,34 @@ function makeConnection(
       }
       if (message.kind === "commands-changed") {
         options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
+      }
+      if (message.kind === "notification") {
+        const sanitized = redactClaudeSecrets(message.text)
+          .replace(/[\r\n\p{Cc}]+/gu, " ")
+          .trim()
+          .slice(0, 240);
+        // The closed refusal value decides; the wording is read only when a
+        // runtime sends none (2.1.341 says "is on" when Code Mode started).
+        const activated =
+          message.key === "code-mode-opt-in" &&
+          message.refused !== true &&
+          /\bis on\b/i.test(message.text);
+        reportDiagnostic(`Claude Code Mode: ${sanitized}`, activated ? "info" : "warning");
+        // If Claude Code reports Code Mode did not activate on this session,
+        // clear the recorded Code Mode flag on the resume identity so a later
+        // switch to Plan or Strict can still resume natively.
+        if (
+          message.key === "code-mode-opt-in" &&
+          !activated &&
+          state.codeModeOffered &&
+          !state.codeModeRefused
+        ) {
+          state.codeModeRefused = true;
+          if (state.claudeSessionId !== undefined) {
+            clearStoredCodeMode(state, state.claudeSessionId);
+          }
+        }
+        return;
       }
       if (message.kind === "session-state") {
         state.reportsSessionState = true;
@@ -3946,6 +4149,9 @@ function makeConnection(
           if (state.preToolRequests.delete(result.toolUseId)) {
             state.settledToolUseIds.add(result.toolUseId);
             freeAuthoritySlot(state);
+          }
+          if (state.nativeRuleAskGrants.delete(result.toolUseId)) {
+            state.settledToolUseIds.add(result.toolUseId);
           }
         }
       }
@@ -4131,6 +4337,7 @@ function makeConnection(
       },
       signal: AbortSignal,
       resumeSessionId?: string,
+      resumedCodeMode = false,
     ): Promise<SessionState> => {
       // Windows has no Octant sandbox, so each launch there is decided from
       // its own mode, level and Strict value before anything runs: below Full
@@ -4201,6 +4408,7 @@ function makeConnection(
       let apiKey: string | undefined;
       let scope: Scope.Closeable | undefined;
       let state: SessionState | undefined;
+      let resumingCodeModeWithoutCodeMode = false;
       try {
         // On a server Claude Code signs in as that server's login; no
         // credential of this host goes there.
@@ -4520,6 +4728,30 @@ function makeConnection(
             executionPolicy: input.executionPolicy,
             strict,
           });
+        const offersCodeMode = claudeOffersCodeMode({
+          authentication: options.authentication,
+          codeMode: options.codeMode?.() === true,
+          runtimeVersion,
+          mode,
+          executionPolicy: input.executionPolicy,
+          strict,
+          singleUse: input.singleUse === true,
+          hostOptedOut: claudeHostOptedOutOfCodeMode(environment.environment),
+        });
+        // Claude Code 2.1.330–2.1.338 refuses to resume a Code Mode session
+        // without CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1. Starting in 2.1.339,
+        // resuming with Code Mode off usually moves the session to ordinary
+        // tools instead of refusing, so 2.1.339+ is allowed to resume under
+        // the narrower posture (with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0)
+        // and any runtime startup refusal still maps to stale-resume below.
+        resumingCodeModeWithoutCodeMode =
+          resumeSessionId !== undefined && resumedCodeMode && !offersCodeMode;
+        if (
+          resumingCodeModeWithoutCodeMode &&
+          !isAtLeastRelease(runtimeVersion, CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE)
+        ) {
+          throw failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE);
+        }
         // A session whose host answers level changes puts Claude's own
         // `EnterPlanMode` and, from Plan, `ExitPlanMode` to the person as level
         // changes; asking changes nothing in this session. Plan holds
@@ -4663,7 +4895,12 @@ function makeConnection(
             : undefined;
           if (inPlaceRefusal !== undefined) return deny(inPlaceRefusal);
           const digest = claudeAuthorityInputDigest(request.input);
-          const grant = activeState?.preToolRequests.get(request.toolUseId);
+          const preGrant = activeState?.preToolRequests.get(request.toolUseId);
+          const nativeRuleGrant =
+            preGrant === undefined && ownPermissions
+              ? activeState?.nativeRuleAskGrants.get(request.toolUseId)
+              : undefined;
+          const grant = preGrant ?? nativeRuleGrant;
           if (
             digest === undefined ||
             grant?.toolName !== request.toolName ||
@@ -4672,8 +4909,12 @@ function makeConnection(
           ) {
             return deny("Claude tool request did not pass the Octant authority gate.");
           }
-          activeState.preToolRequests.delete(request.toolUseId);
-          freeAuthoritySlot(activeState);
+          if (preGrant !== undefined) {
+            activeState.preToolRequests.delete(request.toolUseId);
+            freeAuthoritySlot(activeState);
+          } else {
+            activeState.nativeRuleAskGrants.delete(request.toolUseId);
+          }
           if (request.toolName === CLAUDE_ARTIFACT_TOOL) {
             const refusal = artifactCallRefusal(request.input);
             if (refusal !== undefined) return deny(refusal);
@@ -4694,8 +4935,13 @@ function makeConnection(
           // Outside Strict this runs only for a call Claude Code's own engine
           // asked about (or one Octant keeps asking), so Octant waives
           // nothing here: the ask reaches the person, or Reviewed's reviewer.
+          // In particular, when a native `permissions.ask` rule (such as
+          // `ask: ["REPL"]`) invokes `canUseTool` even after `PreToolUse`
+          // returned allow (`nativeRuleGrant !== undefined`), keep the ask
+          // instead of silently waiving it at Full access.
           if (
-            (executionPolicy === "full-access" &&
+            (nativeRuleGrant === undefined &&
+              executionPolicy === "full-access" &&
               grant.unsandboxed !== true &&
               request.toolName !== "AskUserQuestion" &&
               !CLAUDE_LEVEL_CHANGE_TOOLS.has(request.toolName)) ||
@@ -5159,7 +5405,35 @@ function makeConnection(
           // to consume it, and sixteen unconsumed grants used to end the turn.
           const settledUnasked = (): ClaudePreToolDecision => {
             holdWorktree(activeState, request.toolName, requestInput, request.projectRoot);
-            activeState.settledToolUseIds.add(request.toolUseId);
+            if (ownPermissions) {
+              // Outside Strict with the person's Claude settings loaded,
+              // `permissions.ask` rules (such as `ask: ["REPL"]` or
+              // `ask: ["Bash(git push *)"]`) can still invoke `canUseTool` even
+              // after a PreToolUse allow. Hold a bounded, oldest-evicting
+              // one-shot grant so that ask opens one Octant approval instead of
+              // being denied as ungated.
+              const grantLimit = Math.min(
+                MAX_NATIVE_RULE_ASK_GRANTS,
+                Math.max(1, Math.floor(factories.maxTrackedToolUses / 2)),
+              );
+              while (
+                !activeState.nativeRuleAskGrants.has(request.toolUseId) &&
+                activeState.nativeRuleAskGrants.size >= grantLimit
+              ) {
+                const oldest = activeState.nativeRuleAskGrants.keys().next();
+                if (oldest.done) break;
+                activeState.nativeRuleAskGrants.delete(oldest.value);
+                activeState.settledToolUseIds.add(oldest.value);
+              }
+              activeState.nativeRuleAskGrants.set(request.toolUseId, {
+                workingDirectory: request.projectRoot,
+                toolName: request.toolName,
+                inputDigest: digest,
+                expiresAt: factories.authorityNow() + PRE_TOOL_GRANT_TTL_MS,
+              });
+            } else {
+              activeState.settledToolUseIds.add(request.toolUseId);
+            }
             return { behavior: "allow" };
           };
           const askThroughGrant = async (
@@ -5559,6 +5833,10 @@ function makeConnection(
               ...claudeAutoCompactWindow(input.compactionPoint),
               ...(sandbox === undefined ? {} : { sandbox }),
               ...(ownPermissions ? { ownPermissions: true as const } : {}),
+              ...(offersCodeMode ? { codeMode: true as const } : {}),
+              ...(isAtLeastRelease(runtimeVersion, CLAUDE_HOOK_BLOCK_ON_FAILURE_RELEASE)
+                ? { blockOnHookFailure: true as const }
+                : {}),
               subagentMessages: (agentId) => takeSubagentMessages(callbackState, agentId),
               canUseTool,
               preToolUse,
@@ -5599,6 +5877,13 @@ function makeConnection(
           pendingAppTools: new Map(),
           pendingQuestions: new Map(),
           preToolRequests: new Map(),
+          nativeRuleAskGrants: new Map(),
+          singleUse: input.singleUse === true,
+          codeModeOffered: offersCodeMode,
+          codeModeRefused: false,
+          pendingOrdinaryToolsResume: resumingCodeModeWithoutCodeMode,
+          initialIdentityRecorded: false,
+          backgroundWorkAbort: new AbortController(),
           authorityWaiters: [],
           approvalReuse: new Set(),
           publishedSnapshots: new Map(),
@@ -5655,22 +5940,47 @@ function makeConnection(
         throwIfSetupCancelled(signal);
         state.claudeSessionId ??= claudeSessionId;
         if (state.terminal && !state.outputAccepted) {
-          throw failure("protocol", "Claude session failed during startup.");
+          throw state.terminalFailure?.category === "stale-resume"
+            ? state.terminalFailure
+            : failure("protocol", "Claude session failed during startup.");
         }
         // A single-use session is never resumed, and its random session id is
         // named by no thread's journal, so a recorded identity (with the
         // thread's scratch folder in it) would outlive every purge.
         if (input.singleUse === true) return state;
-        const identity = {
+        const recordsCodeMode =
+          (offersCodeMode && !state.codeModeRefused) ||
+          (resumeSessionId !== undefined && resumedCodeMode && state.pendingOrdinaryToolsResume);
+        const baseIdentity = {
           providerInstanceId: options.instanceId,
           octantSessionId: input.sessionId,
           sdkSessionId: claudeSessionId,
           projectRoot,
           modelId: input.modelId,
           authentication: options.authentication,
+        };
+        const identity = {
+          ...baseIdentity,
+          ...(recordsCodeMode ? { codeMode: true as const } : {}),
         } satisfies ClaudeResumeIdentity;
         await awaitSetupPromise(options.resumeIdentityPort.put(identity, signal), signal);
         throwIfSetupCancelled(signal);
+        state.initialIdentityRecorded = true;
+        // If system/init or code-mode-opt-in settled while the initial write
+        // was in flight, reconcile the stored identity immediately.
+        if (
+          recordsCodeMode &&
+          (state.codeModeRefused ||
+            (resumingCodeModeWithoutCodeMode && !state.pendingOrdinaryToolsResume))
+        ) {
+          await awaitSetupPromise(options.resumeIdentityPort.put(baseIdentity, signal), signal);
+          throwIfSetupCancelled(signal);
+        }
+        if (state.terminal && !state.outputAccepted) {
+          throw state.terminalFailure?.category === "stale-resume"
+            ? state.terminalFailure
+            : failure("protocol", "Claude session failed during startup.");
+        }
         return state;
       } catch (error) {
         apiKey = undefined;
@@ -5860,6 +6170,7 @@ function makeConnection(
             },
             signal,
             input.resumeCursor.value,
+            identity.codeMode === true,
           );
         }).pipe(
           Effect.map((state) => ({
@@ -6181,7 +6492,8 @@ function makeConnection(
           if (
             !state.levelChanges ||
             state.executionPolicy === "plan" ||
-            state.accountDirectoryBroadensPlan
+            state.accountDirectoryBroadensPlan ||
+            (state.codeModeOffered && !state.codeModeRefused)
           ) {
             return Effect.succeed({
               status: "refused" as const,

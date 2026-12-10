@@ -438,7 +438,8 @@ describe("Claude Agent SDK port", () => {
           expect(harness.invocation?.options).not.toHaveProperty("allowedTools");
           expect(harness.invocation?.options.allowDangerouslySkipPermissions).toBeUndefined();
           expect(harness.invocation?.options.canUseTool).toBeTypeOf("function");
-          expect(harness.invocation?.options.hooks?.PreToolUse).toHaveLength(1);
+          expect(harness.invocation?.options.hooks?.PreToolUse).toHaveLength(2);
+          expect(harness.invocation?.options.hooks?.PreToolUse?.[1]?.matcher).toBe("REPL");
         }),
       ),
     );
@@ -3551,12 +3552,15 @@ describe("Claude's full built-in tool set", () => {
             preToolUse,
           });
           yield* Stream.runHead(query.messages);
-          const preTool = harness.invocation?.options.hooks.PreToolUse[0]?.hooks[0];
-          if (preTool === undefined) throw new Error("Expected the injected hook.");
+          const nonReplHook = harness.invocation?.options.hooks.PreToolUse[0]?.hooks[0];
+          const replHook = harness.invocation?.options.hooks.PreToolUse[1]?.hooks[0];
+          if (nonReplHook === undefined || replHook === undefined) {
+            throw new Error("Expected both injected hooks.");
+          }
           const signal = new AbortController().signal;
           const call = (toolName: string, toolUseId: string) =>
             Effect.promise(() =>
-              preTool(
+              (toolName === "REPL" ? replHook : nonReplHook)(
                 {
                   hook_event_name: "PreToolUse",
                   session_id: "session-1",
@@ -4022,6 +4026,235 @@ describe("Claude running as itself", () => {
       category: "protocol",
       message: "Claude initialized an unexpected runtime surface.",
     });
+  });
+
+  test("passes Code Mode in flag settings.env, gates REPL on its own PreToolUse matcher with block-on-failure, and holds pre-init opt-in notices", async () => {
+    const preToolUse = vi.fn(async () => ({ behavior: "own-rules" as const }));
+    const optInNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: unsupported model.",
+      priority: "high",
+      uuid: "u-notice",
+      session_id: safeRuntimeInitialization.session_id,
+    };
+    const harness = makeHarness([optInNotice, safeRuntimeInitialization]);
+    const collected = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            withheldTools: [],
+            codeMode: true,
+            preToolUse,
+          });
+          const frames = yield* Stream.runCollect(query.messages);
+          const matchers = harness.invocation?.options.hooks.PreToolUse ?? [];
+          expect(harness.invocation?.options.settings?.env).toEqual({
+            CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1",
+          });
+          expect(matchers).toHaveLength(2);
+          expect(matchers[0]).toMatchObject({ onFailure: "block" });
+          expect(matchers[0]?.matcher).toBeUndefined();
+          expect(matchers[1]).toMatchObject({ matcher: "REPL", onFailure: "block" });
+
+          const signal = new AbortController().signal;
+          const nonReplHook = matchers[0]!.hooks[0];
+          const replHook = matchers[1]!.hooks[0];
+          const replPayload = {
+            hook_event_name: "PreToolUse",
+            session_id: safeRuntimeInitialization.session_id,
+            cwd: openInput.projectRoot,
+            tool_name: "REPL",
+            tool_input: { code: "1 + 1" },
+            tool_use_id: "toolu_repl_1",
+          };
+          const bashPayload = {
+            hook_event_name: "PreToolUse",
+            session_id: safeRuntimeInitialization.session_id,
+            cwd: openInput.projectRoot,
+            tool_name: "Bash",
+            tool_input: { command: "echo hi" },
+            tool_use_id: "toolu_cc_1",
+          };
+          // Neither matcher double-fires: non-REPL skips REPL, and REPL matcher runs REPL once.
+          yield* Effect.promise(() => nonReplHook(replPayload, "toolu_repl_1", { signal }));
+          expect(preToolUse).not.toHaveBeenCalled();
+          yield* Effect.promise(() => replHook(replPayload, "toolu_repl_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(1);
+          expect(preToolUse).toHaveBeenLastCalledWith(
+            expect.objectContaining({ toolName: "REPL", toolUseId: "toolu_repl_1" }),
+          );
+          yield* Effect.promise(() => replHook(bashPayload, "toolu_cc_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(1);
+          yield* Effect.promise(() => nonReplHook(bashPayload, "toolu_cc_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(2);
+          expect(preToolUse).toHaveBeenLastCalledWith(
+            expect.objectContaining({ toolName: "Bash", toolUseId: "toolu_cc_1" }),
+          );
+          return [...frames];
+        }),
+      ),
+    );
+    expect(collected).toEqual([
+      expect.objectContaining({ kind: "initialized" }),
+      {
+        kind: "notification",
+        sessionId: safeRuntimeInitialization.session_id,
+        key: "code-mode-opt-in",
+        text: "Code Mode (experimental) isn't available: unsupported model.",
+      },
+    ]);
+  });
+
+  test("explicitly suppresses Code Mode in process env, still registers the REPL matcher, and toggles onFailure by blockOnHookFailure", async () => {
+    const olderHarness = makeHarness([safeRuntimeInitialization]);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* olderHarness.port.openQuery({
+            ...openInput,
+            authEnvironment: {
+              ...openInput.authEnvironment,
+              CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1",
+            },
+          });
+          yield* Stream.runHead(query.messages);
+          expect(olderHarness.invocation?.options.settings?.env).toBeUndefined();
+          expect(olderHarness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe("0");
+          expect(olderHarness.invocation?.options.hooks.PreToolUse).toHaveLength(2);
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[0]?.matcher).toBeUndefined();
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBeUndefined();
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[1]?.matcher).toBe("REPL");
+          expect(olderHarness.invocation?.options.hooks.PreToolUse[1]?.onFailure).toBeUndefined();
+        }),
+      ),
+    );
+
+    const modernHarness = makeHarness([safeRuntimeInitialization]);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* modernHarness.port.openQuery({
+            ...openInput,
+            blockOnHookFailure: true,
+          });
+          yield* Stream.runHead(query.messages);
+          expect(modernHarness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe(
+            "0",
+          );
+          expect(modernHarness.invocation?.options.hooks.PreToolUse).toHaveLength(2);
+          expect(modernHarness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBe("block");
+          expect(modernHarness.invocation?.options.hooks.PreToolUse[1]).toMatchObject({
+            matcher: "REPL",
+            onFailure: "block",
+          });
+        }),
+      ),
+    );
+  });
+
+  test("drops foreign-session pre-init Code Mode notices without failing fresh or resumed initialization", async () => {
+    const foreignNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: foreign session.",
+      priority: "high",
+      uuid: "u-foreign",
+      session_id: "foreign-session",
+    };
+    const matchingNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) is on.",
+      priority: "high",
+      uuid: "u-match",
+      session_id: safeRuntimeInitialization.session_id,
+    };
+
+    for (const resumeSessionId of [undefined, safeRuntimeInitialization.session_id]) {
+      const harness = makeHarness([foreignNotice, matchingNotice, safeRuntimeInitialization]);
+      const collected = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const query = yield* harness.port.openQuery({
+              ...openInput,
+              ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
+              codeMode: true,
+            });
+            return [...(yield* Stream.runCollect(query.messages))];
+          }),
+        ),
+      );
+      expect(collected).toEqual([
+        expect.objectContaining({
+          kind: "initialized",
+          sessionId: safeRuntimeInitialization.session_id,
+        }),
+        {
+          kind: "notification",
+          sessionId: safeRuntimeInitialization.session_id,
+          key: "code-mode-opt-in",
+          text: "Code Mode (experimental) is on.",
+        },
+      ]);
+    }
+  });
+
+  test("delivers Claude Code's refused Code Mode resume at once, though the session never initializes", async () => {
+    const harness = makeHarness([
+      {
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        session_id: safeRuntimeInitialization.session_id,
+        code_mode_refusal: "code_mode_off",
+      },
+    ]);
+    const collected = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            resumeSessionId: safeRuntimeInitialization.session_id,
+          });
+          return [...(yield* Stream.runCollect(query.messages))];
+        }),
+      ),
+    );
+    expect(collected).toEqual([
+      {
+        kind: "code-mode-resume-refused",
+        sessionId: safeRuntimeInitialization.session_id,
+        reason: "code_mode_off",
+      },
+    ]);
+  });
+
+  test("fails setPermissionMode when the SDK reports a different effective mode and still accepts omitted payloads", async () => {
+    const responses: Array<unknown> = [undefined, {}, { mode: "plan" }, { mode: "default" }];
+    let call = 0;
+    const harness = makeHarness([safeRuntimeInitialization]);
+    harness.query.setPermissionMode.mockImplementation(async () => responses[call++] as never);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery(openInput);
+          yield* query.setPermissionMode("plan");
+          yield* query.setPermissionMode("plan");
+          yield* query.setPermissionMode("plan");
+          const mismatch = yield* Effect.flip(query.setPermissionMode("plan"));
+          expect(mismatch).toMatchObject({
+            category: "protocol",
+            message: "Claude kept permission mode default instead of plan.",
+          });
+        }),
+      ),
+    );
   });
 
   test("signals onSteerStartedTurn when UserPromptSubmit matches a mid-turn steer, drops folded steers before the next prompt, and reports isResultSettling while awaiting context usage", async () => {

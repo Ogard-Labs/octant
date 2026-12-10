@@ -405,6 +405,11 @@ export const ProviderRegistryCommand = Schema.Union([
     enabled: Schema.Boolean,
   }),
   Schema.Struct({
+    kind: Schema.Literal("set-claude-code-mode"),
+    ...ProviderInstanceCommandFields,
+    enabled: Schema.Boolean,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("set-provider-native-setup"),
     ...ProviderInstanceCommandFields,
     enabled: Schema.Boolean,
