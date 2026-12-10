@@ -112,7 +112,7 @@ describe("ThemeSettingsProvider", () => {
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("");
   });
 
-  it("clamps a chosen glass tint at paint time and marks thin glass for the stylesheet", () => {
+  it("clamps a chosen glass tint at paint time", () => {
     const result = render(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light", glassTint: 20 }}>
         <div>Theme content</div>
@@ -125,30 +125,7 @@ describe("ThemeSettingsProvider", () => {
         "color-mix(in srgb, #ffffff 45%, transparent)",
       );
     }
-    expect(root.dataset.octantGlassThin).toBe("subtle strong");
-    result.rerender(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark" }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // Both dark levels (74 and 58) are under the secondary floor of 89.
-    expect(root.dataset.octantGlassThin).toBe("subtle strong");
-    result.rerender(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // So are both light defaults (88 and 76).
-    expect(root.dataset.octantGlassThin).toBe("subtle strong");
-    result.rerender(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light", glassTint: 90 }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // A Tint at or over the floor clears it.
-    expect(root.dataset.octantGlassThin).toBeUndefined();
     result.unmount();
-    expect(root.dataset.octantGlassThin).toBeUndefined();
   });
 
   it.each([
@@ -214,14 +191,13 @@ describe("ThemeSettingsProvider", () => {
   );
 
   // Over the worst bare desktop (white behind a dark theme, black behind a light
-  // one) the quiet secondary and meta inks fell to 3.1:1 at dark Strong, so on
-  // thin glass both read in the reading ink. Dark Strong holds 4.3:1, as light
-  // Strong's meta did before the quiet steps (DESIGN.md, Translucency).
+  // one) thin glass gives secondary and meta text the secondary ink, which holds
+  // the 3:1 a label needs (DESIGN.md, Translucency).
   it.each([
-    { mode: "dark", level: "subtle", desktop: 255, list: 5.8 },
-    { mode: "dark", level: "strong", desktop: 255, list: 4.3 },
-    { mode: "light", level: "subtle", desktop: 0, list: 7.1 },
-    { mode: "light", level: "strong", desktop: 0, list: 6.6 },
+    { mode: "dark", level: "subtle", desktop: 255, list: 3.8 },
+    { mode: "dark", level: "strong", desktop: 255, list: 3.0 },
+    { mode: "light", level: "subtle", desktop: 0, list: 4.5 },
+    { mode: "light", level: "strong", desktop: 0, list: 4.5 },
   ] as const)(
     "keeps a thread row's age and the group captions readable on the ground over the worst desktop in $mode $level",
     ({ mode, level, desktop, list }) => {
@@ -232,15 +208,11 @@ describe("ThemeSettingsProvider", () => {
       );
       const root = document.documentElement;
       const ink = (role: string) => root.style.getPropertyValue(`--octant-text-${role}`);
-      // Every default level is thin, and there the shell's stylesheet gives
-      // secondary and meta text the reading ink (shell.css, Glass).
-      const thin = root.dataset.octantGlassThin?.split(" ").includes(level) === true;
-      expect(thin).toBe(true);
       const ground = glassLayer(`--octant-workspace-ground-${level}`);
       const behind = channels(ground.color).map(
         (channel) => (channel * ground.percent + desktop * (100 - ground.percent)) / 100,
       );
-      expect(contrast(channels(ink("primary")), behind)).toBeGreaterThanOrEqual(list);
+      expect(contrast(channels(ink("secondary")), behind)).toBeGreaterThanOrEqual(list);
       result.unmount();
     },
   );

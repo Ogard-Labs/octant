@@ -235,7 +235,7 @@ html[data-octant-desktop-window="true"]:not(
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
    opaque coat, so inside the shell meta text takes the secondary ink. Thin
    glass (every default level) keeps that: titles stay in the reading ink and
-   secondary and meta text share the secondary ink, which sits near 3.4:1 over
+   secondary and meta text share the secondary ink, which holds 3.0:1 or more over
    the worst desktop, the exemption the styleguide glass already carries. Folding
    them into the reading ink took the quiet steps away from every row. */
 html[data-octant-host-vibrancy="active"]

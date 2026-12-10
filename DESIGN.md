@@ -441,13 +441,13 @@ text steps up to an ink the coat holds rather than falling under the floor
   ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
   either mode (every default level, or a Tint under 89), titles stay in the
   reading ink and secondary and meta text both take the secondary ink, which sits
-  near 3.4:1 over the worst bare desktop, the exemption the styleguide glass
+  about 3:1 or more over the worst bare desktop (dark Strong is the lowest), the exemption the styleguide glass
   already carries for labels. Why: folding secondary and meta into the reading
   ink made the quiet-ink steps vanish under thin Glass (maintainer decision,
   2026-12-10). The rule reads the coat and not the denser ground, so the list
   and the stage wear one ink.
 - At the default levels the thread list's smallest text (a row's age, a group's
-  caption) wears the secondary ink, near 3.4:1 over the worst bare desktop: the
+  caption) wears the secondary ink, about 3:1 or more over the worst bare desktop: the
   one place the 4.5:1 floor gives way, because it labels and does not carry
   reading. The reading-ink figures that stood here (4.31:1 to 7.37:1) described
   the ink it wore before 2026-12-10 and are not remeasured. The composer's
