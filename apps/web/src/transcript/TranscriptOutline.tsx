@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
@@ -60,9 +61,11 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
   useEffect(() => setFocusMark(undefined), [props.count]);
   // Escape closes an open card before anything else hears it, as a tooltip's
   // does. Handled on the rail, it came after Zen's capture-phase Escape, which
-  // closed the Zen panel around the thread instead of the card.
+  // closed the Zen panel around the thread instead of the card. The listener
+  // goes on with the card itself: as a passive effect it could still be
+  // pending once the card showed, and an Escape in that gap reached the panel.
   const cardOpen = shown !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!cardOpen) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
