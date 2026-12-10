@@ -425,6 +425,40 @@ describe("ShellSidebar", () => {
     },
   );
 
+  it("offers Orchestrator in the head's switch with Code alone on, and names New thread New coordinator while it is on", async () => {
+    const user = userEvent.setup();
+    const selectOrchestrator = vi.fn();
+    const newThread = vi.fn();
+    const sidebar = (active: boolean) => (
+      <ShellSidebar
+        codeNavigation={{ actions: { "new-code-thread": newThread } }}
+        onAddFolder={vi.fn()}
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onSelectMode={vi.fn()}
+        orchestrator={{ active, onSelect: selectOrchestrator }}
+        projectSection={null}
+        settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
+        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+      />
+    );
+    const { rerender } = render(sidebar(false));
+
+    const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
+    expect(
+      within(modeSwitch)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Code", "Orchestrator"]);
+    expect(bandButton("New thread")).toBeVisible();
+    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
+    expect(selectOrchestrator).toHaveBeenCalledOnce();
+
+    rerender(sidebar(true));
+    await user.click(bandButton("New coordinator"));
+    expect(newThread).toHaveBeenCalledOnce();
+  });
+
   it("omits disabled modes instead of rendering unavailable controls", () => {
     render(
       <ShellSidebar

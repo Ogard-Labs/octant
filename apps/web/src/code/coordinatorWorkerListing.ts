@@ -98,3 +98,17 @@ export function sidebarThreadsWithWorkers(
     hiddenProjectWorkers,
   };
 }
+
+/**
+ * The Code rows Orchestrator lists, out of those the sidebar lists: each
+ * coordinator, and each worker a coordinator started. Whether a worker is
+ * among the sidebar's rows at all is Show workers' business, decided before
+ * this, so a hidden worker still counts on its coordinator's row.
+ */
+export function orchestratorThreads(
+  threads: ReadonlyArray<ChatThreadNavigationItem>,
+): ReadonlyArray<ChatThreadNavigationItem> {
+  return threads.filter(
+    (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
+  );
+}

@@ -9,9 +9,15 @@ import type { ShellActions } from "./shellActions";
 export interface WindowControlsContainerProps {
   readonly actions: Pick<
     ShellActions,
-    "handleSelectVisibleMode" | "openThreadSearch" | "recoverZen" | "startNewThreadDraft"
+    | "handleSelectVisibleMode"
+    | "openThreadSearch"
+    | "recoverZen"
+    | "selectOrchestrator"
+    | "startNewThread"
   >;
   readonly activeMode: OctantMode;
+  /** The window is on Orchestrator: Code narrowed to its coordinators. */
+  readonly orchestratorView: boolean;
   /** Which server modes Settings leaves on; Code always is. */
   readonly chatEnabled: boolean;
   readonly workEnabled: boolean;
@@ -44,10 +50,17 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
           workEnabled: props.workEnabled,
         }),
         onSelect: actions.handleSelectVisibleMode,
+        orchestrator: { active: props.orchestratorView, onSelect: actions.selectOrchestrator },
         presentation: props.modeSwitcherPresentation,
       }}
-      newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
-      onNewThread={() => actions.startNewThreadDraft(activeMode)}
+      newThreadLabel={
+        activeMode === "chat"
+          ? "New chat"
+          : activeMode === "code" && props.orchestratorView
+            ? "New coordinator"
+            : "New thread"
+      }
+      onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}
       onToggleSidebar={() => setSidebarCollapsed(!presentedSidebarCollapsed)}
