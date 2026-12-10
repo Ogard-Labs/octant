@@ -196,6 +196,31 @@ describe("WindowAskHost", () => {
     expect(document.querySelector("[data-octant-window-ask]")).toBeNull();
   });
 
+  it("still ends a question as Cancel when the host unmounts before it acknowledged the dialog", async () => {
+    const { send, replies, unmount } = setup();
+    send({ requestId: 12, kind: "dialog", dialog });
+    unmount();
+    await waitFor(() => expect(replies).toHaveLength(2));
+    // The desktop refuses a choice before `shown`, so the acknowledgement goes first.
+    expect(replies).toEqual([
+      { requestId: 12, answer: { kind: "shown" } },
+      { requestId: 12, answer: { kind: "choice", index: 0 } },
+    ]);
+  });
+
+  it("subscribes only once the dialog's container exists, so no question is acknowledged with nothing to draw it", () => {
+    const containerAtSubscribe: Array<boolean> = [];
+    const bridge = {
+      subscribeWindowAskRequest: () => {
+        containerAtSubscribe.push(document.querySelector("[data-octant-window-ask]") !== null);
+        return () => undefined;
+      },
+      replyWindowAsk: vi.fn(async () => true),
+    } as unknown as OctantHostBridge;
+    render(<WindowAskHost hostBridge={bridge} onNotice={vi.fn()} onNoticeDismissed={vi.fn()} />);
+    expect(containerAtSubscribe).toEqual([true]);
+  });
+
   it("keeps page shortcuts from running while the question is open, and lets them run again after", async () => {
     // Page shortcuts listen on the window, in the bubble or the capture phase.
     const bubble = vi.fn();

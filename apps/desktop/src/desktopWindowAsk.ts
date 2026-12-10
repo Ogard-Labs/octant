@@ -77,6 +77,8 @@ export interface DesktopWindowAsk {
   /** Feeds the window's reply IPC; `true` only when it moved this window's own question. */
   readonly reply: (window: BrowserWindow, payload: unknown) => boolean;
   readonly invalidate: (window: BrowserWindow) => void;
+  /** Whether any window has a dialog (not a notice) open: its page is inert until it ends. */
+  readonly dialogOpen: () => boolean;
 }
 
 export function createDesktopWindowAsk(options?: {
@@ -226,6 +228,7 @@ export function createDesktopWindowAsk(options?: {
       const question = questions.get(window);
       if (question !== undefined) end(window, question, goneOutcome(question));
     },
+    dialogOpen: () => [...questions.values()].some((question) => !question.notice),
   };
 }
 

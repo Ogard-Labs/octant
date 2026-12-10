@@ -93,6 +93,7 @@ export function WindowAskHost(props: {
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
   const activeId = useRef(0);
   const activeCancel = useRef(0);
+  const acknowledged = useRef(false);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (subscribe === undefined) return;
@@ -109,11 +110,15 @@ export function WindowAskHost(props: {
   const leave = (requestId: number) => {
     if (activeId.current !== requestId) return;
     activeId.current = 0;
+    acknowledged.current = false;
     setAsked(undefined);
   };
 
   useEffect(() => {
-    if (subscribe === undefined || reply === undefined) return;
+    // A question that arrives before the container exists would be
+    // acknowledged with nothing drawn, and the next run would cancel it. Until
+    // then the desktop's acknowledgement bound passes and it asks natively.
+    if (subscribe === undefined || reply === undefined || container === null) return;
     const unsubscribe = subscribe((request) => {
       if (request.kind === "dismiss") {
         onNoticeDismissed.current(request.requestId);
@@ -133,20 +138,20 @@ export function WindowAskHost(props: {
       // The desktop asks one question per window; a second never replaces the first.
       if (activeId.current !== 0) return;
       activeId.current = request.requestId;
+      acknowledged.current = false;
       activeCancel.current = request.dialog.cancelId;
       onQuestionShown.current?.();
       // Outside `body` the dialog does not inherit the page's type, so it takes it.
-      if (container !== null) {
-        const type = getComputedStyle(document.body);
-        container.style.fontFamily = type.fontFamily;
-        container.style.fontSize = type.fontSize;
-        container.style.lineHeight = type.lineHeight;
-        container.style.color = type.color;
-      }
+      const type = getComputedStyle(document.body);
+      container.style.fontFamily = type.fontFamily;
+      container.style.fontSize = type.fontSize;
+      container.style.lineHeight = type.lineHeight;
+      container.style.color = type.color;
       setAsked({ requestId: request.requestId, ...request.dialog });
       // The dialog commits before the acknowledgement: `shown` is only true once mounted.
       requestAnimationFrame(() => {
         if (activeId.current !== request.requestId) return;
+        acknowledged.current = true;
         void reply(request.requestId, { kind: "shown" }).then(
           (accepted) => {
             if (!accepted) leave(request.requestId);
@@ -159,7 +164,12 @@ export function WindowAskHost(props: {
       unsubscribe();
       const open = activeId.current;
       if (open !== 0) {
-        void reply(open, { kind: "choice", index: activeCancel.current }).catch(() => undefined);
+        const cancel = () =>
+          reply(open, { kind: "choice", index: activeCancel.current }).catch(() => undefined);
+        // The desktop refuses a choice before `shown`: a host that unmounts
+        // ahead of its acknowledgement sends that first, so Cancel still counts.
+        if (acknowledged.current) void cancel();
+        else void reply(open, { kind: "shown" }).then(cancel, () => undefined);
         leave(open);
       }
     };

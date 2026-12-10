@@ -81,6 +81,21 @@ describe("desktopWindowAsk", () => {
     vi.useRealTimers();
   });
 
+  it("reports a dialog open from the ask until it ends, and never a notice", async () => {
+    const { ask, window } = setup();
+    expect(ask.dialogOpen()).toBe(false);
+    const outcome = ask.ask(window, dialog);
+    expect(ask.dialogOpen()).toBe(true);
+    const { requestId } = lastRequest(window);
+    ask.reply(window, { requestId, answer: "shown" });
+    ask.reply(window, { requestId, answer: "choice", index: 0 });
+    await outcome;
+    expect(ask.dialogOpen()).toBe(false);
+    void ask.notify(window, { title: "T", detail: "D", tone: "warning" });
+    expect(ask.dialogOpen()).toBe(false);
+    vi.useRealTimers();
+  });
+
   it("falls back when the renderer never acknowledges and takes the dialog back", async () => {
     const { ask, window } = setup();
     const outcome = ask.ask(window, dialog);

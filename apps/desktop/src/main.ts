@@ -6511,6 +6511,7 @@ function installApplicationMenu(): void {
     appName: app.name,
     developerTools,
     viewShortcuts: viewMenuShortcuts,
+    pageIsInert: windowAsk.dialogOpen,
     onViewCommand: (command: ViewMenuCommand) => {
       const window = BrowserWindow.getFocusedWindow() ?? mainWindow;
       if (window === undefined || window.isDestroyed()) return;
