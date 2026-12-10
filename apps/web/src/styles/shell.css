@@ -1409,7 +1409,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
   /* A row is the sum of its lines and 8px above and below them (4px compact):
-     20px for the title (14px text) and 16px for each quiet line (12px meta)
+     20px for the title (14px text) and 16px for each quiet line (13px meta)
      with a 2px gap between lines, giving single-line rows 36px and two-line
      rows crisp plush breathing room (maintainer request, 2026-12-07). */
   --thread-line-context: 16px;
