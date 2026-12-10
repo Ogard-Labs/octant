@@ -5885,7 +5885,15 @@ browser's own command).
   the warning names open sessions without claiming they are executing turns.
   When this host is in a hub and another member can take one of its threads,
   the confirmation adds **Move threads first…**, which opens Prepare to shut
-  down (above) instead of quitting; Cancel stays the default.
+  down (above) instead of quitting; Cancel stays the default. The
+  confirmation is an in-app dialog centred in a window, not a
+  native sheet (maintainer request, 2026-12-10). The window asked is the
+  focused one, else the main one, else the first ready one, and only a visible,
+  un-minimised, enabled window is asked, and only while the app is active; otherwise, or when none
+  answers within 2 seconds or the window stops responding, the native dialog
+  with the same words and buttons appears instead. A window that closes, crashes
+  or reloads while the question is open counts as Cancel, and no native dialog
+  opens while an update restart or the system is quitting.
   Once the person confirms, quitting never waits on a person: a
   failed or stalled window-state save or host stop is logged rather than shown
   in an alert, and a fixed deadline ends the app (after force-stopping the

@@ -2745,6 +2745,11 @@ sheets share `--oct-z-floating`; popups stand above them.
   host. A failure from a part that loads on first use and a failed Open in
   also say so here, through the window's notice, each with its own title and
   tone, never a shared heading.
+- **Host notices** (a failed host restart, a thread that could not be opened
+  from the menu bar) stay in that stack until the person dismisses them: they
+  are kept apart from the window's single notice slot, so the next notice never
+  replaces one before it is read, at most three are held, and a newer one
+  pushes the oldest out.
 - **Thread notices** go with their thread (maintainer request, 2026-12-10): what
   happened in the thread the person is looking at (a link that opened outside
   Octant, a terminal that could not be stopped, a failed command, the Reply
@@ -2752,6 +2757,11 @@ sheets share `--oct-z-floating`; popups stand above them.
   above that thread's composer, in the one tone set (neutral, warning, danger).
   It uses the composer's notice recipe; the cards that ask are a separate,
   locked family ([Cards above the composer](#cards-above-the-composer)).
+- **Questions about the whole app**, such as the quit confirmation, are an
+  `OctantConfirmDialog` centred in the window the person is using, never a
+  native sheet (maintainer request, 2026-12-10). The native dialog is only the
+  fallback when no window can show it
+  ([host lifecycle](docs/design/host-lifecycle.md)).
 - **Field errors** stay by their field; a warning to review stays inline.
 - **A lost connection to this computer's host** is one notice in the window's
   stack ("Can't reach this computer", with **Retry now**), however many panes

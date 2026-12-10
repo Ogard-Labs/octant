@@ -695,6 +695,8 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
+import { WindowAskHost } from "./shell/WindowAskHost";
+import { HostNotices, addHostNotice, removeHostNotice, type HostNotice } from "./shell/HostNotices";
 import {
   loadTerminalCloses,
   runningProgramOf,
@@ -2641,6 +2643,8 @@ function LaunchedShell(
   // The row menu closes before this operation finishes. Keep its progress or
   // result available until the user dismisses it or a later operation replaces it.
   const [windowNotice, setWindowNotice] = useState<WindowNotice>();
+  // The desktop's own failures stay here until dismissed; the slot above is replaced by the next notice.
+  const [hostNotices, setHostNotices] = useState<ReadonlyArray<HostNotice>>([]);
   const threadNotices = useThreadNoticeStore();
   const hostConnection = useHostConnectionReports();
   const [noticeStack, setNoticeStack] = useState<HTMLElement | null>(null);
@@ -12054,6 +12058,14 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
+      <WindowAskHost
+        hostBridge={props.hostBridge}
+        onNotice={(id, notice) =>
+          setHostNotices((current) => addHostNotice(current, { id, notice }))
+        }
+        onNoticeDismissed={(id) => setHostNotices((current) => removeHostNotice(current, id))}
+        onQuestionShown={() => setQuitHintVisible(false)}
+      />
       <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
@@ -12307,6 +12319,10 @@ function LaunchedShell(
             <LazyThreadRestUndoHost hostKey={props.launch.serverUrl} />
           </Suspense>
         </LazyPartBoundary>
+        <HostNotices
+          notices={hostNotices}
+          onDismiss={(id) => setHostNotices((current) => removeHostNotice(current, id))}
+        />
         {windowNotice === undefined ? null : (
           <OctantToast
             detail={windowNotice.detail}

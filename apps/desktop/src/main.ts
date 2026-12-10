@@ -8,6 +8,11 @@ import {
   createDesktopFilesClose,
   shouldPreflightNativeQuit,
 } from "./desktopFilesClose";
+import {
+  chooseQuestionWindow,
+  createDesktopWindowAsk,
+  noticeInWindowOrNative,
+} from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
 import { showHostRecovery } from "./hostRecoveryWindow";
 import {
@@ -361,6 +366,7 @@ import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from
 import { ShutdownBatchOwner } from "./shutdownBatchOwner";
 import {
   MOVE_THREADS_FIRST_RESPONSE,
+  askQuitConfirmation,
   buildQuitConfirmation,
   evaluateQuitRequest,
 } from "./quitGuard";
@@ -1792,6 +1798,11 @@ const filesClose = createDesktopFilesClose({
       log: writeDiagnostic,
     }),
 });
+/**
+ * Questions the host puts in a window instead of a native sheet. Each caller
+ * keeps its native dialog as the fallback for a window that cannot answer.
+ */
+const windowAsk = createDesktopWindowAsk();
 /** The window set an interactive Quit's Files preflight approved. */
 let interactiveQuitWindows: ReadonlyArray<BrowserWindow> | undefined;
 // A retained-host window close keeps its old direct path — no dialog — but
@@ -2787,10 +2798,10 @@ const desktopBackendSupervisor = createDesktopBackendSupervisor({
   reportFatal: (error) => {
     keepAwakeController?.hostStopped();
     desktopRemoteUpdateController?.hostStopped();
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant could not restart its local server",
       formatDesktopStartupFailure(error),
+      "danger",
     );
     hostLifecycle.setActivity({
       activeAgentCount: 0,
@@ -3205,6 +3216,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         hostLifecycle.onLastWindowClosed();
       });
       filesClose.install(window);
+      windowAsk.install(window);
       installIpcHandlers();
     },
     load: async (window) => {
@@ -3553,6 +3565,7 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
           void closeAuthority().finally(() => secondaryWindowLifecycles.delete(lifecycle));
         });
         filesClose.install(window);
+        windowAsk.install(window);
         installIpcHandlers();
       },
       load: async (window) => {
@@ -3682,15 +3695,13 @@ function updateHostTray(): void {
           )
             .then((result) => {
               if (result === "offer-window-unavailable")
-                showNoticeWithoutBlocking(
-                  mainWindow,
+                showHostNotice(
                   "Octant could not open that thread",
                   "The window that raised this offer is no longer available.",
                 );
             })
             .catch(() => {
-              showNoticeWithoutBlocking(
-                mainWindow,
+              showHostNotice(
                 "Octant could not open that thread",
                 "Open Octant and choose the thread from the sidebar.",
               );
@@ -3933,8 +3944,7 @@ async function runMenuBarAction(
       requestInteractiveQuit();
     }
   } catch {
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant host action unavailable",
       "The selected host action was not authorized or could not be completed.",
     );
@@ -4225,6 +4235,9 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.filesCloseReply, (event, payload: unknown) =>
     filesClose.reply(ownedTopLevelWindowContext(event).window, payload),
+  );
+  ipcMain.handle(IPC_CHANNELS.windowAskReply, (event, payload: unknown) =>
+    windowAsk.reply(ownedTopLevelWindowContext(event).window, payload),
   );
   ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown) => {
     const { window } = ownedTopLevelWindowContext(event);
@@ -5848,6 +5861,41 @@ async function shutdownSecondaryProjectWindows(): Promise<void> {
   for (const lifecycle of lifecycles) secondaryWindowLifecycles.delete(lifecycle);
 }
 
+/**
+ * Tells a person something went wrong while the app keeps running: a notice in
+ * the notice stack of the window they are looking at when that window can draw
+ * it, otherwise the native notice (a sheet on a visible window, or a small
+ * window of its own). A window that does not acknowledge in time never leaves
+ * the person without the notice.
+ */
+function showHostNotice(
+  title: string,
+  message: string,
+  tone: "warning" | "danger" = "warning",
+): void {
+  void noticeInWindowOrNative({
+    window: windowForQuestion("notice"),
+    notice: { title, detail: message, tone },
+    notify: windowAsk.notify,
+    native: () => showNoticeWithoutBlocking(mainWindow, title, message),
+  });
+}
+
+/**
+ * The window a question for the whole app goes to, if any window should be
+ * asked at all (see `chooseQuestionWindow`); otherwise the native fallback.
+ */
+function windowForQuestion(purpose: "quit" | "notice"): BrowserWindow | undefined {
+  const focused = BrowserWindow.getFocusedWindow();
+  return chooseQuestionWindow({
+    open: desktopWindows.active().map(({ window }) => window),
+    focused,
+    main: mainWindow,
+    appActive: focused !== null,
+    purpose,
+  });
+}
+
 async function confirmQuitWithActiveWork(
   snapshot: ReturnType<typeof hostLifecycle.snapshot>,
 ): Promise<boolean> {
@@ -5858,17 +5906,35 @@ async function confirmQuitWithActiveWork(
     ...copy,
     buttons: [...copy.buttons],
   };
-  const result =
-    mainWindow === undefined
-      ? await dialog.showMessageBox(options)
-      : await dialog.showMessageBox(mainWindow, options);
+  const response = await askQuitConfirmation({
+    copy,
+    askWindow: (question) => {
+      const window = windowForQuestion("quit");
+      return window === undefined
+        ? Promise.resolve({ status: "unavailable" })
+        : windowAsk.ask(window, {
+            title: question.title,
+            message: question.message,
+            detail: question.detail,
+            buttons: question.buttons,
+            cancelId: question.cancelId,
+          });
+    },
+    // A window-less box would block an update restart or the system's exit.
+    nativeAllowed: () => !quittingForNativeUpdate && !systemShuttingDown(),
+    askNative: async () =>
+      (mainWindow === undefined
+        ? await dialog.showMessageBox(options)
+        : await dialog.showMessageBox(mainWindow, options)
+      ).response,
+  });
   // Move threads first… opens Prepare to shut down instead of quitting; it
   // ends with Quit Octant, which comes back through this same confirmation.
-  if (offerMove && result.response === MOVE_THREADS_FIRST_RESPONSE) {
+  if (offerMove && response === MOVE_THREADS_FIRST_RESPONSE) {
     openPrepareToShutDown({ fromQuit: true });
     return false;
   }
-  return result.response === 1;
+  return response === 1;
 }
 
 /**
@@ -6445,6 +6511,7 @@ function installApplicationMenu(): void {
     appName: app.name,
     developerTools,
     viewShortcuts: viewMenuShortcuts,
+    pageIsInert: windowAsk.dialogOpen,
     onViewCommand: (command: ViewMenuCommand) => {
       const window = BrowserWindow.getFocusedWindow() ?? mainWindow;
       if (window === undefined || window.isDestroyed()) return;
