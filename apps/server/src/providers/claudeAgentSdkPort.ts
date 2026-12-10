@@ -760,6 +760,23 @@ export interface ClaudeUserMessage {
     signal: AbortSignal,
     toolUseId?: string,
   ) => Promise<ManagedToolAnswer>;
+  /**
+   * Keeps the currently offered app-managed tool list and callback intact
+   * instead of replacing them, used when steering an active or held turn.
+   */
+  readonly keepAppTools?: boolean;
+  /**
+   * Mid-turn steering message injected into an active turn. Claude may fold it
+   * into the running turn's single result or, if it lands after the last tool
+   * boundary, fire `UserPromptSubmit` and run it as a follow-on turn. Cost
+   * tracking keeps the active turn's baseline and pending-input count.
+   */
+  readonly midTurnSteer?: boolean;
+  /**
+   * Called when `UserPromptSubmit` matches this mid-turn steer, proving it did
+   * not fold into the running turn and started a follow-on turn of its own.
+   */
+  readonly onSteerStartedTurn?: () => void;
 }
 
 export interface ClaudeQueryPort {
@@ -772,6 +789,13 @@ export interface ClaudeQueryPort {
    */
   readonly sessionId: Effect.Effect<string, ProviderFailure>;
   readonly messages: Stream.Stream<ClaudeDecodedMessage, ProviderFailure>;
+  /**
+   * True while the port has already received a `result` from the SDK and is
+   * awaiting its post-turn context-usage query before delivering it downstream.
+   * Mid-turn steering refuses during this window so a steer cannot race ahead
+   * of an already-emitted `result`/`idle` pair.
+   */
+  readonly isResultSettling?: () => boolean;
   readonly send: (message: ClaudeUserMessage) => Effect.Effect<void, ProviderFailure>;
   /**
    * Sends the runtime's own `/compact` command. It is a control input, not a
@@ -1721,8 +1745,18 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
           // context-free message take the context of a later one with the
           // same text, a turn early, leaving its own turn without any.
           const submissions: Array<
-            Pick<ClaudeUserMessage, "text" | "context" | "onContextDelivered">
+            Pick<
+              ClaudeUserMessage,
+              "text" | "context" | "onContextDelivered" | "onSteerStartedTurn"
+            > & {
+              readonly midTurnSteer?: boolean;
+            }
           > = [];
+          const dropMidTurnSteerSubmissions = () => {
+            for (let index = submissions.length - 1; index >= 0; index -= 1) {
+              if (submissions[index]?.midTurnSteer === true) submissions.splice(index, 1);
+            }
+          };
           let query: ClaudeAgentSdkQueryLike | undefined;
           let initializedSessionId: string | undefined;
           let costBaseline: number | undefined;
@@ -1852,6 +1886,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 );
                 if (index === -1) return {};
                 const [pending] = submissions.splice(0, index + 1).slice(-1);
+                if (pending?.midTurnSteer === true) {
+                  pending.onSteerStartedTurn?.();
+                }
                 if (pending?.context === undefined) return {};
                 pending.onContextDelivered?.();
                 return {
@@ -2280,17 +2317,23 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               Stream.mapEffect((message) =>
                 message.kind === "result" && !contextUsageUnavailable
                   ? Effect.promise(async () => {
-                      const answer = await askContextUsage(query!, TURN_CONTEXT_USAGE_TIMEOUT_MS);
-                      if (answer === undefined) contextUsageUnavailable = true;
-                      const contextBreakdown = decodeContextBreakdown(answer);
-                      return contextBreakdown === undefined
-                        ? message
-                        : { ...message, contextBreakdown };
+                      resultSettling = true;
+                      try {
+                        const answer = await askContextUsage(query!, TURN_CONTEXT_USAGE_TIMEOUT_MS);
+                        if (answer === undefined) contextUsageUnavailable = true;
+                        const contextBreakdown = decodeContextBreakdown(answer);
+                        return contextBreakdown === undefined
+                          ? message
+                          : { ...message, contextBreakdown };
+                      } finally {
+                        resultSettling = false;
+                      }
                     })
                   : Effect.succeed(message),
               ),
             );
             let contextUsageUnavailable = false;
+            let resultSettling = false;
             let messageStreamClaimed = false;
             const messages = Stream.unwrap(
               Effect.sync(() => {
@@ -2315,6 +2358,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 catch: (error) => sanitizeFailure(error, "session discovery"),
               }),
               messages,
+              isResultSettling: () => resultSettling,
               send: ({
                 text,
                 images = [],
@@ -2322,9 +2366,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 onContextDelivered,
                 appManagedTools = [],
                 onAppToolCall,
+                keepAppTools = false,
+                midTurnSteer = false,
+                onSteerStartedTurn,
               }) =>
                 request(async () => {
-                  if (appManagedTools.length > 0) {
+                  if (!keepAppTools && appManagedTools.length > 0) {
                     if (query?.setMcpServers === undefined || onAppToolCall === undefined) {
                       throw protocol("App tool transport is unavailable.");
                     }
@@ -2372,38 +2419,53 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                       }
                     }
                   }
-                  offeredToolNames = appManagedTools.map((tool) => managedName(tool.name));
-                  answerToolCall = onAppToolCall;
-                  // Read at each prompt, not from the last successful result:
-                  // a resumed session also contains interrupted/failed usage.
-                  // Overlapping inputs have no separable session-cost window.
-                  const separateCostWindow = pendingCostInputs === 0;
-                  pendingCostInputs += 1;
-                  costBaseline = undefined;
-                  const snapshot =
-                    query === undefined || costSnapshotUnavailable
-                      ? undefined
-                      : await askPlanUsage(query);
-                  if (snapshot === undefined) costSnapshotUnavailable = true;
-                  const total = object(object(snapshot)?.session)?.total_cost_usd;
-                  if (
-                    separateCostWindow &&
-                    pendingCostInputs === 1 &&
-                    typeof total === "number" &&
-                    Number.isFinite(total) &&
-                    total >= 0
-                  ) {
-                    costBaseline = total;
+                  if (!keepAppTools) {
+                    offeredToolNames = appManagedTools.map((tool) => managedName(tool.name));
+                    answerToolCall = onAppToolCall;
+                  }
+                  if (!midTurnSteer) {
+                    // Drop any unconsumed mid-turn steers left from an earlier
+                    // turn that folded without firing UserPromptSubmit, so a
+                    // later prompt with identical text cannot match one and
+                    // drop its own context.
+                    dropMidTurnSteerSubmissions();
+                    // Read at each prompt, not from the last successful result:
+                    // a resumed session also contains interrupted/failed usage.
+                    // Overlapping inputs have no separable session-cost window.
+                    const separateCostWindow = pendingCostInputs === 0;
+                    pendingCostInputs += 1;
+                    costBaseline = undefined;
+                    const snapshot =
+                      query === undefined || costSnapshotUnavailable
+                        ? undefined
+                        : await askPlanUsage(query);
+                    if (snapshot === undefined) costSnapshotUnavailable = true;
+                    const total = object(object(snapshot)?.session)?.total_cost_usd;
+                    if (
+                      separateCostWindow &&
+                      pendingCostInputs === 1 &&
+                      typeof total === "number" &&
+                      Number.isFinite(total) &&
+                      total >= 0
+                    ) {
+                      costBaseline = total;
+                    }
                   }
                   const messageId = crypto.randomUUID();
                   issuedMessageIds.add(messageId);
                   const submission =
                     context === undefined
-                      ? { text }
+                      ? {
+                          text,
+                          ...(midTurnSteer ? { midTurnSteer: true } : {}),
+                          ...(onSteerStartedTurn === undefined ? {} : { onSteerStartedTurn }),
+                        }
                       : {
                           text,
                           context,
                           ...(onContextDelivered === undefined ? {} : { onContextDelivered }),
+                          ...(midTurnSteer ? { midTurnSteer: true } : {}),
+                          ...(onSteerStartedTurn === undefined ? {} : { onSteerStartedTurn }),
                         };
                   submissions.push(submission);
                   try {

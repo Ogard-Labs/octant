@@ -4119,4 +4119,101 @@ describe("Claude running as itself", () => {
       ),
     );
   });
+
+  test("signals onSteerStartedTurn when UserPromptSubmit matches a mid-turn steer, drops folded steers before the next prompt, and reports isResultSettling while awaiting context usage", async () => {
+    let releaseContextUsage: (() => void) | undefined;
+    let contextUsageCalls = 0;
+    let observedSettlingDuringContextUsage = false;
+    let readSettling: (() => boolean) | undefined;
+    const harness = makeHarness([
+      safeRuntimeInitialization,
+      {
+        type: "result",
+        subtype: "success",
+        session_id: "session-1",
+        total_cost_usd: 0.01,
+        usage: { input_tokens: 10, output_tokens: 5 },
+        is_error: false,
+        result: "ok",
+      },
+    ]);
+    harness.query.getContextUsage = async () => {
+      contextUsageCalls += 1;
+      if (contextUsageCalls === 1) return undefined;
+      observedSettlingDuringContextUsage = readSettling?.() === true;
+      await new Promise<void>((resolve) => {
+        releaseContextUsage = resolve;
+      });
+      return undefined;
+    };
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery(openInput);
+          readSettling = () => query.isResultSettling?.() === true;
+          const iterator = harness.invocation!.prompt[Symbol.asyncIterator]();
+          const promptHook = harness.invocation?.options.hooks.UserPromptSubmit[0]?.hooks[0];
+          if (promptHook === undefined) throw new Error("Expected the prompt hook.");
+          const signal = new AbortController().signal;
+          const submit = (prompt: string) =>
+            Effect.promise(() =>
+              promptHook(
+                { hook_event_name: "UserPromptSubmit", prompt, session_id: "session-1" },
+                undefined,
+                { signal },
+              ),
+            );
+
+          // 1. Mid-turn steer that triggers UserPromptSubmit notifies onSteerStartedTurn.
+          const steerTurnStarted = vi.fn();
+          yield* query.send({
+            text: "late steer",
+            keepAppTools: true,
+            midTurnSteer: true,
+            onSteerStartedTurn: steerTurnStarted,
+          });
+          yield* Effect.promise(() => iterator.next());
+          expect(yield* submit("late steer")).toEqual({});
+          expect(steerTurnStarted).toHaveBeenCalledTimes(1);
+
+          // 2. Folded mid-turn steer ("continue") is dropped when the next non-steer prompt arrives.
+          yield* query.send({
+            text: "continue",
+            keepAppTools: true,
+            midTurnSteer: true,
+          });
+          yield* Effect.promise(() => iterator.next());
+          const contextDelivered = vi.fn();
+          yield* query.send({
+            text: "continue",
+            context: "Fresh turn rules.",
+            onContextDelivered: contextDelivered,
+          });
+          yield* Effect.promise(() => iterator.next());
+          expect(yield* submit("continue")).toEqual({
+            hookSpecificOutput: {
+              hookEventName: "UserPromptSubmit",
+              additionalContext: "Fresh turn rules.",
+            },
+          });
+          expect(contextDelivered).toHaveBeenCalledTimes(1);
+
+          // 3. isResultSettling() is true while post-turn context usage is in flight.
+          expect(query.isResultSettling?.()).toBe(false);
+          const drained = Effect.runPromise(Stream.runDrain(query.messages));
+          yield* Effect.promise(async () => {
+            while (releaseContextUsage === undefined) {
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+          });
+          expect(observedSettlingDuringContextUsage).toBe(true);
+          expect(query.isResultSettling?.()).toBe(true);
+          releaseContextUsage?.();
+          yield* Effect.promise(() => drained);
+          expect(query.isResultSettling?.()).toBe(false);
+        }),
+      ),
+    );
+  });
 });

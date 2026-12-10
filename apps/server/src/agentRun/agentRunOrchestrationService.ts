@@ -117,6 +117,7 @@ export interface AgentRunProcessSupervisorPort {
   readonly steer?: (input: {
     readonly runId: AgentRunId;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }) => Promise<"steered" | "unsupported">;
 }
 
@@ -1056,6 +1057,7 @@ export class AgentRunOrchestrationService {
     readonly runId: AgentRunId;
     readonly expectedVersion: number;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }): Promise<AgentRunCommandResult> {
     const current = this.#persistence.getById(input.runId);
     if (current === undefined) {
@@ -1082,6 +1084,7 @@ export class AgentRunOrchestrationService {
     const outcome = await this.#processes.steer({
       runId: input.runId,
       message: input.message,
+      ...(input.source === undefined ? {} : { source: input.source }),
     });
     if (outcome !== "steered") {
       return {

@@ -2209,7 +2209,15 @@ export function wireRemote(deps: RemoteDependencies) {
             : { stageEvidence: deps.routeCodeService.stageEvidence }),
           ...(deps.routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: deps.routeCodeService.executeOperation }),
+            : (() => {
+                const execute = deps.routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
         }),
       },
       onError: (message, error) => console.error(`[delegation-result] ${message}`, error),

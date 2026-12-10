@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAgentRunId,
@@ -97,6 +97,7 @@ function tool(
       start?: () => ReturnType<AgentRunOrchestrationService["start"]>;
     };
     resume?: AgentRunOrchestrationService["resume"];
+    steer?: AgentRunOrchestrationService["steer"];
     runs?: ReadonlyArray<AgentRun>;
     summary?: ReadonlyArray<AgentRunParentSummaryEntry>;
     authorizeCancel?: (run: AgentRun) => boolean;
@@ -182,6 +183,7 @@ function tool(
           ] as never;
         },
         ...(options.resume === undefined ? {} : { resume: options.resume }),
+        ...(options.steer === undefined ? {} : { steer: options.steer }),
       },
       persistence: {
         parentSummary: () => options.summary ?? [],
@@ -3981,5 +3983,113 @@ describe("following up and answering a helper on another member", () => {
         { requestId: OTHER, waitingOn: { kind: "question", requestId: OTHER_QUESTION } },
       ],
     });
+  });
+
+  it("steers a running managed child mid-turn with lead attribution and points completed children to follow-up", async () => {
+    const steered: Array<{
+      readonly runId: string;
+      readonly expectedVersion: number;
+      readonly message: string;
+      readonly source?: "person" | "lead";
+    }> = [];
+    const running = queuedRun({
+      lifecycleStatus: "running",
+      executionKind: "octant-managed",
+      routingReceipt: { mode: "chat" } as AgentRun["routingReceipt"],
+    });
+    const { set } = tool({
+      runs: [running],
+      steer: async (input) => {
+        steered.push({
+          runId: String(input.runId),
+          expectedVersion: input.expectedVersion,
+          message: input.message,
+          ...(input.source === undefined ? {} : { source: input.source }),
+        });
+        return { kind: "run-updated", run: running };
+      },
+    });
+
+    const outcome = await call(set, {
+      operation: "steer",
+      runId: ids.run,
+      message: "The lead now has Gmail access; ask the lead for email codes instead.",
+    });
+    expect(outcome.result).toEqual({
+      status: "steered",
+      runId: ids.run,
+      version: running.version,
+    });
+    expect(steered).toEqual([
+      {
+        runId: ids.run,
+        expectedVersion: running.version,
+        message: "The lead now has Gmail access; ask the lead for email codes instead.",
+        source: "lead",
+      },
+    ]);
+
+    const completed = queuedRun({
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      routingReceipt: { mode: "chat" } as AgentRun["routingReceipt"],
+    });
+    const completedTool = tool({ runs: [completed] });
+    const refused = await call(completedTool.set, {
+      operation: "steer",
+      runId: ids.run,
+      message: "Too late",
+    });
+    expect(refused.result).toMatchObject({
+      status: "refused",
+      reason: "unsupported-transition",
+      message: expect.stringContaining("follow-up"),
+    });
+
+    // Near-limit lead steer accounts for the `[From parent lead]\n\n` prefix (max 4076 chars).
+    const tooLong = await call(set, {
+      operation: "steer",
+      runId: ids.run,
+      message: "a".repeat(4077),
+    });
+    expect(tooLong.result).toMatchObject({
+      status: "refused",
+      reason: "invalid-steer",
+    });
+
+    // Steering a completed remote helper is refused up front instead of restarting it.
+    const remoteFollowUp = vi.fn(async () => ({
+      status: "started" as const,
+      memberId: "member-1",
+      requestId: "req-next",
+    }));
+    const remoteTool = tool({
+      runs: [],
+      remote: {
+        start: async () => {
+          throw new Error("must not be asked");
+        },
+        list: () => [
+          {
+            requestId: "req-done",
+            memberId: "member-1",
+            state: "completed",
+            resultAvailable: true,
+          },
+        ],
+        followUp: remoteFollowUp,
+      },
+    });
+    const refusedRemote = await call(remoteTool.set, {
+      operation: "steer",
+      runId: "req-done",
+      message: "Steer completed remote",
+    });
+    expect(refusedRemote.result).toMatchObject({
+      status: "refused",
+      reason: "unsupported-transition",
+      message: expect.stringContaining("follow-up"),
+    });
+    expect(remoteFollowUp).not.toHaveBeenCalled();
   });
 });

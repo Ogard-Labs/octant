@@ -19,7 +19,6 @@ const NOT_INHERITED = [
   "octant_remember_person",
   "octant_report_finished",
   "octant_routines",
-  "octant_send_to_user",
   "octant_side_chat_list_files",
   "octant_side_chat_read_file",
   "octant_side_chat_search_files",
@@ -63,6 +62,8 @@ describe("the thread tools a child run inherits", () => {
       "octant_github",
       "octant_look",
       "octant_memory",
+      "octant_request_secret",
+      "octant_send_to_user",
       "octant_terminal",
       "octant_threads",
     ]);

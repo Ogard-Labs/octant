@@ -1396,21 +1396,33 @@ a runtime starts by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
 a fixed 16 until the maintainer decision of 2026-11-14), the person's turn
 completes and the session is stopped; at Full access there is no such count.
 A held turn takes messages (maintainer decision, 2026-11-14): a message the
-person sends while a turn is held, through the driver's `send` or `steer`,
-is delivered into it, the runtime answers it in a turn folded in as
+person sends while a turn is held and idle, through the driver's `send` or
+`steer`, is delivered into it, the runtime answers it in a turn folded in as
 `runtime-turn-started` with `trigger: "person-message"` (never counted), and
 the held completion waits for that answer. A message sent while a turn the
-runtime started is still open marks nothing, since that turn was already
-opened and counted as background work, so a later background start is never
-labelled as the person's. A steered message goes in as text, the turn's
-context inline as on a runtime without the prompt hook; one that carries
-images is refused with a reason (send them once the turn ends) rather than
-sent without them. `steer` answers `unsupported`
-when no turn is held, and the thread's message queue keeps the message for
-the next turn as it does for any running turn whose runtime does not steer.
-A Work or Code person's turn is never held (it completes with its reply), so
-a message sent into a running Claude Code turn there always waits for the
-next turn. A `Monitor` call that asks for a WebSocket (opened by the
+runtime started is already open is tracked as a mid-turn steer when the runtime
+reports `session-state`: if it folds into the open turn and the runtime goes
+`idle`, the steer flag clears so later background wakes remain labelled and
+counted as `background-task`; if it starts a follow-on turn before `idle` (or
+matches `UserPromptSubmit`), that follow-on turn opens as `person-message` and
+is not counted. Without `session-state`, a message sent into an open runtime
+turn marks nothing. A steered message goes in as text, the turn's context
+inline as on a runtime without the prompt hook; one that carries images is
+refused with a reason (send them once the turn ends) rather than sent without
+them. On an active turn whose runtime reports `session-state`
+(`pendingTurns > 0`, not compacting, no unattached idle runtime turn, and no
+result currently awaiting its post-turn context-usage check), `steer` delivers
+the message live into the running Claude Code session while preserving its
+offered app-managed tools and active-turn cost accounting, holds completion on
+the active result until `session-state: idle` (or until a follow-on turn
+confirmed by `UserPromptSubmit` finishes, even if a stale `idle` arrives first)
+so a steer that lands after the last tool boundary runs cleanly as a folded
+`person-message` runtime turn rather than closing the session, and returns
+`steered` (maintainer request, 2026-12-09). `steer` answers `unsupported` when
+no turn is active or held, while compacting, while a result is settling its
+post-turn context-usage check, or when the runtime does not report
+`session-state`, and the thread's message queue keeps the message for the next
+turn when `steer` is not accepted. A `Monitor` call that asks for a WebSocket (opened by the
 runtime process, outside the command sandbox and its network rules) or a
 watch for the whole session is refused before the gate. Plan keeps its
 read-only commands in the foreground: `run_in_background` is refused there.

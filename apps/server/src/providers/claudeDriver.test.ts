@@ -206,10 +206,19 @@ class FakeQuery implements ClaudeQueryPort {
   readonly close = vi.fn(() => Effect.void);
   /** Whether the prompt hook runs for each message, as it does unless a policy turns hooks off. */
   hookRuns = true;
+  settlingResult = false;
+  readonly isResultSettling = () => this.settlingResult;
+  lastSteerStartedTurn?: () => void;
   readonly send = vi.fn(
-    ({ text, context, onContextDelivered }: Parameters<ClaudeQueryPort["send"]>[0]) =>
+    ({
+      text,
+      context,
+      onContextDelivered,
+      onSteerStartedTurn,
+    }: Parameters<ClaudeQueryPort["send"]>[0]) =>
       Effect.sync(() => {
         this.sent.push(text);
+        if (onSteerStartedTurn !== undefined) this.lastSteerStartedTurn = onSteerStartedTurn;
         if (this.hookRuns && context !== undefined) onContextDelivered?.();
       }),
   );
@@ -9961,11 +9970,175 @@ describe("Claude background work", () => {
     await acquired.close();
   });
 
-  it("refuses to steer when no turn is held, so the message queue keeps it", async () => {
-    const { acquired } = await startTurn();
+  it("steers a message directly into an active turn while keeping its app tools, and refuses once the session is idle", async () => {
+    const { acquired, query, collected } = await startTurn();
     expect(
-      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "later" })),
+      await Effect.runPromise(
+        acquired.connection.steer!({ sessionId, message: "handle QA emails from the lead" }),
+      ),
+    ).toBe("steered");
+    expect(query.sent).toEqual(["run the tests", "handle QA emails from the lead"]);
+    await query.emit(text("Noted."));
+    await query.emit(completed(sdk));
+    // Folded steer: no follow-on turn starts, so idle releases the held completion.
+    await query.emit(state("idle"));
+    await collected;
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "too late" })),
     ).toBe("unsupported");
+    await acquired.close();
+  });
+
+  it("holds completion when a late active-turn steer runs as a follow-on person-message turn instead of closing the session", async () => {
+    for (const outlivesTurn of [false, true]) {
+      const f = harness("subscription", "current-session");
+      const acquired = await acquire(f.driver, "code");
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          outlivesTurn,
+        }),
+      );
+      const seen: ProviderRuntimeEvent[] = [];
+      const collected = Effect.runPromise(
+        Stream.runForEach(
+          Stream.unwrap(acquired.connection.subscribe).pipe(
+            Stream.filter((event) => event.sessionId === sessionId),
+            Stream.takeUntil((event) =>
+              ["completed", "failed", "interrupted", "waiting"].includes(event.kind),
+            ),
+          ),
+          (event) => Effect.sync(() => seen.push(event)),
+        ),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({
+          sessionId,
+          prompt: "run the tests",
+          attachments: [],
+          tools: [],
+        }),
+      );
+      const query = f.queries[0]!;
+      await query.emit(state("running"));
+      expect(
+        await Effect.runPromise(
+          acquired.connection.steer!({ sessionId, message: "also verify OTP" }),
+        ),
+      ).toBe("steered");
+      // Result #1 arrives before the steer is consumed: must hold, not complete or close.
+      await query.emit(text("First reply."));
+      await query.emit(completed(sdk));
+      expect(seen.some((event) => event.kind === "completed")).toBe(false);
+      expect(query.close).not.toHaveBeenCalled();
+
+      // The SDK drain loop starts turn #2 for the steered message as person-message.
+      await query.emit(state("running"));
+      await query.emit(text("Verified OTP."));
+      await query.emit(completed(sdk));
+      if (!outlivesTurn) {
+        await query.emit(state("idle"));
+      }
+      await collected;
+
+      expect(
+        seen
+          .filter((event) => event.kind === "runtime-turn-started")
+          .map((event) => (event.kind === "runtime-turn-started" ? event.trigger : undefined)),
+      ).toEqual(["person-message"]);
+      expect(seen.filter((event) => event.kind === "completed")).toHaveLength(1);
+      expect(query.close).not.toHaveBeenCalled();
+      await acquired.close();
+    }
+  });
+
+  it("refuses active-turn steering when the runtime has not reported session-state", async () => {
+    const f = harness("subscription", "current-session");
+    const acquired = await acquire(f.driver, "code");
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "run the tests", attachments: [], tools: [] }),
+    );
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "steer now" })),
+    ).toBe("unsupported");
+    await acquired.close();
+  });
+
+  it("refuses active-turn steering while a result is settling context usage, and holds across a stale idle once UserPromptSubmit confirms a steer turn", async () => {
+    const { acquired, query, seen, collected } = await startTurn();
+    query.settlingResult = true;
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "during settle" })),
+    ).toBe("unsupported");
+    expect(query.sent).toEqual(["run the tests"]);
+
+    query.settlingResult = false;
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "raced steer" })),
+    ).toBe("steered");
+    // Simulate the race where the SDK already emitted result #1 + idle before reading the steer,
+    // then fired UserPromptSubmit for the steer while result #1 was still in flight.
+    query.lastSteerStartedTurn?.();
+    await query.emit(text("First reply."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    expect(seen.some((event) => event.kind === "completed")).toBe(false);
+    expect(query.close).not.toHaveBeenCalled();
+
+    await query.emit(state("running"));
+    await query.emit(text("Steered reply."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await collected;
+
+    expect(
+      seen
+        .filter((event) => event.kind === "runtime-turn-started")
+        .map((event) => (event.kind === "runtime-turn-started" ? event.trigger : undefined)),
+    ).toEqual(["person-message"]);
+    expect(seen.filter((event) => event.kind === "completed")).toHaveLength(1);
+    expect(query.close).not.toHaveBeenCalled();
+    await acquired.close();
+  });
+
+  it("ignores a late UserPromptSubmit hook whose follow-on turn already opened via running inside a held turn with background work", async () => {
+    const { acquired, query, seen, collected } = await startTurn({ runtimeTurnsPerTurn: () => 2 });
+    await query.emit(backgroundStarted);
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await query.emit(backgroundEnded);
+    await query.emit(state("running"));
+    await query.emit(text("Reading the results."));
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "late steer" })),
+    ).toBe("steered");
+    await query.emit({ ...backgroundStarted, taskId: "bash-2" });
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    // The runtime opens the follow-on turn via `running` before firing `UserPromptSubmit`.
+    await query.emit(state("running"));
+    query.lastSteerStartedTurn?.();
+    await query.emit(text("Answered steer."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    // A subsequent background wake must still open as `background-task` and count against the limit.
+    await query.emit({ ...backgroundEnded, taskId: "bash-2" });
+    await query.emit(state("running"));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await collected;
+
+    expect(
+      seen
+        .filter((event) => event.kind === "runtime-turn-started")
+        .map((event) => (event.kind === "runtime-turn-started" ? event.trigger : undefined)),
+    ).toEqual(["background-task", "background-task"]);
+    expect(seen.filter((event) => event.kind === "completed")).toHaveLength(1);
     await acquired.close();
   });
 
@@ -10153,6 +10326,63 @@ describe("Claude background work", () => {
       await expect(decision).resolves.toMatchObject({ behavior: "allow" });
       await query.emit(completed(sdk));
       await runtimeTurn;
+      await acquired.close();
+    });
+
+    it("completes cleanly when a late UserPromptSubmit hook arrives after a kept-session follow-on turn already opened via running", async () => {
+      const { acquired, query, seen, collected, follow } = await startKeptTurn();
+      expect(
+        await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "late steer" })),
+      ).toBe("steered");
+      await query.emit(completed(sdk));
+      await query.emit(state("idle"));
+      await collected;
+
+      // The CLI emits `running` before dequeuing the steer and firing `UserPromptSubmit`.
+      await query.emit(state("running"));
+      query.lastSteerStartedTurn?.();
+      await query.emit(text("Steered reply."));
+      await query.emit(completed(sdk));
+      await query.emit(state("idle"));
+
+      const nextTurn = await follow();
+      await Effect.runPromise(acquired.connection.attachRuntimeTurn!(sessionId));
+      await nextTurn.done;
+      expect(seen.at(-1)).toMatchObject({ kind: "completed" });
+      await acquired.close();
+    });
+
+    it("refuses steering an open held runtime turn in a kept session while a result is settling even with background tasks", async () => {
+      const { acquired, query, collected } = await startKeptTurn();
+      await query.emit(backgroundStarted);
+      expect(
+        await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "first steer" })),
+      ).toBe("steered");
+      await query.emit(completed(sdk));
+      await query.emit(state("running"));
+      query.settlingResult = true;
+      expect(
+        await Effect.runPromise(
+          acquired.connection.steer!({ sessionId, message: "during settle" }),
+        ),
+      ).toBe("unsupported");
+      const refusedSend = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.send({
+            sessionId,
+            prompt: "send during settle",
+            attachments: [],
+            tools: [],
+          }),
+        ),
+      );
+      expect(refusedSend).toMatchObject({
+        category: "unavailable",
+        message: "Claude is finishing the current turn. Retry once it ends.",
+      });
+      query.settlingResult = false;
+      await query.emit(completed(sdk));
+      await collected;
       await acquired.close();
     });
 

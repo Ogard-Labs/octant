@@ -23,7 +23,9 @@ import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
+import type { AgentRunChildToolHost } from "../agentRun/agentRunChildTools";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
+import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
 import type { DeclineReasonRecorder } from "./workRequestState";
 import { readDeviceAccessLevel } from "../persistence/remoteAccessProjection";
@@ -170,11 +172,12 @@ export function threadSecretReach(
       const scopeId = decodeWindowId(reader.scopeId);
       if (!scopeCurrent(scopeId)) return false;
       if (reader.paired) return !deps.isLocalWindow(scopeId);
-      // A window answers a paired device's card, never another window's, and
-      // only for a thread it could drive itself.
+      // A window answers a paired device's card or a host-started coordinator/worker
+      // turn's card, never another window's, and only for a thread it could drive itself.
+      const raisedWindow = decodeWindowId(raised.windowId);
       return (
         deps.isLocalWindow(scopeId) &&
-        deps.isPairedDeviceScope(decodeWindowId(raised.windowId)) &&
+        (deps.isPairedDeviceScope(raisedWindow) || isRoutineHostScope(raisedWindow)) &&
         deps.browserAuthority.canAccessWindow(
           scopeId,
           decodeBrowserThreadId(raised.threadId),
@@ -301,6 +304,22 @@ export function codeThreadUsesHandle(input: {
   };
 }
 
+/**
+ * A coordinator thread or its worker running a host-started interactive turn
+ * (never a routine). Its cards appear in the worker thread, Needs you, and the
+ * coordinator's Worker requests stack, where any local window for that Project
+ * or a person-paired Full device can answer them.
+ */
+export function isCoordinatorHostTurn(
+  windowId: WindowId,
+  thread: Pick<CodeThread, "coordinator" | "coordinatorThreadId">,
+): boolean {
+  return (
+    isRoutineHostScope(windowId) &&
+    (thread.coordinator === true || thread.coordinatorThreadId !== undefined)
+  );
+}
+
 export function codeThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
@@ -311,6 +330,12 @@ export function codeThreadSecrets(
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
     readonly routineRun: boolean;
+    /**
+     * True only for local host-owned coordinator/worker starts, wakes, and
+     * continuations (never routines, peer-member thread actions, PR review
+     * wakes, or benchmarks).
+     */
+    readonly coordinatorHostTurn?: boolean | undefined;
     readonly hasHandleConsumer?:
       | ((purpose: ThreadSecretPurpose | undefined) => boolean)
       | undefined;
@@ -324,7 +349,8 @@ export function codeThreadSecrets(
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&
-      facts.windowCurrent(windowId) &&
+      (facts.windowCurrent(windowId) ||
+        (input.coordinatorHostTurn === true && isCoordinatorHostTurn(windowId, now))) &&
       now.lifecycle === "active" &&
       String(now.projectId) === String(thread.projectId) &&
       String(now.checkoutId) === String(thread.checkoutId) &&
@@ -505,6 +531,125 @@ export function workThreadSecrets(
         : { hasHandleConsumer: input.hasHandleConsumer }),
     }),
   );
+}
+
+/**
+ * Thread secrets for an attended Code or Work child run outside Plan.
+ *
+ * Every granted secret, file, handle, and `run-with-secret` loan is keyed to
+ * `host.runId`, so the parent thread and sibling children never share or read
+ * it, and closing the child immediately revokes everything it held. Waiting
+ * cards appear on `host.parentThreadId` (and Needs you), where the person is.
+ */
+export function childThreadSecrets(
+  facts: ThreadSecretTurnFacts,
+  input: {
+    readonly host: AgentRunChildToolHost;
+    readonly hasHandleConsumer?:
+      | ((purpose: ThreadSecretPurpose | undefined) => boolean)
+      | undefined;
+  },
+): ThreadSecretOperations | undefined {
+  const { host } = input;
+  const windowId = host.window();
+  if (
+    host.mode === "chat" ||
+    !host.attended() ||
+    windowId === undefined ||
+    !facts.windowCurrent(windowId) ||
+    host.folder === undefined
+  ) {
+    return undefined;
+  }
+  const mode = host.mode;
+  const cwd = host.folder;
+  const lifetime = new AbortController();
+  const { composition } = facts;
+  const shell =
+    mode === "code" && host.authority.shell
+      ? composition?.shellForChild?.({ run: host.run, authority: host.authority })
+      : undefined;
+  const prepareChild = composition?.prepareChildCommand;
+  const commands =
+    mode === "code" && shell !== undefined && prepareChild !== undefined
+      ? {
+          prepare: ({
+            command,
+            hostNote,
+            signal,
+          }: {
+            readonly command: string;
+            readonly hostNote: string;
+            readonly signal: AbortSignal;
+          }) =>
+            prepareChild({
+              run: host.run,
+              authority: host.authority,
+              command,
+              hostNote,
+              signal,
+            }),
+          shell,
+          cwd,
+        }
+      : undefined;
+  const operations = threadSecretOperations({
+    service: facts.service,
+    caller: {
+      windowId: String(windowId),
+      threadId: host.runId,
+      cardThreadId: host.parentThreadId,
+      cardReasonPrefix: `Subagent (${host.run.role})`,
+      turnId: host.runId,
+      authority: (): ThreadSecretAuthority | undefined => {
+        const owner = host.window();
+        if (
+          lifetime.signal.aborted ||
+          !host.current() ||
+          !host.attended() ||
+          host.executionPolicy === "plan" ||
+          owner === undefined ||
+          String(owner) !== String(windowId) ||
+          !facts.windowCurrent(owner)
+        ) {
+          return undefined;
+        }
+        const strict = facts.resolveStrict(host.parentThreadId);
+        const confined =
+          strict ||
+          facts.keepsSandbox(host.parentThreadId) ||
+          turnHoldsSandboxPolicy(host.runId) ||
+          (facts.isHarnessProvider(host.target.providerInstanceId) &&
+            host.executionPolicy !== "full-access" &&
+            (facts.platform ?? process.platform) !== "win32");
+        // Omit externalContentVersion so ThreadSecretService reads both the
+        // child run's taint baseline and the parent thread's (`cardThreadId`)
+        // taint baseline independently across every caller and handle consumer.
+        return {
+          mode,
+          strict,
+          commandsConfined: confined,
+          fullAccess: host.executionPolicy === "full-access",
+        };
+      },
+      hasRunWithSecret: commands !== undefined,
+      signal: lifetime.signal,
+    },
+    ...(commands === undefined ? {} : { commands }),
+    planning: () => host.executionPolicy === "plan",
+    onServer: false,
+    ...(input.hasHandleConsumer === undefined
+      ? {}
+      : { hasHandleConsumer: input.hasHandleConsumer }),
+  });
+  return {
+    ...operations,
+    close: () => {
+      // Every child secret, file, handle, and pending card ends with the run.
+      facts.service.withdrawThread(host.runId, "turn-ended");
+      lifetime.abort();
+    },
+  };
 }
 
 /** The turn's tools closing is the turn ending: its waits stop and its secrets go. */
