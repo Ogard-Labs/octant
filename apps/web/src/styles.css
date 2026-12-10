@@ -1133,6 +1133,23 @@ strong {
     );
 }
 
+/* A maximized side panel covers the thread column and the bottom panel and
+   keeps the sidebar. The grid keeps its columns, so the thread does not reflow
+   and comes back as it was; what the panel covers is hidden, which also takes
+   it out of the keyboard's reach. */
+.workspace-layer[data-side-panel-maximized="true"] > .right-utility-dock {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+.workspace-layer[data-side-panel-maximized="true"] > .primary-workspace-layer,
+.workspace-layer[data-side-panel-maximized="true"] > .bottom-utility-panel {
+  visibility: hidden;
+}
+/* Environment's card, where no thread pane holds it, floats over the stage. */
+.shell-frame:has(.workspace-layer[data-side-panel-maximized="true"]) .shell-frame__environment {
+  visibility: hidden;
+}
+
 .primary-workspace-layer {
   position: relative;
   display: grid;

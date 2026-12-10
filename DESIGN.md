@@ -981,6 +981,8 @@ exports register the same drawing:
   thread runs with, so the tower stays the computer (maintainer decision,
   2026-12-10). A local server that is
   listening draws the live mark (`Radio`), not the tower.
+- Maximize and restore the side panel: the diagonal arrows pointing out and in
+  (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
 - Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
   glyph.
 - A worktree the host made for a thread: a linked folder (`Worktree`), not a
@@ -1620,7 +1622,9 @@ through the slide.
 
 **Docks.** The side panel's panes and the bottom panel are panes on the
 sheet: flat, touching, one line between neighbours, no corner or gap of their
-own. The side panel's tab bar is the sheet's top row beside the thread's header,
+own. Maximized (**Maximize panel** at the end of its bar; maintainer decision,
+2026-12-10), the side panel spans the thread's column as well and covers the
+thread and the bottom panel, with no animation and no handle; the sidebar stays. The side panel's tab bar is the sheet's top row beside the thread's header,
 on its line and as tall, and its panes start under it; with no tool open the bar
 holds only its +. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.

@@ -212,6 +212,48 @@ describe("the thread's own controls at the end of its header", () => {
   });
 });
 
+describe("the side panel's Maximize button", () => {
+  it("leads the bar's panel toggles and says Restore while the panel is maximized", async () => {
+    const user = userEvent.setup();
+    const onToggleSidePanelMaximized = vi.fn();
+    header({ sidePanelShown: true, onToggleSidePanelMaximized });
+    const bar = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+    if (bar === null) throw new Error("No panel toggles");
+    const names = within(bar)
+      .getAllByRole("button")
+      .map((each) => each.getAttribute("aria-label"));
+    expect(names).toEqual(["Maximize panel", "Show bottom panel", "Hide side panel"]);
+    expect(screen.getByRole("button", { name: "Maximize panel" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    expect(onToggleSidePanelMaximized).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a pressed Restore button while the panel is maximized", () => {
+    header({
+      sidePanelShown: true,
+      sidePanelMaximized: true,
+      onToggleSidePanelMaximized: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Restore panel" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers no Maximize in the narrow sheet", () => {
+    header({ sidePanelShown: true, narrow: true, onToggleSidePanelMaximized: vi.fn() });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
+  });
+
+  it("offers no Maximize while the panel has no tool to maximize", () => {
+    header({ sidePanelShown: true });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
+  });
+});
+
 describe("the side panel's + menu", () => {
   it("lists the pull requests the thread is about after the tools", async () => {
     const user = userEvent.setup();

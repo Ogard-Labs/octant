@@ -2106,7 +2106,8 @@ one: not in Chat, and not in a window 960px wide or narrower) on the left and
 the bottom panel's toggle (left) and **Hide side panel** (right) move to the
 trailing edge of the side panel's top bar, keeping both panel controls at the
 window's top-right corner while Environment stays anchored to the thread header
-(maintainer decision, 2026-12-06). Each is the shell's
+(maintainer decision, 2026-12-06). **Maximize panel** leads them there while a
+tool is open (see **Maximize** under [Right dock and bottom panel](#right-dock-and-bottom-panel)). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
 one `aria-controls` the panel. Each toggle draws one glyph whether its panel is
 shown or hidden, the family's 16px two-row layout for the bottom panel and its
@@ -4255,6 +4256,20 @@ the page, and below the drawer breakpoint a hidden sidebar is a closed
 drawer.
 
 ### Right dock and bottom panel
+
+**Maximize.** The panel's bar ends with **Maximize panel**, before the two panel
+toggles, while a tool is open and the window is wide (maintainer decision,
+2026-12-10). Maximized, the side panel spans the thread's column too and covers
+the thread, the bottom panel and Environment's card; the sidebar stays. The
+thread keeps its width underneath, so nothing reflows when the panel is restored,
+and what is covered is hidden and inert, so the keyboard cannot reach it. The
+button then reads **Restore panel** (pressed) and restores it. Maximize is
+never stored and belongs to the thread it was asked on: **Hide side panel**,
+choosing another thread or a reader, closing the last tool, and the window
+becoming narrow each end it, and the next time the panel shows it stands beside
+the thread. The panel's resize handle is not drawn while it is maximized. The
+narrow window's sheet already fills the window and has no Maximize button. There
+is no shortcut for it.
 
 The right dock is the **side panel**: one tab bar over the tool in front, or
 over two tools side by side when the person splits it

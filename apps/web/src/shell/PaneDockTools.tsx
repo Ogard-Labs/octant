@@ -3,7 +3,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { PanelBottom, PanelRight } from "../ui/icons";
+import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
 import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
@@ -60,6 +60,10 @@ export interface PaneDockTools {
     opener: HTMLElement,
     fromRest: boolean,
   ) => void;
+  /** The side panel covers the thread column and the bottom panel. */
+  readonly sidePanelMaximized?: boolean;
+  /** Maximizes or restores the side panel; absent while it has no tool to maximize. */
+  readonly onToggleSidePanelMaximized?: () => void;
 }
 
 export const PaneDockToolsContext = createContext<PaneDockTools | undefined>(undefined);
@@ -261,9 +265,24 @@ export function SidePanelWindowToggles() {
   const tools = useContext(PaneDockToolsContext);
   const sideShortcut = useActionShortcut("toggle-side-panel");
   if (tools === undefined || !tools.sidePanelShown || tools.narrow === true) return null;
+  const maximized = tools.sidePanelMaximized === true;
   const paneId = tools.activePaneId ?? FALLBACK_ACTIVE_PANE_ID;
   return (
     <span className="side-panel-bar__toggles window-no-drag">
+      {tools.onToggleSidePanelMaximized === undefined ? null : (
+        <OctantTooltip label={maximized ? "Restore panel" : "Maximize panel"}>
+          <IconButton
+            aria-pressed={maximized}
+            className="window-chrome__button"
+            data-panel-maximize="side"
+            icon={maximized ? Minimize2 : Maximize2}
+            label={maximized ? "Restore panel" : "Maximize panel"}
+            onClick={tools.onToggleSidePanelMaximized}
+            title=""
+            type="button"
+          />
+        </OctantTooltip>
+      )}
       <PanelToggleButtons
         bottomShown={tools.bottomPanelShown === true}
         bottomToggled={tools.bottomPanelShown !== undefined}

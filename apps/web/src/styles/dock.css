@@ -11,6 +11,10 @@
   border-left: 0;
 }
 
+.right-utility-dock[data-maximized="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .right-utility-dock__resize {
   position: relative;
   display: block;

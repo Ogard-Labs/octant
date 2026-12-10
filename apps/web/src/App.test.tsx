@@ -9492,6 +9492,133 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 
+  it("maximizes the side panel over the thread and restores it from the same button, from Hide side panel, and when the last tool closes", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    const layer = () => document.querySelector<HTMLElement>(".workspace-layer");
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    // Nothing is open to maximize yet.
+    await screen.findByRole("complementary", { name: "Side panel" });
+    expect(screen.queryByRole("button", { name: "Maximize panel" })).toBeNull();
+
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    expect(layer()).toHaveAttribute("data-side-panel-maximized", "true");
+    expect(thread()).toHaveAttribute("inert");
+    const restore = screen.getByRole("button", { name: "Restore panel" });
+    expect(restore).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(restore);
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Hiding the panel ends it: shown again, the panel is beside the thread.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(paneHeaderButton("Hide side panel"));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+    );
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("button", { name: "Maximize panel" })).toBeVisible();
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Closing the last tool ends it too.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(within(panelTabs()).getByRole("button", { name: "Close Browser" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("restores the thread beside a maximized side panel when another thread is chosen", async () => {
+    const user = userEvent.setup();
+    const initial = codeShellBootstrap();
+    const firstPane = initial.workspace.layouts.code;
+    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
+    const secondThreadId = "30000000-0000-4000-8000-000000000913" as never;
+    const split = applyWorkspaceOperation(initial.workspace, {
+      kind: "split-pane",
+      mode: "code",
+      targetPaneId: firstPane.paneId,
+      surface: {
+        kind: "code-overview",
+        id: "00000000-0000-4000-8000-000000000914" as never,
+        threadId: secondThreadId,
+        mode: "code",
+        title: "Second thread",
+      },
+      splitNodeId: "00000000-0000-4000-8000-000000000915" as never,
+      newPaneNodeId: "00000000-0000-4000-8000-000000000916" as never,
+      newPaneId: secondPaneId,
+      orientation: "horizontal",
+      placement: "after",
+      ratio: 0.5 as never,
+    });
+    const workspace = applyWorkspaceOperation(split, {
+      kind: "open-surface",
+      mode: "code",
+      paneId: firstPane.paneId,
+      surface: firstPane.surface,
+    });
+    const workspaceWithContext = {
+      ...workspace,
+      contextByMode: {
+        ...workspace.contextByMode,
+        code: {
+          ...workspace.contextByMode.code,
+          projectId,
+          boundRoot: "/Users/example/Dev/Repos/octant",
+        },
+      },
+    } as typeof workspace;
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initial,
+          workspace: workspaceWithContext,
+          workspaceVersion: workspaceWithContext.version,
+        })}
+      />,
+    );
+    await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    const second = screen.getByRole("region", { name: "Workspace pane: Second thread" });
+    await showRightUtilityDock(user);
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    fireEvent.pointerDown(second);
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
   it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();

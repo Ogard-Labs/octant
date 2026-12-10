@@ -80,6 +80,8 @@ export interface ShellFrameProps {
   readonly wideContextOpen: boolean;
   /** Columns of tool tiles the dock shows; two stand side by side only where the window has the room. */
   readonly dockTileColumns?: number;
+  /** The side panel covers the thread column and bottom panel; the sidebar stays. */
+  readonly sidePanelMaximized?: boolean;
   /**
    * The dock's width with two columns of tools side by side. The grid takes it
    * only where the thread's minimum leaves it, and `contextSidebarWidth` (one
@@ -393,6 +395,7 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.wideContextOpen ? " workspace-layer--wide-context-open" : ""
               }${props.bottomPanelOpen ? " workspace-layer--bottom-panel-open" : ""}`}
               data-dock-tile-columns={props.dockTileColumns === 2 ? "2" : undefined}
+              data-side-panel-maximized={props.sidePanelMaximized === true ? "true" : undefined}
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}
             >
