@@ -1776,7 +1776,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .sidebar-navigation__thread-checkout > svg,
 .sidebar-navigation__thread-environment > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .sidebar-navigation__thread-project-label,
@@ -1891,7 +1891,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 .sidebar-navigation__thread-host > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .sidebar-navigation__thread-host-label {
@@ -4109,7 +4109,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .sidebar-navigation__thread-count > svg {
   flex: none;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one

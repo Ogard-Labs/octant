@@ -137,7 +137,7 @@
   line-height: var(--oct-line-chrome);
 }
 
-/* Meta on a lit row reads in the secondary ink. A row's hover fill is a step
+/* Meta on a lit row reads in the primary ink. A row's hover fill is a step
    off its ground, and the meta ink on it fell under 4.5:1: 4.04 on a dark
    float's hover fill and 4.43 on light control hover, measured in the
    renderer on 2026-11-28. The row restates the three meta roles rather than
