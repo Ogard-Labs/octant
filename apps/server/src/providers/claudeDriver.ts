@@ -1851,6 +1851,7 @@ interface SessionState {
    */
   pendingOrdinaryToolsResume: boolean;
   initialIdentityRecorded: boolean;
+  terminalFailure?: ProviderFailure | undefined;
   /**
    * Calls waiting for a free approval, question, or grant slot. Each is woken
    * whenever a slot frees and checks again; every waiter is an admitted tool
@@ -3445,6 +3446,21 @@ function makeConnection(
   return Effect.gen(function* () {
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessions = new Map<ProviderSessionId, SessionState>();
+    /**
+     * Failures recorded when a session terminates before `system/init` and
+     * before its first prompt is sent (when the turn may not have subscribed
+     * yet), so the first `send()` still surfaces the classified failure (such
+     * as `stale-resume`) instead of a generic inactive-session error.
+     */
+    const prePromptFailures = new Map<ProviderSessionId, ProviderFailure>();
+    const rememberPrePromptFailure = (sessionId: ProviderSessionId, failed: ProviderFailure) => {
+      prePromptFailures.delete(sessionId);
+      if (prePromptFailures.size >= 64) {
+        const oldest = prePromptFailures.keys().next().value;
+        if (oldest !== undefined) prePromptFailures.delete(oldest);
+      }
+      prePromptFailures.set(sessionId, failed);
+    };
     const reservedSessionIds = new Set<ProviderSessionId>();
     const inFlightSetups = new Set<InFlightSetup>();
     let closing = false;
@@ -3631,6 +3647,16 @@ function makeConnection(
       if (state.terminal) return;
       settleCompaction(state);
       state.terminal = true;
+      if (value.kind === "failed") {
+        state.terminalFailure = value.failure;
+        if (
+          value.failure.category === "stale-resume" &&
+          state.context === undefined &&
+          state.pendingTurns === 0
+        ) {
+          rememberPrePromptFailure(state.sessionId, value.failure);
+        }
+      }
       if (state.context !== undefined) state.context.terminal = true;
       const sequence = state.context?.sequence ?? 1;
       if (state.context !== undefined) state.context.sequence += 1;
@@ -4373,6 +4399,7 @@ function makeConnection(
       if (sessions.has(input.sessionId)) {
         throw failure("protocol", "Claude session is already active.");
       }
+      prePromptFailures.delete(input.sessionId);
       // On a server Octant's own sandbox cannot run, so Strict, a selected
       // sandbox policy and a Full access thread that keeps its sandbox are
       // refused there rather than run without the sandbox each promises.
@@ -5917,7 +5944,9 @@ function makeConnection(
         throwIfSetupCancelled(signal);
         state.claudeSessionId ??= claudeSessionId;
         if (state.terminal && !state.outputAccepted) {
-          throw failure("protocol", "Claude session failed during startup.");
+          throw state.terminalFailure?.category === "stale-resume"
+            ? state.terminalFailure
+            : failure("protocol", "Claude session failed during startup.");
         }
         // A single-use session is never resumed, and its random session id is
         // named by no thread's journal, so a recorded identity (with the
@@ -5954,9 +5983,15 @@ function makeConnection(
           await awaitSetupPromise(options.resumeIdentityPort.put(baseIdentity, signal), signal);
           throwIfSetupCancelled(signal);
         }
+        if (state.terminal && !state.outputAccepted) {
+          throw state.terminalFailure?.category === "stale-resume"
+            ? state.terminalFailure
+            : failure("protocol", "Claude session failed during startup.");
+        }
         return state;
       } catch (error) {
         apiKey = undefined;
+        prePromptFailures.delete(input.sessionId);
         if (state !== undefined) {
           sessions.delete(input.sessionId);
           await release(state);
@@ -5985,6 +6020,7 @@ function makeConnection(
         await Promise.all(setups.map(({ done }) => done));
         await Promise.all([...sessions.values()].map(release));
         sessions.clear();
+        prePromptFailures.clear();
         await Effect.runPromise(PubSub.shutdown(events));
       }),
     );
@@ -6216,8 +6252,17 @@ function makeConnection(
       send: (input) => {
         const state = sessions.get(input.sessionId);
         if (state === undefined || state.terminal || state.released) {
+          const priorFailure =
+            (state !== undefined &&
+            state.context === undefined &&
+            state.terminalFailure?.category === "stale-resume"
+              ? state.terminalFailure
+              : undefined) ?? prePromptFailures.get(input.sessionId);
+          prePromptFailures.delete(input.sessionId);
+          if (priorFailure !== undefined) return Effect.fail(priorFailure);
           return Effect.fail(failure("protocol", "Claude session is not active."));
         }
+        prePromptFailures.delete(input.sessionId);
         // The runtime answers `/compact` with a result of its own, which a
         // turn sent meanwhile would take as its reply.
         if (state.compaction !== undefined) {
@@ -6392,12 +6437,8 @@ function makeConnection(
               if (index !== -1) state.hookDeliveries.splice(index, 1);
             }
             return Effect.fail(
-              state.pendingOrdinaryToolsResume &&
-                state.context === undefined &&
-                (providerFailure.category === "protocol" ||
-                  providerFailure.category === "provider-failed" ||
-                  providerFailure.category === "unavailable")
-                ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
+              state.context === undefined && state.terminalFailure?.category === "stale-resume"
+                ? state.terminalFailure
                 : sanitizeFailure(providerFailure),
             );
           }),
@@ -6625,6 +6666,7 @@ function makeConnection(
       },
       stop: (sessionId) =>
         Effect.promise(async () => {
+          prePromptFailures.delete(sessionId);
           const state = sessions.get(sessionId);
           if (state === undefined) return;
           sessions.delete(sessionId);

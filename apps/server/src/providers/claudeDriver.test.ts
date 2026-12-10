@@ -12051,6 +12051,216 @@ describe("Claude Code Mode", () => {
     }
   });
 
+  it("preserves stale-resume across identity write or pre-send exits and does not mislabel app-tool setup errors as stale-resume", async () => {
+    const f = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.341",
+      codeMode: () => true,
+    });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const started = await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const cursor = started.resumeCursor!;
+      await Effect.runPromise(acquired.connection.stop(sessionId));
+
+      const realOpenQuery = f.sdk.openQuery.bind(f.sdk);
+      const realPut = f.resumeIdentityPort.put.bind(f.resumeIdentityPort);
+
+      // 1. Runtime exits while open() is awaiting resumeIdentityPort.put:
+      // resume() itself fails with stale-resume instead of returning a dead
+      // handle, and codeMode: true stays intact.
+      let exitDuringPut!: () => void;
+      const exitDuringPutStream = Stream.fromEffect(
+        Effect.promise(
+          () =>
+            new Promise<void>((resolvePromise) => {
+              exitDuringPut = resolvePromise;
+            }),
+        ),
+      ).pipe(Stream.flatMap(() => Stream.empty));
+      const putSpy = vi
+        .spyOn(f.resumeIdentityPort, "put")
+        .mockImplementationOnce(async (identity, signal) => {
+          exitDuringPut();
+          await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+          return realPut(identity, signal);
+        });
+      const openDuringPutSpy = vi.spyOn(f.sdk, "openQuery").mockImplementation((input) => {
+        const resumedId = input.resumeSessionId;
+        if (resumedId === undefined) return realOpenQuery(input);
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+            return new FakeQuery(
+              resumedId,
+              exitDuringPutStream,
+              input.model,
+              undefined,
+              true,
+              [],
+              undefined,
+              true,
+              "2.1.341",
+            );
+          }),
+          (query) => query.close(),
+        );
+      });
+      const failedDuringPut = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.resume({
+            sessionId,
+            modelId,
+            resumeCursor: cursor,
+            executionPolicy: "plan",
+            strict: false,
+          }),
+        ),
+      );
+      openDuringPutSpy.mockRestore();
+      putSpy.mockRestore();
+      expect(failedDuringPut.category).toBe("stale-resume");
+      expect(
+        (
+          await f.resumeIdentityPort.lookup(
+            { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+            new AbortController().signal,
+          )
+        )?.codeMode,
+      ).toBe(true);
+
+      // 2. Runtime exits after resume() returns but before the turn calls
+      // send(): the first send() surfaces stale-resume instead of a generic
+      // inactive-session protocol error, and codeMode: true stays intact.
+      let exitBeforeSend!: () => void;
+      const exitBeforeSendStream = Stream.fromEffect(
+        Effect.promise(
+          () =>
+            new Promise<void>((resolvePromise) => {
+              exitBeforeSend = resolvePromise;
+            }),
+        ),
+      ).pipe(Stream.flatMap(() => Stream.empty));
+      const openBeforeSendSpy = vi.spyOn(f.sdk, "openQuery").mockImplementation((input) => {
+        const resumedId = input.resumeSessionId;
+        if (resumedId === undefined) return realOpenQuery(input);
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+            return new FakeQuery(
+              resumedId,
+              exitBeforeSendStream,
+              input.model,
+              undefined,
+              true,
+              [],
+              undefined,
+              true,
+              "2.1.341",
+            );
+          }),
+          (query) => query.close(),
+        );
+      });
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId,
+          modelId,
+          resumeCursor: cursor,
+          executionPolicy: "plan",
+          strict: false,
+        }),
+      );
+      openBeforeSendSpy.mockRestore();
+      exitBeforeSend();
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+      const failedAtSend = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.send({
+            sessionId,
+            prompt: "first prompt after exit",
+            attachments: [],
+            tools: [],
+          }),
+        ),
+      );
+      expect(failedAtSend.category).toBe("stale-resume");
+      expect(
+        (
+          await f.resumeIdentityPort.lookup(
+            { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+            new AbortController().signal,
+          )
+        )?.codeMode,
+      ).toBe(true);
+
+      // 3. App-managed MCP tool setup failure during send() on a pending
+      // ordinary-tools resume keeps its protocol error instead of being
+      // mislabeled as stale-resume.
+      const idlePubSub = Effect.runSync(PubSub.unbounded<ClaudeDecodedMessage>());
+      const toolErrorSpy = vi.spyOn(f.sdk, "openQuery").mockImplementation((input) => {
+        const resumedId = input.resumeSessionId;
+        if (resumedId === undefined) return realOpenQuery(input);
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+            const query = new FakeQuery(
+              resumedId,
+              Stream.fromPubSub(idlePubSub),
+              input.model,
+              undefined,
+              true,
+              [],
+              undefined,
+              true,
+              "2.1.341",
+            );
+            vi.spyOn(query, "send").mockImplementation(() =>
+              Effect.fail({
+                category: "protocol",
+                message: "App tool transport could not connect.",
+              }),
+            );
+            return query;
+          }),
+          (query) => query.close(),
+        );
+      });
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId,
+          modelId,
+          resumeCursor: cursor,
+          executionPolicy: "plan",
+          strict: false,
+        }),
+      );
+      toolErrorSpy.mockRestore();
+      const toolSetupFailure = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.send({
+            sessionId,
+            prompt: "use app tool",
+            attachments: [],
+            tools: [{ name: "octant_browser", inputSchema: { type: "object" } }],
+          }),
+        ),
+      );
+      expect(toolSetupFailure).toEqual({
+        category: "protocol",
+        message: "App tool transport could not connect.",
+      });
+    } finally {
+      await acquired.close();
+    }
+  });
+
   it("clears recorded codeMode on resume identity when code-mode-opt-in refuses activation, so Plan can still resume, and logs sanitized fallback diagnostics without onDiagnostic", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
