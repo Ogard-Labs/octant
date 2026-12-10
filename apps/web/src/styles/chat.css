@@ -1266,10 +1266,15 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   min-height: 4px;
 }
 
+/* The button recipe is 26px tall and centres its content; a mark is its step's
+   height, or each one overlapped the next and took its pointer, and its line
+   grows from the rail's left edge. */
 .transcript-outline__mark {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   width: 24px;
+  height: auto;
   min-height: 4px;
   padding: 0;
   border: 0;

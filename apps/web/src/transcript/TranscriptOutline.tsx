@@ -58,6 +58,22 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
   useEffect(() => setFocusMark(undefined), [props.count]);
+  // Escape closes an open card before anything else hears it, as a tooltip's
+  // does. Handled on the rail, it came after Zen's capture-phase Escape, which
+  // closed the Zen panel around the thread instead of the card.
+  const cardOpen = shown !== undefined;
+  useEffect(() => {
+    if (!cardOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearTimeout(timerRef.current);
+      setShown(undefined);
+    };
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
+  }, [cardOpen]);
   // A long thread's rail scrolls; the current turn's mark stays in sight.
   useEffect(() => revealMark(props.current), [props.current, props.count]);
 
@@ -102,15 +118,6 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLOListElement>): void {
-    if (event.key === "Escape") {
-      // Closing the card is all this Escape does; it does not reach the pane.
-      if (shown !== undefined) {
-        event.preventDefault();
-        event.stopPropagation();
-        hide();
-      }
-      return;
-    }
     // Steps from the mark that has focus, not the tab stop it may have left.
     const focused =
       event.target instanceof HTMLElement

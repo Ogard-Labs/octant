@@ -690,7 +690,9 @@ follows again, as after any scroll that ends there.
 The rail is one tab stop, on the current turn, or on the mark that has focus
 while focus stays on the rail. The arrow keys, Home and End
 move along it and preview the turn they land on, Enter or Space jumps to it,
-and Escape closes the card. Each mark is named "Turn 3 of 12" and described by
+and Escape closes an open card before anything around the thread hears it, as
+it closes a tooltip; heard on the rail, it reached a Zen panel first and closed
+the panel instead. Each mark is named "Turn 3 of 12" and described by
 its preview while it shows; the current turn's mark is the current location.
 `TranscriptOutline` in `apps/web/src/transcript/` draws it, and
 `TranscriptWindow` places it for every mode from the rows each mode marks.

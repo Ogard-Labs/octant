@@ -1085,6 +1085,31 @@ describe("TranscriptWindow", () => {
       expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
     });
 
+    it("closes the card on Escape before a surrounding panel hears it", async () => {
+      // A Zen panel closes on Escape from a document listener in the capture phase.
+      const panelCloses = vi.fn();
+      const closePanel = (event: KeyboardEvent) => {
+        if (event.key === "Escape") panelCloses();
+      };
+      document.addEventListener("keydown", closePanel, true);
+      try {
+        renderRail(rows(1000));
+        const mark = screen.getByRole("button", { name: "Turn 3 of 100" });
+        fireEvent.pointerEnter(mark);
+        expect(await screen.findByText("Prompt of Row 20")).toBeInTheDocument();
+
+        fireEvent.keyDown(mark, { key: "Escape" });
+
+        expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
+        expect(panelCloses).not.toHaveBeenCalled();
+        // With no card open, Escape is the panel's again.
+        fireEvent.keyDown(mark, { key: "Escape" });
+        expect(panelCloses).toHaveBeenCalledTimes(1);
+      } finally {
+        document.removeEventListener("keydown", closePanel, true);
+      }
+    });
+
     it("is one tab stop the arrow keys move along", () => {
       renderRail(rows(1000));
       const tabStops = screen
