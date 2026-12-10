@@ -12147,7 +12147,11 @@ function LaunchedShell(
             </Suspense>
           </LazyPartBoundary>
         ) : null}
-        <HostConnectionNotice lost={hostConnection.lost} onRetry={hostConnection.retry} />
+        <HostConnectionNotice
+          lost={hostConnection.lost}
+          onRetry={hostConnection.retry}
+          recoveries={hostConnection.recoveries}
+        />
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
             <LazyHostNoticeToasts

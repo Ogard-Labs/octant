@@ -2752,7 +2752,10 @@ sheets share `--oct-z-floating`; popups stand above them.
   interactive as they were, and other surfaces dim rather than repeat it.
   When the host answers it says "Reconnected" for a moment. Only a thread on
   another computer says its own loss, as one `OctantAlert` in its pane, with
-  Retry in Chat, Code and Work alike (wording in
+  Retry in Chat, Code and Work alike; a pane drawn with no window around it (the remote
+  browser client) is not dimmed. A lost-connection notice stands as long as the
+  outage does, so it is left out of the window-wide overlay report to the desktop
+  host and hides a native Browser page only where it stands over it (wording in
   [Thread view](docs/design/thread-view.md#when-the-host-is-out-of-reach)).
 - **Panel layout.** A dock tool is a column of blocks that never overlap at any
   width from 320px up. A block keeps its own height or scrolls inside itself (a

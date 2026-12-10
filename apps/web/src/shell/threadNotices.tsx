@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -52,14 +60,31 @@ export function useThreadNoticeStore(): {
       return next;
     });
   }, []);
+  // One timer per passing notice, started when the notice arrives. Saying or
+  // dismissing something in another thread must not restart this one's clock.
+  const timers = useRef(new Map<string, { readonly id: number; readonly handle: number }>());
   useEffect(() => {
-    const timers = [...held].flatMap(([threadId, notice]) =>
-      notice.passing === true
-        ? [window.setTimeout(() => dismiss(threadId, notice.id), PASSING_NOTICE_MS)]
-        : [],
-    );
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
+    for (const [threadId, timer] of timers.current) {
+      const notice = held.get(threadId);
+      if (notice?.passing === true && notice.id === timer.id) continue;
+      window.clearTimeout(timer.handle);
+      timers.current.delete(threadId);
+    }
+    for (const [threadId, notice] of held) {
+      if (notice.passing !== true || timers.current.has(threadId)) continue;
+      timers.current.set(threadId, {
+        id: notice.id,
+        handle: window.setTimeout(() => dismiss(threadId, notice.id), PASSING_NOTICE_MS),
+      });
+    }
   }, [dismiss, held]);
+  useEffect(
+    () => () => {
+      for (const timer of timers.current.values()) window.clearTimeout(timer.handle);
+      timers.current.clear();
+    },
+    [],
+  );
   const slot = useMemo(() => ({ held, dismiss }), [held, dismiss]);
   return { slot, say };
 }

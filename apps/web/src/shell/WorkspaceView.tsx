@@ -1054,7 +1054,12 @@ export function WorkspaceView(props: WorkspaceViewProps) {
 
   const activePaneId = props.workspace.activePaneIds[props.mode];
   const activeSurface = findPaneInLayout(props.layout, activePaneId)?.surface;
-  const inlineNotice = activeSurface !== undefined;
+  // The offer stands beside a composer when the active pane has one; a Browser
+  // or Canvas tab, or no pane at all, has none, and it is a notice in the
+  // window's stack instead.
+  const inlineNotice =
+    activeSurface !== undefined &&
+    (activeSurface.kind === "draft-thread" || offersThreadComposer(activeSurface));
   const noticeStack = useContext(WindowNoticeStackContext);
   const contextNotice =
     props.crossContextOffer === undefined ? null : (
@@ -1769,8 +1774,9 @@ function CrossContextNotice(props: {
     <OctantToast
       {...(onOpenInNewWindow === undefined
         ? {}
-        : { action: { label: "Open in new window", onSelect: onOpenInNewWindow, inPlace: true } })}
+        : { action: { label: "Open in new window", onSelect: onOpenInNewWindow } })}
       detail={props.message}
+      lasting
       onDismiss={props.onDismiss ?? (() => undefined)}
       title="That Project is not open here"
       tone="warning"

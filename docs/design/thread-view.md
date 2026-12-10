@@ -2238,8 +2238,8 @@ provisional prompt is withdrawn and its text returns to the composer with the
 refusal reason. Cross-Project
 notices appear once beside the active draft composer, with a separate-window
 action when available, as one of the composer's notice cards above the box; with
-no composer in the window they are a notice in the window's notice stack, at the
-top centre (maintainer request, 2026-12-10). A note that stays until
+no composer in the active pane (a Browser or Canvas tab, or no pane) they are a
+notice in the window's notice stack, at the top centre (maintainer request, 2026-12-10). A note that stays until
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
 A notice card is a card above the composer, as wide as the box and 8px above
@@ -2310,8 +2310,9 @@ notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
 drafts are kept.", with **Retry now**, which tries the host through every open
 pane (maintainer request, 2026-12-10). The thread panes dim and stay as
 interactive as they were; no pane repeats the sentence. When the host answers,
-the stack says "Reconnected" for four seconds. A thread on another computer
-says its own loss in its pane, as one notice above the transcript with **Retry
+the stack says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
+withdraws without that message, since the host has not answered. A thread on
+another computer, including one on a paired computer, says its own loss in its pane, as one notice above the transcript with **Retry
 now**; Chat, Code and Work each offer it (Work's restarts its transcript read).
 
 ## Turn menu panels

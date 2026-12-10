@@ -3,6 +3,7 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -11,6 +12,7 @@ import {
   ThreadConnectionLostContext,
   onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
@@ -3556,6 +3558,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
 
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
 
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
@@ -3563,12 +3567,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         <section
           aria-label="Thread workspace"
           className="work-thread-workspace"
-          {...(connectionLost && !onAnotherComputer(props.hostId)
-            ? { "data-connection-lost": "true" }
-            : {})}
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           <ThreadConnectionNotice
-            anotherComputer={onAnotherComputer(props.hostId)}
+            anotherComputer={anotherComputer}
             connected={!connectionLost}
             onRetry={() => setReloadToken((token) => token + 1)}
           />
@@ -4273,6 +4275,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               turnActive={turnRunning}
             />
           </PendingRequests>
+          {readOnly ? (
+            <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />
+          ) : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}

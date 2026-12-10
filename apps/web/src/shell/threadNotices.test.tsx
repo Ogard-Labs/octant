@@ -49,6 +49,20 @@ describe("thread notices", () => {
     expect(screen.getByRole("region", { name: "Thread a" })).toBeEmptyDOMElement();
   });
 
+  it("does not restart a passing notice's clock when something is said in another thread", () => {
+    vi.useFakeTimers();
+    const say: { current: ReturnType<typeof useThreadNoticeStore>["say"] | undefined } = {
+      current: undefined,
+    };
+    render(<Harness say={say} />);
+    act(() => say.current?.("b", { tone: "neutral", passing: true, text: "Reply detail: Brief." }));
+    act(() => vi.advanceTimersByTime(3_000));
+    act(() => say.current?.("a", { tone: "warning", text: "Elsewhere." }));
+    act(() => vi.advanceTimersByTime(1_100));
+
+    expect(screen.getByRole("region", { name: "Thread b" })).toBeEmptyDOMElement();
+  });
+
   it("lets a passing notice leave by itself as the composer's quiet line", () => {
     vi.useFakeTimers();
     const say: { current: ReturnType<typeof useThreadNoticeStore>["say"] | undefined } = {

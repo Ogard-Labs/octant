@@ -1,4 +1,6 @@
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
@@ -68,6 +70,7 @@ import {
   ThreadConnectionLostContext,
   onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import {
@@ -1297,6 +1300,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     ],
   );
   const connectionLost = props.controller.status === "disconnected";
+  const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Code thread" className="code-thread-workspace">
@@ -2395,6 +2400,24 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
+  // A refused send sets both messages from one failure; the turn callout in the
+  // transcript already says it, so this one does not repeat the sentence.
+  const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(connectionLost ||
+    props.controller.errorMessage === undefined ||
+    (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
+      ? []
+      : [
+          {
+            key: "error",
+            tone: "danger" as const,
+            role: "alert" as const,
+            text: props.controller.errorMessage,
+          },
+        ]),
+    ...threadNotices,
+  ];
+
   const sideChatNotice = sideChatDraftNotice({
     count: props.controller.draftSideChatReturns?.length ?? 0,
     invalid: props.controller.draftSideChatReturnsInvalid === true,
@@ -2410,12 +2433,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         <section
           aria-label="Code thread"
           className="code-thread-workspace"
-          {...(connectionLost && !onAnotherComputer(props.hostId)
-            ? { "data-connection-lost": "true" }
-            : {})}
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           <ThreadConnectionNotice
-            anotherComputer={onAnotherComputer(props.hostId)}
+            anotherComputer={anotherComputer}
             connected={!connectionLost}
             onRetry={props.controller.retry}
           />
@@ -3571,6 +3592,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
+          {readOnly ? <ComposerNoticeCard idPrefix="code-read-only" notices={paneNotices} /> : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
@@ -4094,22 +4116,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               providerChanging ? { text: "Checking the selected provider…" } : undefined
             }
             notices={[
-              // A refused send sets both messages from one failure; the turn
-              // callout in the transcript already says it, so this one does not
-              // repeat the sentence.
-              ...(connectionLost ||
-              props.controller.errorMessage === undefined ||
-              (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
-                ? []
-                : [
-                    {
-                      key: "error",
-                      tone: "danger" as const,
-                      role: "alert" as const,
-                      text: props.controller.errorMessage,
-                    },
-                  ]),
-              ...threadNotices,
+              ...paneNotices,
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({

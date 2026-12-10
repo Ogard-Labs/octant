@@ -19,6 +19,8 @@ export const ThreadConnectionLostContext = createContext(false);
  */
 export interface WindowConnectionReports {
   readonly report: (key: string, retry: (() => void) | undefined) => () => void;
+  /** A pane that had reported a loss has its connection back (not merely gone). */
+  readonly recovered: () => void;
 }
 export const WindowConnectionContext = createContext<WindowConnectionReports | undefined>(
   undefined,
@@ -27,6 +29,16 @@ export const WindowConnectionContext = createContext<WindowConnectionReports | u
 /** A thread lives on another computer only when it carries a host other than this one's. */
 export function onAnotherComputer(hostId: HostId | undefined): boolean {
   return hostId !== undefined && String(hostId) !== String(LOCAL_HOST_ID);
+}
+
+/**
+ * Whether the window, rather than the pane, says this thread's lost
+ * connection. A pane dims only when the window took its report, so a pane
+ * drawn with no window (the remote browser client) keeps its own notice at
+ * full strength.
+ */
+export function useWindowSaysConnection(anotherComputer: boolean): boolean {
+  return useContext(WindowConnectionContext) !== undefined && !anotherComputer;
 }
 
 /** How long "Reconnected" stays before the thread goes back to being quiet. */
@@ -57,6 +69,18 @@ export function ThreadConnectionNotice(props: {
   const reportKey = useId();
   const reports = windowConnection !== undefined && props.anotherComputer !== true;
   const report = windowConnection?.report;
+  const recovered = windowConnection?.recovered;
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!reports) return;
+    if (!props.connected) {
+      reported.current = true;
+      return;
+    }
+    if (!reported.current) return;
+    reported.current = false;
+    recovered?.();
+  }, [reports, props.connected, recovered]);
   // Read when Retry is pressed, so a new function each render does not
   // withdraw and report the loss again.
   const retry = useRef(props.onRetry);

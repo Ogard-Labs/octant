@@ -2591,6 +2591,11 @@ describe("ChatWorkspace", () => {
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("Can't reach this computer");
+    // With no window to say it (the remote browser client), the pane's own
+    // notice is the only one and is not dimmed.
+    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
     expect(screen.queryByText(/authoritative transcript/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Connection lost.")).not.toBeInTheDocument();
   });
@@ -2599,7 +2604,7 @@ describe("ChatWorkspace", () => {
     const report = vi.fn(() => () => undefined);
     const lost = controllerFixture({ status: "disconnected" });
     const { rerender } = render(
-      <WindowConnectionContext value={{ report }}>
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
         <ChatWorkspace controller={lost} providerSnapshot={providerSnapshot()} />
       </WindowConnectionContext>,
     );
@@ -2612,7 +2617,7 @@ describe("ChatWorkspace", () => {
     );
 
     rerender(
-      <WindowConnectionContext value={{ report }}>
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
         <ChatWorkspace
           controller={lost}
           hostId={"11111111-1111-4111-8111-111111111111" as never}
@@ -2626,6 +2631,18 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
       "data-connection-lost",
     );
+  });
+
+  it("still says a failed command on a read-only thread, which has no composer to carry it", () => {
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({ errorMessage: "The thread could not be renamed." })}
+        providerSnapshot={providerSnapshot()}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByText("The thread could not be renamed.")).toBeVisible();
   });
 
   it("draws a thread that is still loading as its title alone, and a lost host with its sentence", () => {

@@ -14,7 +14,10 @@ export function useHostConnectionReports(): {
   readonly reports: WindowConnectionReports;
   readonly lost: boolean;
   readonly retry: () => void;
+  /** Counts the times a pane that reported a loss got its connection back. */
+  readonly recoveries: number;
 } {
+  const [recoveries, setRecoveries] = useState(0);
   const [retries, setRetries] = useState<ReadonlyMap<string, () => void>>(new Map());
   const latest = useRef(retries);
   latest.current = retries;
@@ -28,11 +31,12 @@ export function useHostConnectionReports(): {
         return next;
       });
   }, []);
-  const reports = useMemo(() => ({ report }), [report]);
+  const recovered = useCallback(() => setRecoveries((count) => count + 1), []);
+  const reports = useMemo(() => ({ report, recovered }), [report, recovered]);
   const retry = useCallback(() => {
     for (const run of latest.current.values()) run();
   }, []);
-  return { reports, lost: retries.size > 0, retry };
+  return { reports, lost: retries.size > 0, retry, recoveries };
 }
 
 /**
@@ -44,28 +48,32 @@ export function useHostConnectionReports(): {
 export function HostConnectionNotice(props: {
   readonly lost: boolean;
   readonly onRetry: () => void;
+  readonly recoveries: number;
 }) {
   const [dismissed, setDismissed] = useState(false);
   const [reconnected, setReconnected] = useState(false);
-  const wasLost = useRef(false);
+  const seen = useRef(props.recoveries);
+  // "Reconnected" is for a pane whose own connection came back. A pane that
+  // closed, or changed to a screen with no thread, during the outage withdrew
+  // its report without the host having answered, and says nothing.
   useEffect(() => {
-    if (props.lost) {
-      wasLost.current = true;
-      setReconnected(false);
-      return;
-    }
+    if (props.recoveries === seen.current) return;
+    seen.current = props.recoveries;
     setDismissed(false);
-    if (!wasLost.current) return;
-    wasLost.current = false;
+    if (props.lost) return;
     setReconnected(true);
     const timer = window.setTimeout(() => setReconnected(false), RECONNECTED_NOTICE_MS);
     return () => window.clearTimeout(timer);
+  }, [props.lost, props.recoveries]);
+  useEffect(() => {
+    if (props.lost) setReconnected(false);
   }, [props.lost]);
   if (props.lost) {
     return dismissed ? null : (
       <OctantToast
         action={{ label: "Retry now", onSelect: props.onRetry, inPlace: true }}
         detail="Reconnecting. Your drafts are kept."
+        lasting
         onDismiss={() => setDismissed(true)}
         title="Can't reach this computer"
         tone="warning"

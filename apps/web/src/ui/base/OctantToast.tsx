@@ -23,6 +23,13 @@ export interface OctantToastProps {
    * as the person did not go and close it.
    */
   readonly leavesAfterMs?: number;
+  /**
+   * A notice that stands for as long as a condition does (a lost connection, an
+   * offer waiting on the person). A native Browser page leaves the window only
+   * where such a notice stands over it, and the window-wide overlay report to
+   * the desktop host does not count it.
+   */
+  readonly lasting?: boolean;
 }
 
 export function OctantToast({
@@ -32,6 +39,7 @@ export function OctantToast({
   action,
   onDismiss,
   leavesAfterMs,
+  lasting,
 }: OctantToastProps) {
   // The pointer and the keyboard each hold the notice. As one flag, the
   // pointer leaving let go of a notice the keyboard was still on.
@@ -67,7 +75,13 @@ export function OctantToast({
           ? TriangleAlert
           : Info;
   return (
-    <div className="toast" data-tone={tone} role={tone === "danger" ? "alert" : "status"} {...hold}>
+    <div
+      className="toast"
+      data-lasting={lasting === true ? "true" : undefined}
+      data-tone={tone}
+      role={tone === "danger" ? "alert" : "status"}
+      {...hold}
+    >
       <Icon aria-hidden="true" className="toast__icon" size={16} />
       <div className="toast__content">
         <strong className="toast-title">{title}</strong>

@@ -2090,6 +2090,37 @@ describe("WorkspaceView cross-Project notice without a composer", () => {
   });
 });
 
+describe("WorkspaceView cross-Project notice beside a pane with no composer", () => {
+  it("draws the notice in the window's notice stack when the active pane is a Browser tab", () => {
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    document.body.append(stack);
+    try {
+      const base = propsFor(codeTab("browser", "Browser"));
+      render(
+        <WindowNoticeStackContext value={stack}>
+          <WorkspaceView
+            {...base}
+            crossContextOffer={{
+              message: "That Project belongs to a different window.",
+              canOpenInNewWindow: true,
+            }}
+            onOpenCrossContextInNewWindow={vi.fn()}
+          />
+        </WindowNoticeStackContext>,
+      );
+
+      expect(within(stack).getByText("That Project belongs to a different window.")).toBeVisible();
+      // It leaves this window, so it draws the leave-arrow.
+      expect(within(stack).getByRole("button", { name: "Open in new window" })).toHaveTextContent(
+        "↗",
+      );
+    } finally {
+      stack.remove();
+    }
+  });
+});
+
 describe("WorkspaceView Code draft integrations", () => {
   it("threads the GitHub onboarding clients into the Code draft composer", async () => {
     const tab = {

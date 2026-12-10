@@ -96,6 +96,20 @@ function overlaysAround(selector: string, mountElement: Element): ReadonlyArray<
   );
 }
 
+/**
+ * Whether the window has renderer chrome open that the desktop host must
+ * know of (it hides the native Code approval view and closes an extension
+ * popup). A lasting notice, one that stands for as long as a condition does
+ * (a lost connection), is left out: reported, it would hide the approval view
+ * for the whole outage. A native Browser page still leaves the window where
+ * such a notice stands over it, through `hasRendererOverlayOver`.
+ */
+export function hasReportableRendererOverlay(selector: string): boolean {
+  return [...document.querySelectorAll(selector)].some(
+    (overlay) => overlay.closest('[data-lasting="true"]') === null,
+  );
+}
+
 /** Whether any visible renderer overlay matching `selector` is open outside `mountElement`. */
 export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
   return overlaysAround(selector, mountElement).length > 0;
@@ -167,5 +181,5 @@ export function hasNonDockRendererOverlay(selector: string): boolean {
   if (dockPopup !== null) {
     return hasCoveringRendererOverlay(selector, dockPopup);
   }
-  return document.querySelector(selector) !== null;
+  return hasReportableRendererOverlay(selector);
 }

@@ -13,7 +13,11 @@ function Window(props: { readonly children: React.ReactNode }) {
   return (
     <WindowConnectionContext value={connection.reports}>
       <div data-testid="stack">
-        <HostConnectionNotice lost={connection.lost} onRetry={connection.retry} />
+        <HostConnectionNotice
+          lost={connection.lost}
+          onRetry={connection.retry}
+          recoveries={connection.recoveries}
+        />
       </div>
       {props.children}
     </WindowConnectionContext>
@@ -68,6 +72,20 @@ describe("the window's lost-connection notice", () => {
     expect(within(screen.getByTestId("stack")).getByText("Reconnected")).toBeVisible();
     act(() => vi.advanceTimersByTime(4_100));
     expect(within(screen.getByTestId("stack")).queryByText("Reconnected")).toBeNull();
+  });
+
+  it("says nothing when the only pane closes during an outage", () => {
+    const view = (open: boolean) => (
+      <Window>{open ? <ThreadConnectionNotice connected={false} /> : null}</Window>
+    );
+    const { rerender } = render(view(true));
+    expect(
+      within(screen.getByTestId("stack")).getByText("Can't reach this computer"),
+    ).toBeVisible();
+    rerender(view(false));
+
+    expect(within(screen.getByTestId("stack")).queryByText("Reconnected")).toBeNull();
+    expect(within(screen.getByTestId("stack")).queryByText("Can't reach this computer")).toBeNull();
   });
 
   it("takes a host id other than this computer's for another computer", () => {
