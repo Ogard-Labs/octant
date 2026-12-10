@@ -653,7 +653,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **Menus.** A Code Project's sidebar menu has **New coordinator**, which
+- **Menus.** A Code Project's sidebar menu has **New coordinator**, and New
+  thread's own button becomes it while the mode switch is on Orchestrator
+  ([Sidebar](#sidebar)). It
   opens the ordinary Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first
   message is sent. The heading says in one line what a coordinator does, with
@@ -2120,7 +2122,13 @@ side panel's visibility is the window's, so it holds across threads, and
 thread has one, a focused Browser page and a text field included. With only
 Environment's card open the panel is not drawn, so its toggle reads **Show side
 panel** and shows the panel, + and all, beside the card. That ask is the
-thread's own: another thread with only its card open still shows the card alone. Hiding the bottom panel
+thread's own: another thread with only its card open still shows the card alone.
+Environment's button never shows a panel the person hid: pressed while the side
+panel is hidden, it opens the card alone, though the panel holds tools, and the
+panel stays hidden in every thread until its own toggle, a tool's button or
+something that opens a tool asks for it. Closing the card leaves it hidden too
+(maintainer report, 2026-12-09: the card brought the hidden panel back whenever
+the panel held a tool, because one flag showed both). Hiding the bottom panel
 is the panel's own Hide; shown with nothing in it, it opens on the thread's
 Terminal (the shell beside the thread, if it is there, moves below), so it
 is never blank. In every pane of a split the header has its own controls, from
@@ -3600,24 +3608,31 @@ the existing pane title row, the 32px header, rather than adding a second header
 The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two compact icon
-buttons when Work and Code are both on: a conversation mark for Work and a code
-mark for Code. Where the icon rail stands in both sidebar states (Icon rail:
-Always, in a window neither narrow nor showing the sidebar as a drawer), they
-head the rail ([Icon rail and window controls](#icon-rail-and-window-controls));
-otherwise they stand among the window's own controls, after Forward. Either way
-they never move when the sidebar is hidden or shown (maintainer decisions: the
-window's controls 2026-12-07; the rail where it stands in both states
-2026-12-09; before that the switch stood at the top of the sidebar and on the
-rail only while the sidebar was hidden, so it moved with the sidebar).
+**Code**. Work reopens on the kind last used. Mode switching is two or three
+compact icon buttons: a conversation mark for Work, a code mark for Code, and
+after them the Orchestrator choice described below, which is not a mode. They
+head the sidebar, on a row of their own above the search, at the list's start,
+and stand among the window's own controls, after Forward, while the sidebar is
+hidden
+([Icon rail and window controls](#icon-rail-and-window-controls); maintainer
+decisions, 2026-12-10). From 2026-12-07 the pair stood among the window's
+controls in both sidebar states, for a day it headed the rail as a tray stood
+on end, and on the morning of 2026-12-10 it ended the head's scope row, where
+it read as one more control beside the view; the maintainer asked for it above
+the search, as the sidebar's title. The dropdown style stands in the same row
+as the sidebar's title: the mode's name at the large step (`--oct-text-lg`) in
+strong ink at 500, then its chevron, and its menu drops from the name's start.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
 the primary text at 12%, one step over the tray's 6%: the selection role drew
-as the tray itself (1.01:1 in light). With one
-mode enabled it is a single label and no control. Settings still
-offers a dropdown that names the current mode, always among the window's
-controls; a host that stored that choice keeps it. Code and Work keep separate Project View sets. The
+as the tray itself (1.01:1 in light). With Work
+the only mode on, and in the remote client with any one mode on, it is a single
+label and no control. Settings still
+offers a dropdown that names the current mode, in the same places as the
+segments; a host that stored that choice keeps it. The dropdown and the single
+label name the mode alone ("Code", not "Octant Code"): the window already says
+which app it is (maintainer request, 2026-12-10). Code and Work keep separate Project View sets. The
 sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
@@ -3627,11 +3642,10 @@ occupy the main workspace in turn, following the
 [workspace navigation rule](#navigation-and-projects).
 The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
-(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the sheet
-travels whole, round at all four corners on the way. On a Mac window the notch that
-makes room for the window's controls ([Window frame](../../DESIGN.md#window-frame))
-never travels with it: it forms after the slide has landed when the sidebar shuts,
-and is gone before the edge moves when it opens. The window's controls and the part
+(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, there is
+no sheet: the page starts one window row down and is one surface with the row and
+the rail ([Window frame](../../DESIGN.md#window-frame)); the card is drawn or
+dropped as the slide starts. The window's controls and the part
 of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
 the system's reduced-motion setting or the app's own.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
@@ -3693,6 +3707,34 @@ terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's wake time pinned at the end of the top line; a thread's state
 word still ends that line.
+
+**Orchestrator.** The switch has a third choice after Code, a network mark
+named Orchestrator, offered while Code is on (maintainer request, 2026-12-10).
+It is not a mode. The server's mode is Code, every thread it lists is a Code
+thread with Code's authority, and the host is told nothing: it is a view this
+window keeps (session storage, so a reload returns to it and another window
+does not share it; a first build kept it in local storage, where one window
+choosing a mode ended it for the next reload of another). It narrows the
+sidebar's thread list, in every arrangement, to coordinators and the workers
+the sidebar lists ([Coordinators](#coordinators)), so an open thread that is
+neither has no row; Home, the board, search, Needs you and the Inbox are not
+narrowed. While it is on, New thread's own button is named New coordinator, in
+the sidebar's head and among the window's controls: the button and its
+shortcut ask for the Project as always and open the New coordinator draft
+there, even over an ordinary draft that holds words (those words are kept as a
+saved draft, as for any other new draft), and with no Code Project they open
+Code's ordinary New thread, where a folder can be added. Every other way to a new thread keeps its name and starts
+an ordinary thread: the palette's New Code thread, Start thread on Home, the
+Inbox and the start screen, thread search, and the menu bar's Start new agent.
+Chosen from Work, Orchestrator
+switches to Code first. Choosing Code from it widens the list and leaves the
+open page where it is, and choosing any mode ends the view. Only a choice ends
+it: Back, Forward and opening another mode's thread leave it as it was, so
+returning to Code returns to it. The command palette offers Switch to
+Orchestrator, and Switch to Code while it is on. With Code the only mode on,
+the switch still stands, as Code and Orchestrator. A coordinator could be
+started only from a Code Project's own menu, which was hard to find. The remote
+client's own switch and the phone do not offer it.
 
 **The default row** (maintainer decision, 2026-12-07). A view the person never
 customised draws the default row; a layout they saved, the earlier default
@@ -3869,12 +3911,13 @@ Project Overview are real features, not
 decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
-(the mode switch among them where the rail does not head with it) and none of
-the list's. Its head is one row
-(maintainer decision, 2026-12-07): the Search threads field, then the list's own
-controls (the Project scope and the view-and-filter control), then New thread
-(New chat in Chat, New thread in Work and Code), the one such control in the
-list (see above), and Home where no rail stands beside it. The list ends with
+and none of the list's. Its head
+(maintainer decisions, 2026-12-10) starts with the mode switch, alone on its
+row as the sidebar's title. Then a row holds the Search threads field,
+then New thread (New chat in Chat, New thread in Work and Code), the one such
+control in the list (see above), and Home where no rail stands beside it. The
+last holds the list's own controls (the Project scope and the
+view-and-filter control), and takes no room while the list hands it nothing. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -3933,11 +3976,11 @@ or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
 **Thread search in the sidebar.** Search threads is the first control of
-the list's head: a 28px control at rest, and the head's field while the
+the list's head: the first row's field, always shown. It is in use while the
 person is using it (a press on it, the thread-search key, or typing in it) or
-it holds text, when the Project scope and the view control step out of the row
-until an empty field loses focus. Focus that arrives by Tab alone leaves it at
-rest, so the keyboard still reaches the scope. `thread-search` (Mod+Shift+K
+it holds text, until an empty field loses focus; the Project scope and the view
+control keep their own row throughout. Focus that arrives by Tab alone leaves
+it at rest. `thread-search` (Mod+Shift+K
 by default) focuses it and selects its text; while the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
 opens the full search instead. The open, empty field names that key at its
@@ -4021,21 +4064,16 @@ success ink after the PR number.
 
 ### Icon rail and window controls
 
-**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back,
-Forward and, where the rail does not head with it, the mode switch are one
-group named "Window controls" at the window's top-left corner. Where the rail
-stands in both sidebar states and the Mode switcher is Buttons, the switch
-heads the rail (below) and this group holds none; otherwise the switch stands
-8px after Forward and keeps its own width, and with one mode on it is the
-single label. The
+**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back
+and Forward are one
+group named "Window controls" at the window's top-left corner. The
 window places them, not the sidebar, the rail or the sheet, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
-screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
-thread follow Forward, or the mode switch where the group holds it, because the
-list that offers them is away; nothing before them moves. The group's width is
-measured, so the sheet's first header starts after the whole group whatever it
-holds. Search there opens the thread search overlay, and New thread starts one
+screen, Windows, Linux, a browser). While the sidebar is hidden, the mode
+switch, Search and New thread follow Forward in that order, because the
+list whose head offers them is away; nothing before them moves. The switch
+stands 8px after Forward and keeps its own width. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
 item in both sidebar states, announced as "Zen needs recovery.", and nothing
 else in the window repeats it. The group comes before the
@@ -4043,12 +4081,11 @@ rail and the list in the document, so Tab moves through the window in reading
 order. Positions, sizes and the reason they are one group are in
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame).
 
-**Where the sheet gives them room.** With the sidebar open they stand on the
-ground, over the rail and the list. Hidden, they stand where the sheet's top-left
-corner would be. On a Mac window that draws its buttons the sheet steps aside for
-them with a notch in its own shape. Everywhere else there is no notch: they float
-over the sheet's first header, which starts after them. A destination page has no
-header there, and starts below the row.
+**Where the page gives them room.** With the sidebar open they stand on the
+ground, over the rail and the list. Hidden, the page starts under their row and
+is one surface with it and the rail, so nothing on the page keeps room for them
+(maintainer requests, 2026-12-10; until then the sheet stepped aside for them
+with a notch on a Mac window, and that morning it was a card a row down).
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
 their edges and no scrollbar, above a foot that stays on screen: Navigator over
@@ -4062,36 +4099,32 @@ sidebar is hidden. It is one rail in both states: as wide (52px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list; while the list stands beside it one 1px hairline parts the two,
-unbroken from the window's top edge to its bottom edge (maintainer decision,
-2026-12-07). The sheet begins at the sidebar's right edge, or at the rail's
-while the sidebar is hidden.
+with the list; one 1px hairline parts it from the list, or from the page while
+the list is hidden, from the top of the rail's first face to the foot of its
+last, reaching neither the window's top edge nor its bottom edge (maintainer
+decisions, 2026-12-09 and 2026-12-10; from 2026-12-07 it ran the window's whole
+height). The page begins at the sidebar's right edge, or at the rail's while the
+sidebar is hidden, where it is one surface with the rail
+([Window frame](../../DESIGN.md#window-frame)).
 From the top the rail holds:
 
-1. The mode switch, where the rail stands in both sidebar states, the Mode
-   switcher is Buttons and two modes are on:
-   a tray of one button per mode (Work: the conversation glyph; Code: the code
-   glyph), named by the mode, the chosen one marked current, in a group named
-   "Workspace mode". Then Home, then the places.
+1. Home, then the places.
 2. Under a divider, Projects and More.
 3. Under a divider, a tile for each Project the person pinned, in both states.
 4. Only while the sidebar is hidden: the first Projects of the automatic list,
    up to six tiles with the pinned ones.
 5. The foot: Navigator over a divider, then plan usage and the account face.
 
+While the sidebar is hidden, resting the mouse on Home shows the list floating
+beside the rail, so the person can switch threads without showing the sidebar
+([DESIGN.md: The list beside a hidden sidebar's rail](../../DESIGN.md#window-frame)).
+
 The pinned Projects come before the automatic ones because they stand in both
-states. The mode switch heads the rail only where the rail stands in both
-states, so it never moves when the sidebar is hidden or shown; the rail's places
-change with the mode (Code adds Issues, Pull requests and Linear), so the switch
-heads the column it changes, and the window's row keeps only window controls
-(maintainer decision, 2026-12-09). Under When hidden or Never, in a narrow
-window or a drawer, and with the dropdown, it stays among the window's controls
-(2026-12-07). The tray is 40px wide and 80px tall at x 6, y 38 in both sidebar
-states, its 36px faces on the places' column and 2px inside it; it stands on `--octant-well`, and the
-chosen face takes `--oct-fill-2` with no hairline
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and
-Search are not on the rail: they are in the sidebar's head, and among the
-window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
+states. The rail holds no mode switch, under every Icon rail choice and with
+either Mode switcher style
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). The mode switch,
+New thread and Search are not on the rail: they are in the sidebar's head, and
+among the window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
 states, Projects among them. Home, the account face, the mode switch (while two
 modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
 on the rail that an agent waits on the person, in every mode (maintainer
@@ -4126,8 +4159,9 @@ outlined at icon size in the icons' muted ink, on the rail's own 36px squircle f
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its one-row head (the search
-control, the Project scope and the view-and-filter control, then New thread,
+maintainer request, 2026-11-25). The sidebar keeps its two-row head (the search
+field and New thread, then the Project scope, the view-and-filter control and
+the mode switch,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
 control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px squircle face (a Project's own icon at 16px, its initial in a 20px outline),
@@ -4157,13 +4191,13 @@ and Plugins a puzzle piece.
 To-dos is a checked box, so it does not read as the ticked circle a finished
 state draws ([To-dos](todos.md#the-to-dos-destination)).
 
-**Sidebar head width.** The head is one row at every sidebar width. At rest the
-search is a 28px control and the Project scope takes the room the other
-controls leave, its name truncating inside its chip; while the search is in use
-or holds text its field takes the row up to New thread and the scope and view
-control are away. The head keeps its height however
+**Sidebar head width.** The head keeps its rows at every sidebar width. The
+mode switch keeps its own width at the start of its row. The search field takes
+its row up to New thread. In the last the Project scope takes the room the view
+control leaves, its name truncating inside its chip. The head keeps its height however
 long the thread list is, so the list always starts under it. The mode tray never
-shrinks: it keeps its width among the window's controls.
+shrinks: it keeps its width in the head, and among the window's controls while
+the sidebar is hidden.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
@@ -4242,8 +4276,7 @@ being dropped. What is left is the Icon rail choice:
   before the sheet, which then keeps its 4px from the window's left edge too.
 
 The window's controls are the same in both sidebar states under each choice, so
-Show sidebar, Back, Forward, the mode switch (heading the rail under Always with
-Buttons, among the window's controls otherwise), Search and New thread are
+Show sidebar, Back, Forward, the mode switch, Search and New thread are
 always at hand while the sidebar is hidden, with one exception: in a window
 840px wide or narrower, with the sidebar hidden and the side panel open, the
 row is too crowded for all of them, and Back and Forward give way first (they
@@ -5551,9 +5584,9 @@ Mark done, preserving its confirmation flow.
 - The native window is transparent; the shell root paints the one window
   surface, so no column may leave its own opaque backing. Without Cover the
   sidebar, an application ground shown behind everything keeps to the sheet, in both
-  sidebar states and with its corners and its notch.
+  sidebar states and with its corners.
 - Whether the window draws its own window buttons can change while the app runs:
-  entering full screen takes the notch, the buttons' room and the dragging row
+  entering full screen takes the buttons' room and the dragging row
   away, and leaving it brings them back, with no reload. Windows, Linux and a
   browser never have them; Windows and Linux keep the system's own title bar above
   the page.

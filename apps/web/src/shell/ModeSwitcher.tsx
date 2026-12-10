@@ -1,9 +1,17 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
-import { ChevronDown, Code, FolderOpen, MessageSquare, type IconComponent } from "../ui/icons";
+import {
+  ChevronDown,
+  Code,
+  FolderOpen,
+  MessageSquare,
+  Network,
+  type IconComponent,
+} from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { ORCHESTRATOR_DESCRIPTION, ORCHESTRATOR_LABEL } from "./orchestratorView";
 import { visibleModeOf, visibleModes } from "./workKind";
 
 export const modeLabels: Readonly<Record<OctantMode, string>> = {
@@ -23,6 +31,13 @@ export const modeIcons: Readonly<Record<OctantMode, IconComponent<16>>> = {
 };
 const SEPARATE_MODE_ORDER: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
 
+/** What the switch offers: a mode, or Code narrowed to its coordinators. */
+type SwitchChoice = OctantMode | "orchestrator";
+const choiceLabel = (choice: SwitchChoice): string =>
+  choice === "orchestrator" ? ORCHESTRATOR_LABEL : modeLabels[choice];
+const choiceDescription = (choice: SwitchChoice): string =>
+  choice === "orchestrator" ? ORCHESTRATOR_DESCRIPTION : modeDescriptions[choice];
+
 export interface ModeSwitcherProps {
   /** The server's active mode; Chat and Work both show as Work. */
   readonly activeMode: OctantMode;
@@ -36,18 +51,25 @@ export interface ModeSwitcherProps {
    * three server modes; the shell folds Chat into Work.
    */
   readonly separateChat?: boolean;
+  /**
+   * Orchestrator, the last choice: Code with its list narrowed to coordinators
+   * (shell/orchestratorView.ts). Offered where this is given and Code is
+   * enabled. While it is active, choosing Code asks `onSelectMode` for Code
+   * although Code is already the server's mode, so the owner can end the view.
+   */
+  readonly orchestrator?: { readonly active: boolean; readonly onSelect: () => void };
 }
 
 /**
  * The setting keeps its stored "buttons"/"dropdown" values. Buttons is the
- * compact icon pair; dropdown still names the current mode. The active
+ * compact icon pair; dropdown names the current mode alone ("Code", not
+ * "Octant Code": the window already says which app it is, maintainer
+ * request 2026-12-10). The active
  * surface is marked with `aria-current="page"` in both, so what a screen
  * reader announces never depends on which presentation is on.
  *
- * This is the switch the window's row and the remote client draw. Where the
- * icon rail stands in both sidebar states, Buttons heads the rail instead
- * (`SidebarRail`), with the same names, group name and current mark
- * (maintainer decision, 2026-12-09); the dropdown stays in the window's row.
+ * This is the switch the sidebar's head, the window's row while the sidebar is
+ * hidden, and the remote client draw.
  */
 export function ModeSwitcher(props: ModeSwitcherProps) {
   const separate = props.separateChat === true;
@@ -55,25 +77,33 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
     ? SEPARATE_MODE_ORDER.filter((mode) => props.modes.includes(mode))
     : visibleModes(props.modes);
   const activeMode: OctantMode = separate ? props.activeMode : visibleModeOf(props.activeMode);
-  const selectMode = (mode: OctantMode) => {
-    if (mode !== activeMode) props.onSelectMode(mode);
+  const orchestrator = modes.includes("code") ? props.orchestrator : undefined;
+  const choices: ReadonlyArray<SwitchChoice> =
+    orchestrator === undefined ? modes : [...modes, "orchestrator"];
+  const activeChoice: SwitchChoice =
+    orchestrator?.active === true && activeMode === "code" ? "orchestrator" : activeMode;
+  const select = (choice: SwitchChoice) => {
+    if (choice === activeChoice) return;
+    if (choice === "orchestrator") orchestrator?.onSelect();
+    else props.onSelectMode(choice);
   };
+  const iconFor = (choice: SwitchChoice): IconComponent<16> =>
+    choice === "orchestrator" ? Network : iconForVisibleMode(choice, separate);
 
-  const items: Array<OctantMenuItem> = modes.map((mode) => {
-    const ModeIcon = iconForVisibleMode(mode, separate);
+  const items: Array<OctantMenuItem> = choices.map((choice) => {
+    const ChoiceIcon = iconFor(choice);
     return {
-      description: modeDescriptions[mode],
-      icon: <ModeIcon size={16} />,
-      label: modeLabels[mode],
-      value: mode,
+      description: choiceDescription(choice),
+      icon: <ChoiceIcon size={16} />,
+      label: choiceLabel(choice),
+      value: choice,
     };
   });
 
-  if (modes.length <= 1) {
+  if (choices.length <= 1) {
     const switcher = (
       <p className="mode-switcher__solo window-no-drag">
-        <span className="mode-switcher__brand">Octant</span>
-        <span className="mode-switcher__context">{modeLabels[activeMode]}</span>
+        <span className="mode-switcher__context">{choiceLabel(activeChoice)}</span>
       </p>
     );
     return switcher;
@@ -84,28 +114,28 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
       <div
         aria-label="Workspace mode"
         className="modeswitch window-no-drag"
-        data-oct-mode-count={modes.length}
+        data-oct-mode-count={choices.length}
         data-oct-modeswitch="icons"
         role="group"
       >
         <span className="modeswitch__tray">
-          {modes.map((mode) => {
-            const ModeIcon = iconForVisibleMode(mode, separate);
-            const active = activeMode === mode;
+          {choices.map((choice) => {
+            const ChoiceIcon = iconFor(choice);
+            const active = activeChoice === choice;
             return (
-              <OctantTooltip key={mode} label={modeLabels[mode]}>
+              <OctantTooltip key={choice} label={choiceLabel(choice)}>
                 <OctantButton
                   {...(active ? { "aria-current": "page" as const } : {})}
-                  aria-label={modeLabels[mode]}
+                  aria-label={choiceLabel(choice)}
                   className="mode window-no-drag"
-                  onClick={() => selectMode(mode)}
+                  onClick={() => select(choice)}
                   type="button"
                   variant="bare"
                 >
                   <span aria-hidden="true" className="mode__icon-frame">
-                    <ModeIcon className="icon" size={16} />
+                    <ChoiceIcon className="icon" size={16} />
                   </span>
-                  <span className="mode-label">{modeLabels[mode]}</span>
+                  <span className="mode-label">{choiceLabel(choice)}</span>
                 </OctantButton>
               </OctantTooltip>
             );
@@ -116,19 +146,18 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
       <OctantMenu
         items={items}
         onValueChange={(value) => {
-          const mode = modes.find((candidate) => candidate === value);
-          if (mode !== undefined) selectMode(mode);
+          const choice = choices.find((candidate) => candidate === value);
+          if (choice !== undefined) select(choice);
         }}
         trigger={
           <>
-            <span className="mode-switcher__brand">Octant</span>
-            <span className="mode-switcher__context">{modeLabels[activeMode]}</span>
+            <span className="mode-switcher__context">{choiceLabel(activeChoice)}</span>
             <ChevronDown aria-hidden="true" className="icon mode-caret" size={16} />
           </>
         }
         triggerClassName="mode-trigger"
-        triggerLabel={`Workspace mode, ${modeLabels[activeMode]}`}
-        value={activeMode}
+        triggerLabel={`Workspace mode, ${choiceLabel(activeChoice)}`}
+        value={activeChoice}
       />
     );
 

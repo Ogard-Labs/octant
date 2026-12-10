@@ -1,21 +1,11 @@
-import {
-  Code,
-  Compass,
-  Folders,
-  House,
-  MessageSquare,
-  Settings,
-  type IconComponent,
-} from "../ui/icons";
-import type { ReactNode } from "react";
+import { Compass, Folders, House, Settings, type IconComponent } from "../ui/icons";
+import type { PointerEvent, ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { modeLabels } from "./ModeSwitcher";
 import { navigationIcon } from "./SidebarNavigation";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
-import type { VisibleMode } from "./workKind";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
 import { BotStatusMark } from "../bots/BotStatusMark";
 
@@ -36,18 +26,6 @@ export interface SidebarRailProps {
    */
   readonly placement?: "collapsed" | "beside";
   /**
-   * The mode switch, first in the rail, above Home: the rail's places change
-   * with the mode (Code adds Issues, Pull requests and Linear), so the switch
-   * heads the column it changes (maintainer decision, 2026-12-09). Given only
-   * while the rail stands in both sidebar states, so the switch never moves
-   * when the sidebar is hidden; absent, the window's own row draws it.
-   */
-  readonly modes?: {
-    readonly active: VisibleMode;
-    readonly enabled: ReadonlyArray<VisibleMode>;
-    readonly onSelect: (mode: VisibleMode) => void;
-  };
-  /**
    * Navigator, the lead bot, anchored in the lower rail directly above the
    * account face and its usage ring. Its icon opens and closes Navigator's
    * workspace conversation, and its badge says what Navigator is doing.
@@ -57,8 +35,19 @@ export interface SidebarRailProps {
     readonly open: boolean;
     readonly activity: BotActivity;
   };
-  /** The way back to the mode's start screen, first among the places. */
-  readonly home?: { readonly onOpen: () => void; readonly active: boolean };
+  /**
+   * The way back to the mode's start screen, first among the places. While
+   * the sidebar is hidden, resting the pointer on it shows the list beside the
+   * rail (`peek`, shell/useListPeek.ts).
+   */
+  readonly home?: {
+    readonly onOpen: () => void;
+    readonly active: boolean;
+    readonly peek?: {
+      readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+      readonly onPointerLeave: () => void;
+    };
+  };
   /** The places (Inbox, Board, Pull requests, …), with what each counts as a badge. */
   readonly destinations: ReadonlyArray<{
     readonly id: SidebarNavigationDescriptorId;
@@ -157,9 +146,8 @@ function railProjectTiles(
 }
 
 /**
- * The window's places, as one column of icons at its left edge: the mode
- * switch when it is given, then Home and the places at the top, then Projects
- * and More, and in the foot Navigator (and
+ * The window's places, as one column of icons at its left edge: Home and the
+ * places at the top, then Projects and More, and in the foot Navigator (and
  * future pinned bots) above the account face, which carries the one usage ring. It is one
  * rail in both sidebar states. With a rail of its own for each, every icon
  * stood at two heights, and the eye had to find it again each time the sidebar
@@ -187,30 +175,14 @@ export function SidebarRail(props: SidebarRailProps) {
         className="sidebar-rail__column"
       >
         <div className="sidebar-rail__scroll">
-          {props.modes === undefined || props.modes.enabled.length < 2 ? null : (
-            // A tray, as the window's own switch is: drawn bare among the
-            // places, the chosen mode read as a second current place beside
-            // the one that was showing.
-            <div aria-label="Workspace mode" className="sidebar-rail__modes" role="group">
-              {props.modes.enabled.map((mode) => (
-                <RailButton
-                  active={mode === props.modes?.active}
-                  icon={RAIL_MODE_ICONS[mode]}
-                  key={mode}
-                  label={modeLabels[mode]}
-                  onSelect={() => {
-                    if (mode !== props.modes?.active) props.modes?.onSelect(mode);
-                  }}
-                />
-              ))}
-            </div>
-          )}
           {props.home === undefined ? null : (
             <RailButton
               active={props.home.active}
               icon={House}
+              item="home"
               label="Home"
               onSelect={props.home.onOpen}
+              {...(props.home.peek === undefined ? {} : { pointer: props.home.peek })}
             />
           )}
           {props.destinations.map((destination) => {
@@ -288,12 +260,6 @@ export function SidebarRail(props: SidebarRailProps) {
   );
 }
 
-/** A mode's glyph at the rail's size: the conversation mark for Work, as the window's switch draws it. */
-const RAIL_MODE_ICONS: Readonly<Record<VisibleMode, IconComponent<24>>> = {
-  work: MessageSquare,
-  code: Code,
-};
-
 function RailProject(props: { readonly project: SidebarRailProject }) {
   const { project } = props;
   return (
@@ -348,6 +314,10 @@ function RailButton(props: {
   readonly shortcut?: string | undefined;
   /** Names the button for code that must find it again, such as a focus return. */
   readonly item?: string;
+  readonly pointer?: {
+    readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+    readonly onPointerLeave: () => void;
+  };
   readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
@@ -367,6 +337,7 @@ function RailButton(props: {
         data-rail-item={props.item}
         disabled={props.onSelect === undefined}
         onClick={() => props.onSelect?.()}
+        {...props.pointer}
         type="button"
         variant="rail"
       >

@@ -29,6 +29,7 @@ import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { resultPacketFixture } from "./agents/agentActivityFixtures";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
@@ -181,6 +182,26 @@ vi.mock("./palette/useCommandSkills", async (original) => {
     ) => {
       if (options?.audience !== undefined) commandAudience.latest = options.audience;
       return actual.useCommandExtensions(client, options);
+    },
+  };
+});
+
+// Server Projects come from the host's catalog, which no test here serves; this
+// lets one test name them.
+const serverProjectsStub = vi.hoisted(() => ({
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+}));
+vi.mock("./projects/serverProjectEntries", async (original) => {
+  const actual = await original<typeof import("./projects/serverProjectEntries")>();
+  return {
+    ...actual,
+    useServerCodeProjectsSource: (
+      ...args: Parameters<typeof actual.useServerCodeProjectsSource>
+    ) => {
+      const real = actual.useServerCodeProjectsSource(...args);
+      return serverProjectsStub.projects.length === 0
+        ? real
+        : { ...real, catalog: "ready" as const, projects: serverProjectsStub.projects };
     },
   };
 });
@@ -1739,25 +1760,25 @@ describe("App", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"));
       expect(modes.length).toBeGreaterThanOrEqual(2);
-      // The mode switch heads a rail that stands in both sidebar states, and
-      // otherwise stands after Forward; in neither case does it move when the
-      // sidebar is hidden.
-      const modesInRail = iconRail === "always";
-      const modesInRow = modesInRail ? [] : modes;
-      const modeSwitchHome = () =>
-        modesInRail ? document.querySelector(".sidebar-rail") : cluster;
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modesInRow]);
+      // Shown, the sidebar's head holds the mode switch under every Icon rail
+      // choice; the window's cluster and the rail hold none.
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toContainElement(
+        modeSwitch(),
+      );
+      expect(cluster).not.toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      // Hidden, the switch follows Forward, before Search and New thread.
+      expect(cluster).toContainElement(modeSwitch());
+      expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
       expect(names()).toEqual([
         "Show sidebar",
         "Back",
         "Forward",
-        ...modesInRow,
+        ...modes,
         "Search",
         "New thread",
       ]);
@@ -1769,7 +1790,8 @@ describe("App", () => {
     },
   );
 
-  it("keeps the dropdown mode switch in the window's row, even where the rail stands in both sidebar states", async () => {
+  it("draws the dropdown mode switch where the icon pair stands: in the sidebar's head, and after Forward while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
     const shell = codeShellBootstrap();
     render(
       <App
@@ -1795,10 +1817,202 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
     ).toBeVisible();
     const cluster = screen.getByRole("group", { name: "Window controls" });
-    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
     const rail = document.querySelector<HTMLElement>(".sidebar-rail");
     expect(rail).not.toBeNull();
-    expect(rail?.querySelector(".sidebar-rail__modes")).toBeNull();
+    expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
+
+    await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
+    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
+  });
+
+  it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const coordinator = decodeCodeThread({
+      ...view.thread,
+      id: "00000000-0000-4000-8000-000000000893",
+      title: "Release train",
+      coordinator: true,
+    });
+    const threads = [...base.threads, coordinator];
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={{
+          ...api,
+          bootstrap: async () => ({ ...base, threads }),
+          navigation: async () => ({ threads, activity: [] }) as never,
+        }}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    const page = await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const modeSwitch = within(sidebar).getByRole("group", { name: "Workspace mode" });
+    const row = (title: string) =>
+      within(sidebar).queryByRole("button", { name: new RegExp(title) });
+    await waitFor(() => expect(row("Release train")).not.toBeNull());
+    expect(row("Controller foundation")).not.toBeNull();
+
+    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
+    expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(row("Release train")).not.toBeNull();
+    expect(row("Controller foundation")).toBeNull();
+    // Only the list narrowed: the thread that was open stays open.
+    expect(page).toBeVisible();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBe("1");
+
+    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
+    expect(within(modeSwitch).getByRole("button", { name: "Code" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(row("Controller foundation")).not.toBeNull();
+    // Widening the list is no mode switch either: the open thread is not left.
+    expect(page).toBeVisible();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
+
+    // The palette offers the same choice, and a route to a new thread that is
+    // not named New coordinator starts an ordinary one.
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("Switch to Orchestrator{Enter}");
+    await waitFor(() =>
+      expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
+    );
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Search commands" })).toHaveFocus(),
+    );
+    await user.keyboard("New Code thread{Enter}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
+
+    // New thread's own button is named New coordinator: it asks for the
+    // Project as always and then opens a coordinator's draft.
+    await user.click(within(sidebar).getByRole("button", { name: "New coordinator" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("narrows the Projects on your servers to coordinators and their workers on Orchestrator, like the rest of Code's list", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const serverProjectId = "00000000-0000-4000-8000-0000000008a1";
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId(serverProjectId),
+        name: "Build box",
+        location: "devbox:/srv/app",
+      },
+    ];
+    try {
+      const onServer = (title: string, id: string, extra: object) =>
+        decodeCodeThread({
+          ...view.thread,
+          id,
+          title,
+          projectId: serverProjectId,
+          ...extra,
+        });
+      const threads = [
+        ...base.threads,
+        onServer("Remote coordinator", "00000000-0000-4000-8000-0000000008a2", {
+          coordinator: true,
+        }),
+        onServer("Remote ordinary", "00000000-0000-4000-8000-0000000008a3", {}),
+      ];
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={{
+            ...api,
+            bootstrap: async () => ({ ...base, threads }),
+            navigation: async () => ({ threads, activity: [] }) as never,
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+      const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
+      await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
+
+      await user.click(
+        within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+          name: "Orchestrator",
+        }),
+      );
+      expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
+      expect(within(servers).queryByText("Remote ordinary")).toBeNull();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
+  });
+
+  it("reaches Orchestrator from Work by switching to Code, and a chosen mode ends it", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem("octant.shell.orchestrator-view.v1", "1");
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    const mode = (name: string) =>
+      within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+        name,
+      });
+    // The view was kept from the last visit, and Work is still what is on.
+    expect(mode("Work")).toHaveAttribute("aria-current", "page");
+    expect(mode("Orchestrator")).not.toHaveAttribute("aria-current");
+
+    await user.click(mode("Orchestrator"));
+    await waitFor(() => expect(mode("Orchestrator")).toHaveAttribute("aria-current", "page"));
+    expect(mode("Code")).not.toHaveAttribute("aria-current");
+
+    await user.click(mode("Work"));
+    await waitFor(() => expect(mode("Work")).toHaveAttribute("aria-current", "page"));
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
@@ -7010,6 +7224,100 @@ describe("App", () => {
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("leaves a hidden side panel hidden when Environment opens, though the panel holds a tool", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await screen.findByRole("region", { name: "Files" });
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).toHaveClass("shell--wide-context-open");
+    await user.click(paneHeaderButton("Hide side panel"));
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // Closing the card does not bring the panel back either.
+    await user.click(environmentButton());
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // The panel's own toggle does, with the tool it held.
+    await user.click(environmentButton());
+    await screen.findByRole("region", { name: "Environment" });
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
+
+    // Hidden with the card open, the card's button shows the card alone again.
+    await user.click(screen.getByRole("button", { name: "Hide side panel" }));
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // A tool opened another way asks for the panel, so the hold ends with it.
+    await user.keyboard("{Control>}k{/Control}");
+    const commands = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(commands).toHaveFocus());
+    await user.keyboard("Open Files");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+  });
+
+  it.each([{ sidePanel: "shown" as const }, { sidePanel: "hidden" as const }])(
+    "leaves a hidden sidebar hidden when Environment opens and closes, with the side panel $sidePanel",
+    async ({ sidePanel }) => {
+      window.localStorage.clear();
+      const user = userEvent.setup();
+      render(
+        <App
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      if (sidePanel === "hidden") await user.click(paneHeaderButton("Hide side panel"));
+      await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+
+      await user.click(environmentButton());
+      expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+
+      await user.click(environmentButton());
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    },
+  );
+
   it.each([
     { turn: "idle", awaitingInput: false },
     { turn: "waiting for input", awaitingInput: true },
@@ -7933,9 +8241,10 @@ describe("App", () => {
     expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
-    // The mode switch is one of the window's own controls, out of the drag.
-    expect(within(sidebar).queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(within(controls).getByRole("group", { name: "Workspace mode" })).toHaveClass(
+    // The mode switch stands in the sidebar's head while the sidebar is
+    // shown, out of the drag, and the window's controls hold none.
+    expect(within(controls).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
     // The head finds with a field, always shown, and starts with an icon button

@@ -175,6 +175,8 @@ export interface DockContainerProps {
   readonly dockPresentedOpen: boolean;
   /** The side panel's toggle asked for the panel; beside Environment's card alone it draws its bar. */
   readonly emptyPanelAsked: boolean;
+  /** Environment's card shows alone over a side panel the person hid. */
+  readonly panelHeld: boolean;
   /** The pull requests the thread is about, listed in More tools. */
   readonly dockReferences: ReadonlyArray<DockUtilityLauncherReference>;
   /** What the row of tool buttons shows and does; see `buildDockToolButtons`. */
@@ -314,6 +316,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     dockReferences,
     dockToolButtons,
     emptyPanelAsked,
+    panelHeld,
     dockResolution,
     dockResolveSurface,
     dockSidecarsByThread,
@@ -909,6 +912,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : { browserPage: displayedDockState.browserPage }),
           narrow: isNarrow,
           asked: emptyPanelAsked,
+          ...(panelHeld ? { held: true } : {}),
           onMoveTab: actions.moveDockTab,
           onShowBeside: actions.showDockTabBeside,
           onShowAlone: actions.showDockTabAlone,

@@ -58,68 +58,23 @@ describe("SidebarRail", () => {
     expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });
 
-  it("heads the rail with the mode switch above Home, names it and marks the chosen mode", async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
+  it("draws no mode switch in either sidebar state", () => {
     const rail = (placement: "collapsed" | "beside") => (
       <SidebarRail
         destinations={[]}
-        home={{ onOpen: vi.fn(), active: true }}
-        modes={{ active: "work", enabled: ["work", "code"], onSelect }}
+        home={{ onOpen: vi.fn(), active: false }}
         onOpenSettings={vi.fn()}
         placement={placement}
         projects={[]}
       />
     );
     const { rerender } = render(rail("beside"));
-
     for (const placement of ["beside", "collapsed"] as const) {
       rerender(rail(placement));
-      const modes = screen.getByRole("group", { name: "Workspace mode" });
-      const home = screen.getByRole("button", { name: "Home" });
-      expect(
-        modes.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING,
-        placement,
-      ).toBeTruthy();
-      expect(
-        within(modes)
-          .getAllByRole("button")
-          .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Work", "Code"]);
-      expect(within(modes).getByRole("button", { name: "Work" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(within(modes).getByRole("button", { name: "Code" })).not.toHaveAttribute(
-        "aria-current",
-      );
+      expect(screen.queryByRole("group", { name: "Workspace mode" }), placement).toBeNull();
+      expect(screen.queryByRole("button", { name: "Code" }), placement).toBeNull();
+      expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
     }
-
-    // Choosing the mode already on asks for nothing; the other one switches.
-    await user.click(screen.getByRole("button", { name: "Work" }));
-    expect(onSelect).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Code" }));
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("code");
-  });
-
-  it("draws no mode switch with one mode on, or when the window's row holds it", () => {
-    const rail = (modes?: Parameters<typeof SidebarRail>[0]["modes"]) => (
-      <SidebarRail
-        destinations={[]}
-        home={{ onOpen: vi.fn(), active: false }}
-        {...(modes === undefined ? {} : { modes })}
-        onOpenSettings={vi.fn()}
-        placement="beside"
-        projects={[]}
-      />
-    );
-    const { rerender } = render(rail({ active: "code", enabled: ["code"], onSelect: vi.fn() }));
-    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Code" })).toBeNull();
-
-    rerender(rail());
-    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
   });
 
   it("leads the rail with Home and keeps one rail in both sidebar states", () => {

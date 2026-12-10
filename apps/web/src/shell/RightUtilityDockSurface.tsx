@@ -50,6 +50,11 @@ export interface DockPanelControls {
   readonly narrow: boolean;
   /** The panel's toggle asked for it, so it draws its bar beside Environment's card alone. */
   readonly asked?: boolean;
+  /**
+   * The person hid the panel and then opened Environment: the card shows
+   * alone and the panel draws nothing, though it holds tools.
+   */
+  readonly held?: boolean;
   /** Each pane answers for its own tool: one unavailable tool never takes the others away. */
   readonly resolveSurface: (surface: RightUtilityDockSurfaceId) => RightUtilityDockResolution;
   /** Takes a bar entry next to another one; the Browser's pages move as one entry. */
@@ -344,9 +349,13 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         {toolBody(environmentTab)}
       </FloatingEnvironment>
     );
-  // Only the card is open: the panel has no bar and no width, and draws
-  // nothing of its own, until its toggle asks for it.
-  if (environmentTab !== undefined && barTabs.length === 0 && panel.asked !== true) {
+  // Only the card is open, or the panel is held back behind it: the panel has
+  // no bar and no width, and draws nothing of its own, until its toggle asks
+  // for it.
+  if (
+    environmentTab !== undefined &&
+    (panel.held === true || (barTabs.length === 0 && panel.asked !== true))
+  ) {
     return (
       <div className="right-utility-dock__surface" data-dock-surface="environment" ref={root}>
         {card}

@@ -403,12 +403,6 @@ export function ShellFrame(props: ShellFrameProps) {
               {props.workspace}
             </div>
             {/*
-              The line round the notch a hidden sidebar's sheet makes for the
-              window's controls. Always here, and drawn by the stylesheet alone:
-              a Mac window enters and leaves full screen with no render.
-            */}
-            <div aria-hidden="true" className="shell-frame__notch-line" />
-            {/*
               Where the Environment card floats when no thread pane in focus
               holds it (a thread's pane has its own place): over the stage's
               top-right corner, under its top row, out of the grid so the
