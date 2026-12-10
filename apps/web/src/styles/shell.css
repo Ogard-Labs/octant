@@ -395,11 +395,15 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 .shell-frame > .shell-frame__environment {
   position: absolute;
   z-index: var(--oct-z-sticky);
-  top: calc(var(--oct-window-row-h) + var(--oct-space-2));
+  /* Under the sheet's top row, wherever the sheet starts: a hidden sidebar's
+     sheet starts a window row down, and a fixed top laid the card over that
+     row's corner actions. */
+  top: calc(var(--octant-panel-gap-top, 0px) + var(--oct-pane-header-h) + var(--oct-space-2));
   right: calc(var(--octant-sheet-right, 0px) + 10px);
   display: flex;
   max-height: calc(
-    100% - var(--oct-window-row-h) - var(--oct-space-2) - var(--octant-panel-gap, 0px) - 12px
+    100% - var(--octant-panel-gap-top, 0px) - var(--oct-pane-header-h) - var(--oct-space-2) -
+      var(--octant-panel-gap, 0px) - 12px
   );
   flex-direction: column;
   pointer-events: none;

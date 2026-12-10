@@ -228,7 +228,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
     // A page scrolled under its header, which stands over the scroller and
     // paints nothing: the rows are cut where it ends. Under Glass with the
-    // sidebar hidden, where a fill to hide them was a dark bar under the notch.
+    // sidebar hidden, where a fill to hide them was a dark bar under the
+    // window's controls.
     id: "shell-reader-scrolled",
     iconRail: "always",
     sidebarHidden: true,

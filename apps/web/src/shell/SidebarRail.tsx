@@ -179,6 +179,7 @@ export function SidebarRail(props: SidebarRailProps) {
             <RailButton
               active={props.home.active}
               icon={House}
+              item="home"
               label="Home"
               onSelect={props.home.onOpen}
               {...(props.home.peek === undefined ? {} : { pointer: props.home.peek })}

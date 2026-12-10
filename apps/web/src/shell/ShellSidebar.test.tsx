@@ -1478,6 +1478,18 @@ describe("ShellSidebar", () => {
     expect(openHome).not.toHaveBeenCalled();
 
     await user.hover(home);
+    const again = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    // Escape with focus in the list puts it away and gives focus back to Home,
+    // so it is not dropped to the page with the list.
+    within(again).getByRole("button", { name: "Fix the build" }).focus();
+    await user.keyboard("{Escape}");
+    expect(list()).toBeNull();
+    expect(home).toHaveFocus();
+
+    // The pointer still rests on Home, and Escape is not undone by it: the list
+    // shows again only once the pointer comes back.
+    await user.unhover(home);
+    await user.hover(home);
     await screen.findByRole("complementary", { name: "Octant sidebar" });
     await user.unhover(home);
     await waitFor(() => expect(list()).toBeNull());

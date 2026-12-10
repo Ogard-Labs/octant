@@ -200,12 +200,15 @@ describe("the line the thread header's tool row stands on", () => {
     expect(host?.closest(".workspace-layer")).toBeNull();
     const place = squash(cssRule(".shell-frame > .shell-frame__environment"));
     expect(place).toContain("position:absolute;");
-    // 10px inside the sheet's right edge, 8px under its top row.
+    // 10px inside the sheet's right edge, 8px under its top row, wherever the
+    // sheet starts: a hidden sidebar's sheet starts a window row down.
     expect(place).toContain("right:calc(var(--octant-sheet-right,0px)+10px);");
-    expect(place).toContain("top:calc(var(--oct-window-row-h)+var(--oct-space-2));");
+    expect(place).toContain(
+      "top:calc(var(--octant-panel-gap-top,0px)+var(--oct-pane-header-h)+var(--oct-space-2));",
+    );
     // As tall as its content, down to 12px above the sheet's foot.
     expect(place).toContain(
-      "max-height:calc(100%-var(--oct-window-row-h)-var(--oct-space-2)-var(--octant-panel-gap,0px)-12px);",
+      "max-height:calc(100%-var(--octant-panel-gap-top,0px)-var(--oct-pane-header-h)-var(--oct-space-2)-var(--octant-panel-gap,0px)-12px);",
     );
     expect(place).toContain("z-index:var(--oct-z-sticky);");
     expect(place).toContain("pointer-events:none;");
