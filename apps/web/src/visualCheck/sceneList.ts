@@ -328,6 +328,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // wait for: a capture taken on the rows alone drew the face without it.
   { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  // The window's notice stack with two notices, and the centred ⌘Q hint, over
+  // the thread with Environment's card open.
+  { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
+  // A thread's notice standing above its composer, as a failed link does.
+  { id: "thread-notice-composer" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

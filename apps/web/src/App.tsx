@@ -142,6 +142,7 @@ import {
   couldNotLoadNotice,
   LazyPartBoundary,
   WindowNoticeContext,
+  QuitHint,
   WindowNoticeStackContext,
   type WindowNotice,
 } from "./shell/windowNotice";
@@ -12209,13 +12210,7 @@ function LaunchedShell(
           excludedSessions={visibleComputerUseSessions}
         />
       </div>
-      {quitHintVisible ? (
-        <div className="quit-hint">
-          <div className="toast" role="status">
-            Press ⌘Q again to quit Octant
-          </div>
-        </div>
-      ) : null}
+      {quitHintVisible ? <QuitHint /> : null}
     </>
   );
 

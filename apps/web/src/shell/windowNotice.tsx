@@ -70,3 +70,17 @@ export class LazyPartBoundary extends Component<
     return this.state.failed ? null : this.props.children;
   }
 }
+
+/**
+ * The passing ⌘Q hint, drawn at the window's true centre. It asks nothing and
+ * has no button, so it takes no press.
+ */
+export function QuitHint() {
+  return (
+    <div className="quit-hint">
+      <div className="toast" role="status">
+        Press ⌘Q again to quit Octant
+      </div>
+    </div>
+  );
+}
