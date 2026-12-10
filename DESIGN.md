@@ -145,11 +145,11 @@ fourth.
 | Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
 | Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
 | Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
-| Strong text            | `--octant-text-strong`       | `#f3f3f5` | `#111113` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
-| Primary text           | `--octant-text-primary`      | `#dedee2` | `#2b2b2f` | Reading text (replies, the composer), row labels, menu options, navigation names, resting thread row titles                                                         |
-| Secondary text         | `--octant-text-secondary`    | `#a1a1a6` | `#59595f` | Section labels, details, the Project's name in the breadcrumb, a resting tab                                                                                        |
-| Muted text             | `--octant-text-muted`        | `#87878d` | `#6c6c72` | Meta lines, timestamps, counts, identifiers, navigation group captions                                                                                              |
-| Faint text             | `--octant-text-faint`        | `#636369` | `#9c9ca2` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
+| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#58585c` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
 | Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | A mark on what is chosen (a checked box, a slider); never a button's fill                                                                                           |
 | Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
 | Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
@@ -168,7 +168,10 @@ names these tokens and never a hue.
 _Why the five steps._ The measured window drew its text in `#f5f5f7`, 96% white
 over the sheet, on two thirds of all characters, every sidebar title included
 at weight 500, with secondary and muted only nine points apart (maintainer
-decision, 2026-12-04, from two drawn levels: Quiet). The steps are about 86, 70,
+decision, 2026-12-04, from two drawn levels: Quiet). An app-wide refresh on
+2026-12-08 raised every step back toward that white, and idle titles and the
+rail's glyphs with them; the maintainer had these steps restored on 2026-12-10.
+The steps are about 86, 70,
 56, 46 and 32% of the ink over the sheet; among text, weight 500 belongs to strong
 (and a sidebar row's state word),
 and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
@@ -186,12 +189,16 @@ in the secondary ink, which the terminal's dim takes a step down. The phone keep
 its own type weights; the steps change only its inks. A plugin theme or a stored override of the reading ink made
 before the strong step colours titles too, as it did.
 
+_Why light secondary is `#58585c`._ Secondary (`#646468`) and meta (`#6e6e72`) were 10 units apart in light, so an idle thread title and its meta line read as one step; secondary now sits between the reading ink (`#4a4a4e`) and meta, at 6.38:1 on the shell's sidebar ground and 7.08:1 on the page (maintainer decision, 2026-12-10).
+
 _Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
 (`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every
 menu shows under reduced transparency. `#9b9b9b` was the first grey that clears
 4.55:1 there and stays 6:1 or more on the page. Under the five steps a float
-takes the reading ink for meta (`--octant-float-meta`; muted itself in light),
-because the quiet meta ink reads 3.6:1 on a dark float.
+takes the secondary ink for meta in dark (`--octant-float-meta`; muted itself in
+light), because the quiet meta ink reads 3.6:1 on a dark float and the reading
+ink drew a float's captions, such as the Environment card's "Where", brighter than
+their rows (maintainer decision, 2026-12-10).
 
 **Derived surfaces.** These are mixed in the stylesheets, never persisted. The
 resolved values are for the default theme.
@@ -413,7 +420,7 @@ own tint. Computed from the default theme's role colours, rounded up:
 | ---------------- | ----------------------------- | ------------------------------ |
 | Strong, 4.5:1    | 69%                           | 53%                            |
 | Primary, 4.5:1   | 80%                           | 73%                            |
-| Secondary, 4.5:1 | 89%                           | 89%                            |
+| Secondary, 4.5:1 | 89%                           | 81%                            |
 | Muted ink, 4.5:1 | 99%                           | 98%                            |
 
 The quiet steps (decision of 2026-12-04) moved every floor up: the dimmer an ink,
@@ -429,30 +436,24 @@ text steps up to an ink the coat holds rather than falling under the floor
   native material's own tint under the coat, which already darkens (or, in
   light, lightens) what is behind. The saved value is kept, so moving the floor
   needs no migration.
-- Under Glass the muted role inside the shell takes the secondary ink: the meta
-  ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
-  either mode (every default level, or a Tint under 89), secondary and meta text
-  take the reading ink as well, so small text stays readable at the cost of the
-  steps under the reading ink; the strong ink and its weight still set titles
-  and the selected row apart. The rule reads the coat and not the denser ground,
-  so the list and the stage wear one ink.
-- At the default levels, what the thread list's smallest text (a row's age, a
-  group's caption) computes to on the ground over the worst bare desktop, and on
-  the sheet:
-
-  | Level         | Ink     | On the ground | On the sheet |
-  | ------------- | ------- | ------------- | ------------ |
-  | Dark, Subtle  | Reading | 5.82:1        | 6.21:1       |
-  | Dark, Strong  | Reading | 4.31:1        | 4.82:1       |
-  | Light, Subtle | Reading | 7.14:1        | 7.37:1       |
-  | Light, Strong | Reading | 6.62:1        | 6.90:1       |
-
-  Dark Strong is the one level under 4.5:1 on the ground, as light Strong's meta
-  ink was (4.31:1) before the quiet steps, and it leans on the material's own
-  tint; in the quiet steps' own inks it would be 3.12:1. The figures are the
-  floors the contract test pins. The composer's notices read their second line
-  and meta in the text ink for the same reason; a card that asks keeps the
-  float fill and reads them in the float's reading ink.
+- Under Glass, at every coat, the muted role inside the shell takes the secondary
+  ink: the meta ink holds 4.5:1 only on a nearly opaque coat. Titles stay in the
+  reading ink, an idle thread's title included (it rests in the secondary ink on
+  an opaque ground, which under Glass is the ink meta takes, so it moves up to the
+  reading ink there; the open row keeps its strong one). Secondary and meta share
+  the secondary ink, which holds about 3:1 or more over the worst bare desktop
+  (dark Strong is the lowest), the exemption the styleguide glass already carries
+  for labels. Why: folding secondary and meta into the reading ink made the
+  quiet-ink steps vanish under thin Glass (maintainer decision, 2026-12-10). The
+  rule reads no coat, so the list and the stage wear one ink.
+- At the default levels the thread list's smallest text (a row's age, a group's
+  caption) wears the secondary ink, about 3:1 or more over the worst bare desktop: the
+  one place the 4.5:1 floor gives way, because it labels and does not carry
+  reading. The reading-ink figures that stood here (4.31:1 to 7.37:1) described
+  the ink it wore before 2026-12-10 and are not remeasured. The composer's
+  notices read their second line and meta in the text ink for the same reason; a
+  card that asks keeps the float fill and reads them in the float's reading
+  ink.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -870,16 +871,17 @@ token.
 
 ### Heights
 
-| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                               |
-| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                                   |
-| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                                            |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a rail face, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
-| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                                      |
-| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                                        |
-| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                                          |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                                        |
-| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                                 |
+| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
+| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
+| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                         |
+| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
+| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
+| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 24px drawing                                                                                                                                                                                        |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
+| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
 at the 14px default root) so they grow with the interface size. They were
@@ -1440,10 +1442,10 @@ from the page while the list is hidden, from the top of the rail's first face (y
 the window's bottom edge, level with the foot of its last face (maintainer decisions, 2026-12-09
 and 2026-12-10; from 2026-12-07 it ran the window's whole height, through the window's controls,
 and on 2026-12-09 it started under the window row, at y 34, where it still met the window's buttons). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
+the family's 24px glyphs rendered 1:1 in the meta ink (`--oct-meta`), as every icon at rest, 8px apart (the button's `rail` variant, which is its face), so the first face
 stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`). Resting in secondary and lifting to strong under the pointer, the rail read as a column of white glyphs (maintainer request, 2026-12-10).
 A control whose menu is open keeps the active face treatment. A count is a 14px badge
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
@@ -1544,7 +1546,7 @@ pixels at the 14px default interface size (maintainer decision, 2026-12-02):
   tree names the Project in its heading, so there the title takes this line.
 - **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
   a thread with nothing to report, not running, waiting or ready for review,
-  reads in the secondary ink, the rest in the text ink): one line with an
+  reads in the secondary ink, the rest in the text ink; under Glass the idle title takes the text ink too): one line with an
   ellipsis, the strongest text in the row.
 - **Last line** (13px, muted ink), when there is something for it: the computer
   the thread runs on when it is not this one, the counted marks (running
@@ -2556,9 +2558,11 @@ narrowest pane's width.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
-    the neutral **Outside content** status chip (20px, the outside-content
-    glyph, no border and no warning ink; only while the thread holds outside
-    content below Full access), the compact context gauge with rounded
+    the neutral **Outside content** mark (the outside-content glyph in the
+    meta ink, no border and no warning ink; elsewhere it is the 20px status
+    chip, but in the composer row it wears the model pill's face: the cell
+    height, the soft resting fill and the regular weight; only while the thread
+    holds outside content below Full access), the compact context gauge with rounded
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.

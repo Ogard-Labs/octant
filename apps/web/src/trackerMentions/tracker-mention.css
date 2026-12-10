@@ -38,7 +38,7 @@
 
 .tracker-mention-card__title {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
 }
 
