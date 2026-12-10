@@ -104,7 +104,7 @@
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
 }
 
 .thread-stats-detail__rows {
