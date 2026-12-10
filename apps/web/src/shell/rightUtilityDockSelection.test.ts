@@ -701,6 +701,40 @@ describe("the Browser's pages under one Browser tab", () => {
     expect(browserPageOf(chosen)).toBe(one);
   });
 
+  it("keeps the Browser on its side of a split when its page closes while another page remains", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "terminal", surface: "terminal" },
+        { id: "files", surface: "files" },
+      ],
+      active: two,
+      split: { start: two, end: "terminal", share: 0.5 },
+    };
+    const closed = closeUtilityTabState(state, two);
+    expect(closed.split).toEqual({ start: one, end: "terminal", share: 0.5 });
+    expect(closed.active).toBe(one);
+  });
+
+  it("puts the remembered page on the Browser's side when its page in the split closes", () => {
+    const three = "10000000-0000-4000-8000-000000000003";
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        page(three),
+        { id: "terminal", surface: "terminal" },
+        { id: "files", surface: "files" },
+      ],
+      active: two,
+      split: { start: two, end: "terminal", share: 0.5 },
+      browserPage: three,
+    };
+    const closed = closeUtilityTabState(state, two);
+    expect(closed.split).toEqual({ start: three, end: "terminal", share: 0.5 });
+  });
+
   it("opens a new page at the end of the Browser's pages, in front", () => {
     let state: ThreadUtilityDockState = { tabs: [] };
     state = addUtilityTabState(state, "browser", one);

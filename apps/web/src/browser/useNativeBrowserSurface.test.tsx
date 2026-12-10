@@ -196,6 +196,26 @@ describe("a native browser surface", () => {
     await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
   });
 
+  it("takes the page out of the window when the side panel is maximized over it with its bounds unchanged, and brings it back", async () => {
+    const { bridge, update } = setup();
+    const { container } = render(
+      <div className="workspace-layer">
+        <div className="primary-workspace-layer">
+          <Surface bridge={bridge} />
+        </div>
+      </div>,
+    );
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    const layer = container.querySelector<HTMLElement>(".workspace-layer");
+
+    act(() => layer?.setAttribute("data-side-panel-maximized", "true"));
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    act(() => layer?.removeAttribute("data-side-panel-maximized"));
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("keeps a Browser page in the window while a menu opens elsewhere", async () => {
     const { bridge } = setup();
     render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);

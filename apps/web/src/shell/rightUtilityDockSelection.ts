@@ -239,7 +239,16 @@ export function closeUtilityTabState(
     const otherIsPage = tabs.some((tab) => tab.id === other && isBrowserPage(tab));
     const fits = (tab: ThreadUtilityDockTab) =>
       tab.id !== other && tab.surface !== "environment" && !(otherIsPage && isBrowserPage(tab));
-    const nearest = tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
+    // A closed Browser page keeps the Browser on its side while any page
+    // remains, ahead of whichever tool sits nearest.
+    const pages = tabs.filter(isBrowserPage);
+    const remembered = pages.find((tab) => tab.id === state.browserPage);
+    const sibling = isBrowserPage(closed)
+      ? (remembered ??
+        tabs.slice(index).find(isBrowserPage) ??
+        tabs.slice(0, index).findLast(isBrowserPage))
+      : undefined;
+    const nearest = sibling ?? tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
     if (nearest === undefined) return settle({ tabs, active: other });
     // The Browser's one tab stands for the page that was in front, not for
     // whichever page happens to sit nearest.
