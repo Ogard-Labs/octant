@@ -3713,8 +3713,9 @@ neither has no row; Home, the board, search, Needs you and the Inbox are not
 narrowed. While it is on, New thread's own button is named New coordinator, in
 the sidebar's head and among the window's controls: the button and its
 shortcut ask for the Project as always and open the New coordinator draft
-there, and with no Code Project they open Code's ordinary New thread, where a
-folder can be added. Every other way to a new thread keeps its name and starts
+there, even over an ordinary draft that holds words (those words are kept as a
+saved draft, as for any other new draft), and with no Code Project they open
+Code's ordinary New thread, where a folder can be added. Every other way to a new thread keeps its name and starts
 an ordinary thread: the palette's New Code thread, Start thread on Home, the
 Inbox and the start screen, thread search, and the menu bar's Start new agent.
 Chosen from Work, Orchestrator

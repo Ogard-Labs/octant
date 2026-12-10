@@ -31,6 +31,7 @@ import {
   SidebarRowPropertiesContext,
 } from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { orchestratorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
 import { PairedComputersSidebarGroup } from "../projects/PairedComputersSidebarGroup";
@@ -1125,7 +1126,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       onOpenProject={(projectId) => void openDraftInProject(projectId)}
                       onSelectThread={selectCodeThread}
                       projects={serverCodeProjects}
-                      threads={codeSidebarThreads.map(withProviderMark)}
+                      threads={(props.orchestratorView
+                        ? orchestratorThreads(codeSidebarThreads)
+                        : codeSidebarThreads
+                      ).map(withProviderMark)}
                     />
                   ) : null}
                   {activeMode === "code" &&

@@ -7596,7 +7596,9 @@ function LaunchedShell(
       openCrossContextInNewWindow: controller.openCrossContextInNewWindow,
       openDockTab,
       openDraftInActiveProject,
-      openDraftInProject,
+      openDraftInProject: async (projectId, options) => {
+        await openDraftInProject(projectId, options);
+      },
       openCoordinatorDraftInProject,
       cancelCoordinatorDraft: () => {
         setPendingDraftCoordinator(undefined);
@@ -9001,7 +9003,9 @@ function LaunchedShell(
 
   /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
   async function openCoordinatorDraftInProject(projectId: ProjectId) {
-    await openDraftInProject(projectId);
+    // A draft that could not be kept stays open and ordinary: marking it a
+    // coordinator's would send its words as the coordinator's first message.
+    if (!(await openDraftInProject(projectId))) return;
     setPendingDraftCoordinator(projectId);
     setPendingDraftCoordinatorChoices({});
   }
@@ -9012,25 +9016,23 @@ function LaunchedShell(
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
     },
-  ) {
+  ): Promise<boolean> {
     const serverProject = serverCodeProjectFor(serverCodeProjects.projects, projectId);
     if (serverProject !== undefined) {
-      await openDraftInKnownProject(serverProject.projectId, "code", serverProject.name, options);
-      return;
+      return openDraftInKnownProject(serverProject.projectId, "code", serverProject.name, options);
     }
     const serverWorkProject = serverCodeProjectFor(serverCodeProjects.workProjects, projectId);
     if (serverWorkProject !== undefined) {
-      await openDraftInKnownProject(
+      return openDraftInKnownProject(
         serverWorkProject.projectId,
         "work",
         serverWorkProject.name,
         options,
       );
-      return;
     }
     const project = projectController.allProjects.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.lifecycle !== "active") return;
-    await openDraftInKnownProject(project.id, project.type, project.name, options);
+    if (project === undefined || project.lifecycle !== "active") return false;
+    return openDraftInKnownProject(project.id, project.type, project.name, options);
   }
 
   // Used right after creation, when the Project is not yet in this render's
@@ -9043,12 +9045,12 @@ function LaunchedShell(
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
     },
-  ) {
+  ): Promise<boolean> {
     // The draft being left is kept under the Project it was in before this
     // one is named.
     const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
     const kept = "then" in outcome ? await outcome : outcome;
-    if (kept.status !== "kept" && kept.status !== "nothing") return;
+    if (kept.status !== "kept" && kept.status !== "nothing") return false;
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -9072,6 +9074,7 @@ function LaunchedShell(
     // was kept and listed under the Project picked before it.
     setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
     await controller.openDraftThread(mode, projectId);
+    return true;
   }
 
   // The global New thread action starts a clean draft. Project-scoped actions
@@ -9118,9 +9121,16 @@ function LaunchedShell(
   // Project first, from a list over the window (maintainer decision,
   // 2026-12-05). A draft that already holds words is where the person was, so
   // New thread returns to it instead. A mode with no Project to list opens the
-  // draft at once, where its own picker can add a folder.
+  // draft at once, where its own picker can add a folder. New coordinator
+  // returns only to a draft that is already a coordinator's: an ordinary draft
+  // with words is kept as a saved draft when the coordinator's opens, so asking
+  // for a coordinator never lands on it.
   function startNewThreadDraft(mode: OctantMode, coordinator = false) {
-    if (newThreadDraftHasContent(newTaskDrafts, mode)) {
+    const asksForCoordinator = coordinator && mode === "code";
+    if (
+      newThreadDraftHasContent(newTaskDrafts, mode) &&
+      (!asksForCoordinator || pendingDraftCoordinator !== undefined)
+    ) {
       closeWorkspaceReaders();
       void controller.openDraftThread(mode, draftProjectSelection[mode]);
       return;

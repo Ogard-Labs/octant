@@ -29,6 +29,7 @@ import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { resultPacketFixture } from "./agents/agentActivityFixtures";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
@@ -181,6 +182,26 @@ vi.mock("./palette/useCommandSkills", async (original) => {
     ) => {
       if (options?.audience !== undefined) commandAudience.latest = options.audience;
       return actual.useCommandExtensions(client, options);
+    },
+  };
+});
+
+// Server Projects come from the host's catalog, which no test here serves; this
+// lets one test name them.
+const serverProjectsStub = vi.hoisted(() => ({
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+}));
+vi.mock("./projects/serverProjectEntries", async (original) => {
+  const actual = await original<typeof import("./projects/serverProjectEntries")>();
+  return {
+    ...actual,
+    useServerCodeProjectsSource: (
+      ...args: Parameters<typeof actual.useServerCodeProjectsSource>
+    ) => {
+      const real = actual.useServerCodeProjectsSource(...args);
+      return serverProjectsStub.projects.length === 0
+        ? real
+        : { ...real, catalog: "ready" as const, projects: serverProjectsStub.projects };
     },
   };
 });
@@ -1896,6 +1917,68 @@ describe("App", () => {
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
     );
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("narrows the Projects on your servers to coordinators and their workers on Orchestrator, like the rest of Code's list", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const serverProjectId = "00000000-0000-4000-8000-0000000008a1";
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId(serverProjectId),
+        name: "Build box",
+        location: "devbox:/srv/app",
+      },
+    ];
+    try {
+      const onServer = (title: string, id: string, extra: object) =>
+        decodeCodeThread({
+          ...view.thread,
+          id,
+          title,
+          projectId: serverProjectId,
+          ...extra,
+        });
+      const threads = [
+        ...base.threads,
+        onServer("Remote coordinator", "00000000-0000-4000-8000-0000000008a2", {
+          coordinator: true,
+        }),
+        onServer("Remote ordinary", "00000000-0000-4000-8000-0000000008a3", {}),
+      ];
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={{
+            ...api,
+            bootstrap: async () => ({ ...base, threads }),
+            navigation: async () => ({ threads, activity: [] }) as never,
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+      const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
+      await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
+
+      await user.click(
+        within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+          name: "Orchestrator",
+        }),
+      );
+      expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
+      expect(within(servers).queryByText("Remote ordinary")).toBeNull();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
   });
 
   it("reaches Orchestrator from Work by switching to Code, and a chosen mode ends it", async () => {
