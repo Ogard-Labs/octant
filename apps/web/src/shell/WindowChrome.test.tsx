@@ -309,15 +309,11 @@ describe("WindowChrome", () => {
     }
   });
 
-  it("keeps shell separators and authority notices visually quiet", () => {
+  it("keeps shell separators visually quiet", () => {
     expect(cssRule(".workspace-split")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize::before")).toContain(
       "background: var(--octant-border);",
-    );
-    expect(cssRule(".workspace-cross-context-banner")).toContain("box-shadow: none;");
-    expect(cssRule(".workspace-cross-context-banner")).toContain(
-      "background: var(--octant-floating);",
     );
   });
 

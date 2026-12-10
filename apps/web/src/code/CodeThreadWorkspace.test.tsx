@@ -1,4 +1,5 @@
 import { cleanedUpWorktreeSentence } from "@octant/domain";
+import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { decodeThreadMessageQueueSnapshot } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
@@ -5230,6 +5231,27 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Code is disconnected" })).toBeVisible();
+  });
+
+  it("leaves a paired computer's lost connection to the thread's own notice, not the window's", () => {
+    const report = vi.fn(() => () => undefined);
+    render(
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
+        <CodeThreadWorkspace
+          controller={{ ...controller(), status: "disconnected", retry: vi.fn() }}
+          pairedDevice
+          threadId={threadId}
+        />
+      </WindowConnectionContext>,
+    );
+
+    expect(report).not.toHaveBeenCalled();
+    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
+      "Can't reach this computer",
+    );
+    expect(screen.getByRole("region", { name: "Code thread" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
   });
 
   it("shows the historical provider binding and terminal state for replayed turns", () => {

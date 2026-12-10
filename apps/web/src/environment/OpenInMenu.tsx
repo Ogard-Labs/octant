@@ -1,10 +1,9 @@
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import { ChevronDown, Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useContext, useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { OctantToast } from "../ui/base/OctantToast";
+import { WindowNoticeContext } from "../shell/windowNotice";
 import { EnvironmentRow } from "./EnvironmentGroup";
 
 export interface OpenInOptions {
@@ -62,18 +61,16 @@ function rememberPreferredApplication(id: OpenInApplicationId): void {
 /**
  * Open in's state, held by a component that stays mounted while the thread is
  * in view. The button lives in Environment and goes when Environment closes,
- * so an open that fails after that still needs somewhere to say so: `notice`
- * is that toast, drawn by the caller whether or not the button is shown.
+ * so a failed open is said in the window's notice stack, which outlives it.
  */
 export function useOpenIn(options: OpenInOptions): {
   readonly choices: OpenInChoices | undefined;
-  readonly notice: ReactNode;
 } {
   const listApplications = options.hostBridge?.listOpenInApplications;
   const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>(() =>
     listApplications === undefined ? [] : (knownCatalogues.get(listApplications) ?? []),
   );
-  const [error, setError] = useState<string>();
+  const say = useContext(WindowNoticeContext);
   const [preferred, setPreferred] = useState(readPreferredApplication);
   const active = options.active !== false;
 
@@ -107,9 +104,12 @@ export function useOpenIn(options: OpenInOptions): {
   const threadId = options.threadId;
   const launch = (entry: OpenInApplicationDescriptor) => {
     if (open === undefined) return;
-    setError(undefined);
     void open({ threadId, applicationId: entry.id }).catch(() => {
-      setError(`Octant could not open ${entry.label}.`);
+      say?.({
+        title: "Could not open application",
+        detail: `Octant could not open ${entry.label}.`,
+        tone: "warning",
+      });
     });
   };
   const choices =
@@ -125,22 +125,7 @@ export function useOpenIn(options: OpenInOptions): {
             launch(entry);
           },
         };
-  const notice =
-    error === undefined || typeof document === "undefined"
-      ? null
-      : createPortal(
-          <div className="toast-stack">
-            <OctantToast
-              detail={error}
-              leavesAfterMs={6_000}
-              onDismiss={() => setError(undefined)}
-              title="Could not open application"
-              tone="warning"
-            />
-          </div>,
-          document.body,
-        );
-  return { choices, notice };
+  return { choices };
 }
 
 /**

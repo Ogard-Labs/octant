@@ -5949,7 +5949,9 @@ browser's own command).
   The switch is in Settings › General under Quitting, shown only in the Mac
   app; the app starts guarded and learns the choice when settings load. The
   first press quits nothing and shows a short "Press ⌘Q again to quit Octant"
-  toast in the focused window; the second enters the guarded shutdown above
+  message at the centre of the focused window (maintainer request, 2026-12-10):
+  small, not modal, no buttons, outside the notice stack, and gone after the
+  same 1.5 seconds; the second enters the guarded shutdown above
   unchanged, including its session confirmation. With no window open, the first
   press quits directly. Choosing Quit with the pointer skips the second-press
   guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a

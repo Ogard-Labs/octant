@@ -3,12 +3,16 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
@@ -1321,6 +1325,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  // Retry now restarts the transcript read instead of waiting out its back-off.
+  const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
   const [creating, setCreating] = useState(false);
   const [pendingUserTurn, setPendingUserTurn] = useState<{
@@ -2000,6 +2006,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     textarea: () => textareaRef.current,
     disabled: creating || completionLocked,
   });
+  const threadNotices = useThreadNotices(String(props.threadId));
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -2402,6 +2409,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     props.threadClient,
     props.threadId,
     props.turnClient,
+    reloadToken,
   ]);
 
   useEffect(() => {
@@ -3550,12 +3558,22 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
 
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
 
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Thread workspace" className="work-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} />
+        <section
+          aria-label="Thread workspace"
+          className="work-thread-workspace"
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={anotherComputer}
+            connected={!connectionLost}
+            onRetry={() => setReloadToken((token) => token + 1)}
+          />
           <h1 className="sr-only">{props.title}</h1>
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (
@@ -4257,6 +4275,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               turnActive={turnRunning}
             />
           </PendingRequests>
+          {readOnly ? (
+            <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />
+          ) : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
@@ -4741,6 +4762,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     : undefined
             }
             notices={[
+              ...threadNotices,
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(images.message === undefined

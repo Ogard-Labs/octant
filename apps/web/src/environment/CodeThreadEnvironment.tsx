@@ -682,7 +682,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
 
   return (
     <div className="code-thread-environment">
-      {openIn.notice}
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
         openIn={<OpenInMenu choices={openIn.choices} />}

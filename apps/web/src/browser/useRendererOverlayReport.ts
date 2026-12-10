@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { hasNonDockRendererOverlay, RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
+import {
+  hasNonDockRendererOverlay,
+  hasReportableRendererOverlay,
+  RENDERER_OVERLAY_SELECTOR,
+} from "./rendererOverlaySelector";
 
 /**
  * Tells the desktop host whenever renderer chrome that native views must not
@@ -16,7 +20,7 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     let nonDockOpen = false;
     let frame: number | undefined;
     const sync = () => {
-      const next = document.querySelector(RENDERER_OVERLAY_SELECTOR) !== null;
+      const next = hasReportableRendererOverlay(RENDERER_OVERLAY_SELECTOR);
       // While the narrow Right Utility Dock dialog is open, `next` is already
       // true so background Code approval views stay hidden, yet a Browser
       // surface inside the dock can still open a native extension popup.

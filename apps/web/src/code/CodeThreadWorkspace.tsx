@@ -1,4 +1,7 @@
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
@@ -65,7 +68,9 @@ import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import {
@@ -1065,6 +1070,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     },
     textarea: () => textareaRef.current,
   });
+  const threadNotices = useThreadNotices(String(props.threadId));
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -1294,6 +1300,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     ],
   );
   const connectionLost = props.controller.status === "disconnected";
+  const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Code thread" className="code-thread-workspace">
@@ -2392,6 +2400,24 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
+  // A refused send sets both messages from one failure; the turn callout in the
+  // transcript already says it, so this one does not repeat the sentence.
+  const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(connectionLost ||
+    props.controller.errorMessage === undefined ||
+    (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
+      ? []
+      : [
+          {
+            key: "error",
+            tone: "danger" as const,
+            role: "alert" as const,
+            text: props.controller.errorMessage,
+          },
+        ]),
+    ...threadNotices,
+  ];
+
   const sideChatNotice = sideChatDraftNotice({
     count: props.controller.draftSideChatReturns?.length ?? 0,
     invalid: props.controller.draftSideChatReturnsInvalid === true,
@@ -2404,24 +2430,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "code", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Code thread" className="code-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
+        <section
+          aria-label="Code thread"
+          className="code-thread-workspace"
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={anotherComputer}
+            connected={!connectionLost}
+            onRetry={props.controller.retry}
+          />
           {/* No identity header. The title repeated the pane's own grip, the
             lifecycle badge said "Active" on nearly every thread, the branch is
             the Environment summary's fact, and follow-up is the thread row's
             right-click menu. Live subagents sit in the composer's tray, and the
             guardrail level in force is the first row of the thread's info panel
             above the composer. */}
-          {connectionLost ||
-          props.controller.errorMessage === undefined ||
-          (turnErrorCallout &&
-            props.controller.errorMessage === props.controller.turnError) ? null : (
-            // A refused send sets both messages from one failure; the turn callout
-            // below already says it, so this one does not repeat the sentence.
-            <OctantAlert className="thread-column code-thread-workspace__callout" tone="warning">
-              <p>{props.controller.errorMessage}</p>
-            </OctantAlert>
-          )}
 
           {props.controller.turnStatus === "waiting" ? (
             props.controller.turnUsageLimit === undefined &&
@@ -3568,6 +3592,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
+          {readOnly ? <ComposerNoticeCard idPrefix="code-read-only" notices={paneNotices} /> : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
@@ -4091,6 +4116,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               providerChanging ? { text: "Checking the selected provider…" } : undefined
             }
             notices={[
+              ...paneNotices,
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({

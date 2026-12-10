@@ -13,6 +13,7 @@ import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/cha
 import { decodeCodeBoardView } from "@octant/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { WindowNoticeStackContext } from "./windowNotice";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createNewTaskDrafts,
@@ -2046,6 +2047,77 @@ describe("WorkspaceView cross-context banner", () => {
     ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("WorkspaceView cross-Project notice without a composer", () => {
+  it("draws the notice in the window's notice stack, with Open in new window and Dismiss", () => {
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    document.body.append(stack);
+    try {
+      const base = propsFor(codeTab("code-overview", "Overview"));
+      const onDismiss = vi.fn();
+      const onOpen = vi.fn();
+      // No active pane means no composer to stand beside.
+      const noPane = "ffffffff-ffff-4fff-8fff-ffffffffffff" as never;
+      render(
+        <WindowNoticeStackContext value={stack}>
+          <WorkspaceView
+            {...base}
+            crossContextOffer={{
+              message: "That Project belongs to a different window.",
+              canOpenInNewWindow: true,
+            }}
+            workspace={{
+              ...base.workspace,
+              activePaneIds: { chat: noPane, work: noPane, code: noPane },
+            }}
+            onDismissCrossContextOffer={onDismiss}
+            onOpenCrossContextInNewWindow={onOpen}
+          />
+        </WindowNoticeStackContext>,
+      );
+      const notice = within(stack).getByText("That Project belongs to a different window.");
+      expect(notice.closest(".toast")).not.toBeNull();
+      fireEvent.click(within(stack).getByRole("button", { name: "Open in new window" }));
+      expect(onOpen).toHaveBeenCalledOnce();
+      fireEvent.click(within(stack).getByRole("button", { name: "Dismiss notification" }));
+      expect(onDismiss).toHaveBeenCalledOnce();
+    } finally {
+      stack.remove();
+    }
+  });
+});
+
+describe("WorkspaceView cross-Project notice beside a pane with no composer", () => {
+  it("draws the notice in the window's notice stack when the active pane is a Browser tab", () => {
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    document.body.append(stack);
+    try {
+      const base = propsFor(codeTab("browser", "Browser"));
+      render(
+        <WindowNoticeStackContext value={stack}>
+          <WorkspaceView
+            {...base}
+            crossContextOffer={{
+              message: "That Project belongs to a different window.",
+              canOpenInNewWindow: true,
+            }}
+            onOpenCrossContextInNewWindow={vi.fn()}
+          />
+        </WindowNoticeStackContext>,
+      );
+
+      expect(within(stack).getByText("That Project belongs to a different window.")).toBeVisible();
+      // It leaves this window, so it draws the leave-arrow.
+      expect(within(stack).getByRole("button", { name: "Open in new window" })).toHaveTextContent(
+        "↗",
+      );
+    } finally {
+      stack.remove();
+    }
   });
 });
 

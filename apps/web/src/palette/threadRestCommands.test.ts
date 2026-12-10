@@ -1,4 +1,5 @@
 import { resolveSnoozePresets } from "@octant/domain";
+import { couldNotDo } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
@@ -26,7 +27,7 @@ function shellActions() {
     setCodeThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn(async () => ({ status: "ok" as const })),
-    setThreadExportNotice: vi.fn(),
+    setWindowNotice: vi.fn(),
     offerThreadRestUndo: vi.fn(),
     threadRestRow: vi.fn(() => undefined),
   };
@@ -191,7 +192,9 @@ describe("the commands for the thread in front", () => {
     } as never);
     run(frontCommands("chat", {}, shell), "Settle");
     await vi.waitFor(() =>
-      expect(shell.setThreadExportNotice).toHaveBeenCalledWith("This thread is waiting on you."),
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNotDo("This thread is waiting on you."),
+      ),
     );
   });
 

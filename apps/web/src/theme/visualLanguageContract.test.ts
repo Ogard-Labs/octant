@@ -2372,11 +2372,28 @@ describe("the public-block visual language", () => {
       }
     });
 
+    it("centres the window's one notice stack under the window row, on the window rather than a pane", () => {
+      const stack = ruleBody(system, ".toast-stack");
+      expect(stack).toContain("top: calc(var(--oct-titlebar-h) + var(--oct-space-3));");
+      expect(stack).toContain("left: 50%;");
+      expect(stack).toContain("translate: -50% 0;");
+      expect(stack).not.toMatch(/\bright:/);
+    });
+
+    it("draws the passing quit hint at the window's centre, taking no press", () => {
+      const hint = ruleBody(system, ".quit-hint");
+      expect(hint).toContain("inset: 0;");
+      expect(hint).toContain("place-items: center;");
+      expect(hint).toContain("pointer-events: none;");
+    });
+
     it("stacks every notice on the toast layer and lets only a notice take a press", () => {
       expect(ruleBody(system, ".toast-stack")).toContain("z-index: var(--oct-z-toast);");
       expect(ruleBody(system, ".toast-stack")).toContain("pointer-events: none;");
       expect(ruleBody(system, ".toast")).toContain("pointer-events: auto;");
-      expect(ruleBody(base, ".computer-use-activity")).toContain("z-index: var(--oct-z-toast);");
+      // The Computer use panel is a card inside that stack, not a fixed layer of its own.
+      expect(ruleBody(base, ".computer-use-activity")).not.toMatch(/position: fixed/);
+      expect(ruleBody(base, ".computer-use-activity")).toContain("pointer-events: auto;");
     });
   });
 
