@@ -2352,6 +2352,14 @@ describe("the public-block visual language", () => {
       }
     });
 
+    it("centres the window's one notice stack under the window row, on the window rather than a pane", () => {
+      const stack = ruleBody(system, ".toast-stack");
+      expect(stack).toContain("top: calc(var(--oct-titlebar-h) + var(--oct-space-3));");
+      expect(stack).toContain("left: 50%;");
+      expect(stack).toContain("translate: -50% 0;");
+      expect(stack).not.toMatch(/\bright:/);
+    });
+
     it("stacks every notice on the toast layer and lets only a notice take a press", () => {
       expect(ruleBody(system, ".toast-stack")).toContain("z-index: var(--oct-z-toast);");
       expect(ruleBody(system, ".toast-stack")).toContain("pointer-events: none;");

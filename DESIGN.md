@@ -1220,7 +1220,8 @@ or smaller interface is the interface size, not density.
 The window is one ground with one sheet on it (maintainer decision, 2026-12-02).
 The icon rail and the thread list stand on the ground; the stage (the thread,
 Environment, the dock and the bottom panel) is the sheet, and its columns'
-headers are its top row. No bar, fill or rule runs across the top of the window.
+headers are its top row. No bar, fill or rule runs across the top of the window. The
+[notice stack](#toasts-and-notices) floats under that row and is not a bar.
 Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
 [Workspace: Presentation](docs/design/workspace.md#presentation).
@@ -2135,12 +2136,13 @@ is costly to render mounts only while open.
 
 - **Purpose.** A transient acknowledgement or a failure to notice.
 - **Anatomy.** `title`, `detail`, `tone` (neutral, success, warning, danger),
-  `action`, `onDismiss`.
+  `action` (one, or a few that stand in the sentence), `onDismiss`.
 - **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the float and
   `--octant-shadow-pop`; a 16px semantic mark; title 14/500 on a 24px line; detail 13px muted;
   Dismiss a 24px icon button with a 16px glyph. The stack (`.toast-stack`) is
-  fixed 56px under the window's top edge and 16px from the trailing edge, at most 380px
-  wide, at `--oct-z-toast`.
+  fixed under the window row, centred on the window (not on a pane), at most
+  420px wide, at `--oct-z-toast`. It is the window's one notice stack: nothing
+  else draws a toast, so no second stack covers it.
 - **States.** Long text wraps. Glass: dense float. A notice that only reports
   something done (`leavesAfterMs`) leaves by itself, ten seconds after the
   pointer and the keyboard are off it; one the person must read or act on
@@ -2727,8 +2729,14 @@ sheets share `--oct-z-floating`; popups stand above them.
   in feature source fails `ui:check` unless recorded (the recipe owners,
   `OctantAlert`, `OctantToast`, `OctantApprovalCard`, `FieldError` and
   `OctantEmpty`, set the role themselves).
-- **Product notices** are `OctantToast`, stacked at the top trailing corner
-  under the window row (at the bottom they would cover the composer).
+- **Product notices** are `OctantToast`, in one stack at the top centre of the
+  window, under the window row (maintainer request, 2026-12-10). It floats
+  over the window; it is not a bar. At the bottom a notice covers the
+  composer, and in the trailing corner it covered Environment. The stack holds
+  what belongs to the app or the window and is not about one thread: an
+  update, a failed open, a link's prompt, a restart or an access change on the
+  host. A failure from a part that loads on first use and a failed Open in
+  also say so here, through the window's notice sentence.
 - **Field errors** stay by their field; a warning to review stays inline.
 - **A lost host connection** is one `OctantAlert` above the transcript; other
   surfaces dim rather than repeat it (wording in

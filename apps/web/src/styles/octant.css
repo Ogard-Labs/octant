@@ -2491,17 +2491,19 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 }
 
 /* ─── toast ─────────────────────────────────────────────────────────── */
-/* Under the title bar, at the trailing edge. At the bottom corner a notice
-   covered the composer's model picker and Send. */
+/* The window's one notice stack: under the window row, centred on the window
+   rather than on a pane. At the bottom a notice covered the composer's model
+   picker and Send, and in the trailing corner it covered Environment. */
 .toast-stack {
   position: fixed;
   top: calc(var(--oct-titlebar-h) + var(--oct-space-3));
-  right: var(--oct-space-4);
+  left: 50%;
+  translate: -50% 0;
   display: grid;
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
-  width: min(380px, calc(100vw - 32px));
-  /* The stack is a column at the window's corner: only a notice takes a
+  width: min(420px, calc(100vw - 32px));
+  /* The stack is a column floating at the window's top centre: only a notice takes a
      press, so the gap between two and any margin around them stay the
      window's. */
   pointer-events: none;

@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FocusEvent } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "../icons";
 import { OctantButton, OctantIconButton } from "./OctantButton";
+
+export interface OctantToastAction {
+  readonly label: string;
+  readonly onSelect: () => void;
+  /** An action that acts where the person is, such as Undo, draws no leave-arrow. */
+  readonly inPlace?: boolean;
+}
 
 export interface OctantToastProps {
   readonly title: string;
   readonly detail: string;
   readonly tone?: "neutral" | "success" | "warning" | "danger";
-  readonly action?: {
-    readonly label: string;
-    readonly onSelect: () => void;
-    /** An action that acts where the person is, such as Undo, draws no leave-arrow. */
-    readonly inPlace?: boolean;
-  };
+  readonly action?: OctantToastAction | ReadonlyArray<OctantToastAction>;
   readonly onDismiss: () => void;
   /**
    * A notice that only reports something done leaves by itself after this
@@ -36,6 +38,8 @@ export function OctantToast({
   const [pointerOn, setPointerOn] = useState(false);
   const [focusOn, setFocusOn] = useState(false);
   const held = pointerOn || focusOn;
+  const actions: ReadonlyArray<OctantToastAction> =
+    action === undefined ? [] : "label" in action ? [action] : action;
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   useEffect(() => {
@@ -69,20 +73,20 @@ export function OctantToast({
         <strong className="toast-title">{title}</strong>
         <p>
           {detail}
-          {action === undefined ? null : (
-            <>
+          {actions.map((entry) => (
+            <Fragment key={entry.label}>
               {" "}
               <OctantButton
                 className="toast__action"
-                onClick={action.onSelect}
+                onClick={entry.onSelect}
                 type="button"
                 variant="link"
               >
-                {action.label}
-                {action.inPlace === true ? null : <span aria-hidden="true">↗</span>}
+                {entry.label}
+                {entry.inPlace === true ? null : <span aria-hidden="true">↗</span>}
               </OctantButton>
-            </>
-          )}
+            </Fragment>
+          ))}
         </p>
       </div>
       <OctantIconButton
