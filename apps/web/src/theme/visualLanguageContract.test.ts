@@ -422,15 +422,14 @@ describe("the public-block visual language", () => {
     );
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:\s*0/);
     // The rail and the list stand on the ground: no fill and no gap under them,
-    // in either state. One hairline parts them while the list stands beside the
-    // rail, from under the window's row to the foot of the rail's last face,
-    // reaching neither the window's top nor its bottom (2026-12-09), in the
-    // sheet's own line colour; hidden, the sheet's outline is the line and
-    // none is drawn.
+    // in either state. One hairline parts the rail from the list, or from the
+    // page while the list is hidden, from the top of the rail's first face to
+    // the foot of its last, reaching neither the window's top nor its bottom
+    // (2026-12-09) and starting no higher than Home (2026-12-10).
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
-    const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\);/);
+    const divider = inFrame(".shell-frame > .sidebar-rail::after");
+    expect(divider).toMatch(/top:\s*calc\(var\(--oct-window-row-h\) \+ var\(--oct-space-1\)\);/);
     expect(divider).toMatch(/right:\s*0/);
     expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\);/);
     expect(divider).toMatch(/width:\s*1px/);
@@ -448,18 +447,71 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .right-utility-dock__resize")).toMatch(/margin-left:\s*-4px/);
   });
 
-  it("starts a hidden sidebar's sheet one window row down, with nothing cut from it and no line round the window's controls", () => {
-    const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ");
+  it("leaves no sheet under a hidden sidebar: the window's row, the rail and the page are one surface parted by the rail's divider", () => {
+    const flat = (file: string) =>
+      readFileSync(join(webRoot, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ");
+    const shell = flat("styles/shell.css");
+    const surface = flat("styles/surface.css");
     const frame = shell.slice(shell.indexOf("--octant-panel-gap: var(--oct-space-1);"));
-    const at = frame.indexOf(".shell--sidebar-collapsed.shell-frame {");
-    expect(at).toBeGreaterThanOrEqual(0);
-    // The whole window's width, on every host: the controls stand on the ground
-    // above it, as they do over an open sidebar.
-    expect(frame.slice(at, frame.indexOf("}", at))).toContain(
-      "--octant-panel-gap-top: var(--oct-window-row-h);",
+    const body = (source: string, selector: string) => {
+      const at = source.indexOf(`${selector} {`);
+      expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
+      return source.slice(at, source.indexOf("}", at));
+    };
+    // The page starts under the window's row, on every host, and runs to the
+    // window's right and bottom edges.
+    const hidden = body(frame, ".shell.shell--sidebar-collapsed.shell-frame");
+    expect(hidden).toContain("--octant-panel-gap-top: var(--oct-window-row-h);");
+    expect(hidden).toContain("--octant-panel-gap: 0px;");
+    // The opaque window takes the pane's colour, over every rule that makes it
+    // opaque, and the ground the bars and badges mix from is left alone.
+    const opaque = body(
+      frame,
+      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--sidebar-collapsed.shell-frame',
     );
+    expect(opaque).toContain("--octant-window-surface: var(--octant-panel-opaque);");
+    expect(opaque).toContain("--octant-rail-ground: var(--octant-panel-opaque);");
+    expect(frame).toContain(
+      "html .shell.shell--sidebar-collapsed.shell-frame:not( .shell--material-translucent, .shell--sidebar-translucent ),",
+    );
+    expect(shell).toMatch(
+      /@media \(min-width: 681px\) and \(prefers-reduced-transparency: reduce\) \{ html \.shell\.shell--sidebar-collapsed\.shell-frame \{ --octant-window-surface: var\(--octant-panel-opaque\);/,
+    );
+    expect(shell).not.toMatch(/--octant-ground-opaque: var\(--octant-panel-opaque\)/);
+    // Navigator's own sheet keeps only its leading line.
+    const navigator = body(frame, ".shell-frame.shell--sidebar-collapsed > .navigator-side-panel");
+    expect(navigator).toContain("border-width: 0 0 0 1px;");
+    expect(navigator).toContain("border-radius: 0;");
+    // Under Glass the page lays no coat over the window's own.
+    expect(
+      body(frame, ".shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame"),
+    ).toContain("--octant-panel-surface: transparent;");
+    // No outline and no round corners, on the stage or on a picture behind it.
+    expect(body(frame, ".shell-frame.shell--sidebar-collapsed::after")).toContain("content: none;");
+    expect(body(frame, ".shell-frame.shell--sidebar-collapsed > .workspace-layer")).toContain(
+      "clip-path: none;",
+    );
+    expect(
+      body(
+        surface,
+        '.shell--sidebar-collapsed.shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"])',
+      ),
+    ).toContain("border-radius: 0;");
+    // A picture that runs under an open sidebar keeps to the page while it is
+    // hidden: under the rail it drew a wash with the sheet's corners cut out.
+    expect(surface).toContain(
+      ".shell--app-backdrop-sidebar.shell-frame:not( .shell--material-translucent, .shell--sidebar-collapsed )",
+    );
+    expect(surface).not.toMatch(
+      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\)/,
+    );
+    expect(
+      surface.match(
+        /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \)/g,
+      ),
+    ).toHaveLength(2);
     expect(shell).not.toMatch(/sheet-shape|sheet-notch|notch-line|window-controls-reach/);
   });
 
@@ -1813,10 +1865,9 @@ describe("the public-block visual language", () => {
   it("never lets the window's controls or the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
     // jsdom has no layout, so the rule is pinned in the CSS. The tray once
     // shrank to 38px in a 220-236px sidebar and Code painted under its
-    // neighbour. The switch stands at the end of the head's second row
-    // (2026-12-10), and among the window's own controls while the sidebar is
-    // hidden; it keeps its own width in both, and in the head the Project
-    // scope gives way to it.
+    // neighbour. The switch heads the list on its own row (2026-12-10), and
+    // stands among the window's own controls while the sidebar is hidden; it
+    // keeps its own width in both.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
@@ -1824,7 +1875,7 @@ describe("the public-block visual language", () => {
     expect(
       rule("\\.window-controls > :is\\(\\.modeswitch, \\.mode-trigger, \\.mode-switcher__solo\\)"),
     ).toMatch(/flex:\s*none/);
-    expect(rule("\\.sidebar__head-scope > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
+    expect(rule("\\.sidebar__head-mode > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
       /flex:\s*none/,
     );
     expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);

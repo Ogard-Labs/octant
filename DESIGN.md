@@ -1242,20 +1242,23 @@ row is written as the sum of the other two.
 ground colour, or under Glass the Glass ground: the coat with the ground's share
 of the veil, [Translucency](#translucency)). The rail and the list are read straight
 on it, with no fill or gap drawn round them or between them, and both run to
-the window's bottom edge. One hairline in the pane line's colour stands between
-them while the list is shown, from under the window row to the window's bottom
-edge; without it the two read as one column (maintainer request, 2026-12-03).
-While the list is hidden the sheet's outline stands at the rail's edge and is
-the line. Where a picture runs under the list, the ground keeps
+the window's bottom edge. One hairline stands after the rail, between it and
+the list, or the page while the list is hidden, from the top of the rail's first
+face to the foot of its last (Icon rail, below);
+without it the two read as one column (maintainer request, 2026-12-03). With the
+list hidden the ground takes the pane's colour
+([One surface under a hidden sidebar](#window-frame)). Where a picture runs under the list, the ground keeps
 90% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced
 transparency and increased contrast).
 
 **The sheet.**
 
-- It runs from the sidebar's right edge, or the rail's while the sidebar is
-  hidden, to 2px inside the window's top edge and 4px inside its right and bottom
-  edges. With neither a sidebar nor a rail before it, it keeps the 4px on the left too. All four
-  corners are `--oct-radius-md`, in both sidebar states.
+- It stands while the sidebar shows, from the sidebar's right edge to 2px inside
+  the window's top edge and 4px inside its right and bottom edges. All four
+  corners are `--oct-radius-md`. While the sidebar is hidden there is no sheet:
+  the page runs from the rail's right edge, or the window's left edge where no
+  rail shows, under the window's row to the window's right and bottom edges, with
+  no outline and no corners (One surface under a hidden sidebar, below).
 - One 1px outline in `--octant-pane-line` runs all the way round it, drawn by the
   shell's `::after` above the content, so no pane covers it. The sheet has no
   shadow. The line starts and ends on itself.
@@ -1364,20 +1367,24 @@ its own drew them while it was hidden, each with a start of its own: Back stood 
 x 110 over an open sidebar and at x 220 beside a hidden one (measured 2026-12-03).
 A control pressed twice in a row has to stay under the pointer.
 
-**The sheet under the window's row.** With the sidebar hidden the sheet starts
-one window row down (`--oct-window-row-h`, 34px), the whole width of the window,
-on every host. The window's controls stand on the ground above it, as they do
-over an open sidebar, and the rail below them is its icons with the sheet's edge
-for its one line. Nothing is cut from the sheet for the controls, no line is drawn
-round them, and no header keeps room for them. The controls read the row's own
-top (`--octant-window-row-top`), which the sidebar's state never moves.
+**One surface under a hidden sidebar.** With the sidebar hidden there is no
+sheet: the window's row, the rail and the page are one surface, on every host.
+The page starts one window row down (`--oct-window-row-h`, 34px), so the window's
+controls stand above its headers, and runs to the window's right and bottom edges
+with no outline, no round corners and no inset. The ground takes the pane's own
+colour (`--octant-panel-opaque`), so the row and the rail read on the page's
+surface; under Glass the page lays no coat of its own over the window's, and a
+picture behind the page loses its corners too. The rail's divider is the one
+line. With only the sidebar see-through the rail keeps that transparency and the
+page stays opaque. No header keeps room for the controls, which read the row's
+own top (`--octant-window-row-top`), so the sidebar's state never moves them.
+The card is drawn or dropped as the slide starts, not half way through it.
 
 _Why._ From 2026-12-03 the sheet stayed at the window's top and stepped aside for
-the controls with a notch, a cut in its own shape whose outline wrapped them, and
-the first header started after their measured reach. Beside the dropdown switch
-the notch's line wrapped the controls in a tab and Search and New thread stood
-past its end; the maintainer asked for the borders round the controls to go
-(2026-12-10).
+the controls with a notch whose outline wrapped them; on the morning of
+2026-12-10 it was a card one row down. Both read as a frame round the page, and
+the maintainer asked for the card to go and for one surface parted only by the
+rail's divider (2026-12-10).
 
 **The list beside a hidden sidebar's rail.** While the sidebar is hidden, resting
 the mouse on Home in the rail for 120ms shows the list floating beside the rail:
@@ -1426,9 +1433,11 @@ by its label, and a pane by its breadcrumb. A bar that is not in the top row is 
 by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
-fill and no outer line. While the list stands beside it, one 1px hairline
-(`--oct-border-faint`) parts the two, from under the window row (y 34) to 8px above the window's
-bottom edge, level with the foot of the rail's last face (maintainer decision, 2026-12-09; from 2026-12-07 it ran the window's whole height, through the window's controls). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+fill and no outer line. One 1px hairline (`--oct-border-faint`) parts it from the list, or
+from the page while the list is hidden, from the top of the rail's first face (y 38) to 8px above
+the window's bottom edge, level with the foot of its last face (maintainer decisions, 2026-12-09
+and 2026-12-10; from 2026-12-07 it ran the window's whole height, through the window's controls,
+and on 2026-12-09 it started under the window row, at y 34, where it still met the window's buttons). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
 the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
 stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
@@ -1496,7 +1505,7 @@ the badge at the upper one.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
-window's controls. Its head is the two rows above. The list ends with its own
+window's controls. Its head is the mode switch, as its title, then the two rows above. The list ends with its own
 rows and no strip under them: the app's name stands in Settings, Keyboard
 shortcuts is a Settings page, and Settings leads the account menu (maintainer
 decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px
@@ -1587,11 +1596,11 @@ one in the secondary paint) stands where the title would. The active thread's he
 goes on with the Project's actions, after the breadcrumb and the thread's
 own controls; a pane at rest in a split has none.
 
-**Hiding the sidebar.** Hidden, the sheet starts at the rail's right edge, or 4px
-from the window's left edge where no rail shows. The sidebar slides over
-`--oct-motion-panel` on `--oct-ease-spring-surface`, and the sheet's left edge
-travels with it, whole: the sheet is round at all four corners in both states, so
-none of them changes on the way.
+**Hiding the sidebar.** Hidden, the page starts at the rail's right edge, or at
+the window's left edge where no rail shows, and is one surface with the row and
+the rail. The sidebar slides over `--oct-motion-panel` on
+`--oct-ease-spring-surface`, and the page's left edge travels with it; the sheet's
+outline and corners are drawn or dropped as the slide starts, not half way.
 Reduced motion is immediate. The window's drag layer and the window's controls are
 placed by the window and not by the sidebar's column, so they stay where they are
 through the slide.

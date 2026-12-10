@@ -490,7 +490,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts the search and New chat in the head's first row, and the list's view control and the mode switch in its second", () => {
+  it("heads the list with the mode switch, then puts the search and New chat in a row and the list's view control in the next", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const selectMode = vi.fn();
@@ -547,12 +547,14 @@ describe("ShellSidebar", () => {
     expect(first).toContainElement(search);
     expect(first).toContainElement(create);
     expect(second).toContainElement(listView);
-    // The mode switch ends the second row, after what the list shows, and
-    // chooses the mode.
+    // The mode switch heads the list on its own row, above the search, and
+    // chooses the mode; Tab reaches it first.
     const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
-    expect(second).toContainElement(modeSwitch);
-    expect(second?.lastElementChild).toBe(modeSwitch);
+    const modeRow = container.querySelector(".sidebar__head-mode");
+    expect(modeRow).toContainElement(modeSwitch);
+    expect(chrome?.firstElementChild).toBe(modeRow);
     expect(first).not.toContainElement(modeSwitch);
+    expect(second).not.toContainElement(modeSwitch);
     fireEvent.click(within(modeSwitch).getByRole("button", { name: "Code" }));
     expect(selectMode).toHaveBeenCalledWith("code");
   });

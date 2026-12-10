@@ -3600,14 +3600,17 @@ The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 composer opens with a Chat / In a folder switch in its context tray, and
 **Code**. Work reopens on the kind last used. Mode switching is two compact icon
 buttons when Work and Code are both on: a conversation mark for Work and a code
-mark for Code. They stand at the end of the sidebar head's second row, after
-the Project scope and the view control, and among the window's own controls,
-after Forward, while the sidebar is hidden
+mark for Code. They head the sidebar, on a row of their own above the
+search, at the list's start, and stand among the window's own controls, after
+Forward, while the sidebar is hidden
 ([Icon rail and window controls](#icon-rail-and-window-controls); maintainer
-decision, 2026-12-10). From 2026-12-07 the pair stood among the window's
-controls in both sidebar states, and for a day it headed the rail as a tray
-stood on end; the maintainer asked for it back in the sidebar's head, where it
-stood before the rail.
+decisions, 2026-12-10). From 2026-12-07 the pair stood among the window's
+controls in both sidebar states, for a day it headed the rail as a tray stood
+on end, and on the morning of 2026-12-10 it ended the head's scope row, where
+it read as one more control beside the view; the maintainer asked for it above
+the search, as the sidebar's title. The dropdown style stands in the same row
+as the sidebar's title: the mode's name at the large step (`--oct-text-lg`) in
+strong ink at 500, then its chevron, and its menu drops from the name's start.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
@@ -3627,9 +3630,10 @@ occupy the main workspace in turn, following the
 [workspace navigation rule](#navigation-and-projects).
 The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
-(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the sheet
-travels whole, round at all four corners on the way. Hidden, the sheet starts one
-window row down ([Window frame](../../DESIGN.md#window-frame)). The window's controls and the part
+(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, there is
+no sheet: the page starts one window row down and is one surface with the row and
+the rail ([Window frame](../../DESIGN.md#window-frame)); the card is drawn or
+dropped as the slide starts. The window's controls and the part
 of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
 the system's reduced-motion setting or the app's own.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
@@ -3867,12 +3871,13 @@ Project Overview are real features, not
 decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
-and none of the list's. Its head is two rows
-(maintainer decision, 2026-12-10). The first holds the Search threads field,
+and none of the list's. Its head
+(maintainer decisions, 2026-12-10) starts with the mode switch, alone on its
+row as the sidebar's title. Then a row holds the Search threads field,
 then New thread (New chat in Chat, New thread in Work and Code), the one such
 control in the list (see above), and Home where no rail stands beside it. The
-second holds the list's own controls (the Project scope and the
-view-and-filter control), then the mode switch at its end. The list ends with
+last holds the list's own controls (the Project scope and the
+view-and-filter control), and takes no room while the list hands it nothing. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -4036,11 +4041,11 @@ rail and the list in the document, so Tab moves through the window in reading
 order. Positions, sizes and the reason they are one group are in
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame).
 
-**Where the sheet gives them room.** With the sidebar open they stand on the
-ground, over the rail and the list. Hidden, the sheet starts under their row, the
-window's whole width, so they stand on the ground there too and nothing on the
-sheet keeps room for them (maintainer request, 2026-12-10; until then the sheet
-stepped aside for them with a notch on a Mac window).
+**Where the page gives them room.** With the sidebar open they stand on the
+ground, over the rail and the list. Hidden, the page starts under their row and
+is one surface with it and the rail, so nothing on the page keeps room for them
+(maintainer requests, 2026-12-10; until then the sheet stepped aside for them
+with a notch on a Mac window, and that morning it was a card a row down).
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
 their edges and no scrollbar, above a foot that stays on screen: Navigator over
@@ -4054,11 +4059,13 @@ sidebar is hidden. It is one rail in both states: as wide (52px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list; while the list stands beside it one 1px hairline parts the two,
-from under the window row to the foot of the rail's last face, reaching neither
-the window's top edge nor its bottom edge (maintainer decision, 2026-12-09; from
-2026-12-07 it ran the window's whole height). The sheet begins at the sidebar's right edge, or at the rail's
-while the sidebar is hidden.
+with the list; one 1px hairline parts it from the list, or from the page while
+the list is hidden, from the top of the rail's first face to the foot of its
+last, reaching neither the window's top edge nor its bottom edge (maintainer
+decisions, 2026-12-09 and 2026-12-10; from 2026-12-07 it ran the window's whole
+height). The page begins at the sidebar's right edge, or at the rail's while the
+sidebar is hidden, where it is one surface with the rail
+([Window frame](../../DESIGN.md#window-frame)).
 From the top the rail holds:
 
 1. Home, then the places.
@@ -4144,10 +4151,10 @@ and Plugins a puzzle piece.
 To-dos is a checked box, so it does not read as the ticked circle a finished
 state draws ([To-dos](todos.md#the-to-dos-destination)).
 
-**Sidebar head width.** The head is two rows at every sidebar width. The search
-field takes the first row up to New thread. In the second the Project scope
-takes the room the view control and the mode switch leave, its name truncating
-inside its chip. The head keeps its height however
+**Sidebar head width.** The head keeps its rows at every sidebar width. The
+mode switch keeps its own width at the start of its row. The search field takes
+its row up to New thread. In the last the Project scope takes the room the view
+control leaves, its name truncating inside its chip. The head keeps its height however
 long the thread list is, so the list always starts under it. The mode tray never
 shrinks: it keeps its width in the head, and among the window's controls while
 the sidebar is hidden.

@@ -1085,6 +1085,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     background: linear-gradient(var(--oct-ground-page), var(--oct-ground-page)) right top /
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
   }
+
+  /* A hidden sidebar leaves no sheet (shell.css), so the ground has no corners
+     to keep to either. It keeps to the page then, even where it runs under an
+     open sidebar: under the rail it drew a wash with the old sheet's corners
+     cut out of it. */
+  .shell--sidebar-collapsed.shell-frame
+    > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+    border-radius: 0;
+  }
 }
 
 /* Where the ground runs under the sidebar it has no frame: the sidebar stands
@@ -1105,7 +1114,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     --oct-ground-under: var(--octant-sheet-left);
     inset: 0;
@@ -1120,7 +1132,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]::after {
     position: absolute;
     inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
@@ -1137,7 +1152,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     left: 0;
     padding-left: var(--octant-sheet-left);
@@ -1147,7 +1164,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]
     > * {
     mask-image:

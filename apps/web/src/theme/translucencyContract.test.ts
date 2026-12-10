@@ -582,7 +582,7 @@ describe("window glass", () => {
     }
   });
 
-  it("runs a ground that goes under the sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
+  it("runs a ground that goes under an open sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
     const guarded =
       /@media \(min-width: 681px\) and \(prefers-reduced-transparency: no-preference\) \{(.*?\} )\} /.exec(
         flatten(read("styles/surface.css")),
@@ -596,7 +596,7 @@ describe("window glass", () => {
       expect(rule.slice(0, rule.indexOf("{")).split(guard).length, rule).toBeGreaterThan(1);
     }
     const under =
-      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(under).toContain("inset: 0;");
@@ -605,7 +605,7 @@ describe("window glass", () => {
     // The hole is the sheet's box and corners, so no square corner of the
     // picture shows outside the sheet and no edge shows beside the rail.
     const hole =
-      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
+      /\.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(hole).toContain(
@@ -618,7 +618,7 @@ describe("window glass", () => {
     // Under Glass a wash of the ground would be a second coat, so there the
     // picture itself is masked down under the sidebar.
     const glass =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(glass).toContain(
@@ -628,7 +628,7 @@ describe("window glass", () => {
     // The ground starts at the window's edge, and says where the sheet lies by
     // its padding.
     const reach =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(reach).toContain("padding-left: var(--octant-sheet-left);");

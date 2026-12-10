@@ -712,8 +712,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-pill);
   background:
     linear-gradient(var(--oct-fill-1), var(--oct-fill-1)),
-    var(--octant-ground-opaque, var(--oct-bg));
-  box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));
+    var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));
+  box-shadow: 0 0 0 2px var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
@@ -1082,15 +1082,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-nav-inset) - 1px);
 }
 
-/* The list's head: two rows on the ground (maintainer decision, 2026-12-10),
-   from the rows' own left edge to their right one. The first, 36px, finds and
-   starts: the thread search, which is the row's field, then New thread. The
-   second, 32px, says what the list shows: the Project scope (which takes the
-   room and truncates) and the view control the list hands up, then the mode
-   switch at the row's end. It was one row from 2026-12-07, with the switch in
-   the window's row; with the switch beside the scope in that row the scope's
-   name had about 38px at the sidebar's default 280px. Nothing in it comes or
-   goes with what the list holds, so the first row under it never moves. */
+/* The list's head on the ground, from the rows' own left edge to their right
+   one (maintainer decisions, 2026-12-10). The mode switch heads it, alone on
+   its row at the list's start, as the sidebar's title. The next row, 36px,
+   finds and starts: the thread search, which is the row's field, then New
+   thread. The last, 32px, says what the list shows: the Project scope (which
+   takes the room and truncates) and the view control the list hands up. The
+   switch ended that last row for the morning of 2026-12-10, where it read as
+   one more control beside the view; the maintainer asked for it above the
+   search. Nothing in the head comes or goes with what the list holds, so the
+   first row under it never moves. */
 .sidebar__head {
   display: flex;
   flex: 0 0 auto;
@@ -1131,22 +1132,45 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-start: 0;
 }
 
-/* With no scope handed up and no switch the row holds nothing and takes no
-   room. */
+/* With no scope handed up the row holds nothing and takes no room. */
 .sidebar__head-scope:not(:has(> :not(.sidebar__head-scope-slot:empty))) {
   display: none;
 }
 
-/* The switch keeps its own width at the row's end and the scope gives way: a
-   tray that shrank let Code slide under its neighbour in the narrowest sidebar
-   (220px). It holds the end by its own margin, because the scope's slot takes
-   no room while the list hands it nothing (no Project or thread yet), and the
-   switch then stood at the row's start. The dropdown's trigger stands in the
-   same place. */
-.sidebar__head-scope > :is(.modeswitch, .mode-trigger) {
+/* The switch's row: the dropdown's trigger reads as the sidebar's title, the
+   mode's name at the large step in strong ink with its chevron after it, and
+   its words start on the rows' text edge (the trigger's own 4px inset is taken
+   out of the row's). The icon pair stands in the same place. Each keeps its own
+   width, so the menu drops from the name's start. */
+.sidebar__head-mode {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
+}
+
+/* The icon pair has no inset of its own: its first glyph stands the tray's 2px
+   and half the segment's room for the glyph into it. */
+.sidebar__head-mode:has(> .modeswitch) {
+  padding-inline-start: calc(
+    var(--oct-nav-inset) - 2px - (var(--oct-tray-segment-h) - var(--oct-icon-md)) / 2
+  );
+}
+
+.sidebar__head-mode > :is(.modeswitch, .mode-trigger) {
   flex: none;
   width: auto;
-  margin-inline-start: auto;
+}
+
+.sidebar__head-mode > .mode-trigger .mode-switcher__context {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar__head-mode > .mode-trigger .mode-caret {
+  margin-left: 0;
 }
 
 /* The Project scope takes the room the switch leaves, and its name truncates
@@ -2501,16 +2525,58 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-right: 0;
   }
 
-  /* Hidden, the sheet starts under the window's row, the whole width of the
-     window, so the window buttons and the controls after them stand on the
-     ground above it and the rail below them is icons with the sheet's edge for
-     its one line. From 2026-12-03 the sheet stayed at the window's top and
-     stepped aside for the controls with a notch whose outline wrapped them;
-     the maintainer asked for the borders round them to go (2026-12-10). It is
-     placed by the sidebar's state, so the row is there through the slide; the
-     controls read the row's own top, so they stay where they are. */
-  .shell--sidebar-collapsed.shell-frame {
+  /* Hidden, there is no sheet: the window's row, the rail and the page are
+     one surface, and only the rail's divider parts the icons from the page
+     (maintainer request, 2026-12-10). The stage starts under the window's row,
+     so the controls stand above the page's headers, and runs to the window's
+     right and bottom edges with no outline and no round corners. The ground
+     takes the pane's own colour, so the row and the rail read on the page's
+     surface; under Glass the stage lays no coat of its own over the window's,
+     for the same reason. From 2026-12-03 the sheet stayed a card and stepped
+     aside for the controls with a notch, and on the morning of 2026-12-10 it
+     was a card a row down; both drew a frame the maintainer did not want. With
+     only the sidebar see-through the rail keeps the person's transparency and
+     the page stays opaque. The state is placed by the sidebar's state, so it
+     holds through the slide; the controls read the row's own top, so they
+     stay where they are. The window's surface takes the pane's colour rather
+     than the ground itself changing: a bar's tint and a badge's ring are mixed
+     from the ground, and with the ground the pane's colour they lost their
+     step. The opaque window is said three times so it outranks each rule that
+     makes the window opaque (Glass off, the person's reduced transparency or
+     increased contrast, and the system's). */
+  .shell.shell--sidebar-collapsed.shell-frame {
     --octant-panel-gap-top: var(--oct-window-row-h);
+    --octant-panel-gap: 0px;
+  }
+
+  html
+    .shell.shell--sidebar-collapsed.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-translucent
+    ),
+  html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell.shell--sidebar-collapsed.shell-frame {
+    --octant-window-surface: var(--octant-panel-opaque);
+    --octant-rail-ground: var(--octant-panel-opaque);
+  }
+
+  .shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame {
+    --octant-panel-surface: transparent;
+  }
+
+  /* Navigator's own sheet keeps only the line at its leading edge, as the
+     rail does: the page meets it with no inset and no corners. */
+  .shell-frame.shell--sidebar-collapsed > .navigator-side-panel {
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+
+  .shell-frame.shell--sidebar-collapsed::after {
+    content: none;
+  }
+
+  .shell-frame.shell--sidebar-collapsed > .workspace-layer {
+    clip-path: none;
   }
 
   /* With Navigator's own sheet beside it the stage ends one inset before that,
@@ -2523,8 +2589,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      data-octant-sidebar-sliding, which it sets when the sidebar opens or shuts
      and never for a drag of its edge or a window resize, so those stay glued
      to the pointer. The width the grid, the ground and the stage read glides,
-     and they move together. The sheet is round at all four corners in both
-     states, so its shape travels whole and no corner changes on the way. The
+     and they move together. The sheet is a card only while the sidebar
+     shows, and the state flips as the slide starts, so the card is drawn or
+     dropped at once rather than half way. The
      window row's drag layer and the window's controls are placed by the window,
      not by this column. The width travels on the surface spring; the
      shell never sets the attribute under either Reduce motion, and the guards
@@ -2613,22 +2680,22 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     border-right: 0;
   }
 
-  /* One hairline parts the rail from the list while the list stands beside it,
-     in the sheet's own line colour. It starts under the window's row and ends
-     level with the foot of the rail's last face, 8px above the window's bottom
-     edge. It ran from the window's top edge to its bottom edge from
-     2026-12-07, through the window's controls, and the maintainer asked for it
-     to reach neither (2026-12-09). Without it the rail and the list read as one
-     column of marks and words (maintainer request, 2026-12-03). Hidden, the
-     sheet's outline stands at the rail's edge and is the line, so none is
-     drawn twice. */
+  /* One hairline parts the rail from the list, or from the page while the
+     list is hidden. It starts level with the top of the rail's first face and
+     ends level with the foot of its last, 8px above the window's bottom edge.
+     It ran from the window's top edge to its bottom edge from 2026-12-07,
+     through the window's controls; the maintainer asked for it to reach
+     neither (2026-12-09), and then for it to start no higher than Home
+     (2026-12-10): under the window's row it still met the window's buttons.
+     Without it the rail and the list read as one column of marks and words
+     (maintainer request, 2026-12-03). */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
-  .shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after {
+  .shell-frame > .sidebar-rail::after {
     position: absolute;
-    top: var(--oct-window-row-h);
+    top: calc(var(--oct-window-row-h) + var(--oct-space-1));
     right: 0;
     bottom: var(--oct-space-2);
     width: 1px;
@@ -4368,4 +4435,14 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 
 .sidebar-item__key {
   margin-inline-start: auto;
+}
+
+/* The system's reduced transparency makes every window opaque, Glass and a
+   see-through sidebar included, so a hidden sidebar's one surface is the
+   pane's colour there too (see "Hidden, there is no sheet"). */
+@media (min-width: 681px) and (prefers-reduced-transparency: reduce) {
+  html .shell.shell--sidebar-collapsed.shell-frame {
+    --octant-window-surface: var(--octant-panel-opaque);
+    --octant-rail-ground: var(--octant-panel-opaque);
+  }
 }
