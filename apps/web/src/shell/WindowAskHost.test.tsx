@@ -1,7 +1,8 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OctantHostBridge } from "./hostBridge";
+import { holdDocumentForFiles } from "./documentLock";
 import { WindowAskHost } from "./WindowAskHost";
 
 type Listener =
@@ -33,15 +34,20 @@ function setup(accept = true) {
     }),
   } as unknown as OctantHostBridge;
   const onNotice = vi.fn();
-  render(<WindowAskHost hostBridge={bridge} onNotice={onNotice} />);
+  const onNoticeDismissed = vi.fn();
+  render(
+    <WindowAskHost hostBridge={bridge} onNotice={onNotice} onNoticeDismissed={onNoticeDismissed} />,
+  );
   return {
     send: (request: Parameters<Listener>[0]) => act(() => listener?.(request)),
     replies,
     onNotice,
+    onNoticeDismissed,
   };
 }
 
 afterEach(() => {
+  holdDocumentForFiles(false);
   document.body.inert = false;
 });
 
@@ -52,7 +58,7 @@ describe("WindowAskHost", () => {
       ["Quit and stop work", 1],
       ["Move threads first…", 2],
     ] as const) {
-      document.body.inert = true;
+      holdDocumentForFiles(true);
       const { send, replies } = setup();
       send({ requestId: 4, kind: "dialog", dialog });
       const open = await screen.findByRole("dialog", { name: "Quit Octant?" });
@@ -68,7 +74,7 @@ describe("WindowAskHost", () => {
       expect(replies).toContainEqual({ requestId: 4, answer: { kind: "choice", index } });
       // The lock the Files check put on the document is back.
       expect(document.body.inert).toBe(true);
-      document.body.innerHTML = "";
+      cleanup();
     }
   });
 
@@ -125,5 +131,46 @@ describe("WindowAskHost", () => {
     });
     await waitFor(() => expect(replies).toEqual([{ requestId: 6, answer: { kind: "shown" } }]));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("takes back a notice the desktop dismisses after it showed its own", async () => {
+    const { send, onNotice, onNoticeDismissed } = setup();
+    send({
+      requestId: 7,
+      kind: "notice",
+      notice: { title: "Late", detail: "Acknowledged after the bound.", tone: "danger" },
+    });
+    const drawn = onNotice.mock.calls[0]?.[0];
+    send({ requestId: 8, kind: "dismiss" });
+    expect(onNoticeDismissed).not.toHaveBeenCalled();
+    send({ requestId: 7, kind: "dismiss" });
+    expect(onNoticeDismissed).toHaveBeenCalledExactlyOnceWith(drawn);
+  });
+
+  it("keeps the page inert under the dialog and leaves only the dialog answerable", async () => {
+    const page = document.createElement("div");
+    document.body.append(page);
+    holdDocumentForFiles(true);
+    const { send } = setup();
+    // setup's render container is part of the page too.
+    send({ requestId: 1, kind: "dialog", dialog });
+    await screen.findByRole("dialog");
+    expect(document.body.inert).toBe(false);
+    expect(page.inert).toBe(true);
+    await userEvent.setup().keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(page.inert).toBe(false);
+    expect(document.body.inert).toBe(true);
+  });
+
+  it("never re-applies a lock the Files release cleared while the dialog was open", async () => {
+    holdDocumentForFiles(true);
+    const { send } = setup();
+    send({ requestId: 1, kind: "dialog", dialog });
+    await screen.findByRole("dialog");
+    holdDocumentForFiles(false);
+    send({ requestId: 1, kind: "dismiss" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.body.inert).toBe(false);
   });
 });

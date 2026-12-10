@@ -5854,9 +5854,12 @@ browser's own command).
   the confirmation adds **Move threads first…**, which opens Prepare to shut
   down (above) instead of quitting; Cancel stays the default. The
   confirmation is an in-app dialog centred in the focused window, not a
-  native sheet (maintainer request, 2026-12-10); the native dialog with the same
-  words and buttons appears only when no window can show it: none answers
-  within 2 seconds, its renderer is gone, or it closes while asking.
+  native sheet (maintainer request, 2026-12-10). Only a visible, un-minimised
+  window is asked, and only while the app is active; otherwise, or when none
+  answers within 2 seconds or the window stops responding, the native dialog
+  with the same words and buttons appears instead. A window that closes, crashes
+  or reloads after showing the question counts as Cancel, and no native dialog
+  opens while an update restart or the system is quitting.
   Once the person confirms, quitting never waits on a person: a
   failed or stalled window-state save or host stop is logged rather than shown
   in an alert, and a fixed deadline ends the app (after force-stopping the

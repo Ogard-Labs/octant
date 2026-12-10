@@ -13,9 +13,13 @@ import {
  * One question per window is in flight at a time. The renderer acknowledges
  * with `shown` within a short bound; after that the person's choice may take
  * as long as it takes. A question that cannot be put — no acknowledgement in
- * time, a send that failed, a render process that died, a window that closed
- * or navigated, a question already open in that window — resolves
- * `unavailable`, and the caller shows its native dialog instead. A choice
+ * time, a send that failed, a renderer that stopped responding, a window a
+ * native sheet holds disabled, a question already open in that window —
+ * resolves `unavailable`, and the caller shows its native dialog instead. A
+ * window that closes, loses its render process or navigates after it showed
+ * the question resolves `lost`: the person never answered, and the caller
+ * treats it as Cancel, because those paths also drop the holds a native answer
+ * would need. A choice
  * only counts for the request the registry holds for that window and id, and
  * only after the acknowledgement, so a late, forged or out-of-order reply
  * changes nothing.
@@ -26,7 +30,8 @@ export const WINDOW_ASK_ACK_TIMEOUT_MS = 2_000;
 
 export type WindowAskOutcome =
   | { readonly status: "answered"; readonly index: number }
-  | { readonly status: "unavailable" };
+  | { readonly status: "unavailable" }
+  | { readonly status: "lost" };
 
 interface Timer {
   readonly set: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
@@ -98,7 +103,7 @@ export function createDesktopWindowAsk(options?: {
     if (questions.get(window) !== question) return;
     questions.delete(window);
     timer.clear(question.ackHandle);
-    if (outcome.status === "unavailable") {
+    if (outcome.status !== "answered") {
       send(window, { requestId: question.id, kind: "dismiss" });
     }
     question.resolve(outcome);
@@ -126,7 +131,14 @@ export function createDesktopWindowAsk(options?: {
     notice: boolean,
     signal?: AbortSignal,
   ): Promise<WindowAskOutcome> {
-    if (window.isDestroyed() || questions.has(window) || signal?.aborted === true)
+    // A window the Files check disabled sits under its own native sheet, which
+    // would hide the dialog and strand the person behind it.
+    if (
+      window.isDestroyed() ||
+      !window.isEnabled() ||
+      questions.has(window) ||
+      signal?.aborted === true
+    )
       return Promise.resolve({ status: "unavailable" });
     const id = nextRequestId;
     nextRequestId += 1;
@@ -155,8 +167,16 @@ export function createDesktopWindowAsk(options?: {
     install: (window) => {
       const invalidate = () => {
         const question = questions.get(window);
-        if (question !== undefined) end(window, question, { status: "unavailable" });
+        if (question !== undefined)
+          end(window, question, { status: question.shown ? "lost" : "unavailable" });
       };
+      // A renderer that hangs after acknowledging would leave the quit waiting
+      // forever: the person is asked natively instead, and the dismissal waits
+      // in the renderer's queue to remove the dialog when it recovers.
+      window.on("unresponsive", () => {
+        const question = questions.get(window);
+        if (question !== undefined) end(window, question, { status: "unavailable" });
+      });
       window.webContents.on(
         "did-start-navigation",
         (_event, _url, isInPlace: boolean, isMainFrame: boolean) => {
@@ -196,7 +216,8 @@ export function createDesktopWindowAsk(options?: {
     },
     invalidate: (window) => {
       const question = questions.get(window);
-      if (question !== undefined) end(window, question, { status: "unavailable" });
+      if (question !== undefined)
+        end(window, question, { status: question.shown ? "lost" : "unavailable" });
     },
   };
 }
@@ -220,4 +241,44 @@ export async function noticeInWindowOrNative(options: {
   }
   const shown = await options.notify(window, options.notice).catch(() => false);
   if (!shown) options.native();
+}
+
+interface QuestionableWindow {
+  readonly isDestroyed: () => boolean;
+  readonly isVisible: () => boolean;
+  readonly isMinimized: () => boolean;
+  readonly isEnabled: () => boolean;
+}
+
+/**
+ * The window a question for the whole app goes to, or none when it should be
+ * shown natively at once. Only a visible, un-minimised, enabled window is
+ * asked: a hidden or occluded one may not run its renderer for the whole
+ * acknowledgement bound, and an enabled check keeps the dialog out from under
+ * a native sheet. A quit also needs the app to be active, so a quit from the
+ * Dock or menu bar with every window in the background does not wait on a
+ * throttled renderer. The focused window wins, then the main one, then the
+ * first ready one; a focused window that is not ready sends the question
+ * native rather than to a window the person is not looking at.
+ */
+export function chooseQuestionWindow<W extends QuestionableWindow>(options: {
+  readonly open: ReadonlyArray<W>;
+  readonly focused: W | null | undefined;
+  readonly main: W | undefined;
+  readonly appActive: boolean;
+  readonly purpose: "quit" | "notice";
+}): W | undefined {
+  const ready = (window: W | null | undefined): window is W =>
+    window !== null &&
+    window !== undefined &&
+    options.open.includes(window) &&
+    !window.isDestroyed() &&
+    window.isVisible() &&
+    !window.isMinimized() &&
+    window.isEnabled();
+  if (options.purpose === "quit" && !options.appActive) return undefined;
+  const { focused } = options;
+  if (focused !== null && focused !== undefined && options.open.includes(focused))
+    return ready(focused) ? focused : undefined;
+  return ready(options.main) ? options.main : options.open.find(ready);
 }

@@ -160,11 +160,16 @@ a window can show it: the desktop sends the window its finished copy over the
 window question channels (`octant:window-ask:request` and `:reply`, one question
 per window, the focused Octant window asked), the window acknowledges within 2
 seconds that the dialog is on screen and then answers with the chosen button's
-index, and the person may take as long as they need. The native dialog is the
-fallback, with the same copy, when the acknowledgement does not come, the send
-fails, the renderer is gone or navigates, or the window closes mid-question; a
-late or unacknowledged answer never counts, and a dialog the desktop gives up
-on is taken back so the person never sees two. The Nightly client has no such
+index, and the person may take as long as they need. Only a visible, un-minimised, enabled window is asked (a window a native
+sheet holds disabled is not), and a quit asks only while the app is active.
+The native dialog is the fallback, with the same copy, when no such window
+exists, the acknowledgement does not come, the send fails, or the renderer
+stops responding; a late or unacknowledged answer never counts, and a dialog
+or notice the desktop gives up on is taken back so the person never sees two.
+A window that closes, loses its render process or navigates after it showed
+the quit question answers Cancel, because those paths also drop the quit's
+holds; no native dialog opens while an update restart or the system is
+quitting, since a window-less box would block that exit. The Nightly client has no such
 channel and keeps the native dialog.
 
 Every app window confines top-level navigation, redirects, and opened windows to

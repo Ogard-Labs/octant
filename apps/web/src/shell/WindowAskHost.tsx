@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { openDialogOverDocument } from "./documentLock";
 import type { OctantHostBridge } from "./hostBridge";
 import type { WindowNotice } from "./windowNotice";
 
@@ -25,29 +26,34 @@ interface AskedDialog {
  * dialog away without answering.
  *
  * An interactive Quit has already locked every window's document inert for
- * its unsaved-edits check; the dialog lifts that lock while it is open so the
- * person can answer, and puts it back as it leaves.
+ * its unsaved-edits check. While the dialog is open the document lock keeps
+ * the page's own content inert and leaves only the dialog's portal live, and
+ * it follows what is held at the moment either side lets go, so a release that
+ * came first is never undone (see `documentLock`).
  */
 export function WindowAskHost(props: {
   readonly hostBridge: OctantHostBridge | undefined;
   /** Says a notice in the window's notice stack. */
   readonly onNotice: (notice: WindowNotice) => void;
+  /** Takes back a notice the desktop gave up on and showed natively instead. */
+  readonly onNoticeDismissed: (notice: WindowNotice) => void;
 }) {
   const onNotice = useRef(props.onNotice);
   onNotice.current = props.onNotice;
+  const onNoticeDismissed = useRef(props.onNoticeDismissed);
+  onNoticeDismissed.current = props.onNoticeDismissed;
+  // The notices drawn for the desktop, by request id, so a late acknowledgement
+  // that made the desktop show its native notice too can be taken back here.
+  const drawn = useRef(new Map<number, WindowNotice>());
   const subscribe = props.hostBridge?.subscribeWindowAskRequest;
   const reply = props.hostBridge?.replyWindowAsk;
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
   const activeId = useRef(0);
-  const priorInert = useRef<boolean | undefined>(undefined);
 
   const leave = (requestId: number) => {
     if (activeId.current !== requestId) return;
     activeId.current = 0;
-    if (priorInert.current !== undefined) {
-      document.body.inert = priorInert.current;
-      priorInert.current = undefined;
-    }
+    openDialogOverDocument(false);
     setAsked(undefined);
   };
 
@@ -55,23 +61,31 @@ export function WindowAskHost(props: {
     if (subscribe === undefined || reply === undefined) return;
     const unsubscribe = subscribe((request) => {
       if (request.kind === "dismiss") {
+        const notice = drawn.current.get(request.requestId);
+        if (notice !== undefined) {
+          drawn.current.delete(request.requestId);
+          onNoticeDismissed.current(notice);
+        }
         leave(request.requestId);
         return;
       }
       if (request.kind === "notice") {
-        onNotice.current({
+        const notice: WindowNotice = {
           title: request.notice.title,
           detail: request.notice.detail,
           tone: request.notice.tone,
-        });
+        };
+        drawn.current.set(request.requestId, notice);
+        // Only the latest few matter: a dismissal follows its notice within seconds.
+        if (drawn.current.size > 16) drawn.current.delete(drawn.current.keys().next().value ?? 0);
+        onNotice.current(notice);
         void reply(request.requestId, { kind: "shown" }).catch(() => undefined);
         return;
       }
       // The desktop asks one question per window; a second never replaces the first.
       if (activeId.current !== 0) return;
       activeId.current = request.requestId;
-      priorInert.current = document.body.inert;
-      document.body.inert = false;
+      openDialogOverDocument(true);
       setAsked({ requestId: request.requestId, ...request.dialog });
       // The dialog commits before the acknowledgement: `shown` is only true once mounted.
       requestAnimationFrame(() => {

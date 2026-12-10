@@ -8,7 +8,11 @@ import {
   createDesktopFilesClose,
   shouldPreflightNativeQuit,
 } from "./desktopFilesClose";
-import { createDesktopWindowAsk, noticeInWindowOrNative } from "./desktopWindowAsk";
+import {
+  chooseQuestionWindow,
+  createDesktopWindowAsk,
+  noticeInWindowOrNative,
+} from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
 import { showHostRecovery } from "./hostRecoveryWindow";
 import {
@@ -5870,7 +5874,7 @@ function showHostNotice(
   tone: "warning" | "danger" = "warning",
 ): void {
   void noticeInWindowOrNative({
-    window: windowForQuestion(),
+    window: windowForQuestion("notice"),
     notice: { title, detail: message, tone },
     notify: windowAsk.notify,
     native: () => showNoticeWithoutBlocking(mainWindow, title, message),
@@ -5878,19 +5882,18 @@ function showHostNotice(
 }
 
 /**
- * The window a question for the whole app goes to: the focused Octant window,
- * else the main one. Only one window is asked; the others stay as they were.
+ * The window a question for the whole app goes to, if any window should be
+ * asked at all (see `chooseQuestionWindow`); otherwise the native fallback.
  */
-function windowForQuestion(): BrowserWindow | undefined {
-  const open = desktopWindows.active().map(({ window }) => window);
+function windowForQuestion(purpose: "quit" | "notice"): BrowserWindow | undefined {
   const focused = BrowserWindow.getFocusedWindow();
-  const window =
-    focused !== null && open.includes(focused)
-      ? focused
-      : mainWindow !== undefined && open.includes(mainWindow)
-        ? mainWindow
-        : open[0];
-  return window === undefined || window.isDestroyed() ? undefined : window;
+  return chooseQuestionWindow({
+    open: desktopWindows.active().map(({ window }) => window),
+    focused,
+    main: mainWindow,
+    appActive: focused !== null,
+    purpose,
+  });
 }
 
 async function confirmQuitWithActiveWork(
@@ -5906,7 +5909,7 @@ async function confirmQuitWithActiveWork(
   const response = await askQuitConfirmation({
     copy,
     askWindow: (question) => {
-      const window = windowForQuestion();
+      const window = windowForQuestion("quit");
       return window === undefined
         ? Promise.resolve({ status: "unavailable" })
         : windowAsk.ask(window, {
@@ -5917,6 +5920,8 @@ async function confirmQuitWithActiveWork(
             cancelId: question.cancelId,
           });
     },
+    // A window-less box would block an update restart or the system's exit.
+    nativeAllowed: () => !quittingForNativeUpdate && !systemShuttingDown(),
     askNative: async () =>
       (mainWindow === undefined
         ? await dialog.showMessageBox(options)

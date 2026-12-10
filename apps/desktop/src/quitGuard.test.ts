@@ -130,6 +130,7 @@ describe("desktop quit guard", () => {
             copy,
             askWindow: async () => ({ status: "answered", index }),
             askNative,
+            nativeAllowed: () => true,
           }),
         ).resolves.toBe(index);
         expect(askNative).not.toHaveBeenCalled();
@@ -143,6 +144,7 @@ describe("desktop quit guard", () => {
           copy,
           askWindow: async () => ({ status: "unavailable" }),
           askNative,
+          nativeAllowed: () => true,
         }),
       ).resolves.toBe(1);
       expect(askNative).toHaveBeenCalledWith(copy);
@@ -157,9 +159,36 @@ describe("desktop quit guard", () => {
             throw new Error("window gone");
           },
           askNative,
+          nativeAllowed: () => true,
         }),
       ).resolves.toBe(0);
       expect(askNative).toHaveBeenCalledOnce();
+    });
+
+    it("treats a window lost after it showed the question as Cancel, never as a native quit", async () => {
+      const askNative = vi.fn(async () => 1);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => ({ status: "lost" }),
+          askNative,
+          nativeAllowed: () => true,
+        }),
+      ).resolves.toBe(copy.cancelId);
+      expect(askNative).not.toHaveBeenCalled();
+    });
+
+    it("cancels instead of opening a window-less native box while an update or the system is quitting", async () => {
+      const askNative = vi.fn(async () => 1);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => ({ status: "unavailable" }),
+          askNative,
+          nativeAllowed: () => false,
+        }),
+      ).resolves.toBe(copy.cancelId);
+      expect(askNative).not.toHaveBeenCalled();
     });
   });
 });

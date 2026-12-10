@@ -1,6 +1,10 @@
 import type { BrowserWindow, WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopWindowAsk, noticeInWindowOrNative } from "./desktopWindowAsk";
+import {
+  chooseQuestionWindow,
+  createDesktopWindowAsk,
+  noticeInWindowOrNative,
+} from "./desktopWindowAsk";
 import { DESKTOP_IPC_CHANNELS, type WindowAskDialogCopy } from "./ipcChannels";
 
 function fakeWindow() {
@@ -17,11 +21,15 @@ function fakeWindow() {
     isDestroyed: () => destroyed,
     isMinimized: () => false,
     isVisible: () => true,
+    isEnabled: () => true,
     restore: vi.fn(),
     show: vi.fn(),
     focus: vi.fn(),
     webContents: contents,
     once: vi.fn((channel: string, listener: () => void) => {
+      handlers.set(channel, listener);
+    }),
+    on: vi.fn((channel: string, listener: () => void) => {
       handlers.set(channel, listener);
     }),
     emit: (channel: string, ...args: Array<unknown>) => handlers.get(channel)?.(...args),
@@ -100,7 +108,7 @@ describe("desktopWindowAsk", () => {
     vi.useRealTimers();
   });
 
-  it("is unavailable when the window closes, navigates or loses its renderer mid-question", async () => {
+  it("is lost when the window closes, navigates or loses its renderer after the dialog was shown", async () => {
     for (const end of ["closed", "render-process-gone", "navigation"] as const) {
       const { ask, window } = setup();
       const outcome = ask.ask(window, dialog);
@@ -109,9 +117,38 @@ describe("desktopWindowAsk", () => {
       if (end === "navigation") window.emit("did-start-navigation", {}, "x", false, true);
       else if (end === "closed") window.destroy();
       else window.emit("render-process-gone");
-      await expect(outcome).resolves.toEqual({ status: "unavailable" });
+      await expect(outcome).resolves.toEqual({ status: "lost" });
       vi.useRealTimers();
     }
+  });
+
+  it("is unavailable, not lost, when the window goes before it acknowledged", async () => {
+    const { ask, window } = setup();
+    const outcome = ask.ask(window, dialog);
+    window.emit("render-process-gone");
+    await expect(outcome).resolves.toEqual({ status: "unavailable" });
+    vi.useRealTimers();
+  });
+
+  it("falls back and takes the dialog back when a window that acknowledged stops responding", async () => {
+    const { ask, window } = setup();
+    const outcome = ask.ask(window, dialog);
+    const { requestId } = lastRequest(window);
+    ask.reply(window, { requestId, answer: "shown" });
+    window.emit("unresponsive");
+    await expect(outcome).resolves.toEqual({ status: "unavailable" });
+    // The renderer removes the dialog when it recovers and reads the dismissal.
+    expect(lastRequest(window)).toEqual({ requestId, kind: "dismiss" });
+    expect(ask.reply(window, { requestId, answer: "choice", index: 1 })).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("does not ask a window a native sheet holds disabled", async () => {
+    const { ask, window } = setup();
+    Object.assign(window, { isEnabled: () => false });
+    await expect(ask.ask(window, dialog)).resolves.toEqual({ status: "unavailable" });
+    expect(window.webContents.send).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("keeps the question through an in-place navigation", async () => {
@@ -204,6 +241,62 @@ describe("desktopWindowAsk", () => {
         expect(native).toHaveBeenCalledOnce();
       }
       vi.useRealTimers();
+    });
+  });
+
+  describe("choosing the window to ask", () => {
+    const win = (over: Partial<Record<string, boolean>> = {}) =>
+      ({
+        isDestroyed: () => over.destroyed === true,
+        isVisible: () => over.visible !== false,
+        isMinimized: () => over.minimized === true,
+        isEnabled: () => over.enabled !== false,
+      }) as never;
+    const pick = (o: Parameters<typeof chooseQuestionWindow>[0]) => chooseQuestionWindow(o);
+
+    it("asks the focused ready window, else the main one, else the first ready one", () => {
+      const a = win();
+      const b = win();
+      const c = win();
+      expect(pick({ open: [a, b, c], focused: b, main: a, appActive: true, purpose: "quit" })).toBe(
+        b,
+      );
+      expect(
+        pick({ open: [a, b, c], focused: null, main: c, appActive: true, purpose: "quit" }),
+      ).toBe(c);
+      const hidden = win({ visible: false });
+      expect(
+        pick({ open: [hidden, b], focused: null, main: hidden, appActive: true, purpose: "quit" }),
+      ).toBe(b);
+    });
+
+    it("asks no window for a quit while the app is in the background", () => {
+      const a = win();
+      expect(
+        pick({ open: [a], focused: null, main: a, appActive: false, purpose: "quit" }),
+      ).toBeUndefined();
+      expect(pick({ open: [a], focused: null, main: a, appActive: false, purpose: "notice" })).toBe(
+        a,
+      );
+    });
+
+    it("goes native when the focused window is disabled, minimised or gone", () => {
+      const other = win();
+      for (const focused of [
+        win({ enabled: false }),
+        win({ minimized: true }),
+        win({ destroyed: true }),
+      ])
+        expect(
+          pick({ open: [focused, other], focused, main: other, appActive: true, purpose: "quit" }),
+        ).toBeUndefined();
+    });
+
+    it("never picks a window that is not open", () => {
+      const stray = win();
+      expect(
+        pick({ open: [], focused: stray, main: stray, appActive: true, purpose: "quit" }),
+      ).toBeUndefined();
     });
   });
 });
