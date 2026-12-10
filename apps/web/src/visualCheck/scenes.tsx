@@ -3,6 +3,8 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ThreadNoticeProvider, useThreadNotices } from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -396,6 +398,27 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  * picker, with `asks`, those cards stand in the stack above its composer
  * in place of the one approval, and with `prompt`, the composer holds it.
  */
+/** A thread that holds one notice of its own, read the way the app's composer reads it. */
+const NOTICE_THREAD_ID = "00000000-0000-4000-8000-000000000621";
+const THREAD_NOTICE_SLOT = {
+  held: new Map([
+    [
+      NOTICE_THREAD_ID,
+      {
+        id: 1,
+        tone: "warning" as const,
+        text: "The link could not open in Octant (No Browser tab adopted the context opened for this link.); it opened in the external browser instead.",
+      },
+    ],
+  ]),
+  dismiss: () => undefined,
+};
+
+function ThreadNoticeScene() {
+  const notices = useThreadNotices(NOTICE_THREAD_ID);
+  return <ThreadScene notices={notices} />;
+}
+
 function ThreadScene(props: {
   readonly modelPicker?: boolean;
   /** A picker in place of the default one, for the picker's own scenes. */
@@ -406,6 +429,8 @@ function ThreadScene(props: {
   readonly chips?: ReactNode;
   /** What the sent message carried under its words. */
   readonly sent?: ReactNode;
+  /** What this thread said about itself, above its composer. */
+  readonly notices?: ReadonlyArray<ComposerNoticeItem>;
 }) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
@@ -453,7 +478,7 @@ function ThreadScene(props: {
             value={props.prompt ?? ""}
           />
         }
-        notices={[]}
+        notices={props.notices ?? []}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
@@ -1131,6 +1156,14 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     environment: () => <ThreadEnvironmentScene />,
   }),
   ...shellRenderers(() => <ThreadScene />),
+  {
+    id: "thread-notice-composer",
+    render: () => (
+      <ThreadNoticeProvider value={THREAD_NOTICE_SLOT}>
+        <ThreadNoticeScene />
+      </ThreadNoticeProvider>
+    ),
+  },
   { id: "thread-composer-markdown", render: () => <ThreadScene prompt={MARKDOWN_PROMPT} /> },
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
