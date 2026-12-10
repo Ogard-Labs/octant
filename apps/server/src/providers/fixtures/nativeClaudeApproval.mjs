@@ -16,12 +16,14 @@ const pinNativeLaunch =
     ? (await import("../../process/linuxPinnedLaunch.ts")).pinLinuxLaunch
     : undefined;
 const boundaryProbe = process.argv[4]?.endsWith("boundary") === true;
+const codeModeProbe = process.argv[4] === "code-mode";
 const boundaryOptions = process.argv[5] === undefined ? {} : JSON.parse(process.argv[5]);
 let calls = 0,
   permissionCalls = 0,
   hookCalls = 0;
 const children = [];
 const toolResults = [];
+const notifications = [];
 const server = createServer(async (req, res) => {
   let body = "";
   for await (const part of req) body += part;
@@ -127,7 +129,7 @@ try {
     CLAUDE_CONFIG_DIR: config,
     ANTHROPIC_API_KEY: "offline-protocol-fixture",
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${address.port}`,
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    ...(codeModeProbe ? {} : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }),
     DISABLE_TELEMETRY: "1",
   };
   session = query({
@@ -135,11 +137,12 @@ try {
     options: {
       pathToClaudeCodeExecutable: executable,
       cwd: root,
-      model: "claude-sonnet-4-6",
+      model: codeModeProbe ? "claude-opus-5-5" : "claude-sonnet-4-6",
       permissionMode: process.argv[3] ?? "bypassPermissions",
       allowDangerouslySkipPermissions: true,
-      tools: ["Bash"],
+      tools: codeModeProbe ? { type: "preset", preset: "claude_code" } : ["Bash"],
       settingSources: [],
+      ...(codeModeProbe ? { settings: { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } } } : {}),
       sandbox:
         unavailable || process.argv[4] === "native-boundary"
           ? {
@@ -207,26 +210,64 @@ try {
         ? {}
         : {
             hooks: {
-              PreToolUse: [
-                {
-                  hooks: [
-                    async () => {
-                      hookCalls++;
-                      return {
-                        hookSpecificOutput: {
-                          hookEventName: "PreToolUse",
-                          permissionDecision: "ask",
+              PreToolUse: codeModeProbe
+                ? [
+                    {
+                      onFailure: "block",
+                      hooks: [
+                        async (input) => {
+                          if (input.tool_name === "REPL") return {};
+                          hookCalls++;
+                          return {
+                            hookSpecificOutput: {
+                              hookEventName: "PreToolUse",
+                              permissionDecision: "ask",
+                            },
+                          };
                         },
-                      };
+                      ],
+                    },
+                    {
+                      matcher: "REPL",
+                      onFailure: "block",
+                      hooks: [
+                        async (input) => {
+                          if (input.tool_name !== "REPL") return {};
+                          hookCalls++;
+                          return {
+                            hookSpecificOutput: {
+                              hookEventName: "PreToolUse",
+                              permissionDecision: "ask",
+                            },
+                          };
+                        },
+                      ],
+                    },
+                  ]
+                : [
+                    {
+                      hooks: [
+                        async () => {
+                          hookCalls++;
+                          return {
+                            hookSpecificOutput: {
+                              hookEventName: "PreToolUse",
+                              permissionDecision: "ask",
+                            },
+                          };
+                        },
+                      ],
                     },
                   ],
-                },
-              ],
             },
           }),
     },
   });
+  const initInfo = codeModeProbe ? await session.initializationResult() : undefined;
   for await (const message of session) {
+    if (message.type === "system" && message.subtype === "notification") {
+      notifications.push({ key: message.key, text: message.text });
+    }
     if (message.type === "result")
       result = {
         subtype: message.subtype,
@@ -245,6 +286,13 @@ try {
       commandWrites: existsSync(canary) ? readFileSync(canary, "utf8") : "",
       outsideWrites: existsSync(outsideCanary) ? readFileSync(outsideCanary, "utf8") : "",
       ...(boundaryProbe ? { toolResults } : {}),
+      ...(codeModeProbe
+        ? {
+            notifications,
+            hookOnFailureSupported: initInfo?.hook_on_failure_supported === true,
+            hooksApplied: initInfo?.hooks_applied === true,
+          }
+        : {}),
       result,
     }),
   );

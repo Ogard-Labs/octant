@@ -4023,4 +4023,100 @@ describe("Claude running as itself", () => {
       message: "Claude initialized an unexpected runtime surface.",
     });
   });
+
+  test("passes Code Mode in flag settings.env, gates REPL on its own PreToolUse matcher with block-on-failure, and holds pre-init opt-in notices", async () => {
+    const preToolUse = vi.fn(async () => ({ behavior: "own-rules" as const }));
+    const optInNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: unsupported model.",
+      priority: "high",
+      uuid: "u-notice",
+      session_id: safeRuntimeInitialization.session_id,
+    };
+    const harness = makeHarness([optInNotice, safeRuntimeInitialization]);
+    const collected = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            withheldTools: [],
+            codeMode: true,
+            preToolUse,
+          });
+          const frames = yield* Stream.runCollect(query.messages);
+          const matchers = harness.invocation?.options.hooks.PreToolUse ?? [];
+          expect(harness.invocation?.options.settings?.env).toEqual({
+            CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1",
+          });
+          expect(matchers).toHaveLength(2);
+          expect(matchers[0]).toMatchObject({ onFailure: "block" });
+          expect(matchers[0]?.matcher).toBeUndefined();
+          expect(matchers[1]).toMatchObject({ matcher: "REPL", onFailure: "block" });
+
+          const signal = new AbortController().signal;
+          const nonReplHook = matchers[0]!.hooks[0];
+          const replHook = matchers[1]!.hooks[0];
+          const replPayload = {
+            hook_event_name: "PreToolUse",
+            session_id: safeRuntimeInitialization.session_id,
+            cwd: openInput.projectRoot,
+            tool_name: "REPL",
+            tool_input: { code: "1 + 1" },
+            tool_use_id: "toolu_repl_1",
+          };
+          const bashPayload = {
+            hook_event_name: "PreToolUse",
+            session_id: safeRuntimeInitialization.session_id,
+            cwd: openInput.projectRoot,
+            tool_name: "Bash",
+            tool_input: { command: "echo hi" },
+            tool_use_id: "toolu_cc_1",
+          };
+          // Neither matcher double-fires: non-REPL skips REPL, and REPL matcher runs REPL once.
+          yield* Effect.promise(() => nonReplHook(replPayload, "toolu_repl_1", { signal }));
+          expect(preToolUse).not.toHaveBeenCalled();
+          yield* Effect.promise(() => replHook(replPayload, "toolu_repl_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(1);
+          expect(preToolUse).toHaveBeenLastCalledWith(
+            expect.objectContaining({ toolName: "REPL", toolUseId: "toolu_repl_1" }),
+          );
+          yield* Effect.promise(() => replHook(bashPayload, "toolu_cc_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(1);
+          yield* Effect.promise(() => nonReplHook(bashPayload, "toolu_cc_1", { signal }));
+          expect(preToolUse).toHaveBeenCalledTimes(2);
+          expect(preToolUse).toHaveBeenLastCalledWith(
+            expect.objectContaining({ toolName: "Bash", toolUseId: "toolu_cc_1" }),
+          );
+          return [...frames];
+        }),
+      ),
+    );
+    expect(collected).toEqual([
+      expect.objectContaining({ kind: "initialized" }),
+      {
+        kind: "notification",
+        sessionId: safeRuntimeInitialization.session_id,
+        key: "code-mode-opt-in",
+        text: "Code Mode (experimental) isn't available: unsupported model.",
+      },
+    ]);
+  });
+
+  test("omits Code Mode settings.env and hook onFailure when Code Mode is off", async () => {
+    const harness = makeHarness([safeRuntimeInitialization]);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery(openInput);
+          yield* Stream.runHead(query.messages);
+          expect(harness.invocation?.options.settings?.env).toBeUndefined();
+          expect(harness.invocation?.options.hooks.PreToolUse).toHaveLength(1);
+          expect(harness.invocation?.options.hooks.PreToolUse[0]?.matcher).toBeUndefined();
+          expect(harness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBeUndefined();
+        }),
+      ),
+    );
+  });
 });

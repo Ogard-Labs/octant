@@ -333,6 +333,14 @@ export interface ClaudeOpenQueryInput {
    * its sandbox), so the person's own Claude settings configure it.
    */
   readonly ownPermissions?: true;
+  /**
+   * The account opted into Claude Code's experimental Code Mode for this
+   * launch: passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag settings
+   * (`settings.env`) and registers a dedicated `PreToolUse` matcher for `REPL`
+   * with `onFailure: "block"`. Only set outside Strict, Plan, and Chat on
+   * Claude Code 2.1.330 or later.
+   */
+  readonly codeMode?: true;
   readonly canUseTool: (request: ClaudeToolRequest) => Promise<ClaudeToolDecision>;
   readonly preToolUse: (request: ClaudePreToolRequest) => Promise<ClaudePreToolDecision>;
   /**
@@ -521,6 +529,13 @@ export type ClaudeDecodedMessage =
       readonly kind: "commands-changed";
       readonly sessionId: string;
       readonly commands: ReadonlyArray<ProviderSlashCommand>;
+    }
+  | {
+      /** A bounded runtime notice Octant records in diagnostics, never a turn error. */
+      readonly kind: "notification";
+      readonly sessionId: string;
+      readonly key: "code-mode-opt-in";
+      readonly text: string;
     }
   | {
       readonly kind: "tool-results";
@@ -956,6 +971,7 @@ export interface ClaudeFlagSettings {
   readonly autoCompactWindow?: number;
   readonly allowedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
   readonly disableClaudeAiConnectors?: true;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export interface ClaudeNativeQueryOptions {
@@ -1087,17 +1103,17 @@ interface ClaudeAgentSdkInvocationOptions {
     },
   ) => Promise<ClaudeSdkToolDecision>;
   readonly hooks: {
-    readonly PreToolUse: readonly [
-      {
-        readonly hooks: readonly [
-          (
-            input: ClaudeAgentSdkHookInput,
-            toolUseId: string | undefined,
-            options: ClaudeAgentSdkHookOptions,
-          ) => Promise<ClaudeAgentSdkHookOutput>,
-        ];
-      },
-    ];
+    readonly PreToolUse: ReadonlyArray<{
+      readonly matcher?: string;
+      readonly onFailure?: "continue" | "block";
+      readonly hooks: readonly [
+        (
+          input: ClaudeAgentSdkHookInput,
+          toolUseId: string | undefined,
+          options: ClaudeAgentSdkHookOptions,
+        ) => Promise<ClaudeAgentSdkHookOutput>,
+      ];
+    }>;
     readonly UserPromptSubmit: readonly [
       {
         readonly hooks: readonly [
@@ -1125,7 +1141,7 @@ export interface ClaudeAgentSdkQueryLike extends AsyncIterable<unknown> {
   /** Older runtimes cannot stop one task without interrupting the turn. */
   readonly stopTask?: (taskId: string) => Promise<void>;
   readonly backgroundTasks?: (toolUseId?: string) => Promise<boolean>;
-  readonly setPermissionMode: (mode: ClaudePermissionMode) => Promise<void>;
+  readonly setPermissionMode: (mode: ClaudePermissionMode) => Promise<unknown>;
   readonly initializationResult: () => Promise<unknown>;
   /** The runtime's own account of its window; older runtimes do not answer. */
   readonly getContextUsage?: () => Promise<unknown>;
@@ -1528,6 +1544,7 @@ function liveBridge(): ClaudeAgentSdkBridge {
                 ...(settings.autoCompactWindow === undefined
                   ? {}
                   : { autoCompactWindow: settings.autoCompactWindow }),
+                ...(settings.env === undefined ? {} : { env: { ...settings.env } }),
               },
             }),
         settingSources: [...invocation.options.settingSources],
@@ -1563,7 +1580,11 @@ function liveBridge(): ClaudeAgentSdkBridge {
                 },
               }),
         hooks: {
-          PreToolUse: [{ hooks: [...invocation.options.hooks.PreToolUse[0].hooks] }],
+          PreToolUse: invocation.options.hooks.PreToolUse.map((entry) => ({
+            ...(entry.matcher === undefined ? {} : { matcher: entry.matcher }),
+            ...(entry.onFailure === undefined ? {} : { onFailure: entry.onFailure }),
+            hooks: [...entry.hooks],
+          })),
           UserPromptSubmit: [{ hooks: [...invocation.options.hooks.UserPromptSubmit[0].hooks] }],
         },
       };
@@ -1977,6 +1998,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               ...(input.autoCompactWindow === undefined
                 ? {}
                 : { autoCompactWindow: input.autoCompactWindow }),
+              ...(input.codeMode === true
+                ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } }
+                : {}),
             };
             const invocationOptions: ClaudeAgentSdkInvocationOptions = {
               cwd: input.projectRoot,
@@ -2059,7 +2083,37 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               },
               canUseTool,
               hooks: {
-                PreToolUse: [{ hooks: [preToolUse] }],
+                // In Code Mode Claude Code only dispatches `REPL` to a
+                // `PreToolUse` matcher that names `REPL` explicitly; a
+                // matcher-less hook receives only the inner tool calls the
+                // generated JavaScript makes. Guarding both sides avoids any
+                // double invocation if a future CLI also sends `REPL` to the
+                // matcher-less hook, and `onFailure: "block"` fails closed on
+                // CLI 2.1.317+ (Code Mode requires 2.1.330+).
+                PreToolUse:
+                  input.codeMode === true
+                    ? [
+                        {
+                          onFailure: "block",
+                          hooks: [
+                            async (hookInput, toolUseId, callback) =>
+                              hookInput.tool_name === "REPL"
+                                ? {}
+                                : preToolUse(hookInput, toolUseId, callback),
+                          ],
+                        },
+                        {
+                          matcher: "REPL",
+                          onFailure: "block",
+                          hooks: [
+                            async (hookInput, toolUseId, callback) =>
+                              hookInput.tool_name === "REPL"
+                                ? preToolUse(hookInput, toolUseId, callback)
+                                : {},
+                          ],
+                        },
+                      ]
+                    : [{ hooks: [preToolUse] }],
                 UserPromptSubmit: [{ hooks: [userPromptSubmit] }],
               },
             };
@@ -2452,7 +2506,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     : ("not-found" as const);
                 }, "task background"),
               setPermissionMode: (mode) =>
-                request(() => query!.setPermissionMode(mode), "permission update"),
+                request(async () => {
+                  await query!.setPermissionMode(mode);
+                }, "permission update"),
               supportedModels: () =>
                 request(
                   async () => decodeModels(await query!.supportedModels()),

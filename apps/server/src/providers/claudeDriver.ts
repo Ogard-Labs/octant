@@ -170,6 +170,14 @@ import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./n
 const CLAUDE_PROMPT_HOOK_RELEASE = [2, 1, 211] as const;
 
 /**
+ * The earliest Claude Code release that runs Code Mode for `sdk-ts` sessions
+ * when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in `--settings` `env`
+ * (also past 2.1.329's telemetry-independent Code Mode and 2.1.317's
+ * `onFailure: "block"` hook support).
+ */
+export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
+
+/**
  * Claude Code saves hook context longer than 10,000 characters to a file and
  * shows the model only a 2 KB preview (both releases above). Counted in UTF-8
  * bytes, which are never fewer than characters, so context under the limit
@@ -755,6 +763,50 @@ function claudeArtifactsAvailable(input: {
   readonly artifactDelivery: boolean;
 }): boolean {
   return input.artifactDelivery && input.authentication === "subscription";
+}
+
+/**
+ * Whether the host environment explicitly opts out of Code Mode. Claude Code
+ * itself also ignores `--settings` when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`
+ * is `0` in the environment, user settings, or managed settings; checking the
+ * launch environment here avoids asking for Code Mode when the person turned
+ * it off in their shell.
+ */
+function claudeHostOptedOutOfCodeMode(environment: Readonly<NodeJS.ProcessEnv>): boolean {
+  const raw = environment.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE?.trim().toLowerCase();
+  return raw === "0" || raw === "false";
+}
+
+/**
+ * Whether a Claude Code launch requests experimental Code Mode via flag
+ * settings (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
+ *
+ * Only Work and Code sessions outside Plan and Strict, on a non-gateway
+ * account whose person opted in, on Claude Code 2.1.330 or later, and not on
+ * a single-use helper turn or a host that explicitly set the variable to `0`.
+ * Since Claude Code 2.1.329, `DISABLE_TELEMETRY` no longer blocks Code Mode,
+ * so Octant keeps its telemetry guards unchanged.
+ */
+export function claudeOffersCodeMode(input: {
+  readonly authentication: ClaudeAuthentication;
+  readonly codeMode: boolean;
+  readonly runtimeVersion: string;
+  readonly mode: ProviderAcquireInput["mode"];
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly strict: boolean;
+  readonly singleUse: boolean;
+  readonly hostOptedOut: boolean;
+}): boolean {
+  return (
+    input.codeMode &&
+    input.authentication !== "gateway" &&
+    !input.strict &&
+    (input.mode === "work" || input.mode === "code") &&
+    input.executionPolicy !== "plan" &&
+    !input.singleUse &&
+    !input.hostOptedOut &&
+    isAtLeastRelease(input.runtimeVersion, CLAUDE_CODE_MODE_RELEASE)
+  );
 }
 
 /**
@@ -1589,6 +1641,11 @@ export interface ClaudeDriverOptions {
    * so turning it off holds for a session already running. Absent is off.
    */
   readonly artifactDelivery?: () => boolean;
+  /**
+   * The person's current "Enable Claude Code Mode" switch for this account,
+   * read when a session opens. Absent is off.
+   */
+  readonly codeMode?: () => boolean;
   /**
    * The person's current switch for this account's own memory, read at each
    * launch. Absent is off.
@@ -3803,6 +3860,10 @@ function makeConnection(
       if (message.kind === "commands-changed") {
         options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
       }
+      if (message.kind === "notification") {
+        options.onDiagnostic?.(`Claude Code Mode: ${message.text}`);
+        return;
+      }
       if (message.kind === "session-state") {
         state.reportsSessionState = true;
         state.runtimeIdle = message.state === "idle";
@@ -4414,6 +4475,16 @@ function makeConnection(
             executionPolicy: input.executionPolicy,
             strict,
           });
+        const offersCodeMode = claudeOffersCodeMode({
+          authentication: options.authentication,
+          codeMode: options.codeMode?.() === true,
+          runtimeVersion,
+          mode,
+          executionPolicy: input.executionPolicy,
+          strict,
+          singleUse: input.singleUse === true,
+          hostOptedOut: claudeHostOptedOutOfCodeMode(environment.environment),
+        });
         // A session whose host answers level changes puts Claude's own
         // `EnterPlanMode` and, from Plan, `ExitPlanMode` to the person as level
         // changes; asking changes nothing in this session. Plan holds
@@ -5453,6 +5524,7 @@ function makeConnection(
               ...claudeAutoCompactWindow(input.compactionPoint),
               ...(sandbox === undefined ? {} : { sandbox }),
               ...(ownPermissions ? { ownPermissions: true as const } : {}),
+              ...(offersCodeMode ? { codeMode: true as const } : {}),
               subagentMessages: (agentId) => takeSubagentMessages(callbackState, agentId),
               canUseTool,
               preToolUse,

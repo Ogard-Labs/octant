@@ -66,6 +66,28 @@ describe.skipIf(process.platform === "win32" || executable === undefined)(
         commandWrites: "xx",
       });
     }, 35000);
+
+    it("delivers Code Mode flag settings.env and block-on-failure REPL PreToolUse matchers to the real Claude Code runtime", () => {
+      const result = spawnSync(
+        process.execPath,
+        [fixture, executable ?? "", "default", "code-mode"],
+        { encoding: "utf8", timeout: 30000 },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toMatchObject({
+        hookOnFailureSupported: true,
+        hooksApplied: true,
+        hookCalls: 2,
+        permissionCalls: 2,
+        commandWrites: "x",
+        // Against the local mock base URL, Claude Code reads settings.env and
+        // reports the gateway refusal via code-mode-opt-in instead of ignoring it.
+        notifications: expect.arrayContaining([
+          expect.objectContaining({ key: "code-mode-opt-in" }),
+        ]),
+        result: { subtype: "success", is_error: false },
+      });
+    }, 35000);
     it.skipIf(!nativeSandboxReady)(
       "permits a native sandbox write inside the Project and denies the same write outside it, with an unrestricted control",
       () => {

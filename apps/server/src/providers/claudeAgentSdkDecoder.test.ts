@@ -456,6 +456,34 @@ describe("Runtime compaction", () => {
       commands: [{ name: "review", description: "Review a pull request", argumentHint: "<pr>" }],
     });
   });
+
+  it("decodes a code-mode-opt-in notification before and after init and ignores other notifications", () => {
+    const notice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: unsupported model.",
+      priority: "high",
+      uuid: "u-2",
+      session_id: "session-1",
+    };
+    const expected = {
+      kind: "notification",
+      sessionId: "session-1",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: unsupported model.",
+    };
+    expect(
+      decodeMessage(notice, openInput, {
+        kind: "initializing",
+        acceptedModels: new Set<string>(),
+      }),
+    ).toEqual(expected);
+    expect(decodeMessage(notice, openInput, active)).toEqual(expected);
+    expect(decodeMessage({ ...notice, key: "other-notice" }, openInput, active)).toEqual({
+      kind: "ignored",
+    });
+  });
 });
 
 describe("Interruption", () => {

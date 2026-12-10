@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -44,7 +45,7 @@ afterEach(() => {
  * than `--version` leaves a mark, so a test can tell nothing ran.
  */
 function standInServer() {
-  const scratch = mkdtempSync(join(tmpdir(), "octant-claude-server-"));
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-server-")));
   scratches.push(scratch);
   const bin = join(scratch, "bin");
   const home = join(scratch, "home", "build");

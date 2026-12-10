@@ -52,6 +52,7 @@ import {
   CLAUDE_PLAN_MCP_SERVER_REFUSAL,
   CLAUDE_IN_PLACE_PLAN_REFUSAL,
   claudeExecutionOptions,
+  claudeOffersCodeMode,
   claudeSandboxSettings,
   claudeFileToolSecretRefusal,
   claudeOwnRulesDecide,
@@ -269,6 +270,8 @@ function harness(
     readonly accountDirectory?: (instanceId: string) => string | undefined;
     readonly runtimeVersion?: string;
     readonly artifactDelivery?: () => boolean;
+    readonly codeMode?: () => boolean;
+    readonly onDiagnostic?: (message: string) => void;
     readonly ownMemory?: () => boolean;
     readonly planMcpServers?: () => ReadonlyArray<string>;
     readonly runtimeNetwork?: ProviderRuntimeNetworkPort;
@@ -430,6 +433,8 @@ function harness(
       ...(options.artifactDelivery === undefined
         ? {}
         : { artifactDelivery: options.artifactDelivery }),
+      ...(options.codeMode === undefined ? {} : { codeMode: options.codeMode }),
+      ...(options.onDiagnostic === undefined ? {} : { onDiagnostic: options.onDiagnostic }),
       ...(options.ownMemory === undefined ? {} : { ownMemory: options.ownMemory }),
       ...(options.planMcpServers === undefined ? {} : { planMcpServers: options.planMcpServers }),
       ...(options.gitIdentity === undefined ? {} : { gitIdentity: options.gitIdentity }),
@@ -11175,5 +11180,143 @@ describe("Claude native session history", () => {
       { role: "person", text: "Add a retry" },
       { role: "agent", text: "Adding it.", tools: ["Edit"] },
     ]);
+  });
+});
+
+describe("Claude Code Mode", () => {
+  const baseOffer = {
+    authentication: "subscription" as const,
+    codeMode: true,
+    runtimeVersion: "2.1.339",
+    mode: "code" as const,
+    executionPolicy: "approval-gated" as const,
+    strict: false,
+    singleUse: false,
+    hostOptedOut: false,
+  };
+
+  it("offers Code Mode only outside Strict, Plan, and Chat on non-gateway accounts running Claude Code 2.1.330+", () => {
+    expect(claudeOffersCodeMode(baseOffer)).toBe(true);
+    expect(claudeOffersCodeMode({ ...baseOffer, authentication: "api-key" })).toBe(true);
+    expect(claudeOffersCodeMode({ ...baseOffer, mode: "work" })).toBe(true);
+    expect(claudeOffersCodeMode({ ...baseOffer, runtimeVersion: "2.1.330" })).toBe(true);
+
+    expect(claudeOffersCodeMode({ ...baseOffer, codeMode: false })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, authentication: "gateway" })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, strict: true })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, executionPolicy: "plan" })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, mode: "chat" })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, singleUse: true })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, hostOptedOut: true })).toBe(false);
+    expect(claudeOffersCodeMode({ ...baseOffer, runtimeVersion: "2.1.329" })).toBe(false);
+  });
+
+  it("requests Code Mode in openQuery when opted in outside Strict on 2.1.330+, keeps telemetry guards, respects host opt-out, and logs opt-in refusal notices", async () => {
+    const diagnostics: string[] = [];
+    const envScope = (extra: Record<string, string>) => () =>
+      Effect.succeed({
+        environment: {
+          HOME: "/Users/person",
+          PATH: "/usr/bin:/bin",
+          DISABLE_TELEMETRY: "1",
+          ...extra,
+        },
+        credentialMode: "subscription" as const,
+      });
+    const f = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.339",
+      codeMode: () => true,
+      makeEnvironmentScope: envScope({}),
+      onDiagnostic: (message) => diagnostics.push(message),
+    });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      expect(f.opens[0]?.codeMode).toBe(true);
+      // Since 2.1.329 DISABLE_TELEMETRY no longer blocks Code Mode, so Octant
+      // keeps its telemetry guard intact rather than lifting it.
+      expect(f.opens[0]?.authEnvironment.DISABLE_TELEMETRY).toBe("1");
+
+      // A code-mode-opt-in notification is logged as a diagnostic without failing the turn.
+      await f.queries[0]?.emit({
+        kind: "notification",
+        sessionId: "sdk-session-1",
+        key: "code-mode-opt-in",
+        text: "Code Mode (experimental) isn't available: unsupported model.",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(diagnostics).toContain(
+        "Claude Code Mode: Code Mode (experimental) isn't available: unsupported model.",
+      );
+    } finally {
+      await acquired.close();
+    }
+
+    // An explicit host opt-out (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0) suppresses Code Mode.
+    const optedOutHarness = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.339",
+      codeMode: () => true,
+      makeEnvironmentScope: envScope({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }),
+    });
+    const optedOutAcquired = await acquire(optedOutHarness.driver, "code");
+    try {
+      await Effect.runPromise(
+        optedOutAcquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      expect(optedOutHarness.opens[0]?.codeMode).toBeUndefined();
+    } finally {
+      await optedOutAcquired.close();
+    }
+
+    // Under Strict or on an older CLI, Code Mode is never requested.
+    const strictHarness = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.339",
+      codeMode: () => true,
+    });
+    const strictAcquired = await acquire(strictHarness.driver, "code");
+    try {
+      await Effect.runPromise(
+        strictAcquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: true,
+        }),
+      );
+      expect(strictHarness.opens[0]?.codeMode).toBeUndefined();
+    } finally {
+      await strictAcquired.close();
+    }
+
+    const oldCliHarness = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.325",
+      codeMode: () => true,
+    });
+    const oldAcquired = await acquire(oldCliHarness.driver, "code");
+    try {
+      await Effect.runPromise(
+        oldAcquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      expect(oldCliHarness.opens[0]?.codeMode).toBeUndefined();
+    } finally {
+      await oldAcquired.close();
+    }
   });
 });

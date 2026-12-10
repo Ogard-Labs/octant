@@ -319,6 +319,7 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
             command.kind === "change-outside-video-configuration" ||
             command.kind === "verify-model-tools" ||
             command.kind === "set-claude-artifact-delivery" ||
+            command.kind === "set-claude-code-mode" ||
             command.kind === "set-provider-native-setup" ||
             command.kind === "set-provider-own-memory") &&
           principal !== undefined &&

@@ -38,6 +38,7 @@ import {
   effectiveClaudeAccountConfigDirectory,
   createClaudeProvider,
   setClaudeArtifactDelivery,
+  setClaudeCodeMode,
   setProviderNativeSetup,
   setProviderOwnMemory,
   formatClaudeAuthLoginCommand,
@@ -2675,6 +2676,54 @@ describe("provider instance policy", () => {
 
     const off = setClaudeArtifactDelivery(on, { enabled: false, updatedAt });
     expect(off.configuration).not.toHaveProperty("artifactDelivery");
+  });
+
+  it("turns Claude Code Mode on only by the person's own switch and refuses gateway accounts", () => {
+    const subscription = changeClaudeConfiguration(claudeProvider(), {
+      configuration: { ...claudeProvider().configuration, authentication: "subscription" },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    const on = setClaudeCodeMode(subscription, { enabled: true, updatedAt });
+    expect(on.configuration.codeMode).toBe(true);
+    expect(on.version).toBe(subscription.version + 1);
+
+    // An account edit keeps the switch across subscription and API-key accounts,
+    // and never sets it when creating a new account.
+    const keyed = changeClaudeConfiguration(on, {
+      configuration: { ...subscription.configuration, authentication: "api-key" },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    expect(keyed.configuration.codeMode).toBe(true);
+    const created = createClaudeProvider({
+      id: ids.other,
+      displayName: "Second Claude",
+      configuration: { ...on.configuration, configDirectory: "/Users/example/.claude-accounts/b" },
+      existingInstances: [],
+      expectedVersion: version(0),
+      createdAt,
+    });
+    expect(created.configuration).not.toHaveProperty("codeMode");
+
+    // Claude Code refuses Code Mode through a gateway: moving to one clears the switch,
+    // and it cannot be turned on there.
+    const gateway = changeClaudeConfiguration(keyed, {
+      configuration: {
+        ...keyed.configuration,
+        authentication: "gateway",
+        gatewayBaseUrl: "https://gateway.example.com/anthropic",
+      },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    expect(gateway.configuration).not.toHaveProperty("codeMode");
+    expect(() => setClaudeCodeMode(gateway, { enabled: true, updatedAt })).toThrow(
+      "Claude Code Mode does not work through a gateway account.",
+    );
+
+    const off = setClaudeCodeMode(keyed, { enabled: false, updatedAt });
+    expect(off.configuration).not.toHaveProperty("codeMode");
   });
 
   it("keeps a provider's own memory on by default and stores only the person's off, apart from running as itself", () => {

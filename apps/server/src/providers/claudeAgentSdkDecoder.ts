@@ -1029,6 +1029,34 @@ function decodeSessionState(message: Record<string, unknown>): ClaudeDecodedMess
   return { kind: "session-state", sessionId: message.session_id, state: message.state };
 }
 
+const CODE_MODE_NOTIFICATION_MAX_CHARACTERS = 512;
+
+/**
+ * Decodes Claude Code's `code-mode-opt-in` system notification (emitted before
+ * `system/init` when Code Mode was requested in `--settings` but could not
+ * start, e.g. on an unsupported model, gateway, or opt-out). Other
+ * notifications stay ignored.
+ */
+function decodeCodeModeNotification(message: Record<string, unknown>): ClaudeDecodedMessage {
+  if (
+    message.key !== "code-mode-opt-in" ||
+    typeof message.session_id !== "string" ||
+    message.session_id.length === 0 ||
+    typeof message.text !== "string"
+  ) {
+    return { kind: "ignored" };
+  }
+  const text = message.text.trim().slice(0, CODE_MODE_NOTIFICATION_MAX_CHARACTERS);
+  return text.length === 0
+    ? { kind: "ignored" }
+    : {
+        kind: "notification",
+        sessionId: message.session_id,
+        key: "code-mode-opt-in",
+        text,
+      };
+}
+
 export type ClaudeDecodePhase =
   | {
       readonly kind: "initializing";
@@ -1130,6 +1158,9 @@ function decodeRecognizedMessage(
     // task that ended before the first result could end the turn early.
     if (message.type === "system" && message.subtype === "session_state_changed") {
       return decodeSessionState(message);
+    }
+    if (message.type === "system" && message.subtype === "notification") {
+      return decodeCodeModeNotification(message);
     }
     return { kind: "ignored" };
   }
@@ -1301,6 +1332,9 @@ function decodeRecognizedMessage(
   }
   if (message.type === "system" && message.subtype === "session_state_changed") {
     return decodeSessionState(message);
+  }
+  if (message.type === "system" && message.subtype === "notification") {
+    return decodeCodeModeNotification(message);
   }
   // The runtime says it is retrying a model request before it waits (SDK
   // 0.3.211 `api_retry`). The three counters, the HTTP status and the closed

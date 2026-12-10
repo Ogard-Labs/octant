@@ -1800,23 +1800,41 @@ does Plan or a single-use session.
 
 #### Code Mode
 
-Claude Code's Code Mode is a recorded gap, not a refusal (maintainer
-decision, 2026-11-14; designed, not built). It runs only in an interactive
-terminal session, which an Agent SDK launch is not, and it refuses to start
-while `DISABLE_TELEMETRY` is set, which every Claude launch of Octant's under
-Strict sets, and a launch outside Strict only while the person keeps
-**Let providers send their own telemetry** off (under Strict the one lift is the
-Claude artifacts launch above, which the person chooses because it sends usage
-telemetry). Octant adds no terminal mode to carry it. A person-operated
-[provider terminal](workspace.md) (maintainer decision, 2026-11-21) opens Claude
-Code's own interface in a Code thread with the environment that thread's turns
-launch with: under Strict Code Mode still does not start there, and outside
-Strict the terminal follows that switch as the thread's turns do, so with the
-switch on it carries no `DISABLE_TELEMETRY` of Octant's, except for a thread
-that keeps or chose a sandbox. Once the Agent SDK supports Code Mode, Octant offers it under the
-same gate and level as Claude's other tools. The `REPL` tool, which runs code
-in Claude's own process, is already offered outside Plan under the shell's
-rules (see [Native plan capture](#native-plan-capture)).
+Claude Code's experimental Code Mode is available as an explicit account-level
+opt-in on Claude Code 2.1.330 or later (maintainer request, 2026-12-09;
+partly built; account switch in
+[Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode)).
+Starting with Claude Code 2.1.330, headless `sdk-ts` launches activate Code Mode
+when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in flag settings
+(`settings.env`), and since Claude Code 2.1.329 `DISABLE_TELEMETRY` no longer
+blocks it. Octant leaves `CLAUDE_CODE_ENTRYPOINT` to `@anthropic-ai/claude-agent-sdk`'s
+own default (`sdk-ts`) and keeps its telemetry guards unchanged.
+
+- Only Work and Code sessions outside Plan and Strict, on a non-gateway account
+  whose person enabled **Enable Claude Code Mode**, running Claude Code 2.1.330
+  or later, request Code Mode (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
+  Single-use turns and hosts whose own environment sets
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `0` or `false` leave it off.
+  Chat, Plan, and Strict keep their explicit tool lists without `REPL` and
+  never request Code Mode.
+- Because Code Mode dispatches `REPL` `PreToolUse` hooks only to matchers that
+  name `REPL` explicitly, a Code Mode launch registers both a matcher-less
+  `PreToolUse` hook (skipping `REPL`, guarding every inner tool call the
+  generated JavaScript makes) and a dedicated `REPL` `PreToolUse` matcher, both
+  with `onFailure: "block"` (Agent SDK 0.3.341; supported on Claude Code
+  2.1.317+). The `REPL` tool itself keeps the shell's rules outside Plan
+  (see [Native plan capture](#native-plan-capture)).
+- `code-mode-opt-in` system notifications emitted when Code Mode cannot start
+  (for example on an unsupported model or a host/organization opt-out) are
+  decoded before and after `system/init` and recorded as diagnostics without
+  failing the turn.
+- A person-operated [provider terminal](workspace.md) (maintainer decision,
+  2026-11-21) still opens Claude Code's own interface in a Code thread with the
+  thread's launch environment, and Octant adds no separate terminal mode for it.
+- Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
+  Mode activated, `REPL` JavaScript blocks are not emitted in the assistant
+  message stream or linked by ID to inner `toolu_cc_*` calls, and Claude Code
+  refuses to resume a Code Mode session when Code Mode is off on resume.
 
 ## Codex
 

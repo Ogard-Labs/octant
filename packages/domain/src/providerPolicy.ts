@@ -2545,9 +2545,39 @@ export function changeClaudeConfiguration(
   // account to publish to, so moving to one turns it off.
   const keepsArtifactDelivery =
     current.configuration.artifactDelivery === true && normalized.authentication === "subscription";
+  // Code Mode is the person's own switch too, never part of an account edit.
+  // Claude Code refuses Code Mode through a gateway, so moving to one turns it off.
+  const keepsCodeMode =
+    current.configuration.codeMode === true && normalized.authentication !== "gateway";
   return {
     ...current,
-    configuration: keepsArtifactDelivery ? { ...normalized, artifactDelivery: true } : normalized,
+    configuration: {
+      ...normalized,
+      ...(keepsArtifactDelivery ? { artifactDelivery: true as const } : {}),
+      ...(keepsCodeMode ? { codeMode: true as const } : {}),
+    },
+    version: nextVersion(current.version),
+    updatedAt: input.updatedAt,
+  };
+}
+
+/**
+ * Turns Claude Code's experimental Code Mode on or off for this account.
+ * Turning it on works for a claude.ai sign-in or direct API-key account;
+ * Claude Code refuses Code Mode through a gateway. It changes no process
+ * input of a running session: the driver reads the switch again on each launch.
+ */
+export function setClaudeCodeMode(
+  current: ClaudeProviderInstance,
+  input: { readonly enabled: boolean; readonly updatedAt: UtcTimestamp },
+): ClaudeProviderInstance {
+  if (input.enabled && current.configuration.authentication === "gateway") {
+    reject("invalid-authentication", "Claude Code Mode does not work through a gateway account.");
+  }
+  const { codeMode: _previous, ...rest } = current.configuration;
+  return {
+    ...current,
+    configuration: input.enabled ? { ...rest, codeMode: true } : rest,
     version: nextVersion(current.version),
     updatedAt: input.updatedAt,
   };

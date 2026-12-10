@@ -1,0 +1,110 @@
+import type { ClaudeProviderInstance, ProviderObservedState } from "@octant/contracts";
+import { isNewerProviderRelease } from "@octant/domain";
+import { useRef, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { SettingRow } from "../settings/primitives";
+
+export interface ClaudeCodeModeSettingProps {
+  readonly instance: ClaudeProviderInstance;
+  readonly observed?: Pick<ProviderObservedState, "detectedVersion">;
+  readonly disabled: boolean;
+  readonly onChange: (enabled: boolean) => Promise<boolean>;
+}
+
+const CLAUDE_CODE_MODE_MIN_VERSION = "2.1.330";
+
+/** What enabling Code Mode changes, said the same way under the switch and in the dialog. */
+export const CLAUDE_CODE_MODE_WARNING =
+  "Code Mode is experimental and may change or fall back to ordinary tools in any Claude Code release. Generated JavaScript runs in Claude’s own process outside the command sandbox, and sessions started in Code Mode can only be resumed with Code Mode on.";
+
+const ENABLES =
+  "Lets Work and Code threads outside Plan and Strict run Claude Code’s experimental Code Mode.";
+
+/**
+ * The person's setting that opts one Claude Code account into experimental
+ * Code Mode. Off unless they enable it, and only from a window on this host
+ * (the server refuses others). Enabling asks again in a confirmation dialog
+ * repeating the experimental, unsandboxed-REPL, and resume caveats; turning it
+ * off takes effect at once.
+ */
+export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
+  const [confirming, setConfirming] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const checked = props.instance.configuration.codeMode === true;
+  const unsupportedReason = codeModeUnsupportedReason(props.instance, props.observed);
+  const settingId = `provider-${props.instance.id}-claude-code-mode`;
+  const warningId = `${settingId}-warning`;
+  return (
+    <div className="claude-code-mode-setting">
+      <SettingRow
+        description={unsupportedReason ?? ENABLES}
+        more={
+          <>
+            {unsupportedReason === undefined ? null : `${ENABLES} `}
+            Claude writes short JavaScript that chains and parallelizes tool calls inside a turn
+            instead of running them one model turn at a time. Needs Claude Code{" "}
+            {CLAUDE_CODE_MODE_MIN_VERSION} or later and a supported model (Opus 5.5, Sonnet 5.5,
+            Haiku 5.5, or Fable 5.2). Stays off in Chat, Plan, and Strict, and does not require
+            turning on Claude telemetry.
+          </>
+        }
+        label="Enable Claude Code Mode"
+        scope="host"
+        settingId={settingId}
+      >
+        <OctantSwitch
+          checked={checked}
+          describedBy={`${settingId}-description ${warningId}`}
+          disabled={props.disabled || (unsupportedReason !== undefined && !checked)}
+          {...(unsupportedReason === undefined ? {} : { disabledReason: unsupportedReason })}
+          label={`Enable Claude Code Mode for ${props.instance.displayName}`}
+          onCheckedChange={(next) => {
+            if (!next) {
+              void props.onChange(false);
+              return;
+            }
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            setConfirming(true);
+          }}
+        />
+      </SettingRow>
+      <OctantAlert id={warningId} role="status" tone="warning">
+        {CLAUDE_CODE_MODE_WARNING}
+      </OctantAlert>
+      <OctantDialogPresence>
+        {confirming ? (
+          <OctantConfirmDialog
+            confirmLabel="Enable Claude Code Mode"
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              setConfirming(false);
+              void props.onChange(true);
+            }}
+            restoreFocus={opener}
+            title={`Enable Claude Code Mode for ${props.instance.displayName}?`}
+          >
+            {CLAUDE_CODE_MODE_WARNING}
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </div>
+  );
+}
+
+function codeModeUnsupportedReason(
+  instance: ClaudeProviderInstance,
+  observed: Pick<ProviderObservedState, "detectedVersion"> | undefined,
+): string | undefined {
+  if (instance.configuration.authentication === "gateway") {
+    return "Claude Code Mode does not work through a gateway account.";
+  }
+  const version = observed?.detectedVersion?.trim();
+  if (version !== undefined && isNewerProviderRelease(CLAUDE_CODE_MODE_MIN_VERSION, version)) {
+    return `Claude Code Mode needs Claude Code ${CLAUDE_CODE_MODE_MIN_VERSION} or later (installed: ${version}).`;
+  }
+  return undefined;
+}

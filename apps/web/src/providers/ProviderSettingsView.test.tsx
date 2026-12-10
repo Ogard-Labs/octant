@@ -5132,6 +5132,31 @@ describe("a Claude account's artifact setting", () => {
   });
 });
 
+describe("a Claude account's Code Mode setting", () => {
+  it("sits in the Claude card's details, off, and is enabled for that account only after the person confirms", async () => {
+    const onSetClaudeCodeMode = vi.fn(async () => true);
+    renderProviderListExpanded({
+      ...fixture({ instance: claudeProvider() }),
+      onSetClaudeCodeMode,
+    });
+    const toggle = screen.getByRole("switch", {
+      name: "Enable Claude Code Mode for Claude local",
+    });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.click(await screen.findByRole("button", { name: "Enable Claude Code Mode" }));
+    expect(onSetClaudeCodeMode).toHaveBeenCalledWith(id, true);
+  });
+
+  it("is not offered on a card for another provider", () => {
+    renderProviderListExpanded({
+      ...fixture(),
+      onSetClaudeCodeMode: vi.fn(async () => true),
+    });
+    expect(screen.queryByRole("switch", { name: /Claude Code Mode/ })).toBeNull();
+  });
+});
+
 describe("where Settings lists each provider kind", () => {
   const endpointId = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b1");
   const ollamaId = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b2");

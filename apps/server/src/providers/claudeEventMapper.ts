@@ -113,6 +113,7 @@ const DECODED_MESSAGE_KINDS = new Set([
   "compaction",
   "review-denied",
   "session-state",
+  "notification",
   "retry",
   "ignored",
 ]);
@@ -1796,6 +1797,7 @@ export function mapClaudeMessage(
     case "tool-summary":
     // The driver reads the runtime's state itself; it carries nothing to show.
     case "session-state":
+    case "notification":
       return [{ kind: "ignored" }];
     case "retry": {
       // The runtime counts retries after the first request; the row counts
