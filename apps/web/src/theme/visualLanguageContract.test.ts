@@ -2371,7 +2371,9 @@ describe("the public-block visual language", () => {
       expect(ruleBody(system, ".toast-stack")).toContain("z-index: var(--oct-z-toast);");
       expect(ruleBody(system, ".toast-stack")).toContain("pointer-events: none;");
       expect(ruleBody(system, ".toast")).toContain("pointer-events: auto;");
-      expect(ruleBody(base, ".computer-use-activity")).toContain("z-index: var(--oct-z-toast);");
+      // The Computer use panel is a card inside that stack, not a fixed layer of its own.
+      expect(ruleBody(base, ".computer-use-activity")).not.toMatch(/position: fixed/);
+      expect(ruleBody(base, ".computer-use-activity")).toContain("pointer-events: auto;");
     });
   });
 

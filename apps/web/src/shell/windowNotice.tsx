@@ -8,6 +8,14 @@ export const WindowNoticeContext = createContext<((sentence: string) => void) | 
   undefined,
 );
 
+/**
+ * The window's one notice stack. A part of the window that has an alert of the
+ * app's own to show with its own actions draws a notice into it, so nothing
+ * stands over it in a second stack. `null` where no stack is mounted (a test
+ * double); the part then draws the notice where it stands.
+ */
+export const WindowNoticeStackContext = createContext<HTMLElement | null>(null);
+
 /** The sentence for a part of the window that could not be loaded. */
 export function couldNotLoad(what: string): string {
   return `Couldn't load ${what}. Reload the window to try again.`;

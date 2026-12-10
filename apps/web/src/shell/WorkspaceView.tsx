@@ -38,7 +38,10 @@ import {
 } from "../composer/useNewTaskPrompt";
 import { NewThreadDraftContext, type NewThreadDraftBinding } from "../composer/newThreadDrafts";
 import { ComposerNoticeProvider } from "../composer/ComposerNotice";
+import { createPortal } from "react-dom";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantToast } from "../ui/base/OctantToast";
+import { WindowNoticeStackContext } from "./windowNotice";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
 import {
   OutsideContentProvider,
@@ -1052,11 +1055,13 @@ export function WorkspaceView(props: WorkspaceViewProps) {
   const activePaneId = props.workspace.activePaneIds[props.mode];
   const activeSurface = findPaneInLayout(props.layout, activePaneId)?.surface;
   const inlineNotice = activeSurface !== undefined;
+  const noticeStack = useContext(WindowNoticeStackContext);
   const contextNotice =
     props.crossContextOffer === undefined ? null : (
-      <CrossContextBanner
+      <CrossContextNotice
         inline={inlineNotice}
         message={props.crossContextOffer.message}
+        stack={noticeStack}
         {...(props.onDismissCrossContextOffer === undefined
           ? {}
           : { onDismiss: props.onDismissCrossContextOffer })}
@@ -1719,51 +1724,59 @@ function offersThreadComposer(surface: WorkspaceTab): boolean {
   );
 }
 
-function CrossContextBanner(props: {
+function CrossContextNotice(props: {
   readonly inline?: boolean;
   readonly message: string;
   readonly onDismiss?: () => void;
   readonly onOpenInNewWindow?: () => void;
+  readonly stack: HTMLElement | null;
 }) {
-  const actions = (
-    <>
-      {props.onOpenInNewWindow === undefined ? null : (
-        <OctantButton
-          className="workspace-cross-context-banner__new-window"
-          onClick={props.onOpenInNewWindow}
-          type="button"
-          variant="secondary"
-        >
-          Open in new window
-        </OctantButton>
-      )}
-      {props.onDismiss === undefined ? null : (
-        <OctantButton
-          className="workspace-cross-context-banner__dismiss"
-          onClick={props.onDismiss}
-          type="button"
-          variant="ghost"
-        >
-          Dismiss
-        </OctantButton>
-      )}
-    </>
-  );
   // Beside a composer the offer is one of its notice cards, above the box;
-  // with no composer to stand beside it keeps the banner at the window's top.
-  if (props.inline)
+  // with no composer to stand beside it is a notice in the window's one stack.
+  if (props.inline) {
+    const actions = (
+      <>
+        {props.onOpenInNewWindow === undefined ? null : (
+          <OctantButton
+            className="workspace-cross-context-banner__new-window"
+            onClick={props.onOpenInNewWindow}
+            type="button"
+            variant="secondary"
+          >
+            Open in new window
+          </OctantButton>
+        )}
+        {props.onDismiss === undefined ? null : (
+          <OctantButton
+            className="workspace-cross-context-banner__dismiss"
+            onClick={props.onDismiss}
+            type="button"
+            variant="ghost"
+          >
+            Dismiss
+          </OctantButton>
+        )}
+      </>
+    );
     return (
       <OctantAlert action={actions} className="composer-notice" role="alert">
         {props.message}
       </OctantAlert>
     );
-  return (
-    /* ui-boundary-exception: positioned-banner */
-    <div className="workspace-cross-context-banner" role="alert">
-      <span className="workspace-cross-context-banner__message">{props.message}</span>
-      <span className="workspace-cross-context-banner__actions">{actions}</span>
-    </div>
+  }
+  const onOpenInNewWindow = props.onOpenInNewWindow;
+  const notice = (
+    <OctantToast
+      {...(onOpenInNewWindow === undefined
+        ? {}
+        : { action: { label: "Open in new window", onSelect: onOpenInNewWindow, inPlace: true } })}
+      detail={props.message}
+      onDismiss={props.onDismiss ?? (() => undefined)}
+      title="That Project is not open here"
+      tone="warning"
+    />
   );
+  return props.stack === null ? notice : createPortal(notice, props.stack);
 }
 
 function countPanes(layout: WorkspaceLayoutNode): number {

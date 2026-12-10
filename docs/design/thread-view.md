@@ -2236,7 +2236,9 @@ apply to them unchanged. If first-turn startup fails after the task opens, the
 provisional prompt is withdrawn and its text returns to the composer with the
 refusal reason. Cross-Project
 notices appear once beside the active draft composer, with a separate-window
-action when available, as one of the composer's notice cards above the box. A note that stays until
+action when available, as one of the composer's notice cards above the box; with
+no composer in the window they are a notice in the window's notice stack, at the
+top centre (maintainer request, 2026-12-10). A note that stays until
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
 A notice card is a card above the composer, as wide as the box and 8px above
