@@ -1106,6 +1106,14 @@ describe("the public-block visual language", () => {
     expect(chip).not.toMatch(/border:/);
     const tsx = readFileSync(join(webRoot, "composer/OutsideContentNotice.tsx"), "utf8");
     expect(tsx).toMatch(/className="octant-status-chip outside-content-mark"/);
+    // In the composer's tray the mark takes the model trigger's face (28px cell,
+    // 4.5% fill, primary ink, regular weight) instead of the 20px chip's.
+    const tray = /\n\.composer-row \.outside-content-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(tray).toMatch(/min-height:\s*var\(--oct-composer-cell\)/);
+    expect(tray).toMatch(/color-mix\(in oklab, var\(--oct-fg\) 4\.5%, transparent\)/);
+    expect(tray).toMatch(/color:\s*var\(--oct-fg\);/);
+    expect(tray).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
+    expect(css).toMatch(/\.composer-row \.outside-content-mark__icon\s*\{[^}]*var\(--oct-meta\)/);
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(

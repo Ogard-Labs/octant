@@ -35,8 +35,8 @@
 
 /* The composer's mark is the neutral status chip (`.octant-status-chip` in
    components.css: 20px, the small corner, the soft fill, no edge, the word in
-   the second ink); this only lets it be pressed. The chip stays 20px inside
-   the row's 28px cells, so its target reaches the cell's height. */
+   the second ink); this only lets it be pressed. In the composer row the
+   rule below gives it the model trigger's face. */
 .composer-row .outside-content-mark,
 .outside-content-mark {
   position: relative;
@@ -58,6 +58,26 @@
 .outside-content-mark:hover {
   background: var(--oct-fill-2);
   color: var(--oct-fg);
+}
+
+/* In the composer's tray the mark wears the model trigger's face, not the
+   status chip's: the row's own cell height, the trigger's resting fill, the
+   primary ink and the regular weight, so the two sit as one tray. Its icon
+   takes the meta ink like the trigger's glyphs. */
+.composer-row .outside-content-mark {
+  height: var(--oct-composer-cell);
+  min-height: var(--oct-composer-cell);
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
+}
+
+.composer-row .outside-content-mark::before {
+  inset: 0;
+}
+
+.composer-row .outside-content-mark__icon {
+  color: var(--oct-meta);
 }
 
 /* Inside an approval row: a full-width line under the request sentence, so
