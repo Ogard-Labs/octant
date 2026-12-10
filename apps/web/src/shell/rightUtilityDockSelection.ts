@@ -239,15 +239,23 @@ export function closeUtilityTabState(
     const otherIsPage = tabs.some((tab) => tab.id === other && isBrowserPage(tab));
     const fits = (tab: ThreadUtilityDockTab) =>
       tab.id !== other && tab.surface !== "environment" && !(otherIsPage && isBrowserPage(tab));
-    const replacement = tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
-    if (replacement === undefined) return settle({ tabs, active: other });
+    const nearest = tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
+    if (nearest === undefined) return settle({ tabs, active: other });
+    // The Browser's one tab stands for the page that was in front, not for
+    // whichever page happens to sit nearest.
+    const replacementId = isBrowserPage(nearest)
+      ? (browserPageOf({
+          tabs,
+          ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
+        }) ?? nearest.id)
+      : nearest.id;
     return settle({
       tabs,
-      active: state.active === tabId ? replacement.id : (state.active ?? replacement.id),
+      active: state.active === tabId ? replacementId : (state.active ?? replacementId),
       split:
         split.start === tabId
-          ? { ...split, start: replacement.id }
-          : { ...split, end: replacement.id },
+          ? { ...split, start: replacementId }
+          : { ...split, end: replacementId },
     });
   }
   if (state.active !== tabId) return settle({ ...state, tabs });
@@ -516,7 +524,14 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
   if (split.start === tabId || split.end === tabId) {
     return state.active === tabId ? state : carryBrowserPage(state, { active: tabId });
   }
-  if (tab.surface === "environment") return { tabs: state.tabs, active: tabId };
+  if (tab.surface === "environment") {
+    const page = browserPageOf(state);
+    return withBrowserPage({
+      tabs: state.tabs,
+      active: tabId,
+      ...(page === undefined ? {} : { browserPage: page }),
+    });
+  }
   // The Browser holds one side with one page at a time: choosing another page
   // takes that page's place, wherever the front is.
   const pageSide = isBrowserPage(tab)

@@ -9651,6 +9651,38 @@ describe("App", () => {
     expect(paneHeaderButton("Hide bottom panel")).toBeVisible();
   });
 
+  it("restores the side panel when a tool moves to the bottom panel", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await openFromPanelAdd(user, "Review");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(await screen.findByRole("region", { name: "Bottom panel" })).toBeVisible();
+  });
+
   it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();

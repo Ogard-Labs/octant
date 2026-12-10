@@ -6118,9 +6118,7 @@ function LaunchedShell(
       return;
     }
     if (button.press.kind === "reveal" || button.press.kind === "close-bottom") {
-      if (!bottomPanelPresentation.open) {
-        persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-      }
+      showBottomPanel();
       return;
     }
     openDockTab(surface);
@@ -6502,7 +6500,18 @@ function LaunchedShell(
     // A move, not a close: the tool keeps running below, a Terminal's shell
     // and its output, and a Browser's page.
     removeDockTab(surface);
-    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    showBottomPanel();
+  }
+  /**
+   * Shows the bottom panel. A maximized side panel covers it, so showing the
+   * panel ends the maximize, as the bottom panel's own toggle does; otherwise a
+   * tool sent below vanishes behind the side panel.
+   */
+  function showBottomPanel() {
+    setSidePanelMaximizedFor(undefined);
+    if (!bottomPanelPresentation.open) {
+      persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    }
   }
   /**
    * A tool's button: opens the tool as a tab in front, or closes it when it is
@@ -6590,9 +6599,7 @@ function LaunchedShell(
         // a reader that hides the dock, and a review shows the dock beside
         // it, so without this the press did nothing there.
         if (readerOpen) closeWorkspaceReaders();
-        if (!bottomPanelPresentation.open) {
-          persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-        }
+        showBottomPanel();
         return;
     }
   }

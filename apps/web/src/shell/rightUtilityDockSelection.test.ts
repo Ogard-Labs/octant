@@ -665,6 +665,42 @@ describe("the Browser's pages under one Browser tab", () => {
     expect(selectUtilityTabState(restored, one).active).toBe(one);
   });
 
+  it("keeps the remembered page when the other side of a split closes", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "files", surface: "files" },
+        { id: "terminal", surface: "terminal" },
+      ],
+      active: "files",
+      split: { start: "files", end: "terminal", share: 0.5 },
+      browserPage: one,
+    };
+    const closed = closeUtilityTabState(state, "terminal");
+    expect(closed.split?.end).toBe(one);
+    expect(browserPageOf(closed)).toBe(one);
+  });
+
+  it("keeps the remembered page when Environment is chosen over a split", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "files", surface: "files" },
+        { id: "terminal", surface: "terminal" },
+        { id: "environment", surface: "environment" },
+      ],
+      active: "files",
+      split: { start: "files", end: "terminal", share: 0.5 },
+      browserPage: one,
+    };
+    const chosen = selectUtilityTabState(state, "environment");
+    expect(chosen.active).toBe("environment");
+    expect(chosen.split).toBeUndefined();
+    expect(browserPageOf(chosen)).toBe(one);
+  });
+
   it("opens a new page at the end of the Browser's pages, in front", () => {
     let state: ThreadUtilityDockState = { tabs: [] };
     state = addUtilityTabState(state, "browser", one);
