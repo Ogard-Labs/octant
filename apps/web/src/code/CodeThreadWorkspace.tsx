@@ -17,7 +17,7 @@ import { WorktreeLaunchProgress } from "./WorktreeLaunchProgress";
 import { WorktreeLaunchContext } from "./worktreeLaunchContext";
 import { CoordinatorWorkerCards, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
-import { ToolCatalogContinuation } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { useContinuationInputPolicy } from "../continuity/useContinuationInputPolicy";
 import { ConversationInputs } from "../continuity/ConversationInputs";
@@ -257,6 +257,7 @@ import {
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
 import {
   composerAfterRewind,
@@ -2423,7 +2424,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           )}
 
           {props.controller.turnStatus === "waiting" ? (
-            props.controller.turnUsageLimit === undefined ? (
+            props.controller.turnUsageLimit === undefined &&
+            (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
               <div className="code-thread-workspace__waiting thread-column" role="status">
                 <CirclePause aria-hidden="true" size={16} />
                 <span>
@@ -2451,9 +2453,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   </OctantButton>
                 ) : null}
               </div>
-            ) : // A parked turn whose stop the provider's own signal called a usage
-            // limit is told once, by the record below and the strip above the
-            // composer; the generic waiting row has nothing honest to add.
+            ) : // A parked turn whose stop is a usage limit or a changed tool
+            // catalogue is told once, by the record below and the notice card
+            // directly above the composer; the generic waiting row has nothing
+            // honest to add.
             null
           ) : !turnErrorCallout ? null : (
             <OctantAlert
@@ -2475,13 +2478,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               <p>{props.controller.turnError}</p>
             </OctantAlert>
           )}
-
-          {!readOnly && props.controller.turnErrorCategory === "tools-changed" ? (
-            <ToolCatalogContinuation
-              disabled={!canSend || queueFollowUp}
-              onContinue={() => void submitFollowUp(true)}
-            />
-          ) : null}
 
           {/* The transcript row repeats the failure's own sentence; only this
           one-line record carries what the provider reported about the limit
@@ -2655,6 +2651,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
                 items={messages}
+                outlineMarks={opensCodeTurn}
+                outlinePreview={codeTurnPreview}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
                   return earlierConversation === "idle" || earlierConversation === "loading";
@@ -4093,6 +4091,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               providerChanging ? { text: "Checking the selected provider…" } : undefined
             }
             notices={[
+              ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
+                ? [
+                    toolCatalogContinuationNotice({
+                      disabled: !canSend || queueFollowUp,
+                      onContinue: () => void submitFollowUp(true),
+                    }),
+                  ]
+                : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
               ...[
                 settledThreadNotice({
@@ -4606,6 +4612,25 @@ function observedTaskChangedFiles(
     insertions: state.insertions,
     deletions: state.deletions,
   };
+}
+
+/** A person's message opens a turn, which the turn rail marks. */
+function opensCodeTurn(message: CodeConversationMessage): boolean {
+  return message.role === "user";
+}
+
+/** The turn's prompt, and the first reply text after it before the next prompt. */
+function codeTurnPreview(
+  messages: ReadonlyArray<CodeConversationMessage>,
+  index: number,
+): TranscriptOutlinePreview {
+  const prompt = messages[index]?.text ?? "";
+  for (let next = index + 1; next < messages.length; next += 1) {
+    const message = messages[next];
+    if (message === undefined || message.role === "user") break;
+    if (message.text.trim() !== "") return { prompt, reply: message.text };
+  }
+  return { prompt };
 }
 
 function codeMessageKey(message: CodeConversationMessage): string {

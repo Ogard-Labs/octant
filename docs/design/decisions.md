@@ -59,12 +59,12 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
-| [Workspace](#workspace)                                                               | 24        | 20      | 4            | 0                   |
+| [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
 | [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
-| [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
+| [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **338**   | **236** | **99**       | **3**               |
+| **All areas**                                                                         | **339**   | **237** | **100**      | **2**               |
 
 ## Principles and hard lines
 
@@ -1209,6 +1209,7 @@ A child run starts only when the thread's agent delegates through `octant_agents
 - A helper takes its parent's Strict value, and its grant and answers follow [Subagent authority](#subagent-authority) (maintainer decision, 2026-11-25).
 - A Full access thread's children have no time limit by default; under Strict the limit stays unless lifted (maintainer decision, 2026-11-25).
 - Cancelling never reports completed until each process is confirmed stopped.
+- Leads may steer a running child mid-turn with `octant_agents steer` (framed as `[From parent lead]` and labelled **From parent** in the child tab; Claude Code steers active turns live while preserving offered app tools), and attended children outside Plan may use `octant_request_secret` / `run-with-secret` (secrets isolated to the child's run id, cards on the parent thread, revoked on settlement) and `octant_send_to_user` for mid-turn notices (maintainer request, 2026-12-09).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](agent-runs.md#delegation-and-managed-child-runs).
 
@@ -1285,7 +1286,7 @@ A person may make a Code thread a coordinator: a long-lived thread that starts w
 - `start` is offered only to a current coordinator outside Plan; workers are never coordinators. Starting may be set to Propose for approval by a person.
 - A worker's level is at most the coordinator's unless the person fixed it at creation; a marked coordinator's worker starts marked and takes Full access only outside Strict (maintainer decisions, 2026-11-12, 2026-11-13 and 2026-11-25).
 - Bounds are journaled and set only by a person; hub-introduced or restricted devices are refused.
-- A worker's approvals are answered only by the person through the worker's own path. The coordinator reads workers' child runs as facts only, and its agent gets none of them (maintainer request, 2026-11-11).
+- A worker's approvals are answered only by the person through the worker's own path. Interactive coordinator and worker host turns (never routines) may open `octant_request_secret` cards (answered from any local window for that Project, Needs you, Worker requests, or a paired Full device) and use signed-in `octant_browser` (`sign-in`, `type-secret`, stored profiles). The coordinator reads workers' child runs as facts only, and its agent gets none of them (maintainer requests, 2026-11-11 and 2026-12-09).
 - Fallback moves a stopped worker to its role's next model at most once, with disclosure, and never moves person-started threads or a person's model choice (maintainer decision, 2026-11-15).
 - Coordinators have not run on a real provider or the desktop app; those live checks are on the maintainer live-smoke list.
 
@@ -2900,6 +2901,7 @@ An agent in a Code or Work thread can ask the person for a secret in a private c
 - Every confined launch is denied the secrets folder by a rule the person cannot remove. Nothing is usable before its journal record, which holds no value.
 - A device that acts as the person (the phone app, a paired browser, or the desktop app viewing another computer) answers a card with a typed, pasted or remembered typed value. A linked store stays at the computer, so a 1Password value is copied in the device's own 1Password and pasted, and the agent is told to ask this way rather than run a password manager's command line, as guidance only (maintainer decision, 2026-12-01).
 - Outside Strict, native Browser 1Password fill collapses item selection, top-frame form review, and grant+fill into one reviewed **Fill login** action (falling back to **Allow without filling** when no password form is visible yet); Strict keeps separate review, allow, form review, fill, and submit steps (maintainer decision, 2026-12-09).
+- 1Password browse exposes OTP fields with `?attribute=otp` (fetching live codes rather than the `otpauth://` seed, refusing arbitrary query parameters) and every `?attribute=otp` answer (including remembered) forces fresh-each-use with no file on disk; interactive coordinator/worker turns and attended Code/Work children outside Plan may request thread secrets with child secrets strictly isolated to the child run id (maintainer request, 2026-12-09).
 
 Status: Built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
 
@@ -3509,6 +3511,16 @@ Zen is the desk for following several threads at once, from any mode, beside the
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
 
+### Turn rail
+
+A long thread in Chat, Work and Code has a rail of marks beside its transcript, one per loaded turn, that previews a turn and jumps to it (maintainer request, 2026-12-09).
+
+- A person's message opens a turn; each mark previews the prompt and the start of the reply and, when chosen, puts the turn's top in view and stops following new output.
+- The rail shows only with two or more turns loaded, a transcript taller than its frame and a gutter of at least 44px, so it never lies over the text.
+- It is one tab stop: the arrow keys, Home and End move along it, Enter jumps, and each mark is named by its place ("Turn 3 of 12").
+
+Status: Built. Since: 2026-12-09. Detail: [Thread view: Turn rail](thread-view.md#turn-rail).
+
 ## Start screen
 
 ### New thread
@@ -3979,18 +3991,18 @@ Not built yet:
 
 Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code](provider-runtimes.md#claude-code) and [Model endpoints: provider artifacts](model-endpoints.md#claude-artifacts).
 
-### Claude Code's Code Mode is a recorded gap
+### Claude Code's Code Mode is an account-level opt-in
 
-Claude Code's Code Mode runs only in an interactive terminal session, so Octant's sessions do not carry it yet; it is recorded as a gap to close (maintainer decision, 2026-11-14).
+Claude Code's experimental Code Mode is available as an account-level opt-in in Octant on Claude Code 2.1.330 or later, without spoofing `CLAUDE_CODE_ENTRYPOINT` or lifting Octant's telemetry guards (maintainer request, 2026-12-09).
 
-- Octant adds no terminal mode for it. A provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
-- Once the Agent SDK supports Code Mode, Octant offers it under the thread's level.
+- An account's `codeMode` switch (`set-claude-code-mode`, off by default, changeable by the host's own person at a local window or Full-paired device, refused for gateway accounts) passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on eligible Work/Code launches outside Plan and Strict (including Full access with a kept sandbox, where `REPL` runs outside the kept command sandbox; maintainer decision, 2026-12-10) and suppresses ineligible local/SSH launches with `=0`. Every launch registers a dedicated `REPL` `PreToolUse` matcher (`onFailure: "block"` on 2.1.317+); outside Strict, `REPL` follows Claude's own rules with redacted code previews on asks and Full-access native `ask`-rule grants, in-place Plan waits for next turn, and `2.1.339+` resumes with ordinary tools (`< 2.1.339` refuses `stale-resume`); a resume Claude Code itself refuses (`code_mode_refusal`) fails as `stale-resume`.
+- Octant adds no separate terminal mode for it; a provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
 
 Not built yet:
 
-- Code Mode in Octant's sessions: the Agent SDK does not support it yet.
+- Surfacing `REPL` JavaScript blocks, Code Mode activation status, and inner `toolu_cc_*` parent correlation in the thread view: the Agent SDK does not yet expose them on its message stream or init payload.
 
-Status: Designed, not built. Since: 2026-11-14. Detail: [Provider runtimes: Code Mode](provider-runtimes.md#code-mode).
+Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Code Mode](provider-runtimes.md#code-mode) and [Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode).
 
 ### Lightweight-runtime app tools
 

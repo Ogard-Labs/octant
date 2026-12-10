@@ -18,6 +18,7 @@ const Identity = Schema.Struct({
   projectRoot: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(16 * 1024))),
   modelId: ProviderModelId,
   authentication: ClaudeAuthentication,
+  codeMode: Schema.optional(Schema.Literal(true)),
 });
 const decodeIdentity = Schema.decodeUnknownSync(Identity);
 

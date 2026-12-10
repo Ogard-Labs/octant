@@ -267,7 +267,16 @@ export function wireContinuation(deps: ContinuationDependencies) {
             : { stageEvidence: routeCodeService.stageEvidence }),
           ...(routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: routeCodeService.executeOperation }),
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                    options?: Parameters<typeof execute>[2],
+                  ) => execute(windowId, command, { ...options, coordinatorHostTurn: true }),
+                };
+              })()),
         },
         agentRun: {
           readRun: (runId) => agentRunPersistence.getById(runId),
@@ -456,7 +465,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
             : { stageEvidence: routeCodeService.stageEvidence }),
           ...(routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: routeCodeService.executeOperation }),
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
         }),
       },
       onError: (message, error) => console.error(`[agent-run-delivery] ${message}`, error),
@@ -583,7 +600,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
             : { stageEvidence: routeCodeService.stageEvidence }),
           ...(routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: routeCodeService.executeOperation }),
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
         }),
       },
       clock: () => new Date(),
@@ -683,7 +708,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
               : { stageEvidence: routeCodeService.stageEvidence }),
             ...(routeCodeService.executeOperation === undefined
               ? {}
-              : { executeOperation: routeCodeService.executeOperation }),
+              : (() => {
+                  const execute = routeCodeService.executeOperation;
+                  return {
+                    executeOperation: (
+                      windowId: Parameters<typeof execute>[0],
+                      command: Parameters<typeof execute>[1],
+                    ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  };
+                })()),
           }),
           (threadId) => codeTurnInProgress(threadId) || compacting("code-thread", threadId),
         ),
@@ -1313,14 +1346,18 @@ export function continueCodeTurns(
           thread.id,
           prompt,
         );
-        const result = await routeCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-provider-turn",
-          operationId: continuation,
-          threadId: thread.id,
-          checkoutId: thread.checkoutId,
-          sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
-          prompt: staged,
-        });
+        const result = await routeCodeService.executeOperation(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: continuation,
+            threadId: thread.id,
+            checkoutId: thread.checkoutId,
+            sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
+            prompt: staged,
+          },
+          { coordinatorHostTurn: true },
+        );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
           ? { kind: "dispatched" as const }

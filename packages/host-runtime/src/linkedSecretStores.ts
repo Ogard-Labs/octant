@@ -304,7 +304,17 @@ export const runCommand: CommandRunner = (file, args, options) =>
     );
   });
 
-const ONE_PASSWORD_REFERENCE = /^op:\/\/[^/\s][^/]*\/[^/]+(\/[^/]+){1,2}$/;
+const ONE_PASSWORD_OTP_SUFFIX = "?attribute=otp";
+const ONE_PASSWORD_REFERENCE = /^op:\/\/[^/?\s][^/?]*\/[^/?]+(\/[^/?]+){1,2}(?:\?attribute=otp)?$/;
+
+/** True when a 1Password reference requests a live one-time code (`?attribute=otp`). */
+export function isOnePasswordOtpReference(reference: string): boolean {
+  return (
+    isPlainReference(reference) &&
+    reference.endsWith(ONE_PASSWORD_OTP_SUFFIX) &&
+    ONE_PASSWORD_REFERENCE.test(reference)
+  );
+}
 const ONE_PASSWORD_LOCATIONS = [
   "/opt/homebrew/bin/op",
   "/usr/local/bin/op",

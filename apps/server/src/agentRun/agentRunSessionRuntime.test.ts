@@ -3084,6 +3084,33 @@ it("reports acknowledged steering as delivered when the provider immediately com
   expect(await runtime.steer?.({ runId: run.id, message: "Too late" })).toBe("unsupported");
 });
 
+it("frames lead steering distinctly for the child runtime and records it as lead-steering", async () => {
+  const provider = fakeProvider({ steerable: true, completeOnSteer: true });
+  const onUserMessage = vi.fn();
+  const runtime = createAgentRunSessionRuntime(runtimeOptions(provider, { onUserMessage }));
+  const run = agentRun();
+  const result = settled(runtime.start(run));
+  await vi.waitFor(() => expect(provider.turns).toHaveLength(1));
+  await provider.emit({ kind: "text-delta", sessionId, text: "Noted.", occurredAt: now });
+  expect(
+    await runtime.steer?.({
+      runId: run.id,
+      message: "Ask the lead for staging email codes instead.",
+      source: "lead",
+    }),
+  ).toBe("steered");
+  expect((await result).kind).toBe("completed");
+  expect(provider.steered).toEqual([
+    "[From parent lead]\n\nAsk the lead for staging email codes instead.",
+  ]);
+  expect(onUserMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "lead-steering",
+      text: "Ask the lead for staging email codes instead.",
+    }),
+  );
+});
+
 it("keeps an accepted steering acknowledgement when the session ends before the caller resumes", async () => {
   const provider = fakeProvider({ steerable: true });
   const runtime = createAgentRunSessionRuntime(runtimeOptions(provider));

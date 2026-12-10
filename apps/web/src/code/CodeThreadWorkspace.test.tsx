@@ -304,15 +304,21 @@ describe("Code plan proposals", () => {
 });
 
 describe("updated native session tools", () => {
-  it("offers an explicit fresh-session send while retaining the refused Code draft", async () => {
+  it("offers an explicit fresh-session send as a card above the composer while retaining the refused Code draft", async () => {
     const code = controller({
       turnStatus: "waiting",
       turnErrorCategory: "tools-changed",
       turnError: "The saved session has different tools.",
       pendingDraft: "Use updated tools",
     });
-    render(<CodeThreadWorkspace controller={code} threadId={threadId} />);
+    const { container } = render(<CodeThreadWorkspace controller={code} threadId={threadId} />);
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
+    const card = action.closest(".callout.composer-notice");
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(card?.closest(".thread-composer__surface")).toBeNull();
+    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(container.querySelector(".code-thread-workspace__waiting")).toBeNull();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("Use updated tools");
     expect(code.sendFollowUp).not.toHaveBeenCalled();
     fireEvent.drop(screen.getByLabelText("Follow-up message"), {

@@ -66,6 +66,7 @@ import {
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { followSelectionWithin } from "../transcript/selectionOwner";
@@ -395,6 +396,23 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     () => new Map(shown.attachments.map((attachment) => [String(attachment.id), attachment])),
     [shown.attachments],
   );
+  // A Chat row is a whole turn, so every row is a mark on the turn rail.
+  const outlinePreview = useMemo(
+    () =>
+      (
+        rows: ReadonlyArray<ChatThreadView["turns"][number]>,
+        index: number,
+      ): TranscriptOutlinePreview => {
+        const turn = rows[index];
+        if (turn === undefined) return { prompt: "" };
+        const answering = chatTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1);
+        return {
+          prompt: resolvedContent(contentById, turn.userMessageRef, "user")?.body ?? "",
+          reply: answering === undefined ? undefined : attemptReplyText(answering, contentById),
+        };
+      },
+    [contentById],
+  );
   const citationsByAttempt = useMemo(
     () => groupCitationsByAttempt(shown.citations),
     [shown.citations],
@@ -527,6 +545,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       itemAt={turnEndedAt}
       itemKey={chatTurnKey}
       items={turns}
+      outlineMarks={everyTurn}
+      outlinePreview={outlinePreview}
       loadResultRow={props.transcriptWindow?.loadResultRow}
       {...(props.afterTurn === undefined ? {} : { afterItem: props.afterTurn })}
       itemTag="li"
@@ -1099,6 +1119,10 @@ const NO_CITATIONS: ChatThreadView["citations"] = [];
 /** The next attempt's start, as an optional prop: the latest attempt owns everything after it. */
 function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: string } {
   return at === undefined ? {} : { subagentsUntil: at };
+}
+
+function everyTurn(): boolean {
+  return true;
 }
 
 function chatTurnKey(turn: ChatThreadView["turns"][number]): string {

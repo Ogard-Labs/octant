@@ -177,8 +177,9 @@ const grant = async (
   context: ReturnType<typeof host>,
   input = request(),
   over: Parameters<typeof save>[1] = {},
+  caller = context.caller,
 ) => {
-  const asked = context.service.request(context.caller, input);
+  const asked = context.service.request(caller, input);
   expect(await save(context.service, over)).toEqual({ status: "accepted" });
   return decodeResult(await asked);
 };
@@ -613,6 +614,109 @@ describe("a 1Password answer", () => {
     );
     context.service.close();
     expect(redactHostSecrets("rotated-Value-9")).toBe("rotated-Value-9");
+  });
+
+  it("forces fresh-each-use and writes no file for a 1Password OTP reference, including when remembered", async () => {
+    const codes = ["111222", "333444", "555666", "777888", "999000"];
+    let reads = 0;
+    const stored = new Map<string, string>();
+    const rememberedStore = new RememberedThreadSecrets({
+      journal: threadSecretMemoryJournal({
+        journal,
+        connection,
+        uuid: () => crypto.randomUUID(),
+        now: () => NOW,
+      }),
+      store: {
+        set: async (id, value) => void stored.set(id, value),
+        resolve: async (id) => {
+          const value = stored.get(id);
+          if (value === undefined) throw new Error("Missing.");
+          return value;
+        },
+        delete: async (id) => void stored.delete(id),
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+    const context = host({
+      remembered: rememberedStore,
+      read: async () => ({ status: "read", value: codes[reads++] ?? "000000" }),
+    });
+    const otpField = {
+      name: "TOTP_CODE",
+      source: "onepassword",
+      store: "onepassword",
+      reference: "op://Private/Staging/one-time password?attribute=otp",
+      freshEachUse: false,
+    } as const;
+    const otpRequest = request({ name: "TOTP_CODE", kind: "token", delivery: "file" });
+    const firstGrant = await grant(context, otpRequest, {
+      lifetime: "remember",
+      fields: [otpField],
+    });
+    expect(firstGrant).toMatchObject({ status: "saved", delivery: "each-use" });
+    expect(existsSync(join(root, THREAD, "TOTP_CODE"))).toBe(false);
+
+    const firstLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (firstLoan.status !== "lent") throw new Error("Expected lent OTP.");
+    expect(firstLoan.start()).toBe(true);
+    expect(firstLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "333444" });
+    firstLoan.done();
+
+    const secondLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (secondLoan.status !== "lent") throw new Error("Expected second lent OTP.");
+    expect(secondLoan.start()).toBe(true);
+    expect(secondLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "555666" });
+    secondLoan.done();
+
+    // Reuse the remembered OTP reference in a fresh thread: it must still read fresh per use.
+    context.service.withdrawThread(THREAD);
+    const reasked = context.service.request(context.caller, otpRequest);
+    const { id, remembered } = card(context.service);
+    expect(remembered).toHaveLength(1);
+    expect(
+      await context.service.answer(
+        WINDOW,
+        THREAD,
+        {
+          id,
+          action: "save",
+          lifetime: "1-hour",
+          fields: [
+            {
+              name: "TOTP_CODE",
+              source: "remembered",
+              rememberedId: remembered[0]?.id ?? "",
+            },
+          ],
+        },
+        { paired: false },
+      ),
+    ).toEqual({ status: "accepted" });
+    expect(decodeResult(await reasked)).toMatchObject({
+      status: "saved",
+      delivery: "each-use",
+    });
+    expect(existsSync(join(root, THREAD, "TOTP_CODE"))).toBe(false);
+
+    const thirdLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (thirdLoan.status !== "lent") throw new Error("Expected remembered lent OTP.");
+    expect(thirdLoan.start()).toBe(true);
+    expect(thirdLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "999000" });
+    thirdLoan.done();
+    expect(reads).toBe(5);
   });
 });
 
@@ -2551,5 +2655,161 @@ describe("browser and computer handle binding", () => {
     });
     expect(redeemedCode).toMatchObject({ status: "redeemed", secret: true });
     if (redeemedCode.status === "redeemed") redeemedCode.done();
+  });
+
+  it("shows a child's card on its parent thread while keeping granted secrets isolated to the child run", async () => {
+    const context = host();
+    const childRunId = "child-run-1";
+    const childCaller: ThreadSecretCaller = {
+      ...context.caller,
+      threadId: childRunId,
+      cardThreadId: THREAD,
+      cardReasonPrefix: "Subagent (implementer)",
+      turnId: childRunId,
+    };
+    const asked = context.service.request(childCaller, request({ delivery: "environment" }));
+
+    // Card appears on the parent thread's view and Needs you list under the parent thread id.
+    const parentView = decodeThreadSecretsView(context.service.view(WINDOW, THREAD));
+    expect(parentView.requests).toHaveLength(1);
+    expect(parentView.requests[0]).toMatchObject({
+      threadId: THREAD,
+      reason: "Subagent (implementer): Publish the preview build.",
+    });
+    expect(waiting(context.service)).toMatchObject([{ threadId: THREAD }]);
+
+    // Talking to the parent thread does not cancel a running child's waiting card.
+    context.service.closedByMessage(THREAD);
+    expect(waiting(context.service)).toHaveLength(1);
+
+    // Answering the card on the parent thread grants the secret only to the child run.
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toMatchObject({ status: "saved", delivery: "environment" });
+
+    // The child can lend its secret; the parent thread cannot.
+    const parentLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(parentLoan).toEqual({ status: "refused", failure: "expired" });
+
+    // The parent thread's active-secrets panel shows the child's grant and can revoke it.
+    const parentActive = decodeThreadSecretsView(context.service.view(WINDOW, THREAD)).active;
+    expect(parentActive).toHaveLength(1);
+    expect(parentActive[0]).toMatchObject({ threadId: childRunId, name: "DEPLOY_TOKEN" });
+
+    const childLoan = await context.service.lend({
+      caller: childCaller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    if (childLoan.status !== "lent") throw new Error("Expected child secret loan.");
+    expect(childLoan.start()).toBe(true);
+    expect(childLoan.environment).toEqual({ OCTANT_SECRET_DEPLOY_TOKEN: VALUE });
+    childLoan.done();
+
+    // Revoking via the parent thread ends the child's secret while keeping another thread refused.
+    const secretId = parentActive[0]?.id ?? "";
+    expect(context.service.revoke(OTHER_THREAD, secretId)).toEqual({ status: "gone" });
+    expect(context.service.revoke(THREAD, secretId)).toEqual({ status: "accepted" });
+    expect(context.service.active(childRunId)).toEqual([]);
+    expect(context.service.view(WINDOW, THREAD).active).toEqual([]);
+
+    // Ending the child run drops its answered cards.
+    context.service.withdrawThread(childRunId);
+    expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+  });
+
+  it("checks child and parent taint baselines independently and journals child handle uses on the parent aggregate", async () => {
+    const childRunId = "child-run-taint";
+    const taints = new Map<string, { externalContentIngested: boolean; version: number }>([
+      [THREAD, { externalContentIngested: true, version: 5 }],
+      [childRunId, { externalContentIngested: false, version: 0 }],
+    ]);
+    const context = host({
+      readThreadTaint: (threadId) =>
+        taints.get(threadId) ?? { externalContentIngested: false, version: 0 },
+    });
+    context.service.registerConsumer({
+      id: "computer",
+      label: "Computer",
+      purpose: "computer-type-secret",
+    });
+    const childCaller: ThreadSecretCaller = {
+      ...context.caller,
+      threadId: childRunId,
+      cardThreadId: THREAD,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+    };
+    // Handle consumer (like Computer use) only carries child runId and no cardThreadId or taint version.
+    const consumerCaller: ThreadSecretCaller = {
+      windowId: WINDOW,
+      threadId: childRunId,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+      signal: context.stop.signal,
+    };
+    const handleReq = request({
+      name: "APP_PW",
+      delivery: "handle",
+      purpose: "computer-type-secret",
+    });
+    const first = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const firstHandle = first.status === "saved" && "handle" in first ? first.handle : "";
+
+    // Before new outside content arrives, the handle redeems cleanly and journals under parent THREAD.
+    const redeemed = await context.service.redeem({
+      consumerId: "computer",
+      caller: consumerCaller,
+      handle: firstHandle,
+      signal: context.stop.signal,
+    });
+    expect(redeemed).toMatchObject({ status: "redeemed", value: VALUE });
+    if (redeemed.status === "redeemed") redeemed.done();
+    const usedRow = connection
+      .prepare(
+        "SELECT aggregate_id, payload_json FROM event_journal WHERE event_name = 'thread-secret.recorded@1' AND payload_json LIKE '%thread-secret.used%'",
+      )
+      .all() as Array<{ aggregate_id: string; payload_json: string }>;
+    expect(usedRow).toHaveLength(1);
+    expect(usedRow[0]?.aggregate_id).toBe(THREAD);
+
+    // Issue a second handle while still clean, then let the child read 1 outside page (version 1 < parent's 5).
+    const second = decodeResult(await context.service.request(childCaller, handleReq));
+    const secondHandle = second.status === "saved" && "handle" in second ? second.handle : "";
+    taints.set(childRunId, { externalContentIngested: true, version: 1 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: secondHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Re-grant after child taint=1, then let the parent read 1 new outside page (version 5 -> 6).
+    const third = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const thirdHandle = third.status === "saved" && "handle" in third ? third.handle : "";
+    taints.set(THREAD, { externalContentIngested: true, version: 6 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: thirdHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
   });
 });

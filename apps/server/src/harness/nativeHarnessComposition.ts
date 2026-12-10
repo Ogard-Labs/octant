@@ -401,6 +401,14 @@ export interface NativeHarnessComposition {
     readonly hostNote?: string;
     readonly signal?: AbortSignal;
   }) => Promise<PreparedThreadCommand>;
+  /** The same for an attended Code child run's host-run command (such as `run-with-secret`). */
+  readonly prepareChildCommand?: (input: {
+    readonly run: AgentRun;
+    readonly authority: AgentRunAuthority;
+    readonly command: string;
+    readonly hostNote?: string;
+    readonly signal?: AbortSignal;
+  }) => Promise<PreparedThreadCommand>;
   readonly forChat: (input: {
     readonly thread: ChatThread;
     readonly windowId: string;
@@ -485,6 +493,14 @@ export interface NativeHarnessComposition {
   readonly shellForWork: (input: {
     readonly threadId: string;
     readonly projectId: string;
+  }) => NativeHarnessShellPort | undefined;
+  /**
+   * Clamped, egress-, Strict-, and forge-guarded shell for a Code child run's
+   * host-run commands (such as `octant_credential run-with-secret`).
+   */
+  readonly shellForChild?: (input: {
+    readonly run: AgentRun;
+    readonly authority: AgentRunAuthority;
   }) => NativeHarnessShellPort | undefined;
 }
 
@@ -1232,6 +1248,132 @@ export function createNativeHarnessComposition(
       },
     };
   };
+  /** Child run authority, clamped shell, and approvals shared by `forAgentRun` and `run-with-secret`. */
+  const childCommandContext = (run: AgentRun, authority: AgentRunAuthority) => {
+    const target = run.routingReceipt.selectedFallback ?? {
+      providerInstanceId: run.routingReceipt.selectedProviderInstanceId,
+      modelId: run.routingReceipt.selectedModelId,
+    };
+    const mode = run.routingReceipt.mode;
+    const runId = String(run.id);
+    const parentThreadId = String(run.parentThreadId);
+    const projectId =
+      run.workspaceReceipt.kind === "chat-virtual" ? undefined : run.workspaceReceipt.projectId;
+    // A child's authority is the run's own clamped grant, not a thread's
+    // posture: the run record is what admission decided, so it is what
+    // every tool call is judged against.
+    const granted: ToolActionAuthority = {
+      hostId: options.hostId,
+      mode,
+      ...(projectId === undefined ? {} : { projectId }),
+      providerInstanceId: target.providerInstanceId,
+      extension: { kind: "core" },
+    } as ToolActionAuthority;
+    const service = new ToolCallAuthorityService({
+      resolveGrantedAuthority: () => (options.isChildAuthorityCurrent(run) ? granted : undefined),
+      resolveLiveFacts: () => ({
+        providerAppManagedTools: "supported",
+        host: { computerUseEnabled: false },
+        executionPolicy: authority.executionPolicy,
+        approvalSatisfied: authority.executionPolicy === "full-access",
+        externalContentIngested: options.readThreadTaint(runId),
+        // A child is held to its parent's Strict value.
+        strict: options.readStrict?.(parentThreadId) ?? true,
+      }),
+    });
+    // A child without network authority must not reach it through a command
+    // either, so its shell is the one whose sandbox closes the network. A
+    // child with it is never wider than its parent's posture now, and on
+    // `proxied` it runs under its parent's rules.
+    const childEgress = () =>
+      clampChildThreadEgressPolicy({
+        parent: codeEgress(parentThreadId),
+        childNetworkAuthority: true,
+        requested: resolveDefaultThreadEgressPolicy({
+          mode: "code",
+          executionPolicy: authority.executionPolicy,
+        }),
+      });
+    const commandsProxied =
+      authority.network && options.proxiedShell !== undefined && projectId !== undefined;
+    // A child's remote commands, forge changes, and Shield's tags are
+    // recorded under the parent thread the person reviews.
+    const shell = guardingForgeChanges(
+      parentThreadId,
+      recordingRemoteCommands(
+        parentThreadId,
+        // A child's commands are held to its parent's Strict value and
+        // kept sandbox, read at its own level.
+        refusingOnHost(
+          parentThreadId,
+          () => authority.executionPolicy,
+          !authority.network
+            ? options.offlineShell
+            : options.proxiedShell === undefined
+              ? options.shell
+              : projectId === undefined
+                ? unavailableShell
+                : postureShell(
+                    // A child's own reads count beside its parent's.
+                    { threadId: parentThreadId, readerThreadIds: [parentThreadId, runId] },
+                    options.proxiedShell({
+                      threadId: runId,
+                      projectId: String(projectId),
+                      parentThreadId,
+                    }),
+                    childEgress,
+                  ),
+        ),
+      ),
+      () => authority.executionPolicy === "full-access",
+    );
+    const {
+      approveCommand,
+      askTool: _askTool,
+      ...interactions
+    } = options.childInteractions?.(run) ?? {};
+    const askApproval = interactions.approvals;
+    const approvals: NativeHarnessToolPorts["approvals"] =
+      askApproval === undefined
+        ? undefined
+        : async (input) => {
+            // A command that will run through its parent's rules while they
+            // are suspended (the parent or the child is marked) lists the
+            // parent's hosts, so the person picks them for this one command.
+            // The list is the parent's; the child adds nothing to it.
+            if (
+              approveCommand === undefined ||
+              options.commandHosts === undefined ||
+              !commandsProxied ||
+              mode !== "code" ||
+              (input.toolName !== "bash" && input.toolName !== "goal-check") ||
+              !(input.freshConfirmation || options.readThreadTaint(parentThreadId)) ||
+              materializeHarnessToolNetwork(childEgress()) !== "proxied"
+            ) {
+              return askApproval(input);
+            }
+            const answered = await approveCommand({
+              ...input,
+              commandHosts: options.commandHosts(parentThreadId),
+            });
+            if (answered.outcome === "approved" && answered.confirmed !== undefined) {
+              confirmedCommandHosts.set(input.callId, answered.confirmed);
+            }
+            return answered.outcome;
+          };
+    return {
+      target,
+      mode,
+      runId,
+      parentThreadId,
+      granted,
+      service,
+      shell,
+      interactions,
+      approvals,
+    };
+  };
+
   return {
     prepareCodeCommand: ({
       thread,
@@ -1279,6 +1421,105 @@ export function createNativeHarnessComposition(
         hostNote,
         signal,
       });
+    },
+    prepareChildCommand: async ({ run, authority, command, hostNote, signal }) => {
+      if (
+        !authority.shell ||
+        run.routingReceipt.mode !== "code" ||
+        !options.isChildAuthorityCurrent(run) ||
+        signal?.aborted
+      ) {
+        return { status: "refused", reason: "tool-authority-stale" };
+      }
+      const child = childCommandContext(run, authority);
+      const intent = `bash: ${hostNote === undefined ? "" : `(${hostNote}) `}${command}`;
+      if (hostNote !== undefined && intent.length > MAX_INTENT_LENGTH) {
+        return {
+          status: "refused",
+          reason: "command-too-long",
+          message: "The command is too long to show whole for approval. Put it in a script.",
+        };
+      }
+      const readPosture = (): ProviderExecutionPolicy | undefined =>
+        options.isChildAuthorityCurrent(run) ? authority.executionPolicy : undefined;
+      const ports: NativeHarnessToolPorts = {
+        ...child.interactions,
+        ...(child.approvals === undefined ? {} : { approvals: child.approvals }),
+        callEnded: (callId) => {
+          confirmedCommandHosts.delete(callId);
+        },
+      };
+      const admission = await admitNativeHarnessTool(
+        {
+          threadId: child.runId,
+          authority: child.service,
+          resolveAuthority: () =>
+            options.isChildAuthorityCurrent(run) ? child.granted : undefined,
+          resolveTurnExecutionPolicy: readPosture,
+          ports,
+          uuid: options.uuid,
+        },
+        {
+          name: "bash",
+          args: { command },
+          intent: intent.slice(0, MAX_INTENT_LENGTH),
+          ...(signal === undefined ? {} : { signal }),
+        },
+      );
+      if (admission.status === "refused") {
+        return {
+          status: "refused",
+          reason: admission.outcome.result.error,
+          ...(admission.outcome.result.message === undefined
+            ? {}
+            : { message: admission.outcome.result.message }),
+        };
+      }
+      const callId = String(admission.request.actionId);
+      const admitForge = () =>
+        admitNativeHarnessForgeCommand({
+          threadId: child.parentThreadId,
+          command,
+          fullAccess: authority.executionPolicy === "full-access",
+          forge: options.forgeChanges,
+        });
+      const forge = admitForge();
+      if (forge.status === "refused") {
+        confirmedCommandHosts.delete(callId);
+        return { status: "refused", ...forge.refusal };
+      }
+      const confirmedHosts = confirmedCommandHosts.get(callId);
+      confirmedCommandHosts.delete(callId);
+      let finished = false;
+      let recordRan = forge.recordRan;
+      let recorded: ReturnType<typeof recordRan>;
+      return {
+        status: "admitted",
+        callId,
+        ...(confirmedHosts === undefined ? {} : { confirmedHosts }),
+        admitStart: () => {
+          if (
+            finished ||
+            signal?.aborted ||
+            !options.isChildAuthorityCurrent(run) ||
+            readPosture() !== authority.executionPolicy
+          ) {
+            return false;
+          }
+          const currentForge = admitForge();
+          if (currentForge.status === "refused") return false;
+          recordRan = currentForge.recordRan;
+          return true;
+        },
+        finish: ({ started, exitCode }) => {
+          if (!finished) {
+            finished = true;
+            confirmedCommandHosts.delete(callId);
+            if (started) recorded = recordRan(exitCode);
+          }
+          return recorded;
+        },
+      };
     },
     forChat: ({ thread, sideChat = false }) => {
       if (!options.isHarnessProvider(thread.providerInstanceId)) return undefined;
@@ -1562,117 +1803,8 @@ export function createNativeHarnessComposition(
       });
     },
     forAgentRun: ({ run, authority, projectRoot }) => {
-      const target = run.routingReceipt.selectedFallback ?? {
-        providerInstanceId: run.routingReceipt.selectedProviderInstanceId,
-        modelId: run.routingReceipt.selectedModelId,
-      };
-      const mode = run.routingReceipt.mode;
-      const runId = String(run.id);
-      const projectId =
-        run.workspaceReceipt.kind === "chat-virtual" ? undefined : run.workspaceReceipt.projectId;
-      // A child's authority is the run's own clamped grant, not a thread's
-      // posture: the run record is what admission decided, so it is what
-      // every tool call is judged against.
-      const granted: ToolActionAuthority = {
-        hostId: options.hostId,
-        mode,
-        ...(projectId === undefined ? {} : { projectId }),
-        providerInstanceId: target.providerInstanceId,
-        extension: { kind: "core" },
-      } as ToolActionAuthority;
-      const service = new ToolCallAuthorityService({
-        resolveGrantedAuthority: () => (options.isChildAuthorityCurrent(run) ? granted : undefined),
-        resolveLiveFacts: () => ({
-          providerAppManagedTools: "supported",
-          host: { computerUseEnabled: false },
-          executionPolicy: authority.executionPolicy,
-          approvalSatisfied: authority.executionPolicy === "full-access",
-          externalContentIngested: options.readThreadTaint(runId),
-          // A child is held to its parent's Strict value.
-          strict: options.readStrict?.(String(run.parentThreadId)) ?? true,
-        }),
-      });
-      // A child without network authority must not reach it through a command
-      // either, so its shell is the one whose sandbox closes the network. A
-      // child with it is never wider than its parent's posture now, and on
-      // `proxied` it runs under its parent's rules.
-      const parentThreadId = String(run.parentThreadId);
-      const childEgress = () =>
-        clampChildThreadEgressPolicy({
-          parent: codeEgress(parentThreadId),
-          childNetworkAuthority: true,
-          requested: resolveDefaultThreadEgressPolicy({
-            mode: "code",
-            executionPolicy: authority.executionPolicy,
-          }),
-        });
-      const commandsProxied =
-        authority.network && options.proxiedShell !== undefined && projectId !== undefined;
-      // A child's remote commands, forge changes, and Shield's tags are
-      // recorded under the parent thread the person reviews.
-      const shell = guardingForgeChanges(
-        parentThreadId,
-        recordingRemoteCommands(
-          parentThreadId,
-          // A child's commands are held to its parent's Strict value and
-          // kept sandbox, read at its own level.
-          refusingOnHost(
-            parentThreadId,
-            () => authority.executionPolicy,
-            !authority.network
-              ? options.offlineShell
-              : options.proxiedShell === undefined
-                ? options.shell
-                : projectId === undefined
-                  ? unavailableShell
-                  : postureShell(
-                      // A child's own reads count beside its parent's.
-                      { threadId: parentThreadId, readerThreadIds: [parentThreadId, runId] },
-                      options.proxiedShell({
-                        threadId: runId,
-                        projectId: String(projectId),
-                        parentThreadId,
-                      }),
-                      childEgress,
-                    ),
-          ),
-        ),
-        () => authority.executionPolicy === "full-access",
-      );
-      const {
-        approveCommand,
-        askTool: _askTool,
-        ...interactions
-      } = options.childInteractions?.(run) ?? {};
-      const askApproval = interactions.approvals;
-      const approvals: NativeHarnessToolPorts["approvals"] =
-        askApproval === undefined
-          ? undefined
-          : async (input) => {
-              // A command that will run through its parent's rules while they
-              // are suspended (the parent or the child is marked) lists the
-              // parent's hosts, so the person picks them for this one command.
-              // The list is the parent's; the child adds nothing to it.
-              if (
-                approveCommand === undefined ||
-                options.commandHosts === undefined ||
-                !commandsProxied ||
-                mode !== "code" ||
-                (input.toolName !== "bash" && input.toolName !== "goal-check") ||
-                !(input.freshConfirmation || options.readThreadTaint(parentThreadId)) ||
-                materializeHarnessToolNetwork(childEgress()) !== "proxied"
-              ) {
-                return askApproval(input);
-              }
-              const answered = await approveCommand({
-                ...input,
-                commandHosts: options.commandHosts(parentThreadId),
-              });
-              if (answered.outcome === "approved" && answered.confirmed !== undefined) {
-                confirmedCommandHosts.set(input.callId, answered.confirmed);
-              }
-              return answered.outcome;
-            };
+      const { target, mode, runId, granted, service, shell, interactions, approvals } =
+        childCommandContext(run, authority);
       const tools = createNativeHarnessTools({
         threadId: runId,
         mode,
@@ -1722,5 +1854,9 @@ export function createNativeHarnessComposition(
     shellForCode: ({ windowId, threadId, projectId }) =>
       codeShell({ threadId, projectId }, windowId),
     shellForWork: ({ threadId, projectId }) => workShell({ threadId, projectId }),
+    shellForChild: ({ run, authority }) =>
+      authority.shell && run.routingReceipt.mode === "code"
+        ? childCommandContext(run, authority).shell
+        : undefined,
   };
 }

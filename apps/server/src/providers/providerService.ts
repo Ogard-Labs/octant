@@ -109,6 +109,7 @@ import {
   removeProvider,
   renameProvider,
   setClaudeArtifactDelivery,
+  setClaudeCodeMode,
   setProviderNativeSetup,
   setProviderOwnMemory,
   isKeyProviderDriverKind,
@@ -1496,6 +1497,16 @@ export class ProviderService implements ProviderServiceApi {
             // driver reads this setting at each launch (one per turn) and
             // again at every Artifact call, so turning it off refuses a
             // publish at once and the next turn launches with every guard.
+            keepsRuntime = true;
+            eventName = "provider.instance-configuration-changed@1";
+          } else if (command.kind === "set-claude-code-mode") {
+            if (current.driverKind !== "claude") {
+              throw this.#unsupported("Only a Claude account supports Code Mode.");
+            }
+            instance = setClaudeCodeMode(current, { enabled: command.enabled, updatedAt });
+            // The process, its sign-in, and its models stay as they are: the
+            // driver reads this switch on each launch, so the next turn opens
+            // with the updated Code Mode setting.
             keepsRuntime = true;
             eventName = "provider.instance-configuration-changed@1";
           } else if (command.kind === "set-provider-native-setup") {

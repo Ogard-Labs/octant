@@ -55,6 +55,7 @@ import { decodeCodeEvidenceReference } from "@octant/contracts/code-operations";
 import { ProductFeedbackService } from "../browser/productFeedbackService";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { isRoutineHostScope } from "../routineHostScope";
+import { isCoordinatorHostTurn } from "./threadSecrets";
 import { BrowserExtensionService } from "../browser/browserExtensionService";
 import { BrowserProfileService } from "../browser/browserProfileService";
 import {
@@ -147,7 +148,14 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "resolveProjectStrict"
     | "resolveThreadStrict"
     | "workThreadProjection"
-  >;
+  > & {
+    /**
+     * True when the thread currently runs a host-scope turn that is NOT an
+     * admitted local coordinator/worker turn (e.g. a routine or peer-member
+     * thread action), so Browser's service layer keeps it unattended.
+     */
+    readonly hasUnattendedHostTurn?: (threadId: string) => boolean;
+  };
 
 export function wireBrowser(deps: BrowserDependencies) {
   const {
@@ -800,7 +808,18 @@ export function wireBrowser(deps: BrowserDependencies) {
         },
       ),
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-      isUnattendedScope: isRoutineHostScope,
+      isUnattendedScope: (windowId, threadId) => {
+        if (!isRoutineHostScope(windowId)) return false;
+        if (threadId === undefined) return true;
+        const key = String(threadId);
+        if (deps.hasUnattendedHostTurn?.(key) === true) return true;
+        try {
+          const thread = persistence.readCodeThread(decodeCodeThreadId(key));
+          return thread === undefined || !isCoordinatorHostTurn(windowId, thread);
+        } catch {
+          return true;
+        }
+      },
       // The person's "Let agents download files" switch, read each time: it
       // lives in shell settings, which only a local window writes.
       agentDownloadsEnabled: () =>

@@ -4814,6 +4814,36 @@ describe("ChatWorkspace", () => {
     await Promise.resolve();
     expect(discard).toHaveBeenCalled();
   });
+
+  it("offers Continue with updated tools as a single notice card above the composer without a top error banner", async () => {
+    const user = userEvent.setup();
+    const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);
+    const { container } = render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: viewWithAttempt("completed"),
+          pendingDraft: "Use updated tools",
+          errorMessage: "The saved session has different tools.",
+          toolCatalogHandoffRequired: true,
+          sendTurn,
+        })}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+
+    const action = await screen.findByRole("button", { name: "Continue with updated tools" });
+    const card = action.closest(".callout.composer-notice");
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(card?.closest(".thread-composer__surface")).toBeNull();
+    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(container.querySelector(".chat-workspace__error")).toBeNull();
+
+    await user.click(action);
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());
+    expect(sendTurn.mock.calls[0]?.[0]).toBe("Use updated tools");
+    expect(sendTurn.mock.calls[0]?.[9]).toBe(true);
+  });
 });
 
 function pooledProviderSnapshot(): ProviderRegistrySnapshot {

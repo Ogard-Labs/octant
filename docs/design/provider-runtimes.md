@@ -1396,21 +1396,33 @@ a runtime starts by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
 a fixed 16 until the maintainer decision of 2026-11-14), the person's turn
 completes and the session is stopped; at Full access there is no such count.
 A held turn takes messages (maintainer decision, 2026-11-14): a message the
-person sends while a turn is held, through the driver's `send` or `steer`,
-is delivered into it, the runtime answers it in a turn folded in as
+person sends while a turn is held and idle, through the driver's `send` or
+`steer`, is delivered into it, the runtime answers it in a turn folded in as
 `runtime-turn-started` with `trigger: "person-message"` (never counted), and
 the held completion waits for that answer. A message sent while a turn the
-runtime started is still open marks nothing, since that turn was already
-opened and counted as background work, so a later background start is never
-labelled as the person's. A steered message goes in as text, the turn's
-context inline as on a runtime without the prompt hook; one that carries
-images is refused with a reason (send them once the turn ends) rather than
-sent without them. `steer` answers `unsupported`
-when no turn is held, and the thread's message queue keeps the message for
-the next turn as it does for any running turn whose runtime does not steer.
-A Work or Code person's turn is never held (it completes with its reply), so
-a message sent into a running Claude Code turn there always waits for the
-next turn. A `Monitor` call that asks for a WebSocket (opened by the
+runtime started is already open is tracked as a mid-turn steer when the runtime
+reports `session-state`: if it folds into the open turn and the runtime goes
+`idle`, the steer flag clears so later background wakes remain labelled and
+counted as `background-task`; if it starts a follow-on turn before `idle` (or
+matches `UserPromptSubmit`), that follow-on turn opens as `person-message` and
+is not counted. Without `session-state`, a message sent into an open runtime
+turn marks nothing. A steered message goes in as text, the turn's context
+inline as on a runtime without the prompt hook; one that carries images is
+refused with a reason (send them once the turn ends) rather than sent without
+them. On an active turn whose runtime reports `session-state`
+(`pendingTurns > 0`, not compacting, no unattached idle runtime turn, and no
+result currently awaiting its post-turn context-usage check), `steer` delivers
+the message live into the running Claude Code session while preserving its
+offered app-managed tools and active-turn cost accounting, holds completion on
+the active result until `session-state: idle` (or until a follow-on turn
+confirmed by `UserPromptSubmit` finishes, even if a stale `idle` arrives first)
+so a steer that lands after the last tool boundary runs cleanly as a folded
+`person-message` runtime turn rather than closing the session, and returns
+`steered` (maintainer request, 2026-12-09). `steer` answers `unsupported` when
+no turn is active or held, while compacting, while a result is settling its
+post-turn context-usage check, or when the runtime does not report
+`session-state`, and the thread's message queue keeps the message for the next
+turn when `steer` is not accepted. A `Monitor` call that asks for a WebSocket (opened by the
 runtime process, outside the command sandbox and its network rules) or a
 watch for the whole session is refused before the gate. Plan keeps its
 read-only commands in the foreground: `run_in_background` is refused there.
@@ -1800,23 +1812,85 @@ does Plan or a single-use session.
 
 #### Code Mode
 
-Claude Code's Code Mode is a recorded gap, not a refusal (maintainer
-decision, 2026-11-14; designed, not built). It runs only in an interactive
-terminal session, which an Agent SDK launch is not, and it refuses to start
-while `DISABLE_TELEMETRY` is set, which every Claude launch of Octant's under
-Strict sets, and a launch outside Strict only while the person keeps
-**Let providers send their own telemetry** off (under Strict the one lift is the
-Claude artifacts launch above, which the person chooses because it sends usage
-telemetry). Octant adds no terminal mode to carry it. A person-operated
-[provider terminal](workspace.md) (maintainer decision, 2026-11-21) opens Claude
-Code's own interface in a Code thread with the environment that thread's turns
-launch with: under Strict Code Mode still does not start there, and outside
-Strict the terminal follows that switch as the thread's turns do, so with the
-switch on it carries no `DISABLE_TELEMETRY` of Octant's, except for a thread
-that keeps or chose a sandbox. Once the Agent SDK supports Code Mode, Octant offers it under the
-same gate and level as Claude's other tools. The `REPL` tool, which runs code
-in Claude's own process, is already offered outside Plan under the shell's
-rules (see [Native plan capture](#native-plan-capture)).
+Claude Code's experimental Code Mode is available as an explicit account-level
+opt-in on Claude Code 2.1.330 or later (maintainer request, 2026-12-09;
+partly built; account switch in
+[Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode)).
+Starting with Claude Code 2.1.330, headless `sdk-ts` launches activate Code Mode
+when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in flag settings
+(`settings.env`), and since Claude Code 2.1.329 `DISABLE_TELEMETRY` no longer
+blocks it. Octant leaves `CLAUDE_CODE_ENTRYPOINT` to `@anthropic-ai/claude-agent-sdk`'s
+own default (`sdk-ts`) and keeps its telemetry guards unchanged.
+
+- Only Work and Code sessions outside Plan and Strict, on a non-gateway account
+  whose person enabled **Enable Claude Code Mode**, running Claude Code 2.1.330
+  or later, request Code Mode (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
+  Full access threads that kept their command sandbox still allow Code Mode
+  (maintainer decision, 2026-12-10): `REPL` executes generated JavaScript in
+  Claude's own process outside the kept command sandbox there, while inner shell
+  commands remain confined to the sandbox and file tools stay confined to the
+  Project. Single-use turns and hosts whose own environment sets
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `0` or `false` leave it off. Every
+  ineligible launch (account switch off, Chat, Plan, Strict, single-use,
+  gateway, or CLI older than 2.1.330) explicitly sets
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in the spawned process environment
+  (and forwards that fixed `0` switch over SSH for Server Projects, never `1`)
+  so host or server environment variables and `~/.claude/settings.json` cannot
+  activate Code Mode behind Octant's back.
+- Because Code Mode dispatches `REPL` `PreToolUse` hooks only to matchers that
+  name `REPL` explicitly, every Claude SDK launch registers both a matcher-less
+  `PreToolUse` hook (skipping `REPL`, guarding non-`REPL` tools including every
+  inner tool call generated JavaScript makes) and a dedicated `REPL`
+  `PreToolUse` matcher, both with `onFailure: "block"` on Claude Code 2.1.317 or
+  later (Agent SDK 0.3.341). Outside Strict and Plan, `REPL` keeps the shell's
+  rules (see [Native plan capture](#native-plan-capture)): Claude's own
+  permission engine and the person's rules decide `REPL` below Full access
+  (matching native Claude Code and `Workflow`, honoring `permissions.allow`,
+  `permissions.deny`, and `permissions.ask: ["REPL"]`), Reviewed's reviewer
+  decides `REPL` at Auto, and Full access runs it unasked while keeping a
+  bounded one-shot grant when the person's settings are loaded so a native
+  `permissions.ask` rule (such as `ask: ["REPL"]`) opens one Octant approval
+  rather than failing closed as ungated. When an Octant approval opens for
+  `REPL`, its description carries a bounded (up to 1,024 characters),
+  secret-redacted preview of `tool_input.code`.
+- `code-mode-opt-in` system notifications emitted by Claude Code (activation or
+  refusal on an unsupported model or host/organization opt-out) are decoded
+  before and after `system/init` (foreign pre-init notices are dropped against
+  the validated init session ID) and logged as bounded, secret-redacted
+  diagnostics without failing the turn. A notice that carries Claude Code's
+  closed `code_mode_refusal` value is read as a refusal whatever its wording;
+  only a notice without one is read from its text ("is on" means Code Mode
+  started).
+- A session launched with Code Mode on records `codeMode: true` on its Claude
+  resume identity (cleared if `code-mode-opt-in` reports Code Mode did not
+  activate). Entering Plan mid-turn refuses in-place switching while Code Mode
+  is active so the thread relaunches into Plan on its next turn with ordinary
+  read-only tools. When a later turn resumes a Code Mode session with Code Mode
+  off (in Plan, under Strict, or after disabling the account switch):
+  - On Claude Code 2.1.330–2.1.338 (which refuses resuming a Code Mode session
+    without Code Mode on), the driver preserves the narrower posture and refuses
+    before launch with `stale-resume`, keeping the stored resume identity intact
+    so returning to an eligible posture still resumes natively.
+  - On Claude Code 2.1.339 or later (whose resume path usually falls back
+    permanently to ordinary tools when Code Mode is off), the driver resumes
+    with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` so Plan and Strict stay enforced
+    without stranding the thread, keeps `codeMode: true` on the stored identity
+    until Claude confirms ordinary-tools initialization (`system/init`) before
+    clearing it, and maps a mismatched resumed session identity to
+    `stale-resume` without falsely relabeling ordinary crashes or tool setup
+    errors.
+  - On any release, a resume Claude Code itself refuses for Code Mode (its
+    result names a closed `code_mode_refusal` value, before or after
+    `system/init`) fails as `stale-resume` with the stored identity kept. This
+    covers a session adopted from a terminal that ran in Code Mode, whose
+    identity records no flag, and a release that refuses where 2.1.339 fell
+    back to ordinary tools.
+- A person-operated [provider terminal](workspace.md) (maintainer decision,
+  2026-11-21) still opens Claude Code's own interface in a Code thread with the
+  thread's launch environment, and Octant adds no separate terminal mode for it.
+- Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
+  Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
+  message stream or linked by ID to inner `toolu_cc_*` calls.
 
 ## Codex
 
@@ -4839,9 +4913,14 @@ change to it re-bills the whole conversation:
   `thread/resume` does not accept, so a Codex thread keeps the tools it
   started with; one not offered in a later turn is refused by the host's tool
   policy, and one first offered later does not reach that thread. The driver
-  records definition fingerprints with the starting names. New or changed
-  definitions require the person's explicit fresh-session text handoff choice;
-  the host never pretends a resume changed Codex's fixed catalogue.
+  records definition fingerprints with the starting names. Changes or additions
+  confined to Octant's own built-in tools (`octant_*`, excluding contributed
+  plugin tools named `octant_plugin_*`) keep resuming the saved
+  native session with the tools it started with (`withCarriedToolRules` omits
+  host lines for uncarried built-in tools; maintainer decision, 2026-12-09).
+  New or changed external, connector, contributed plugin, or other non-built-in definitions still
+  require the person's explicit fresh-session text handoff choice; the host
+  never pretends a resume changed Codex's fixed catalogue.
 
 Each mode offers only its admitted tools, so every runtime receives the same
 definitions without a separate global tool installation or prompt catalogue,

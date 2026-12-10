@@ -1182,6 +1182,8 @@ export const ClaudeResumeIdentityRecord = Schema.Struct({
   projectRoot: Schema.NonEmptyString.check(Schema.isMaxLength(16 * 1024)),
   modelId: ProviderModelId,
   authentication: ClaudeAuthentication,
+  /** Recorded when the session opened with Code Mode offered and not refused on init. */
+  codeMode: Schema.optional(Schema.Literal(true)),
 });
 export type ClaudeResumeIdentityRecord = typeof ClaudeResumeIdentityRecord.Type;
 /** An absent identity is the durable record that a resume identity was removed. */
@@ -1264,6 +1266,14 @@ export const ClaudeProviderConfiguration = Schema.Struct({
    * new account never carries it.
    */
   artifactDelivery: Schema.optional(Schema.Literal(true)),
+  /**
+   * The person enabled Claude Code's experimental Code Mode for this account:
+   * its Work and Code sessions outside Plan and Strict pass
+   * `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag settings on Claude Code
+   * 2.1.330 or later. Absent is off. Only `set-claude-code-mode` changes it;
+   * a configuration change or a new account never carries it.
+   */
+  codeMode: Schema.optional(Schema.Literal(true)),
 }).check(
   Schema.makeFilter(
     (configuration) =>

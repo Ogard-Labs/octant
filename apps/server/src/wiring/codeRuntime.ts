@@ -2285,14 +2285,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             threadId,
             PLAN_APPROVED_TURN_PROMPT,
           );
-          await baseRouteCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-provider-turn",
-            operationId: decodeCodeOperationId(randomUUID()),
-            threadId,
-            checkoutId: thread.checkoutId,
-            sessionId: decodeProviderSessionId(randomUUID()),
-            prompt: staged,
-          });
+          await baseRouteCodeService.executeOperation(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-provider-turn",
+              operationId: decodeCodeOperationId(randomUUID()),
+              threadId,
+              checkoutId: thread.checkoutId,
+              sessionId: decodeProviderSessionId(randomUUID()),
+              prompt: staged,
+            },
+            { coordinatorHostTurn: true },
+          );
         },
         // The agent's ask to plan, or to leave Plan, changes the level the way
         // the person's own level menu does, for the window that approved it.
@@ -2326,17 +2330,21 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 return { status: "refused", reason: "the host cannot start a turn here." };
               }
               const staged = await stage(windowId, threadId, promptText);
-              const result = await execute(windowId, {
-                kind: "start-provider-turn",
-                operationId: decodeCodeOperationId(randomUUID()),
-                threadId,
-                checkoutId: movedThread.checkoutId,
-                sessionId: decodeProviderSessionId(randomUUID()),
-                prompt: staged,
-                // The scheduling turn's level; the host clamps it to the
-                // thread's grant, so it can only narrow.
-                executionPolicy,
-              });
+              const result = await execute(
+                windowId,
+                {
+                  kind: "start-provider-turn",
+                  operationId: decodeCodeOperationId(randomUUID()),
+                  threadId,
+                  checkoutId: movedThread.checkoutId,
+                  sessionId: decodeProviderSessionId(randomUUID()),
+                  prompt: staged,
+                  // The scheduling turn's level; the host clamps it to the
+                  // thread's grant, so it can only narrow.
+                  executionPolicy,
+                },
+                input.coordinatorHostTurn === true ? { coordinatorHostTurn: true } : undefined,
+              );
               if (result.kind === "operation-failed") {
                 return { status: "refused", reason: result.failure.message };
               }
@@ -3809,14 +3817,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           prompt,
         );
         const operationId = randomUUID();
-        const result = await baseRouteCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-provider-turn",
-          operationId: decodeCodeOperationId(operationId),
-          threadId,
-          checkoutId: thread.checkoutId,
-          sessionId: decodeProviderSessionId(randomUUID()),
-          prompt: staged,
-        });
+        const result = await baseRouteCodeService.executeOperation(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: decodeCodeOperationId(operationId),
+            threadId,
+            checkoutId: thread.checkoutId,
+            sessionId: decodeProviderSessionId(randomUUID()),
+            prompt: staged,
+          },
+          { coordinatorHostTurn: true },
+        );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
           ? { status: "started", operationId }
@@ -4212,9 +4224,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             sessionId: decodeProviderSessionId(randomUUID()),
             prompt: staged,
           },
-          continuation?.current === undefined
-            ? undefined
-            : { admissionCurrent: () => continuation.current?.(operationId) === true },
+          {
+            coordinatorHostTurn: true,
+            ...(continuation?.current === undefined
+              ? {}
+              : { admissionCurrent: () => continuation.current?.(operationId) === true }),
+          },
         );
       } catch (error) {
         projectHookRounds.delete(operationId);

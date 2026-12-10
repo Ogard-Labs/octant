@@ -134,6 +134,7 @@ function harness(
       typeof BrowserAutomationService
     >[0]["pageSessions"];
     readonly hostRun?: boolean;
+    readonly isUnattendedScope?: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
     readonly recordingSizeLimitMegabytes?: number;
   } = {},
 ) {
@@ -238,7 +239,11 @@ function harness(
           },
         }
       : {}),
-    ...(options.unattended === true ? { isUnattendedScope: () => true } : {}),
+    ...(options.unattended === true
+      ? { isUnattendedScope: () => true }
+      : options.isUnattendedScope === undefined
+        ? {}
+        : { isUnattendedScope: options.isUnattendedScope }),
     ...(options.delegatedProfileIsCurrent === undefined
       ? {}
       : { delegatedProfileIsCurrent: options.delegatedProfileIsCurrent }),
@@ -295,6 +300,29 @@ describe("BrowserAutomationService", () => {
     });
     expect(result.observation).toBeUndefined();
     expect(result.failure?.category).toBe("unauthorized");
+    await f.service.close();
+  });
+
+  it("passes threadId to isUnattendedScope so an interactive coordinator worker can open a signed-in profile while unattended threads cannot", async () => {
+    const f = harness({
+      isUnattendedScope: (_scope, threadId) => String(threadId) !== String(threadOne),
+    });
+    const workerPage = await f.service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy: { ...policy, profile: { kind: "personal" } },
+    });
+    expect(workerPage.context?.state).toBe("active");
+
+    const unattendedPage = await f.service.create({
+      windowId,
+      threadId: threadTwo,
+      action: action(),
+      policy: { ...policy, profile: { kind: "personal" } },
+    });
+    expect(unattendedPage.context).toBeUndefined();
+    expect(unattendedPage.failure?.category).toBe("unauthorized");
     await f.service.close();
   });
 

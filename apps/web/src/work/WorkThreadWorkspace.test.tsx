@@ -4419,6 +4419,12 @@ describe("WorkThreadWorkspace", () => {
     await user.type(composer, "Use the updated tools");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
+    const card = action.closest(".callout.composer-notice");
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(card?.closest(".thread-composer__surface")).toBeNull();
+    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(screen.queryByText("The saved session has different tools.")).toBeNull();
     expect(composer).toHaveValue("Use the updated tools");
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
     fireEvent.drop(composer, { dataTransfer: nativeFolderTransfer() });

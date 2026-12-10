@@ -88,8 +88,8 @@ export class AgentRunLiveConversationStore {
     this.#append(runId, text, occurredAt, "assistant");
   }
 
-  appendStatus(runId: AgentRunId, text: string, occurredAt: UtcTimestamp): void {
-    this.#append(runId, text, occurredAt, "status");
+  appendStatus(runId: AgentRunId, text: string, occurredAt: UtcTimestamp): boolean {
+    return this.#append(runId, text, occurredAt, "status");
   }
 
   /**
@@ -159,12 +159,12 @@ export class AgentRunLiveConversationStore {
     text: string,
     occurredAt: UtcTimestamp,
     kind: AgentRunConversationEntry["kind"],
-  ): void {
-    if (this.#closed) return;
+  ): boolean {
+    if (this.#closed) return false;
     const state = this.#state(runId);
-    if (state === undefined || state.status !== "live") return;
+    if (state === undefined || state.status !== "live") return false;
     const bounded = takeUtf8Prefix(text, MAX_AGENT_RUN_CONVERSATION_ENTRY_CHARACTERS);
-    if (bounded.trim().length === 0) return;
+    if (bounded.trim().length === 0) return false;
     if (bounded.length < text.length) state.truncated = true;
     const entry: AgentRunConversationEntry = {
       sequence: state.nextSequence,
@@ -177,6 +177,7 @@ export class AgentRunLiveConversationStore {
     state.bytes += entryBytes(entry);
     this.#trim(state);
     this.#publish(runId);
+    return true;
   }
 
   complete(runId: AgentRunId): void {
