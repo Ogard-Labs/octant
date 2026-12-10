@@ -900,6 +900,7 @@ function IssueDetailPane(props: {
     <article
       aria-label={`Issue #${issue.number}`}
       className="pr-detail github-issue-browser__detail"
+      data-layout="issues"
     >
       <div className="pr-detail__bar">
         <span />

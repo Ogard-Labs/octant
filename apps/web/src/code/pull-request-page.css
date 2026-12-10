@@ -999,35 +999,41 @@
    for stacked facts: the icon and the label on one line, the values under the
    label with 12px between facts. Everywhere else the rows stay inline. */
 @container pr-detail (min-width: 760px) {
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__status {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__status {
     grid-template-columns: 16px minmax(0, 1fr);
     row-gap: var(--oct-space-3);
   }
 
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group {
     min-height: 0;
   }
 
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > .pr-detail__fact-icon {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > .pr-detail__fact-icon {
     margin-block: 4px;
   }
 
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > h2 {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group > h2 {
     line-height: 24px;
   }
 
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > :not(h2, .pr-detail__fact-icon) {
     grid-column: 2;
     grid-row: auto;
   }
 
-  .pr-detail:not([data-layout="side-panel"])
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
     .pr-detail__group
     > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
     margin-block: 0;
   }
 
-  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > .pr-detail__link {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > .pr-detail__link {
     margin-block: 0;
   }
 }
@@ -1219,6 +1225,95 @@
     justify-self: start;
     padding-block-end: var(--oct-space-1);
     padding-inline: var(--oct-space-2);
+  }
+}
+
+/* ── Issue detail ──────────────────────────────────────────────────── */
+
+/* The Issues detail shares the pane's stylesheet but keeps the layout it had
+   before the pull request page's header moved out of the body: its title block
+   is the first row of the body's grid, its facts are label and value rows with
+   no icon column, and its bar is the plain action row. */
+.github-issue-browser__detail .pr-detail__bar {
+  padding-block: var(--oct-space-2);
+  border-bottom: 0;
+}
+
+.github-issue-browser__detail .pr-detail__body {
+  grid-template-areas:
+    "head status"
+    "content status";
+}
+
+.github-issue-browser__detail .pr-detail__head {
+  display: grid;
+  grid-area: head;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+  max-width: 720px;
+  padding-block: 0 var(--oct-space-4);
+  padding-inline: 0;
+}
+
+.github-issue-browser__detail .pr-detail__head > * {
+  grid-column: auto;
+}
+
+.github-issue-browser__detail .pr-detail__title {
+  text-wrap: balance;
+}
+
+.github-issue-browser__detail .pr-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* The dot closes the item before it, so a wrapped line never leads with it. */
+.github-issue-browser__detail .pr-detail__meta > span:not(:last-child)::after {
+  content: "·";
+  margin-inline-start: var(--oct-space-2);
+}
+
+.github-issue-browser__detail .pr-detail__status {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--oct-space-4);
+  row-gap: var(--oct-space-3);
+}
+
+.github-issue-browser__detail .pr-detail__group {
+  min-height: 0;
+  row-gap: var(--oct-space-1);
+}
+
+.github-issue-browser__detail .pr-detail__group > h2 {
+  grid-column: 1;
+  line-height: 24px;
+}
+
+.github-issue-browser__detail .pr-detail__group > :not(h2) {
+  grid-column: 2;
+}
+
+.github-issue-browser__detail .pr-detail__group > :is(.pr-detail__line, .pr-detail__list) {
+  margin-block: 0;
+}
+
+@container pr-detail (max-width: 759px) {
+  .github-issue-browser__detail .pr-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "status"
+      "content";
+  }
+
+  .github-issue-browser__detail .pr-detail__body .pr-detail__status {
+    position: static;
   }
 }
 

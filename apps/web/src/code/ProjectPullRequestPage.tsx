@@ -534,11 +534,16 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               <OctantTabsTab value="guide">Guide</OctantTabsTab>
             )}
           </OctantTabsList>
-          {/* The words of the checks, as status text: the bar's trailing edge. */}
-          <p className="pr-detail__checks-summary">
-            <CheckIcon size={12} state={summary.state} />
-            {summary.text}
-          </p>
+          {/* The words of the checks, as status text: the bar's trailing edge.
+              Nothing while the checks are still loading, and a stale note
+              beside them when GitHub could not refresh them. */}
+          {props.loadingDetails === true && checks.length === 0 ? null : (
+            <div className="pr-detail__checks-summary">
+              <CheckIcon size={12} state={summary.state} />
+              {summary.text}
+              {stale("checks") ? <StaleTag section="checks" /> : null}
+            </div>
+          )}
         </div>
 
         {merge.confirmationOpen ? (

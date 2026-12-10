@@ -17,6 +17,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary } from "./ProjectPullRequestSupport";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
@@ -124,17 +125,61 @@ describe("the checks summary", () => {
     expect(of().text).toBe("No checks");
   });
 
-  it("says all checks passed only when every check succeeded", () => {
+  it("says all checks passed when every check succeeded or was neutral, as GitHub's rollup does", () => {
     expect(of("success", "success").text).toBe("All checks passed");
-    expect(of("success", "neutral").text).toBe("2 checks");
+    expect(of("success", "neutral").text).toBe("All checks passed");
+    expect(of("success", "unknown").text).toBe("2 checks");
   });
 
   it("counts failures first, even while other checks still run", () => {
     expect(of("failure", "pending", "failure", "success").text).toBe("2 failing");
   });
 
-  it("counts the finished checks out of those running", () => {
-    expect(of("success", "pending", "pending").text).toBe("1 of 3 running");
+  it("counts the running checks out of all of them", () => {
+    expect(of("success", "pending", "pending").text).toBe("2 of 3 running");
+  });
+});
+
+describe("the checks summary in the tab bar", () => {
+  function pane(
+    extra: Partial<Parameters<typeof ProjectPullRequestReviewPane>[0]>,
+    overrides: {
+      readonly staleSections?: ReadonlyArray<"checks">;
+      readonly noChecks?: boolean;
+    } = {},
+  ) {
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    return render(
+      <ProjectPullRequestReviewPane
+        detail={{
+          ...detail,
+          staleSections: overrides.staleSections ?? [],
+          checks: overrides.noChecks === true ? [] : detail.checks,
+        }}
+        freshness={{
+          status: "fresh",
+          lastSuccessfulRefreshAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+        }}
+        layout="page"
+        linkedThreads={[]}
+        {...extra}
+      />,
+    );
+  }
+
+  it("says nothing about checks while the detail is still loading and none are known", () => {
+    pane({ loadingDetails: true }, { noChecks: true });
+    expect(screen.queryByText("No checks")).toBeNull();
+  });
+
+  it("says the checks could not be refreshed beside the summary when they are stale", () => {
+    pane({}, { staleSections: ["checks"] });
+    const tabs = screen.getByRole("tablist", { name: "Pull request views" });
+    expect(tabs.parentElement).toHaveTextContent("1 failing");
+    expect(within(tabs.parentElement as HTMLElement).getByRole("note")).toHaveTextContent(
+      "checks could not be refreshed",
+    );
   });
 });
 

@@ -425,9 +425,10 @@ export function checksSummary(
   if (failing > 0) return { text: `${failing} failing`, state: "failure" };
   const running = checks.filter((check) => check.state === "pending").length;
   if (running > 0) {
-    return { text: `${checks.length - running} of ${checks.length} running`, state: "pending" };
+    return { text: `${running} of ${checks.length} running`, state: "pending" };
   }
-  if (checks.every((check) => check.state === "success")) {
+  // GitHub's own rollup counts neutral and skipped checks as passed.
+  if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
     return { text: "All checks passed", state: "success" };
   }
   return { text: `${checks.length} checks`, state: "unknown" };

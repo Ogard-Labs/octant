@@ -2017,17 +2017,20 @@ alert line under the section, and, until a paired device uses the same controls
 
 **The Pull requests reading pane.** The destination reads a pull request beside
 its list; the dock's Review tool keeps the one-column arrangement above with
-the same actions and refusals. The pane has three regions. A tab row (Summary,
-Changes with "+added −removed" in success and danger ink, Timeline, and Guide
-where the host offers guides) carries, at
-its trailing edge, icon buttons (Open on GitHub, Copy link, Refresh), a quiet
-Open chat button, a **Merge** split button (primary; the chevron's menu picks
-Squash and merge, Merge commit or Rebase and merge, squash by default; Merge
-still asks first in an inline confirmation naming the reviewed head) and a "..."
-menu holding Close or Reopen pull request. Under it, the state pill with
-"repository #number", the title in the page-title role (26px, 600), one meta
-line (author, age, head → base) and, on Summary, the description as markdown at
-13px with a 720px measure; Summary holds no form. Changes lists commits, changed
+the same actions and refusals. The pane has three regions. The header comes
+first: the state pill with "repository #number" (a link to the pull request on
+GitHub) at its start and, at its trailing edge, icon buttons (Open on GitHub,
+Copy link, Refresh), a quiet Open chat button, a **Merge** split button
+(primary; the chevron's menu picks Squash and merge, Merge commit or Rebase and
+merge, squash by default; Merge still asks first in an inline confirmation
+naming the reviewed head) and a "..." menu holding Close or Reopen pull request;
+then the title in the page-title role, a byline (author, age) and the branch line
+(base ← head, with "N files +added −removed" in success and danger ink). Under
+the header a tab row (Summary, Changes, Timeline, and Guide where the host offers
+guides) carries the checks said in words at its trailing edge ("All checks
+passed", "2 failing", "1 of 3 running", "No checks"), with a stale note beside
+them when the checks could not be refreshed and nothing while they load. On
+Summary the description is markdown at 13px with a 720px measure; Summary holds no form. Changes lists commits, changed
 files and the diff (with clickable line numbers and window-local line notes sent
 to a linked Code thread). In a local window each changed file has a Viewed
 checkbox that reads and writes GitHub's own viewed state for the person, a file
