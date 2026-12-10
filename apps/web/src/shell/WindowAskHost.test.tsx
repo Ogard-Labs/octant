@@ -175,4 +175,42 @@ describe("WindowAskHost", () => {
     expect(replies).toContainEqual({ requestId: 11, answer: { kind: "choice", index: 0 } });
     expect(document.querySelector("[data-octant-window-ask]")).toBeNull();
   });
+
+  it("keeps page shortcuts from running while the question is open, and lets them run again after", async () => {
+    // Page shortcuts listen on the window, in the bubble or the capture phase.
+    const bubble = vi.fn();
+    const capture = vi.fn();
+    window.addEventListener("keydown", bubble);
+    window.addEventListener("keydown", capture, true);
+    try {
+      const { send } = setup();
+      send({ requestId: 1, kind: "dialog", dialog });
+      const open = await root().findByRole("dialog");
+      const press = (target: EventTarget, init: KeyboardEventInit) =>
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+        );
+      const button = root().getByRole("button", { name: "Cancel" });
+      // Search, new thread and sidebar toggle, from the dialog and from a page that lost focus.
+      press(button, { key: "k", metaKey: true, shiftKey: true });
+      press(button, { key: "n", metaKey: true });
+      press(button, { key: "b", metaKey: true });
+      press(document.body, { key: "k", metaKey: true, shiftKey: true });
+      press(button, { key: "x" });
+      expect(bubble).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      expect(open).toBeTruthy();
+      // The dialog's own keys still work.
+      await userEvent.setup().keyboard("{Escape}");
+      await waitFor(() => expect(root().queryByRole("dialog")).toBeNull());
+      bubble.mockClear();
+      capture.mockClear();
+      press(document.body, { key: "k", metaKey: true, shiftKey: true });
+      expect(bubble).toHaveBeenCalledOnce();
+      expect(capture).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("keydown", bubble);
+      window.removeEventListener("keydown", capture, true);
+    }
+  });
 });

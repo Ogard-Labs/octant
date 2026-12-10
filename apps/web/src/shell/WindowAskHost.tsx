@@ -4,6 +4,43 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { OctantHostBridge } from "./hostBridge";
 import type { WindowNotice } from "./windowNotice";
 
+/** The keys the dialog itself answers to; with a modifier they are page shortcuts again. */
+const DIALOG_KEYS: ReadonlySet<string> = new Set([
+  "Escape",
+  "Tab",
+  "Enter",
+  " ",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
+
+/**
+ * While the question is open, no page shortcut may run: the page is inert, but
+ * the window's keyboard listeners (search, new thread, the sidebar, the
+ * dictation key) still hear keys pressed inside the dialog, whatever phase
+ * they listen in. This listens first, in the capture phase on the window, and
+ * ends every key that is not the dialog's own. It is registered when the
+ * module loads, before any shortcut hook registers its own, and a stopped
+ * keydown still does its default action, so Enter and Space still press the
+ * focused button.
+ */
+function keepShortcutsFromThePage(event: KeyboardEvent): void {
+  if (document.documentElement.querySelector("[data-octant-window-ask] [role='dialog']") === null)
+    return;
+  const modified = event.metaKey || event.ctrlKey || event.altKey;
+  if (event.type === "keydown" && !modified && DIALOG_KEYS.has(event.key)) return;
+  event.stopImmediatePropagation();
+}
+
+if (typeof window !== "undefined") {
+  for (const type of ["keydown", "keyup", "keypress"] as const)
+    window.addEventListener(type, keepShortcutsFromThePage, { capture: true });
+}
+
 interface AskedDialog {
   readonly requestId: number;
   readonly title: string;

@@ -176,7 +176,7 @@ A window that closes, loses its render process or navigates while the quit
 question is open, shown or not, answers Cancel, because those paths also drop
 the quit's holds; a notice's window going only sends it native. The dialog
 stands in an element outside the page's `body`, so the page, and any overlay it
-opens meanwhile, stays inert; if the renderer's host unmounts with the question
+opens meanwhile, stays inert, and no window keyboard shortcut runs while it is open (only the dialog's own keys, Escape, Tab, Enter, Space and the arrows, pass); if the renderer's host unmounts with the question
 open it answers Cancel; no native dialog opens while an update restart or the system is
 quitting, since a window-less box would block that exit. The Nightly client has no such
 channel and keeps the native dialog.
