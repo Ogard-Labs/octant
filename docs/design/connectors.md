@@ -136,19 +136,27 @@
   invocation is needed to call a tool. Sibling sessions remain independent.
   Reconnecting the same tool catalog changes no task, transcript, draft or
   provider session. When a provider fixes tools at session start, the driver
-  compares current definitions with its persisted starting fingerprints before
-  resume. Withdrawing tools keeps the native session and host refusal policy;
-  adding a tool or changing its definition refuses continuation. Chat and Work
-  refuse before accepting the draft. Code parks the recorded, unsent turn and
-  restores the draft. **Continue with updated tools** explicitly sends that
-  draft in a fresh session through the existing bounded, journaled conversation
-  text handoff. The previous native session and full task history remain
-  preserved; hidden reasoning and tool activity do not transfer, and omissions
-  are disclosed. The choice grants no tools or authority, never replays a failed
-  call, and is not made by routine dispatch. Drivers report this through the
-  provider SDK rather than vendor checks in the host. Legacy fixed-tool cursors
-  without definition fingerprints require the same choice before offering a
-  nonempty catalogue.
+  compares current external, connector, and non-built-in tool definitions with
+  its persisted starting fingerprints before resume. Withdrawing tools keeps
+  the native session and host refusal policy, and changes or additions confined
+  to first-party built-in Octant tools (`octant_*`, excluding plugin-contributed
+  `octant_plugin_*` tools) keep the native session on the tools
+  it started with (omitting host lines for uncarried tools and enforcing current
+  host policy on every call) so routine Octant updates and posture changes do
+  not block saved Codex threads (maintainer decision, 2026-12-09). Adding or
+  changing a connector, contributed plugin, or other non-built-in tool refuses
+  continuation. Chat and Work refuse before accepting the draft. Code parks the
+  recorded, unsent turn and restores the draft. **Continue with updated tools**
+  appears as a single composer notice card directly above the composer box
+  (never inside it and never full-bleed at the top of the pane) and explicitly
+  sends that draft in a fresh session through the existing bounded, journaled
+  conversation text handoff. The previous native session and full task history
+  remain preserved; hidden reasoning and tool activity do not transfer, and
+  omissions are disclosed. The choice grants no tools or authority, never
+  replays a failed call, and is not made by routine dispatch. Drivers report
+  this through the provider SDK rather than vendor checks in the host. Legacy
+  fixed-tool cursors without definition fingerprints require the same choice
+  before offering external or non-built-in tools.
 
 - **Remembered MCP tool approvals.** Below Full access a server asks once
   (maintainer decision, 2026-11-12): the first approval of any tool of an MCP

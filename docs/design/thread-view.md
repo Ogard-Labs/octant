@@ -659,6 +659,44 @@ become one and the row goes away, with the reader's row where it was; Jump to
 latest, or sending a message, returns to the newest messages at the end. A
 jump happens once: after its message has been shown, nothing jumps back to it.
 
+## Turn rail
+
+Chat, Work, and Code draw a rail of marks in the gutter left of the thread
+column, centred on the transcript's frame: one mark per turn in the loaded
+rows, oldest at the top (maintainer request, 2026-12-09). A person's message
+opens a turn; in Chat every turn row is one, a delivered report included. The
+rail is for finding a turn again in a long thread, so it shows only when at
+least two turns are loaded, the transcript is taller than its frame, and the
+gutter is at least 44px wide; in a narrower pane, and on the phone, it would
+lie over the start of every line, and it is left out. Turns on pages not yet
+loaded have no mark until Load earlier brings them in.
+
+The current turn's mark is the long one: the turn at the top of the frame
+(the last whose row starts within 32px of it), or the newest once the frame is
+at its very end, which a short last turn never reaches otherwise. A line a
+third of the way down named the turn after the one a jump had just shown
+whenever that turn was short, and the 72px margin that still counts as
+following named the newest turn while the one before it filled the frame.
+Pointing at a mark previews
+its turn in a card beside the rail after 150ms, and at once while a card is
+already open, so moving along the rail reads turn after turn. The card holds
+the person's prompt on one line and the start of the reply below it, Markdown
+read as words; a turn that has not answered yet shows its prompt alone.
+Choosing a mark puts the top of its turn just under the frame's top fade and
+stops following new output, so Jump to latest appears. A turn whose top cannot
+reach the frame's top leaves the frame at its very end, and there the list
+follows again, as after any scroll that ends there.
+
+The rail is one tab stop, on the current turn, or on the mark that has focus
+while focus stays on the rail. The arrow keys, Home and End
+move along it and preview the turn they land on, Enter or Space jumps to it,
+and Escape closes an open card before anything around the thread hears it, as
+it closes a tooltip; heard on the rail, it reached a Zen panel first and closed
+the panel instead. Each mark is named "Turn 3 of 12" and described by
+its preview while it shows; the current turn's mark is the current location.
+`TranscriptOutline` in `apps/web/src/transcript/` draws it, and
+`TranscriptWindow` places it for every mode from the rows each mode marks.
+
 ## Message actions
 
 Message timestamps and direct Copy controls share one reserved row. They appear
