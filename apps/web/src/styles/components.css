@@ -341,6 +341,9 @@ html[data-octant-increased-contrast="true"]
    is a page and keeps the card above. It enters as a notice does: a fade and
    a 4px rise, none under reduced motion. */
 .ask-card:not(.canvas-choice *) {
+  /* Locked with the rest: its meta stays on the reading ink in dark, as it was
+     before the other floats stepped down to the secondary ink. */
+  --octant-float-meta: var(--octant-ask-meta);
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-lg);

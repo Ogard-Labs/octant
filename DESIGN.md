@@ -421,7 +421,7 @@ own tint. Computed from the default theme's role colours, rounded up:
 | ---------------- | ----------------------------- | ------------------------------ |
 | Strong, 4.5:1    | 69%                           | 53%                            |
 | Primary, 4.5:1   | 80%                           | 73%                            |
-| Secondary, 4.5:1 | 89%                           | 89%                            |
+| Secondary, 4.5:1 | 89%                           | 81%                            |
 | Muted ink, 4.5:1 | 99%                           | 98%                            |
 
 The quiet steps (decision of 2026-12-04) moved every floor up: the dimmer an ink,
@@ -437,22 +437,23 @@ text steps up to an ink the coat holds rather than falling under the floor
   native material's own tint under the coat, which already darkens (or, in
   light, lightens) what is behind. The saved value is kept, so moving the floor
   needs no migration.
-- Under Glass the muted role inside the shell takes the secondary ink: the meta
-  ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
-  either mode (every default level, or a Tint under 89), titles stay in the
-  reading ink and secondary and meta text both take the secondary ink, which sits
-  about 3:1 or more over the worst bare desktop (dark Strong is the lowest), the exemption the styleguide glass
-  already carries for labels. Why: folding secondary and meta into the reading
-  ink made the quiet-ink steps vanish under thin Glass (maintainer decision,
-  2026-12-10). The rule reads the coat and not the denser ground, so the list
-  and the stage wear one ink.
+- Under Glass, at every coat, the muted role inside the shell takes the secondary
+  ink: the meta ink holds 4.5:1 only on a nearly opaque coat. Titles stay in the
+  reading ink, an idle thread's title included (it rests in the secondary ink on
+  an opaque ground, which under Glass is the ink meta takes, so it moves up to the
+  reading ink there; the open row keeps its strong one). Secondary and meta share
+  the secondary ink, which holds about 3:1 or more over the worst bare desktop
+  (dark Strong is the lowest), the exemption the styleguide glass already carries
+  for labels. Why: folding secondary and meta into the reading ink made the
+  quiet-ink steps vanish under thin Glass (maintainer decision, 2026-12-10). The
+  rule reads no coat, so the list and the stage wear one ink.
 - At the default levels the thread list's smallest text (a row's age, a group's
   caption) wears the secondary ink, about 3:1 or more over the worst bare desktop: the
   one place the 4.5:1 floor gives way, because it labels and does not carry
   reading. The reading-ink figures that stood here (4.31:1 to 7.37:1) described
   the ink it wore before 2026-12-10 and are not remeasured. The composer's
   notices read their second line and meta in the text ink for the same reason; a
-  card that asks keeps the float fill and reads them in the float's secondary
+  card that asks keeps the float fill and reads them in the float's reading
   ink.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
@@ -871,17 +872,17 @@ token.
 
 ### Heights
 
-| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                                    |
-| ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                                        |
-| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                                                 |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a window control, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
-| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                                           |
-| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 24px drawing                                                                                                                                                                                                          |
-| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                                               |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                                             |
-| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                                      |
+| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
+| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
+| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                         |
+| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
+| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
+| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 24px drawing                                                                                                                                                                                        |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
+| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
 at the 14px default root) so they grow with the interface size. They were
@@ -1541,7 +1542,7 @@ pixels at the 14px default interface size (maintainer decision, 2026-12-02):
   tree names the Project in its heading, so there the title takes this line.
 - **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
   a thread with nothing to report, not running, waiting or ready for review,
-  reads in the secondary ink, the rest in the text ink): one line with an
+  reads in the secondary ink, the rest in the text ink; under Glass the idle title takes the text ink too): one line with an
   ellipsis, the strongest text in the row.
 - **Last line** (13px, muted ink), when there is something for it: the computer
   the thread runs on when it is not this one, the counted marks (running
@@ -2552,9 +2553,11 @@ narrowest pane's width.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
-    the neutral **Outside content** status chip (20px, the outside-content
-    glyph, no border and no warning ink; only while the thread holds outside
-    content below Full access), the compact context gauge with rounded
+    the neutral **Outside content** mark (the outside-content glyph in the
+    meta ink, no border and no warning ink; elsewhere it is the 20px status
+    chip, but in the composer row it wears the model pill's face: the cell
+    height, the soft resting fill and the regular weight; only while the thread
+    holds outside content below Full access), the compact context gauge with rounded
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
@@ -2794,7 +2797,7 @@ how the card is drawn, not its words, its answers or which cards exist.
   each made the card a different object from the composer under it. Where the
   composer turns see-through (window glass, an application ground) the card
   keeps the dense fill. It takes the floats' roles, so an outline answer rests clear on
-  it and its meta reads in the float's secondary ink. It enters with a fade and
+  it and its meta reads in the float's reading ink. It enters with a fade and
   a 4px rise over `--oct-motion-base`, none under reduced motion. Reduced
   transparency and increased contrast make it the opaque float; increased
   contrast draws the strong border and forced colours a `CanvasText` edge. A

@@ -76,6 +76,7 @@
   --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-secondary);
+  --octant-ask-meta: var(--octant-text-primary);
   --octant-text-strong: #dcdcde;
   --octant-text-primary: #b8b8ba;
   --octant-text-secondary: #9c9c9f;
@@ -237,6 +238,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
   --octant-float-meta: var(--octant-text-muted);
+  --octant-ask-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;

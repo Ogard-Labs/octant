@@ -207,6 +207,35 @@ describe("window glass", () => {
     );
   });
 
+  it("gives meta the secondary ink under Glass and idle thread titles the reading ink, so the two steps stay apart", () => {
+    // The thin-Glass attribute used to stand in for this; the stylesheet now
+    // states it directly.
+    const shell = flatten(read("styles/shell.css"));
+    const glass =
+      /html\[data-octant-host-vibrancy="active"\]\s*:is\(\s*\.shell\.shell--material-translucent[^{]*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(glass).toContain("--oct-meta: var(--octant-text-secondary);");
+    expect(glass).not.toContain("--octant-text-secondary: var(--octant-text-primary)");
+    const idle =
+      /html\[data-octant-host-vibrancy="active"\]\s*:where\([^{]*\.sidebar-navigation__thread\[data-idle="true"\]:not\(\[aria-current="page"\]\)\s*\.sidebar-navigation__thread-title\s*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(idle).toContain("color: var(--oct-fg);");
+  });
+
+  it("keeps the ask cards' meta on the reading ink in dark while the other floats step down to secondary", () => {
+    const styles = read("styles.css");
+    const dark =
+      /--octant-float-meta: var\(--octant-text-secondary\);\s*--octant-ask-meta: var\(--octant-text-primary\);/;
+    expect(styles).toMatch(dark);
+    expect(styles).toMatch(/--octant-ask-meta: var\(--octant-text-muted\);/);
+    const components = read("styles/components.css");
+    expect(components).toMatch(
+      /\.ask-card:not\(\.canvas-choice \*\)\s*\{[^}]*--octant-float-meta: var\(--octant-ask-meta\);/,
+    );
+  });
+
   it("draws a float on host glass dense and without a backdrop filter", () => {
     const css = read("styles.css");
     const rule =
