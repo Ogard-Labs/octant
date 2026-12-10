@@ -2746,9 +2746,14 @@ sheets share `--oct-z-floating`; popups stand above them.
   It uses the composer's notice recipe; the cards that ask are a separate,
   locked family ([Cards above the composer](#cards-above-the-composer)).
 - **Field errors** stay by their field; a warning to review stays inline.
-- **A lost host connection** is one `OctantAlert` above the transcript; other
-  surfaces dim rather than repeat it (wording in
-  [Thread view](docs/design/thread-view.md)).
+- **A lost connection to this computer's host** is one notice in the window's
+  stack ("Can't reach this computer", with **Retry now**), however many panes
+  are open (maintainer request, 2026-12-10); the thread panes dim and stay as
+  interactive as they were, and other surfaces dim rather than repeat it.
+  When the host answers it says "Reconnected" for a moment. Only a thread on
+  another computer says its own loss, as one `OctantAlert` in its pane, with
+  Retry in Chat, Code and Work alike (wording in
+  [Thread view](docs/design/thread-view.md#when-the-host-is-out-of-reach)).
 - **Panel layout.** A dock tool is a column of blocks that never overlap at any
   width from 320px up. A block keeps its own height or scrolls inside itself (a
   pane's flex child with a set `min-height` shrinks below its content, so every

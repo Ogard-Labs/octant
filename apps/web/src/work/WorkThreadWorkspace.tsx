@@ -9,6 +9,7 @@ import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-cl
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
 } from "../transcript/ThreadConnectionNotice";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
@@ -1322,6 +1323,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  // Retry now restarts the transcript read instead of waiting out its back-off.
+  const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
   const [creating, setCreating] = useState(false);
   const [pendingUserTurn, setPendingUserTurn] = useState<{
@@ -2404,6 +2407,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     props.threadClient,
     props.threadId,
     props.turnClient,
+    reloadToken,
   ]);
 
   useEffect(() => {
@@ -3556,8 +3560,18 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Thread workspace" className="work-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} />
+        <section
+          aria-label="Thread workspace"
+          className="work-thread-workspace"
+          {...(connectionLost && !onAnotherComputer(props.hostId)
+            ? { "data-connection-lost": "true" }
+            : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={onAnotherComputer(props.hostId)}
+            connected={!connectionLost}
+            onRetry={() => setReloadToken((token) => token + 1)}
+          />
           <h1 className="sr-only">{props.title}</h1>
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (

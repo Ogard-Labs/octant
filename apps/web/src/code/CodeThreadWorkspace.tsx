@@ -66,6 +66,7 @@ import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
@@ -2406,8 +2407,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "code", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Code thread" className="code-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
+        <section
+          aria-label="Code thread"
+          className="code-thread-workspace"
+          {...(connectionLost && !onAnotherComputer(props.hostId)
+            ? { "data-connection-lost": "true" }
+            : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={onAnotherComputer(props.hostId)}
+            connected={!connectionLost}
+            onRetry={props.controller.retry}
+          />
           {/* No identity header. The title repeated the pane's own grip, the
             lifecycle badge said "Active" on nearly every thread, the branch is
             the Environment summary's fact, and follow-up is the thread row's

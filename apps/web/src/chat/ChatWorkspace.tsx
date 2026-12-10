@@ -174,6 +174,7 @@ import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
 } from "../transcript/ThreadConnectionNotice";
 
@@ -1723,8 +1724,18 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "chat", threadId: String(view.thread.id) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Chat workspace" className="chat-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
+        <section
+          aria-label="Chat workspace"
+          className="chat-workspace"
+          {...(connectionLost && !onAnotherComputer(props.hostId)
+            ? { "data-connection-lost": "true" }
+            : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={onAnotherComputer(props.hostId)}
+            connected={!connectionLost}
+            onRetry={props.controller.retry}
+          />
           <div className="chat-workspace__conversation">
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>

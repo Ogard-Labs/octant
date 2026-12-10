@@ -1,4 +1,5 @@
-import { createContext, useEffect, useRef, useState } from "react";
+import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -8,6 +9,25 @@ import { OctantAlert } from "../ui/base/OctantAlert";
  * subagent tray) can step back without the pane threading it through.
  */
 export const ThreadConnectionLostContext = createContext(false);
+
+/**
+ * Where a thread on this computer reports that the host is out of reach, so
+ * the window says it once, in its notice stack, instead of every pane saying
+ * it again (maintainer request, 2026-12-10). `report` registers a loss and
+ * returns the call that withdraws it; `retry` tries the host now. Without a
+ * window to report to (a pane drawn alone), the thread says it itself.
+ */
+export interface WindowConnectionReports {
+  readonly report: (key: string, retry: (() => void) | undefined) => () => void;
+}
+export const WindowConnectionContext = createContext<WindowConnectionReports | undefined>(
+  undefined,
+);
+
+/** A thread lives on another computer only when it carries a host other than this one's. */
+export function onAnotherComputer(hostId: HostId | undefined): boolean {
+  return hostId !== undefined && String(hostId) !== String(LOCAL_HOST_ID);
+}
 
 /** How long "Reconnected" stays before the thread goes back to being quiet. */
 export const RECONNECTED_NOTICE_MS = 4_000;
@@ -26,7 +46,25 @@ export function ThreadConnectionNotice(props: {
   readonly connected: boolean;
   /** Tries the host now instead of waiting for the next automatic attempt. */
   readonly onRetry?: () => void;
+  /**
+   * The thread is on another computer than this window's host: its loss is
+   * its own, said in its pane. A thread on this computer leaves the saying to
+   * the window.
+   */
+  readonly anotherComputer?: boolean;
 }) {
+  const windowConnection = useContext(WindowConnectionContext);
+  const reportKey = useId();
+  const reports = windowConnection !== undefined && props.anotherComputer !== true;
+  const report = windowConnection?.report;
+  // Read when Retry is pressed, so a new function each render does not
+  // withdraw and report the loss again.
+  const retry = useRef(props.onRetry);
+  retry.current = props.onRetry;
+  useEffect(() => {
+    if (!reports || report === undefined || props.connected) return;
+    return report(reportKey, () => retry.current?.());
+  }, [reports, report, props.connected, reportKey]);
   const [reconnected, setReconnected] = useState(false);
   const wasLost = useRef(false);
   useEffect(() => {
@@ -42,6 +80,7 @@ export function ThreadConnectionNotice(props: {
     return () => window.clearTimeout(timer);
   }, [props.connected]);
 
+  if (reports) return null;
   if (!props.connected) {
     return (
       <OctantAlert

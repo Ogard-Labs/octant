@@ -1,4 +1,5 @@
 import { ThreadNotesProvider } from "../threadNotes/ThreadNotes";
+import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { decodeThreadNotesResult } from "@octant/contracts";
 import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import {
@@ -2592,6 +2593,39 @@ describe("ChatWorkspace", () => {
     expect(alerts[0]).toHaveTextContent("Can't reach this computer");
     expect(screen.queryByText(/authoritative transcript/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Connection lost.")).not.toBeInTheDocument();
+  });
+
+  it("leaves a lost connection to this computer to the window, dims the pane, and keeps another computer's own notice", () => {
+    const report = vi.fn(() => () => undefined);
+    const lost = controllerFixture({ status: "disconnected" });
+    const { rerender } = render(
+      <WindowConnectionContext value={{ report }}>
+        <ChatWorkspace controller={lost} providerSnapshot={providerSnapshot()} />
+      </WindowConnectionContext>,
+    );
+
+    expect(report).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("thread-connection-notice")).toBeNull();
+    expect(screen.getByRole("region", { name: "Chat workspace" })).toHaveAttribute(
+      "data-connection-lost",
+      "true",
+    );
+
+    rerender(
+      <WindowConnectionContext value={{ report }}>
+        <ChatWorkspace
+          controller={lost}
+          hostId={"11111111-1111-4111-8111-111111111111" as never}
+          providerSnapshot={providerSnapshot()}
+        />
+      </WindowConnectionContext>,
+    );
+    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
+      "Can't reach this computer",
+    );
+    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
   });
 
   it("draws a thread that is still loading as its title alone, and a lost host with its sentence", () => {

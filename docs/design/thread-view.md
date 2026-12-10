@@ -2303,6 +2303,17 @@ others for the Project files their launches hold until then, and Codex for
 answer and the entries it reads are in
 [Architecture: Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts).
 
+## When the host is out of reach
+
+A lost connection to this computer's host is said once, by the window, in its
+notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
+drafts are kept.", with **Retry now**, which tries the host through every open
+pane (maintainer request, 2026-12-10). The thread panes dim and stay as
+interactive as they were; no pane repeats the sentence. When the host answers,
+the stack says "Reconnected" for four seconds. A thread on another computer
+says its own loss in its pane, as one notice above the transcript with **Retry
+now**; Chat, Code and Work each offer it (Work's restarts its transcript read).
+
 ## Turn menu panels
 
 A panel a turn's menu opens inline (a checkpoint's name, the question before
