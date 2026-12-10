@@ -1465,27 +1465,33 @@ no ring
 and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
-**The list's head.** Two rows on the ground, from under the window row, as
-wide as the thread rows under them (maintainer decision, 2026-12-10). The
-first, 36px, finds and starts: the thread search, which is the row's field
-with its 16px glyph on the rows' text edge and "Search threads" ("Search" off
-the Mac, whose longer key hint needs the room) in the meta ink, then New thread; a sidebar with no rail beside it keeps Home before New
-thread, because the start screen has no row of its own. The second, 32px, says
+**The list's head.** Rows on the ground, from under the window row, as wide as
+the thread rows under them (maintainer decisions, 2026-12-10). The mode switch
+heads it, alone on its 36px row at the list's start, as the sidebar's title: with
+the Dropdown style the mode's name at the large step (`--oct-text-lg`, 18px) in
+strong ink at 500 with its chevron after it, the name on the rows' text edge and
+its menu dropping from the name's start; the icon pair stands in the same place,
+its first glyph on the same edge. The next row, 36px, finds and starts: the thread
+search, which is the row's field with its 16px glyph on the rows' text edge and
+"Search threads" ("Search" off the Mac, whose longer key hint needs the room) in
+the meta ink, then New thread; a sidebar with no rail beside it keeps Home before
+New thread, because the start screen has no row of its own. The last, 32px, says
 what the list shows: the Project scope with its chevron, which takes the room
-left and truncates its name, then the view-and-filter control the list hands
-up into the row, then the mode switch at the row's end, 4px apart. The switch
-keeps its own width (80px with Work, Code and Orchestrator, 54px with two of
-them) and the scope gives way. With the Dropdown style the
-trigger stands in the same place and names the mode alone. Every icon-only
-control in the head is a 28px face with a 16px drawing. While the person is
-using the search (a press on it, the thread-search key, or typing in it) or it
-holds text, the field takes a quiet fill, the typed text runs from the glyph
-to a 24px Clear, and the key hint shows only where there is room; the second
-row stays as it is. An empty field that loses focus is at rest again. Nothing
-in the head comes or goes with what the list holds, so the first row under it
-does not move. The head was one row from 2026-12-07 to 2026-12-10, with the
-switch among the window's controls; with the switch beside the scope in that
-one row, the scope's name had about 38px at the sidebar's default width.
+left and truncates its name, then the view-and-filter control the list hands up
+into the row, 4px apart; it takes no room while the list hands it nothing. The
+switch keeps its own width (80px with Work, Code and Orchestrator, 54px with two
+of them). Every icon-only control in the head is a 28px face
+with a 16px drawing. While the person is using the search (a press on it, the
+thread-search key, or typing in it) or it holds text, the field takes a quiet
+fill, the typed text runs from the glyph to a 24px Clear, and the key hint shows
+only where there is room; the rows round it stay as they are. An empty field
+that loses focus is at rest again. Nothing in the head comes or goes with what
+the list holds, so the row under it does not move. The head was one row from
+2026-12-07 to 2026-12-10, with the switch among the window's controls; with the
+switch beside the scope in that one row, the scope's name had about 38px at the
+sidebar's default width. For the morning of 2026-12-10 the switch ended the
+scope's row, where it read as one more control beside the view; the maintainer
+asked for it above the search.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
