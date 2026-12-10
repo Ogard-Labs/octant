@@ -70,7 +70,8 @@ describe("ModeSwitcher", () => {
     );
 
     const trigger = screen.getByRole("button", { name: "Workspace mode, Code" });
-    expect(trigger).toHaveTextContent(/Octant.*Code/);
+    // The mode alone: the window already says which app it is.
+    expect(trigger).toHaveTextContent(/^Code$/);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveClass("mode-trigger", "window-no-drag");
     trigger.focus();
@@ -149,6 +150,81 @@ describe("ModeSwitcher", () => {
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Code" })).not.toBeInTheDocument();
     expect(screen.getByText("Code")).toBeVisible();
-    expect(screen.getByText("Octant")).toBeVisible();
+    expect(screen.queryByText(/Octant/)).not.toBeInTheDocument();
+  });
+
+  it("offers Orchestrator last where it is given, and asks for Code again to leave it", async () => {
+    const user = userEvent.setup();
+    const onSelectMode = vi.fn();
+    const onSelect = vi.fn();
+    const switcher = (active: boolean) => (
+      <ModeSwitcher
+        activeMode="code"
+        modes={["chat", "work", "code"]}
+        onSelectMode={onSelectMode}
+        orchestrator={{ active, onSelect }}
+        presentation="buttons"
+      />
+    );
+    const { rerender } = render(switcher(false));
+
+    const names = () =>
+      screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(names()).toEqual(["Work", "Code", "Orchestrator"]);
+    expect(screen.getByRole("button", { name: "Code" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("button", { name: "Orchestrator" }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelectMode).not.toHaveBeenCalled();
+
+    // On Orchestrator the server's mode is still Code, and Code is a choice
+    // again: it is how the person widens the list.
+    rerender(switcher(true));
+    expect(screen.getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("button", { name: "Code" })).not.toHaveAttribute("aria-current");
+    await user.click(screen.getByRole("button", { name: "Orchestrator" }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Code" }));
+    expect(onSelectMode).toHaveBeenCalledWith("code");
+  });
+
+  it("marks Work, not Orchestrator, while the window is on Work with the view kept", () => {
+    render(
+      <ModeSwitcher
+        activeMode="chat"
+        modes={["chat", "code"]}
+        onSelectMode={vi.fn()}
+        orchestrator={{ active: true, onSelect: vi.fn() }}
+        presentation="buttons"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Orchestrator" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("lists Orchestrator in the dropdown and names it on the trigger while it is on", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const switcher = (active: boolean) => (
+      <ModeSwitcher
+        activeMode="code"
+        modes={["code"]}
+        onSelectMode={vi.fn()}
+        orchestrator={{ active, onSelect }}
+        presentation="dropdown"
+      />
+    );
+    // Code alone still has two choices to offer once Orchestrator is one.
+    const { rerender } = render(switcher(false));
+    await user.click(screen.getByRole("button", { name: "Workspace mode, Code" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Orchestrator/ }));
+    expect(onSelect).toHaveBeenCalledOnce();
+
+    rerender(switcher(true));
+    expect(screen.getByRole("button", { name: "Workspace mode, Orchestrator" })).toBeVisible();
   });
 });

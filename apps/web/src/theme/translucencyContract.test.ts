@@ -38,15 +38,9 @@ describe("window glass", () => {
     const readers = shell.match(/var\(--octant-sheet-veil/g) ?? [];
     expect(readers).toHaveLength(1);
     expect(shell).not.toContain(".sidebar::before");
-    // Where the sheet steps aside for the window's controls the veil is cut
-    // away, so what is under them is the window's one ground. The ground painted
-    // over the sheet there would be a second, and read as a darker patch.
-    expect(shell).toMatch(
-      /\.shell-frame > \.workspace-layer \{[^}]*mask: var\(--octant-sheet-shape, none\);/,
-    );
-    for (const [, body = ""] of shell.matchAll(/notch-line[^{]*\{([^}]*)\}/g)) {
-      expect(body).not.toMatch(/background|box-shadow|backdrop-filter/);
-    }
+    // With the sidebar hidden the sheet starts under the window's controls, so
+    // nothing is cut from it for them and the ground there is the window's one.
+    expect(shell).not.toMatch(/sheet-shape|notch-line/);
     // A bar inside the sheet takes next to nothing over the veil, so it does
     // not read as a second, darker coat.
     expect(rule).toContain("--octant-bar-keep: 90%;");
@@ -147,7 +141,7 @@ describe("window glass", () => {
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x14, 0x14, 0x14] : [0xf3, 0xf3, 0xf2]);
+        expect(ground).toEqual(mode === "dark" ? [0x14, 0x14, 0x14] : [0xf3, 0xf3, 0xf3]);
         expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
       }
     }
@@ -204,6 +198,35 @@ describe("window glass", () => {
     expect(shell).not.toMatch(/shell--material-opaque[^{]*\{[^}]*--octant-ground-opaque/);
     expect(shell).toMatch(
       /html\[data-octant-increased-contrast="true"\] \.shell\.shell-frame \{\s*--octant-pane-line: var\(--octant-border-strong\);/,
+    );
+  });
+
+  it("gives meta the secondary ink under Glass and idle thread titles the reading ink, so the two steps stay apart", () => {
+    // The thin-Glass attribute used to stand in for this; the stylesheet now
+    // states it directly.
+    const shell = flatten(read("styles/shell.css"));
+    const glass =
+      /html\[data-octant-host-vibrancy="active"\]\s*:is\(\s*\.shell\.shell--material-translucent[^{]*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(glass).toContain("--oct-meta: var(--octant-text-secondary);");
+    expect(glass).not.toContain("--octant-text-secondary: var(--octant-text-primary)");
+    const idle =
+      /html\[data-octant-host-vibrancy="active"\]\s*:where\([^{]*\.sidebar-navigation__thread\[data-idle="true"\]:not\(\[aria-current="page"\]\)\s*\.sidebar-navigation__thread-title\s*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(idle).toContain("color: var(--oct-fg);");
+  });
+
+  it("keeps the ask cards' meta on the reading ink in dark while the other floats step down to secondary", () => {
+    const styles = read("styles.css");
+    const dark =
+      /--octant-float-meta: var\(--octant-text-secondary\);\s*--octant-ask-meta: var\(--octant-text-primary\);/;
+    expect(styles).toMatch(dark);
+    expect(styles).toMatch(/--octant-ask-meta: var\(--octant-text-muted\);/);
+    const components = read("styles/components.css");
+    expect(components).toMatch(
+      /\.ask-card:not\(\.canvas-choice \*\)\s*\{[^}]*--octant-float-meta: var\(--octant-ask-meta\);/,
     );
   });
 
@@ -562,11 +585,8 @@ describe("window glass", () => {
     expect(shape).toContain("bottom: var(--octant-panel-gap);");
     expect(shape).toContain("left: var(--octant-sheet-left);");
     expect(shape).toContain("border-radius: var(--oct-radius-md);");
-    // The notch included, from the one definition the stage is cut by, so the
-    // picture cannot show behind the window's controls.
-    expect(shape).toContain("mask: var(--octant-sheet-shape, none);");
-    expect(read("styles/shell.css").match(/--octant-sheet-shape:/g)).toHaveLength(1);
-    expect(surface).not.toContain("--octant-sheet-shape:");
+    // The sheet's box alone: it has no cut for the window's controls.
+    expect(shape).not.toContain("mask");
     // It lies on the sheet's colour, so the sheet is still a step over the
     // ground around it where the picture is dark or has faded out. Under Glass
     // it lays none.
@@ -591,7 +611,7 @@ describe("window glass", () => {
     }
   });
 
-  it("runs a ground that goes under the sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
+  it("runs a ground that goes under an open sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
     const guarded =
       /@media \(min-width: 681px\) and \(prefers-reduced-transparency: no-preference\) \{(.*?\} )\} /.exec(
         flatten(read("styles/surface.css")),
@@ -605,7 +625,7 @@ describe("window glass", () => {
       expect(rule.slice(0, rule.indexOf("{")).split(guard).length, rule).toBeGreaterThan(1);
     }
     const under =
-      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(under).toContain("inset: 0;");
@@ -614,47 +634,34 @@ describe("window glass", () => {
     // The hole is the sheet's box and corners, so no square corner of the
     // picture shows outside the sheet and no edge shows beside the rail.
     const hole =
-      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
+      /\.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(hole).toContain(
       "inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap) var(--octant-sheet-left);",
     );
     expect(hole).toContain("border-radius: var(--oct-radius-md);");
-    // A shadow is cast by a box, so the notch is washed on its own: the ground's
-    // colour once, in the hole that shadow leaves and everywhere but the sheet.
-    const cut =
-      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\]::before \{([^}]*)\}/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(cut).toContain(/inset: [^;]*;/.exec(hole)?.[0]);
-    expect(cut).toContain("border-radius: var(--oct-radius-md);");
     const wash =
       /color-mix\( ?in srgb, var\(--octant-ground-opaque\) var\(--octant-sidebar-keep\), transparent ?\)/;
     expect(hole).toMatch(wash);
-    expect(cut).toMatch(wash);
-    expect(cut).toContain(
-      "mask: linear-gradient(currentColor, currentColor) exclude, var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));",
-    );
     // Under Glass a wash of the ground would be a second coat, so there the
     // picture itself is masked down under the sidebar.
     const glass =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(glass).toContain(
       "color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent) var(--octant-sheet-left)",
     );
     expect(glass).not.toContain("box-shadow");
-    // The notch is cut from that picture by the same shape, which lies in the
-    // sheet's box: the ground starts at the window's edge, and says so by its
-    // padding.
+    // The ground starts at the window's edge, and says where the sheet lies by
+    // its padding.
     const reach =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(reach).toContain("padding-left: var(--octant-sheet-left);");
-    expect(reach).toMatch(/mask: [^;]*, var\(--octant-sheet-shape, /);
+    expect(reach).not.toContain("mask");
   });
 
   it("runs a start screen's one ground under the sidebar only with the window opaque and the sidebar open", () => {

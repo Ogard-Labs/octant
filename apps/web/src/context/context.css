@@ -215,7 +215,7 @@
 .context-window-popover__total {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
   white-space: nowrap;
 }
 
@@ -392,7 +392,7 @@
   margin: 0;
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
 }
 
 .context-window-popover__limits-heading time {
@@ -480,7 +480,7 @@
 
 .context-window-popover__limit[data-level="near"] .context-window-popover__limit-value,
 .context-window-popover__limit[data-level="spent"] .context-window-popover__limit-value {
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
 }
 
 @media (prefers-reduced-motion: reduce) {

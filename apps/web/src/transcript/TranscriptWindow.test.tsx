@@ -1174,8 +1174,12 @@ describe("TranscriptWindow", () => {
       fireEvent.scroll(scroller());
       expect(await screen.findByRole("button", { name: "Row 970" })).toBeVisible();
       // Settled 16px short of the end, inside the margin that still follows.
-      await waitFor(() =>
-        expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+      // A reveal settles for up to 1.5s, past waitFor's 1s default; on a busy
+      // CI runner it was still 928px short when the default ran out.
+      await waitFor(
+        () =>
+          expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+        { timeout: 2_500 },
       );
       fireEvent.scroll(scroller());
 

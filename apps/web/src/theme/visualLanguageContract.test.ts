@@ -354,14 +354,13 @@ describe("the public-block visual language", () => {
     expect(outline).not.toMatch(/box-shadow|background/);
     // The stage stands on the outline's own box and clips to its inside at all
     // four corners, in both sidebar states, and no corner changes with the
-    // sidebar. Where the sheet steps aside for the window's controls the stage
-    // takes that shape, and nothing else masks it.
+    // sidebar, and nothing masks it.
     const stage = inFrame(".shell-frame > .workspace-layer");
     expect(stage).toMatch(
       /margin:\s*var\(--octant-panel-gap-top\) var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-stage-gap-left\);/,
     );
     expect(stage).toMatch(/clip-path:\s*inset\(1px round calc\(var\(--oct-radius-md\) - 1px\)\)/);
-    expect(stage.match(/mask[^;]*;/g)).toEqual(["mask: var(--octant-sheet-shape, none);"]);
+    expect(stage).not.toMatch(/mask/);
     expect(shell).not.toMatch(
       /octant-stage-(?:top|radius|clip-left|corner-left)|octant-panel-left/,
     );
@@ -423,16 +422,16 @@ describe("the public-block visual language", () => {
     );
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:\s*0/);
     // The rail and the list stand on the ground: no fill and no gap under them,
-    // in either state. One hairline parts them while the list stands beside the
-    // rail, unbroken from the window's top to its foot (2026-12-07), in the
-    // sheet's own line colour; hidden, the sheet's outline is the line and none
-    // is drawn.
+    // in either state. One hairline parts the rail from the list, or from the
+    // page while the list is hidden, from the top of the rail's first face to
+    // the foot of its last, reaching neither the window's top nor its bottom
+    // (2026-12-09) and starting no higher than Home (2026-12-10).
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
-    const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*0;/);
+    const divider = inFrame(".shell-frame > .sidebar-rail::after");
+    expect(divider).toMatch(/top:\s*calc\(var\(--oct-window-row-h\) \+ var\(--oct-space-1\)\);/);
     expect(divider).toMatch(/right:\s*0/);
-    expect(divider).toMatch(/bottom:\s*0;/);
+    expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\);/);
     expect(divider).toMatch(/width:\s*1px/);
     expect(divider).toMatch(/background:\s*var\(--oct-border-faint\)/);
     expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
@@ -448,67 +447,72 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .right-utility-dock__resize")).toMatch(/margin-left:\s*-4px/);
   });
 
-  it("cuts the notch one header row tall and 8px past the window's controls, as the sheet's own shape, with the line round it drawn alone", () => {
-    const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ")
-      .replace(/\( /g, "(")
-      .replace(/ \)/g, ")");
+  it("leaves no sheet under a hidden sidebar: the window's row, the rail and the page are one surface parted by the rail's divider", () => {
+    const flat = (file: string) =>
+      readFileSync(join(webRoot, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ");
+    const shell = flat("styles/shell.css");
+    const surface = flat("styles/surface.css");
     const frame = shell.slice(shell.indexOf("--octant-panel-gap: var(--oct-space-1);"));
-    const body = (selector: string) => {
-      const at = frame.indexOf(`${selector} {`);
+    const body = (source: string, selector: string) => {
+      const at = source.indexOf(`${selector} {`);
       expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
-      return frame.slice(at + selector.length + 2, frame.indexOf("}", at));
+      return source.slice(at, source.indexOf("}", at));
     };
-    const hidden =
-      'html[data-octant-native-host="true"] .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])';
-    const notch = body(hidden);
-    // As far as the controls reach over the sheet, which is measured, and one
-    // header row down: no number of its own, so the cut follows the cluster
-    // when the Zen notice joins it and the sheet when the rail is not drawn.
-    expect(notch).toContain("--octant-sheet-notch-width: var(--octant-window-controls-reach);");
-    expect(notch).toContain("--octant-sheet-notch-height: var(--oct-pane-header-h);");
-    // The shape is gradients that let the sheet through, sized and placed by
-    // those two, the container corner and the line's one pixel. It names no
-    // colour but the ink a mask reads as opaque.
-    const shape = /--octant-sheet-shape: ([^;]*);/.exec(notch)?.[1] ?? "";
-    expect(shape.match(/(?:linear|radial)-gradient\(/g)).toHaveLength(7);
-    expect(shape.match(/no-repeat/g)).toHaveLength(7);
-    expect(shape.match(/radial-gradient\(circle at [\d%]+ [\d%]+, currentColor/g)).toHaveLength(2);
-    expect(shape.match(/radial-gradient\(circle at 0 0, transparent/g)).toHaveLength(1);
-    expect([...new Set(shape.match(/var\([^)]*\)/g))].sort()).toEqual([
-      "var(--oct-radius-md)",
-      "var(--octant-sheet-notch-height)",
-      "var(--octant-sheet-notch-width)",
-    ]);
-    expect([...new Set(shape.match(/[\d.]+px/g))].every((px) => Number.parseFloat(px) < 2)).toBe(
-      true,
+    // The page starts under the window's row, on every host, and runs to the
+    // window's right and bottom edges.
+    const hidden = body(frame, ".shell.shell--sidebar-collapsed.shell-frame");
+    expect(hidden).toContain("--octant-panel-gap-top: var(--oct-window-row-h);");
+    expect(hidden).toContain("--octant-panel-gap: 0px;");
+    // The opaque window takes the pane's colour, over every rule that makes it
+    // opaque, and the ground the bars and badges mix from is left alone.
+    const opaque = body(
+      frame,
+      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--sidebar-collapsed.shell-frame',
     );
-    // A border cannot follow the step, so the outline gives up that corner and
-    // the line goes round it in three pieces: the cut's own two sides with its
-    // round inner corner, and one round corner at each end. A piece is a line
-    // in the pane line's colour and nothing else, so it lays no coat.
-    expect(body(`${hidden}::after`)).toMatch(/^ mask: linear-gradient\([^;]*no-repeat; $/);
-    const line = body(`${hidden} > .shell-frame__notch-line`);
-    expect(line).toContain("top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));");
-    expect(line).toContain("left: calc(var(--octant-sheet-left) + var(--oct-radius-md));");
-    expect(line).toContain(
-      "width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));",
+    expect(opaque).toContain("--octant-window-surface: var(--octant-panel-opaque);");
+    expect(opaque).toContain("--octant-rail-ground: var(--octant-panel-opaque);");
+    expect(frame).toContain(
+      "html .shell.shell--sidebar-collapsed.shell-frame:not( .shell--material-translucent, .shell--sidebar-translucent ),",
     );
-    expect(line).toContain(
-      "height: calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md));",
+    expect(shell).toMatch(
+      /@media \(min-width: 681px\) and \(prefers-reduced-transparency: reduce\) \{ html \.shell\.shell--sidebar-collapsed\.shell-frame \{ --octant-window-surface: var\(--octant-panel-opaque\);/,
     );
-    expect(line).toContain("border-width: 0 1px 1px 0;");
-    expect(line).toContain("border-bottom-right-radius: var(--oct-radius-md);");
-    const ends = body(
-      ".shell-frame__notch-line:is(::before, ::after)".replace(/:is\(.*/, "::after"),
+    expect(shell).not.toMatch(/--octant-ground-opaque: var\(--octant-panel-opaque\)/);
+    // Navigator's own sheet keeps only its leading line.
+    const navigator = body(frame, ".shell-frame.shell--sidebar-collapsed > .navigator-side-panel");
+    expect(navigator).toContain("border-width: 0 0 0 1px;");
+    expect(navigator).toContain("border-radius: 0;");
+    // Under Glass the page lays no coat over the window's own.
+    expect(
+      body(frame, ".shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame"),
+    ).toContain("--octant-panel-surface: transparent;");
+    // No outline and no round corners, on the stage or on a picture behind it.
+    expect(body(frame, ".shell-frame.shell--sidebar-collapsed::after")).toContain("content: none;");
+    expect(body(frame, ".shell-frame.shell--sidebar-collapsed > .workspace-layer")).toContain(
+      "clip-path: none;",
     );
-    expect(ends).toContain("border-width: 1px 0 0 1px;");
-    expect(ends).toContain("border-top-left-radius: var(--oct-radius-md);");
-    for (const piece of [line, ends]) {
-      expect(piece).toContain("border: solid var(--octant-pane-line);");
-      expect(piece).not.toMatch(/background|box-shadow|filter|transition|animation/);
-    }
+    expect(
+      body(
+        surface,
+        '.shell--sidebar-collapsed.shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"])',
+      ),
+    ).toContain("border-radius: 0;");
+    // A picture that runs under an open sidebar keeps to the page while it is
+    // hidden: under the rail it drew a wash with the sheet's corners cut out.
+    expect(surface).toContain(
+      ".shell--app-backdrop-sidebar.shell-frame:not( .shell--material-translucent, .shell--sidebar-collapsed )",
+    );
+    expect(surface).not.toMatch(
+      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\)/,
+    );
+    expect(
+      surface.match(
+        /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \)/g,
+      ),
+    ).toHaveLength(2);
+    expect(shell).not.toMatch(/sheet-shape|sheet-notch|notch-line|window-controls-reach/);
   });
 
   it("makes every header on the sheet one 32px row, with the pane's body and its fill where the sheet says", () => {
@@ -1106,6 +1110,14 @@ describe("the public-block visual language", () => {
     expect(chip).not.toMatch(/border:/);
     const tsx = readFileSync(join(webRoot, "composer/OutsideContentNotice.tsx"), "utf8");
     expect(tsx).toMatch(/className="octant-status-chip outside-content-mark"/);
+    // In the composer's tray the mark takes the model trigger's face (28px cell,
+    // 4.5% fill, primary ink, regular weight) instead of the 20px chip's.
+    const tray = /\n\.composer-row \.outside-content-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(tray).toMatch(/min-height:\s*var\(--oct-composer-cell\)/);
+    expect(tray).toMatch(/color-mix\(in oklab, var\(--oct-fg\) 4\.5%, transparent\)/);
+    expect(tray).toMatch(/color:\s*var\(--oct-fg\);/);
+    expect(tray).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
+    expect(css).toMatch(/\.composer-row \.outside-content-mark__icon\s*\{[^}]*var\(--oct-meta\)/);
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
@@ -1858,12 +1870,12 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the window's controls shrink the mode switch or the list's head lose its row to a long list", () => {
+  it("never lets the window's controls or the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
     // jsdom has no layout, so the rule is pinned in the CSS. The tray once
     // shrank to 38px in a 220-236px sidebar and Code painted under its
-    // neighbour. The switch now stands in the window's own controls
-    // (2026-12-07) and keeps its own width there; in the head the Project
-    // scope gives way to the search field.
+    // neighbour. The switch heads the list on its own row (2026-12-10), and
+    // stands among the window's own controls while the sidebar is hidden; it
+    // keeps its own width in both.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
@@ -1871,6 +1883,9 @@ describe("the public-block visual language", () => {
     expect(
       rule("\\.window-controls > :is\\(\\.modeswitch, \\.mode-trigger, \\.mode-switcher__solo\\)"),
     ).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-mode > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
+      /flex:\s*none/,
+    );
     expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     // The head sits in a scrolling column: a long thread list must not shrink
     // it under its row.
@@ -1935,11 +1950,16 @@ describe("the public-block visual language", () => {
   describe("counts in the rail", () => {
     const shell = readFileSync(join(webRoot, "styles", "shell.css"), "utf8");
 
-    it("keeps the rail's icons in the sidebar ink and its counts neutral in every style", () => {
+    it("rests the rail's icons in the meta ink and keeps its counts neutral in every style", () => {
       // A count is neutral in the rail and the list (2026-12-07): no
       // destination hue is defined or painted on a face, a glyph or a badge.
+      // A glyph rests in the meta ink and takes the reading ink under the
+      // pointer; strong ink is for the current place alone (2026-12-10).
       expect(shell).not.toContain("--sidebar-tile-hue");
-      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg-2\)/);
+      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-meta\)/);
+      expect(shell).toMatch(
+        /\.sidebar-rail__button:hover \.sidebar-rail__face,\s*\.sidebar-rail__button:focus-visible \.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg\);/,
+      );
     });
   });
 

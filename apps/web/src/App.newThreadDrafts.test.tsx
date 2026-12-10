@@ -703,6 +703,47 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
   });
 
+  it("opens a coordinator's draft from New coordinator while an ordinary draft holds words, and keeps those words as a saved draft", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const pickOctant = async () =>
+      user.click(
+        within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole(
+          "option",
+          { name: /Octant/ },
+        ),
+      );
+    await pressCompose(user, "New thread");
+    await pickOctant();
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Ordinary words",
+    );
+    expect(screen.queryByRole("heading", { name: "New coordinator" })).toBeNull();
+
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    await user.click(
+      within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
+        name: "Orchestrator",
+      }),
+    );
+    await user.click(await within(sidebar).findByRole("button", { name: "New coordinator" }));
+    await pickOctant();
+
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    expect(screen.queryByDisplayValue("Ordinary words")).toBeNull();
+    expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Ordinary words");
+  });
+
   it("keeps a draft started from a Project's row in that Project", async () => {
     const user = userEvent.setup();
     // The sidebar lists its Projects as rows, each with its own New chat (Chat

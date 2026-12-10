@@ -201,17 +201,20 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
 }
 
 /**
- * The composer's lazily loaded parts, fetched before anything mounts. The
+ * The lazily loaded parts scenes draw, fetched before anything mounts. The
  * draft stash registers its actions once its chunk arrives, and that turns
  * the box's + from a button into a menu; on a loaded CI runner the chunk came
  * after the picture, and ground-characters-dark-1280 drew the plain button
- * (2026-12-05). Once these modules are loaded, React's lazy resolves them at
- * once, well inside the frames the scene waits.
+ * (2026-12-05). The plan usage ring round the rail's face came late the same
+ * way, and ground scenes drew the face without it (2026-12-10). Once these
+ * modules are loaded, React's lazy resolves them at once, well inside the
+ * frames the scene waits.
  */
-function loadComposerParts(): Promise<unknown> {
+function loadLazyParts(): Promise<unknown> {
   return Promise.all([
     import("../composer/ComposerStashActions"),
     import("../context/ComposerContextMeter"),
+    import("../usage/RailUsageRing"),
   ]);
 }
 
@@ -256,7 +259,7 @@ if (import.meta.env.DEV) {
   // the component that loads it again.
   void Promise.all([
     loadBundledFaces().catch(() => undefined),
-    loadComposerParts().catch(() => undefined),
+    loadLazyParts().catch(() => undefined),
   ]).then(() =>
     createRoot(root).render(
       <StrictMode>
