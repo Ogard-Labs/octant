@@ -114,7 +114,7 @@ export interface ShellSidebarProps {
   readonly settings: ShellSettings;
   readonly workspace: WindowWorkspace;
   /**
-   * Chooses Work or Code from the switch at the end of the head's second row.
+   * Chooses Work or Code from the switch that heads the sidebar, above search.
    * Absent, or with one choice to offer, the head draws no switch.
    */
   readonly onSelectMode?: (mode: VisibleMode) => void;
@@ -466,18 +466,32 @@ export function ShellSidebar(props: ShellSidebarProps) {
               selection={props.environments.selection}
             />
           )}
-          {/* The list's head is two rows (maintainer decision, 2026-12-10).
-                The first finds and starts: the thread search, the row's
-                field, then New thread. The second says what the list shows:
-                the Project scope and the view-and-filter control, which the
-                list hands up into the slot, and the mode switch at the row's
-                end. The head was one row from 2026-12-07 with the switch in
-                the window's row; the maintainer asked for the switch back
-                here, and beside the scope in one row it left the scope's
-                name about 38px at the sidebar's default width. Home is on
-                the rail; a sidebar with no rail beside it keeps Home here,
-                because the start screen has no row of its own. */}
+          {/* The list's head (maintainer decisions, 2026-12-10). The mode
+                switch heads it, alone on its row at the list's start, as
+                the sidebar's title; at the end of the scope's row it read
+                as one more control beside the view. Then the row that finds
+                and starts: the thread search, the row's field, then New
+                thread. Last, what the list shows: the Project scope and the
+                view-and-filter control, which the list hands up into the
+                slot. Home is on the rail; a sidebar with no rail beside it
+                keeps Home here, because the start screen has no row of its
+                own. */}
           <div className="sidebar__head">
+            {props.onSelectMode === undefined || switchChoiceCount < 2 ? null : (
+              <div className="sidebar__head-mode">
+                <ModeSwitcher
+                  activeMode={activeMode}
+                  modes={modes}
+                  onSelectMode={(mode) => {
+                    if (mode !== "chat") props.onSelectMode?.(mode);
+                  }}
+                  {...(props.orchestrator === undefined
+                    ? {}
+                    : { orchestrator: props.orchestrator })}
+                  presentation={props.settings.modeSwitcherPresentation}
+                />
+              </div>
+            )}
             <div
               className="sidebar__head-row"
               {...(search === undefined ? {} : { "data-search-open": String(searchOpen) })}
@@ -516,19 +530,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
             </div>
             <div className="sidebar__head-row sidebar__head-scope">
               <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
-              {props.onSelectMode === undefined || switchChoiceCount < 2 ? null : (
-                <ModeSwitcher
-                  activeMode={activeMode}
-                  modes={modes}
-                  onSelectMode={(mode) => {
-                    if (mode !== "chat") props.onSelectMode?.(mode);
-                  }}
-                  {...(props.orchestrator === undefined
-                    ? {}
-                    : { orchestrator: props.orchestrator })}
-                  presentation={props.settings.modeSwitcherPresentation}
-                />
-              )}
             </div>
           </div>
           {searching && search?.results !== undefined ? (

@@ -270,12 +270,12 @@ describe("WindowControls", () => {
     ).toContain("margin-right: 0;");
   });
 
-  it("starts the sheet under the window's row while the sidebar is hidden, so no header keeps room for the controls", () => {
+  it("starts the page under the window's row while the sidebar is hidden, so no header keeps room for the controls", () => {
     // The sheet stepped aside for the controls with a notch whose outline
     // wrapped them, and the first header started after their measured reach;
     // the maintainer asked for those borders to go (2026-12-10).
     const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
-    expect(cssRule(wide, ".shell--sidebar-collapsed.shell-frame")).toContain(
+    expect(cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame")).toContain(
       "--octant-panel-gap-top: var(--oct-window-row-h);",
     );
     // The controls read the row's own top, which the sidebar's state never
