@@ -48,8 +48,8 @@ export interface DockPanelControls {
   readonly asked?: boolean;
   /** Each pane answers for its own tool: one unavailable tool never takes the others away. */
   readonly resolveSurface: (surface: RightUtilityDockSurfaceId) => RightUtilityDockResolution;
-  /** Takes a tab to another place among all of the panel's tabs. */
-  readonly onMoveTab: (tabId: string, toIndex: number) => void;
+  /** Takes a bar entry next to another one; the Browser's pages move as one entry. */
+  readonly onMoveTab: (tabId: string, neighbourId: string, after: boolean) => void;
   /** Splits the panel and shows the tab on the side not in front. */
   readonly onShowBeside: (tabId: string) => void;
   readonly onShowAlone: (tabId: string) => void;
@@ -166,9 +166,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   }
   /** Takes a tab next to another tab of the bar, before or after it. */
   function moveNextTo(tabId: string, neighbourId: string, after: boolean) {
-    const rest = state.tabs.filter((tab) => tab.id !== tabId);
-    const at = rest.findIndex((tab) => tab.id === neighbourId);
-    if (at >= 0) panel.onMoveTab(tabId, at + (after ? 1 : 0));
+    panel.onMoveTab(tabId, neighbourId, after);
   }
   function labelOf(tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) {
     const surface = surfaceOf(tab);

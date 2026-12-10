@@ -593,7 +593,7 @@ import {
   announcedBrowserSessionsHeld,
   changeDisplayedUtilityState,
   closeUtilityTabState,
-  moveUtilityTab,
+  moveBarEntry,
   openPullRequestUtilityTabState,
   openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
@@ -6081,8 +6081,8 @@ function LaunchedShell(
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
   }
-  function moveDockTab(tabId: string, toIndex: number) {
-    changeDockTiles((state) => moveUtilityTab(state, tabId, toIndex));
+  function moveDockTab(tabId: string, neighbourId: string, after: boolean) {
+    changeDockTiles((state) => moveBarEntry(state, tabId, neighbourId, after));
   }
   function resizeDockSplit(share: number) {
     changeDockTiles((state) => resizeUtilityTabSplit(state, share));

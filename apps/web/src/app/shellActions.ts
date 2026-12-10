@@ -327,7 +327,7 @@ export type ShellActions = {
   readonly selectCodeThread: (threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;
   /** Takes a side panel tab to another place among the panel's tabs. */
-  readonly moveDockTab: (tabId: string, toIndex: number) => void;
+  readonly moveDockTab: (tabId: string, neighbourId: string, after: boolean) => void;
   /** Splits the side panel and shows the tab on the side not in front. */
   readonly showDockTabBeside: (tabId: string) => void;
   /** Shows one tab alone again; every tab stays open. */

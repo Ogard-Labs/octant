@@ -14,7 +14,7 @@ import { withEnvironmentOpen } from "./dockEnvironmentCard";
 import {
   addUtilityTabState,
   closeUtilityTabState,
-  moveUtilityTab,
+  moveBarEntry,
   openUtilityTabState,
   resizeUtilityTabSplit,
   selectUtilityTabState,
@@ -123,7 +123,8 @@ function SidePanel(props: {
           narrow: props.narrow ?? false,
           resolveSurface:
             props.resolveSurface ?? ((id) => ({ kind: "surface", surface: surface(id) })),
-          onMoveTab: (id, toIndex) => setState((current) => moveUtilityTab(current, id, toIndex)),
+          onMoveTab: (id, neighbourId, after) =>
+            setState((current) => moveBarEntry(current, id, neighbourId, after)),
           onShowBeside: (id) => setState((current) => showUtilityTabBeside(current, id)),
           onShowAlone: (id) => setState((current) => showUtilityTabAlone(current, id)),
           onResizeSplit: (share) => setState((current) => resizeUtilityTabSplit(current, share)),
@@ -189,8 +190,8 @@ describe("the side panel", () => {
         pageIcon={(id) => (id === "browser" ? { src: ICON } : undefined)}
       />,
     );
-    // Every Browser page is a tab of its own, named for what it shows.
-    expect(tabNames()).toEqual(["Octant docs", "Terminal", "Review", "New tab"]);
+    // The Browser's pages stand together in the bar, named for what they show.
+    expect(tabNames()).toEqual(["Octant docs", "New tab", "Terminal", "Review"]);
     expect(tab("Terminal")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Terminal" })).toBeVisible();
     expect(screen.getByText("Live terminal")).toBeVisible();
@@ -337,11 +338,11 @@ describe("the side panel", () => {
     fireEvent.dragOver(chipOf("Octant docs"), { dataTransfer, clientX: 0 });
     expect(chipOf("Octant docs")).toHaveAttribute("data-drop", "before");
     fireEvent.drop(chipOf("Octant docs"), { dataTransfer, clientX: 0 });
-    expect(tabNames()).toEqual(["Review", "Octant docs", "Terminal", "New tab"]);
+    expect(tabNames()).toEqual(["Review", "Octant docs", "New tab", "Terminal"]);
     expect(chipOf("Octant docs")).not.toHaveAttribute("data-drop");
 
     await chooseFromMenu(user, "Review", "Move tab right");
-    expect(tabNames()).toEqual(["Octant docs", "Review", "Terminal", "New tab"]);
+    expect(tabNames()).toEqual(["Octant docs", "New tab", "Review", "Terminal"]);
     // The tab in front stays in front wherever the tabs go.
     expect(tab("Terminal")).toHaveAttribute("aria-selected", "true");
   });
