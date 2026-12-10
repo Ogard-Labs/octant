@@ -182,7 +182,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#646468",
+    defaultLight: "#58585c",
     defaultDark: "#9c9c9f",
   },
   {

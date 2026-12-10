@@ -151,7 +151,7 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
       "divider-strong": color(0.55, 0.015 * lean),
       "text-strong": color(0.24, 0.012),
       "text-primary": color(0.41, 0.013),
-      "text-secondary": color(0.485, 0.015),
+      "text-secondary": color(0.445, 0.015),
       "text-muted": color(0.525, 0.015),
       "text-faint": color(0.707, 0.012),
       selection: color(0.93, 0.025),

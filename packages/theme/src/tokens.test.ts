@@ -230,7 +230,7 @@ describe("theme semantic token catalog", () => {
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
       "text-strong": "#1f1f21",
       "text-primary": "#4a4a4e",
-      "text-secondary": "#646468",
+      "text-secondary": "#58585c",
       "text-muted": "#6e6e72",
       "text-faint": "#a0a0a4",
     });

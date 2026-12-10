@@ -147,7 +147,7 @@ fourth.
 | Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
 | Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
 | Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
-| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#646468` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#58585c` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
 | Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
 | Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
 | Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | A mark on what is chosen (a checked box, a slider); never a button's fill                                                                                           |
@@ -188,6 +188,8 @@ message's label) in the secondary ink, and the terminal UI keeps its dimmed hint
 in the secondary ink, which the terminal's dim takes a step down. The phone keeps
 its own type weights; the steps change only its inks. A plugin theme or a stored override of the reading ink made
 before the strong step colours titles too, as it did.
+
+_Why light secondary is `#58585c`._ Secondary (`#646468`) and meta (`#6e6e72`) were 10 units apart in light, so an idle thread title and its meta line read as one step; secondary now sits between the reading ink (`#4a4a4e`) and meta, at 6.38:1 on the shell's sidebar ground and 7.08:1 on the page (maintainer decision, 2026-12-10).
 
 _Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
 (`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every

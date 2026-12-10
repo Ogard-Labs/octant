@@ -25,7 +25,7 @@
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
   --oct-fg: light-dark(#4a4a4e, #b8b8ba);
-  --oct-muted: light-dark(#646468, #9c9c9f);
+  --oct-muted: light-dark(#58585c, #9c9c9f);
   --oct-meta: light-dark(#6e6e72, #858587);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
