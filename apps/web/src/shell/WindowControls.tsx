@@ -29,14 +29,16 @@ export interface WindowControlsProps {
   readonly onRecoverZen?: () => void;
   /**
    * The mode switch, after Forward, drawn here only while the list whose head
-   * holds it is hidden. With one mode enabled there is nothing to switch and
-   * nothing is drawn.
+   * holds it is hidden. With one choice to offer there is nothing to switch
+   * and nothing is drawn. Orchestrator is the last choice where it is given
+   * (shell/orchestratorView.ts).
    */
   readonly modes?: {
     readonly active: OctantMode;
     readonly enabled: ReadonlyArray<OctantMode>;
     readonly presentation: ModeSwitcherPresentation;
     readonly onSelect: (mode: VisibleMode) => void;
+    readonly orchestrator?: { readonly active: boolean; readonly onSelect: () => void };
   };
 }
 
@@ -86,13 +88,18 @@ export function WindowControls(props: WindowControlsProps) {
       />
       {!props.sidebarHidden ||
       props.modes === undefined ||
-      visibleModes(props.modes.enabled).length < 2 ? null : (
+      visibleModes(props.modes.enabled).length +
+        (props.modes.orchestrator !== undefined && props.modes.enabled.includes("code") ? 1 : 0) <
+        2 ? null : (
         <ModeSwitcher
           activeMode={props.modes.active}
           modes={props.modes.enabled}
           onSelectMode={(mode) => {
             if (mode !== "chat") props.modes?.onSelect(mode);
           }}
+          {...(props.modes.orchestrator === undefined
+            ? {}
+            : { orchestrator: props.modes.orchestrator })}
           presentation={props.modes.presentation}
         />
       )}

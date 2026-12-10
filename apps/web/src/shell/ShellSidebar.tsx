@@ -106,9 +106,14 @@ export interface ShellSidebarProps {
   readonly workspace: WindowWorkspace;
   /**
    * Chooses Work or Code from the switch at the end of the head's second row.
-   * Absent, or with one mode on, the head draws no switch.
+   * Absent, or with one choice to offer, the head draws no switch.
    */
   readonly onSelectMode?: (mode: VisibleMode) => void;
+  /**
+   * Orchestrator, the switch's last choice (shell/orchestratorView.ts). While
+   * it is active New thread starts a coordinator, and says so.
+   */
+  readonly orchestrator?: { readonly active: boolean; readonly onSelect: () => void };
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -283,8 +288,17 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // not read (maintainer decision, 2026-12-07).
   const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
   const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
+  const orchestratorActive = props.orchestrator?.active === true && activeMode === "code";
   const newThreadLabel =
-    newThreadId === undefined ? undefined : sidebarNavigationDescriptor(newThreadId).label;
+    newThreadId === undefined
+      ? undefined
+      : orchestratorActive
+        ? "New coordinator"
+        : sidebarNavigationDescriptor(newThreadId).label;
+  // Orchestrator is a choice of its own, so Code alone still has two to offer.
+  const switchChoiceCount =
+    visibleModes(modes).length +
+    (props.orchestrator !== undefined && modes.includes("code") ? 1 : 0);
   const destinationRows = destinationLayout.rows.filter((id) => !NEW_THREAD_DESTINATIONS.has(id));
   const secondaryActions = destinationLayout.menu.flatMap((descriptor) => {
     const action = navigationActions[descriptor.id];
@@ -462,13 +476,16 @@ export function ShellSidebar(props: ShellSidebarProps) {
               </div>
               <div className="sidebar__head-row sidebar__head-scope">
                 <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
-                {props.onSelectMode === undefined || visibleModes(modes).length < 2 ? null : (
+                {props.onSelectMode === undefined || switchChoiceCount < 2 ? null : (
                   <ModeSwitcher
                     activeMode={activeMode}
                     modes={modes}
                     onSelectMode={(mode) => {
                       if (mode !== "chat") props.onSelectMode?.(mode);
                     }}
+                    {...(props.orchestrator === undefined
+                      ? {}
+                      : { orchestrator: props.orchestrator })}
                     presentation={props.settings.modeSwitcherPresentation}
                   />
                 )}

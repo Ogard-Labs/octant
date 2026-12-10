@@ -692,7 +692,8 @@ import {
 import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
-import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { orchestratorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { readOrchestratorView, writeOrchestratorView } from "./shell/orchestratorView";
 import {
   CodeThreadControllerSlots,
   createCodeThreadControllers,
@@ -1630,6 +1631,11 @@ function LaunchedShell(
   // The Thread Search query lives here as well as in the overlay, because the
   // archived half of the Chat listing is fetched from the host per query.
   const [searchQuery, setSearchQuery] = useState("");
+  // Orchestrator: Code with its list narrowed to coordinators. The window keeps
+  // it; the host is told nothing (shell/orchestratorView.ts).
+  const [orchestratorView, setOrchestratorView] = useState(() =>
+    readOrchestratorView(globalThis.localStorage),
+  );
   const [preferredWorkKind, setPreferredWorkKind] = useState<WorkKind | undefined>(() =>
     readPreferredWorkKind(globalThis.localStorage),
   );
@@ -7062,7 +7068,7 @@ function LaunchedShell(
     );
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
-      codeThreads: codeSidebarThreads,
+      codeThreads: orchestratorView ? orchestratorThreads(codeSidebarThreads) : codeSidebarThreads,
       workThreads: workProjectThreads,
     });
 
@@ -7163,6 +7169,7 @@ function LaunchedShell(
     codeController.status,
     listedCodeThreads,
     codeProviderRequestsByThreadId,
+    orchestratorView,
     snoozeClockNow,
     providerController.instances,
     workNavigation.navigation,
@@ -7541,6 +7548,7 @@ function LaunchedShell(
       handleDraftCreateThread,
       handleSelectCreateHost,
       handleSelectVisibleMode,
+      selectOrchestrator,
       loadCodeBoard,
       markChatThreadRead: chatController.markThreadRead,
       markCodeFollowUp: codeController.markFollowUp,
@@ -9139,6 +9147,12 @@ function LaunchedShell(
   ) {
     setNewThreadProjectList(undefined);
     if (projectId !== undefined) {
+      // On Orchestrator, New thread starts a coordinator in the picked Project.
+      // A kept draft being taken in is an ordinary thread's and stays one.
+      if (orchestratorView && mode === "code" && takeIn === undefined) {
+        void openCoordinatorDraftInProject(projectId);
+        return;
+      }
       void openDraftInProject(projectId, { takeIn });
       return;
     }
@@ -9355,6 +9369,12 @@ function LaunchedShell(
   // person used last, so leaving for Code and coming back lands where they were.
   function handleSelectVisibleMode(mode: VisibleMode) {
     if (mode === "code") {
+      // Code chosen from Orchestrator only widens the list again; the page the
+      // person is on stays, since the mode under it has not changed.
+      if (orchestratorView && activeMode === "code") {
+        keepOrchestratorView(false);
+        return;
+      }
       handleSelectMode("code");
       return;
     }
@@ -9373,7 +9393,22 @@ function LaunchedShell(
     void controller.openDraftThread(kind);
   }
 
+  function keepOrchestratorView(on: boolean) {
+    setOrchestratorView(on);
+    writeOrchestratorView(on, globalThis.localStorage);
+  }
+
+  // Orchestrator is Code with its list narrowed, so reaching it from Work is a
+  // switch to Code first. From Code nothing moves but the list.
+  function selectOrchestrator() {
+    if (activeMode !== "code") handleSelectMode("code");
+    keepOrchestratorView(true);
+  }
+
   function handleSelectMode(mode: OctantMode) {
+    // Asking for a mode by name ends Orchestrator; `selectOrchestrator` turns
+    // it on again after this.
+    keepOrchestratorView(false);
     markInteraction("renderer", "mode-switch-requested");
     markInteractionAfterPaint("mode-switch");
     setProjectsListOpen(false);
@@ -11241,6 +11276,7 @@ function LaunchedShell(
             <WindowControlsContainer
               actions={actions}
               activeMode={activeMode}
+              orchestratorView={orchestratorView}
               chatEnabled={(presentedShellSettings ?? controller.settings)?.chatEnabled ?? true}
               modeSwitcherPresentation={
                 (presentedShellSettings ?? controller.settings)?.modeSwitcherPresentation ??
@@ -11294,6 +11330,7 @@ function LaunchedShell(
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
                   activeMode={activeMode}
+                  orchestratorView={orchestratorView}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={homeOpen}

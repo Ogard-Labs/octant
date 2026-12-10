@@ -92,6 +92,7 @@ export interface SidebarContainerProps {
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "handleSelectVisibleMode"
+    | "selectOrchestrator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -159,6 +160,8 @@ export interface SidebarContainerProps {
   readonly activeChatThreadId?: ChatThreadId;
   readonly activeCodeThreadId?: CodeThreadId;
   readonly activeMode: OctantMode;
+  /** The window is on Orchestrator: Code narrowed to its coordinators. */
+  readonly orchestratorView: boolean;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -290,6 +293,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     workStatus,
     workspace,
   } = props;
+  const orchestrator = useMemo(
+    () => ({ active: props.orchestratorView, onSelect: actions.selectOrchestrator }),
+    [actions.selectOrchestrator, props.orchestratorView],
+  );
   const {
     enterZen,
     openAgentsCenter,
@@ -772,6 +779,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       <ShellSidebar
         drafts={props.drafts}
         onSelectMode={actions.handleSelectVisibleMode}
+        orchestrator={orchestrator}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}

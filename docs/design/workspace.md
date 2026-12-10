@@ -653,7 +653,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **Menus.** A Code Project's sidebar menu has **New coordinator**, which
+- **Menus.** A Code Project's sidebar menu has **New coordinator**, and so
+  does New thread while the mode switch is on Orchestrator
+  ([Sidebar](#sidebar)). It
   opens the ordinary Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first
   message is sent. The heading says in one line what a coordinator does, with
@@ -3608,6 +3610,23 @@ decision, 2026-12-10). From 2026-12-07 the pair stood among the window's
 controls in both sidebar states, and for a day it headed the rail as a tray
 stood on end; the maintainer asked for it back in the sidebar's head, where it
 stood before the rail.
+
+**Orchestrator.** The switch has a third choice after Code, a network mark
+named Orchestrator, offered while Code is on (maintainer request, 2026-12-10).
+It is not a mode. The server's mode is Code, every thread it lists is a Code
+thread with Code's authority, and the host is told nothing: it is a view this
+window keeps (local storage, so a reload returns to it). It narrows the sidebar's
+thread list, in every arrangement, to coordinators and the workers the sidebar
+lists ([Coordinators](#coordinators)); Home, the board, search, Needs you and
+the Inbox are not narrowed. New thread is named New coordinator while it is
+on: it asks for the Project as always and opens the New coordinator draft
+there, and with no Code Project it opens Code's ordinary New thread, where a
+folder can be added. Chosen from Work, it switches to Code first. Choosing
+Code from Orchestrator widens the list and leaves the open page where it is;
+choosing any mode ends the view. With Code the only mode on, the switch still
+stands, as Code and Orchestrator. A coordinator could be started only from a
+Code Project's own menu, which was hard to find. The remote client's own
+switch and the phone do not offer it.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is

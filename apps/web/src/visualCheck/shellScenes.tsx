@@ -376,8 +376,11 @@ const CHROME_ACTIONS = {
   handleSelectVisibleMode: noop,
   openThreadSearch: noop,
   recoverZen: async () => undefined,
+  selectOrchestrator: noop,
   startNewThreadDraft: noop,
 };
+/** The switch's third choice as the app offers it, with Code the one chosen. */
+const ORCHESTRATOR_OFF = { active: false, onSelect: noop };
 
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
 const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
@@ -614,6 +617,7 @@ function ShellWindowScene(props: {
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
               activeMode="code"
+              orchestratorView={false}
               chatEnabled={settings.chatEnabled}
               modeSwitcherPresentation={settings.modeSwitcherPresentation}
               presentedSidebarCollapsed={sidebarHidden}
@@ -632,6 +636,7 @@ function ShellWindowScene(props: {
           sidebar={
             <ShellSidebar
               onSelectMode={noop}
+              orchestrator={ORCHESTRATOR_OFF}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}

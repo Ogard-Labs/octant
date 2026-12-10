@@ -164,6 +164,8 @@ export type ShellActions = {
   readonly handleDraftCreateThread: NonNullable<WorkspaceViewProps["onDraftCreateThread"]>;
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly handleSelectVisibleMode: (mode: VisibleMode) => void;
+  /** The switch's Orchestrator choice: Code, narrowed to its coordinators. */
+  readonly selectOrchestrator: () => void;
   readonly loadCodeBoard: NonNullable<Parameters<typeof DockThreadOverviewContent>[0]["loadBoard"]>;
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
