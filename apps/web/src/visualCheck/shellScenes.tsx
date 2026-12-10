@@ -893,7 +893,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
-        if (window.desktop) await drawn(".floating-environment .environment-open-in__action")();
+        if (window.desktop) await drawn(".floating-environment .environment-open-in__menu")();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
