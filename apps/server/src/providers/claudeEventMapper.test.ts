@@ -4141,4 +4141,24 @@ describe("mapClaudeToolRequest", () => {
 
     for (const secret of secrets) expect(serialized).not.toContain(secret);
   });
+
+  it("shows a bounded, secret-redacted single-line preview of REPL code in approval descriptions", () => {
+    const result = mapClaudeToolRequest(
+      context(),
+      toolRequest({
+        toolName: "REPL",
+        input: {
+          code: "const token = 'sk-ant-secretvalue1234567890';\nconst out = await $`git status`.text();\nreturn out;",
+        },
+      }),
+    );
+    expect(result.kind).toBe("approval");
+    if (result.kind !== "approval" || result.request.event.kind !== "approval-request") return;
+    expect(result.request.event.action).toBe("REPL");
+    expect(result.request.event.description).toContain("REPL ·");
+    expect(result.request.event.description).toContain("git status");
+    expect(result.request.event.description).toContain("[redacted]");
+    expect(result.request.event.description).not.toContain("sk-ant-secretvalue1234567890");
+    expect(result.request.event.description).not.toContain("\n");
+  });
 });

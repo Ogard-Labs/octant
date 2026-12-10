@@ -106,6 +106,24 @@ describe.skipIf(process.platform === "win32" || executable === undefined)(
         result: { subtype: "success", is_error: false },
       });
     }, 35000);
+
+    it("suppresses Code Mode on the real Claude Code runtime when process env sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 even if settings.env sets 1", () => {
+      const result = spawnSync(
+        process.execPath,
+        [fixture, executable ?? "", "default", "code-mode-suppressed"],
+        { encoding: "utf8", timeout: 30000 },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toMatchObject({
+        notifications: expect.arrayContaining([
+          expect.objectContaining({
+            key: "code-mode-opt-in",
+            text: expect.stringMatching(/off value in the environment/i),
+          }),
+        ]),
+        result: { subtype: "success", is_error: false },
+      });
+    }, 35000);
     it.skipIf(!nativeSandboxReady)(
       "permits a native sandbox write inside the Project and denies the same write outside it, with an unrestricted control",
       () => {

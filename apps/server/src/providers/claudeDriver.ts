@@ -176,6 +176,14 @@ const CLAUDE_PROMPT_HOOK_RELEASE = [2, 1, 211] as const;
  * `onFailure: "block"` hook support).
  */
 export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
+/**
+ * First Claude Code release whose resume path usually falls back to ordinary
+ * tools when a Code Mode session is resumed with Code Mode off. Earlier
+ * releases (2.1.330–2.1.338) refuse that resume outright.
+ */
+const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
+const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
+  "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 
 /**
  * Claude Code saves hook context longer than 10,000 characters to a file and
@@ -901,15 +909,17 @@ function claudeConfinedTarget(
  * Tools whose ask stays Octant's own even where the person's permission rules
  * would allow them: a question needs the person's answer, a publish snapshots
  * the file the person approves, a wake-up is answered by Octant from the
- * thread's schedule and must never run in the runtime, and a workflow's script
- * runs as JavaScript in the runtime process, outside the command sandbox, so
- * the person approves each start below Full access (maintainer decision,
- * 2026-11-14).
+ * thread's schedule and must never run in the runtime, a workflow's script
+ * runs as JavaScript in the runtime process outside the command sandbox, and
+ * Code Mode's `REPL` executes generated JavaScript in Claude's own process
+ * outside the command sandbox without prompting by default unless the hook
+ * asks (hard line: unreviewed code outside the sandbox asks below Full access).
  */
 const CLAUDE_OCTANT_ASKED_TOOLS = new Set<string>([
   "AskUserQuestion",
   CLAUDE_ARTIFACT_TOOL,
   CLAUDE_WORKFLOW_TOOL,
+  "REPL",
   ...CLAUDE_WAKEUP_TOOLS,
   ...CLAUDE_LEVEL_CHANGE_TOOLS,
 ]);
@@ -4332,6 +4342,7 @@ function makeConnection(
       let apiKey: string | undefined;
       let scope: Scope.Closeable | undefined;
       let state: SessionState | undefined;
+      let resumingCodeModeWithoutCodeMode = false;
       try {
         // On a server Claude Code signs in as that server's login; no
         // credential of this host goes there.
@@ -4661,16 +4672,19 @@ function makeConnection(
           singleUse: input.singleUse === true,
           hostOptedOut: claudeHostOptedOutOfCodeMode(environment.environment),
         });
-        // Claude Code refuses to resume a Code Mode session without
-        // CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1. Preserve the narrower Plan or
-        // Strict posture (and off toggle) and surface a stale-resume refusal
-        // before launching, leaving the stored resume identity intact so
-        // returning to an eligible posture still resumes natively.
-        if (resumeSessionId !== undefined && resumedCodeMode && !offersCodeMode) {
-          throw failure(
-            "stale-resume",
-            "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.",
-          );
+        // Claude Code 2.1.330–2.1.338 refuses to resume a Code Mode session
+        // without CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1. Starting in 2.1.339,
+        // resuming with Code Mode off usually moves the session to ordinary
+        // tools instead of refusing, so 2.1.339+ is allowed to resume under
+        // the narrower posture (with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0)
+        // and any runtime startup refusal still maps to stale-resume below.
+        resumingCodeModeWithoutCodeMode =
+          resumeSessionId !== undefined && resumedCodeMode && !offersCodeMode;
+        if (
+          resumingCodeModeWithoutCodeMode &&
+          !isAtLeastRelease(runtimeVersion, CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE)
+        ) {
+          throw failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE);
         }
         // A session whose host answers level changes puts Claude's own
         // `EnterPlanMode` and, from Plan, `ExitPlanMode` to the person as level
@@ -5862,7 +5876,7 @@ function makeConnection(
         if (input.singleUse === true) return state;
         const recordsCodeMode =
           resumeSessionId !== undefined
-            ? resumedCodeMode
+            ? resumedCodeMode && offersCodeMode && !state.codeModeRefused
             : offersCodeMode && !state.codeModeRefused;
         const identity = {
           providerInstanceId: options.instanceId,
@@ -5883,6 +5897,16 @@ function makeConnection(
           await release(state);
         } else if (scope !== undefined) {
           await Effect.runPromise(Scope.close(scope, Exit.void));
+        }
+        if (
+          resumingCodeModeWithoutCodeMode &&
+          !signal.aborted &&
+          typeof error === "object" &&
+          error !== null &&
+          "category" in error &&
+          (error.category === "protocol" || error.category === "provider-failed")
+        ) {
+          throw failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE);
         }
         throw error;
       }

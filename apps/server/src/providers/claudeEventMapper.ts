@@ -2042,10 +2042,10 @@ function approvalTarget(
   request: ClaudeToolRequest,
 ): string | undefined {
   const input = request.input;
-  if (CLAUDE_COMMAND_TOOLS.has(request.toolName)) {
-    const command = input.command;
-    if (typeof command !== "string") return undefined;
-    let line = command.replace(/\s+/g, " ");
+  if (CLAUDE_COMMAND_TOOLS.has(request.toolName) || request.toolName === "REPL") {
+    const raw = request.toolName === "REPL" ? input.code : input.command;
+    if (typeof raw !== "string") return undefined;
+    let line = raw.replace(/\s+/g, " ");
     for (let pass = 0; pass < 5; pass += 1) {
       SECRET_SHAPED.lastIndex = 0;
       if (!SECRET_SHAPED.test(line)) break;

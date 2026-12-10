@@ -2043,6 +2043,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               cwd: input.projectRoot,
               env: {
                 ...input.authEnvironment,
+                // Explicitly suppress Code Mode whenever Octant did not opt in:
+                // Claude Code treats a `0` in the process environment as
+                // overriding `1` in host env or `~/.claude/settings.json`,
+                // preventing Code Mode from activating without Octant's `REPL`
+                // PreToolUse matcher.
+                ...(input.codeMode === true ? {} : { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }),
                 // The runtime says when it goes idle, so the driver can tell a
                 // turn it starts by itself from a queued notice from the end
                 // of the person's turn.

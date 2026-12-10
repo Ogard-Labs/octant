@@ -17,7 +17,8 @@ const pinNativeLaunch =
     : undefined;
 const boundaryProbe = process.argv[4]?.endsWith("boundary") === true;
 const codeModeHookFailure = process.argv[4] === "code-mode-hook-failure";
-const codeModeProbe = process.argv[4] === "code-mode" || codeModeHookFailure;
+const codeModeSuppressed = process.argv[4] === "code-mode-suppressed";
+const codeModeProbe = process.argv[4] === "code-mode" || codeModeHookFailure || codeModeSuppressed;
 const boundaryOptions = process.argv[5] === undefined ? {} : JSON.parse(process.argv[5]);
 let calls = 0,
   permissionCalls = 0,
@@ -131,6 +132,7 @@ try {
     ANTHROPIC_API_KEY: "offline-protocol-fixture",
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${address.port}`,
     ...(codeModeProbe ? {} : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }),
+    ...(codeModeSuppressed ? { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" } : {}),
     DISABLE_TELEMETRY: "1",
   };
   session = query({

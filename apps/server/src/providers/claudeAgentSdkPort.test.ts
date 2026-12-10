@@ -4104,14 +4104,21 @@ describe("Claude running as itself", () => {
     ]);
   });
 
-  test("omits Code Mode settings.env and hook onFailure when Code Mode is off", async () => {
+  test("explicitly suppresses Code Mode in process env and omits hook onFailure when Code Mode is off, even if host env sets 1", async () => {
     const harness = makeHarness([safeRuntimeInitialization]);
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const query = yield* harness.port.openQuery(openInput);
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            authEnvironment: {
+              ...openInput.authEnvironment,
+              CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1",
+            },
+          });
           yield* Stream.runHead(query.messages);
           expect(harness.invocation?.options.settings?.env).toBeUndefined();
+          expect(harness.invocation?.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe("0");
           expect(harness.invocation?.options.hooks.PreToolUse).toHaveLength(1);
           expect(harness.invocation?.options.hooks.PreToolUse[0]?.matcher).toBeUndefined();
           expect(harness.invocation?.options.hooks.PreToolUse[0]?.onFailure).toBeUndefined();

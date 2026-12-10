@@ -19,7 +19,7 @@ const CLAUDE_CODE_MODE_MIN_RELEASE = [2, 1, 330] as const;
 
 /** What enabling Code Mode changes, said the same way under the switch and in the dialog. */
 export const CLAUDE_CODE_MODE_WARNING =
-  "Code Mode is experimental and may change or fall back to ordinary tools in any Claude Code release. Generated JavaScript runs in Claude’s own process outside the command sandbox, and sessions started in Code Mode can only be resumed with Code Mode on.";
+  "Code Mode is experimental and may change or fall back to ordinary tools in any Claude Code release. Generated JavaScript runs in Claude’s own process outside the command sandbox, and resuming a Code Mode session with Code Mode off may fall back permanently to ordinary tools or require Code Mode to stay on in older releases.";
 
 const ENABLES =
   "Lets Work and Code threads outside Plan and Strict run Claude Code’s experimental Code Mode.";
@@ -55,7 +55,7 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
         }
         label="Enable Claude Code Mode"
         scope="host"
-        settingId={settingId}
+        settingId={`provider-${props.instance.id}-claude-code-mode`}
       >
         <OctantSwitch
           checked={checked}

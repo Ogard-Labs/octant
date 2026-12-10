@@ -46,7 +46,7 @@ describe("Enable Claude Code Mode", () => {
     expect(toggle).not.toBeChecked();
     expect(screen.getByText(warning)).toBeVisible();
     expect(screen.getByText(/outside the command sandbox/)).toBeVisible();
-    expect(screen.getByText(/only be resumed with Code Mode on/)).toBeVisible();
+    expect(screen.getByText(/resuming a Code Mode session with Code Mode off/)).toBeVisible();
     expect(toggle).toHaveAccessibleDescription(warning);
   });
 

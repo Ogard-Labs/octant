@@ -494,9 +494,11 @@ Code's experimental Code Mode on Claude Code 2.1.330 or later, without lifting
 Octant's telemetry guards. Under the switch a standing warning-tone notice says
 that Code Mode is experimental and may change or fall back to ordinary tools in
 any Claude Code release, that generated JavaScript runs in Claude's own process
-outside the command sandbox, and that sessions started in Code Mode can only be
-resumed with Code Mode on. Turning the switch on opens a confirmation that
-repeats the warning, with Cancel focused; turning it off needs no confirmation.
+outside the command sandbox, and that resuming a Code Mode session with Code
+Mode off may fall back permanently to ordinary tools (Claude Code 2.1.339+) or
+require Code Mode to stay on in older releases. Turning the switch on opens a
+confirmation that repeats the warning, with Cancel focused; turning it off needs
+no confirmation.
 A gateway account cannot enable it ("Claude Code Mode does not work through a
 gateway account"), and an install whose probed version is older than 2.1.330
 disables enabling with the installed version named.

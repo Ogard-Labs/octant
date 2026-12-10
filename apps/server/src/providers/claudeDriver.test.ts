@@ -1004,7 +1004,9 @@ describe("Claude execution policy", () => {
         ).resolves.toMatchObject({
           behavior: executionPolicy === "full-access" ? "allow" : "ask",
         });
-        // A worktree switch and in-process code take the shell's rules.
+        // A worktree switch takes the shell's rules; Code Mode runs `REPL`
+        // without prompting by default, so Octant forces an explicit `"ask"`
+        // below Full access instead of deferring to `"own-rules"`.
         await expect(tool("EnterWorktree", { name: "x" }, "worktree")).resolves.toEqual({
           behavior: asked,
         });
@@ -1012,7 +1014,7 @@ describe("Claude execution policy", () => {
           behavior: asked,
         });
         await expect(tool("REPL", { code: "1 + 1" }, "repl")).resolves.toEqual({
-          behavior: asked,
+          behavior: executionPolicy === "full-access" ? "allow" : "ask",
         });
       } finally {
         await acquired.close();
@@ -1881,10 +1883,12 @@ describe("Claude execution policy", () => {
     await acquired.close();
     await expect(asked).resolves.toMatchObject({ behavior: "deny" });
     await Effect.runPromise(Fiber.join(subscriber));
-    // Plan, a question, and a wake-up keep Octant's own ask.
+    // Plan, a question, a wake-up, and REPL keep Octant's own ask.
     expect(claudeOwnRulesDecide("plan", "Bash")).toBe(false);
     expect(claudeOwnRulesDecide("approval-gated", "AskUserQuestion")).toBe(false);
     expect(claudeOwnRulesDecide("auto-accept-edits", "ScheduleWakeup")).toBe(false);
+    expect(claudeOwnRulesDecide("approval-gated", "REPL", false)).toBe(false);
+    expect(claudeOwnRulesDecide("auto-accept-edits", "REPL", false)).toBe(false);
     expect(claudeOwnRulesDecide("auto-accept-edits", "Bash")).toBe(true);
   });
 
@@ -11678,10 +11682,104 @@ describe("Claude Code Mode", () => {
     }
   });
 
-  it("refuses resuming a Code Mode session with stale-resume when switched to Plan, Strict, or Code Mode off, while keeping its identity intact for returning", async () => {
+  it.each(["approval-gated", "auto-accept-edits"] as const)(
+    "forces an Octant approval showing REPL code before unsandboxed JavaScript runs at %s outside Strict",
+    async (executionPolicy) => {
+      const f = harness("subscription", "current-session", {
+        runtimeVersion: "2.1.339",
+        codeMode: () => true,
+      });
+      const acquired = await acquire(f.driver, "code");
+      const approvals: Array<{
+        readonly requestId: string;
+        readonly action: string;
+        readonly description: string;
+      }> = [];
+      const subscription = Effect.runFork(
+        Stream.runForEach(Stream.unwrap(acquired.connection.subscribe), (event) =>
+          Effect.sync(() => {
+            if (event.kind === "approval-request") {
+              approvals.push({
+                requestId: event.requestId,
+                action: event.action,
+                description: event.description,
+              });
+            }
+          }),
+        ),
+      );
+      try {
+        await Effect.runPromise(
+          acquired.connection.start({
+            sessionId,
+            modelId,
+            executionPolicy,
+            strict: false,
+            nativeSetup: {
+              subagents: false,
+              webTools: false,
+              skills: true,
+              toolServers: false,
+              hooks: false,
+              projectCode: false,
+            },
+          }),
+        );
+        const open = f.opens[0]!;
+        expect(open.codeMode).toBe(true);
+        await Effect.runPromise(
+          acquired.connection.send({
+            sessionId,
+            prompt: "Run in Code Mode",
+            attachments: [],
+            tools: [],
+          }),
+        );
+        const signal = new AbortController().signal;
+        const replInput = { code: "const out = await $`git status`.text();\nreturn out;" };
+        // Even with the person's own Claude rules loaded, REPL never falls
+        // through to "own-rules" below Full access: PreToolUse forces "ask".
+        await expect(
+          open.preToolUse({
+            sessionId: "sdk-session-1",
+            projectRoot,
+            toolName: "REPL",
+            input: replInput,
+            toolUseId: "toolu_repl_guarded_1",
+            signal,
+          }),
+        ).resolves.toEqual({ behavior: "ask" });
+
+        const decision = open.canUseTool({
+          toolName: "REPL",
+          input: replInput,
+          toolUseId: "toolu_repl_guarded_1",
+          signal,
+        });
+        await vi.waitFor(() => expect(approvals).toHaveLength(1));
+        expect(approvals[0]?.action).toBe("REPL");
+        expect(approvals[0]?.description).toContain("REPL ·");
+        expect(approvals[0]?.description).toContain("git status");
+
+        await Effect.runPromise(
+          acquired.connection.answerApproval({
+            sessionId,
+            requestId: approvals[0]!.requestId,
+            approved: false,
+          }),
+        );
+        await expect(decision).resolves.toMatchObject({ behavior: "deny" });
+      } finally {
+        await Effect.runPromise(Fiber.interrupt(subscription));
+        await acquired.close();
+      }
+    },
+  );
+
+  it("refuses resuming a Code Mode session with stale-resume before 2.1.339 when switched to Plan, Strict, or Code Mode off, while keeping its identity intact for returning", async () => {
     let codeModeEnabled = true;
     const f = harness("subscription", "current-session", {
-      runtimeVersion: "2.1.339",
+      runtimeVersion: "2.1.335",
       codeMode: () => codeModeEnabled,
     });
     const acquired = await acquire(f.driver, "code");
@@ -11703,7 +11801,7 @@ describe("Claude Code Mode", () => {
       expect(storedBefore?.codeMode).toBe(true);
       await Effect.runPromise(acquired.connection.stop(sessionId));
 
-      // Switching to Plan refuses with stale-resume before opening a query.
+      // Switching to Plan refuses with stale-resume before opening a query on 2.1.330–2.1.338.
       const planFailure = await Effect.runPromise(
         Effect.flip(
           acquired.connection.resume({
@@ -11763,6 +11861,81 @@ describe("Claude Code Mode", () => {
       );
       expect(f.opens).toHaveLength(2);
       expect(f.opens[1]?.codeMode).toBe(true);
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it("lets Claude Code 2.1.339+ resume a Code Mode session with ordinary tools in Plan or Strict, clears codeMode once resumed, and maps a runtime refusal to stale-resume", async () => {
+    const f = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.341",
+      codeMode: () => true,
+    });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const started = await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const cursor = started.resumeCursor!;
+      await Effect.runPromise(acquired.connection.stop(sessionId));
+
+      // On 2.1.339+, if the runtime declines to resume a Code Mode session in
+      // Strict, Octant maps the startup refusal to stale-resume and keeps the
+      // stored resume identity intact.
+      const openQuerySpy = vi.spyOn(f.sdk, "openQuery").mockImplementationOnce(() =>
+        Effect.fail({
+          category: "protocol",
+          message: "Claude refused resuming Code Mode session.",
+        }),
+      );
+      const refused = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.resume({
+            sessionId,
+            modelId,
+            resumeCursor: cursor,
+            executionPolicy: "approval-gated",
+            strict: true,
+          }),
+        ),
+      );
+      openQuerySpy.mockRestore();
+      expect(refused.category).toBe("stale-resume");
+      expect(
+        (
+          await f.resumeIdentityPort.lookup(
+            { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+            new AbortController().signal,
+          )
+        )?.codeMode,
+      ).toBe(true);
+
+      // When Claude Code 2.1.339+ accepts the ordinary-tools resume in Plan,
+      // Code Mode stays suppressed and codeMode is cleared on the stored identity.
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId,
+          modelId,
+          resumeCursor: cursor,
+          executionPolicy: "plan",
+          strict: false,
+        }),
+      );
+      expect(f.opens).toHaveLength(2);
+      expect(f.opens[1]?.codeMode).toBeUndefined();
+      expect(
+        (
+          await f.resumeIdentityPort.lookup(
+            { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+            new AbortController().signal,
+          )
+        )?.codeMode,
+      ).toBeUndefined();
     } finally {
       await acquired.close();
     }
