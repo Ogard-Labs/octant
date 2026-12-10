@@ -1214,7 +1214,7 @@ failed, never painted.
 | `--oct-nav-row-h`               | 32px        | 28px    |
 | Settings row minimum            | 52px        | 44px    |
 | Dock card row                   | 44px        | 32px    |
-| Environment row                 | 32px        | 32px    |
+| Environment row                 | 28px        | 28px    |
 | `--oct-thread-gutter`           | 40px        | 32px    |
 | Composer prompt padding (block) | 12px        | 8px     |
 
@@ -1656,9 +1656,11 @@ outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays 
 by Close, by its button at the end of the thread's header or by Escape while
 focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
-and a right-aligned muted plain-text detail (32px tall, filled only by the
-pointer; a row that opens something draws no chevron and keeps no room for one, as
-the hover fill and the pointer already say it opens), and a hairline between sections and none
+and a right-aligned muted plain-text detail (28px tall, the menu row's height,
+filled only by the pointer; a row that opens a menu ends in a 12px chevron in
+the meta ink on the content edge, and a row that opens a tool draws none, as the
+hover fill and the pointer already say it opens; maintainer decision,
+2026-12-10), and a hairline between sections and none
 between rows. Every row ends on one trailing edge, and a row's action is one
 style: a 28px ghost icon button whose glyph ends on that edge.
 The list keeps 8px under its last row.

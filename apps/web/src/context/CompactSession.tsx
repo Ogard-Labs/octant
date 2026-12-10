@@ -1,6 +1,7 @@
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
 import { useId, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ChevronsDownUp } from "../ui/icons";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import type { ComposerCompaction } from "./composerContextMeterScope";
 import {
@@ -32,6 +33,8 @@ export function CompactionNotOffered(props: {
  */
 export function CompactSessionButton(props: {
   readonly className?: string;
+  /** Draw it as an Environment row, a glyph and the name, rather than a button. */
+  readonly row?: boolean;
   readonly offer: CompactionOffer;
   readonly onRequest: () => void;
   readonly starting: boolean;
@@ -43,23 +46,41 @@ export function CompactSessionButton(props: {
     <>
       {/* Focusable while refused, so the reason reaches keyboard and screen
           reader users as well as the pointer's tooltip. */}
-      <OctantButton
-        aria-describedby={reason === undefined ? undefined : reasonId}
-        className={
-          props.className === undefined
-            ? "compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50"
-            : `compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50 ${props.className}`
-        }
-        disabled={reason !== undefined || props.starting}
-        focusableWhenDisabled
-        onClick={props.onRequest}
-        size="sm"
-        title={reason}
-        type="button"
-        variant="secondary"
-      >
-        Compact session
-      </OctantButton>
+      {props.row === true ? (
+        <OctantButton
+          aria-describedby={reason === undefined ? undefined : reasonId}
+          className="environment-row environment-link compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50"
+          disabled={reason !== undefined || props.starting}
+          focusableWhenDisabled
+          onClick={props.onRequest}
+          title={reason}
+          type="button"
+          variant="bare"
+        >
+          <span aria-hidden="true" className="environment-tile">
+            <ChevronsDownUp size={16} />
+          </span>
+          <span className="environment-row__title">Compact session</span>
+        </OctantButton>
+      ) : (
+        <OctantButton
+          aria-describedby={reason === undefined ? undefined : reasonId}
+          className={
+            props.className === undefined
+              ? "compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50"
+              : `compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50 ${props.className}`
+          }
+          disabled={reason !== undefined || props.starting}
+          focusableWhenDisabled
+          onClick={props.onRequest}
+          size="sm"
+          title={reason}
+          type="button"
+          variant="secondary"
+        >
+          Compact session
+        </OctantButton>
+      )}
       {reason === undefined ? null : (
         <span className="sr-only" id={reasonId}>
           {reason}

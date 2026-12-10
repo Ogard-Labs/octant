@@ -4307,9 +4307,12 @@ short text has the full reason as tooltip and description. "Changes" follows,
 with Commit or push and Create pull request as plain action rows only where they could do something (see "What the card shows at rest"). A section is a
 muted 12px sentence-case label over rows; a row is a 16px muted icon, a 13px
 label in body ink and an optional right-aligned detail in muted ink as plain
-text (no chip, no border), 32px tall, filled across its width by the pointer
-only, with no ring on click and no chevron on a row that opens something (the
-fill and the pointer say it opens). The label ellipsises first; the detail keeps its whole value. A
+text (no chip, no border), 28px tall (the menu row's height; 32px until
+2026-12-10), filled across its width by the pointer only, with no ring on
+click. A row that opens a menu (Branch, Delivers, and Open in's chevron) ends in a
+12px chevron in the meta ink on the content edge; a row that opens a tool draws
+none, as the fill and the pointer say it opens (maintainer decision,
+2026-12-10). The label ellipsises first; the detail keeps its whole value. A
 hairline sets sections apart and rows have none.
 
 A native Browser page gives way to the card: while the card overlaps the page's
@@ -4639,20 +4642,22 @@ gives way at its end so it ends 12px before the card; the rule reads the pane's 
 width, so a pane too narrow to keep a 360px column beside the card (under about
 710px) gives no room and the card lies over the column, as in a window 680px wide
 or less. Pinned it keeps its own column, unchanged, in a pane of 709px or more,
-and floats in a narrower one. Rows are 32px
+and floats in a narrower one. Rows are 28px
 and end on one content edge, inset from the card's trailing edge by the rows'
 inset as the leading glyphs are from the other: a row with no action runs its
 value to that edge, and a row with an action (a 28px ghost icon button with a
 16px glyph) ends the action's glyph on it and its value a gap before. A row that
-opens something draws no chevron and keeps no room for one: the hover fill and the
-pointer say it opens. Pin and Close end on it too.
+opens a tool draws no chevron and keeps no room for one: the hover fill and the
+pointer say it opens; a row that opens a menu ends in a 12px chevron on the
+same edge. Pin and Close end on it too.
 The list keeps 8px under its last row.
 
 1. **Where** (caption "Where"): names what the thread works in. In the desktop app a Code thread's
-   **Open in** follows the computer: one split button across the row, whose label opens the
-   checkout in the application last chosen from its chevron (else the first detected one in
-   Settings' order), and whose chevron lists every detected enabled application; choosing one
-   opens it and makes it the label's (maintainer request, 2026-12-07). With no application
+   **Open in** follows the computer as a row of the list, not a bordered split button: its
+   label opens the checkout in the application last chosen from its chevron (else the first
+   detected one in Settings' order), and a 28px chevron trigger ending on the content edge
+   lists every detected enabled application; choosing one opens it and makes it the row's
+   (maintainer request, 2026-12-07; as a row, 2026-12-10). With no application
    detected it is absent. The **Project row** shows the Project
    name and its home-relative folder in the mono face (with the gap after the name as its only
    separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog

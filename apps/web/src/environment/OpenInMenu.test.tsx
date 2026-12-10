@@ -55,6 +55,20 @@ describe("Open in", () => {
     expect(screen.queryByRole("menuitem", { name: "Zed" })).not.toBeInTheDocument();
   });
 
+  it("draws Open in as a row of the list with one chevron that opens the application menu", async () => {
+    render(<Environment applications={["finder", "vscode"]} hostBridge={bridge()} />);
+
+    const group = await screen.findByRole("group", { name: "Open checkout in an application" });
+    const row = screen.getByRole("button", { name: "Open in Finder" });
+    const chevron = screen.getByRole("button", { name: "Choose the application to open in" });
+    expect(row).toHaveClass("environment-row");
+    expect(chevron.querySelector("svg")).toHaveAttribute("width", "12");
+    expect(group.lastElementChild).toBe(chevron);
+    // The row and its chevron are not the bordered split button they were.
+    expect(group.className).not.toContain("octant-split-button");
+    expect(row).not.toHaveClass("octant-button--outline");
+  });
+
   it("opens an application chosen from the list and offers it on the button from then on", async () => {
     const user = userEvent.setup();
     const open = vi.fn(async () => undefined);
