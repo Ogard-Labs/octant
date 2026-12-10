@@ -57,6 +57,11 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar__head-scope > :is(.modeswitch, .mode-trigger)")).toMatch(
       /flex:\s*none/,
     );
+    // It holds the row's end by itself: with no Project or thread the scope's
+    // slot takes no room, and the switch stood at the row's start.
+    expect(rule(shell, ".sidebar__head-scope > :is(.modeswitch, .mode-trigger)")).toMatch(
+      /margin-inline-start:\s*auto/,
+    );
     // The search is the first row's field, always shown, and takes the row up
     // to New thread.
     const search = rule(shell, ".sidebar-search");
@@ -478,7 +483,8 @@ describe("the shell's edges and gaps", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
     expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
-    // The rail holds no mode switch: the window's row draws it.
+    // The rail holds no mode switch: the sidebar's head draws it, and the
+    // window's row while the sidebar is hidden.
     expect(shell).not.toContain(".sidebar-rail__modes");
   });
 

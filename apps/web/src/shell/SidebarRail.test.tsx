@@ -58,7 +58,7 @@ describe("SidebarRail", () => {
     expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });
 
-  it("draws no mode switch in either sidebar state: the window's row holds it", () => {
+  it("draws no mode switch in either sidebar state", () => {
     const rail = (placement: "collapsed" | "beside") => (
       <SidebarRail
         destinations={[]}

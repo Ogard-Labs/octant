@@ -1465,8 +1465,8 @@ What the rail holds, in which order and in which state, is in the same section.
 **The list's head.** Two rows on the ground, from under the window row, as
 wide as the thread rows under them (maintainer decision, 2026-12-10). The
 first, 36px, finds and starts: the thread search, which is the row's field
-with its 16px glyph on the rows' text edge and "Search threads" in the meta
-ink, then New thread; a sidebar with no rail beside it keeps Home before New
+with its 16px glyph on the rows' text edge and "Search threads" ("Search" off
+the Mac, whose longer key hint needs the room) in the meta ink, then New thread; a sidebar with no rail beside it keeps Home before New
 thread, because the start screen has no row of its own. The second, 32px, says
 what the list shows: the Project scope with its chevron, which takes the room
 left and truncates its name, then the view-and-filter control the list hands

@@ -598,8 +598,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face, or the mode tray when it heads the rail, stands at y 38 and the
-   edge its icons fade at lies clear of the badge on that face. */
+   first face stands at y 38 and the edge its icons fade at lies clear of the
+   badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }
@@ -1149,11 +1149,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The switch keeps its own width at the row's end and the scope gives way: a
    tray that shrank let Code slide under its neighbour in the narrowest sidebar
-   (220px). The dropdown's trigger names the mode alone here, without the
-   app's name, and stands in the same place. */
+   (220px). It holds the end by its own margin, because the scope's slot takes
+   no room while the list hands it nothing (no Project or thread yet), and the
+   switch then stood at the row's start. The dropdown's trigger names the mode
+   alone here, without the app's name, and stands in the same place. */
 .sidebar__head-scope > :is(.modeswitch, .mode-trigger) {
   flex: none;
   width: auto;
+  margin-inline-start: auto;
 }
 
 .sidebar__head-scope .mode-switcher__brand {

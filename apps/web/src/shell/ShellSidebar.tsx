@@ -174,10 +174,10 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const search = props.threadSearch;
   const searching = search !== undefined && search.query.trim() !== "";
   const searchCursor = useSidebarSearchCursor(search?.query ?? "");
-  // The search is a 28px control at rest and the head's field while it is
-  // used or holds text; then the Project scope and the view control step out
-  // of the row, and an empty field that is left gives it back. Tab alone does
-  // not open it, so the keyboard still reaches the scope.
+  // The search is the first row's field at all times. It counts as in use
+  // while the person works in it or it holds text, which gives it its fill and
+  // its key hint; an empty field that is left is at rest again. Tab alone does
+  // not put it in use.
   const [searchInUse, setSearchInUse] = useState(false);
   const searchOpen = search !== undefined && (searchInUse || search.query !== "");
   // The results take the list's place and its scroll: the list is kept where

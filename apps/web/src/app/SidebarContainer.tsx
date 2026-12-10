@@ -224,7 +224,7 @@ export interface SidebarContainerProps {
 }
 
 /**
- * The left sidebar: its one-row head, destinations, the Project tree
+ * The left sidebar: its two-row head, destinations, the Project tree
  * with its thread rows, and the profile row. It reads the shell's navigation
  * model and primitives, never a controller, so a streaming turn that moves
  * only a transcript leaves it alone; a row's menu acts through the shell's
