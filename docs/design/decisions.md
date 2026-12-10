@@ -64,7 +64,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
 | [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
-| [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
+| [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **237** | **99**       | **3**               |
+| **All areas**                                                                         | **339**   | **237** | **100**      | **2**               |
 
 ## Principles and hard lines
 
@@ -3989,18 +3989,18 @@ Not built yet:
 
 Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code](provider-runtimes.md#claude-code) and [Model endpoints: provider artifacts](model-endpoints.md#claude-artifacts).
 
-### Claude Code's Code Mode is a recorded gap
+### Claude Code's Code Mode is an account-level opt-in
 
-Claude Code's Code Mode runs only in an interactive terminal session, so Octant's sessions do not carry it yet; it is recorded as a gap to close (maintainer decision, 2026-11-14).
+Claude Code's experimental Code Mode is available as an account-level opt-in in Octant on Claude Code 2.1.330 or later, without spoofing `CLAUDE_CODE_ENTRYPOINT` or lifting Octant's telemetry guards (maintainer request, 2026-12-09).
 
-- Octant adds no terminal mode for it. A provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
-- Once the Agent SDK supports Code Mode, Octant offers it under the thread's level.
+- An account's `codeMode` switch (`set-claude-code-mode`, off by default, changeable by the host's own person at a local window or Full-paired device, refused for gateway accounts) passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on eligible Work/Code launches outside Plan and Strict (including Full access with a kept sandbox, where `REPL` runs outside the kept command sandbox; maintainer decision, 2026-12-10) and suppresses ineligible local/SSH launches with `=0`. Every launch registers a dedicated `REPL` `PreToolUse` matcher (`onFailure: "block"` on 2.1.317+); outside Strict, `REPL` follows Claude's own rules with redacted code previews on asks and Full-access native `ask`-rule grants, in-place Plan waits for next turn, and `2.1.339+` resumes with ordinary tools (`< 2.1.339` refuses `stale-resume`); a resume Claude Code itself refuses (`code_mode_refusal`) fails as `stale-resume`.
+- Octant adds no separate terminal mode for it; a provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
 
 Not built yet:
 
-- Code Mode in Octant's sessions: the Agent SDK does not support it yet.
+- Surfacing `REPL` JavaScript blocks, Code Mode activation status, and inner `toolu_cc_*` parent correlation in the thread view: the Agent SDK does not yet expose them on its message stream or init payload.
 
-Status: Designed, not built. Since: 2026-11-14. Detail: [Provider runtimes: Code Mode](provider-runtimes.md#code-mode).
+Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Code Mode](provider-runtimes.md#code-mode) and [Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode).
 
 ### Lightweight-runtime app tools
 

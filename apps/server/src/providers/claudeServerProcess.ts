@@ -35,10 +35,13 @@ const SESSION_ID_PATTERN = /^[0-9A-Za-z-]{1,128}$/;
 /**
  * The variables a placed launch passes on, all fixed switches the SDK and the
  * driver set: the SDK's own entry point and version, and the driver's
- * session-state events and MCP tool timeout. The rest of the environment the
- * SDK hands the spawn is this host's and stays here. A value goes on the
- * server's command line, which its process list shows, so only these
- * non-secret switches may.
+ * session-state events and MCP tool timeout. Ineligible launches also forward
+ * the fixed `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` suppression switch (never
+ * `1`), so a server's own Claude settings cannot activate Code Mode without
+ * Octant's dedicated `REPL` hook. The rest of the environment the SDK hands
+ * the spawn is this host's and stays here. A value goes on the server's
+ * command line, which its process list shows, so only these non-secret
+ * switches may.
  */
 const FORWARDED_SWITCHES = [
   "CLAUDE_CODE_ENTRYPOINT",
@@ -46,6 +49,7 @@ const FORWARDED_SWITCHES = [
   "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS",
   "MCP_TOOL_TIMEOUT",
 ] as const;
+const CODE_MODE_OPT_OUT_SWITCH = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 const SWITCH_VALUE = /^[0-9A-Za-z._-]{1,64}$/;
 /** The credentials a local launch can carry, none of which may reach an argument. */
 const CREDENTIAL_VARIABLES = [
@@ -200,10 +204,15 @@ export function claudeServerProgram(spawnOptions: SpawnOptions): ReadonlyArray<s
   if (credentials.some((value) => spawnOptions.args.some((arg) => arg.includes(value)))) {
     throw new Error("Claude process arguments must not contain credentials.");
   }
-  const switches = FORWARDED_SWITCHES.flatMap((name) => {
-    const value = spawnOptions.env[name];
-    return value !== undefined && SWITCH_VALUE.test(value) ? [`${name}=${value}`] : [];
-  });
+  const switches = [
+    ...FORWARDED_SWITCHES.flatMap((name) => {
+      const value = spawnOptions.env[name];
+      return value !== undefined && SWITCH_VALUE.test(value) ? [`${name}=${value}`] : [];
+    }),
+    ...(spawnOptions.env[CODE_MODE_OPT_OUT_SWITCH] === "0"
+      ? [`${CODE_MODE_OPT_OUT_SWITCH}=0`]
+      : []),
+  ];
   // The SDK puts the executable it was given first only for a script; a
   // placed launch names `claude`, so its arguments are the CLI's own.
   return ["env", ...switches, CLAUDE_SERVER_PROGRAM, ...spawnOptions.args];

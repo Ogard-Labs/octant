@@ -277,6 +277,11 @@ export interface ProviderSettingsViewProps {
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
+  /** Turns Claude Code's experimental Code Mode on or off for one Claude account. */
+  readonly onSetClaudeCodeMode?: (
+    instanceId: ProviderInstanceId,
+    enabled: boolean,
+  ) => Promise<boolean>;
   /** Lets one key provider account run as itself, or turns that off. */
   readonly onSetProviderNativeSetup?: (
     instanceId: ProviderInstanceId,
@@ -546,6 +551,9 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         {...(props.onSetClaudeArtifactDelivery === undefined
           ? {}
           : { onSetClaudeArtifactDelivery: props.onSetClaudeArtifactDelivery })}
+        {...(props.onSetClaudeCodeMode === undefined
+          ? {}
+          : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}

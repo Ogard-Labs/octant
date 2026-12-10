@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ProviderToolVerification } from "./ProviderToolVerification";
 import { AccountSignIn } from "./AccountSignIn";
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
+import { ClaudeCodeModeSetting } from "./ClaudeCodeModeSetting";
 import {
   ProviderNativeSetupSetting,
   ProviderOwnMemorySetting,
@@ -141,6 +142,7 @@ export type ProviderSettingsListProps = Pick<
   | "onUpdateProviderCli"
   | "onSetEnabled"
   | "onSetClaudeArtifactDelivery"
+  | "onSetClaudeCodeMode"
   | "onSetProviderNativeSetup"
   | "onSetProviderOwnMemory"
   | "onDataTagsChange"
@@ -441,6 +443,9 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         {...(props.onSetClaudeArtifactDelivery === undefined
           ? {}
           : { onSetClaudeArtifactDelivery: props.onSetClaudeArtifactDelivery })}
+        {...(props.onSetClaudeCodeMode === undefined
+          ? {}
+          : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}
@@ -794,6 +799,7 @@ interface ProviderRowProps {
   readonly onUpdateProviderCli?: ProviderSettingsViewProps["onUpdateProviderCli"];
   readonly onSetEnabled: ProviderSettingsViewProps["onSetEnabled"];
   readonly onSetClaudeArtifactDelivery?: ProviderSettingsViewProps["onSetClaudeArtifactDelivery"];
+  readonly onSetClaudeCodeMode?: ProviderSettingsViewProps["onSetClaudeCodeMode"];
   readonly onSetProviderNativeSetup?: ProviderSettingsViewProps["onSetProviderNativeSetup"];
   readonly onSetProviderOwnMemory?: ProviderSettingsViewProps["onSetProviderOwnMemory"];
   readonly onDataTagsChange: ProviderSettingsViewProps["onDataTagsChange"];
@@ -1954,6 +1960,18 @@ function ProviderRow(props: ProviderRowProps) {
                     {...(props.observed === undefined ? {} : { observed: props.observed })}
                     onChange={(enabled) =>
                       props.onSetClaudeArtifactDelivery?.(props.instance.id, enabled) ??
+                      Promise.resolve(false)
+                    }
+                  />
+                )}
+                {props.instance.driverKind !== "claude" ||
+                props.onSetClaudeCodeMode === undefined ? null : (
+                  <ClaudeCodeModeSetting
+                    disabled={disabled}
+                    instance={props.instance}
+                    {...(props.observed === undefined ? {} : { observed: props.observed })}
+                    onChange={(enabled) =>
+                      props.onSetClaudeCodeMode?.(props.instance.id, enabled) ??
                       Promise.resolve(false)
                     }
                   />
