@@ -46,6 +46,8 @@ export const RENDERER_OVERLAY_SELECTOR = [
   // Narrow-viewport (<= 680px) sidebar overlay drawer covering the workspace;
   // absent on wide viewports where the sidebar sits side by side.
   '.shell-frame[data-sidebar-drawer-open="true"] > .sidebar',
+  // The hidden sidebar's list, floating beside the rail while Home is pointed at.
+  ".shell-frame > .sidebar[data-octant-sidebar-peek]",
   '[data-slot="popover-content"]',
   '[data-slot="combobox-content"]',
   '[data-slot="select-content"]',

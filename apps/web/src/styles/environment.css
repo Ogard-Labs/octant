@@ -304,7 +304,7 @@
 
 /* The only fill a row has is the pointer's, across its full width. Nothing
    moves on hover and a click leaves no ring. Meta on the lit row steps up to
-   the secondary ink (see `.oct-menu-option`). */
+   the primary ink (see `.oct-menu-option`). */
 button.environment-group__header:hover,
 button.environment-link:hover {
   --octant-text-muted: var(--octant-text-primary);

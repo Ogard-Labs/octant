@@ -1,7 +1,7 @@
 import { WorkspaceViewStateContext, type WorkspaceViewStore } from "../shell/workspaceViewState";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TranscriptWindow } from "./TranscriptWindow";
 import { outlineExcerpt } from "./TranscriptOutline";
 import { TurnActivityRows } from "./TurnActivityRows";
@@ -1021,6 +1021,40 @@ describe("TranscriptWindow", () => {
   });
 
   describe("the turn rail", () => {
+    // A jump settles by reading where its row stands against the frame. The
+    // test document gives every box a zero rectangle, so the row always read
+    // 16px too low and the settle scrolled up 16px a frame until its time ran
+    // out, racing the virtualizer's own correction: on loaded runners the end
+    // settled 912 to 1,312px away. Rows here stand where the window placed
+    // them, against the frame's top.
+    const rectangle = (top: number, height: number) =>
+      ({
+        top,
+        bottom: top + height,
+        left: 0,
+        right: 0,
+        width: 0,
+        height,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    beforeEach(() => {
+      const zeroRectangle = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: HTMLElement) {
+          if (this.hasAttribute("data-transcript-window")) return rectangle(0, this.clientHeight);
+          if (this.hasAttribute("data-transcript-row")) {
+            return rectangle(translateY(this) - scroller().scrollTop, this.clientHeight);
+          }
+          return zeroRectangle.call(this);
+        },
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     // Every tenth row opens a turn, as a person's message does in Work and Code.
     const opensTurn = (item: Row) => Number(item.id.slice("row-".length)) % 10 === 0;
     const preview = (items: ReadonlyArray<Row>, index: number) => ({
@@ -1140,8 +1174,12 @@ describe("TranscriptWindow", () => {
       fireEvent.scroll(scroller());
       expect(await screen.findByRole("button", { name: "Row 970" })).toBeVisible();
       // Settled 16px short of the end, inside the margin that still follows.
-      await waitFor(() =>
-        expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+      // A reveal settles for up to 1.5s, past waitFor's 1s default; on a busy
+      // CI runner it was still 928px short when the default ran out.
+      await waitFor(
+        () =>
+          expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+        { timeout: 2_500 },
       );
       fireEvent.scroll(scroller());
 

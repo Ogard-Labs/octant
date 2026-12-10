@@ -420,7 +420,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg);");
+    ).toContain("color: var(--oct-fg-2);");
     const selectedTitle = cssRule(
       '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
@@ -559,7 +559,7 @@ describe("WindowChrome", () => {
     // sheet's headers do, with nothing drawn round them.
     const controls = cssRule(".shell-frame > .window-controls");
     expect(controls).not.toMatch(/background|border|box-shadow/);
-    expect(controls).toContain("top: var(--octant-panel-gap-top, 0px);");
+    expect(controls).toContain("top: var(--octant-window-row-top, 0px);");
     expect(controls).toContain("height: var(--oct-pane-header-h);");
     // The rail and the list start under that row.
     expect(cssRule(".shell-frame > .sidebar")).toContain("padding: var(--oct-window-row-h) 0 0;");
@@ -1100,15 +1100,13 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-pane__close")).toContain("margin-inline-start: auto");
   });
 
-  it("keeps the first pane's title clear of the window's controls and no other pane's", () => {
-    // Only the pane at the sheet's top-left shares its row with them: the
-    // second pane of a split, beside or under it, keeps nothing.
-    expect(cssRule(".workspace-pane__header")).toMatch(
-      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
+  it("starts every pane's title at its own inset, since the window's controls never stand on a pane's row", () => {
+    // With the sidebar hidden the sheet starts under the controls' row, so no
+    // pane keeps room for them, the first of a split no more than the second.
+    expect(cssRule(".workspace-pane__header")).toContain(
+      "padding: 2px 0 2px var(--pane-header-inset);",
     );
-    expect(cssRule(".workspace-split > :last-child")).toContain(
-      "--octant-window-controls-reach: 0px;",
-    );
+    expect(styles).not.toMatch(/window-controls-reach|pane-header-start/);
     // One reading for both hosts and both header kinds, so a host cannot keep
     // a start of its own for a hidden sidebar.
     expect(styles).not.toMatch(/shell--sidebar-collapsed[^{]*\.workspace-pane__header/);

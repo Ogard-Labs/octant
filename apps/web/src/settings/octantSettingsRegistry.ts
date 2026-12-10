@@ -1107,6 +1107,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "claude artifacts artifact tool publish published page claude.ai link documents reports pages canvas delivery upload leaves this computer telemetry usage anthropic privacy",
         },
         {
+          id: settingId("provider-claude-code-mode"),
+          label: "Enable Claude Code Mode",
+          scope: "host",
+          keywords:
+            "claude code mode experimental repl javascript tool calls parallelize sandbox resume account opt in",
+        },
+        {
           id: settingId("provider-web-tools"),
           label: "A runtime's own web search and fetch",
           scope: "host",

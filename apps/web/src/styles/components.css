@@ -175,7 +175,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
   /* A dark float is a step lighter than the sheet, and the quiet meta ink
-     reads 3.6:1 on it, so what a float holds takes the reading ink for meta. */
+     reads 3.6:1 on it, so what a float holds takes the secondary ink for meta,
+     one step under its rows. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
@@ -340,6 +341,9 @@ html[data-octant-increased-contrast="true"]
    is a page and keeps the card above. It enters as a notice does: a fade and
    a 4px rise, none under reduced motion. */
 .ask-card:not(.canvas-choice *) {
+  /* Locked with the rest: its meta stays on the reading ink in dark, as it was
+     before the other floats stepped down to the secondary ink. */
+  --octant-float-meta: var(--octant-ask-meta);
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-lg);
@@ -988,7 +992,7 @@ html[data-octant-reduced-motion="true"]
    typing goes. The whole field brightens instead of the input drawing the
    global keyboard edge, which on open read as a ring around a field nobody
    had chosen. */
-/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
 .octant-popover-search:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
@@ -1051,7 +1055,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-muted);
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .octant-popover-option:hover {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
@@ -1356,7 +1360,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   cursor: default;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   list-style: none;
   border-radius: var(--oct-radius-sm);
 }
@@ -1389,7 +1393,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1424,7 +1428,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   padding: 0 var(--oct-space-1) 0 var(--oct-space-5);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .turn-activity__thinking-timing .turn-activity__name {
@@ -1785,7 +1789,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: var(--oct-space-2) 0 0;
 }
 
-.claude-artifacts-setting {
+.claude-artifacts-setting,
+.claude-code-mode-setting {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -2009,7 +2014,7 @@ html[data-octant-increased-contrast="true"] .turn-actions {
   border-color: var(--oct-hairline-strong);
 }
 
-/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
 .octant-number-stepper:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);

@@ -360,6 +360,26 @@ describe("interface typography contract", () => {
       expect(declarations, `${file} ${selector}`).toContain("color: var(--oct-meta);");
     }
   });
+  it("draws the glyph in a sidebar thread row's meta line in the meta ink, the ink of the words beside it", () => {
+    // DESIGN.md: icons at rest take the muted ink. The bridge maps `--oct-muted`
+    // to the secondary ink, so a glyph set in it drew a step brighter than the
+    // meta text it stands next to.
+    const blocks = cssBlocks(readFileSync(resolve(cssRoot, "shell.css"), "utf8"));
+    for (const selector of [
+      ".sidebar-navigation__thread-project > svg",
+      ".sidebar-navigation__thread-checkout > svg",
+      ".sidebar-navigation__thread-environment > svg",
+      ".sidebar-navigation__thread-host > svg",
+      ".sidebar-navigation__thread-count > svg",
+    ]) {
+      const declarations = blocks
+        .filter((block) => block.selector.split(",").some((part) => part.trim() === selector))
+        .map((block) => block.declarations)
+        .join("\n");
+      expect(declarations, selector).toContain("color: var(--oct-meta);");
+      expect(declarations, selector).not.toContain("--oct-muted");
+    }
+  });
 });
 
 function cssBlocks(

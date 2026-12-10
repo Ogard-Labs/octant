@@ -24,10 +24,9 @@
   --oct-bg: light-dark(#ffffff, #1a1a1a);
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#2b2b2f, #dedee2);
-  --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
-  --oct-muted: light-dark(#59595f, #a1a1a6);
-  --oct-meta: light-dark(#6c6c72, #87878d);
+  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
+  --oct-muted: light-dark(#58585c, #9c9c9f);
+  --oct-meta: light-dark(#6e6e72, #858587);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
@@ -4430,22 +4429,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   border: 0;
   background: none;
 }
-.mode-switcher__brand {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.modeswitch[data-oct-modeswitch="icons"] .mode-switcher__brand {
-  flex: 1 1 auto;
-  padding-inline: var(--oct-nav-inset);
-}
 .mode-switcher__context {
-  color: var(--oct-muted);
+  color: var(--oct-fg);
   font-size: var(--octant-ui-font-size);
   font-weight: var(--oct-weight-medium);
 }
@@ -4513,7 +4498,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .app[data-compact="true"] .modeswitch[data-oct-modeswitch="icons"] {
   flex-direction: column;
 }
-.app[data-compact="true"] .mode-switcher__brand,
 .app[data-compact="true"] .mode-switcher__context {
   position: absolute;
   width: 1px;

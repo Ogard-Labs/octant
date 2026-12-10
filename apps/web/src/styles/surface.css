@@ -137,7 +137,7 @@
   line-height: var(--oct-line-chrome);
 }
 
-/* Meta on a lit row reads in the secondary ink. A row's hover fill is a step
+/* Meta on a lit row reads in the primary ink. A row's hover fill is a step
    off its ground, and the meta ink on it fell under 4.5:1: 4.04 on a dark
    float's hover fill and 4.43 on light control hover, measured in the
    renderer on 2026-11-28. The row restates the three meta roles rather than
@@ -1084,9 +1084,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     border-radius: var(--oct-radius-md);
     background: linear-gradient(var(--oct-ground-page), var(--oct-ground-page)) right top /
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
-    /* The notch too, where the sheet has one: by the one shape the stage is cut
-       by, so the picture cannot show behind the window's controls. */
-    mask: var(--octant-sheet-shape, none);
+  }
+
+  /* A hidden sidebar leaves no sheet (shell.css), so the ground has no corners
+     to keep to either. It keeps to the page then, even where it runs under an
+     open sidebar: under the rail it drew a wash with the old sheet's corners
+     cut out of it. */
+  .shell--sidebar-collapsed.shell-frame
+    > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+    border-radius: 0;
   }
 }
 
@@ -1095,8 +1101,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    inside the window, drew that edge through the rows. It runs from every edge of
    the window, and the ground's own colour lies over it at the reading keep
    everywhere but in the sheet: one shadow spread from the sheet's box, whose
-   corners it keeps, and where the sheet steps aside for the window's controls
-   the same colour once in what its shape leaves of that box. Only with the
+   corners it keeps. Only with the
    window opaque, with the sidebar open for a start screen, and never where less
    transparency or more contrast was asked for: there the ground keeps to the
    sheet. */
@@ -1109,12 +1114,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     --oct-ground-under: var(--octant-sheet-left);
     inset: 0;
     border-radius: 0;
-    mask: none;
   }
 
   :where(
@@ -1125,7 +1132,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]::after {
     position: absolute;
     inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
@@ -1136,49 +1146,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     content: "";
   }
 
-  :where(
-      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
-    > .app-backdrop[data-placement="shell"]::before {
-    position: absolute;
-    z-index: 1;
-    inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
-      var(--octant-sheet-left);
-    border-radius: var(--oct-radius-md);
-    background: color-mix(
-      in srgb,
-      var(--octant-ground-opaque) var(--octant-sidebar-keep),
-      transparent
-    );
-    mask:
-      linear-gradient(currentColor, currentColor) exclude,
-      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
-    content: "";
-  }
-
   /* Under Glass that wash would be a second coat on the rail and the list, so
      there the picture itself steps down to the same share at the sheet's left
-     edge and eases in past it. It keeps the sheet's other three edges, and gives
-     up the notch: what little of it a hidden sidebar's rail keeps at that height
-     (about one part in a hundred) is not missed beside the controls. */
+     edge and eases in past it. It keeps the sheet's other three edges. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     left: 0;
     padding-left: var(--octant-sheet-left);
     border-radius: 0 var(--oct-radius-md) var(--oct-radius-md) 0;
-    mask:
-      linear-gradient(currentColor, currentColor) 0 0 / var(--octant-sheet-left) 100% no-repeat,
-      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
   }
 
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]
     > * {
     mask-image:

@@ -48,6 +48,12 @@ const LABEL_MAX_CHARACTERS = 256;
 /** A prompt is read at a glance; a command longer than this is cut with an ellipsis. */
 const APPROVAL_TARGET_MAX_CHARACTERS = 120;
 /**
+ * Code Mode's `REPL` tool blocks are not streamed on the assistant transcript,
+ * so a `REPL` approval carries a larger bounded, redacted preview of the
+ * script than a one-line shell command.
+ */
+const REPL_APPROVAL_TARGET_MAX_CHARACTERS = 1_024;
+/**
  * Token shapes a shell command might carry as literals. The prompt still
  * shows that something is there; the journal never learns what. The issue
  * context services keep their own vendor-specific lists; this one is the
@@ -113,6 +119,8 @@ const DECODED_MESSAGE_KINDS = new Set([
   "compaction",
   "review-denied",
   "session-state",
+  "notification",
+  "code-mode-resume-refused",
   "retry",
   "ignored",
 ]);
@@ -1796,6 +1804,9 @@ export function mapClaudeMessage(
     case "tool-summary":
     // The driver reads the runtime's state itself; it carries nothing to show.
     case "session-state":
+    case "notification":
+    // The driver fails the session itself as a stale resume.
+    case "code-mode-resume-refused":
       return [{ kind: "ignored" }];
     case "retry": {
       // The runtime counts retries after the first request; the row counts
@@ -2035,21 +2046,32 @@ function mapQuestion(
  * blocked path, and request id never cross. The runtime still redacts
  * secrets and the checkout root from the text before it is journaled.
  */
+/** Redacts secret-shaped literals in runtime-composed text before logging or display. */
+export function redactClaudeSecrets(value: string): string {
+  let redacted = value;
+  for (let pass = 0; pass < 5; pass += 1) {
+    SECRET_SHAPED.lastIndex = 0;
+    if (!SECRET_SHAPED.test(redacted)) break;
+    redacted = redacted.replaceAll(SECRET_SHAPED, "[redacted]");
+  }
+  return redacted;
+}
+
 function approvalTarget(
   context: ClaudeEventContext,
   request: ClaudeToolRequest,
 ): string | undefined {
   const input = request.input;
-  if (CLAUDE_COMMAND_TOOLS.has(request.toolName)) {
-    const command = input.command;
-    if (typeof command !== "string") return undefined;
-    let line = command.replace(/\s+/g, " ");
-    for (let pass = 0; pass < 5; pass += 1) {
-      SECRET_SHAPED.lastIndex = 0;
-      if (!SECRET_SHAPED.test(line)) break;
-      line = line.replaceAll(SECRET_SHAPED, "[redacted]");
-    }
-    return normalized(line, APPROVAL_TARGET_MAX_CHARACTERS);
+  if (CLAUDE_COMMAND_TOOLS.has(request.toolName) || request.toolName === "REPL") {
+    const raw = request.toolName === "REPL" ? input.code : input.command;
+    if (typeof raw !== "string") return undefined;
+    const line = redactClaudeSecrets(raw.replace(/\s+/g, " "));
+    return normalized(
+      line,
+      request.toolName === "REPL"
+        ? REPL_APPROVAL_TARGET_MAX_CHARACTERS
+        : APPROVAL_TARGET_MAX_CHARACTERS,
+    );
   }
   const path =
     typeof input.file_path === "string"
