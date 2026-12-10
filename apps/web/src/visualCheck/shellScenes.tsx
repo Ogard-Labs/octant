@@ -377,6 +377,7 @@ const CHROME_ACTIONS = {
   openThreadSearch: noop,
   recoverZen: async () => undefined,
   selectOrchestrator: noop,
+  startNewThread: noop,
   startNewThreadDraft: noop,
 };
 /** The switch's third choice as the app offers it, with Code the one chosen. */

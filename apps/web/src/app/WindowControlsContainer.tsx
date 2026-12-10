@@ -13,7 +13,7 @@ export interface WindowControlsContainerProps {
     | "openThreadSearch"
     | "recoverZen"
     | "selectOrchestrator"
-    | "startNewThreadDraft"
+    | "startNewThread"
   >;
   readonly activeMode: OctantMode;
   /** The window is on Orchestrator: Code narrowed to its coordinators. */
@@ -60,7 +60,7 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
             ? "New coordinator"
             : "New thread"
       }
-      onNewThread={() => actions.startNewThreadDraft(activeMode)}
+      onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}
       onToggleSidebar={() => setSidebarCollapsed(!presentedSidebarCollapsed)}

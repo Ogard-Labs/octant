@@ -1808,7 +1808,7 @@ describe("App", () => {
     expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
   });
 
-  it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and starts a coordinator from New thread", async () => {
+  it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
     const user = userEvent.setup();
     const api = codes();
     const base = await api.bootstrap();
@@ -1854,7 +1854,7 @@ describe("App", () => {
     expect(row("Controller foundation")).toBeNull();
     // Only the list narrowed: the thread that was open stays open.
     expect(page).toBeVisible();
-    expect(window.localStorage.getItem("octant.shell.orchestrator-view.v1")).toBe("1");
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBe("1");
 
     await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
     expect(within(modeSwitch).getByRole("button", { name: "Code" })).toHaveAttribute(
@@ -1864,20 +1864,43 @@ describe("App", () => {
     expect(row("Controller foundation")).not.toBeNull();
     // Widening the list is no mode switch either: the open thread is not left.
     expect(page).toBeVisible();
-    expect(window.localStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
 
-    // On Orchestrator, New thread asks for the Project as always and then
-    // opens a coordinator's draft.
-    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
+    // The palette offers the same choice, and a route to a new thread that is
+    // not named New coordinator starts an ordinary one.
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("Switch to Orchestrator{Enter}");
+    await waitFor(() =>
+      expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
+    );
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Search commands" })).toHaveFocus(),
+    );
+    await user.keyboard("New Code thread{Enter}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
+
+    // New thread's own button is named New coordinator: it asks for the
+    // Project as always and then opens a coordinator's draft.
     await user.click(within(sidebar).getByRole("button", { name: "New coordinator" }));
-    const projectList = await screen.findByRole("dialog");
-    await user.click(within(projectList).getByText("Octant"));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
   });
 
   it("reaches Orchestrator from Work by switching to Code, and a chosen mode ends it", async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem("octant.shell.orchestrator-view.v1", "1");
+    window.sessionStorage.setItem("octant.shell.orchestrator-view.v1", "1");
     render(
       <App
         chatClient={chats()}
@@ -1906,7 +1929,7 @@ describe("App", () => {
 
     await user.click(mode("Work"));
     await waitFor(() => expect(mode("Work")).toHaveAttribute("aria-current", "page"));
-    expect(window.localStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
+    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {

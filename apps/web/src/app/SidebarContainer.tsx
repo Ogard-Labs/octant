@@ -104,6 +104,7 @@ export interface SidebarContainerProps {
     | "openArtifactLibrary"
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
+    | "startNewThread"
     | "startNewThreadDraft"
     | "openDraftInProject"
     | "openGithubIssues"
@@ -820,7 +821,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               codeNavigation: {
                 actions: {
-                  "new-code-thread": () => startNewThreadDraft("code"),
+                  "new-code-thread": actions.startNewThread,
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,

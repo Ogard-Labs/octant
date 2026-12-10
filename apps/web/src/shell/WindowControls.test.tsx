@@ -155,7 +155,7 @@ describe("WindowControls", () => {
     ]);
   });
 
-  it("offers Orchestrator after Code while the sidebar is hidden, and names New thread for it", async () => {
+  it("offers Orchestrator after Code while the sidebar is hidden, and draws New thread under the name it is given", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const selectOrchestrator = vi.fn();

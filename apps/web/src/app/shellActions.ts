@@ -453,6 +453,8 @@ export type ShellActions = {
   readonly snoozeCodeThread: CodeController["snoozeThread"];
   readonly spendRevealTurn: () => void;
   readonly splitPane: ShellController["splitPane"];
+  /** New thread's own button: a coordinator while the switch is on Orchestrator. */
+  readonly startNewThread: () => void;
   readonly startNewThreadDraft: (mode: OctantMode) => void;
   readonly toggleDock: (opener: HTMLElement) => void;
   readonly runDockToolMenu: (surface: RightUtilityDockSurfaceId, value: string) => void;
