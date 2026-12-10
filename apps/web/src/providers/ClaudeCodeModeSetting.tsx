@@ -1,5 +1,5 @@
 import type { ClaudeProviderInstance, ProviderObservedState } from "@octant/contracts";
-import { isNewerProviderRelease } from "@octant/domain";
+import { isAtLeastProviderRelease } from "@octant/domain";
 import { useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -15,6 +15,7 @@ export interface ClaudeCodeModeSettingProps {
 }
 
 const CLAUDE_CODE_MODE_MIN_VERSION = "2.1.330";
+const CLAUDE_CODE_MODE_MIN_RELEASE = [2, 1, 330] as const;
 
 /** What enabling Code Mode changes, said the same way under the switch and in the dialog. */
 export const CLAUDE_CODE_MODE_WARNING =
@@ -25,10 +26,11 @@ const ENABLES =
 
 /**
  * The person's setting that opts one Claude Code account into experimental
- * Code Mode. Off unless they enable it, and only from a window on this host
- * (the server refuses others). Enabling asks again in a confirmation dialog
- * repeating the experimental, unsandboxed-REPL, and resume caveats; turning it
- * off takes effect at once.
+ * Code Mode. Off unless they enable it, and changeable only by the host's own
+ * person (a local window or a device they paired at Full; the server refuses
+ * narrower or unproved remote sessions). Enabling asks again in a confirmation
+ * dialog repeating the experimental, unsandboxed-REPL, and resume caveats;
+ * turning it off takes effect at once.
  */
 export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
   const [confirming, setConfirming] = useState(false);
@@ -103,7 +105,11 @@ function codeModeUnsupportedReason(
     return "Claude Code Mode does not work through a gateway account.";
   }
   const version = observed?.detectedVersion?.trim();
-  if (version !== undefined && isNewerProviderRelease(CLAUDE_CODE_MODE_MIN_VERSION, version)) {
+  if (
+    version !== undefined &&
+    version.length > 0 &&
+    !isAtLeastProviderRelease(version, CLAUDE_CODE_MODE_MIN_RELEASE)
+  ) {
     return `Claude Code Mode needs Claude Code ${CLAUDE_CODE_MODE_MIN_VERSION} or later (installed: ${version}).`;
   }
   return undefined;

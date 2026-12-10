@@ -1834,19 +1834,30 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   `PreToolUse` hook (skipping `REPL`, guarding every inner tool call the
   generated JavaScript makes) and a dedicated `REPL` `PreToolUse` matcher, both
   with `onFailure: "block"` (Agent SDK 0.3.341; supported on Claude Code
-  2.1.317+). The `REPL` tool itself keeps the shell's rules outside Plan
-  (see [Native plan capture](#native-plan-capture)).
+  2.1.317+). Outside Strict, calls that `PreToolUse` allows unasked at Full
+  access still hold a bounded one-shot grant so a native `permissions.ask` rule
+  (such as `ask: ["REPL"]`) opens one Octant approval rather than failing
+  closed as ungated. The `REPL` tool itself keeps the shell's rules outside
+  Plan (see [Native plan capture](#native-plan-capture)).
 - `code-mode-opt-in` system notifications emitted when Code Mode cannot start
   (for example on an unsupported model or a host/organization opt-out) are
-  decoded before and after `system/init` and recorded as diagnostics without
-  failing the turn.
+  decoded before and after `system/init` (foreign pre-init notices are dropped
+  against the validated init session ID) and logged as bounded diagnostics
+  without failing the turn.
+- A session started with Code Mode records `codeMode: true` on its Claude
+  resume identity (cleared if `code-mode-opt-in` reports Code Mode did not
+  activate). If a later turn tries to resume that session while Code Mode is
+  off (in Plan, under Strict, or after disabling the account switch), the
+  driver preserves the narrower posture and refuses with `stale-resume` before
+  launching, keeping the stored resume identity intact so returning to an
+  eligible posture still resumes natively while Octant offers starting a new
+  thread or switching providers.
 - A person-operated [provider terminal](workspace.md) (maintainer decision,
   2026-11-21) still opens Claude Code's own interface in a Code thread with the
   thread's launch environment, and Octant adds no separate terminal mode for it.
 - Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
-  Mode activated, `REPL` JavaScript blocks are not emitted in the assistant
-  message stream or linked by ID to inner `toolu_cc_*` calls, and Claude Code
-  refuses to resume a Code Mode session when Code Mode is off on resume.
+  Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
+  message stream or linked by ID to inner `toolu_cc_*` calls.
 
 ## Codex
 

@@ -64,6 +64,7 @@ import {
   normalizeOpenAiCompatibleBaseUrl,
   providerCliUpdateArgs,
   providerLatestVersionNpmPackage,
+  isAtLeastProviderRelease,
   isNewerProviderRelease,
   supportsProviderCliUpdate,
   updateProviderDefaults,
@@ -511,6 +512,14 @@ describe("provider CLI update policy", () => {
     expect(isNewerProviderRelease("2.1.9", "2.1.10")).toBe(false);
     expect(isNewerProviderRelease("1.0.0", "0.99.99")).toBe(true);
     expect(isNewerProviderRelease("1.0.0-beta.1", "0.9.0")).toBe(false);
+  });
+
+  it("treats prereleases of a floor release as predating it", () => {
+    expect(isAtLeastProviderRelease("2.1.329", [2, 1, 330])).toBe(false);
+    expect(isAtLeastProviderRelease("2.1.330-beta.1", [2, 1, 330])).toBe(false);
+    expect(isAtLeastProviderRelease("2.1.330", [2, 1, 330])).toBe(true);
+    expect(isAtLeastProviderRelease("2.1.331-beta.1", [2, 1, 330])).toBe(true);
+    expect(isAtLeastProviderRelease("unknown", [2, 1, 330])).toBe(false);
   });
 
   it("names an official npm package only for a CLI Octant can also update", () => {

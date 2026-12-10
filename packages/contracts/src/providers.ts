@@ -1182,6 +1182,8 @@ export const ClaudeResumeIdentityRecord = Schema.Struct({
   projectRoot: Schema.NonEmptyString.check(Schema.isMaxLength(16 * 1024)),
   modelId: ProviderModelId,
   authentication: ClaudeAuthentication,
+  /** Recorded when the session opened with Code Mode offered and not refused on init. */
+  codeMode: Schema.optional(Schema.Literal(true)),
 });
 export type ClaudeResumeIdentityRecord = typeof ClaudeResumeIdentityRecord.Type;
 /** An absent identity is the durable record that a resume identity was removed. */

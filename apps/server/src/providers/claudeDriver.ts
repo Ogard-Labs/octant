@@ -464,6 +464,7 @@ const DEFAULT_INTERRUPT_TIMEOUT_MS = 5_000;
  */
 const MAX_PENDING_APPROVALS = 4;
 const MAX_PRE_TOOL_GRANTS = 16;
+const MAX_NATIVE_RULE_ASK_GRANTS = 64;
 /**
  * How many tool-use ids a session remembers. Settled ids are forgotten oldest
  * first past this, so a long turn never runs out: a turn used to fail at its
@@ -1711,6 +1712,7 @@ export interface ClaudeResumeIdentity {
   readonly projectRoot: string;
   readonly modelId: ProviderModelId;
   readonly authentication: ClaudeAuthentication;
+  readonly codeMode?: true | undefined;
 }
 
 export interface ClaudeResumeIdentityPort {
@@ -1821,6 +1823,16 @@ interface SessionState {
   >;
   readonly pendingQuestions: Map<string, ClaudePendingQuestionState>;
   readonly preToolRequests: Map<string, ClaudePreToolGrant>;
+  /**
+   * One-shot grants preserved for calls that `PreToolUse` allowed unasked
+   * outside Strict (for example at Full access), in case a native
+   * `permissions.ask` rule (such as `ask: ["REPL"]`) still invokes
+   * `canUseTool`. Evicts oldest first so fast unasked calls never stall.
+   */
+  readonly nativeRuleAskGrants: Map<string, ClaudePreToolGrant>;
+  readonly singleUse: boolean;
+  readonly codeModeOffered: boolean;
+  codeModeRefused: boolean;
   /**
    * Calls waiting for a free approval, question, or grant slot. Each is woken
    * whenever a slot frees and checks again; every waiter is an admitted tool
@@ -2324,6 +2336,7 @@ function denyClaudeToolRequest(
 ): ClaudeToolDecision {
   if (state !== undefined) {
     if (state.preToolRequests.delete(toolUseId)) freeAuthoritySlot(state);
+    state.nativeRuleAskGrants.delete(toolUseId);
     if (state.observedToolUseIds.has(toolUseId)) state.settledToolUseIds.add(toolUseId);
   }
   return { behavior: "deny", message };
@@ -2384,6 +2397,11 @@ function expireClaudePreToolGrants(state: SessionState, now: number): void {
     state.settledToolUseIds.add(toolUseId);
     freed = true;
   }
+  for (const [toolUseId, grant] of state.nativeRuleAskGrants) {
+    if (grant.expiresAt > now) continue;
+    state.nativeRuleAskGrants.delete(toolUseId);
+    state.settledToolUseIds.add(toolUseId);
+  }
   if (freed) freeAuthoritySlot(state);
 }
 
@@ -2399,6 +2417,14 @@ function forgetSettledToolUses(state: SessionState, limit: number): void {
   for (const toolUseId of state.observedToolUseIds) {
     if (state.observedToolUseIds.size < limit) return;
     if (!state.settledToolUseIds.has(toolUseId)) continue;
+    state.observedToolUseIds.delete(toolUseId);
+    state.settledToolUseIds.delete(toolUseId);
+  }
+  // Unconsumed native-rule fallback grants can also be reclaimed oldest-first
+  // if a tight tracking cap is reached during a burst of unasked calls.
+  for (const toolUseId of state.nativeRuleAskGrants.keys()) {
+    if (state.observedToolUseIds.size < limit) return;
+    state.nativeRuleAskGrants.delete(toolUseId);
     state.observedToolUseIds.delete(toolUseId);
     state.settledToolUseIds.delete(toolUseId);
   }
@@ -2989,6 +3015,7 @@ function forkClaudeSession(
             projectRoot: input.projectRoot,
             modelId: input.modelId,
             authentication: options.authentication,
+            ...(source.codeMode === true ? { codeMode: true as const } : {}),
           },
           signal,
         ),
@@ -3504,9 +3531,13 @@ function makeConnection(
       for (const toolUseId of state.preToolRequests.keys()) {
         state.settledToolUseIds.add(toolUseId);
       }
+      for (const toolUseId of state.nativeRuleAskGrants.keys()) {
+        state.settledToolUseIds.add(toolUseId);
+      }
       state.pendingApprovals.clear();
       state.pendingQuestions.clear();
       state.preToolRequests.clear();
+      state.nativeRuleAskGrants.clear();
       state.approvalReuse.clear();
       freeAuthoritySlot(state);
     };
@@ -3955,7 +3986,42 @@ function makeConnection(
         options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
       }
       if (message.kind === "notification") {
-        options.onDiagnostic?.(`Claude Code Mode: ${message.text}`);
+        const sanitized = message.text
+          .replace(/[\r\n\p{Cc}]+/gu, " ")
+          .trim()
+          .slice(0, 240);
+        const diagnostic = `Claude Code Mode: ${sanitized}`;
+        if (options.onDiagnostic !== undefined) {
+          options.onDiagnostic(diagnostic);
+        } else {
+          Effect.runSync(Effect.logWarning(diagnostic));
+        }
+        // If Claude Code reports Code Mode did not activate on this session,
+        // clear the recorded Code Mode flag on the resume identity so a later
+        // switch to Plan or Strict can still resume natively.
+        if (
+          message.key === "code-mode-opt-in" &&
+          !/\bis on\b/i.test(message.text) &&
+          state.codeModeOffered &&
+          !state.codeModeRefused
+        ) {
+          state.codeModeRefused = true;
+          if (!state.singleUse && state.claudeSessionId !== undefined) {
+            void options.resumeIdentityPort
+              .put(
+                {
+                  providerInstanceId: options.instanceId,
+                  octantSessionId: state.sessionId,
+                  sdkSessionId: state.claudeSessionId,
+                  projectRoot: state.projectRoot,
+                  modelId: state.modelId,
+                  authentication: state.authentication,
+                },
+                new AbortController().signal,
+              )
+              .catch(() => undefined);
+          }
+        }
         return;
       }
       if (message.kind === "session-state") {
@@ -4007,6 +4073,9 @@ function makeConnection(
           if (state.preToolRequests.delete(result.toolUseId)) {
             state.settledToolUseIds.add(result.toolUseId);
             freeAuthoritySlot(state);
+          }
+          if (state.nativeRuleAskGrants.delete(result.toolUseId)) {
+            state.settledToolUseIds.add(result.toolUseId);
           }
         }
       }
@@ -4192,6 +4261,7 @@ function makeConnection(
       },
       signal: AbortSignal,
       resumeSessionId?: string,
+      resumedCodeMode = false,
     ): Promise<SessionState> => {
       // Windows has no Octant sandbox, so each launch there is decided from
       // its own mode, level and Strict value before anything runs: below Full
@@ -4591,6 +4661,17 @@ function makeConnection(
           singleUse: input.singleUse === true,
           hostOptedOut: claudeHostOptedOutOfCodeMode(environment.environment),
         });
+        // Claude Code refuses to resume a Code Mode session without
+        // CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1. Preserve the narrower Plan or
+        // Strict posture (and off toggle) and surface a stale-resume refusal
+        // before launching, leaving the stored resume identity intact so
+        // returning to an eligible posture still resumes natively.
+        if (resumeSessionId !== undefined && resumedCodeMode && !offersCodeMode) {
+          throw failure(
+            "stale-resume",
+            "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.",
+          );
+        }
         // A session whose host answers level changes puts Claude's own
         // `EnterPlanMode` and, from Plan, `ExitPlanMode` to the person as level
         // changes; asking changes nothing in this session. Plan holds
@@ -4734,7 +4815,12 @@ function makeConnection(
             : undefined;
           if (inPlaceRefusal !== undefined) return deny(inPlaceRefusal);
           const digest = claudeAuthorityInputDigest(request.input);
-          const grant = activeState?.preToolRequests.get(request.toolUseId);
+          const preGrant = activeState?.preToolRequests.get(request.toolUseId);
+          const nativeRuleGrant =
+            preGrant === undefined && ownPermissions
+              ? activeState?.nativeRuleAskGrants.get(request.toolUseId)
+              : undefined;
+          const grant = preGrant ?? nativeRuleGrant;
           if (
             digest === undefined ||
             grant?.toolName !== request.toolName ||
@@ -4743,8 +4829,12 @@ function makeConnection(
           ) {
             return deny("Claude tool request did not pass the Octant authority gate.");
           }
-          activeState.preToolRequests.delete(request.toolUseId);
-          freeAuthoritySlot(activeState);
+          if (preGrant !== undefined) {
+            activeState.preToolRequests.delete(request.toolUseId);
+            freeAuthoritySlot(activeState);
+          } else {
+            activeState.nativeRuleAskGrants.delete(request.toolUseId);
+          }
           if (request.toolName === CLAUDE_ARTIFACT_TOOL) {
             const refusal = artifactCallRefusal(request.input);
             if (refusal !== undefined) return deny(refusal);
@@ -4765,8 +4855,13 @@ function makeConnection(
           // Outside Strict this runs only for a call Claude Code's own engine
           // asked about (or one Octant keeps asking), so Octant waives
           // nothing here: the ask reaches the person, or Reviewed's reviewer.
+          // In particular, when a native `permissions.ask` rule (such as
+          // `ask: ["REPL"]`) invokes `canUseTool` even after `PreToolUse`
+          // returned allow (`nativeRuleGrant !== undefined`), keep the ask
+          // instead of silently waiving it at Full access.
           if (
-            (executionPolicy === "full-access" &&
+            (nativeRuleGrant === undefined &&
+              executionPolicy === "full-access" &&
               grant.unsandboxed !== true &&
               request.toolName !== "AskUserQuestion" &&
               !CLAUDE_LEVEL_CHANGE_TOOLS.has(request.toolName)) ||
@@ -5230,7 +5325,35 @@ function makeConnection(
           // to consume it, and sixteen unconsumed grants used to end the turn.
           const settledUnasked = (): ClaudePreToolDecision => {
             holdWorktree(activeState, request.toolName, requestInput, request.projectRoot);
-            activeState.settledToolUseIds.add(request.toolUseId);
+            if (ownPermissions) {
+              // Outside Strict with the person's Claude settings loaded,
+              // `permissions.ask` rules (such as `ask: ["REPL"]` or
+              // `ask: ["Bash(git push *)"]`) can still invoke `canUseTool` even
+              // after a PreToolUse allow. Hold a bounded, oldest-evicting
+              // one-shot grant so that ask opens one Octant approval instead of
+              // being denied as ungated.
+              const grantLimit = Math.min(
+                MAX_NATIVE_RULE_ASK_GRANTS,
+                Math.max(1, Math.floor(factories.maxTrackedToolUses / 2)),
+              );
+              while (
+                !activeState.nativeRuleAskGrants.has(request.toolUseId) &&
+                activeState.nativeRuleAskGrants.size >= grantLimit
+              ) {
+                const oldest = activeState.nativeRuleAskGrants.keys().next();
+                if (oldest.done) break;
+                activeState.nativeRuleAskGrants.delete(oldest.value);
+                activeState.settledToolUseIds.add(oldest.value);
+              }
+              activeState.nativeRuleAskGrants.set(request.toolUseId, {
+                workingDirectory: request.projectRoot,
+                toolName: request.toolName,
+                inputDigest: digest,
+                expiresAt: factories.authorityNow() + PRE_TOOL_GRANT_TTL_MS,
+              });
+            } else {
+              activeState.settledToolUseIds.add(request.toolUseId);
+            }
             return { behavior: "allow" };
           };
           const askThroughGrant = async (
@@ -5671,6 +5794,10 @@ function makeConnection(
           pendingAppTools: new Map(),
           pendingQuestions: new Map(),
           preToolRequests: new Map(),
+          nativeRuleAskGrants: new Map(),
+          singleUse: input.singleUse === true,
+          codeModeOffered: offersCodeMode,
+          codeModeRefused: false,
           authorityWaiters: [],
           approvalReuse: new Set(),
           publishedSnapshots: new Map(),
@@ -5733,6 +5860,10 @@ function makeConnection(
         // named by no thread's journal, so a recorded identity (with the
         // thread's scratch folder in it) would outlive every purge.
         if (input.singleUse === true) return state;
+        const recordsCodeMode =
+          resumeSessionId !== undefined
+            ? resumedCodeMode
+            : offersCodeMode && !state.codeModeRefused;
         const identity = {
           providerInstanceId: options.instanceId,
           octantSessionId: input.sessionId,
@@ -5740,6 +5871,7 @@ function makeConnection(
           projectRoot,
           modelId: input.modelId,
           authentication: options.authentication,
+          ...(recordsCodeMode ? { codeMode: true as const } : {}),
         } satisfies ClaudeResumeIdentity;
         await awaitSetupPromise(options.resumeIdentityPort.put(identity, signal), signal);
         throwIfSetupCancelled(signal);
@@ -5932,6 +6064,7 @@ function makeConnection(
             },
             signal,
             input.resumeCursor.value,
+            identity.codeMode === true,
           );
         }).pipe(
           Effect.map((state) => ({

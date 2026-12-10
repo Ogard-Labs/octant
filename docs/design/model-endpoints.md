@@ -505,10 +505,12 @@ The switch is the account's `codeMode` field, changed only by the
 `set-claude-code-mode` provider command and journaled as an ordinary
 `provider.instance-configuration-changed@1`. Creating an account or saving its
 configuration never sets it; a saved change to gateway authentication clears
-it. The provider route refuses the command from anything but this host's own
-window, and remote forwarding never admits provider commands. The command keeps
-the running runtime, its readiness, and its models; the driver reads the
-setting at each launch ([Provider runtimes: Code Mode](provider-runtimes.md#code-mode)).
+it. The provider route admits the host's own person (a local window or a device
+they paired at Full, journaled with that device's actor) and refuses narrower
+paired devices, hub-introduced devices, agent grants, and unproved pairings
+([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+The command keeps the running runtime, its readiness, and its models; the driver
+reads the setting at each launch ([Provider runtimes: Code Mode](provider-runtimes.md#code-mode)).
 
 ### Add endpoint
 

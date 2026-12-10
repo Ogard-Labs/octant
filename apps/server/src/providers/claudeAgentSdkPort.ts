@@ -2198,6 +2198,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             // still sees the session initialize first and the notes in their
             // own order.
             const heldBeforeInitialization: ClaudeDecodedMessage[] = [];
+            const heldNotificationsBeforeInitialization: Array<
+              Extract<ClaudeDecodedMessage, { readonly kind: "notification" }>
+            > = [];
             const decodeNext = (message: unknown): readonly ClaudeDecodedMessage[] => {
               if (phase.kind !== "initializing")
                 return [decodeMessage(message, decodingInput(), phase)];
@@ -2210,8 +2213,21 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 hasInterruptReceipt = decoded.capabilities.includes("interrupt_receipt_v1");
                 phase = { kind: "active", sessionId: decoded.sessionId };
                 announce(decoded.sessionId);
-                // Each held note already named the session announced here.
-                return [decoded, ...heldBeforeInitialization.splice(0)];
+                // Each held note already named the session announced here;
+                // pre-init notifications are filtered against the validated
+                // init session id so a foreign notice never fails startup.
+                const matchingNotifications = heldNotificationsBeforeInitialization
+                  .splice(0)
+                  .filter((note) => note.sessionId === decoded.sessionId);
+                return [decoded, ...heldBeforeInitialization.splice(0), ...matchingNotifications];
+              }
+              if (decoded.kind === "notification") {
+                if (
+                  heldNotificationsBeforeInitialization.length < MAX_NOTES_BEFORE_INITIALIZATION
+                ) {
+                  heldNotificationsBeforeInitialization.push(decoded);
+                }
+                return [];
               }
               const sessionId = rawSessionId(message);
               if (sessionId !== undefined) announce(sessionId);
@@ -2569,7 +2585,26 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 }, "task background"),
               setPermissionMode: (mode) =>
                 request(async () => {
-                  await query!.setPermissionMode(mode);
+                  const sessionQuery = query;
+                  if (sessionQuery === undefined) {
+                    throw failure("unavailable", "Claude connection is closing.");
+                  }
+                  const response = await sessionQuery.setPermissionMode(mode);
+                  // SDK 0.3.341 can answer with the effective mode now in
+                  // effect, which may differ from what was requested. Older
+                  // CLIs answer with no payload and keep the prior contract.
+                  const effectiveMode =
+                    typeof response === "object" &&
+                    response !== null &&
+                    "mode" in response &&
+                    typeof response.mode === "string"
+                      ? response.mode
+                      : undefined;
+                  if (effectiveMode !== undefined && effectiveMode !== mode) {
+                    throw protocol(
+                      `Claude kept permission mode ${effectiveMode} instead of ${mode}.`,
+                    );
+                  }
                 }, "permission update"),
               supportedModels: () =>
                 request(

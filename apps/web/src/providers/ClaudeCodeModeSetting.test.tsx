@@ -88,7 +88,7 @@ describe("Enable Claude Code Mode", () => {
     expect(onChange).toHaveBeenCalledWith(false);
   });
 
-  it("cannot be enabled for a gateway account or an older Claude Code CLI, and says why", async () => {
+  it("cannot be enabled for a gateway account, an older CLI, or a prerelease of 2.1.330, and says why", async () => {
     const onChange = vi.fn(async () => true);
     const { unmount } = render(
       <ClaudeCodeModeSetting
@@ -106,18 +106,38 @@ describe("Enable Claude Code Mode", () => {
     await userEvent.click(gatewayToggle);
     unmount();
 
+    for (const version of ["2.1.329", "2.1.330-beta.1"]) {
+      const rendered = render(
+        <ClaudeCodeModeSetting
+          disabled={false}
+          instance={claude()}
+          observed={{ detectedVersion: version }}
+          onChange={onChange}
+        />,
+      );
+      const oldCliToggle = screen.getByRole("switch", { name: label });
+      expect(oldCliToggle).toHaveAttribute("aria-disabled", "true");
+      expect(rowOf(oldCliToggle)).toHaveTextContent(
+        new RegExp(
+          `needs Claude Code 2\\.1\\.330 or later \\(installed: ${version.replace(".", "\\.")}\\)`,
+        ),
+      );
+      await userEvent.click(oldCliToggle);
+      rendered.unmount();
+    }
+    expect(onChange).not.toHaveBeenCalled();
+
     render(
       <ClaudeCodeModeSetting
         disabled={false}
         instance={claude()}
-        observed={{ detectedVersion: "2.1.329" }}
+        observed={{ detectedVersion: "2.1.331-beta.1" }}
         onChange={onChange}
       />,
     );
-    const oldCliToggle = screen.getByRole("switch", { name: label });
-    expect(oldCliToggle).toHaveAttribute("aria-disabled", "true");
-    expect(rowOf(oldCliToggle)).toHaveTextContent(/needs Claude Code 2\.1\.330 or later/);
-    await userEvent.click(oldCliToggle);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch", { name: label })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });

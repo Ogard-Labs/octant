@@ -1,5 +1,6 @@
 import { decodeProviderInstanceId, decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { ProviderServiceError } from "./providerService";
@@ -705,37 +706,92 @@ describe("ProviderRoutes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a paired device turning on Claude Code Mode before the service runs", async () => {
+  it("allows only the host's own person (local window or Full-paired device) to toggle Claude Code Mode and refuses narrower or unproved remote sessions", async () => {
     const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
     const route = routeFixture({ execute });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request) => route(request),
+    });
     const body = JSON.stringify({
       kind: "set-claude-code-mode",
       instanceId,
       expectedVersion: 1,
       enabled: true,
     });
-    const remote = new Request("http://127.0.0.1/api/providers/commands", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-    });
     const pairedDeviceId = "80000000-0000-4000-8000-000000000040";
-    bindPrincipalRouteContext(remote, {
-      principal: {
-        kind: "remote-device",
-        hostId: "local",
-        deviceId: pairedDeviceId,
-        credentialGeneration: 1,
-        origin: "https://remote.example",
-        protocolVersion: 1,
-        capabilityDigest: "a".repeat(64),
-        sessionId: "80000000-0000-4000-8000-000000000041",
-      } as never,
+    const basePrincipal = {
+      kind: "remote-device",
+      hostId: "local",
+      deviceId: pairedDeviceId,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "80000000-0000-4000-8000-000000000041",
+    } as const;
+    const remoteRequest = () =>
+      new Request("https://remote.example/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+    const directLoopbackRequest = () =>
+      new Request("http://127.0.0.1/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+
+    // Unproved pairing is refused by product dispatch (403) and by the route directly (401).
+    const unproved = await dispatch({
+      request: remoteRequest(),
+      principal: basePrincipal as never,
+    });
+    expect(unproved?.status).toBe(403);
+    const directUnproved = directLoopbackRequest();
+    bindPrincipalRouteContext(directUnproved, {
+      principal: basePrincipal as never,
       scopeId: pairedDeviceId as never,
     });
-    expect((await route(remote))?.status).toBe(401);
+    expect((await route(directUnproved))?.status).toBe(401);
+
+    // A device paired below Full is refused by product dispatch (403) and by the route (401).
+    const narrowerPrincipal = {
+      ...basePrincipal,
+      admittedBy: "host-person",
+      accessLevel: "approve-and-steer",
+    } as const;
+    const narrower = await dispatch({
+      request: remoteRequest(),
+      principal: narrowerPrincipal as never,
+    });
+    expect(narrower?.status).toBe(403);
+    const directNarrower = directLoopbackRequest();
+    bindPrincipalRouteContext(directNarrower, {
+      principal: narrowerPrincipal as never,
+      scopeId: pairedDeviceId as never,
+    });
+    expect((await route(directNarrower))?.status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
 
+    // A device the host's own person paired at Full acts as that person and
+    // is journaled under its own device actor.
+    const fullPaired = await dispatch({
+      request: remoteRequest(),
+      principal: {
+        ...basePrincipal,
+        admittedBy: "host-person",
+      } as never,
+    });
+    expect(fullPaired?.status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "set-claude-code-mode", enabled: true }),
+      { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+    );
+
+    // A local window is admitted and journaled as local-user.
     const local = await route(
       new Request("http://127.0.0.1/api/providers/commands", {
         method: "POST",
@@ -744,7 +800,12 @@ describe("ProviderRoutes", () => {
       }),
     );
     expect(local?.status).toBe(200);
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenLastCalledWith(
+      windowId,
+      expect.objectContaining({ kind: "set-claude-code-mode", enabled: true }),
+      { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+    );
   });
 
   it("enforces loopback, origin, capability, query, and method policy", async () => {

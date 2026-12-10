@@ -4120,6 +4120,78 @@ describe("Claude running as itself", () => {
     );
   });
 
+  test("drops foreign-session pre-init Code Mode notices without failing fresh or resumed initialization", async () => {
+    const foreignNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) isn't available: foreign session.",
+      priority: "high",
+      uuid: "u-foreign",
+      session_id: "foreign-session",
+    };
+    const matchingNotice = {
+      type: "system",
+      subtype: "notification",
+      key: "code-mode-opt-in",
+      text: "Code Mode (experimental) is on.",
+      priority: "high",
+      uuid: "u-match",
+      session_id: safeRuntimeInitialization.session_id,
+    };
+
+    for (const resumeSessionId of [undefined, safeRuntimeInitialization.session_id]) {
+      const harness = makeHarness([foreignNotice, matchingNotice, safeRuntimeInitialization]);
+      const collected = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const query = yield* harness.port.openQuery({
+              ...openInput,
+              ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
+              codeMode: true,
+            });
+            return [...(yield* Stream.runCollect(query.messages))];
+          }),
+        ),
+      );
+      expect(collected).toEqual([
+        expect.objectContaining({
+          kind: "initialized",
+          sessionId: safeRuntimeInitialization.session_id,
+        }),
+        {
+          kind: "notification",
+          sessionId: safeRuntimeInitialization.session_id,
+          key: "code-mode-opt-in",
+          text: "Code Mode (experimental) is on.",
+        },
+      ]);
+    }
+  });
+
+  test("fails setPermissionMode when the SDK reports a different effective mode and still accepts omitted payloads", async () => {
+    const responses: Array<unknown> = [undefined, {}, { mode: "plan" }, { mode: "default" }];
+    let call = 0;
+    const harness = makeHarness([safeRuntimeInitialization]);
+    harness.query.setPermissionMode.mockImplementation(async () => responses[call++] as never);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery(openInput);
+          yield* query.setPermissionMode("plan");
+          yield* query.setPermissionMode("plan");
+          yield* query.setPermissionMode("plan");
+          const mismatch = yield* Effect.flip(query.setPermissionMode("plan"));
+          expect(mismatch).toMatchObject({
+            category: "protocol",
+            message: "Claude kept permission mode default instead of plan.",
+          });
+        }),
+      ),
+    );
+  });
+
   test("signals onSteerStartedTurn when UserPromptSubmit matches a mid-turn steer, drops folded steers before the next prompt, and reports isResultSettling while awaiting context usage", async () => {
     let releaseContextUsage: (() => void) | undefined;
     let contextUsageCalls = 0;

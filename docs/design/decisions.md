@@ -3979,11 +3979,11 @@ Not built yet:
 
 Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code](provider-runtimes.md#claude-code) and [Model endpoints: provider artifacts](model-endpoints.md#claude-artifacts).
 
-### Claude Code's Code Mode is a recorded gap
+### Claude Code's Code Mode is an account-level opt-in
 
 Claude Code's experimental Code Mode is available as an account-level opt-in in Octant on Claude Code 2.1.330 or later, without spoofing `CLAUDE_CODE_ENTRYPOINT` or lifting Octant's telemetry guards (maintainer request, 2026-12-09).
 
-- An account's host-only `codeMode` switch (`set-claude-code-mode`, off by default, refused for gateway accounts) passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on Work and Code launches outside Plan, Strict, single-use turns, and explicit host opt-outs, with a dedicated `REPL` `PreToolUse` matcher and `onFailure: "block"`.
+- An account's `codeMode` switch (`set-claude-code-mode`, off by default, changeable by the host's own person at a local window or Full-paired device, refused for gateway accounts) passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on Work and Code launches outside Plan, Strict, single-use turns, and host opt-outs, with a dedicated `REPL` `PreToolUse` matcher, `onFailure: "block"`, native `ask`-rule grant preservation, and explicit `stale-resume` handling if resumed with Code Mode off.
 - Octant adds no separate terminal mode for it; a provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
 
 Not built yet:

@@ -302,8 +302,9 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
         // program Octant did not review, so they are the same person's too, and
         // so is installing a missing Claude Code or Codex, which runs its
         // maker's installer on this computer as the person.
-        // Remote forwarding never admits provider commands; the route refuses
-        // these too.
+        // Only the host's own person (a local window or a device they paired at
+        // Full) passes here; narrower paired devices, hub-introduced devices,
+        // agent grants, and unproved pairings are refused.
         const principal = readPrincipalRouteContext(request)?.principal;
         if (
           (command.kind === "add-acp-agent" ||

@@ -16,7 +16,8 @@ const pinNativeLaunch =
     ? (await import("../../process/linuxPinnedLaunch.ts")).pinLinuxLaunch
     : undefined;
 const boundaryProbe = process.argv[4]?.endsWith("boundary") === true;
-const codeModeProbe = process.argv[4] === "code-mode";
+const codeModeHookFailure = process.argv[4] === "code-mode-hook-failure";
+const codeModeProbe = process.argv[4] === "code-mode" || codeModeHookFailure;
 const boundaryOptions = process.argv[5] === undefined ? {} : JSON.parse(process.argv[5]);
 let calls = 0,
   permissionCalls = 0,
@@ -192,7 +193,7 @@ try {
               );
         const child = spawn(launch.command, launch.args, {
           cwd: root,
-          env: environment,
+          env: options.env,
           stdio: ["pipe", "pipe", "pipe"],
         });
         children.push(child);
@@ -218,6 +219,9 @@ try {
                         async (input) => {
                           if (input.tool_name === "REPL") return {};
                           hookCalls++;
+                          if (codeModeHookFailure) {
+                            throw new Error("Simulated PreToolUse hook failure");
+                          }
                           return {
                             hookSpecificOutput: {
                               hookEventName: "PreToolUse",
