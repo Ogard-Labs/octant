@@ -11943,7 +11943,7 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
-      <WindowAskHost hostBridge={props.hostBridge} />
+      <WindowAskHost hostBridge={props.hostBridge} onNotice={setWindowNotice} />
       <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (

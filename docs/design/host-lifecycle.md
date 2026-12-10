@@ -142,7 +142,12 @@ in a packaged run) and is not reported as a failure to show. Every platform take
 message box without a window) runs a nested modal loop (`-[NSAlert runModal]`)
 on macOS, and a packaged launch was observed to stay in it for twenty seconds
 after a SIGTERM; other failures raised outside a live window, such as a failed
-host restart or a failed tray action, go to a sheet when the main window is
+host restart or a failed tray action, go first to the notice stack of the
+focused Octant window when it is visible and not minimised, as a notice with
+its own title and a warning or danger tone (maintainer request, 2026-12-10);
+the window acknowledges over the same window question channels within 2 seconds
+and a notice nobody acknowledged falls through, so a failure is never lost.
+Otherwise they go to a sheet when the main window is
 visible and not minimised (Electron attaches an async sheet to any parent with
 no visibility check, so a hidden window would hold it back) and otherwise to a
 small notice window with a Close button that closes only itself; at most one

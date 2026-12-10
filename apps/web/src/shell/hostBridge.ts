@@ -936,9 +936,10 @@ export interface OctantHostBridge
     answer: "checking" | "prompting" | "allow" | "cancel",
   ) => Promise<boolean>;
   /**
-   * The desktop asking this window to show a dialog it would otherwise show
-   * in a native sheet (the quit confirmation). A `dialog` carries the finished
-   * copy; a `dismiss` takes it back. The window answers `shown` once it is on
+   * The desktop asking this window to show what it would otherwise show in a
+   * native sheet: a `dialog` (the quit confirmation) carries the finished copy
+   * and a `dismiss` takes it back; a `notice` goes to the window's notice
+   * stack and is answered `shown` once drawn there. The window answers `shown` once it is on
    * screen and then the chosen button through `replyWindowAsk`. Absent
    * outside the desktop app.
    */
@@ -954,6 +955,15 @@ export interface OctantHostBridge
               readonly detail: string;
               readonly buttons: ReadonlyArray<string>;
               readonly cancelId: number;
+            };
+          }
+        | {
+            readonly requestId: number;
+            readonly kind: "notice";
+            readonly notice: {
+              readonly title: string;
+              readonly detail: string;
+              readonly tone: "neutral" | "success" | "warning" | "danger";
             };
           }
         | { readonly requestId: number; readonly kind: "dismiss" },

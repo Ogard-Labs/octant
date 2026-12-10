@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopWindowAsk } from "./desktopWindowAsk";
+import { createDesktopWindowAsk, noticeInWindowOrNative } from "./desktopWindowAsk";
 import { DESKTOP_IPC_CHANNELS, type WindowAskDialogCopy } from "./ipcChannels";
 
 function fakeWindow() {
@@ -16,6 +16,7 @@ function fakeWindow() {
   return {
     isDestroyed: () => destroyed,
     isMinimized: () => false,
+    isVisible: () => true,
     restore: vi.fn(),
     show: vi.fn(),
     focus: vi.fn(),
@@ -150,5 +151,59 @@ describe("desktopWindowAsk", () => {
     });
     await expect(ask.ask(window, dialog)).resolves.toEqual({ status: "unavailable" });
     vi.useRealTimers();
+  });
+
+  describe("notices in the window's stack", () => {
+    const notice = {
+      title: "Octant could not open that thread",
+      detail: "Try again.",
+      tone: "warning" as const,
+    };
+
+    it("draws the notice in the window once it acknowledges, without raising the window", async () => {
+      const { ask, window } = setup();
+      const native = vi.fn();
+      const done = noticeInWindowOrNative({ window, notice, notify: ask.notify, native });
+      const request = lastRequest(window);
+      expect(request).toMatchObject({ kind: "notice", notice });
+      ask.reply(window, { requestId: request.requestId, answer: "shown" });
+      await done;
+      expect(native).not.toHaveBeenCalled();
+      expect(window.show).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it("shows the native notice when the window never acknowledges", async () => {
+      const { ask, window } = setup();
+      const native = vi.fn();
+      const done = noticeInWindowOrNative({ window, notice, notify: ask.notify, native });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+      expect(native).toHaveBeenCalledOnce();
+      vi.useRealTimers();
+    });
+
+    it("never takes a button choice for a notice", async () => {
+      const { ask, window } = setup();
+      void ask.notify(window, notice);
+      const { requestId } = lastRequest(window);
+      expect(ask.reply(window, { requestId, answer: "choice", index: 0 })).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it("goes native for a missing, hidden or minimised window", async () => {
+      vi.useFakeTimers();
+      const { ask } = setup();
+      for (const window of [
+        undefined,
+        Object.assign(fakeWindow(), { isVisible: () => false }),
+        Object.assign(fakeWindow(), { isMinimized: () => true }),
+      ]) {
+        const native = vi.fn();
+        await noticeInWindowOrNative({ window, notice, notify: ask.notify, native });
+        expect(native).toHaveBeenCalledOnce();
+      }
+      vi.useRealTimers();
+    });
   });
 });

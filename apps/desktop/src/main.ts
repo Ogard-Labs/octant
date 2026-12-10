@@ -8,7 +8,7 @@ import {
   createDesktopFilesClose,
   shouldPreflightNativeQuit,
 } from "./desktopFilesClose";
-import { createDesktopWindowAsk } from "./desktopWindowAsk";
+import { createDesktopWindowAsk, noticeInWindowOrNative } from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
 import { showHostRecovery } from "./hostRecoveryWindow";
 import {
@@ -2794,10 +2794,10 @@ const desktopBackendSupervisor = createDesktopBackendSupervisor({
   reportFatal: (error) => {
     keepAwakeController?.hostStopped();
     desktopRemoteUpdateController?.hostStopped();
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant could not restart its local server",
       formatDesktopStartupFailure(error),
+      "danger",
     );
     hostLifecycle.setActivity({
       activeAgentCount: 0,
@@ -3691,15 +3691,13 @@ function updateHostTray(): void {
           )
             .then((result) => {
               if (result === "offer-window-unavailable")
-                showNoticeWithoutBlocking(
-                  mainWindow,
+                showHostNotice(
                   "Octant could not open that thread",
                   "The window that raised this offer is no longer available.",
                 );
             })
             .catch(() => {
-              showNoticeWithoutBlocking(
-                mainWindow,
+              showHostNotice(
                 "Octant could not open that thread",
                 "Open Octant and choose the thread from the sidebar.",
               );
@@ -3942,8 +3940,7 @@ async function runMenuBarAction(
       requestInteractiveQuit();
     }
   } catch {
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant host action unavailable",
       "The selected host action was not authorized or could not be completed.",
     );
@@ -5858,6 +5855,26 @@ async function shutdownSecondaryProjectWindows(): Promise<void> {
   const lifecycles = [...secondaryWindowLifecycles];
   await Promise.all(lifecycles.map((lifecycle) => lifecycle.shutdown(async () => undefined)));
   for (const lifecycle of lifecycles) secondaryWindowLifecycles.delete(lifecycle);
+}
+
+/**
+ * Tells a person something went wrong while the app keeps running: a notice in
+ * the notice stack of the window they are looking at when that window can draw
+ * it, otherwise the native notice (a sheet on a visible window, or a small
+ * window of its own). A window that does not acknowledge in time never leaves
+ * the person without the notice.
+ */
+function showHostNotice(
+  title: string,
+  message: string,
+  tone: "warning" | "danger" = "warning",
+): void {
+  void noticeInWindowOrNative({
+    window: windowForQuestion(),
+    notice: { title, detail: message, tone },
+    notify: windowAsk.notify,
+    native: () => showNoticeWithoutBlocking(mainWindow, title, message),
+  });
 }
 
 /**

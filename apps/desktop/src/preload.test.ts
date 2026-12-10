@@ -493,6 +493,9 @@ describe("desktop preload bridge", () => {
     };
     receive?.({}, { requestId: 5, kind: "dialog", dialog });
     receive?.({}, { requestId: 5, kind: "dismiss" });
+    const notice = { title: "Oops", detail: "Try again.", tone: "danger" };
+    receive?.({}, { requestId: 6, kind: "notice", notice });
+    receive?.({}, { requestId: 6, kind: "notice", notice: { ...notice, tone: "loud" } });
     // Malformed questions never reach the listener.
     receive?.({}, { requestId: 5, kind: "dialog", dialog: { ...dialog, cancelId: 2 } });
     receive?.({}, { requestId: 5, kind: "dialog", dialog: { ...dialog, buttons: ["Only"] } });
@@ -500,6 +503,7 @@ describe("desktop preload bridge", () => {
     expect(seen).toEqual([
       { requestId: 5, kind: "dialog", dialog },
       { requestId: 5, kind: "dismiss" },
+      { requestId: 6, kind: "notice", notice },
     ]);
 
     await bridge.replyWindowAsk?.(5, { kind: "shown" });

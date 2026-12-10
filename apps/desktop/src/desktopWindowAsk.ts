@@ -3,6 +3,7 @@ import {
   DESKTOP_IPC_CHANNELS,
   decodeWindowAskReply,
   type WindowAskDialogCopy,
+  type WindowAskNoticeCopy,
 } from "./ipcChannels";
 
 /**
@@ -41,6 +42,8 @@ const realTimer: Timer = {
 
 interface Question {
   readonly id: number;
+  /** A notice has no buttons: its acknowledgement is its answer. */
+  readonly notice: boolean;
   readonly buttons: number;
   shown: boolean;
   ackHandle: ReturnType<typeof setTimeout> | undefined;
@@ -60,6 +63,12 @@ export interface DesktopWindowAsk {
     dialog: WindowAskDialogCopy,
     signal?: AbortSignal,
   ) => Promise<WindowAskOutcome>;
+  /**
+   * Puts the notice in the window's notice stack. `true` once the window
+   * acknowledged it is drawn there; `false` means nothing was shown and the
+   * caller shows its native notice instead.
+   */
+  readonly notify: (window: BrowserWindow, notice: WindowAskNoticeCopy) => Promise<boolean>;
   /** Feeds the window's reply IPC; `true` only when it moved this window's own question. */
   readonly reply: (window: BrowserWindow, payload: unknown) => boolean;
   readonly invalidate: (window: BrowserWindow) => void;
@@ -105,6 +114,43 @@ export function createDesktopWindowAsk(options?: {
     }
   }
 
+  function open(
+    window: BrowserWindow,
+    body:
+      | { readonly kind: "dialog"; readonly dialog: WindowAskDialogCopy }
+      | {
+          readonly kind: "notice";
+          readonly notice: WindowAskNoticeCopy;
+        },
+    buttons: number,
+    notice: boolean,
+    signal?: AbortSignal,
+  ): Promise<WindowAskOutcome> {
+    if (window.isDestroyed() || questions.has(window) || signal?.aborted === true)
+      return Promise.resolve({ status: "unavailable" });
+    const id = nextRequestId;
+    nextRequestId += 1;
+    return new Promise<WindowAskOutcome>((resolve) => {
+      const question: Question = {
+        id,
+        notice,
+        buttons,
+        shown: false,
+        ackHandle: undefined,
+        resolve,
+      };
+      questions.set(window, question);
+      question.ackHandle = timer.set(() => {
+        if (!question.shown) end(window, question, { status: "unavailable" });
+      }, ackTimeoutMs);
+      signal?.addEventListener("abort", () => end(window, question, { status: "unavailable" }), {
+        once: true,
+      });
+      if (!send(window, { requestId: id, ...body }))
+        end(window, question, { status: "unavailable" });
+    });
+  }
+
   return {
     install: (window) => {
       const invalidate = () => {
@@ -121,30 +167,10 @@ export function createDesktopWindowAsk(options?: {
       window.webContents.on("render-process-gone", invalidate);
       window.once("closed", invalidate);
     },
-    ask: (window, dialog, signal) => {
-      if (window.isDestroyed() || questions.has(window) || signal?.aborted === true)
-        return Promise.resolve({ status: "unavailable" });
-      const id = nextRequestId;
-      nextRequestId += 1;
-      return new Promise<WindowAskOutcome>((resolve) => {
-        const question: Question = {
-          id,
-          buttons: dialog.buttons.length,
-          shown: false,
-          ackHandle: undefined,
-          resolve,
-        };
-        questions.set(window, question);
-        question.ackHandle = timer.set(() => {
-          if (!question.shown) end(window, question, { status: "unavailable" });
-        }, ackTimeoutMs);
-        signal?.addEventListener("abort", () => end(window, question, { status: "unavailable" }), {
-          once: true,
-        });
-        if (!send(window, { requestId: id, kind: "dialog", dialog }))
-          end(window, question, { status: "unavailable" });
-      });
-    },
+    ask: (window, dialog, signal) =>
+      open(window, { kind: "dialog", dialog }, dialog.buttons.length, false, signal),
+    notify: async (window, notice) =>
+      (await open(window, { kind: "notice", notice }, 0, true)).status === "answered",
     reply: (window, payload) => {
       const decoded = decodeWindowAskReply(payload);
       const question = questions.get(window);
@@ -154,6 +180,11 @@ export function createDesktopWindowAsk(options?: {
         if (question.shown) return false;
         question.shown = true;
         timer.clear(question.ackHandle);
+        // A notice drawn in the stack is the whole exchange; it never raises the window.
+        if (question.notice) {
+          end(window, question, { status: "answered", index: 0 });
+          return true;
+        }
         // The dialog is on screen in this window: the person must be able to see it.
         reveal(window);
         return true;
@@ -168,4 +199,25 @@ export function createDesktopWindowAsk(options?: {
       if (question !== undefined) end(window, question, { status: "unavailable" });
     },
   };
+}
+
+/**
+ * Shows a notice in a window's notice stack when that window is visible and
+ * can acknowledge it, and with `native` otherwise — a hidden or minimised
+ * window would show it to nobody, and one that does not acknowledge in time
+ * must never leave the person without the notice.
+ */
+export async function noticeInWindowOrNative(options: {
+  readonly window: BrowserWindow | undefined;
+  readonly notice: WindowAskNoticeCopy;
+  readonly notify: DesktopWindowAsk["notify"];
+  readonly native: () => void;
+}): Promise<void> {
+  const { window } = options;
+  if (window === undefined || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
+    options.native();
+    return;
+  }
+  const shown = await options.notify(window, options.notice).catch(() => false);
+  if (!shown) options.native();
 }

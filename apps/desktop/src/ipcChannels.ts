@@ -243,11 +243,23 @@ export interface WindowAskDialogCopy {
   readonly cancelId: number;
 }
 
+/** A notice for the window's own notice stack; `shown` is its only answer. */
+export interface WindowAskNoticeCopy {
+  readonly title: string;
+  readonly detail: string;
+  readonly tone: "neutral" | "success" | "warning" | "danger";
+}
+
 export type WindowAskRequestPayload =
   | {
       readonly requestId: number;
       readonly kind: "dialog";
       readonly dialog: WindowAskDialogCopy;
+    }
+  | {
+      readonly requestId: number;
+      readonly kind: "notice";
+      readonly notice: WindowAskNoticeCopy;
     }
   | { readonly requestId: number; readonly kind: "dismiss" };
 
@@ -267,6 +279,20 @@ export function decodeWindowAskRequest(value: unknown): WindowAskRequestPayload 
   if (!isRecord(value) || !isRequestId(value.requestId)) return undefined;
   const requestId = value.requestId;
   if (value.kind === "dismiss") return { requestId, kind: "dismiss" };
+  if (value.kind === "notice") {
+    if (!isRecord(value.notice)) return undefined;
+    const { title, detail, tone } = value.notice;
+    if (
+      typeof title !== "string" ||
+      typeof detail !== "string" ||
+      title.length === 0 ||
+      title.length > MAX_WINDOW_ASK_TEXT ||
+      detail.length > MAX_WINDOW_ASK_TEXT ||
+      (tone !== "neutral" && tone !== "success" && tone !== "warning" && tone !== "danger")
+    )
+      return undefined;
+    return { requestId, kind: "notice", notice: { title, detail, tone } };
+  }
   if (value.kind !== "dialog" || !isRecord(value.dialog)) return undefined;
   const { title, message, detail, buttons, cancelId } = value.dialog;
   if (

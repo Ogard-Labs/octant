@@ -32,8 +32,13 @@ function setup(accept = true) {
       return accept;
     }),
   } as unknown as OctantHostBridge;
-  render(<WindowAskHost hostBridge={bridge} />);
-  return { send: (request: Parameters<Listener>[0]) => act(() => listener?.(request)), replies };
+  const onNotice = vi.fn();
+  render(<WindowAskHost hostBridge={bridge} onNotice={onNotice} />);
+  return {
+    send: (request: Parameters<Listener>[0]) => act(() => listener?.(request)),
+    replies,
+    onNotice,
+  };
 }
 
 afterEach(() => {
@@ -104,5 +109,21 @@ describe("WindowAskHost", () => {
     await waitFor(() => expect(replies).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.body.inert).toBe(false);
+  });
+
+  it("draws a notice in the window's stack and acknowledges it without opening a dialog", async () => {
+    const { send, replies, onNotice } = setup();
+    send({
+      requestId: 6,
+      kind: "notice",
+      notice: { title: "Octant could not open that thread", detail: "Try again.", tone: "warning" },
+    });
+    expect(onNotice).toHaveBeenCalledWith({
+      title: "Octant could not open that thread",
+      detail: "Try again.",
+      tone: "warning",
+    });
+    await waitFor(() => expect(replies).toEqual([{ requestId: 6, answer: { kind: "shown" } }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

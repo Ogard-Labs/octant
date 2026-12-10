@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { OctantHostBridge } from "./hostBridge";
+import type { WindowNotice } from "./windowNotice";
 
 interface AskedDialog {
   readonly requestId: number;
@@ -18,6 +19,8 @@ interface AskedDialog {
  * and the buttons in native order; this answers `shown` once the dialog is on
  * screen and then the index of the button the person chose. Escape and Cancel
  * answer the cancel button, so closing the dialog never confirms anything. A
+ * `notice` goes to the window's notice stack instead and is acknowledged once
+ * drawn there; it never opens a dialog or touches the document lock. A
  * `dismiss` for the open question, or a reply the desktop refuses, takes the
  * dialog away without answering.
  *
@@ -25,7 +28,13 @@ interface AskedDialog {
  * its unsaved-edits check; the dialog lifts that lock while it is open so the
  * person can answer, and puts it back as it leaves.
  */
-export function WindowAskHost(props: { readonly hostBridge: OctantHostBridge | undefined }) {
+export function WindowAskHost(props: {
+  readonly hostBridge: OctantHostBridge | undefined;
+  /** Says a notice in the window's notice stack. */
+  readonly onNotice: (notice: WindowNotice) => void;
+}) {
+  const onNotice = useRef(props.onNotice);
+  onNotice.current = props.onNotice;
   const subscribe = props.hostBridge?.subscribeWindowAskRequest;
   const reply = props.hostBridge?.replyWindowAsk;
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
@@ -47,6 +56,15 @@ export function WindowAskHost(props: { readonly hostBridge: OctantHostBridge | u
     const unsubscribe = subscribe((request) => {
       if (request.kind === "dismiss") {
         leave(request.requestId);
+        return;
+      }
+      if (request.kind === "notice") {
+        onNotice.current({
+          title: request.notice.title,
+          detail: request.notice.detail,
+          tone: request.notice.tone,
+        });
+        void reply(request.requestId, { kind: "shown" }).catch(() => undefined);
         return;
       }
       // The desktop asks one question per window; a second never replaces the first.
