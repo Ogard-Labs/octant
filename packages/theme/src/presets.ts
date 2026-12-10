@@ -212,7 +212,7 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
     "text-strong": color(0.895, 0.004),
     "text-primary": color(0.783, 0.005),
     "text-secondary": color(0.694, 0.007),
-    // 0.63 clears 4.5:1 on the workspace and the sidebar of every tinted dark
+    // 0.62 clears 4.5:1 on the workspace and the sidebar of every tinted dark
     // preset, the surfaces a meta line is read on.
     "text-muted": color(0.62, 0.008),
     "text-faint": color(0.511, 0.008),
