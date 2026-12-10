@@ -1844,6 +1844,14 @@ interface SessionState {
   readonly codeModeOffered: boolean;
   codeModeRefused: boolean;
   /**
+   * True while resuming a previously recorded Code Mode session with Code Mode
+   * off on Claude Code 2.1.339+. Kept until Claude confirms ordinary-tools
+   * initialization (`system/init`), so a pre-init refusal preserves
+   * `codeMode: true` on the stored identity and surfaces `stale-resume`.
+   */
+  pendingOrdinaryToolsResume: boolean;
+  initialIdentityRecorded: boolean;
+  /**
    * Calls waiting for a free approval, question, or grant slot. Each is woken
    * whenever a slot frees and checks again; every waiter is an admitted tool
    * use, so the list is bounded by {@link MAX_TRACKED_TOOL_USES}.
@@ -3957,7 +3965,14 @@ function makeConnection(
             message.sessionId !== state.expectedClaudeSessionId) ||
           (state.claudeSessionId !== undefined && message.sessionId !== state.claudeSessionId)
         ) {
-          const failed = failure("protocol", "Claude initialization did not match the session.");
+          const resumeSessionMismatch =
+            message.kind !== "initialized" ||
+            (state.expectedClaudeSessionId !== undefined &&
+              message.sessionId !== state.expectedClaudeSessionId);
+          const failed =
+            state.pendingOrdinaryToolsResume && resumeSessionMismatch
+              ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
+              : failure("protocol", "Claude initialization did not match the session.");
           state.initialized.reject(failed);
           terminal(state, { kind: "failed", failure: failed });
           return;
@@ -3965,6 +3980,24 @@ function makeConnection(
         state.claudeSessionId = message.sessionId;
         state.context = makeEventContext(state, message.sessionId, 1);
         state.initialized.resolve(message.sessionId);
+        if (state.pendingOrdinaryToolsResume) {
+          state.pendingOrdinaryToolsResume = false;
+          if (state.initialIdentityRecorded && !state.singleUse) {
+            void options.resumeIdentityPort
+              .put(
+                {
+                  providerInstanceId: options.instanceId,
+                  octantSessionId: state.sessionId,
+                  sdkSessionId: message.sessionId,
+                  projectRoot: state.projectRoot,
+                  modelId: state.modelId,
+                  authentication: state.authentication,
+                },
+                new AbortController().signal,
+              )
+              .catch(() => undefined);
+          }
+        }
         return;
       }
       const pendingCompaction = state.compaction;
@@ -4016,7 +4049,11 @@ function makeConnection(
           !state.codeModeRefused
         ) {
           state.codeModeRefused = true;
-          if (!state.singleUse && state.claudeSessionId !== undefined) {
+          if (
+            state.initialIdentityRecorded &&
+            !state.singleUse &&
+            state.claudeSessionId !== undefined
+          ) {
             void options.resumeIdentityPort
               .put(
                 {
@@ -4209,7 +4246,17 @@ function makeConnection(
       state.activeSession?.markProcessStopped();
       options.runtimeRegistry.clearObservedState(options.instanceId);
       if (state.context === undefined) {
-        const failed = failure("unavailable", "Claude session did not initialize.");
+        const streamFailure = Exit.isFailure(exit)
+          ? Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+          : undefined;
+        const failed =
+          state.pendingOrdinaryToolsResume &&
+          (streamFailure === undefined ||
+            streamFailure.category === "protocol" ||
+            streamFailure.category === "provider-failed" ||
+            streamFailure.category === "unavailable")
+            ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
+            : failure("unavailable", "Claude session did not initialize.");
         state.initialized.reject(failed);
         terminal(state, { kind: "failed", failure: failed });
         return;
@@ -5812,6 +5859,8 @@ function makeConnection(
           singleUse: input.singleUse === true,
           codeModeOffered: offersCodeMode,
           codeModeRefused: false,
+          pendingOrdinaryToolsResume: resumingCodeModeWithoutCodeMode,
+          initialIdentityRecorded: false,
           authorityWaiters: [],
           approvalReuse: new Set(),
           publishedSnapshots: new Map(),
@@ -5876,19 +5925,35 @@ function makeConnection(
         if (input.singleUse === true) return state;
         const recordsCodeMode =
           resumeSessionId !== undefined
-            ? resumedCodeMode && offersCodeMode && !state.codeModeRefused
+            ? resumedCodeMode &&
+              (offersCodeMode || state.pendingOrdinaryToolsResume) &&
+              !state.codeModeRefused
             : offersCodeMode && !state.codeModeRefused;
-        const identity = {
+        const baseIdentity = {
           providerInstanceId: options.instanceId,
           octantSessionId: input.sessionId,
           sdkSessionId: claudeSessionId,
           projectRoot,
           modelId: input.modelId,
           authentication: options.authentication,
+        };
+        const identity = {
+          ...baseIdentity,
           ...(recordsCodeMode ? { codeMode: true as const } : {}),
         } satisfies ClaudeResumeIdentity;
         await awaitSetupPromise(options.resumeIdentityPort.put(identity, signal), signal);
         throwIfSetupCancelled(signal);
+        state.initialIdentityRecorded = true;
+        // If system/init or code-mode-opt-in settled while the initial write
+        // was in flight, reconcile the stored identity immediately.
+        if (
+          recordsCodeMode &&
+          (state.codeModeRefused ||
+            (resumingCodeModeWithoutCodeMode && !state.pendingOrdinaryToolsResume))
+        ) {
+          await awaitSetupPromise(options.resumeIdentityPort.put(baseIdentity, signal), signal);
+          throwIfSetupCancelled(signal);
+        }
         return state;
       } catch (error) {
         apiKey = undefined;
@@ -6326,7 +6391,15 @@ function makeConnection(
               const index = state.hookDeliveries.indexOf(delivery);
               if (index !== -1) state.hookDeliveries.splice(index, 1);
             }
-            return Effect.fail(sanitizeFailure(providerFailure));
+            return Effect.fail(
+              state.pendingOrdinaryToolsResume &&
+                state.context === undefined &&
+                (providerFailure.category === "protocol" ||
+                  providerFailure.category === "provider-failed" ||
+                  providerFailure.category === "unavailable")
+                ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
+                : sanitizeFailure(providerFailure),
+            );
           }),
         );
       },

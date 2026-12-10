@@ -11866,7 +11866,7 @@ describe("Claude Code Mode", () => {
     }
   });
 
-  it("lets Claude Code 2.1.339+ resume a Code Mode session with ordinary tools in Plan or Strict, clears codeMode once resumed, and maps a runtime refusal to stale-resume", async () => {
+  it("lets Claude Code 2.1.339+ resume a Code Mode session with ordinary tools in Plan or Strict, keeping codeMode until system/init and mapping pre-init refusals after the first prompt to stale-resume", async () => {
     const f = harness("subscription", "current-session", {
       runtimeVersion: "2.1.341",
       codeMode: () => true,
@@ -11884,28 +11884,65 @@ describe("Claude Code Mode", () => {
       const cursor = started.resumeCursor!;
       await Effect.runPromise(acquired.connection.stop(sessionId));
 
-      // On 2.1.339+, if the runtime declines to resume a Code Mode session in
-      // Strict, Octant maps the startup refusal to stale-resume and keeps the
-      // stored resume identity intact.
-      const openQuerySpy = vi.spyOn(f.sdk, "openQuery").mockImplementationOnce(() =>
-        Effect.fail({
-          category: "protocol",
-          message: "Claude refused resuming Code Mode session.",
-        }),
-      );
-      const refused = await Effect.runPromise(
-        Effect.flip(
-          acquired.connection.resume({
-            sessionId,
-            modelId,
-            resumeCursor: cursor,
-            executionPolicy: "approval-gated",
-            strict: true,
+      // On 2.1.339+, the SDK announces the resumed session id eagerly before
+      // the first prompt. If Claude refuses the resume after the first prompt
+      // (before system/init arrives), Octant surfaces stale-resume and keeps
+      // codeMode: true intact on the stored resume identity.
+      let failAfterPrompt!: () => void;
+      const refusedStream = Stream.fromEffect(
+        Effect.promise(
+          () =>
+            new Promise<void>((resolvePromise) => {
+              failAfterPrompt = resolvePromise;
+            }),
+        ),
+      ).pipe(
+        Stream.flatMap(() =>
+          Stream.fail<ProviderFailure>({
+            category: "provider-failed",
+            message: "Claude refused resuming Code Mode session after prompt.",
           }),
         ),
       );
-      openQuerySpy.mockRestore();
-      expect(refused.category).toBe("stale-resume");
+      const refusedSpy = vi.spyOn(f.sdk, "openQuery").mockImplementationOnce((input) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+            return new FakeQuery(
+              input.resumeSessionId ?? cursor.value,
+              refusedStream,
+              input.model,
+              undefined,
+              true,
+              [],
+              undefined,
+              true,
+              "2.1.341",
+            );
+          }),
+          (query) => query.close(),
+        ),
+      );
+      const observed: ProviderRuntimeEvent[] = [];
+      const subscriber = Effect.runFork(
+        Stream.runForEach(Stream.unwrap(acquired.connection.subscribe), (event) =>
+          Effect.sync(() => {
+            observed.push(event);
+          }),
+        ),
+      );
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId,
+          modelId,
+          resumeCursor: cursor,
+          executionPolicy: "approval-gated",
+          strict: true,
+        }),
+      );
+      refusedSpy.mockRestore();
+      expect(f.opens[1]?.codeMode).toBeUndefined();
+      // Before system/init arrives, codeMode must still be preserved.
       expect(
         (
           await f.resumeIdentityPort.lookup(
@@ -11914,9 +11951,59 @@ describe("Claude Code Mode", () => {
           )
         )?.codeMode,
       ).toBe(true);
+      await Effect.runPromise(
+        acquired.connection.send({
+          sessionId,
+          prompt: "continue in strict",
+          attachments: [],
+          tools: [],
+        }),
+      );
+      failAfterPrompt();
+      await vi.waitFor(() =>
+        expect(observed.find((event) => event.kind === "failed")).toMatchObject({
+          kind: "failed",
+          failure: { category: "stale-resume" },
+        }),
+      );
+      expect(
+        (
+          await f.resumeIdentityPort.lookup(
+            { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+            new AbortController().signal,
+          )
+        )?.codeMode,
+      ).toBe(true);
+      await Effect.runPromise(Fiber.interrupt(subscriber));
 
-      // When Claude Code 2.1.339+ accepts the ordinary-tools resume in Plan,
-      // Code Mode stays suppressed and codeMode is cleared on the stored identity.
+      // When Claude Code 2.1.339+ confirms the ordinary-tools resume in Plan
+      // by emitting system/init after the first prompt, Code Mode stays
+      // suppressed and codeMode is cleared only once system/init arrives.
+      // The previous runtime exit cleared observed readiness, so only the
+      // resumed session launch (not the re-probe) uses the lazy stream.
+      const lazyPubSub = Effect.runSync(PubSub.unbounded<ClaudeDecodedMessage>());
+      const realOpenQuery = f.sdk.openQuery.bind(f.sdk);
+      const confirmedSpy = vi.spyOn(f.sdk, "openQuery").mockImplementation((input) => {
+        const resumedId = input.resumeSessionId;
+        if (resumedId === undefined) return realOpenQuery(input);
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+            return new FakeQuery(
+              resumedId,
+              Stream.fromPubSub(lazyPubSub),
+              input.model,
+              undefined,
+              true,
+              [],
+              undefined,
+              true,
+              "2.1.341",
+            );
+          }),
+          (query) => query.close(),
+        );
+      });
       await Effect.runPromise(
         acquired.connection.resume({
           sessionId,
@@ -11926,8 +12013,10 @@ describe("Claude Code Mode", () => {
           strict: false,
         }),
       );
-      expect(f.opens).toHaveLength(2);
-      expect(f.opens[1]?.codeMode).toBeUndefined();
+      confirmedSpy.mockRestore();
+      const resumedOpens = f.opens.filter((entry) => entry.resumeSessionId === cursor.value);
+      expect(resumedOpens).toHaveLength(2);
+      expect(resumedOpens[1]?.codeMode).toBeUndefined();
       expect(
         (
           await f.resumeIdentityPort.lookup(
@@ -11935,7 +12024,28 @@ describe("Claude Code Mode", () => {
             new AbortController().signal,
           )
         )?.codeMode,
-      ).toBeUndefined();
+      ).toBe(true);
+      await Effect.runPromise(
+        acquired.connection.send({
+          sessionId,
+          prompt: "make a plan",
+          attachments: [],
+          tools: [],
+        }),
+      );
+      await Effect.runPromise(
+        PubSub.publish(lazyPubSub, initialized(cursor.value, projectRoot, modelId, "2.1.341")),
+      );
+      await vi.waitFor(async () => {
+        expect(
+          (
+            await f.resumeIdentityPort.lookup(
+              { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+              new AbortController().signal,
+            )
+          )?.codeMode,
+        ).toBeUndefined();
+      });
     } finally {
       await acquired.close();
     }

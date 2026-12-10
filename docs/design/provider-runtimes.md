@@ -1829,9 +1829,10 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `0` or `false` leave it off. Every
   ineligible launch (account switch off, Chat, Plan, Strict, single-use,
   gateway, or CLI older than 2.1.330) explicitly sets
-  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in the spawned process environment so
-  host environment variables or `~/.claude/settings.json` cannot activate Code
-  Mode behind Octant's back without its dedicated `REPL` hook.
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in the spawned process environment
+  (and forwards that fixed `0` switch over SSH for Server Projects, never `1`)
+  so host or server environment variables and `~/.claude/settings.json` cannot
+  activate Code Mode behind Octant's back without its dedicated `REPL` hook.
 - Because Code Mode dispatches `REPL` `PreToolUse` hooks only to matchers that
   name `REPL` explicitly, a Code Mode launch registers both a matcher-less
   `PreToolUse` hook (skipping `REPL`, guarding every inner tool call the
@@ -1863,9 +1864,10 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   - On Claude Code 2.1.339 or later (whose resume path usually falls back
     permanently to ordinary tools when Code Mode is off), the driver resumes
     with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` so Plan and Strict stay enforced
-    without stranding the thread, clears `codeMode` on the stored identity once
-    the ordinary-tools resume succeeds, and maps any runtime startup refusal to
-    `stale-resume` without discarding the stored identity.
+    without stranding the thread, keeps `codeMode: true` on the stored identity
+    until Claude confirms ordinary-tools initialization (`system/init`) before
+    clearing it, and maps any pre-init refusal (at startup or after the first
+    prompt) to `stale-resume` without discarding the stored identity.
 - A person-operated [provider terminal](workspace.md) (maintainer decision,
   2026-11-21) still opens Claude Code's own interface in a Code thread with the
   thread's launch environment, and Octant adds no separate terminal mode for it.
