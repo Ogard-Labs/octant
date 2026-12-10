@@ -798,7 +798,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     onClick={() => setDescriptionOpen((open) => !open)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="link"
                   >
                     <ChevronRight aria-hidden="true" size={12} />
                     Description

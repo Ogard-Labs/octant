@@ -2051,7 +2051,7 @@ this push…" and looks again every few seconds. The Guide tab and the Viewed
 checkboxes load with their own module the first time they are shown. Timeline lists the reviews and comments, newest last, then
 the labels, review-thread replies, the comment form and the review form
 (Approve, Request changes with a note) at the end. The status column (260px,
-sticky) is icon rows with their labels in a 104px column: Merge status (one
+sticky) is icon rows (stacked in the wide layout, inline with labels in a 104px column elsewhere): Merge status (one
 sentence), Checks (failing first, View all), Reviews (each reviewer's latest
 state), Comments (a count that opens Timeline), linked threads, and Automatic
 actions as two compact switch rows whose sentence is a tooltip and still read to
@@ -5182,8 +5182,12 @@ branch chips at its start and "N files +added −removed" at its end. The tab
 bar sits under the header with a hairline, and the checks said in words (All
 checks passed, 2 failing, 1 of 3 running, No checks) at its right edge. The
 page's other facts (merge status, checks, reviews, comments, linked threads)
-are 32px icon rows: a 16px icon, a label in a 104px column, then the value; the
-author and the branch are the header's, not rows. A table has one hairline rim
+are icon rows: in the side panel and a narrow pane, 32px rows of a 16px icon, a
+label in a 104px column and then the value, label and value centred on one line;
+in the wide layout each fact is stacked, the icon and label on one line in meta
+ink with the values under them from the label's left edge and 12px between
+facts; the author and the branch are the header's, not rows. The author's mark
+is a round 16px initial. A table has one hairline rim
 with the small radius; its cards are the one in-page card
 ([DESIGN.md: OctantCard](../../DESIGN.md#octantcard)); a check or review state is
 the shared status chip; and every textual action (View all, a comment count, a

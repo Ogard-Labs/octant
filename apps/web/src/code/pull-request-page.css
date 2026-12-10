@@ -557,8 +557,12 @@
   color: var(--oct-fg);
 }
 
+/* Headings balance their lines by default, which narrowed a two-line title to
+   about 400px of a 720px column; the pull request's title uses the whole
+   column and breaks only where it must. */
 .pr-detail .pr-detail__title {
   overflow: visible;
+  text-wrap: wrap;
   white-space: normal;
   text-overflow: clip;
   overflow-wrap: anywhere;
@@ -597,7 +601,7 @@
   width: 16px;
   height: 16px;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--oct-radius-pill);
   background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
@@ -645,9 +649,11 @@
   overflow-wrap: anywhere;
 }
 
-/* The Description disclosure: a quiet label that folds the prose away. */
+/* The Description disclosure: quiet text, the link variant's zero padding
+   (the ghost variant fills while expanded), that folds the prose away. */
 .pr-detail__disclosure {
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+  height: 24px;
+  padding-inline: 0;
   margin-block-end: var(--oct-space-1);
   font-size: var(--oct-text-xs);
 }
@@ -978,6 +984,7 @@
   justify-self: start;
   justify-content: flex-start;
   max-width: 100%;
+  height: 24px;
   min-height: 24px;
   /* The inset focus edge needs room beside the first and last letter; the
      margin puts the words back on the column's edge and centres the button in
@@ -986,6 +993,48 @@
   padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
+}
+
+/* The wide layout (not the side panel, a pane of 760px or more) has the room
+   for stacked facts: the icon and the label on one line, the values under the
+   label with 12px between facts. Everywhere else the rows stay inline. */
+@container pr-detail (min-width: 760px) {
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__status {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: var(--oct-space-3);
+  }
+
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group {
+    min-height: 0;
+  }
+
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > .pr-detail__fact-icon {
+    margin-block: 4px;
+  }
+
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > h2 {
+    line-height: 24px;
+  }
+
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
+    grid-column: 2;
+    grid-row: auto;
+  }
+
+  .pr-detail:not([data-layout="side-panel"])
+    .pr-detail__group
+    > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
+    margin-block: 0;
+  }
+
+  .pr-detail:not([data-layout="side-panel"]) .pr-detail__group > .pr-detail__link {
+    margin-block: 0;
+  }
+}
+
+/* A link-button inside a list already stands in the list's own 24px line. */
+.pr-detail__list .pr-detail__link {
+  margin-block: 0;
 }
 
 /* Switch rows: a name and its switch; the sentence is a tooltip and is still
