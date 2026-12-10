@@ -1738,6 +1738,13 @@ function LaunchedShell(
   const [chatProjectThreadListRequest, setChatProjectThreadListRequest] = useState<
     { readonly projectId: ProjectId; readonly sequence: number } | undefined
   >(undefined);
+  // Environment's button was pressed while the side panel was hidden: its card
+  // shows alone and the panel stays hidden, tools and all, until the panel's
+  // own toggle or a tool asks for it. The dock has one visible flag for the
+  // card and the panel, so without this the card brought back a panel the
+  // person had hidden whenever that panel held a tool. It holds for the
+  // window, so moving to another thread does not show that thread's panel.
+  const [panelHeldBack, setPanelHeldBack] = useState(false);
   const {
     dockVisible,
     setDockVisible: setDockVisibleFlag,
@@ -1751,7 +1758,12 @@ function LaunchedShell(
     setBottomPanelStatesByThread,
     fallbackBottomPanelState,
     setFallbackBottomPanelState,
-  } = useThreadUtilityPresentation(String(props.launch.windowId), globalThis, !isNarrow);
+  } = useThreadUtilityPresentation(
+    String(props.launch.windowId),
+    globalThis,
+    !isNarrow,
+    panelHeldBack && !isNarrow,
+  );
   // A start screen (the welcome screen or a new task before its thread exists)
   // has no dock: the tools belong to a thread, so nothing there can open them
   // (maintainer request, 2026-11-18). Every dock opening goes through this
@@ -1769,13 +1781,6 @@ function LaunchedShell(
   // not drawn. It names one thread because one flag for the window opened an
   // empty panel beside a thread that never asked.
   const [panelAskedIn, setPanelAskedIn] = useState<string>();
-  // Environment's button was pressed while the side panel was hidden: its card
-  // shows alone and the panel stays hidden, tools and all, until the panel's
-  // own toggle or a tool asks for it. The dock has one visible flag for the
-  // card and the panel, so without this the card brought back a panel the
-  // person had hidden whenever that panel held a tool. It holds for the
-  // window, so moving to another thread does not show that thread's panel.
-  const [panelHeldBack, setPanelHeldBack] = useState(false);
   // Whatever shows or hides the dock means the panel too: a cited file, a
   // written document, a device or the agent's Browser opens a tool the person
   // must see, so each releases the hold. Environment's button holds the panel
