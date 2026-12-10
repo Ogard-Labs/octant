@@ -277,7 +277,13 @@ without such an open find no icon), it is a regular file of at most 256 KB, and 
 its extension (PNG and ICO signatures; an SVG must open as an SVG document). The
 host serves it on the authenticated Project API at `GET /api/projects/{id}/icon`
 with `nosniff`, a content security policy that forbids script, and an ETag, and
-answers a plain 404 when there is none. A person can choose the icon instead: the
+answers a plain 404 when there is none. A request may name the picture types it
+draws in its `Accept` header, and the host then answers with the first file of
+one of those types: a paired phone draws no SVG, so it names PNG (and ICO on
+iOS) and is served the `favicon.png` beside a `favicon.svg` that a window
+gets, where it showed letters before. A chosen icon of a type the asker does
+not draw is answered as none there, so the folder's icon the person replaced
+does not come back on that device. A person can choose the icon instead: the
 Project page's actions menu offers Change icon… (the desktop's native file
 picker; disabled with its reason in a browser), Use found icon, and Remove
 custom icon. The chosen PNG, SVG or ICO (256 KB at most, same checks) is

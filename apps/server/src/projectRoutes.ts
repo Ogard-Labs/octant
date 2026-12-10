@@ -23,7 +23,7 @@ import type { CodeEnvironmentServiceApi } from "./codeEnvironmentService";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import { readPrincipalRouteContext } from "./principalRouteContext";
 import type { ProjectIconReader } from "./projectIcon";
-import { MAX_PROJECT_ICON_BYTES } from "./projectIcon";
+import { MAX_PROJECT_ICON_BYTES, projectIconTypesAccepted } from "./projectIcon";
 import type { ProjectCustomIconStore } from "./projectIconStore";
 import { eventActorForPrincipal } from "./principalEventActor";
 import type { ProviderFolderScanApi } from "./providerFolderScanService";
@@ -240,7 +240,11 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         } catch {
           return response({ category: "invalid", message: "Project ID is invalid." }, 400, origin);
         }
-        const icon = (await dependencies.icons?.read(windowId, projectId)) ?? { status: "none" };
+        const icon = (await dependencies.icons?.read(
+          windowId,
+          projectId,
+          projectIconTypesAccepted(request.headers.get("accept")),
+        )) ?? { status: "none" };
         // No icon is the ordinary case, so it is a plain refusal, not a failure.
         if (icon.status === "none") {
           return response(
@@ -250,6 +254,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           );
         }
         const headers = corsHeaders(origin);
+        // Which file answers depends on the types the asker says it draws.
+        headers.append("vary", "accept");
         headers.set("etag", icon.etag);
         // Which icon this is, so the page can offer to go back to the folder's own.
         headers.set("x-octant-project-icon-source", icon.source ?? "found");

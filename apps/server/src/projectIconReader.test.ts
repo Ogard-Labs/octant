@@ -15,7 +15,7 @@ describe("Project icon reader", () => {
   };
 
   function reader() {
-    const find = vi.fn(async (_root: string) => hit);
+    const find = vi.fn(async (_root: string, _accepted?: ReadonlySet<string>) => hit);
     const projects = {
       bootstrap: vi.fn(async () => ({
         active: [
@@ -30,7 +30,14 @@ describe("Project icon reader", () => {
   it("looks in the folder of a Project the window can reach", async () => {
     const { find, read } = reader();
     expect(await read(windowId, codeId)).toBe(hit);
-    expect(find).toHaveBeenCalledWith("/opaque/code");
+    expect(find).toHaveBeenCalledWith("/opaque/code", undefined);
+  });
+
+  it("looks only for the types the asker draws", async () => {
+    const { find, read } = reader();
+    const accepted = new Set(["image/png"] as const);
+    expect(await read(windowId, codeId, accepted)).toBe(hit);
+    expect(find).toHaveBeenCalledWith("/opaque/code", accepted);
   });
 
   it("gives a Chat Project no icon because it has no folder", async () => {
@@ -68,6 +75,32 @@ describe("Project icon reader", () => {
       mediaType: "image/svg+xml",
       source: "custom",
       foundAvailable: true,
+    });
+  });
+
+  it("gives an asker that cannot draw the chosen icon none, not the folder's icon it replaced", async () => {
+    const chosen: ProjectIconLookup = {
+      status: "found",
+      bytes: new Uint8Array(new ArrayBuffer(2)),
+      mediaType: "image/svg+xml",
+      etag: '"2-2"',
+    };
+    const projects = {
+      bootstrap: vi.fn(async () => ({
+        active: [{ id: codeId, type: "code", binding: { canonicalRoot: "/opaque/code" } }],
+      })),
+    };
+    const read = createProjectIconReader({
+      projects: projects as never,
+      find: async () => hit,
+      custom: { read: async () => chosen },
+    }).read;
+
+    expect(await read(windowId, codeId, new Set(["image/png"] as const))).toEqual({
+      status: "none",
+    });
+    expect(await read(windowId, codeId, new Set(["image/svg+xml"] as const))).toMatchObject({
+      source: "custom",
     });
   });
 
