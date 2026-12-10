@@ -125,7 +125,7 @@ describe("WindowAskHost", () => {
       kind: "notice",
       notice: { title: "Octant could not open that thread", detail: "Try again.", tone: "warning" },
     });
-    expect(onNotice).toHaveBeenCalledWith({
+    expect(onNotice).toHaveBeenCalledWith(6, {
       title: "Octant could not open that thread",
       detail: "Try again.",
       tone: "warning",
@@ -134,18 +134,15 @@ describe("WindowAskHost", () => {
     expect(root().queryByRole("dialog")).toBeNull();
   });
 
-  it("takes back a notice the desktop dismisses after it showed its own", async () => {
+  it("hands each host notice to the window by request id and takes back only the dismissed one", async () => {
     const { send, onNotice, onNoticeDismissed } = setup();
-    send({
-      requestId: 7,
-      kind: "notice",
-      notice: { title: "Late", detail: "Acknowledged after the bound.", tone: "danger" },
-    });
-    const drawn = onNotice.mock.calls[0]?.[0];
-    send({ requestId: 8, kind: "dismiss" });
-    expect(onNoticeDismissed).not.toHaveBeenCalled();
+    const notice = (title: string) => ({ title, detail: "D", tone: "danger" as const });
+    send({ requestId: 7, kind: "notice", notice: notice("First") });
+    send({ requestId: 8, kind: "notice", notice: notice("Second") });
+    expect(onNotice).toHaveBeenNthCalledWith(1, 7, notice("First"));
+    expect(onNotice).toHaveBeenNthCalledWith(2, 8, notice("Second"));
     send({ requestId: 7, kind: "dismiss" });
-    expect(onNoticeDismissed).toHaveBeenCalledExactlyOnceWith(drawn);
+    expect(onNoticeDismissed).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it("mounts the dialog outside the inert page, so a portal the page adds later stays inert", async () => {

@@ -2738,6 +2738,11 @@ sheets share `--oct-z-floating`; popups stand above them.
   host. A failure from a part that loads on first use and a failed Open in
   also say so here, through the window's notice, each with its own title and
   tone, never a shared heading.
+- **Host notices** (a failed host restart, a thread that could not be opened
+  from the menu bar) stay in that stack until the person dismisses them: they
+  are kept apart from the window's single notice slot, so the next notice never
+  replaces one before it is read, at most three are held, and a newer one
+  pushes the oldest out.
 - **Thread notices** go with their thread (maintainer request, 2026-12-10): what
   happened in the thread the person is looking at (a link that opened outside
   Octant, a terminal that could not be stopped, a failed command, the Reply

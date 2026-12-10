@@ -34,18 +34,15 @@ interface AskedDialog {
  */
 export function WindowAskHost(props: {
   readonly hostBridge: OctantHostBridge | undefined;
-  /** Says a notice in the window's notice stack. */
-  readonly onNotice: (notice: WindowNotice) => void;
-  /** Takes back a notice the desktop gave up on and showed natively instead. */
-  readonly onNoticeDismissed: (notice: WindowNotice) => void;
+  /** Keeps a host notice in the window's notice stack until it is dismissed. */
+  readonly onNotice: (id: number, notice: WindowNotice) => void;
+  /** Takes back the notice drawn for this request: the desktop showed its own instead. */
+  readonly onNoticeDismissed: (id: number) => void;
 }) {
   const onNotice = useRef(props.onNotice);
   onNotice.current = props.onNotice;
   const onNoticeDismissed = useRef(props.onNoticeDismissed);
   onNoticeDismissed.current = props.onNoticeDismissed;
-  // The notices drawn for the desktop, by request id, so a late acknowledgement
-  // that made the desktop show its native notice too can be taken back here.
-  const drawn = useRef(new Map<number, WindowNotice>());
   const subscribe = props.hostBridge?.subscribeWindowAskRequest;
   const reply = props.hostBridge?.replyWindowAsk;
   const [asked, setAsked] = useState<AskedDialog | undefined>(undefined);
@@ -74,11 +71,7 @@ export function WindowAskHost(props: {
     if (subscribe === undefined || reply === undefined) return;
     const unsubscribe = subscribe((request) => {
       if (request.kind === "dismiss") {
-        const notice = drawn.current.get(request.requestId);
-        if (notice !== undefined) {
-          drawn.current.delete(request.requestId);
-          onNoticeDismissed.current(notice);
-        }
+        onNoticeDismissed.current(request.requestId);
         leave(request.requestId);
         return;
       }
@@ -88,10 +81,7 @@ export function WindowAskHost(props: {
           detail: request.notice.detail,
           tone: request.notice.tone,
         };
-        drawn.current.set(request.requestId, notice);
-        // Only the latest few matter: a dismissal follows its notice within seconds.
-        if (drawn.current.size > 16) drawn.current.delete(drawn.current.keys().next().value ?? 0);
-        onNotice.current(notice);
+        onNotice.current(request.requestId, notice);
         void reply(request.requestId, { kind: "shown" }).catch(() => undefined);
         return;
       }

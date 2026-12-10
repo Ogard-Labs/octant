@@ -147,6 +147,9 @@ window chosen as below when it is visible and not minimised, as a notice with
 its own title and a warning or danger tone (maintainer request, 2026-12-10);
 the window acknowledges over the same window question channels within 2 seconds
 and a notice nobody acknowledged falls through, so a failure is never lost.
+A host notice stays in the stack until the person dismisses it (at most three
+are held, the oldest dropped), and one the desktop gave up on and showed
+natively is taken back by its request id so it never shows twice.
 Otherwise they go to a sheet when the main window is
 visible and not minimised (Electron attaches an async sheet to any parent with
 no visibility check, so a hidden window would hold it back) and otherwise to a
