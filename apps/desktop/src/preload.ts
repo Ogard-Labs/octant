@@ -43,9 +43,11 @@ import {
   decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
+  decodeWindowAskRequest,
   type BrowserSurfaceFindIpcRequest,
   type BrowserSurfaceZoomIpcRequest,
   type FilesCloseRequestPayload,
+  type WindowAskRequestPayload,
 } from "./ipcChannels";
 import type {
   AppUpdateInstallOutcome,
@@ -548,6 +550,20 @@ export interface OctantHostBridge {
   readonly replyFilesClose: (
     requestId: number,
     answer: "checking" | "prompting" | "allow" | "cancel",
+  ) => Promise<boolean>;
+  /**
+   * The desktop asking this window to show a dialog it would otherwise show
+   * natively: a `dialog` carries its finished copy, a `dismiss` takes it
+   * back. The window acknowledges with `shown` and later reports the chosen
+   * button through `replyWindowAsk`.
+   */
+  readonly subscribeWindowAskRequest?: (
+    listener: (request: WindowAskRequestPayload) => void,
+  ) => () => void;
+  /** Resolves whether the desktop accepted the reply for its own question. */
+  readonly replyWindowAsk?: (
+    requestId: number,
+    answer: { readonly kind: "shown" } | { readonly kind: "choice"; readonly index: number },
   ) => Promise<boolean>;
   /** Reports the person's setting: whether the quit shortcut needs a second press. */
   readonly setQuitShortcutSecondPress: (needed: boolean) => void;
@@ -1612,6 +1628,40 @@ export function createHostBridge(
       ? { managedInOctant: true as const }
       : {
           testComputerUse: () => ipc.invoke(IPC_CHANNELS.computerUseTest),
+          subscribeWindowAskRequest: (listener: (request: WindowAskRequestPayload) => void) => {
+            const receive: MaterialListener = (_event, value) => {
+              const request = decodeWindowAskRequest(value);
+              if (request !== undefined) listener(request);
+            };
+            ipc.on(IPC_CHANNELS.windowAskRequest, receive);
+            return () => ipc.removeListener(IPC_CHANNELS.windowAskRequest, receive);
+          },
+          replyWindowAsk: async (
+            requestId: number,
+            answer:
+              | { readonly kind: "shown" }
+              | { readonly kind: "choice"; readonly index: number },
+          ) => {
+            if (
+              !Number.isSafeInteger(requestId) ||
+              requestId < 1 ||
+              (answer.kind !== "shown" &&
+                !(
+                  answer.kind === "choice" &&
+                  Number.isSafeInteger(answer.index) &&
+                  answer.index >= 0
+                ))
+            )
+              throw new TypeError("Invalid window question reply.");
+            return (
+              (await ipc.invoke(
+                IPC_CHANNELS.windowAskReply,
+                answer.kind === "shown"
+                  ? { requestId, answer: "shown" }
+                  : { requestId, answer: "choice", index: answer.index },
+              )) === true
+            );
+          },
           openRemoteServerPage: async (
             request: unknown,
           ): Promise<RemoteServerPageBridgeOutcome> => {
@@ -1987,6 +2037,8 @@ export function createHostBridge(
  */
 export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "testComputerUse",
+  "subscribeWindowAskRequest",
+  "replyWindowAsk",
   "readNightlyInstall",
   "installNightly",
   "readBackgroundHost",

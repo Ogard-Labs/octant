@@ -101,6 +101,8 @@ export const DESKTOP_IPC_CHANNELS = {
   requestQuit: "octant:app:request-quit",
   filesCloseRequest: "octant:files-close:request",
   filesCloseReply: "octant:files-close:reply",
+  windowAskRequest: "octant:window-ask:request",
+  windowAskReply: "octant:window-ask:reply",
   previewHandoff: "octant:preview:handoff",
   requestCodeOperationApproval: "octant:code:request-operation-approval",
   updateCodeOperationApprovalAnchor: "octant:code:update-operation-approval-anchor",
@@ -224,6 +226,115 @@ export function decodeFilesCloseReply(value: unknown): FilesCloseReplyPayload | 
   )
     return undefined;
   return { requestId, answer };
+}
+
+/**
+ * The host asking one window's renderer to show something and, for a dialog,
+ * to report which button the person chose. The request carries the finished
+ * copy, so the sentences are the same ones the native fallback shows.
+ * `dismiss` takes back a dialog the host no longer needs answered.
+ */
+export interface WindowAskDialogCopy {
+  readonly title: string;
+  readonly message: string;
+  readonly detail: string;
+  /** Button labels in native order: the Cancel answer sits at `cancelId`. */
+  readonly buttons: ReadonlyArray<string>;
+  readonly cancelId: number;
+}
+
+/** A notice for the window's own notice stack; `shown` is its only answer. */
+export interface WindowAskNoticeCopy {
+  readonly title: string;
+  readonly detail: string;
+  readonly tone: "neutral" | "success" | "warning" | "danger";
+}
+
+export type WindowAskRequestPayload =
+  | {
+      readonly requestId: number;
+      readonly kind: "dialog";
+      readonly dialog: WindowAskDialogCopy;
+    }
+  | {
+      readonly requestId: number;
+      readonly kind: "notice";
+      readonly notice: WindowAskNoticeCopy;
+    }
+  | { readonly requestId: number; readonly kind: "dismiss" };
+
+export type WindowAskReplyPayload =
+  | { readonly requestId: number; readonly answer: "shown" }
+  | { readonly requestId: number; readonly answer: "choice"; readonly index: number };
+
+const MAX_WINDOW_ASK_TEXT = 2_000;
+const MAX_WINDOW_ASK_BUTTONS = 4;
+
+function isRequestId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+/** Decodes the host's window question at the boundary it enters; anything else is refused. */
+export function decodeWindowAskRequest(value: unknown): WindowAskRequestPayload | undefined {
+  if (!isRecord(value) || !isRequestId(value.requestId)) return undefined;
+  const requestId = value.requestId;
+  if (value.kind === "dismiss") return { requestId, kind: "dismiss" };
+  if (value.kind === "notice") {
+    if (!isRecord(value.notice)) return undefined;
+    const { title, detail, tone } = value.notice;
+    if (
+      typeof title !== "string" ||
+      typeof detail !== "string" ||
+      title.length === 0 ||
+      title.length > MAX_WINDOW_ASK_TEXT ||
+      detail.length > MAX_WINDOW_ASK_TEXT ||
+      (tone !== "neutral" && tone !== "success" && tone !== "warning" && tone !== "danger")
+    )
+      return undefined;
+    return { requestId, kind: "notice", notice: { title, detail, tone } };
+  }
+  if (value.kind !== "dialog" || !isRecord(value.dialog)) return undefined;
+  const { title, message, detail, buttons, cancelId } = value.dialog;
+  if (
+    typeof title !== "string" ||
+    typeof message !== "string" ||
+    typeof detail !== "string" ||
+    title.length > MAX_WINDOW_ASK_TEXT ||
+    message.length > MAX_WINDOW_ASK_TEXT ||
+    detail.length > MAX_WINDOW_ASK_TEXT ||
+    !Array.isArray(buttons) ||
+    buttons.length < 2 ||
+    buttons.length > MAX_WINDOW_ASK_BUTTONS ||
+    !buttons.every(
+      (label) => typeof label === "string" && label.length > 0 && label.length <= 200,
+    ) ||
+    typeof cancelId !== "number" ||
+    !Number.isSafeInteger(cancelId) ||
+    cancelId < 0 ||
+    cancelId >= buttons.length
+  )
+    return undefined;
+  return {
+    requestId,
+    kind: "dialog",
+    dialog: { title, message, detail, buttons: buttons as ReadonlyArray<string>, cancelId },
+  };
+}
+
+/** Decodes the renderer's window question reply; anything else is ignored, never trusted. */
+export function decodeWindowAskReply(value: unknown): WindowAskReplyPayload | undefined {
+  if (!isRecord(value) || !isRequestId(value.requestId)) return undefined;
+  const requestId = value.requestId;
+  if (value.answer === "shown") return { requestId, answer: "shown" };
+  if (
+    value.answer === "choice" &&
+    typeof value.index === "number" &&
+    Number.isSafeInteger(value.index) &&
+    value.index >= 0 &&
+    value.index < MAX_WINDOW_ASK_BUTTONS
+  )
+    return { requestId, answer: "choice", index: value.index };
+  return undefined;
 }
 
 /** The most a renderer may hand the host as a provider credential. */

@@ -46,7 +46,9 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     // `hidden` covers overlays that stay mounted while closed, such as the
     // thread info panel and kept-mounted Base UI popups; `data-sidebar-drawer-open`
     // covers the narrow-viewport sidebar drawer toggling over the workspace.
-    observer.observe(document.body, {
+    // The window question stands in an element of its own under <html>, outside
+    // body (WindowAskHost), so the whole document is watched, not body alone.
+    observer.observe(document.documentElement, {
       attributeFilter: ["hidden", "data-sidebar-drawer-open"],
       attributes: true,
       childList: true,

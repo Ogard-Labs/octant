@@ -138,12 +138,34 @@ export interface ApplicationMenuOptions {
   readonly onViewCommand: (command: ViewMenuCommand) => void;
   /** The chords the focused window reports; the defaults until it has. */
   readonly viewShortcuts?: ViewMenuShortcuts;
+  /**
+   * Whether a question stands open in a window and the page under it is
+   * inert. While it does, the items that act on the page (Settings, View's
+   * commands) and the ⌘Q accelerator do nothing: a menu accelerator fires
+   * before the page sees the key, so the page's own shortcut guard cannot stop
+   * them.
+   */
+  readonly pageIsInert?: () => boolean;
 }
 
 /** Standard macOS application menu plus Octant's shared Settings surface. */
 export function buildApplicationMenuTemplate(
-  options: ApplicationMenuOptions,
+  menuOptions: ApplicationMenuOptions,
 ): MenuItemConstructorOptions[] {
+  const inert = menuOptions.pageIsInert ?? (() => false);
+  const options: ApplicationMenuOptions = {
+    ...menuOptions,
+    onOpenSettings: () => {
+      if (!inert()) menuOptions.onOpenSettings();
+    },
+    onViewCommand: (command) => {
+      if (!inert()) menuOptions.onViewCommand(command);
+    },
+    onQuit: (request) => {
+      // The quit question is already open: a second press has nothing to add.
+      if (!(inert() && request.viaShortcut)) menuOptions.onQuit(request);
+    },
+  };
   return [
     {
       label: options.appName,

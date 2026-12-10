@@ -70,6 +70,44 @@ describe("native application menu", () => {
     expect(onQuit).toHaveBeenNthCalledWith(2, { viaShortcut: true });
   });
 
+  it("does nothing from Settings, View or the quit shortcut while a window question holds the page inert", () => {
+    let inert = true;
+    const onOpenSettings = vi.fn();
+    const onViewCommand = vi.fn();
+    const onQuit = vi.fn();
+    const template = buildApplicationMenuTemplate({
+      appName: "Octant",
+      onOpenSettings,
+      onQuit,
+      developerTools: true,
+      onViewCommand,
+      pageIsInert: () => inert,
+    });
+    const items = (label: string) => {
+      const menu = template.find((entry) => entry.label === label);
+      return Array.isArray(menu?.submenu) ? menu.submenu : [];
+    };
+    const settings = items("Octant").find((item) => item.label === "Settings…");
+    const quit = items("Octant").find((item) => item.label === "Quit Octant");
+    const sidebar = items("View").find((item) => item.label === "Show or hide the sidebar");
+    const press = () => {
+      settings?.click?.({} as never, {} as never, {} as never);
+      sidebar?.click?.({} as never, {} as never, {} as never);
+      quit?.click?.({} as never, {} as never, { triggeredByAccelerator: true } as never);
+    };
+
+    press();
+    expect(onOpenSettings).not.toHaveBeenCalled();
+    expect(onViewCommand).not.toHaveBeenCalled();
+    expect(onQuit).not.toHaveBeenCalled();
+
+    inert = false;
+    press();
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(onViewCommand).toHaveBeenCalledWith("toggle-sidebar");
+    expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
+  });
+
   it("retains the standard File, Edit, View, and Window menus", () => {
     const template = buildApplicationMenuTemplate({
       appName: "Octant",

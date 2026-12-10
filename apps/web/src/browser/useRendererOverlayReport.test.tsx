@@ -190,4 +190,27 @@ describe("reporting renderer overlays to the desktop host", () => {
       unmount();
     }
   });
+
+  it("reports the window question, which stands in its own element outside body", async () => {
+    const setRendererOverlayOpen = vi.fn(async (_open: boolean) => undefined);
+    const { unmount } = renderHook(() =>
+      useRendererOverlayReport(overlayBridge(setRendererOverlayOpen)),
+    );
+    const host = document.createElement("div");
+    host.dataset.octantWindowAsk = "";
+    document.documentElement.append(host);
+    try {
+      expect(setRendererOverlayOpen).not.toHaveBeenCalled();
+      const popup = document.createElement("div");
+      popup.className = "octant-dialog__popup";
+      host.append(popup);
+      await vi.waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(true));
+
+      popup.remove();
+      await vi.waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
+    } finally {
+      host.remove();
+      unmount();
+    }
+  });
 });
