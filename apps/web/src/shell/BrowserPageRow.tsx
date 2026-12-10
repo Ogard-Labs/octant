@@ -1,36 +1,7 @@
-import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
-import { PageFavicon, type PageIconState } from "./PageFavicon";
+import { useContext, useEffect, useRef } from "react";
+import { BrowserPagesContext } from "./browserPages";
+import { PageFavicon } from "./PageFavicon";
 import { PanelTab, PanelTabStrip } from "./PanelTabs";
-
-/** One page of the side panel's Browser, as its page row names it. */
-export interface BrowserPageEntry {
-  readonly id: string;
-  /** What the page shows: its title, else its host, else "New tab". */
-  readonly title: string;
-  readonly icon?: PageIconState | undefined;
-}
-
-/**
- * What the side panel tells a Browser pane about the Browser's pages. The
- * Browser is one tab of the panel and its pages are chosen in a row under its
- * address bar, which the pane draws. Outside the side panel (the bottom panel
- * holds one page) there is no provider and so no row.
- */
-export interface BrowserPages {
-  readonly pages: ReadonlyArray<BrowserPageEntry>;
-  /** The page this pane shows. */
-  readonly front: string;
-  readonly onSelect: (pageId: string) => void;
-  readonly onClose: (pageId: string) => void;
-  readonly onNew: () => void;
-  /**
-   * Set while the keyboard is in the row, so the row that stands after a page
-   * is chosen or closed (a new pane, a new row) takes the keyboard back.
-   */
-  readonly keyboardInRow: RefObject<boolean>;
-}
-
-export const BrowserPagesContext = createContext<BrowserPages | undefined>(undefined);
 
 /**
  * The Browser's pages as a row of tabs under the address bar. It stands only

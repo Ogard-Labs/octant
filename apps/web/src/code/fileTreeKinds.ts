@@ -16,7 +16,7 @@ import { fileKindForExtension } from "../lib/fileKindForExtension";
 
 /**
  * The kinds the Files tree tells apart. Each draws its own glyph, and under
- * the Colour style its own hue (`styles/colour.css`), so a person finds the
+ * the Colour style its own hue (`styles/files-viewer.css`), so a person finds the
  * manifest or the stylesheet by shape and colour before reading a name.
  * `code` is source with no glyph of its own, and `file` is everything else.
  */

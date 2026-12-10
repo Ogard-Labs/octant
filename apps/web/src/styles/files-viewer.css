@@ -250,8 +250,8 @@
 }
 
 /* Source and config glyphs keep the muted ink, which is all of them under Mono
-   and Increased contrast; the Colour style gives each kind its hue in
-   styles/colour.css. */
+   and Increased contrast; the Colour style gives each kind its hue at the end
+   of this file. */
 .code-file-explorer__entry
   > svg:is(
     [data-file-kind="code"],
@@ -589,4 +589,32 @@
   padding-inline: var(--oct-file-inset);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* The Files tree's glyphs take a hue by file kind, each hue paired with the
+   kind's own glyph, so colour never carries the kind alone. Under Mono, and so
+   under Increased contrast, they keep the muted ink. They load with the tree,
+   not with the Colour style's rules in colour.css, which every window loads. */
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="typescript"],
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="document"] {
+  color: var(--octant-palette-blue, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="javascript"] {
+  color: var(--octant-palette-yellow, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="data"],
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="git"] {
+  color: var(--octant-palette-orange, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="style"] {
+  color: var(--octant-palette-purple, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="image"] {
+  color: var(--octant-palette-pink, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="shell"] {
+  color: var(--octant-palette-green, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="package"] {
+  color: var(--octant-palette-red, currentColor);
 }

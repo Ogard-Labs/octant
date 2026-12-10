@@ -25,33 +25,6 @@
   --project-mark-ink: var(--oct-fg);
 }
 
-/* The Files tree's glyphs take a hue by file kind, each hue paired with the
-   kind's own glyph, so colour never carries the kind alone. Under Mono, and so
-   under Increased contrast, they keep the muted ink. */
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="typescript"],
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="document"] {
-  color: var(--octant-palette-blue, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="javascript"] {
-  color: var(--octant-palette-yellow, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="data"],
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="git"] {
-  color: var(--octant-palette-orange, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="style"] {
-  color: var(--octant-palette-purple, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="image"] {
-  color: var(--octant-palette-pink, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="shell"] {
-  color: var(--octant-palette-green, currentColor);
-}
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="package"] {
-  color: var(--octant-palette-red, currentColor);
-}
-
 /* Canvases in a thread take the hue of what they hold: a plan purple, a
    chart or a row of figures the first chart series' amber, a diagram teal,
    a mockup pink, a table or document blue. The hue tints the card's ring

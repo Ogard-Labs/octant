@@ -4659,6 +4659,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   height: 28px;
   background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
   border-radius: var(--oct-radius-md);
+  /* The tab's own button spans the whole chip, with the × laid over its end,
+     so the shared keyboard focus edge outlines the whole tab: on the label
+     alone it boxed the title and left the × outside. */
+  position: relative;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
@@ -4677,13 +4681,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: color-mix(in oklab, var(--oct-fg) 11%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 9%, transparent);
 }
-/* The tab's own button spans the whole chip, with the × laid over its end,
-   so the shared keyboard focus edge outlines the whole tab: on the label
-   alone it boxed the title and left the × outside. */
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
-  position: relative;
-}
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
+  flex: 1 1 auto;
+  height: 28px;
+  min-height: 28px;
+  max-width: none;
   padding: 0 var(--oct-space-8) 0 8px;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
@@ -4714,12 +4716,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   margin-left: var(--oct-space-1);
   background: var(--oct-success-fg);
   border-radius: var(--oct-radius-pill);
-}
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
-  flex: 1 1 auto;
-  height: 28px;
-  min-height: 28px;
-  max-width: none;
 }
 .workspace-pane__header:has(.workspace-content-tabs) .workspace-pane__grip {
   flex: 0 0 auto;

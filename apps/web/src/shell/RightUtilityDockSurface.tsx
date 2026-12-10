@@ -9,7 +9,7 @@ import {
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { X } from "../ui/icons";
 import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { BrowserPagesContext } from "./BrowserPageRow";
+import { BrowserPagesContext } from "./browserPages";
 import { DockToolIcon } from "./dockToolIcons";
 import { environmentApart } from "./dockEnvironmentCard";
 import { FloatingEnvironment } from "./FloatingEnvironment";

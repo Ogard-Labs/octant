@@ -15,7 +15,6 @@ const codeStylesheet = readFileSync(
   resolve(import.meta.dirname, "../styles/files-viewer.css"),
   "utf8",
 );
-const colourStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/colour.css"), "utf8");
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
 
 describe("CodeFileExplorer", () => {
@@ -215,7 +214,7 @@ describe("CodeFileExplorer", () => {
 
   it("colours file glyphs by kind under the Colour style alone", () => {
     const colourRules = [
-      ...colourStylesheet.matchAll(/([^{}/]*svg\[data-file-kind[^{}]*)\{[^}]*\}/g),
+      ...codeStylesheet.matchAll(/([^{}/]*svg\[data-file-kind[^{}]*)\{[^}]*\}/g),
     ];
     expect(colourRules.length).toBeGreaterThan(0);
     for (const [, selector] of colourRules) {

@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
-import { BrowserPageRow, BrowserPagesContext } from "./BrowserPageRow";
+import { BrowserPageRow } from "./BrowserPageRow";
+import { BrowserPagesContext } from "./browserPages";
 
 const PAGES = [
   { id: "a", title: "Octant docs" },
