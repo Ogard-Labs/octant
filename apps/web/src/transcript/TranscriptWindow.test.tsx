@@ -1140,8 +1140,13 @@ describe("TranscriptWindow", () => {
       fireEvent.scroll(scroller());
       expect(await screen.findByRole("button", { name: "Row 970" })).toBeVisible();
       // Settled 16px short of the end, inside the margin that still follows.
-      await waitFor(() =>
-        expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+      // The settle outlasted waitFor's default second on a loaded merge-queue
+      // runner (912px still to go), so it gets the bound the jump to the
+      // newest turn below already has.
+      await waitFor(
+        () =>
+          expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+        { timeout: 2_500 },
       );
       fireEvent.scroll(scroller());
 
