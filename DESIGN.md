@@ -374,8 +374,7 @@ the ground all the way round. The step is painted once
 per region (the thread's pane, each tile, the bottom panel, and Navigator's own
 panel beside the sheet), never inside another surface, and no surface paints any further coat, because stacked coats turn
 nearly opaque where surfaces nest. Nothing lays the ground over the sheet
-either: where the sheet steps aside for the window's controls, its own shape is
-cut ([The notch](#window-frame)).
+either.
 
 The whole veil is 55%, or less where coat and veil together would pass 90% in
 dark or 92% in light, so the window never reads nearly opaque; a coat at or over
@@ -848,7 +847,7 @@ token.
 | Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners                                                                                                 |
-| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                                                                                                                                                                                                             |
+| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet, Navigator's panel                                                                                                                                                                                                                                                                                 |
 | `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; the composer's box with a card that asks above it; and the in-page card (`octant-card`: `OctantCard`, a Home tile, a callout and composer notice, a pull-request page card), which takes the composer's corner |
 | `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                                                                                          |
 | `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1008,7 +1007,7 @@ fetched, never emoji.
 
 | Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline, the notch's included, and every pane divider on the sheet                                                                             |
+| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline and every pane divider on the sheet                                                                                                    |
 | `--oct-hairline`         | ink 8% (oklab)                                                                                                                                                                  | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state, the composer's box and a card that asks above it |
 | `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                               |
 | `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                                                        |
@@ -1360,42 +1359,36 @@ trigger).
   rail's width, whatever the rail choice. Nothing then crosses the sheet's outline,
   which a hidden sidebar leaves at the rail's edge. At 680px and under, where there
   is neither rail nor sheet, the controls touch from the same inset.
-- The cluster's width is measured and published
-  (`--octant-window-chrome-leading-width`), because the sidebar, the mode
-  switch's presentation and the Zen notice change what it holds.
 
 _Why one cluster._ The open sidebar once drew these controls itself and a bar of
 its own drew them while it was hidden, each with a start of its own: Back stood at
 x 110 over an open sidebar and at x 220 beside a hidden one (measured 2026-12-03).
 A control pressed twice in a row has to stay under the pointer.
 
-**The notch.** With the sidebar hidden on a Mac window that draws its buttons, the
-sheet's top-left corner steps aside for the window's controls by one header row.
-The step runs from the sheet's left edge to 8px after the last control and is 32px
-deep; it is measured from the cluster, so it grows with the mode switch where
-the cluster holds it, and with
-Icon rail: Never it starts at the sheet's own left edge 4px inside the window. It follows the
-cluster's measured width. Its corners are the sheet's 12px: a round one where the
-top edge turns down, a hollow one at the bottom of the step, and a round one onto
-the left edge. The outline follows the step in the pane line's colour (the strong
-border under increased contrast). Only the pane at the sheet's top left gives up
-the room: its header starts after the step. A destination page only has its corner
-stepped.
+**The sheet under the window's row.** With the sidebar hidden the sheet starts
+one window row down (`--oct-window-row-h`, 34px), the whole width of the window,
+on every host. The window's controls stand on the ground above it, as they do
+over an open sidebar, and the rail below them is its icons with the sheet's edge
+for its one line. Nothing is cut from the sheet for the controls, no line is drawn
+round them, and no header keeps room for them. The controls read the row's own
+top (`--octant-window-row-top`), which the sidebar's state never moves.
 
-- The notch is the sheet's own shape, a cut in the stage and in an application
-  ground that keeps to it, from one definition; the outline there is lines with no
-  fill. It is never the ground painted over the sheet. Under Glass such a patch is
-  a second coat and reads as a darker rectangle.
-- It does not travel. Hiding the sidebar, the step forms once the sheet's edge has
-  landed; showing it, the step is gone before the edge moves.
-- Beside the notch the sheet has no left edge to grab, so the sidebar's grab edge
-  starts under the window row while the notch stands. At the sheet's full height
-  it was a stripe among the window's controls that moved nothing.
-- With no window buttons there is no notch. The cluster floats over the sheet's
-  first header, which starts after the cluster's measured reach
-  (`--octant-window-controls-reach`); a split's second pane keeps no room for it.
-  Full screen changes this while the app runs, so entering and leaving it switches
-  between the two at once.
+_Why._ From 2026-12-03 the sheet stayed at the window's top and stepped aside for
+the controls with a notch, a cut in its own shape whose outline wrapped them, and
+the first header started after their measured reach. Beside the dropdown switch
+the notch's line wrapped the controls in a tab and Search and New thread stood
+past its end; the maintainer asked for the borders round the controls to go
+(2026-12-10).
+
+**The list beside a hidden sidebar's rail.** While the sidebar is hidden, resting
+the mouse on Home in the rail for 120ms shows the list floating beside the rail:
+under the window's row, at the sidebar's own width, with a float's glass, hairline,
+corner (`--oct-radius-lg`) and shadow. It holds what the list holds beside an open
+sidebar's rail: the head, the threads and the Projects. Choosing a thread or New
+thread puts it away, as do Escape and the pointer leaving Home and the list for
+240ms; a menu it opened, or its search field in use, keeps it. A tap on Home goes
+Home and the keyboard has Show sidebar, so only a mouse shows it. A native page
+under it leaves the window while it stands (maintainer request, 2026-12-10).
 
 **The thread's header controls.** Nothing stands at the sheet's top-right corner
 above the panes; each thread's header ends with Environment, and while the side
@@ -1600,7 +1593,7 @@ own controls; a pane at rest in a split has none.
 from the window's left edge where no rail shows. The sidebar slides over
 `--oct-motion-panel` on `--oct-ease-spring-surface`, and the sheet's left edge
 travels with it, whole: the sheet is round at all four corners in both states, so
-none of them changes on the way. The notch forms only once the slide has landed.
+none of them changes on the way.
 Reduced motion is immediate. The window's drag layer and the window's controls are
 placed by the window and not by the sidebar's column, so they stay where they are
 through the slide.
@@ -1652,10 +1645,10 @@ The list keeps 8px under its last row.
 
 **Narrow windows.**
 
-| At or below | What changes                                                                                                                                                                                                                                                                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 960px       | The right dock is a modal sheet holding one tool (`--oct-radius-xl`, a titled dialog, Escape closes it); the bottom panel is unavailable; the sidebar stops resizing; no icon rail shows; Settings uses its drawer.                                                                                                                                |
-| 680px       | The sidebar is an overlay drawer over a scrim (starts closed, closes on Escape, an outside tap or a choice); the workspace is one flat stage with no sheet, outline, notch or rail; one 44px row (`--oct-toolbar-h`) over it holds the window's controls and the actions, and the drawer opens under that row; pane headers drop the Project step. |
+| At or below | What changes                                                                                                                                                                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 960px       | The right dock is a modal sheet holding one tool (`--oct-radius-xl`, a titled dialog, Escape closes it); the bottom panel is unavailable; the sidebar stops resizing; no icon rail shows; Settings uses its drawer.                                                                                                                         |
+| 680px       | The sidebar is an overlay drawer over a scrim (starts closed, closes on Escape, an outside tap or a choice); the workspace is one flat stage with no sheet, outline or rail; one 44px row (`--oct-toolbar-h`) over it holds the window's controls and the actions, and the drawer opens under that row; pane headers drop the Project step. |
 
 Inside a surface, layouts reflow at `--oct-bp-lg` 920px, `--oct-bp-md` 720px and
 `--oct-bp-sm` 560px. At a phone's width the start screen's composer and a
@@ -2427,8 +2420,8 @@ its name the same way. A header on the sheet reads
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
 macOS hides the
-window buttons, so the desktop reports the change, no room is reserved for them
-and the sheet has no notch. Behaviour of the thread's header controls is
+window buttons, so the desktop reports the change and no room is reserved for
+them. Behaviour of the thread's header controls is
 in [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header).
 
 ### One pane bar

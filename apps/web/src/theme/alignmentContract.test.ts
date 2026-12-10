@@ -349,15 +349,10 @@ describe("the shell's edges and gaps", () => {
     // The start is a variable so the lead can take it off its own width.
     expect(rule(root, ".workspace-pane__header")).toMatch(/--pane-header-inset:\s*4px;/);
     expect(rule(root, ".workspace-pane__header")).toMatch(
-      /padding:\s*2px 0 2px var\(--pane-header-start\);/,
+      /padding:\s*2px 0 2px var\(--pane-header-inset\);/,
     );
     expect(splitWorkspace).toContain(
       'data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}',
-    );
-    // With the sidebar hidden the window's controls stand over the same row,
-    // and the title keeps its 20px from where they end.
-    expect(rule(root, ".workspace-pane__header")).toMatch(
-      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
     );
     const title = splitWorkspace.indexOf('className="oct-nav-name workspace-pane__title"');
     const afterTitle = splitWorkspace.indexOf("{gripMark}", title);

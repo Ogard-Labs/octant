@@ -1,5 +1,5 @@
 import { Compass, Folders, House, Settings, type IconComponent } from "../ui/icons";
-import type { ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -35,8 +35,19 @@ export interface SidebarRailProps {
     readonly open: boolean;
     readonly activity: BotActivity;
   };
-  /** The way back to the mode's start screen, first among the places. */
-  readonly home?: { readonly onOpen: () => void; readonly active: boolean };
+  /**
+   * The way back to the mode's start screen, first among the places. While
+   * the sidebar is hidden, resting the pointer on it shows the list beside the
+   * rail (`peek`, shell/useListPeek.ts).
+   */
+  readonly home?: {
+    readonly onOpen: () => void;
+    readonly active: boolean;
+    readonly peek?: {
+      readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+      readonly onPointerLeave: () => void;
+    };
+  };
   /** The places (Inbox, Board, Pull requests, …), with what each counts as a badge. */
   readonly destinations: ReadonlyArray<{
     readonly id: SidebarNavigationDescriptorId;
@@ -168,8 +179,10 @@ export function SidebarRail(props: SidebarRailProps) {
             <RailButton
               active={props.home.active}
               icon={House}
+              item="home"
               label="Home"
               onSelect={props.home.onOpen}
+              {...(props.home.peek === undefined ? {} : { pointer: props.home.peek })}
             />
           )}
           {props.destinations.map((destination) => {
@@ -301,6 +314,10 @@ function RailButton(props: {
   readonly shortcut?: string | undefined;
   /** Names the button for code that must find it again, such as a focus return. */
   readonly item?: string;
+  readonly pointer?: {
+    readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+    readonly onPointerLeave: () => void;
+  };
   readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
@@ -320,6 +337,7 @@ function RailButton(props: {
         data-rail-item={props.item}
         disabled={props.onSelect === undefined}
         onClick={() => props.onSelect?.()}
+        {...props.pointer}
         type="button"
         variant="rail"
       >

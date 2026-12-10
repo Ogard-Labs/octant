@@ -70,7 +70,8 @@ describe("ModeSwitcher", () => {
     );
 
     const trigger = screen.getByRole("button", { name: "Workspace mode, Code" });
-    expect(trigger).toHaveTextContent(/Octant.*Code/);
+    // The mode alone: the window already says which app it is.
+    expect(trigger).toHaveTextContent(/^Code$/);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveClass("mode-trigger", "window-no-drag");
     trigger.focus();
@@ -149,7 +150,7 @@ describe("ModeSwitcher", () => {
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Code" })).not.toBeInTheDocument();
     expect(screen.getByText("Code")).toBeVisible();
-    expect(screen.getByText("Octant")).toBeVisible();
+    expect(screen.queryByText(/Octant/)).not.toBeInTheDocument();
   });
 
   it("offers Orchestrator last where it is given, and asks for Code again to leave it", async () => {
