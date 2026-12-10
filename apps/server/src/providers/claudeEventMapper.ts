@@ -120,6 +120,7 @@ const DECODED_MESSAGE_KINDS = new Set([
   "review-denied",
   "session-state",
   "notification",
+  "code-mode-resume-refused",
   "retry",
   "ignored",
 ]);
@@ -1804,6 +1805,8 @@ export function mapClaudeMessage(
     // The driver reads the runtime's state itself; it carries nothing to show.
     case "session-state":
     case "notification":
+    // The driver fails the session itself as a stale resume.
+    case "code-mode-resume-refused":
       return [{ kind: "ignored" }];
     case "retry": {
       // The runtime counts retries after the first request; the row counts

@@ -1857,7 +1857,10 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   refusal on an unsupported model or host/organization opt-out) are decoded
   before and after `system/init` (foreign pre-init notices are dropped against
   the validated init session ID) and logged as bounded, secret-redacted
-  diagnostics without failing the turn.
+  diagnostics without failing the turn. A notice that carries Claude Code's
+  closed `code_mode_refusal` value is read as a refusal whatever its wording;
+  only a notice without one is read from its text ("is on" means Code Mode
+  started).
 - A session launched with Code Mode on records `codeMode: true` on its Claude
   resume identity (cleared if `code-mode-opt-in` reports Code Mode did not
   activate). Entering Plan mid-turn refuses in-place switching while Code Mode
@@ -1876,6 +1879,12 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
     clearing it, and maps a mismatched resumed session identity to
     `stale-resume` without falsely relabeling ordinary crashes or tool setup
     errors.
+  - On any release, a resume Claude Code itself refuses for Code Mode (its
+    result names a closed `code_mode_refusal` value, before or after
+    `system/init`) fails as `stale-resume` with the stored identity kept. This
+    covers a session adopted from a terminal that ran in Code Mode, whose
+    identity records no flag, and a release that refuses where 2.1.339 fell
+    back to ordinary tools.
 - A person-operated [provider terminal](workspace.md) (maintainer decision,
   2026-11-21) still opens Claude Code's own interface in a Code thread with the
   thread's launch environment, and Octant adds no separate terminal mode for it.

@@ -187,6 +187,14 @@ export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
 const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
 const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
   "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
+/**
+ * Said when Claude Code itself refuses the resume (its result names a closed
+ * `code_mode_refusal`): a session adopted from a terminal that ran in Code
+ * Mode carries no recorded flag, and a later release may refuse where 2.1.339
+ * fell back to ordinary tools.
+ */
+const CLAUDE_CODE_MODE_RUNTIME_REFUSED_RESUME_MESSAGE =
+  "Claude Code refused to resume this session because it ran in Code Mode and Code Mode is off or cannot start here (in Plan, under Strict, with Code Mode disabled, or on an unsupported model or account). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 
 /**
  * Claude Code saves hook context longer than 10,000 characters to a file and
@@ -3997,6 +4005,14 @@ function makeConnection(
     };
     const handleSessionMessage = (state: SessionState, message: ClaudeDecodedMessage) => {
       if (state.terminal) return;
+      // Claude Code's own refusal, before or after it initialized: the stored
+      // identity is kept, so a posture with Code Mode on still resumes.
+      if (message.kind === "code-mode-resume-refused") {
+        const failed = failure("stale-resume", CLAUDE_CODE_MODE_RUNTIME_REFUSED_RESUME_MESSAGE);
+        state.initialized.reject(failed);
+        terminal(state, { kind: "failed", failure: failed });
+        return;
+      }
       if (state.context === undefined) {
         if (
           message.kind !== "initialized" ||
@@ -4061,7 +4077,12 @@ function makeConnection(
           .replace(/[\r\n\p{Cc}]+/gu, " ")
           .trim()
           .slice(0, 240);
-        const activated = message.key === "code-mode-opt-in" && /\bis on\b/i.test(message.text);
+        // The closed refusal value decides; the wording is read only when a
+        // runtime sends none (2.1.341 says "is on" when Code Mode started).
+        const activated =
+          message.key === "code-mode-opt-in" &&
+          message.refused !== true &&
+          /\bis on\b/i.test(message.text);
         reportDiagnostic(`Claude Code Mode: ${sanitized}`, activated ? "info" : "warning");
         // If Claude Code reports Code Mode did not activate on this session,
         // clear the recorded Code Mode flag on the resume identity so a later

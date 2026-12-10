@@ -483,6 +483,39 @@ describe("Runtime compaction", () => {
     expect(decodeMessage({ ...notice, key: "other-notice" }, openInput, active)).toEqual({
       kind: "ignored",
     });
+    // Claude Code 2.1.341 names a refusal as a closed value beside the text.
+    expect(decodeMessage({ ...notice, code_mode_refusal: "provider" }, openInput, active)).toEqual({
+      ...expected,
+      refused: true,
+    });
+  });
+
+  it("reads Claude Code's refused Code Mode resume before and after init, and leaves other results alone", () => {
+    const refused = {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      session_id: "session-1",
+      code_mode_refusal: "code_mode_off",
+      usage: { input_tokens: 0, output_tokens: 0 },
+    };
+    const expected = {
+      kind: "code-mode-resume-refused",
+      sessionId: "session-1",
+      reason: "code_mode_off",
+    };
+    expect(
+      decodeMessage(refused, openInput, {
+        kind: "initializing",
+        acceptedModels: new Set<string>(),
+      }),
+    ).toEqual(expected);
+    expect(decodeMessage(refused, openInput, active)).toEqual(expected);
+    expect(
+      decodeMessage({ ...refused, code_mode_refusal: "Not A Closed Value" }, openInput, active),
+    ).toEqual({ ...expected, reason: "unknown" });
+    const { code_mode_refusal: _reason, ...ordinary } = refused;
+    expect(decodeMessage(ordinary, openInput, active)).toMatchObject({ kind: "result" });
   });
 });
 

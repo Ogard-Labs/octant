@@ -1054,7 +1054,38 @@ function decodeCodeModeNotification(message: Record<string, unknown>): ClaudeDec
         sessionId: message.session_id,
         key: "code-mode-opt-in",
         text,
+        // Claude Code names why a start runs without Code Mode as a closed
+        // `code_mode_refusal` value (2.1.341 answers `provider` behind a
+        // gateway); an activation notice carries none.
+        ...(typeof message.code_mode_refusal === "string" ? { refused: true as const } : {}),
       };
+}
+
+const CODE_MODE_REFUSAL_VALUE = /^[a-z0-9_-]{1,64}$/;
+
+/**
+ * Claude Code's zeroed result for a resume it refused because the session ran
+ * in Code Mode and this launch has Code Mode off. It names why as a closed
+ * `code_mode_refusal` value; another value or shape is read as `unknown`.
+ */
+function decodeCodeModeResumeRefusal(
+  message: Record<string, unknown>,
+): ClaudeDecodedMessage | undefined {
+  if (
+    message.type !== "result" ||
+    typeof message.code_mode_refusal !== "string" ||
+    typeof message.session_id !== "string" ||
+    message.session_id.length === 0
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "code-mode-resume-refused",
+    sessionId: message.session_id,
+    reason: CODE_MODE_REFUSAL_VALUE.test(message.code_mode_refusal)
+      ? message.code_mode_refusal
+      : "unknown",
+  };
 }
 
 export type ClaudeDecodePhase =
@@ -1162,7 +1193,8 @@ function decodeRecognizedMessage(
     if (message.type === "system" && message.subtype === "notification") {
       return decodeCodeModeNotification(message);
     }
-    return { kind: "ignored" };
+    // A refused resume never initializes, so its result is read here too.
+    return decodeCodeModeResumeRefusal(message) ?? { kind: "ignored" };
   }
   // A frame for another session is dropped, never applied to this one.
   if (message.session_id !== phase.sessionId) return { kind: "ignored" };
@@ -1234,7 +1266,8 @@ function decodeRecognizedMessage(
     };
   }
   if (message.type === "user") return decodeToolResults(message);
-  if (message.type === "result") return decodeResult(message);
+  if (message.type === "result")
+    return decodeCodeModeResumeRefusal(message) ?? decodeResult(message);
   if (message.type === "tool_progress") {
     const elapsedSeconds = nonNegativeNumber(message.elapsed_time_seconds);
     // App-owned MCP calls report parent-correlated heartbeats while awaiting

@@ -12170,6 +12170,130 @@ describe("Claude Code Mode", () => {
     }
   });
 
+  it("fails a resume Claude Code refuses for Code Mode as a stale resume, even with no recorded Code Mode flag, and keeps the identity", async () => {
+    // A session adopted from a terminal that ran in Code Mode records no flag,
+    // so nothing refuses before launch; Claude Code's own refusal decides.
+    const f = harness("subscription", "current-session", { runtimeVersion: "2.1.341" });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const started = await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const cursor = started.resumeCursor!;
+      await Effect.runPromise(acquired.connection.stop(sessionId));
+      const realOpenQuery = f.sdk.openQuery.bind(f.sdk);
+      const refusalPubSub = Effect.runSync(PubSub.unbounded<ClaudeDecodedMessage>());
+      const spy = vi.spyOn(f.sdk, "openQuery").mockImplementation((input) => {
+        const resumedId = input.resumeSessionId;
+        if (resumedId === undefined) return realOpenQuery(input);
+        return Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              new FakeQuery(
+                resumedId,
+                Stream.fromPubSub(refusalPubSub),
+                input.model,
+                undefined,
+                true,
+                [],
+                undefined,
+                true,
+                "2.1.341",
+              ),
+          ),
+          (query) => query.close(),
+        );
+      });
+      const observed: ProviderRuntimeEvent[] = [];
+      const subscription = Effect.runFork(
+        Stream.runForEach(Stream.unwrap(acquired.connection.subscribe), (event) =>
+          Effect.sync(() => {
+            observed.push(event);
+          }),
+        ),
+      );
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId,
+          modelId,
+          resumeCursor: cursor,
+          executionPolicy: "plan",
+          strict: false,
+        }),
+      );
+      spy.mockRestore();
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "plan it", attachments: [], tools: [] }),
+      );
+      await Effect.runPromise(
+        PubSub.publish(refusalPubSub, {
+          kind: "code-mode-resume-refused",
+          sessionId: cursor.value,
+          reason: "code_mode_off",
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(observed.find((event) => event.kind === "failed")).toMatchObject({
+          kind: "failed",
+          failure: {
+            category: "stale-resume",
+            message: expect.stringContaining("refused to resume this session"),
+          },
+        }),
+      );
+      expect(
+        await f.resumeIdentityPort.lookup(
+          { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+          new AbortController().signal,
+        ),
+      ).toBeDefined();
+      await Effect.runPromise(Fiber.interrupt(subscription));
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it("reads a Code Mode notice that names a refusal as a refusal whatever its wording", async () => {
+    const f = harness("subscription", "current-session", {
+      runtimeVersion: "2.1.341",
+      codeMode: () => true,
+      onDiagnostic: () => undefined,
+    });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const started = await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const cursor = started.resumeCursor!;
+      const lookup = () =>
+        f.resumeIdentityPort.lookup(
+          { providerInstanceId: instanceId, sdkSessionId: cursor.value },
+          new AbortController().signal,
+        );
+      expect((await lookup())?.codeMode).toBe(true);
+      await f.queries[0]?.emit({
+        kind: "notification",
+        sessionId: "sdk-session-1",
+        key: "code-mode-opt-in",
+        text: "Code Mode (experimental) is on hold: the gateway does not offer it.",
+        refused: true,
+      });
+      await vi.waitFor(async () => expect((await lookup())?.codeMode).toBeUndefined());
+    } finally {
+      await acquired.close();
+    }
+  });
+
   it("preserves app-tool setup errors during a pending ordinary-tools resume and refuses in-place Plan while Code Mode is active", async () => {
     const f = harness("subscription", "current-session", {
       runtimeVersion: "2.1.341",

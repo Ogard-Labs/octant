@@ -541,6 +541,17 @@ export type ClaudeDecodedMessage =
       readonly sessionId: string;
       readonly key: "code-mode-opt-in";
       readonly text: string;
+      /** Claude Code named a closed reason this start runs without Code Mode. */
+      readonly refused?: true;
+    }
+  | {
+      /**
+       * Claude Code refused to resume a session that ran in Code Mode because
+       * this launch has Code Mode off; `reason` is its closed value.
+       */
+      readonly kind: "code-mode-resume-refused";
+      readonly sessionId: string;
+      readonly reason: string;
     }
   | {
       readonly kind: "tool-results";
@@ -2050,9 +2061,11 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 ...input.authEnvironment,
                 // Explicitly suppress Code Mode whenever Octant did not opt in:
                 // Claude Code treats a `0` in the process environment as
-                // overriding `1` in host env or `~/.claude/settings.json`,
-                // preventing Code Mode from activating without Octant's `REPL`
-                // PreToolUse matcher.
+                // overriding `1` in host env or `~/.claude/settings.json`. The
+                // `REPL` matcher below gates it either way; the suppression
+                // keeps the resume identity's `codeMode` flag true to what ran,
+                // because a session that ran in Code Mode cannot always be
+                // resumed with it off.
                 ...(input.codeMode === true ? {} : { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }),
                 // The runtime says when it goes idle, so the driver can tell a
                 // turn it starts by itself from a queued notice from the end
@@ -2236,6 +2249,9 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                   .filter((note) => note.sessionId === decoded.sessionId);
                 return [decoded, ...heldBeforeInitialization.splice(0), ...matchingNotifications];
               }
+              // A refused resume never initializes; the driver must see it
+              // at once to fail the launch as a stale resume.
+              if (decoded.kind === "code-mode-resume-refused") return [decoded];
               if (decoded.kind === "notification") {
                 if (
                   heldNotificationsBeforeInitialization.length < MAX_NOTES_BEFORE_INITIALIZATION

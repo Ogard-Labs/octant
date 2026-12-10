@@ -4204,6 +4204,36 @@ describe("Claude running as itself", () => {
     }
   });
 
+  test("delivers Claude Code's refused Code Mode resume at once, though the session never initializes", async () => {
+    const harness = makeHarness([
+      {
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        session_id: safeRuntimeInitialization.session_id,
+        code_mode_refusal: "code_mode_off",
+      },
+    ]);
+    const collected = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            resumeSessionId: safeRuntimeInitialization.session_id,
+          });
+          return [...(yield* Stream.runCollect(query.messages))];
+        }),
+      ),
+    );
+    expect(collected).toEqual([
+      {
+        kind: "code-mode-resume-refused",
+        sessionId: safeRuntimeInitialization.session_id,
+        reason: "code_mode_off",
+      },
+    ]);
+  });
+
   test("fails setPermissionMode when the SDK reports a different effective mode and still accepts omitted payloads", async () => {
     const responses: Array<unknown> = [undefined, {}, { mode: "plan" }, { mode: "default" }];
     let call = 0;
