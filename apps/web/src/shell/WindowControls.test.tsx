@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH } from "@octant/contracts/shell";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowControls, type WindowControlsProps } from "./WindowControls";
@@ -122,7 +122,7 @@ describe("WindowControls", () => {
     expect(props.onNewThread).toHaveBeenCalledOnce();
   });
 
-  it("holds the mode switch after Forward in both sidebar states, and it still switches mode", async () => {
+  it("holds the mode switch after Forward only while the sidebar is hidden, and it still switches mode", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const modes = {
@@ -131,7 +131,12 @@ describe("WindowControls", () => {
       onSelect,
       presentation: "buttons" as const,
     };
+    // Shown, the sidebar's own head holds the switch, so the cluster draws none.
     const { rerender } = render(controls({ modes }).element);
+    expect(within(cluster()).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
+
+    rerender(controls({ modes, sidebarHidden: true }).element);
     const modeSwitch = within(cluster()).getByRole("group", { name: "Workspace mode" });
     expect(within(modeSwitch).getByRole("button", { name: "Work" })).toHaveAttribute(
       "aria-current",
@@ -139,9 +144,6 @@ describe("WindowControls", () => {
     );
     await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
     expect(onSelect).toHaveBeenCalledWith("code");
-    expect(names()).toEqual(["Hide sidebar", "Back", "Forward", "Work", "Code"]);
-
-    rerender(controls({ modes, sidebarHidden: true }).element);
     expect(names()).toEqual([
       "Show sidebar",
       "Back",
@@ -234,91 +236,27 @@ describe("WindowControls", () => {
     ).toContain("margin-right: 0;");
   });
 
-  it("starts the first header after the notch on a Mac window, after the floating controls elsewhere, and no other header", () => {
-    // How far the controls reach over the sheet: their end and the 8px after
-    // it, less where the sheet starts. With the sidebar open the sheet starts
-    // past them, so nothing is kept.
-    expect(shellStyles.replace(/\s+/g, " ")).toContain(
-      "--octant-window-controls-reach: max( 0px, calc( var(--octant-window-chrome-leading-width) + var(--oct-space-2) - var(--octant-sheet-left) ) );",
+  it("starts the page under the window's row while the sidebar is hidden, so no header keeps room for the controls", () => {
+    // The sheet stepped aside for the controls with a notch whose outline
+    // wrapped them, and the first header started after their measured reach;
+    // the maintainer asked for those borders to go (2026-12-10).
+    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    expect(cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame")).toContain(
+      "--octant-panel-gap-top: var(--oct-window-row-h);",
     );
-    // The notch is cut exactly that far, so one number ends it and starts the
-    // title, whether the sheet steps aside or the controls lie on it.
-    expect(shellStyles).toContain(
-      "--octant-sheet-notch-width: var(--octant-window-controls-reach);",
+    // The controls read the row's own top, which the sidebar's state never
+    // moves, so they stay where they were as the sheet drops under them.
+    expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
+      "top: var(--octant-window-row-top, 0px);",
     );
-    const header = cssRule(workspaceStyles, ".workspace-pane__header");
-    expect(header).toMatch(
-      /--pane-header-start: calc\( ?var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\) ?\);/,
+    expect(shellStyles).toMatch(
+      /\.shell\.shell-frame \{[^}]*--octant-window-row-top: var\(--oct-sheet-top\);/,
     );
-    expect(header).toContain("padding: 2px 0 2px var(--pane-header-start);");
-    expect(cssRule(workspaceStyles, ".workspace-split > :last-child")).toContain(
-      "--octant-window-controls-reach: 0px;",
+    expect(cssRule(workspaceStyles, ".workspace-pane__header")).toContain(
+      "padding: 2px 0 2px var(--pane-header-inset);",
     );
-  });
-
-  describe("the room it keeps", () => {
-    const LEADING = "--octant-window-chrome-leading-width";
-
-    /** Draws the cluster in a frame where its box is as wide as `width` says. */
-    function measured(initialWidth: number) {
-      let width = initialWidth;
-      let changed: () => void = () => undefined;
-      const observed: Array<ResizeObserverOptions | undefined> = [];
-      vi.stubGlobal(
-        "ResizeObserver",
-        class {
-          constructor(callback: () => void) {
-            changed = callback;
-          }
-          observe(_node: Element, options?: ResizeObserverOptions) {
-            observed.push(options);
-          }
-          disconnect() {}
-        },
-      );
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        function (this: HTMLElement) {
-          const own = this.classList.contains("window-controls") ? width : 0;
-          return { width: own, right: own } as DOMRect;
-        },
-      );
-      const frame = document.createElement("div");
-      frame.className = "shell-frame";
-      document.body.appendChild(frame);
-      const view = render(controls({ sidebarHidden: true }).element, {
-        container: frame.appendChild(document.createElement("div")),
-      });
-      return {
-        frame,
-        observed,
-        resize: (next: number) =>
-          act(() => {
-            width = next;
-            changed();
-          }),
-        leave: () => {
-          view.unmount();
-          frame.remove();
-        },
-      };
-    }
-
-    it("tells the first header where the window's controls end, and takes it back when they go", () => {
-      const { frame, leave } = measured(148);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("148px");
-      leave();
-      expect(frame.style.getPropertyValue(LEADING)).toBe("");
-    });
-
-    it("follows the window into and out of full screen, where only the room before the controls changes", () => {
-      const { frame, leave, observed, resize } = measured(220);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("220px");
-      // The controls keep their size there, so watching the content alone saw
-      // nothing change and the header kept the window buttons' room.
-      expect(observed).toEqual([{ box: "border-box" }]);
-      resize(148);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("148px");
-      leave();
-    });
+    expect(`${shellStyles}${workspaceStyles}`).not.toMatch(
+      /window-controls-reach|sheet-notch|sheet-shape|notch-line/,
+    );
   });
 });

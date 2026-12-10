@@ -405,8 +405,7 @@ describe("ShellSidebar", () => {
         />,
       );
 
-      // The list's head draws no mode switch: the window's row or the rail
-      // holds it.
+      // Given no way to choose a mode, the list's head draws no switch.
       expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
       const head = container.querySelector<HTMLElement>(".sidebar__head");
       const projects = screen.getByRole("navigation", { name: "Projects" });
@@ -429,6 +428,7 @@ describe("ShellSidebar", () => {
   it("omits disabled modes instead of rendering unavailable controls", () => {
     render(
       <ShellSidebar
+        onSelectMode={vi.fn()}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -490,11 +490,13 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts the search, New chat and the list's view control in the head's one row, and draws no mode switch there", () => {
+  it("heads the list with the mode switch, then puts the search and New chat in a row and the list's view control in the next", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
+    const selectMode = vi.fn();
     const { container } = render(
       <ShellSidebar
+        onSelectMode={selectMode}
         chatNavigation={{ actions: { "new-chat": newChat } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -536,15 +538,25 @@ describe("ShellSidebar", () => {
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its
-    // own glyph. The list hands it up into the head's one row, so the list
+    // own glyph. The list hands it up into the head's second row, so the list
     // itself starts with its rows.
     const listView = screen.getByRole("button", { name: "Thread list view" });
     expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
-    expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(1);
-    expect(container.querySelector(".sidebar__head-row")).toContainElement(listView);
-    expect(container.querySelector(".sidebar__head-row")).toContainElement(search);
-    // The window's row or the rail holds the mode switch, never the list.
-    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    const [first, second] = [...container.querySelectorAll<HTMLElement>(".sidebar__head-row")];
+    expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
+    expect(first).toContainElement(search);
+    expect(first).toContainElement(create);
+    expect(second).toContainElement(listView);
+    // The mode switch heads the list on its own row, above the search, and
+    // chooses the mode; Tab reaches it first.
+    const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
+    const modeRow = container.querySelector(".sidebar__head-mode");
+    expect(modeRow).toContainElement(modeSwitch);
+    expect(chrome?.firstElementChild).toBe(modeRow);
+    expect(first).not.toContainElement(modeSwitch);
+    expect(second).not.toContainElement(modeSwitch);
+    fireEvent.click(within(modeSwitch).getByRole("button", { name: "Code" }));
+    expect(selectMode).toHaveBeenCalledWith("code");
   });
 
   it("offers no Projects/Activity switch before there is a Project or thread to arrange", () => {
@@ -716,7 +728,7 @@ describe("ShellSidebar", () => {
       expect(await screen.findByText("No threads match")).toBeVisible();
     });
 
-    it("opens into a field that hides the Project scope while it holds text, and gives the row back once empty and left", async () => {
+    it("marks the field in use while it holds text and until it is empty and left, and leaves the row under it as it is", async () => {
       const user = userEvent.setup();
       const { container } = render(
         <SearchingSidebar
@@ -739,7 +751,8 @@ describe("ShellSidebar", () => {
       );
       const row = container.querySelector(".sidebar__head-row");
       const field = screen.getByRole("combobox", { name: "Search threads" });
-      // The list's own control stands in the head beside the search at rest.
+      // The list's own control stands in the head's second row, which the
+      // search never takes.
       const view = screen.getByRole("button", { name: "Thread list view" });
       expect(row).toHaveAttribute("data-search-open", "false");
       expect(view).toBeVisible();
@@ -747,21 +760,21 @@ describe("ShellSidebar", () => {
 
       await user.type(field, "plan");
       expect(row).toHaveAttribute("data-search-open", "true");
-      expect(view).not.toBeVisible();
+      expect(view).toBeVisible();
       expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 
-      // Cleared, the field keeps the keyboard and the row; left empty, it
-      // gives the row back to the scope.
+      // Cleared, the field keeps the keyboard and stays in use; left empty,
+      // it is at rest again.
       await user.click(screen.getByRole("button", { name: "Clear search" }));
       expect(field).toHaveFocus();
-      expect(view).not.toBeVisible();
+      expect(row).toHaveAttribute("data-search-open", "true");
       await user.keyboard("{Escape}");
       expect(field).not.toHaveFocus();
       expect(row).toHaveAttribute("data-search-open", "false");
       expect(view).toBeVisible();
     });
 
-    it("lets Tab pass the search at rest on to the Project scope's control and New chat", async () => {
+    it("lets Tab pass the search at rest on to New chat and the list's view control", async () => {
       const user = userEvent.setup();
       const { container } = render(
         <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
@@ -775,9 +788,9 @@ describe("ShellSidebar", () => {
       expect(row).toHaveAttribute("data-search-open", "false");
       expect(view).toBeVisible();
       await user.tab();
-      expect(view).toHaveFocus();
-      await user.tab();
       expect(bandButton("New chat")).toHaveFocus();
+      await user.tab();
+      expect(view).toHaveFocus();
       await user.tab({ shift: true });
       await user.tab({ shift: true });
       expect(field).toHaveFocus();
@@ -786,7 +799,6 @@ describe("ShellSidebar", () => {
       // Typing in it is using it.
       await user.keyboard("p");
       expect(row).toHaveAttribute("data-search-open", "true");
-      expect(view).not.toBeVisible();
     });
 
     it("opens the head's field on a press or the thread-search key", async () => {
@@ -1199,7 +1211,7 @@ describe("ShellSidebar", () => {
 
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-    // Without the mode switch handed to it, the rail leaves it to the window's row.
+    // The rail leaves the mode switch to the window's row.
     expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
     // The rail lists places: the Board stands for Running, To review and
@@ -1229,48 +1241,6 @@ describe("ShellSidebar", () => {
     fireEvent.keyDown(document.body, { key: "Tab" });
     more.focus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent("More");
-  });
-
-  it("heads the rail with the mode switch, above Home, at the same place whether the sidebar is open or hidden", async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
-    const sidebar = (hidden: boolean) => (
-      <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), inbox: vi.fn() } }}
-        home={{ active: false, onOpen: vi.fn() }}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        projectSection={<nav aria-label="Projects">Project navigation</nav>}
-        {...(hidden ? { rail: { projects: [] } } : { railBeside: true })}
-        railModes={{ active: "code", enabled: ["work", "code"], onSelect }}
-        settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-      />
-    );
-    const { rerender } = render(sidebar(false));
-
-    for (const [hidden, railName] of [
-      [false, "Destinations"],
-      [true, "Octant sidebar, collapsed"],
-    ] as const) {
-      rerender(sidebar(hidden));
-      const rail = screen.getByRole("complementary", { name: railName });
-      const modes = within(rail).getByRole("group", { name: "Workspace mode" });
-      // First in the rail, before Home and every place.
-      expect(rail.querySelector(".sidebar-rail__button")?.closest("[role=group]")).toBe(modes);
-      expect(
-        modes.compareDocumentPosition(within(rail).getByRole("button", { name: "Home" })) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(within(modes).getByRole("button", { name: "Code" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(screen.getAllByRole("group", { name: "Workspace mode" })).toHaveLength(1);
-    }
-    await user.click(screen.getByRole("button", { name: "Work" }));
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("work");
   });
 
   it("draws one account control beside the rail, its face, and returns focus there when the update card leaves", async () => {
@@ -1466,6 +1436,65 @@ describe("ShellSidebar", () => {
 
     render(<ShellSidebar {...common} rail={{ projects: [] }} />);
     expect(screen.queryByRole("region", { name: "What's new" })).toBeNull();
+  });
+
+  it("shows the hidden list beside the rail while the mouse rests on Home, and puts it away once a thread is chosen or the pointer leaves", async () => {
+    const user = userEvent.setup();
+    const openHome = vi.fn();
+    render(
+      <ShellSidebar
+        codeNavigation={{ actions: { "new-code-thread": vi.fn(), projects: vi.fn() } }}
+        home={{ onOpen: openHome, active: true }}
+        onAddFolder={vi.fn()}
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        projectSection={
+          <nav aria-label="Projects">
+            <button data-thread-id="thread-1" type="button">
+              Fix the build
+            </button>
+          </nav>
+        }
+        rail={{ projects: [] }}
+        settings={defaultShellSettings()}
+        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+      />,
+    );
+    const list = () => screen.queryByRole("complementary", { name: "Octant sidebar" });
+    const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
+    const home = within(rail).getByRole("button", { name: "Home" });
+    expect(list()).toBeNull();
+
+    await user.hover(home);
+    const peeked = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    expect(peeked).toHaveAttribute("data-octant-sidebar-peek", "true");
+    // The rail keeps Home and the places, so the list beside it holds the
+    // threads and its head, as it does beside an open sidebar's rail.
+    expect(within(peeked).queryByRole("button", { name: "Home" })).toBeNull();
+    expect(within(peeked).getByRole("button", { name: /^New/ })).toBeVisible();
+    // The rail is the same element throughout, so the pointer stays on Home.
+    expect(screen.getByRole("complementary", { name: "Octant sidebar, collapsed" })).toBe(rail);
+
+    await user.click(within(peeked).getByRole("button", { name: "Fix the build" }));
+    expect(list()).toBeNull();
+    expect(openHome).not.toHaveBeenCalled();
+
+    await user.hover(home);
+    const again = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    // Escape with focus in the list puts it away and gives focus back to Home,
+    // so it is not dropped to the page with the list.
+    within(again).getByRole("button", { name: "Fix the build" }).focus();
+    await user.keyboard("{Escape}");
+    expect(list()).toBeNull();
+    expect(home).toHaveFocus();
+
+    // The pointer still rests on Home, and Escape is not undone by it: the list
+    // shows again only once the pointer comes back.
+    await user.unhover(home);
+    await user.hover(home);
+    await screen.findByRole("complementary", { name: "Octant sidebar" });
+    await user.unhover(home);
+    await waitFor(() => expect(list()).toBeNull());
   });
 });
 

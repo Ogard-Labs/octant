@@ -1729,9 +1729,16 @@ function LaunchedShell(
   const [chatProjectThreadListRequest, setChatProjectThreadListRequest] = useState<
     { readonly projectId: ProjectId; readonly sequence: number } | undefined
   >(undefined);
+  // Environment's button was pressed while the side panel was hidden: its card
+  // shows alone and the panel stays hidden, tools and all, until the panel's
+  // own toggle or a tool asks for it. The dock has one visible flag for the
+  // card and the panel, so without this the card brought back a panel the
+  // person had hidden whenever that panel held a tool. It holds for the
+  // window, so moving to another thread does not show that thread's panel.
+  const [panelHeldBack, setPanelHeldBack] = useState(false);
   const {
     dockVisible,
-    setDockVisible,
+    setDockVisible: setDockVisibleFlag,
     dockStatesByThread,
     setDockStatesByThread,
     fallbackDockState,
@@ -1742,7 +1749,12 @@ function LaunchedShell(
     setBottomPanelStatesByThread,
     fallbackBottomPanelState,
     setFallbackBottomPanelState,
-  } = useThreadUtilityPresentation(String(props.launch.windowId), globalThis, !isNarrow);
+  } = useThreadUtilityPresentation(
+    String(props.launch.windowId),
+    globalThis,
+    !isNarrow,
+    panelHeldBack && !isNarrow,
+  );
   // A start screen (the welcome screen or a new task before its thread exists)
   // has no dock: the tools belong to a thread, so nothing there can open them
   // (maintainer request, 2026-11-18). Every dock opening goes through this
@@ -1760,6 +1772,17 @@ function LaunchedShell(
   // not drawn. It names one thread because one flag for the window opened an
   // empty panel beside a thread that never asked.
   const [panelAskedIn, setPanelAskedIn] = useState<string>();
+  // Whatever shows or hides the dock means the panel too: a cited file, a
+  // written document, a device or the agent's Browser opens a tool the person
+  // must see, so each releases the hold. Environment's button holds the panel
+  // back again after asking.
+  const setDockVisible = useCallback(
+    (next: boolean) => {
+      setPanelHeldBack(false);
+      setDockVisibleFlag(next);
+    },
+    [setDockVisibleFlag],
+  );
   const setActivePaneDockVisible = useCallback(
     (next: boolean) => {
       if (next && startScreenRef.current) return;
@@ -1873,18 +1896,6 @@ function LaunchedShell(
   // the sidebar is left to threads and Projects.
   const sidebarRailBeside =
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
-  // The rail heads with the mode switch only while it stands in both sidebar
-  // states, so the switch never moves when the sidebar is hidden or shown; the
-  // rail's places change with the mode, so the switch heads the column it
-  // changes (maintainer decision, 2026-12-09). A rail drawn only while the
-  // sidebar is hidden, a drawer or a narrow window leaves the switch in the
-  // window's row, and so does the dropdown, which names the mode in words.
-  const modeSwitchInRail =
-    !sidebarIsDrawer &&
-    !isNarrow &&
-    railPresentation === "always" &&
-    ((presentedShellSettings ?? controller.settings)?.modeSwitcherPresentation ?? "buttons") ===
-      "buttons";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
       const label = collapsed ? "Show sidebar" : "Hide sidebar";
@@ -4917,11 +4928,14 @@ function LaunchedShell(
       !startScreenActive);
   const dockOpen =
     dockVisible && dockAvailable && !(emptyDockDismissed && dockState.tabs.length === 0);
+  // The narrow window's sheet holds Environment as a tab, so nothing is held there.
+  const panelHeld = panelHeldBack && !isNarrow;
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
   // session: only a tab with no context of its own counts as that view.
   const sharedBrowserInDock =
     dockOpen &&
+    !panelHeld &&
     dockShownTabs.some((tab) => tab.surface === "browser" && tab.browserContextId === undefined);
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
@@ -6524,12 +6538,22 @@ function LaunchedShell(
     // reader that shows the dock beside it (a pull request's review) stays.
     if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
     const press = button.press;
+    // A tool's own button asks for the panel; Environment's never does.
+    if (
+      surface !== "environment" &&
+      (press.kind === "open-dock" || press.kind === "open" || press.kind === "select")
+    ) {
+      setPanelHeldBack(false);
+    }
     switch (press.kind) {
       case "open-dock":
         if (!dockOpen) {
           markInteraction("renderer", "dock-open-requested");
           markInteractionAfterPaint("dock-open");
           setActivePaneDockVisible(true);
+          // Environment's button shows its card again, not the panel it was
+          // hidden with.
+          if (surface === "environment" && !isNarrow) setPanelHeldBack(true);
         }
         return;
       case "open-section":
@@ -6537,6 +6561,7 @@ function LaunchedShell(
           // Environment's own button shows its card, not the side panel.
           setPanelAskedIn(undefined);
           setActivePaneDockVisible(true);
+          setPanelHeldBack(true);
         } else if (dockColumnOpen && dockSplit.toolTabIds.length === 0) {
           // Keep an already-open empty side panel visible so toggling
           // Environment never slams the side panel shut or bounces layout.
@@ -6653,6 +6678,8 @@ function LaunchedShell(
     // Set before every return below: the panel's column can open without the
     // dock's own state changing, as when only Environment's card was up.
     dockToggleHeldFocus.current = document.activeElement === opener;
+    // The toggle asks for the panel, so nothing holds it back any more.
+    setPanelHeldBack(false);
     // The toggle asks for the dock as it is, empty or not.
     if (emptyDockDismissed) {
       setEmptyDockDismissed(false);
@@ -7946,18 +7973,23 @@ function LaunchedShell(
     .join("");
   // Readers hide unrelated thread tools. Selecting a pull request explicitly
   // opens its Review beside that list, so the detail must remain visible.
-  const dockPresentedOpen =
-    dockOpen && (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen));
   // Environment is a card over the thread, so the stored and the presented
   // widths are the side panel's tools' and the panel is exactly them.
   const dockSplit = splitEnvironmentCard(displayedDockState);
+  // While the panel is held back the dock is on screen only as Environment's
+  // card: a thread with no card open shows nothing of it.
+  const dockPresentedOpen =
+    dockOpen &&
+    (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen)) &&
+    !(panelHeld && dockSplit.environmentTabId === undefined);
   const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
   // The panel takes a column of the stage only for its tools, or when its
   // toggle asked for it: with nothing but Environment open, the card floats
   // and the thread keeps the whole sheet. The thread's header reads the panel
-  // as shown only then.
+  // as shown only then. Held back, it takes none though it holds tools.
   const dockColumnOpen =
     dockPresentedOpen &&
+    !panelHeld &&
     !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
   // Showing the side panel's column on a wide window unmounts the header toggle
   // that was pressed: both toggles move to the panel's bar. Focus follows the
@@ -8008,6 +8040,7 @@ function LaunchedShell(
           dockOpen,
           narrow: isNarrow,
           dockPresentedOpen,
+          panelShown: dockColumnOpen,
           bottomHeld: bottomHeldSurfaces,
           ...(bottomPanelAvailable && !isNarrow
             ? { bottomAccepts: bottomPanelSurfaces.map((surface) => surface.id) }
@@ -10881,7 +10914,7 @@ function LaunchedShell(
     narrow: isNarrow,
     dock: {
       threadId: dockThread?.mode === "code" ? dockThread.threadId : undefined,
-      open: dockPresentedOpen,
+      open: dockPresentedOpen && !panelHeld,
       tabs: displayedDockState.tabs,
     },
     bottom: {
@@ -11048,7 +11081,16 @@ function LaunchedShell(
   // controller and view reach the dock only while a tool that declares reading
   // them is open, so a tool that shows nothing of a streaming turn sits still.
   const presentedToolSurfaces: ReadonlyArray<RightUtilityDockSurfaceId> = [
-    ...(dockPresentedOpen ? [...new Set(dockShownTabs.map((tab) => tab.surface))] : []),
+    ...(dockPresentedOpen
+      ? [
+          ...new Set(
+            dockShownTabs
+              .map((tab) => tab.surface)
+              // Held back, only Environment's card is on screen.
+              .filter((surface) => !panelHeld || surface === "environment"),
+          ),
+        ]
+      : []),
     ...(bottomPanelPresentedOpen && activeBottomSurface !== undefined
       ? [activeBottomSurface.id]
       : []),
@@ -11210,7 +11252,6 @@ function LaunchedShell(
                 "buttons"
               }
               workEnabled={(presentedShellSettings ?? controller.settings)?.workEnabled ?? true}
-              modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               sidePanelOpen={dockColumnOpen}
@@ -11310,7 +11351,6 @@ function LaunchedShell(
                   {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
                   sidebarRail={sidebarRail}
                   sidebarRailBeside={sidebarRailBeside}
-                  modeSwitchInRail={modeSwitchInRail}
                   whatsNew={whatsNew}
                   {...(projectThreadsAccess.errorMessage === undefined
                     ? {}
@@ -11637,6 +11677,7 @@ function LaunchedShell(
                     dockPresentedOpen={dockPresentedOpen}
                     dockReferences={dockReferences}
                     emptyPanelAsked={emptyPanelAsked}
+                    panelHeld={panelHeld}
                     dockToolButtons={dockToolButtons}
                     dockResolution={dockResolution}
                     dockResolveSurface={dockResolveSurface}

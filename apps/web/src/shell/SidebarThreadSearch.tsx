@@ -113,10 +113,10 @@ export function SidebarSearchField(props: {
   readonly search: SidebarThreadSearchModel;
   readonly cursor: SidebarSearchCursor;
   /**
-   * Whether the person is using the search, which opens the head's field: a
-   * press on it, the thread-search key, or typing, Enter, Space or Down in it.
-   * Focus that arrives by Tab alone does not, so Tab carries on to the Project
-   * scope beside it; leaving the field, or the field going away, closes it.
+   * Whether the person is using the search: a press on it, the thread-search
+   * key, or typing, Enter, Space or Down in it. Focus that arrives by Tab
+   * alone does not count, and Tab carries on to New thread beside it; leaving
+   * the field, or the field going away, ends it.
    */
   readonly onOpenChange?: (open: boolean) => void;
 }) {

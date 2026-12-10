@@ -77,14 +77,13 @@ ground on the bare glass, where it was barely there (maintainer report).
 Reduced transparency and increased contrast keep the opaque page.
 
 **The ground and the sheet.** In a window wider than 680px a ground belongs to the
-sheet, whichever scope it has. It has the sheet's own box and 12px corners, and the
-same notch where the sheet steps aside for the window's controls
+sheet, whichever scope it has. It has the sheet's own box and 12px corners
 ([DESIGN.md: Window frame](../../DESIGN.md#window-frame)), so it shows nowhere round
 the sheet, and the rail and the list stay plain unless it also runs under them
 (below). With the window opaque it lies on the
 sheet's colour: on the window's ground, where a picture is dark or has faded out, the
 sheet was told from the list by its outline alone. The sheet's top row holds the
-headers and the window's controls, so the picture comes in from the top edge as it
+headers, and over an open sidebar the window's controls too, so the picture comes in from the top edge as it
 goes out at the foot: 6% at the edge, a fifth of its strength 36px down, and whole
 three header rows down. Held at the faint share for the row's whole height, a photo
 in a light window drew the row as a white band across itself.

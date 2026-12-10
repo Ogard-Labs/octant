@@ -228,7 +228,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
     // A page scrolled under its header, which stands over the scroller and
     // paints nothing: the rows are cut where it ends. Under Glass with the
-    // sidebar hidden, where a fill to hide them was a dark bar under the notch.
+    // sidebar hidden, where a fill to hide them was a dark bar under the
+    // window's controls.
     id: "shell-reader-scrolled",
     iconRail: "always",
     sidebarHidden: true,
@@ -540,7 +541,6 @@ function ShellWindowScene(props: {
   const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
   const sidebarRail = sidebarHidden && iconRail !== "hidden";
   const sidebarRailBeside = !sidebarHidden && iconRail === "always";
-  const modeSwitchInRail = iconRail === "always" && settings.modeSwitcherPresentation === "buttons";
   const bridge = desktop ? { hostBridge: SHELL_HOST_BRIDGE } : {};
 
   // Environment is a card over the stage, so it never gives way to a tool.
@@ -617,7 +617,6 @@ function ShellWindowScene(props: {
               activeMode="code"
               chatEnabled={settings.chatEnabled}
               modeSwitcherPresentation={settings.modeSwitcherPresentation}
-              modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               sidePanelOpen={panelShown}
@@ -633,6 +632,7 @@ function ShellWindowScene(props: {
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
+              onSelectMode={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}
@@ -685,15 +685,6 @@ function ShellWindowScene(props: {
                   }
                 : {})}
               railBeside={sidebarRailBeside}
-              {...(modeSwitchInRail
-                ? {
-                    railModes: {
-                      active: "code" as const,
-                      enabled: ["work", "code"] as const,
-                      onSelect: noop,
-                    },
-                  }
-                : {})}
               settings={settings}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}

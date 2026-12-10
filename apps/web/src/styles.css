@@ -1349,14 +1349,10 @@ strong {
   min-height: var(--oct-pane-header-h);
   align-items: center;
   gap: 4px;
-  /* Where the header's content starts: its own inset, after the window's
-     controls where those stand over this header or in the notch beside it
-     (shell.css says how far they reach, and it is nothing with the sidebar
-     open). A variable, because the lead's width is measured from the pane's edge
-     and has to take it off. */
+  /* Where the header's content starts. The window's controls never stand over
+     it: with the sidebar hidden the sheet starts under their row (shell.css). */
   --pane-header-inset: 4px;
-  --pane-header-start: calc(var(--octant-window-controls-reach, 0px) + var(--pane-header-inset));
-  padding: 2px 0 2px var(--pane-header-start);
+  padding: 2px 0 2px var(--pane-header-inset);
 }
 
 /* A header that shows a title (data-header-kind="title") starts its text 20px
@@ -1574,13 +1570,6 @@ html[data-octant-native-host="true"]
   .workspace-pane__header {
   visibility: hidden;
   pointer-events: none;
-}
-
-/* The window's controls, and the notch a Mac window's sheet makes for them, are
-   at the sheet's top-left only. The second pane of a split stands beside or
-   under it, so it and everything in it keep no room for them. */
-.workspace-split > :last-child {
-  --octant-window-controls-reach: 0px;
 }
 
 /* The grip is the pane's one drag handle: the environment mark, the title,

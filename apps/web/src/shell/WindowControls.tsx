@@ -5,7 +5,6 @@ import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { IconButton } from "./IconButton";
 import { ModeSwitcher } from "./ModeSwitcher";
-import { useMeasuredClusterWidth } from "./useMeasuredClusterWidth";
 import type { WindowHistory } from "./windowHistory";
 import { WindowHistoryButtons } from "./WindowHistoryButtons";
 import { visibleModes, type VisibleMode } from "./workKind";
@@ -28,8 +27,8 @@ export interface WindowControlsProps {
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
   /**
-   * The mode switch, after Forward in both sidebar states. Absent while the
-   * rail heads with it; with one mode enabled there is nothing to switch and
+   * The mode switch, after Forward, drawn here only while the list whose head
+   * holds it is hidden. With one mode enabled there is nothing to switch and
    * nothing is drawn.
    */
   readonly modes?: {
@@ -48,24 +47,23 @@ export interface WindowControlsProps {
  * its own and the app's name among them there: Back stood at x 110 over an open
  * sidebar and at x 220 beside a hidden one (measured 2026-12-03).
  *
- * The mode switch follows Forward unless the icon rail stands in both sidebar
- * states, where it heads the rail instead (maintainer decision, 2026-12-09).
- * It once stood in the sidebar's head, which took a second row for it, and on
- * end in the collapsed rail, so it moved each time the sidebar was hidden; it
- * came here on 2026-12-07, and wherever it stands now it stays put in both
- * states. Search and New thread stand in the list's own head, so they join the
- * cluster only while the list is hidden, after the mode switch, and nothing
- * before them moves.
+ * The mode switch, Search and New thread stand in the list's own head, so they
+ * join the cluster only while the list is hidden, in that order after
+ * Forward, and nothing before them moves. The switch was in this row in both
+ * sidebar states from 2026-12-07, and for a day headed the rail as a tray
+ * stood on end; the maintainer asked for it back in the sidebar's head, where
+ * it stood before the rail (2026-12-10).
  *
  * Where the cluster starts is the stylesheet's business: after the window
  * buttons while the page carries their mark, at the window's inset without it.
+ * With the sidebar hidden the sheet starts under this row, so nothing on it
+ * keeps room for the cluster and its width is never measured.
  * So is what gives way in a narrow window: with the sidebar hidden and the side
  * panel open, Back and Forward leave first (maintainer decision, 2026-12-09).
  */
 export function WindowControls(props: WindowControlsProps) {
   const newThreadShortcut = useActionShortcut("new-thread");
   const searchShortcut = useActionShortcut("thread-search");
-  const cluster = useMeasuredClusterWidth("--octant-window-chrome-leading-width");
   return (
     <div
       aria-label="Window controls"
@@ -73,7 +71,6 @@ export function WindowControls(props: WindowControlsProps) {
       data-history-gives-way={
         props.sidebarHidden && props.sidePanelOpen === true ? "true" : undefined
       }
-      ref={cluster}
       role="group"
     >
       <IconButton
@@ -86,7 +83,9 @@ export function WindowControls(props: WindowControlsProps) {
         className="window-chrome__button window-controls__history"
         history={props.history}
       />
-      {props.modes === undefined || visibleModes(props.modes.enabled).length < 2 ? null : (
+      {!props.sidebarHidden ||
+      props.modes === undefined ||
+      visibleModes(props.modes.enabled).length < 2 ? null : (
         <ModeSwitcher
           activeMode={props.modes.active}
           modes={props.modes.enabled}
