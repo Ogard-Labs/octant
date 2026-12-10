@@ -149,7 +149,18 @@ small notice window with a Close button that closes only itself; at most one
 notice window exists, and a newer notice replaces its text. Nightly's
 reconnect failure shows one failure window and stops a Dock click from starting
 another reconnect beside it. A box shown from a live window as the answer to a person's
-action keeps its parent window and is unchanged.
+action keeps its parent window and is unchanged. A question that belongs to
+the app rather than to one thread, the quit confirmation, is not a sheet while
+a window can show it: the desktop sends the window its finished copy over the
+window question channels (`octant:window-ask:request` and `:reply`, one question
+per window, the focused Octant window asked), the window acknowledges within 2
+seconds that the dialog is on screen and then answers with the chosen button's
+index, and the person may take as long as they need. The native dialog is the
+fallback, with the same copy, when the acknowledgement does not come, the send
+fails, the renderer is gone or navigates, or the window closes mid-question; a
+late or unacknowledged answer never counts, and a dialog the desktop gives up
+on is taken back so the person never sees two. The Nightly client has no such
+channel and keeps the native dialog.
 
 Every app window confines top-level navigation, redirects, and opened windows to
 the exact packaged renderer asset or configured Vite development origin. Native

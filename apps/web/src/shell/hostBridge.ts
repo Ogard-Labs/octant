@@ -935,6 +935,35 @@ export interface OctantHostBridge
     requestId: number,
     answer: "checking" | "prompting" | "allow" | "cancel",
   ) => Promise<boolean>;
+  /**
+   * The desktop asking this window to show a dialog it would otherwise show
+   * in a native sheet (the quit confirmation). A `dialog` carries the finished
+   * copy; a `dismiss` takes it back. The window answers `shown` once it is on
+   * screen and then the chosen button through `replyWindowAsk`. Absent
+   * outside the desktop app.
+   */
+  readonly subscribeWindowAskRequest?: (
+    listener: (
+      request:
+        | {
+            readonly requestId: number;
+            readonly kind: "dialog";
+            readonly dialog: {
+              readonly title: string;
+              readonly message: string;
+              readonly detail: string;
+              readonly buttons: ReadonlyArray<string>;
+              readonly cancelId: number;
+            };
+          }
+        | { readonly requestId: number; readonly kind: "dismiss" },
+    ) => void,
+  ) => () => void;
+  /** Resolves whether the desktop accepted the reply for its own question. */
+  readonly replyWindowAsk?: (
+    requestId: number,
+    answer: { readonly kind: "shown" } | { readonly kind: "choice"; readonly index: number },
+  ) => Promise<boolean>;
   /** The first ⌘Q press: the window shows "press again to quit". */
   readonly subscribeQuitShortcutHint?: (listener: () => void) => () => void;
   /** Reports the person's setting: whether ⌘Q needs a second press. */

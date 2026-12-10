@@ -1,3 +1,4 @@
+import type { WindowAskOutcome } from "./desktopWindowAsk";
 import { shouldConfirmQuit, workInFlight, type LocalHostSnapshot } from "./hostLifecycle";
 
 export interface QuitConfirmationCopy {
@@ -53,4 +54,24 @@ export async function evaluateQuitRequest(options: {
   const snapshot = options.snapshot();
   if (!shouldConfirmQuit(snapshot, work)) return true;
   return options.confirm({ ...snapshot, activityUnconfirmed: work.activityUnconfirmed });
+}
+
+/**
+ * Puts the quit confirmation in a window and returns the button chosen, as
+ * the native dialog numbers them. The native dialog is the fallback only when
+ * no window could show the question — no responsive window, or one that
+ * closed or lost its renderer while asking — so a person always gets exactly
+ * one question.
+ */
+export async function askQuitConfirmation(options: {
+  readonly copy: QuitConfirmationCopy;
+  readonly askWindow: (copy: QuitConfirmationCopy) => Promise<WindowAskOutcome>;
+  readonly askNative: (copy: QuitConfirmationCopy) => Promise<number>;
+}): Promise<number> {
+  const outcome = await options.askWindow(options.copy).catch(
+    (): WindowAskOutcome => ({
+      status: "unavailable",
+    }),
+  );
+  return outcome.status === "answered" ? outcome.index : options.askNative(options.copy);
 }

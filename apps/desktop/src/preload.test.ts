@@ -470,6 +470,56 @@ describe("desktop preload bridge", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
+  it("hands the window a decoded question and sends only well-formed replies", async () => {
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    const invoke = vi.fn().mockResolvedValue(true);
+    const ipc: IpcRendererPort = {
+      invoke,
+      on: vi.fn((channel: string, listener: (event: unknown, value: unknown) => void) => {
+        listeners.set(channel, listener);
+      }),
+      removeListener: vi.fn(),
+    } as unknown as IpcRendererPort;
+    const bridge = createHostBridge(ipc, projectWindowCapability);
+    const seen: Array<unknown> = [];
+    bridge.subscribeWindowAskRequest?.((request) => seen.push(request));
+    const receive = listeners.get(IPC_CHANNELS.windowAskRequest);
+    const dialog = {
+      title: "Quit Octant?",
+      message: "1 provider session is still open.",
+      detail: "Quitting closes these sessions.",
+      buttons: ["Cancel", "Quit and stop work"],
+      cancelId: 0,
+    };
+    receive?.({}, { requestId: 5, kind: "dialog", dialog });
+    receive?.({}, { requestId: 5, kind: "dismiss" });
+    // Malformed questions never reach the listener.
+    receive?.({}, { requestId: 5, kind: "dialog", dialog: { ...dialog, cancelId: 2 } });
+    receive?.({}, { requestId: 5, kind: "dialog", dialog: { ...dialog, buttons: ["Only"] } });
+    receive?.({}, { requestId: 0, kind: "dismiss" });
+    expect(seen).toEqual([
+      { requestId: 5, kind: "dialog", dialog },
+      { requestId: 5, kind: "dismiss" },
+    ]);
+
+    await bridge.replyWindowAsk?.(5, { kind: "shown" });
+    expect(invoke).toHaveBeenLastCalledWith(IPC_CHANNELS.windowAskReply, {
+      requestId: 5,
+      answer: "shown",
+    });
+    await bridge.replyWindowAsk?.(5, { kind: "choice", index: 1 });
+    expect(invoke).toHaveBeenLastCalledWith(IPC_CHANNELS.windowAskReply, {
+      requestId: 5,
+      answer: "choice",
+      index: 1,
+    });
+    await expect(bridge.replyWindowAsk?.(0, { kind: "shown" })).rejects.toThrow(TypeError);
+    await expect(bridge.replyWindowAsk?.(5, { kind: "choice", index: -1 })).rejects.toThrow(
+      TypeError,
+    );
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
   it("gives Octant the Nightly row's requests with no arguments and gives Nightly none", async () => {
     const ipc: IpcRendererPort = {
       invoke: vi.fn().mockResolvedValue({ status: "installed" }),
@@ -978,6 +1028,7 @@ describe("desktop preload bridge", () => {
       "renameRemoteDevice",
       "replaceProviderApiKey",
       "replyFilesClose",
+      "replyWindowAsk",
       "reportShutdownMovesOffered",
       "reportShutdownProgress",
       "requestCaptureWindowPermission",
@@ -1037,6 +1088,7 @@ describe("desktop preload bridge", () => {
       "subscribeStartNewAgent",
       "subscribeViewMenuCommand",
       "subscribeWindowActive",
+      "subscribeWindowAskRequest",
       "subscribeWindowFullScreen",
       "tabBrowserSurface",
       "testComputerUse",

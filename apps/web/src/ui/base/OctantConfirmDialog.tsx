@@ -13,6 +13,9 @@ export function OctantConfirmDialog(props: {
   readonly pending?: boolean;
   /** Holds the confirm back while the caller shows, in `details`, why. */
   readonly confirmDisabled?: boolean;
+  /** A third answer between Cancel and the confirm, such as "Move threads first…". */
+  readonly alternateLabel?: string;
+  readonly onAlternate?: () => void;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
@@ -55,6 +58,16 @@ export function OctantConfirmDialog(props: {
         >
           {props.cancelLabel ?? "Cancel"}
         </OctantButton>
+        {props.alternateLabel === undefined || props.onAlternate === undefined ? null : (
+          <OctantButton
+            disabled={props.pending}
+            onClick={props.onAlternate}
+            type="button"
+            variant="outline"
+          >
+            {props.alternateLabel}
+          </OctantButton>
+        )}
         <OctantButton
           disabled={props.pending || props.confirmDisabled}
           onClick={props.onConfirm}

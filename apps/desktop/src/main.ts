@@ -8,6 +8,7 @@ import {
   createDesktopFilesClose,
   shouldPreflightNativeQuit,
 } from "./desktopFilesClose";
+import { createDesktopWindowAsk } from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
 import { showHostRecovery } from "./hostRecoveryWindow";
 import {
@@ -361,6 +362,7 @@ import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from
 import { ShutdownBatchOwner } from "./shutdownBatchOwner";
 import {
   MOVE_THREADS_FIRST_RESPONSE,
+  askQuitConfirmation,
   buildQuitConfirmation,
   evaluateQuitRequest,
 } from "./quitGuard";
@@ -1792,6 +1794,11 @@ const filesClose = createDesktopFilesClose({
       log: writeDiagnostic,
     }),
 });
+/**
+ * Questions the host puts in a window instead of a native sheet. Each caller
+ * keeps its native dialog as the fallback for a window that cannot answer.
+ */
+const windowAsk = createDesktopWindowAsk();
 /** The window set an interactive Quit's Files preflight approved. */
 let interactiveQuitWindows: ReadonlyArray<BrowserWindow> | undefined;
 // A retained-host window close keeps its old direct path — no dialog — but
@@ -3205,6 +3212,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         hostLifecycle.onLastWindowClosed();
       });
       filesClose.install(window);
+      windowAsk.install(window);
       installIpcHandlers();
     },
     load: async (window) => {
@@ -3553,6 +3561,7 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
           void closeAuthority().finally(() => secondaryWindowLifecycles.delete(lifecycle));
         });
         filesClose.install(window);
+        windowAsk.install(window);
         installIpcHandlers();
       },
       load: async (window) => {
@@ -4225,6 +4234,9 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.filesCloseReply, (event, payload: unknown) =>
     filesClose.reply(ownedTopLevelWindowContext(event).window, payload),
+  );
+  ipcMain.handle(IPC_CHANNELS.windowAskReply, (event, payload: unknown) =>
+    windowAsk.reply(ownedTopLevelWindowContext(event).window, payload),
   );
   ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown) => {
     const { window } = ownedTopLevelWindowContext(event);
@@ -5848,6 +5860,22 @@ async function shutdownSecondaryProjectWindows(): Promise<void> {
   for (const lifecycle of lifecycles) secondaryWindowLifecycles.delete(lifecycle);
 }
 
+/**
+ * The window a question for the whole app goes to: the focused Octant window,
+ * else the main one. Only one window is asked; the others stay as they were.
+ */
+function windowForQuestion(): BrowserWindow | undefined {
+  const open = desktopWindows.active().map(({ window }) => window);
+  const focused = BrowserWindow.getFocusedWindow();
+  const window =
+    focused !== null && open.includes(focused)
+      ? focused
+      : mainWindow !== undefined && open.includes(mainWindow)
+        ? mainWindow
+        : open[0];
+  return window === undefined || window.isDestroyed() ? undefined : window;
+}
+
 async function confirmQuitWithActiveWork(
   snapshot: ReturnType<typeof hostLifecycle.snapshot>,
 ): Promise<boolean> {
@@ -5858,17 +5886,33 @@ async function confirmQuitWithActiveWork(
     ...copy,
     buttons: [...copy.buttons],
   };
-  const result =
-    mainWindow === undefined
-      ? await dialog.showMessageBox(options)
-      : await dialog.showMessageBox(mainWindow, options);
+  const response = await askQuitConfirmation({
+    copy,
+    askWindow: (question) => {
+      const window = windowForQuestion();
+      return window === undefined
+        ? Promise.resolve({ status: "unavailable" })
+        : windowAsk.ask(window, {
+            title: question.title,
+            message: question.message,
+            detail: question.detail,
+            buttons: question.buttons,
+            cancelId: question.cancelId,
+          });
+    },
+    askNative: async () =>
+      (mainWindow === undefined
+        ? await dialog.showMessageBox(options)
+        : await dialog.showMessageBox(mainWindow, options)
+      ).response,
+  });
   // Move threads first… opens Prepare to shut down instead of quitting; it
   // ends with Quit Octant, which comes back through this same confirmation.
-  if (offerMove && result.response === MOVE_THREADS_FIRST_RESPONSE) {
+  if (offerMove && response === MOVE_THREADS_FIRST_RESPONSE) {
     openPrepareToShutDown({ fromQuit: true });
     return false;
   }
-  return result.response === 1;
+  return response === 1;
 }
 
 /**

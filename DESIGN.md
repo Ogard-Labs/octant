@@ -2745,6 +2745,11 @@ sheets share `--oct-z-floating`; popups stand above them.
   above that thread's composer, in the one tone set (neutral, warning, danger).
   It uses the composer's notice recipe; the cards that ask are a separate,
   locked family ([Cards above the composer](#cards-above-the-composer)).
+- **Questions about the whole app**, such as the quit confirmation, are an
+  `OctantConfirmDialog` centred in the window the person is using, never a
+  native sheet (maintainer request, 2026-12-10). The native dialog is only the
+  fallback when no window can show it
+  ([host lifecycle](docs/design/host-lifecycle.md)).
 - **Field errors** stay by their field; a warning to review stays inline.
 - **A lost connection to this computer's host** is one notice in the window's
   stack ("Can't reach this computer", with **Retry now**), however many panes
