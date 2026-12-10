@@ -1420,8 +1420,8 @@ are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
 and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
-A panel toggle draws one glyph whether its panel is shown or hidden (two rows
-for the bottom panel, the right panel for the side one); its pressed face and
+A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
+outline for the bottom panel, the right panel for the side one); its pressed face and
 its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
@@ -2505,8 +2505,8 @@ named for what its page shows (the title, else the host, "New tab" before a
 page loads). The × shows on the open tab, on hover and
 on focus by opacity alone, so a label never shifts. A tab with unsaved edits
 shows a dot in the × slot until it is hovered or focused. In a pane the tabs
-(the Browser's pages, a shell's sessions, Files' open files) stand in the pane
-bar in place of the tool's name; where no pane bar hosts them (the bottom
+(a shell's sessions, Files' open files) stand in the pane bar in place of the
+tool's name, and the Browser's pages stand in a row under its address bar; where no pane bar hosts them (the bottom
 panel) a panel's own tab row
 is the pane header's 32px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
 ground, with no tint, and its hairline drawn inside its last pixel row; it

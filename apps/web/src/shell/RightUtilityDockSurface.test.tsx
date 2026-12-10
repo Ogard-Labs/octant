@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
@@ -90,8 +90,12 @@ function SidePanel(props: {
   readonly onChoose?: (surface: RightUtilityDockSurfaceId) => void;
   readonly onClose?: () => void;
   readonly onCloseTabCalled?: (id: string) => void;
+  readonly onState?: (
+    set: (change: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void,
+  ) => void;
 }) {
   const [state, setState] = useState(props.initial);
+  props.onState?.(setState);
   const tabs = state.tabs.map((tab) => ({
     id: tab.id,
     label: surface(tab.surface).label,
@@ -253,6 +257,22 @@ describe("the side panel", () => {
         name: "Octant docs",
       }),
     ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps the keyboard on the Browser's bar tab when another page is brought forward", async () => {
+    let change: (next: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void = () =>
+      undefined;
+    render(
+      <SidePanel
+        initial={selectUtilityTabState(fourTabs(), "browser-2")}
+        onState={(set) => (change = set)}
+      />,
+    );
+    tab("Browser").focus();
+    expect(tab("Browser")).toHaveFocus();
+    act(() => change((state) => selectUtilityTabState(state, "browser")));
+    expect(screen.getByText("Live browser")).toBeVisible();
+    expect(tab("Browser")).toHaveFocus();
   });
 
   it("draws no page row for a Browser with one page", () => {

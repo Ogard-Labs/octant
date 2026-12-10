@@ -378,6 +378,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
           const surface = surfaceOf(tab);
           return {
             id: entryId(tab),
+            ...(surface === "browser" ? { stableKey: "browser-entry" } : {}),
             surface,
             label: labelOf(tab),
             ...(surface === "terminal" && programOf(tab.id) !== undefined

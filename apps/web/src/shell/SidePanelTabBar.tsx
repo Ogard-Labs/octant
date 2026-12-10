@@ -42,6 +42,11 @@ import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 /** One tab in the side panel's bar. */
 export interface SidePanelTabEntry {
   readonly id: string;
+  /**
+   * Keeps the tab's element when its id changes under the keyboard: the
+   * Browser's tab answers to whichever page is in front.
+   */
+  readonly stableKey?: string;
   readonly surface: RightUtilityDockSurfaceId;
   /** What the tab reads: a tool's name, a Browser page's title, a shell's name. */
   readonly label: string;
@@ -153,7 +158,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
                 : undefined
             }
             entry={tab}
-            key={tab.id}
+            key={tab.stableKey ?? tab.id}
             menu={props.menuFor(tab.id)}
             onClose={() => props.onClose(tab.id)}
             onDragEnd={() => {

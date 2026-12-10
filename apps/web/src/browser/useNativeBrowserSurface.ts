@@ -196,6 +196,18 @@ export interface NativeBrowserSurface {
  * Attaching can also finish after the element is gone, so an attach that lands
  * late detaches instead of leaving a page floating over the shell.
  */
+/**
+ * Whether a maximized side panel covers the element: the thread column and the
+ * bottom panel are only hidden, so their native pages keep a rectangle and
+ * would stay painted over the panel. The side panel's own pages stand.
+ */
+export function coveredByMaximizedSidePanel(element: Element): boolean {
+  return (
+    element.closest('[data-side-panel-maximized="true"]') !== null &&
+    element.closest(".right-utility-dock") === null
+  );
+}
+
 export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): NativeBrowserSurface {
   const mount = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserSurfaceState>();
@@ -289,6 +301,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       rect === undefined ? "" : JSON.stringify(request(rect).bounds);
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
+      coveredByMaximizedSidePanel(element) ||
       hasRendererOverlayOver(input.overlaySelector, element) ||
       pageRect() === undefined;
     // One pass at a time, and one more when something asked during it. Passes

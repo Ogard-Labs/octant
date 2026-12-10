@@ -264,6 +264,7 @@ export function ShellFrame(props: ShellFrameProps) {
     props.sidebarCollapsed,
     props.sidebarRailBeside,
     props.wideContextOpen,
+    props.sidePanelMaximized,
   ]);
   const shellMaterialClass =
     props.material !== "translucent"

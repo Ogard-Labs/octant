@@ -6,6 +6,7 @@ import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import {
   NATIVE_SURFACE_RESIZE_GUARD_PX,
   NATIVE_SURFACE_CARD_GAP_PX,
+  coveredByMaximizedSidePanel,
   rectClearOfEnvironmentCard,
   rectClearOfResizeGuard,
   setNativeSurfaceEnvironmentCard,
@@ -45,6 +46,28 @@ function openMenuAt(rect: { x: number; y: number; width: number; height: number 
   document.body.append(menu);
   return menu;
 }
+
+describe("a native page under a maximized side panel", () => {
+  it("is covered in the thread column and the bottom panel, never in the side panel itself", () => {
+    document.body.innerHTML = `
+      <div class="workspace-layer" data-side-panel-maximized="true">
+        <div class="primary-workspace-layer"><div id="thread"></div></div>
+        <div class="bottom-utility-panel"><div id="bottom"></div></div>
+        <aside class="right-utility-dock"><div id="panel"></div></aside>
+      </div>
+      <div class="workspace-layer"><div id="beside"></div></div>`;
+    const at = (id: string) => {
+      const found = document.getElementById(id);
+      if (found === null) throw new Error(id);
+      return found;
+    };
+    expect(coveredByMaximizedSidePanel(at("thread"))).toBe(true);
+    expect(coveredByMaximizedSidePanel(at("bottom"))).toBe(true);
+    expect(coveredByMaximizedSidePanel(at("panel"))).toBe(false);
+    expect(coveredByMaximizedSidePanel(at("beside"))).toBe(false);
+    document.body.innerHTML = "";
+  });
+});
 
 describe("a native browser surface", () => {
   afterEach(() => {

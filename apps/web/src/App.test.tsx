@@ -9619,6 +9619,38 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
   });
 
+  it("restores a maximized side panel when the bottom panel is asked for", async () => {
+    window.localStorage.clear();
+    seedBottomPanelTerminal();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await screen.findByRole("region", { name: "Bottom panel" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    // The bottom panel is covered, so its button offers to show it, and does.
+    await user.click(paneHeaderButton("Show bottom panel"));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.getByRole("region", { name: "Bottom panel" })).toBeVisible();
+    expect(paneHeaderButton("Hide bottom panel")).toBeVisible();
+  });
+
   it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();

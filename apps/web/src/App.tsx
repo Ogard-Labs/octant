@@ -7964,13 +7964,15 @@ function LaunchedShell(
   // and is never stored: hiding the panel, choosing another thread or a reader,
   // closing the last tool or a narrow window each end it, so the next time the
   // panel shows it is beside the thread as before.
-  const [sidePanelMaximizedFor, setSidePanelMaximizedFor] = useState<ThreadUtilityDockKey>();
+  // Keyed like `emptyPanelAsked`: a panel with no thread (a standalone tab) is "".
+  const [sidePanelMaximizedFor, setSidePanelMaximizedFor] = useState<string>();
+  const maximizeKey = dockThreadKey ?? "";
   const sidePanelMaximizable =
     !isNarrow && !readerOpen && dockColumnOpen && dockSplit.toolTabIds.length > 0;
   const sidePanelMaximized =
     sidePanelMaximizable &&
     sidePanelMaximizedFor !== undefined &&
-    sidePanelMaximizedFor === dockThreadKey;
+    sidePanelMaximizedFor === maximizeKey;
   useEffect(() => {
     if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
       setSidePanelMaximizedFor(undefined);
@@ -8166,15 +8168,32 @@ function LaunchedShell(
       ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
-      ...(bottomPanelToggled ? { bottomPanelShown: bottomPanelPresentedOpen } : {}),
+      // Maximized, the bottom panel is covered, so its button offers to show it.
+      ...(bottomPanelToggled
+        ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
+        : {}),
       onPress: actions.pressPaneDockTool,
       onMenuAction: actions.runDockToolMenu,
-      onTogglePanel: actions.togglePanelFromPane,
+      onTogglePanel: (
+        paneId: PaneId,
+        panel: ThreadPanel,
+        opener: HTMLElement,
+        fromRest: boolean,
+      ) => {
+        // Showing the bottom panel while the side panel covers it restores the
+        // side panel; a panel already open then simply stands in view, so the
+        // press never looks like it did nothing.
+        if (panel === "bottom" && sidePanelMaximized) {
+          setSidePanelMaximizedFor(undefined);
+          if (bottomPanelPresentedOpen) return;
+        }
+        actions.togglePanelFromPane(paneId, panel, opener, fromRest);
+      },
       ...(sidePanelMaximizable
         ? {
             sidePanelMaximized,
             onToggleSidePanelMaximized: () =>
-              setSidePanelMaximizedFor(sidePanelMaximized ? undefined : dockThreadKey),
+              setSidePanelMaximizedFor(sidePanelMaximized ? undefined : maximizeKey),
           }
         : {}),
     }),
@@ -8184,7 +8203,7 @@ function LaunchedShell(
       bottomPanelPresentedOpen,
       bottomPanelToggled,
       dockColumnOpen,
-      dockThreadKey,
+      maximizeKey,
       dockToolButtons,
       isNarrow,
       sidePanelMaximizable,

@@ -2110,9 +2110,9 @@ window's top-right corner while Environment stays anchored to the thread header
 tool is open (see **Maximize** under [Right dock and bottom panel](#right-dock-and-bottom-panel)). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
 one `aria-controls` the panel. Each toggle draws one glyph whether its panel is
-shown or hidden, the family's 16px two-row layout for the bottom panel and its
+shown or hidden, the family's 16px bottom-panel outline for the bottom panel and its
 16px right panel for the side one; the pressed face and the name say which
-(maintainer decision, 2026-12-09). Hiding a panel closes nothing: it keeps its tabs,
+(maintainer decisions, 2026-12-09 and 2026-12-10). Hiding a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
 side panel's visibility is the window's, so it holds across threads, and
 `Mod+Shift+B` (`toggle-side-panel`, see
@@ -4266,7 +4266,9 @@ and what is covered is hidden and inert, so the keyboard cannot reach it. The
 button then reads **Restore panel** (pressed) and restores it. Maximize is
 never stored and belongs to the thread it was asked on: **Hide side panel**,
 choosing another thread or a reader, closing the last tool, and the window
-becoming narrow each end it, and the next time the panel shows it stands beside
+becoming narrow each end it, as does **Show bottom panel**: a covered bottom
+panel's button offers to show it, restores the side panel and leaves the bottom
+panel in view. The next time the panel shows it stands beside
 the thread. The panel's resize handle is not drawn while it is maximized. The
 narrow window's sheet already fills the window and has no Maximize button. There
 is no shortcut for it.
