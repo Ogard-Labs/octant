@@ -2360,6 +2360,13 @@ describe("the public-block visual language", () => {
       expect(stack).not.toMatch(/\bright:/);
     });
 
+    it("draws the passing quit hint at the window's centre, taking no press", () => {
+      const hint = ruleBody(system, ".quit-hint");
+      expect(hint).toContain("inset: 0;");
+      expect(hint).toContain("place-items: center;");
+      expect(hint).toContain("pointer-events: none;");
+    });
+
     it("stacks every notice on the toast layer and lets only a notice take a press", () => {
       expect(ruleBody(system, ".toast-stack")).toContain("z-index: var(--oct-z-toast);");
       expect(ruleBody(system, ".toast-stack")).toContain("pointer-events: none;");

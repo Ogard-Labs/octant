@@ -34,6 +34,8 @@ export const RENDERER_OVERLAY_SELECTOR = [
   // The stack stays mounted in the shell for lazy notice hosts, so match only
   // an active toast inside it rather than the empty stack itself.
   ".toast-stack .toast",
+  // The ⌘Q hint, a small message centred in the window.
+  ".quit-hint .toast",
   // Live Computer Use approval and Stop panel floating above the workspace.
   ".computer-use-activity",
   // Right Utility Dock tab overflow disclosure menu.

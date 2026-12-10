@@ -2508,6 +2508,19 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
      window's. */
   pointer-events: none;
 }
+/* The passing ⌘Q hint is the one message drawn at the window's true centre: it
+   asks nothing and has no button, so it takes no press. */
+.quit-hint {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: var(--oct-z-toast);
+  pointer-events: none;
+}
+.quit-hint .toast {
+  pointer-events: none;
+}
 .toast {
   pointer-events: auto;
   display: flex;

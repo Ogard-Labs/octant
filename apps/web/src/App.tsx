@@ -12145,13 +12145,6 @@ function LaunchedShell(
             tone="success"
           />
         ) : null}
-        {quitHintVisible ? (
-          <OctantToast
-            detail="Press ⌘Q again to quit Octant"
-            onDismiss={() => setQuitHintVisible(false)}
-            title="Quit Octant?"
-          />
-        ) : null}
         {replyDetailNotice === undefined ? null : (
           <OctantToast
             detail={`This thread: ${REPLY_DETAIL_DESCRIPTIONS[replyDetailNotice]}`}
@@ -12172,6 +12165,13 @@ function LaunchedShell(
           />
         )}
       </div>
+      {quitHintVisible ? (
+        <div className="quit-hint">
+          <div className="toast" role="status">
+            Press ⌘Q again to quit Octant
+          </div>
+        </div>
+      ) : null}
       <ComputerUseActivitySurface
         changeRevision={machineChanges.computerUse}
         client={computerUseClient}

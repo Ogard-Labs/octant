@@ -3147,7 +3147,7 @@ Status: Built. Detail: [DESIGN.md: Accessibility](../../DESIGN.md#accessibility)
 Quitting the desktop app is guarded so that open provider sessions are never dropped silently.
 
 - Quit and Fully quit share one shutdown that confirms while provider sessions remain open or the host's state is unknown, and an explicit Quit checks every window for unsaved Code Files edits first.
-- The quit shortcut needs a second press where a window can show the notice; the guard is a setting, on by default (maintainer request, 2026-11-12).
+- The quit shortcut needs a second press where a window can show the hint, a small message at the window's centre (maintainer request, 2026-12-10); the guard is a setting, on by default (maintainer request, 2026-11-12).
 - Once confirmed, quitting never waits on a person; a fixed deadline ends the app.
 
 Status: Built. Detail: [Workspace: Quitting](workspace.md#quitting).
