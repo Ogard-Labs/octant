@@ -17,6 +17,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { checksSummary } from "./ProjectPullRequestSupport";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
 const query: CodeProjectPullRequestDetailQuery = {
@@ -114,6 +115,29 @@ const actionContext = async () =>
     reviewThreads: [],
   }) as const;
 
+describe("the checks summary", () => {
+  const of = (
+    ...states: ReadonlyArray<"success" | "failure" | "pending" | "neutral" | "unknown">
+  ) => checksSummary(states.map((state) => ({ state })));
+
+  it("says no checks when none were observed", () => {
+    expect(of().text).toBe("No checks");
+  });
+
+  it("says all checks passed only when every check succeeded", () => {
+    expect(of("success", "success").text).toBe("All checks passed");
+    expect(of("success", "neutral").text).toBe("2 checks");
+  });
+
+  it("counts failures first, even while other checks still run", () => {
+    expect(of("failure", "pending", "failure", "success").text).toBe("2 failing");
+  });
+
+  it("counts the finished checks out of those running", () => {
+    expect(of("success", "pending", "pending").text).toBe("1 of 3 running");
+  });
+});
+
 describe("the pull-request reading pane", () => {
   it("opens on the summary with the title, the description and the status column, and no forms", async () => {
     renderPage({ act: async () => ({ status: "done" }), loadActionContext: actionContext });
@@ -168,15 +192,53 @@ describe("the pull-request reading pane", () => {
     expect(names[1]).toContain("lint");
   });
 
-  it("shows added and removed lines on the Changes tab and switches to it", async () => {
+  it("shows added and removed lines in the header and opens the Changes tab", async () => {
     const user = userEvent.setup();
     renderPage();
-    const tab = await screen.findByRole("tab", { name: /Changes/ });
-    expect(tab).toHaveTextContent("+12");
-    expect(tab).toHaveTextContent("−3");
+    const branchLine = (await screen.findByText("1 file")).parentElement;
+    expect(branchLine).toHaveTextContent("+12");
+    expect(branchLine).toHaveTextContent("−3");
+    const tab = screen.getByRole("tab", { name: "Changes" });
     await user.click(tab);
     expect(screen.getByText("src/refresh.ts")).toBeVisible();
     expect(screen.queryByText("Adds manual refresh.")).toBeNull();
+  });
+
+  it("names the repository and number in the header as a link to the pull request on GitHub", async () => {
+    renderPage();
+    const link = await screen.findByRole("link", { name: /octant\/octant #12/ });
+    expect(link).toHaveAttribute("href", "https://github.com/octant/octant/pull/12");
+    expect(link.closest("header")).toContainElement(
+      screen.getByRole("heading", { level: 1, name: "List active pull requests" }),
+    );
+  });
+
+  it("says in the header which branch merges into which, and who wrote it", async () => {
+    renderPage();
+    expect(await screen.findByText("feature/manual-refresh into development")).toBeInTheDocument();
+    expect(screen.getByText("octocat", { selector: ".pr-detail__author" })).toBeVisible();
+    const status = screen.getByRole("complementary", { name: "Pull request status" });
+    expect(within(status).queryByRole("region", { name: "Author" })).toBeNull();
+    expect(within(status).queryByRole("region", { name: "Branch" })).toBeNull();
+  });
+
+  it("puts the checks in words at the tab bar's trailing edge", async () => {
+    renderPage();
+    const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
+    expect(tabs.parentElement).toHaveTextContent("1 failing");
+  });
+
+  it("hides the description when the Description disclosure is closed", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole("button", { name: "Description" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Adds manual refresh.")).toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Adds manual refresh.")).toBeNull();
+    await user.click(toggle);
+    expect(screen.getByText("Adds manual refresh.")).toBeVisible();
   });
 
   it("keeps the comment and review forms in the Timeline tab, after the conversation", async () => {

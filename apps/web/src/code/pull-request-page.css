@@ -343,6 +343,7 @@
    wider than the column). Where centring would leave more than 96px between the
    pane's edge and the text, the block sits 48px in from the left instead, so
    the reading column stays near the list. */
+.pr-detail__head,
 .pr-detail__bar,
 .pr-detail__body {
   display: grid;
@@ -355,12 +356,45 @@
 .pr-detail__bar {
   flex: 0 0 auto;
   align-items: center;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-space-1);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+/* The checks, said once at the bar's trailing edge as plain status text. */
+.pr-detail__checks-summary {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-self: end;
+  gap: var(--oct-space-1);
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-detail__checks-summary svg {
+  flex: 0 0 auto;
+}
+
+.pr-detail__checks-summary [data-tone="good"] {
+  color: var(--oct-pr-open);
+}
+
+.pr-detail__checks-summary [data-tone="bad"] {
+  color: var(--oct-pr-closed);
+}
+
+.pr-detail__checks-summary [data-tone="wait"] {
+  color: var(--oct-in-progress);
 }
 
 /* 1012px of columns plus 2 x 96px of margin: wider than this, centring would
    leave a gap the eye reads as a hole beside the list. */
 @container pr-detail (min-width: 1205px) {
+  .pr-detail__head,
   .pr-detail__bar,
   .pr-detail__body {
     justify-content: start;
@@ -460,36 +494,67 @@
   margin: 0 var(--oct-space-6) var(--oct-space-3);
 }
 
-/* The title block, the status column and the content share one grid, so the
-   status column can sit beside the pull request or fold under its title. */
+/* The status column and the content share one grid, so the status column can
+   sit beside the pull request or fold above it. */
 /* The scroller. Its text fades out over the gap under the bar, as a page's
    rows do under its header (surface.css). */
 .pr-detail__body {
   overflow: hidden auto;
   min-height: 0;
   flex: 1 1 auto;
-  grid-template-areas:
-    "head status"
-    "content status";
+  grid-template-areas: "content status";
   align-items: start;
   padding-block: var(--oct-space-4) var(--oct-space-8);
   mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
 }
 
+/* The header spans both columns of the pane's grid and stands above the tab
+   bar, so the page reads header, tabs, then content. Its rows sit in the text
+   column, except the top row, whose tools end on the status column's edge. */
 .pr-detail__head {
-  display: grid;
-  grid-area: head;
-  gap: var(--oct-space-2);
+  flex: 0 0 auto;
+  row-gap: var(--oct-space-2);
+  padding-block: var(--oct-space-4) var(--oct-space-2);
+}
+
+.pr-detail__head > * {
+  grid-column: 1;
   min-width: 0;
-  max-width: 720px;
-  padding-bottom: var(--oct-space-4);
+}
+
+.pr-detail__head > .pr-detail__top {
+  grid-column: 1 / -1;
+}
+
+.pr-detail__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
 }
 
 .pr-detail__kicker {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
+  min-width: 0;
   margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__ref {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  text-decoration: none;
+}
+
+.pr-detail__ref:hover {
+  color: var(--oct-fg);
 }
 
 .pr-detail .pr-detail__title {
@@ -499,35 +564,69 @@
   overflow-wrap: anywhere;
 }
 
-.pr-detail__meta {
+.pr-detail__byline,
+.pr-detail__branchline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
 }
 
-/* The dot closes the item before it: opening the next one, it led the wrapped
-   line ("· branch → main") once the author and the age filled the first. */
-.pr-detail__meta > span:not(:last-child)::after {
+.pr-detail__branchline {
+  justify-content: space-between;
+}
+
+/* The dot opens the age, so a wrapped line never leads with it. */
+.pr-detail__byline > span + span::before {
   content: "·";
-  margin-inline-start: var(--oct-space-2);
+  margin-inline-end: var(--oct-space-2);
+}
+
+.pr-detail__author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
+}
+
+.pr-detail__initial {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--oct-fill-4);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  line-height: 1;
 }
 
 .pr-detail__branches {
   display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
   min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+.pr-detail__branches code {
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
 }
 
-/* The author and the branch are facts in the status column, so the head
-   repeats them only where that column is hidden (below). */
-.pr-detail__meta .pr-detail__meta-fact {
-  display: none;
+.pr-detail__diffsize {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .pr-detail__content {
@@ -546,16 +645,42 @@
   overflow-wrap: anywhere;
 }
 
-/* A description's own headings are section labels in the body, not page titles. */
+/* The Description disclosure: a quiet label that folds the prose away. */
+.pr-detail__disclosure {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  margin-block-end: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+/* A description's own headings step down in size, so a long description has a
+   visible outline and still sits under the page title. */
 .pr-detail__prose :is(h1, h2, h3, h4) {
   margin: var(--oct-space-5) 0 var(--oct-space-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   letter-spacing: normal;
   line-height: 1.4;
 }
 
-.pr-detail__prose :is(h1, h2, h3, h4):first-child {
+.pr-detail__prose h1 {
+  margin: var(--oct-space-6) 0 var(--oct-space-2);
+  font-size: var(--oct-text-lg);
+}
+
+.pr-detail__prose h2 {
+  margin: var(--oct-space-5) 0 var(--oct-space-2);
+  font-size: var(--oct-text-base);
+}
+
+.pr-detail__prose h3 {
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
+}
+
+.pr-detail__prose > :first-child {
   margin-top: 0;
 }
 
@@ -576,6 +701,11 @@
 
 .pr-detail__prose ol {
   list-style: decimal;
+}
+
+/* A bold lead-in on an item reads as the item's name. */
+.pr-detail__prose li > strong:first-child {
+  color: var(--oct-fg-strong);
 }
 
 .pr-detail__prose li::marker {
@@ -636,8 +766,9 @@
 
 .pr-detail__prose th {
   background: var(--oct-wash-hover);
-  color: var(--oct-muted);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
 }
 
 .pr-detail__prose tbody tr:last-child td {
@@ -678,19 +809,20 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
-/* One grid of facts: a label column as wide as its longest label, and the
-   values in the second column, so every value starts at one edge. Each group
-   lays its label and values on the shared columns; anything that is not a
-   labelled fact (the stack, the switches, the freshness line) spans both. */
+/* Short rows of facts: a 16px icon, a label on a fixed 104px column, then the
+   value, so every value starts at one edge. Each group lays its icon, label and
+   values on the shared columns; anything that is not a labelled fact (the
+   stack, the switches, the freshness line) spans all three. */
 .pr-detail__status {
   position: sticky;
   /* Where it stands at rest, under the scroller's own padding. */
   top: var(--oct-space-4);
   display: grid;
   grid-area: status;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: 16px 104px minmax(0, 1fr);
   align-items: start;
-  gap: var(--oct-space-3) var(--oct-space-4);
+  column-gap: var(--oct-space-2);
+  row-gap: 0;
   min-width: 0;
   padding-top: var(--oct-space-1);
 }
@@ -702,18 +834,33 @@
 .pr-detail__group {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--oct-space-1);
   min-width: 0;
+  min-height: 32px;
+}
+
+/* The icon and the label share the value's first 32px row. */
+.pr-detail__group > .pr-detail__fact-icon {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: start;
+  margin-block: 8px;
+  color: var(--oct-meta);
 }
 
 .pr-detail__group > h2 {
   grid-row: 1;
-  grid-column: 1;
+  grid-column: 2;
 }
 
-.pr-detail__group > :not(h2) {
-  grid-column: 2;
+.pr-detail__group > :not(h2, .pr-detail__fact-icon) {
+  grid-column: 3;
   min-width: 0;
+}
+
+/* Each value sits in a 32px row; a list of values keeps its 24px lines under
+   one 4px margin above and below. */
+.pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
+  margin-block: 4px;
 }
 
 .pr-detail .pr-detail__status h2,
@@ -731,7 +878,9 @@
 /* A label sits on the first line of its value: a value line is 24px, the
    height of the link-buttons among them. */
 .pr-detail .pr-detail__group > h2 {
-  line-height: 24px;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: 32px;
 }
 
 /* A reviewer's verdict follows the name, not the far edge of a wide panel. */
@@ -831,8 +980,9 @@
   max-width: 100%;
   min-height: 24px;
   /* The inset focus edge needs room beside the first and last letter; the
-     margin puts the words back on the column's edge. */
-  margin-inline-start: calc(-1 * var(--oct-space-1));
+     margin puts the words back on the column's edge and centres the button in
+     its 32px row. */
+  margin: 4px 0 4px calc(-1 * var(--oct-space-1));
   padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
@@ -918,13 +1068,16 @@
 
 /* Side panel keeps one column at every width, so the pull request reads in
    order beside the thread even when the user widens the panel. */
+.pr-detail[data-layout="side-panel"] .pr-detail__head,
 .pr-detail[data-layout="side-panel"] .pr-detail__body {
   grid-template-columns: minmax(0, 1fr);
+  padding-inline: var(--oct-space-4);
+}
+
+.pr-detail[data-layout="side-panel"] .pr-detail__body {
   grid-template-areas:
-    "head"
     "status"
     "content";
-  padding-inline: var(--oct-space-4);
 }
 
 .pr-detail[data-layout="side-panel"] .pr-detail__status {
@@ -938,10 +1091,8 @@
   display: none;
 }
 
-.pr-detail[data-layout="side-panel"]
-  .pr-detail__body:not([data-tab="summary"])
-  .pr-detail__meta-fact {
-  display: inline-flex;
+.pr-detail[data-layout="side-panel"] .pr-detail__head > .pr-detail__top {
+  grid-column: 1;
 }
 
 .pr-detail[data-layout="side-panel"] .pr-detail__bar {
@@ -956,13 +1107,20 @@
 /* Narrower than a pane that fits the column: the status column folds under the
    title, and the content follows it. */
 @container pr-detail (max-width: 759px) {
+  .pr-detail__head,
   .pr-detail__body {
     grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--oct-space-4);
+  }
+
+  .pr-detail__body {
     grid-template-areas:
-      "head"
       "status"
       "content";
-    padding-inline: var(--oct-space-4);
+  }
+
+  .pr-detail__head > .pr-detail__top {
+    grid-column: 1;
   }
 
   /* Folded, the facts sit under the title, still one label and value grid. */
@@ -978,10 +1136,6 @@
     display: none;
   }
 
-  .pr-detail__body:not([data-tab="summary"]) .pr-detail__meta-fact {
-    display: inline-flex;
-  }
-
   .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-inline: var(--oct-space-4);
@@ -992,18 +1146,30 @@
   }
 }
 
-/* Under 640px the four tabs and trailing action cluster collide: wrap the
-   actions cleanly onto a second row before they overlap "Timeline" or "Guide". */
+/* Under 640px the reference and the action cluster collide: wrap the actions
+   onto a second row before they overlap the repository and number. */
 @container pr-detail (max-width: 639px) {
-  .pr-detail__bar {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--oct-space-1);
+  .pr-detail__top {
+    flex-wrap: wrap;
   }
 
   .pr-detail__tools {
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+}
+
+/* Under 480px the four tabs leave no room for the checks words: they take a
+   row of their own under the tabs. */
+@container pr-detail (max-width: 479px) {
+  .pr-detail__bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-detail__checks-summary {
     justify-self: start;
+    padding-block-end: var(--oct-space-1);
+    padding-inline: var(--oct-space-2);
   }
 }
 

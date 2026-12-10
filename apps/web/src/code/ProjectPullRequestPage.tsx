@@ -6,20 +6,24 @@ import type {
 } from "@octant/contracts";
 import {
   ChevronDown,
+  ChevronRight,
   Circle,
   CircleCheck,
+  CircleDot,
   CircleX,
   Clock,
   ExternalLink,
   GitBranch,
+  GitMerge,
   Link,
   MessageSquare,
   Ellipsis,
   Unplug,
   RefreshCw,
   TriangleAlert,
+  Users,
 } from "../ui/icons";
-import { lazy, Suspense, useContext, useState, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useContext, useId, useState, type ReactNode, type RefObject } from "react";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { Markdown } from "../markdown/Markdown";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
@@ -49,6 +53,7 @@ import type { ProjectPullRequestReviewPaneProps } from "./ProjectPullRequestRevi
 import {
   PullRequestSwitches,
   StaleTag,
+  checksSummary,
   freshnessCopy,
   isMergeMethod,
   mergeOutcomeCopy,
@@ -139,8 +144,8 @@ function mergeStatusLine(detail: CodeProjectPullRequestDetailObserved): {
   return { text: "Mergeability is not known yet", tone: "quiet" };
 }
 
-function CheckIcon(props: { readonly state: CheckState }) {
-  const common = { "aria-hidden": true, size: 16 } as const;
+function CheckIcon(props: { readonly state: CheckState; readonly size?: 12 | 16 }) {
+  const common = { "aria-hidden": true, size: props.size ?? 16 } as const;
   if (props.state === "success") return <CircleCheck {...common} data-tone="good" />;
   if (props.state === "failure") return <CircleX {...common} data-tone="bad" />;
   if (props.state === "pending") return <Clock {...common} data-tone="wait" />;
@@ -162,6 +167,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const guideTarget = props.pullRequestTarget;
   const [allChecks, setAllChecks] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [descriptionOpen, setDescriptionOpen] = useState(true);
+  const descriptionId = useId();
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState<{
     readonly tone: "done" | "refused";
@@ -179,6 +186,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
   const status = mergeStatusLine(detail);
   const checks = [...detail.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
+  const summary = checksSummary(checks);
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   // The latest word of each reviewer is what the pull request stands on.
   const reviewers = [...new Map(detail.reviews.map((review) => [review.author, review])).values()];
@@ -239,37 +247,35 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
       className="pr-detail"
       data-layout={props.layout ?? "page"}
     >
-      <OctantTabs
-        className="pr-detail__tabs"
-        onValueChange={(value) => {
-          if (
-            value === "summary" ||
-            value === "changes" ||
-            value === "timeline" ||
-            value === "guide"
-          ) {
-            setTab(value);
-          }
-        }}
-        value={tab}
-      >
-        <div className="pr-detail__bar">
-          <OctantTabsList aria-label="Pull request views" className="pr-detail__tablist">
-            <OctantTabsTab value="summary">Summary</OctantTabsTab>
-            <OctantTabsTab value="changes">
-              Changes
-              {props.loadingDetails === true && detail.files.length === 0 ? null : (
-                <span className="pr-detail__delta">
-                  <span data-tone="added">+{added}</span>
-                  <span data-tone="removed">−{removed}</span>
-                </span>
-              )}
-            </OctantTabsTab>
-            <OctantTabsTab value="timeline">Timeline</OctantTabsTab>
-            {guideClient === undefined || guideTarget === undefined ? null : (
-              <OctantTabsTab value="guide">Guide</OctantTabsTab>
+      <header className="pr-detail__head">
+        <div className="pr-detail__top">
+          <p className="pr-detail__kicker">
+            <PullRequestStatePill state={detail.pullRequestState} />
+            {githubUrl === undefined ? (
+              <span className="oct-meta">
+                {detail.baseRepository} #{detail.number}
+              </span>
+            ) : (
+              <a
+                className="pr-detail__ref"
+                href={githubUrl}
+                onClick={(event) => {
+                  if (pullRequestActions !== undefined && guideTarget !== undefined) {
+                    event.preventDefault();
+                    pullRequestActions.openInSystemBrowser(guideTarget);
+                  } else if (linkActions !== undefined) {
+                    event.preventDefault();
+                    linkActions.openExternal(githubUrl);
+                  }
+                }}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {detail.baseRepository} #{detail.number}
+                <ExternalLink aria-hidden="true" size={12} />
+              </a>
             )}
-          </OctantTabsList>
+          </p>
           <div className="pr-detail__tools">
             {githubUrl === undefined ? null : pullRequestActions !== undefined &&
               guideTarget !== undefined ? (
@@ -457,6 +463,83 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             )}
           </div>
         </div>
+        <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
+          {title}
+        </h1>
+        {detail.author.length === 0 && props.updatedAt === undefined ? null : (
+          <p className="pr-detail__byline">
+            {detail.author.length === 0 ? null : (
+              <span className="pr-detail__author">
+                <span aria-hidden="true" className="pr-detail__initial">
+                  {[...detail.author][0]?.toUpperCase()}
+                </span>
+                {detail.author}
+              </span>
+            )}
+            {props.updatedAt === undefined ? null : (
+              <span>updated {relativeTimeLabel(props.updatedAt)}</span>
+            )}
+          </p>
+        )}
+        {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
+          <p className="pr-detail__branchline">
+            <span className="pr-detail__branches">
+              <GitBranch aria-hidden="true" size={16} />
+              {detail.baseBranch.length === 0 ? null : (
+                <code aria-hidden="true">{detail.baseBranch}</code>
+              )}
+              {detail.baseBranch.length === 0 || detail.headBranch.length === 0 ? null : (
+                <span aria-hidden="true">←</span>
+              )}
+              {detail.headBranch.length === 0 ? null : (
+                <code aria-hidden="true">{detail.headBranch}</code>
+              )}
+              <span className="sr-only">
+                {detail.headBranch} into {detail.baseBranch}
+              </span>
+            </span>
+            {props.loadingDetails === true && detail.files.length === 0 ? null : (
+              <span className="pr-detail__diffsize">
+                <span>{detail.files.length === 1 ? "1 file" : `${detail.files.length} files`}</span>
+                <span className="pr-detail__delta">
+                  <span data-tone="added">+{added}</span>
+                  <span data-tone="removed">−{removed}</span>
+                </span>
+              </span>
+            )}
+          </p>
+        )}
+      </header>
+
+      <OctantTabs
+        className="pr-detail__tabs"
+        onValueChange={(value) => {
+          if (
+            value === "summary" ||
+            value === "changes" ||
+            value === "timeline" ||
+            value === "guide"
+          ) {
+            setTab(value);
+          }
+        }}
+        value={tab}
+      >
+        <div className="pr-detail__bar">
+          <OctantTabsList aria-label="Pull request views" className="pr-detail__tablist">
+            <OctantTabsTab value="summary">Summary</OctantTabsTab>
+            <OctantTabsTab value="changes">Changes</OctantTabsTab>
+            <OctantTabsTab value="timeline">Timeline</OctantTabsTab>
+            {guideClient === undefined || guideTarget === undefined ? null : (
+              <OctantTabsTab value="guide">Guide</OctantTabsTab>
+            )}
+          </OctantTabsList>
+          {/* The words of the checks, as status text: the bar's trailing edge. */}
+          <p className="pr-detail__checks-summary">
+            <CheckIcon size={12} state={summary.state} />
+            {summary.text}
+          </p>
+        </div>
 
         {merge.confirmationOpen ? (
           <div
@@ -529,55 +612,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         )}
 
         <div className="pr-detail__body" data-tab={tab}>
-          <header className="pr-detail__head">
-            <p className="pr-detail__kicker">
-              <PullRequestStatePill state={detail.pullRequestState} />
-              <span className="oct-meta">
-                {detail.baseRepository} #{detail.number}
-              </span>
-            </p>
-            <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
-              {title}
-            </h1>
-            {/* Folded under the title, the status column shows on Summary
-                alone; the head carries the author and the branch on the other
-                tabs there, or a narrow pane's Changes tab would name neither. */}
-            <p className="pr-detail__meta">
-              {detail.author.length === 0 ? null : (
-                <span className="pr-detail__meta-fact">{detail.author}</span>
-              )}
-              {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
-                <span className="pr-detail__meta-fact pr-detail__branches">
-                  <GitBranch aria-hidden="true" size={16} />
-                  {detail.headBranch} → {detail.baseBranch}
-                </span>
-              )}
-              {props.updatedAt === undefined ? null : (
-                <span>{relativeTimeLabel(props.updatedAt)}</span>
-              )}
-            </p>
-          </header>
-
-          {/* The facts are one grid: a label column and a value column, so
-              every value starts at one edge. As stacked groups the author and
-              branch sat in a dotted line under the title, apart from the rest. */}
+          {/* The facts are short rows: an icon, a label on a fixed column, then
+              the value. The author and the branch stand in the header. */}
           <aside aria-label="Pull request status" className="pr-detail__status">
-            {detail.author.length === 0 ? null : (
-              <section aria-label="Author" className="pr-detail__group">
-                <h2 className="oct-nav-group">Author</h2>
-                <p className="pr-detail__line">{detail.author}</p>
-              </section>
-            )}
-            {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
-              <section aria-label="Branch" className="pr-detail__group">
-                <h2 className="oct-nav-group">Branch</h2>
-                <p className="pr-detail__line pr-detail__branches">
-                  <GitBranch aria-hidden="true" size={16} />
-                  {detail.headBranch} → {detail.baseBranch}
-                </p>
-              </section>
-            )}
             <section aria-label="Merge status" className="pr-detail__group">
+              <GitMerge aria-hidden="true" className="pr-detail__fact-icon" size={16} />
               <h2 className="oct-nav-group">Merge status</h2>
               <p className="pr-detail__line" data-tone={status.tone}>
                 {status.tone === "bad" ? (
@@ -602,6 +641,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             {props.stackSection}
 
             <section aria-label="Checks" className="pr-detail__group">
+              {summary.state === "success" ? (
+                <CircleCheck aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+              ) : (
+                <CircleDot aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+              )}
               <h2 className="oct-nav-group">
                 Checks {stale("checks") ? <StaleTag section="checks" /> : null}
               </h2>
@@ -634,6 +678,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </section>
 
             <section aria-label="Reviews" className="pr-detail__group">
+              <Users aria-hidden="true" className="pr-detail__fact-icon" size={16} />
               <h2 className="oct-nav-group">
                 Reviews {stale("reviews") ? <StaleTag section="reviews" /> : null}
               </h2>
@@ -658,6 +703,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </section>
 
             <section aria-label="Comments" className="pr-detail__group">
+              <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
               <h2 className="oct-nav-group">
                 Comments {stale("comments") ? <StaleTag section="comments" /> : null}
               </h2>
@@ -674,6 +720,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
             {props.linkedThreads.length === 0 ? null : (
               <section aria-label="Linked threads" className="pr-detail__group">
+                <Link aria-hidden="true" className="pr-detail__fact-icon" size={16} />
                 <h2 className="oct-nav-group">Linked threads</h2>
                 <ul className="pr-detail__list">
                   {props.linkedThreads.map((thread) => (
@@ -743,7 +790,25 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </p>
                 )
               ) : (
-                <Markdown body={detail.description} className="pr-detail__prose" skipHtml />
+                <>
+                  <OctantButton
+                    aria-controls={descriptionId}
+                    aria-expanded={descriptionOpen}
+                    className="pr-detail__disclosure"
+                    onClick={() => setDescriptionOpen((open) => !open)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <ChevronRight aria-hidden="true" size={12} />
+                    Description
+                  </OctantButton>
+                  <div id={descriptionId}>
+                    {descriptionOpen ? (
+                      <Markdown body={detail.description} className="pr-detail__prose" skipHtml />
+                    ) : null}
+                  </div>
+                </>
               )}
             </OctantTabsPanel>
 
