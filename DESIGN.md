@@ -1389,6 +1389,204 @@ thread puts it away, as do Escape and the pointer leaving Home and the list for
 Home and the keyboard has Show sidebar, so only a mouse shows it. A native page
 under it leaves the window while it stands (maintainer request, 2026-12-10).
 
+**The thread's header controls.** Nothing stands at the sheet's top-right corner
+above the panes; each thread's header ends with Environment, and while the side
+panel is hidden, the bottom panel's toggle (left) followed by **Show side
+panel** (right). Once the side panel expands on a wide window, the bottom
+panel's toggle (left) and **Hide side panel** (right) move to the trailing edge
+of the side panel's own top bar, leaving Environment anchored at the end of the
+thread header (maintainer decision, 2026-12-06). A draft's header ends with
+Environment alone, since a draft has no panels
+(see [Start screen: New thread](docs/design/start-screen.md#new-thread)). They
+are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
+and so do the panel toggles, [Icons](#icons)), 4px
+apart, ending 8px before the bar's end, and they keep their width while the
+title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
+A panel toggle draws one glyph whether its panel is shown or hidden (two rows
+for the bottom panel, the right panel for the side one); its pressed face and
+its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
+tray of tool buttons stood at the corner, with More window actions beside it in a
+narrow window, and every header on the top row ended before its measured width;
+the tools now open from the side panel's + (and from the empty side panel's own
+launcher), so the headers and the side panel's tab bar run to the sheet's edge.
+The Project's actions stand in the active thread's header (see
+[Window row and sheet headers](#window-row-and-sheet-headers)).
+
+**Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
+and a transparent page does not drag by itself. One drag layer, the shell's first
+child, covers the window row edge to edge (34px, `--oct-window-row-h`) on a Mac
+window that draws its buttons. Electron applies drag and no-drag rectangles in
+document order, a later one overriding an earlier one, so every control in the row
+opts out with `window-no-drag` on its own box. No container that spans empty space
+in the row (the sidebar, the Projects pane, the rail's column, the dock, a header,
+either cluster's root) is `window-no-drag`, and nothing after the layer is a drag
+region over it: either left empty stretches undraggable. So an empty run of a
+top-row header drags the window; a side panel tab there is dragged along its bar
+by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
+by its empty run too. Test the row's controls in the packaged app.
+
+**Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
+fill and no outer line. While the list stands beside it, one 1px hairline
+(`--oct-border-faint`) parts the two, from under the window row (y 34) to 8px above the window's
+bottom edge, level with the foot of the rail's last face (maintainer decision, 2026-12-09; from 2026-12-07 it ran the window's whole height, through the window's controls). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
+stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
+it on the same grid. The current face takes
+`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+A control whose menu is open keeps the active face treatment. A count is a 14px badge
+tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
+neutral in every style: `--oct-fill-1` on the ground with the digits in the
+strong ink, as a count is in the list (maintainer decision, 2026-12-07). The
+rail holds no mode switch: Home is its first face, and the switch stands in the
+list's head (maintainer decisions, 2026-12-09 and 2026-12-10). The foot is Navigator over a divider, then the person's
+account face, a round 36px face holding their 24px avatar. Plan usage shows
+there as the person chooses in Settings › Sidebar › Plan usage (maintainer
+request, 2026-12-09): one usage ring round the avatar, the default (maintainer
+decision, 2026-12-07); a Usage button above the face, a rail button with the
+24px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+card of every account with a reading; or neither. The ring is
+32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
+stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
+hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
+to a limit, on an ink 12% track; an empty track in the warning ink once
+spent, which is the one amber thing the foot can show. With no reading there is
+no ring
+([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)),
+and nothing more: no Settings gear or Help of its own.
+What the rail holds, in which order and in which state, is in the same section.
+
+**The list's head.** Two rows on the ground, from under the window row, as
+wide as the thread rows under them (maintainer decision, 2026-12-10). The
+first, 36px, finds and starts: the thread search, which is the row's field
+with its 16px glyph on the rows' text edge and "Search threads" ("Search" off
+the Mac, whose longer key hint needs the room) in the meta ink, then New thread; a sidebar with no rail beside it keeps Home before New
+thread, because the start screen has no row of its own. The second, 32px, says
+what the list shows: the Project scope with its chevron, which takes the room
+left and truncates its name, then the view-and-filter control the list hands
+up into the row, then the mode switch at the row's end, 4px apart. The switch
+keeps its own width and the scope gives way. With the Dropdown style the
+trigger stands in the same place and names the mode alone. Every icon-only
+control in the head is a 28px face with a 16px drawing. While the person is
+using the search (a press on it, the thread-search key, or typing in it) or it
+holds text, the field takes a quiet fill, the typed text runs from the glyph
+to a 24px Clear, and the key hint shows only where there is room; the second
+row stays as it is. An empty field that loses focus is at rest again. Nothing
+in the head comes or goes with what the list holds, so the first row under it
+does not move. The head was one row from 2026-12-07 to 2026-12-10, with the
+switch among the window's controls; with the switch beside the scope in that
+one row, the scope's name had about 38px at the sidebar's default width.
+
+**New thread.** Mod+N by default and bindable; every New thread button shows
+the chord as a quiet key cap in its tooltip.
+
+**Navigator's view.** Navigator opens in the stage, as a thread does, at every
+window width: the full centred reading column, with the sidebar and the rail in
+place (maintainer decision, 2026-12-07;
+[Workspace](docs/design/workspace.md)). It has no column of its own at the
+window's edge and no popover. It can also be a tab in a thread's side panel,
+where it is a tool tile like any other. Its head is a sheet's 32px header at
+every interface size and starts with Navigator's face, a 24px round tile
+in the accent's 16% wash holding the compass in accent ink. Its words are one
+line: the name, then the model in the muted ink, which gives way first and is whole in
+its tooltip, then "Replying…", which is never cut. Zen's panel has a
+taller head with the model under the name. On the rail
+Navigator's face is round too, as the account face is, with a bot's status
+dot (the shared 6px dot) at its lower shoulder and the count of its asks as
+the badge at the upper one.
+
+**The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
+saved width. It starts under the window row, at y 40, and holds none of the
+window's controls. Its head is the two rows above. The list ends with its own
+rows and no strip under them: the app's name stands in Settings, Keyboard
+shortcuts is a Settings page, and Settings leads the account menu (maintainer
+decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px
+inset (`--oct-nav-inset`), the account row 44px. Every row sits on one grid in
+a column of that width: its leading icon (16px, centred on the column, so the
+account's 20px avatar shares the centre) starts at
+the inset, its label 8px after the icon, and its trailing things (a shortcut, a
+count, an age, a provider mark, the filter row's last glyph) end on the inset at
+the right. A group heading's text starts at the icon column and its count ends
+on that right edge; groups stand 12px apart, a step more than the rows inside
+them, and the first stands 8px under the head. A thread row is up to three
+lines, one button with one accessible name ("title, Project, branch, pull
+request, status or time"). The default row (maintainer decision, 2026-12-07;
+which fields and where are in [Workspace: Sidebar](docs/design/workspace.md#sidebar))
+is a quiet line, the title, then a quiet line. The sizes of its lines are drawn
+pixels at the 14px default interface size (maintainer decision, 2026-12-02):
+
+- **First line** (13px, muted ink): the Project's 12px mark (its own icon, or
+  two initials on a rounded square in a hue derived from the Project, the one
+  colour a row spends besides its state) and name, then at the line's end the
+  state and the time. The time is in the muted ink at weight 400, 13px with
+  tabular digits: how long a turn has run (9m), how long the thread has waited
+  on the person (5m since it last moved) or been held by a wait, how long until
+  a usage limit resets, otherwise how long ago it moved (3h, 2d). The Project
+  tree names the Project in its heading, so there the title takes this line.
+- **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
+  a thread with nothing to report, not running, waiting or ready for review,
+  reads in the secondary ink, the rest in the text ink): one line with an
+  ellipsis, the strongest text in the row.
+- **Last line** (13px, muted ink), when there is something for it: the computer
+  the thread runs on when it is not this one, the counted marks (running
+  terminals and agents; the pull requests by state glyph and number with the
+  rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
+  belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
+  glyph, as is every glyph on the line, each with its words in a tooltip and the row's
+  name, the worktree or branch chip in the mono face one step under the line
+  (12px), folded in the middle when long, and the provider's 12px mark at the
+  line's end. In a narrow sidebar the issue key truncates first. Who started
+  the thread and a worker's coordinator are said on a line of their own, and a
+  layout that carries the live step says on every Working row (while the view
+  shows Status) what the turn is doing in plain words (Running bun bench.ts),
+  followed for a server Project by the server's glyph and name in a hairline.
+- **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
+  2026-12-07): the state's 16px mark and one word, in the state's colour and
+  the medium weight, end the first line before the time, which stays in the
+  muted ink at weight 400: Permission (a shield)
+  or Input (a question mark) for a thread that waits on the person, and
+  Limited and a usage limit's alert mark, in the warning tone; Working and the
+  spinner in the in-progress blue; Ready (a check mark) for a finished turn
+  nobody has looked at, in the passing colour; Waiting (a fading clock) and
+  Snooze ended (a clock) in the muted ink. A thread with no state has no word,
+  and the line ends in the time alone. The row draws no second mark or word
+  for the state anywhere else. In a custom layout without Time and status
+  drawn with its label, the word stands in for a folded provider mark at the
+  end of the middle or top line. What is asked and its answers are on the
+  row's hover card, so a row keeps its height and nothing moves when a thread
+  changes state ([Workspace](docs/design/workspace.md#sidebar)).
+
+Colour is spent on the state, the pull request's state and the Project's mark
+only; the row's other facts keep the ink roles. A Project's mark takes a hue
+derived from the Project, the same on every row and across launches, and never
+one in the amber and yellow band, which means held: a hue that falls there
+moves to the reds or greens beside it. Under Mono the mark is grey. A row draws from the scale: the
+text size (14px) for the title, the meta size (13px) for every other line, and
+the step under it (12px) for the branch, with 2px between lines and 8px padding
+above and below (4px in Compact density, where line heights tighten to 18 and
+14px). Group sections stand 20px apart (`.activity-nav`), with counts paired
+beside the right-edge chevron. Selected has one look across the sidebar, on a
+thread row, a destination row and the active Project's row alike (maintainer
+decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
+(`--oct-border-faint`), the small corner (`--oct-radius-sm`) and the strong ink;
+the open thread's title is the strong ink at 500. A pointed-at row takes
+`--oct-wash-hover` (4.5%);
+on either, the row's time and details read in
+the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
+pane of the window takes the text ink, and only the focused one the fill and
+the strong title. Group captions take the meta ink.
+Status is one flat list by default; with Settings › Sidebar › Headings in the
+thread list on, a status group's heading ("Idle 6", "Working 7") is 13px in the
+secondary ink with its count in the muted ink, and keeps its fold. A thread's pane header is the
+same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
+its name in the secondary ink, a slash in the muted ink at 60%, then the
+thread's title at medium weight in the strong ink. A pane that shows a
+Project's own page or its conversation keeps the mark and the name in that
+place and puts no slash or title after them; on a Code Project the
+Conversation and Overview switch (two 20px buttons on the 4% fill, the current
+one in the secondary paint) stands where the title would. The active thread's header
+goes on with the Project's actions, after the breadcrumb and the thread's
+own controls; a pane at rest in a split has none.
+
 **Hiding the sidebar.** Hidden, the sheet starts at the rail's right edge, or 4px
 from the window's left edge where no rail shows. The sidebar slides over
 `--oct-motion-panel` on `--oct-ease-spring-surface`, and the sheet's left edge
