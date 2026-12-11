@@ -64,9 +64,8 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
 
   return (
     <section aria-label="Create Canvas" data-testid="canvas-create-panel">
-      {/* A paired browser imports a page but has no plain create yet, so it
-          is offered the import alone rather than a draft every submit of
-          which the host would refuse. */}
+      {/* Offer the create draft only where the client carries plain create,
+          rather than a form every submit of which the host would refuse. */}
       {create === undefined ? null : (
         <CreateCanvasDraft
           context={props.context}
