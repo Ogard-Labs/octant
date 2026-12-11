@@ -911,16 +911,28 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     await renewal;
   };
 
-  const sendAuthenticated = async (
-    currentSession: RemoteSessionFacts,
-    method: string,
-    canonical: string,
-    safe: boolean,
-    bodyBytes: Uint8Array,
-    input: AuthenticatedRequestInput,
-  ): Promise<Response> => {
+  const authenticatedFetch = async (input: AuthenticatedRequestInput): Promise<Response> => {
+    await renewIfSpent();
+    if (session === undefined || deviceIdentity === undefined) {
+      throw new RemoteConnectionError("unauthorized", "No authenticated session is available.");
+    }
+    const method = input.method.toUpperCase();
+    if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(method)) {
+      throw new RemoteConnectionError("invalid", "Request method is invalid.");
+    }
+    const pathQuery = `${input.path}${input.query ?? ""}`;
+    const canonical = canonicalizeRemotePathQuery(pathQuery);
+    if (canonical === undefined) {
+      throw new RemoteConnectionError("invalid", "Request path is invalid.");
+    }
+    const safe = SAFE_METHODS.has(method);
+    const bodyBytes =
+      input.body instanceof Uint8Array ? input.body : new TextEncoder().encode(input.body ?? "");
+    if (safe && bodyBytes.byteLength > 0) {
+      throw new RemoteConnectionError("invalid", "Safe methods cannot carry a body.");
+    }
     const signed = await signRemoteRequest({
-      session: currentSession,
+      session,
       method,
       canonicalPathQuery: canonical,
       bodyDigest: toHex(await cryptoSubtleDigest(bodyBytes)),
@@ -941,80 +953,25 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
     const headers: Record<string, string> = {
       ...callerHeaders,
-      origin: currentSession.origin,
+      origin: session.origin,
       "sec-fetch-site": "same-origin",
       "x-octant-device-proof": signed.proofHeader,
-      cookie: `${SESSION_COOKIE_NAME}=${currentSession.sessionId}`,
+      cookie: `${SESSION_COOKIE_NAME}=${session.sessionId}`,
     };
     if (!safe) {
       headers["content-type"] = input.contentType ?? "application/json";
-      headers["x-octant-csrf"] = currentSession.csrfToken;
+      headers["x-octant-csrf"] = session.csrfToken;
       headers["x-octant-command-id"] = randomUuid();
     }
     // The gateway refuses a request whose path and query differ from the
     // canonical form the proof signs (sorted query keys), so send that form.
-    return fetch(new URL(canonical, currentSession.origin).toString(), {
+    return fetch(new URL(canonical, session.origin).toString(), {
       method,
       headers,
       body: safe ? null : bodyBytes.byteLength === 0 ? null : (bodyBytes as unknown as BodyInit),
       credentials: "include",
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
-  };
-
-  const authenticatedFetch = async (input: AuthenticatedRequestInput): Promise<Response> => {
-    await renewIfSpent();
-    const usedSession = session;
-    if (usedSession === undefined || deviceIdentity === undefined) {
-      throw new RemoteConnectionError("unauthorized", "No authenticated session is available.");
-    }
-    const method = input.method.toUpperCase();
-    if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(method)) {
-      throw new RemoteConnectionError("invalid", "Request method is invalid.");
-    }
-    const pathQuery = `${input.path}${input.query ?? ""}`;
-    const canonical = canonicalizeRemotePathQuery(pathQuery);
-    if (canonical === undefined) {
-      throw new RemoteConnectionError("invalid", "Request path is invalid.");
-    }
-    const safe = SAFE_METHODS.has(method);
-    const bodyBytes =
-      input.body instanceof Uint8Array ? input.body : new TextEncoder().encode(input.body ?? "");
-    if (safe && bodyBytes.byteLength > 0) {
-      throw new RemoteConnectionError("invalid", "Safe methods cannot carry a body.");
-    }
-    const response = await sendAuthenticated(
-      usedSession,
-      method,
-      canonical,
-      safe,
-      bodyBytes,
-      input,
-    );
-    const isSignalAborted = (): boolean => input.signal?.aborted === true;
-    // If the host restarted or expired the session early, renew once instead of
-    // leaving the connection stuck in a silent 401 zombie state.
-    if (response.status === 401 && state === "ready" && !isSignalAborted()) {
-      try {
-        if (session === usedSession) {
-          if (renewal === undefined) {
-            const currentRenewal = refresh().finally(() => {
-              if (renewal === currentRenewal) renewal = undefined;
-            });
-            renewal = currentRenewal;
-          }
-          await renewal;
-        } else if (renewal !== undefined) {
-          await renewal;
-        }
-      } catch {
-        return response;
-      }
-      if (safe && session !== undefined && session !== usedSession && !isSignalAborted()) {
-        return sendAuthenticated(session, method, canonical, safe, bodyBytes, input);
-      }
-    }
-    return response;
   };
 
   const issueServerProxySession = async (): Promise<RemoteSessionFacts> => {

@@ -53,6 +53,7 @@ export function useContextController(options: UseContextControllerOptions): Cont
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const snapshotRef = useRef<ContextInspectorSnapshot | undefined>(undefined);
   const requestRef = useRef<AbortController | undefined>(undefined);
+  const inFlightRef = useRef(false);
 
   const accept = useCallback((next: ContextInspectorSnapshot) => {
     snapshotRef.current = next;
@@ -73,44 +74,51 @@ export function useContextController(options: UseContextControllerOptions): Cont
       }
       const controller = new AbortController();
       requestRef.current = controller;
+      inFlightRef.current = true;
       setStatus(snapshotRef.current === undefined ? "loading" : "updating");
       setErrorMessage(undefined);
       let backoffMs = MIN_CONTEXT_RETRY_MS;
-      for (;;) {
-        try {
-          const next = await client.inspect(
-            {
-              subject,
-              ...(afterSequence === undefined ? {} : { afterSequence }),
-            },
-            controller.signal,
-          );
-          if (!controller.signal.aborted) accept(next);
-          return;
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          // A subject nothing has planned yet is an empty answer from a host that
-          // replied, so it must not raise an alert or offer a retry that cannot
-          // change anything.
-          if (error instanceof ContextClientFailure && error.category === "not-planned") {
-            setStatus("not-planned");
-            setErrorMessage(undefined);
+      try {
+        for (;;) {
+          try {
+            const next = await client.inspect(
+              {
+                subject,
+                ...(afterSequence === undefined ? {} : { afterSequence }),
+              },
+              controller.signal,
+            );
+            if (requestRef.current === controller) inFlightRef.current = false;
+            if (!controller.signal.aborted) accept(next);
             return;
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            // A subject nothing has planned yet is an empty answer from a host that
+            // replied, so it must not raise an alert or offer a retry that cannot
+            // change anything.
+            if (error instanceof ContextClientFailure && error.category === "not-planned") {
+              if (requestRef.current === controller) inFlightRef.current = false;
+              setStatus("not-planned");
+              setErrorMessage(undefined);
+              return;
+            }
+            setStatus("disconnected");
+            setErrorMessage(publicError(error));
+            /*
+             * A host that did not answer is a host to wait for: this pane asks
+             * while the local service may still be starting, and giving up left
+             * it reading "Context is unavailable" for the session on a machine
+             * that was healthy a second later. Every other category is an answer
+             * the host meant, and asking again would only collect it twice.
+             */
+            if (!worthAskingAgain(error)) return;
+            await waitForRetry(controller.signal, backoffMs);
+            if (controller.signal.aborted) return;
+            backoffMs = Math.min(backoffMs * 2, MAX_CONTEXT_RETRY_MS);
           }
-          setStatus("disconnected");
-          setErrorMessage(publicError(error));
-          /*
-           * A host that did not answer is a host to wait for: this pane asks
-           * while the local service may still be starting, and giving up left
-           * it reading "Context is unavailable" for the session on a machine
-           * that was healthy a second later. Every other category is an answer
-           * the host meant, and asking again would only collect it twice.
-           */
-          if (!worthAskingAgain(error)) return;
-          await waitForRetry(controller.signal, backoffMs);
-          if (controller.signal.aborted) return;
-          backoffMs = Math.min(backoffMs * 2, MAX_CONTEXT_RETRY_MS);
         }
+      } finally {
+        if (requestRef.current === controller) inFlightRef.current = false;
       }
     },
     [accept, client, subject],
@@ -130,6 +138,21 @@ export function useContextController(options: UseContextControllerOptions): Cont
   }, [reload, subject]);
 
   const observedRevision = useRef(revision);
+  const revisionRef = useRef(revision);
+  revisionRef.current = revision;
+  const revisionTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastRevisionReloadAtRef = useRef(Number.NEGATIVE_INFINITY);
+
+  useEffect(() => {
+    lastRevisionReloadAtRef.current = Number.NEGATIVE_INFINITY;
+    return () => {
+      if (revisionTimerRef.current !== undefined) {
+        clearTimeout(revisionTimerRef.current);
+        revisionTimerRef.current = undefined;
+      }
+    };
+  }, [reload, subject]);
+
   useEffect(() => {
     // A caller without a change revision cannot advance this reading using
     // the revision left behind by a previously focused subject.
@@ -139,13 +162,27 @@ export function useContextController(options: UseContextControllerOptions): Cont
     // A completed empty reading is different from an in-flight first load:
     // the first turn can create a plan after the host said none existed.
     if (measured === undefined && status !== "not-planned") return;
-    // Settle rapid 200ms streaming navigation ticks so a running turn does not
-    // abort and refire `/api/context/inspect` on every beat.
-    const timer = setTimeout(() => {
+    // Bound refresh cadence without starving continuous 200ms streaming ticks or
+    // aborting an in-flight inspect: once the active request finishes, its state
+    // transition re-runs this effect if the revision moved on.
+    if (inFlightRef.current || revisionTimerRef.current !== undefined) return;
+    const elapsed = Date.now() - lastRevisionReloadAtRef.current;
+    const delayMs = Math.max(0, 350 - elapsed);
+    if (delayMs === 0) {
+      lastRevisionReloadAtRef.current = Date.now();
       observedRevision.current = revision;
       void reload(snapshotRef.current?.sequence);
-    }, 350);
-    return () => clearTimeout(timer);
+      return;
+    }
+    revisionTimerRef.current = setTimeout(() => {
+      revisionTimerRef.current = undefined;
+      if (inFlightRef.current) return;
+      const latest = revisionRef.current;
+      if (latest === undefined || observedRevision.current === latest) return;
+      lastRevisionReloadAtRef.current = Date.now();
+      observedRevision.current = latest;
+      void reload(snapshotRef.current?.sequence);
+    }, delayMs);
   }, [reload, revision, snapshot, status, subject]);
 
   const execute = useCallback(
@@ -154,14 +191,17 @@ export function useContextController(options: UseContextControllerOptions): Cont
       requestRef.current?.abort();
       const controller = new AbortController();
       requestRef.current = controller;
+      inFlightRef.current = true;
       setStatus("updating");
       setErrorMessage(undefined);
       try {
         const result = await client.execute(command, controller.signal);
+        if (requestRef.current === controller) inFlightRef.current = false;
         if (controller.signal.aborted) return;
         if (result.kind === "compaction-started") await reload(snapshotRef.current?.sequence);
         else accept(result.snapshot);
       } catch (error) {
+        if (requestRef.current === controller) inFlightRef.current = false;
         if (controller.signal.aborted) return;
         if (error instanceof ContextClientFailure && error.category === "stale") {
           await reload(snapshotRef.current?.sequence);
@@ -169,6 +209,8 @@ export function useContextController(options: UseContextControllerOptions): Cont
         }
         setStatus("disconnected");
         setErrorMessage(publicError(error));
+      } finally {
+        if (requestRef.current === controller) inFlightRef.current = false;
       }
     },
     [accept, client, reload, subject],

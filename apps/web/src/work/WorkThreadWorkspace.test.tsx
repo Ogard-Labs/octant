@@ -5167,3 +5167,62 @@ it("offers an empty Work thread its folder's outside sessions and shows live tas
   await user.click(within(live).getByRole("button", { name: "Stop the live tasks" }));
   expect(stopLiveTasks).toHaveBeenCalledWith(threadId);
 });
+
+it("refreshes pending Work requests within a bounded delay during continuous 200ms changeRevision ticks", async () => {
+  vi.useFakeTimers();
+  try {
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = {
+      transcript: vi.fn(async () => ({ threadId, turns: [] })),
+    };
+    const requestClient = {
+      list: vi.fn(async () => ({ requests: [] })),
+    };
+
+    const view = render(
+      <WorkThreadWorkspace
+        changeRevision={1}
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const baselineCalls = requestClient.list.mock.calls.length;
+    expect(baselineCalls).toBeGreaterThanOrEqual(1);
+
+    // Continuous 200ms host-wide changeRevision ticks (e.g. another streaming Work thread)
+    // must refresh on a bounded throttle instead of postponing indefinitely.
+    for (let rev = 2; rev <= 6; rev += 1) {
+      await act(async () => {
+        view.rerender(
+          <WorkThreadWorkspace
+            changeRevision={rev}
+            requestClient={requestClient as never}
+            threadClient={threadClient}
+            threadId={threadId}
+            title="Draft brief"
+            turnClient={turnClient as never}
+          />,
+        );
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(200);
+      });
+    }
+
+    const deltaCalls = requestClient.list.mock.calls.length - baselineCalls;
+    expect(deltaCalls).toBeGreaterThanOrEqual(3);
+    expect(deltaCalls).toBeLessThan(6);
+  } finally {
+    vi.useRealTimers();
+  }
+});
