@@ -11,6 +11,10 @@
   border-left: 0;
 }
 
+.right-utility-dock[data-maximized="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .right-utility-dock__resize {
   position: relative;
   display: block;
@@ -971,36 +975,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .side-panel-bar__tabs {
   height: auto;
   flex: 0 1 auto;
+  gap: var(--oct-space-2);
   padding: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.side-panel-tab {
-  flex: 0 1 auto;
-  height: 24px;
-  color: var(--oct-muted);
-  background: transparent;
-}
-
-.side-panel-tab:hover {
-  color: var(--oct-fg);
-  background: var(--oct-wash-hover);
-}
-
-.side-panel-tab:has([role="tab"][aria-selected="true"]) {
-  color: var(--oct-fg-strong);
-  background: var(--oct-fill-3);
-}
-
-.side-panel-tab > .content-tab__select {
-  flex: 0 1 auto;
-  height: 24px;
-  min-height: 24px;
-  max-width: 10rem;
-  font-size: var(--oct-text-xs);
-}
-
+/* A side panel tab's size, wash and close are the pane tabs' recipe in
+   styles.css, shared by selector with the pane's own row. */
 /* Where a dragged tab lands: a 2px line in the meta ink at the edge it would
    take, between two tabs. */
 .side-panel-tab[data-drop]::before {

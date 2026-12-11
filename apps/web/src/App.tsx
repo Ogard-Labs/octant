@@ -604,7 +604,7 @@ import {
   announcedBrowserSessionsHeld,
   changeDisplayedUtilityState,
   closeUtilityTabState,
-  moveUtilityTab,
+  moveBarEntry,
   openPullRequestUtilityTabState,
   openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
@@ -6136,8 +6136,8 @@ function LaunchedShell(
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
   }
-  function moveDockTab(tabId: string, toIndex: number) {
-    changeDockTiles((state) => moveUtilityTab(state, tabId, toIndex));
+  function moveDockTab(tabId: string, neighbourId: string, after: boolean) {
+    changeDockTiles((state) => moveBarEntry(state, tabId, neighbourId, after));
   }
   function resizeDockSplit(share: number) {
     changeDockTiles((state) => resizeUtilityTabSplit(state, share));
@@ -6173,9 +6173,7 @@ function LaunchedShell(
       return;
     }
     if (button.press.kind === "reveal" || button.press.kind === "close-bottom") {
-      if (!bottomPanelPresentation.open) {
-        persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-      }
+      showBottomPanel();
       return;
     }
     openDockTab(surface);
@@ -6562,7 +6560,18 @@ function LaunchedShell(
     // A move, not a close: the tool keeps running below, a Terminal's shell
     // and its output, and a Browser's page.
     removeDockTab(surface);
-    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    showBottomPanel();
+  }
+  /**
+   * Shows the bottom panel. A maximized side panel covers it, so showing the
+   * panel ends the maximize, as the bottom panel's own toggle does; otherwise a
+   * tool sent below vanishes behind the side panel.
+   */
+  function showBottomPanel() {
+    setSidePanelMaximizedFor(undefined);
+    if (!bottomPanelPresentation.open) {
+      persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    }
   }
   /**
    * A tool's button: opens the tool as a tab in front, or closes it when it is
@@ -6661,9 +6670,7 @@ function LaunchedShell(
         // a reader that hides the dock, and a review shows the dock beside
         // it, so without this the press did nothing there.
         if (readerOpen) closeWorkspaceReaders();
-        if (!bottomPanelPresentation.open) {
-          persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-        }
+        showBottomPanel();
         return;
     }
   }
@@ -8042,6 +8049,25 @@ function LaunchedShell(
     dockPresentedOpen &&
     !panelHeld &&
     !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
+  // Maximize covers the thread column and the bottom panel with the side panel
+  // (maintainer decision, 2026-12-10). It belongs to the thread it was asked on
+  // and is never stored: hiding the panel, choosing another thread or a reader,
+  // closing the last tool or a narrow window each end it, so the next time the
+  // panel shows it is beside the thread as before.
+  // Keyed like `emptyPanelAsked`: a panel with no thread (a standalone tab) is "".
+  const [sidePanelMaximizedFor, setSidePanelMaximizedFor] = useState<string>();
+  const maximizeKey = dockThreadKey ?? "";
+  const sidePanelMaximizable =
+    !isNarrow && !readerOpen && dockColumnOpen && dockSplit.toolTabIds.length > 0;
+  const sidePanelMaximized =
+    sidePanelMaximizable &&
+    sidePanelMaximizedFor !== undefined &&
+    sidePanelMaximizedFor === maximizeKey;
+  useEffect(() => {
+    if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
+      setSidePanelMaximizedFor(undefined);
+    }
+  }, [sidePanelMaximized, sidePanelMaximizedFor]);
   // Showing the side panel's column on a wide window unmounts the header toggle
   // that was pressed: both toggles move to the panel's bar. Focus follows the
   // toggle there; without this the press left it on the document body. It is
@@ -8233,10 +8259,34 @@ function LaunchedShell(
       ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
-      ...(bottomPanelToggled ? { bottomPanelShown: bottomPanelPresentedOpen } : {}),
+      // Maximized, the bottom panel is covered, so its button offers to show it.
+      ...(bottomPanelToggled
+        ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
+        : {}),
       onPress: actions.pressPaneDockTool,
       onMenuAction: actions.runDockToolMenu,
-      onTogglePanel: actions.togglePanelFromPane,
+      onTogglePanel: (
+        paneId: PaneId,
+        panel: ThreadPanel,
+        opener: HTMLElement,
+        fromRest: boolean,
+      ) => {
+        // Showing the bottom panel while the side panel covers it restores the
+        // side panel; a panel already open then simply stands in view, so the
+        // press never looks like it did nothing.
+        if (panel === "bottom" && sidePanelMaximized) {
+          setSidePanelMaximizedFor(undefined);
+          if (bottomPanelPresentedOpen) return;
+        }
+        actions.togglePanelFromPane(paneId, panel, opener, fromRest);
+      },
+      ...(sidePanelMaximizable
+        ? {
+            sidePanelMaximized,
+            onToggleSidePanelMaximized: () =>
+              setSidePanelMaximizedFor(sidePanelMaximized ? undefined : maximizeKey),
+          }
+        : {}),
     }),
     [
       actions,
@@ -8244,8 +8294,11 @@ function LaunchedShell(
       bottomPanelPresentedOpen,
       bottomPanelToggled,
       dockColumnOpen,
+      maximizeKey,
       dockToolButtons,
       isNarrow,
+      sidePanelMaximizable,
+      sidePanelMaximized,
     ],
   );
   useSidePanelToggleShortcut(() => {
@@ -11478,6 +11531,7 @@ function LaunchedShell(
           sidebarWidth={sidebarWidth}
           splitPrimaryMinimum={dockSplitPrimaryMinimum}
           wideContextOpen={!isNarrow && dockColumnOpen}
+          sidePanelMaximized={sidePanelMaximized}
           dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
           {...(dockColumnOpen && dockTwoColumnWidth !== undefined
             ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
@@ -11485,7 +11539,7 @@ function LaunchedShell(
           workspace={
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>
               <ThreadNotesProvider services={launchedClients.threadNotesClient}>
-                <div className="primary-workspace-layer">
+                <div className="primary-workspace-layer" inert={sidePanelMaximized || undefined}>
                   {navigatorAvailable ? (
                     <NavigatorSidePanel
                       controller={navigatorAssistant}

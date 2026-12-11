@@ -104,6 +104,7 @@ import { useNativeBrowserSurface } from "./useNativeBrowserSurface";
 import { BrowserMarkupStage, type MarkupNotice } from "./BrowserMarkupStage";
 import { PairedBrowserHoldStage } from "./PairedBrowserHoldStage";
 import { BrowserFindRow } from "./BrowserFindRow";
+import { BrowserPageRow } from "../shell/BrowserPageRow";
 import {
   MAX_WAITING_OFFERS,
   threadImageOfferKey,
@@ -2741,6 +2742,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
+      <BrowserPageRow />
       {findShown ? (
         <BrowserFindRow
           contextId={findTarget.contextId}

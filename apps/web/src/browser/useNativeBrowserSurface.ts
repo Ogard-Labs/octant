@@ -196,6 +196,18 @@ export interface NativeBrowserSurface {
  * Attaching can also finish after the element is gone, so an attach that lands
  * late detaches instead of leaving a page floating over the shell.
  */
+/**
+ * Whether a maximized side panel covers the element: the thread column and the
+ * bottom panel are only hidden, so their native pages keep a rectangle and
+ * would stay painted over the panel. The side panel's own pages stand.
+ */
+export function coveredByMaximizedSidePanel(element: Element): boolean {
+  return (
+    element.closest('[data-side-panel-maximized="true"]') !== null &&
+    element.closest(".right-utility-dock") === null
+  );
+}
+
 export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): NativeBrowserSurface {
   const mount = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserSurfaceState>();
@@ -285,10 +297,15 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     // The bounds last sent, and "" while no page stands, so the next rectangle
     // the layout gives always reaches the host.
     let sentBounds = "";
+    // Whether the last pass left no page standing. Coverage can change with the
+    // bounds unchanged (a maximized side panel hides the column but keeps its
+    // rectangle), so the bounds alone cannot say a pass is due.
+    let standing = false;
     const sentFor = (rect: Rect | undefined) =>
       rect === undefined ? "" : JSON.stringify(request(rect).bounds);
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
+      coveredByMaximizedSidePanel(element) ||
       hasRendererOverlayOver(input.overlaySelector, element) ||
       pageRect() === undefined;
     // One pass at a time, and one more when something asked during it. Passes
@@ -317,6 +334,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     const pass = async () => {
       if (disposed) return;
       const rect = shouldDetach() ? undefined : pageRect();
+      standing = rect !== undefined;
       if (rect === undefined) {
         sentBounds = "";
         const overlay = coveredByOverlay();
@@ -406,11 +424,22 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         attributeFilter: ["class", "style"],
       });
     }
+    // The side panel maximizing sets this attribute on the workspace layer,
+    // above the subtree watched for class and style changes.
+    const workspaceLayer = element.closest(".workspace-layer");
+    const maximized = new MutationObserver(() => onLayoutChange());
+    if (workspaceLayer !== null) {
+      maximized.observe(workspaceLayer, {
+        attributes: true,
+        attributeFilter: ["data-side-panel-maximized"],
+      });
+    }
     window.addEventListener("resize", sync);
-    // A signal costs a bridge call only when this surface's rectangle moved.
-    const onLayoutChange = () => {
-      if (sentFor(pageRect()) !== sentBounds) void sync();
-    };
+    // A signal costs a bridge call only when this surface's rectangle moved or
+    // it should now stand where it did not, or the reverse.
+    function onLayoutChange() {
+      if (shouldDetach() === standing || sentFor(pageRect()) !== sentBounds) void sync();
+    }
     layoutListeners.add(onLayoutChange);
     void sync();
     return () => {
@@ -424,6 +453,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       overlays.disconnect();
       if (overlayFrame !== undefined) cancelAnimationFrame(overlayFrame);
       layout.disconnect();
+      maximized.disconnect();
       window.removeEventListener("resize", sync);
       if (attached) void detach({ contextId, threadId }).catch(() => undefined);
     };

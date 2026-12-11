@@ -1,9 +1,10 @@
 import type { OpenInApplicationId } from "@octant/contracts/shell";
-import { Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
+import { ChevronDown, Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
-import { OctantSplitButton } from "../ui/base/OctantSplitButton";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { WindowNoticeContext } from "../shell/windowNotice";
+import { EnvironmentRow } from "./EnvironmentGroup";
 
 export interface OpenInOptions {
   readonly active?: boolean;
@@ -129,40 +130,45 @@ export function useOpenIn(options: OpenInOptions): {
 
 /**
  * Native-only Open in for the active Code checkout, drawn in Environment's
- * Where group: one button that opens the checkout in the application last
- * chosen (else the first in Settings' order), and a chevron listing every
- * detected one. Choosing from the list opens it and makes it the button's.
+ * Where group as a row of the list: its label opens the checkout in the
+ * application last chosen (else the first in Settings' order), and the chevron
+ * at its end, the one control that opens a menu, lists every detected one.
+ * Choosing from the list opens it and makes it the row's.
  */
 export function OpenInMenu(props: { readonly choices: OpenInChoices | undefined }) {
   const choices = props.choices;
   if (choices === undefined) return null;
   const { primary, visible } = choices;
-  const PrimaryIcon = APPLICATION_ICONS[primary.id];
   return (
-    <OctantSplitButton
-      actionClassName="environment-open-in__action"
+    <div
+      aria-label="Open checkout in an application"
       className="environment-open-in window-no-drag"
-      groupLabel="Open checkout in an application"
-      menu={{
-        items: visible.map((entry) => {
+      role="group"
+    >
+      <EnvironmentRow
+        icon={APPLICATION_ICONS[primary.id]}
+        label={`Open in ${primary.label}`}
+        onClick={() => choices.launch(primary)}
+      />
+      <OctantMenu
+        items={visible.map((entry) => {
           const Icon = APPLICATION_ICONS[entry.id];
           return {
             icon: <Icon aria-hidden="true" size={16} />,
             label: entry.label,
             value: entry.id,
           };
-        }),
-        onValueChange: (value) => {
+        })}
+        onValueChange={(value) => {
           const selected = visible.find((entry) => entry.id === value);
           if (selected !== undefined) choices.choose(selected);
-        },
-        triggerLabel: "Choose the application to open in",
-        value: primary.id,
-      }}
-      onClick={() => choices.launch(primary)}
-    >
-      <PrimaryIcon aria-hidden="true" size={16} />
-      <span className="environment-open-in__label">Open in {primary.label}</span>
-    </OctantSplitButton>
+        }}
+        selectionMode="action"
+        trigger={<ChevronDown aria-hidden="true" size={12} />}
+        triggerClassName="environment-menu-trigger environment-open-in__menu"
+        triggerLabel="Choose the application to open in"
+        value={primary.id}
+      />
+    </div>
   );
 }

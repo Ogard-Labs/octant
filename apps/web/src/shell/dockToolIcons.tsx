@@ -17,7 +17,7 @@ import {
   Monitor,
   Smartphone,
   Tablet,
-  HostTower,
+  EnvironmentCard,
   Terminal,
   Truck,
   type IconComponent,
@@ -25,7 +25,7 @@ import {
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
-  environment: HostTower,
+  environment: EnvironmentCard,
   browser: Globe,
   review: ReviewDiff,
   "pull-requests": GitPullRequest,

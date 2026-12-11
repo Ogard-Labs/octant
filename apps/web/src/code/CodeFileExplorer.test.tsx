@@ -174,6 +174,78 @@ describe("CodeFileExplorer", () => {
     expect(row.querySelector("svg[data-file-kind]")).toHaveAttribute("width", "16");
   });
 
+  it("draws each file kind with its own glyph, named by file or extension", () => {
+    const names: ReadonlyArray<readonly [string, string]> = [
+      ["app.ts", "typescript"],
+      ["View.tsx", "typescript"],
+      ["main.js", "javascript"],
+      ["build.mjs", "javascript"],
+      ["config.json", "data"],
+      ["ci.yml", "data"],
+      ["theme.scss", "style"],
+      ["README.md", "document"],
+      ["logo.png", "image"],
+      ["install.sh", "shell"],
+      ["package.json", "package"],
+      ["bun.lock", "package"],
+      ["Cargo.toml", "package"],
+      [".gitignore", "git"],
+      ["tool.py", "code"],
+      ["Makefile", "file"],
+    ];
+    render(
+      <CodeFileExplorer
+        entries={names.map(([name]) => file(name))}
+        onOpenFile={vi.fn()}
+        selectedPath={"app.ts" as never}
+      />,
+    );
+    const drawings = new Map<string, string>();
+    for (const [name, kind] of names) {
+      const svg = screen
+        .getByRole("treeitem", { name: new RegExp(`${name.replace(".", "\\.")}$`) })
+        .querySelector("svg[data-file-kind]");
+      expect(svg, name).toHaveAttribute("data-file-kind", kind);
+      drawings.set(kind, svg?.innerHTML ?? "");
+    }
+    // One drawing per kind: no two kinds share a glyph.
+    expect(new Set(drawings.values()).size).toBe(drawings.size);
+  });
+
+  it("colours file glyphs by kind under the Colour style alone", () => {
+    const colourRules = [
+      ...codeStylesheet.matchAll(/([^{}/]*svg\[data-file-kind[^{}]*)\{[^}]*\}/g),
+    ];
+    expect(colourRules.length).toBeGreaterThan(0);
+    for (const [, selector] of colourRules) {
+      for (const part of (selector ?? "").split(",")) {
+        expect(part.trim(), part).toMatch(
+          /^:root\[data-octant-style="colour"\] \.code-file-explorer svg\[data-file-kind="[a-z]+"\]$/,
+        );
+      }
+    }
+    // Each kind that takes a hue takes one of the palette's roles.
+    const hued = colourRules.flatMap(([rule, selector]) => {
+      const role = /color:\s*var\(--octant-palette-([a-z]+),/.exec(rule)?.[1];
+      return (selector ?? "")
+        .split(",")
+        .map((part) => `${/data-file-kind="([a-z]+)"/.exec(part)?.[1] ?? "?"}:${role ?? "?"}`);
+    });
+    expect(hued.sort()).toEqual(
+      [
+        "typescript:blue",
+        "document:blue",
+        "javascript:yellow",
+        "data:orange",
+        "git:orange",
+        "style:purple",
+        "image:pink",
+        "shell:green",
+        "package:red",
+      ].sort(),
+    );
+  });
+
   it("draws dotfolders and ignored folders in the quiet ink", () => {
     render(
       <CodeFileExplorer

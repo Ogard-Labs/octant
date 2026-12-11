@@ -55,6 +55,7 @@ import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import {
   EnvironmentCard,
   EnvironmentGroup,
+  EnvironmentMenuMark,
   EnvironmentRow,
   EnvironmentTile,
 } from "./EnvironmentGroup";
@@ -733,6 +734,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                             : "Worktree"}
                         </span>
                       )}
+                      <EnvironmentMenuMark />
                     </>
                   }
                   triggerClassName="environment-row environment-link"
@@ -934,6 +936,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                     <span className="environment-row__detail">
                       {deliveryOutcomeLabel(props.deliveryOutcome)}
                     </span>
+                    <EnvironmentMenuMark />
                   </>
                 }
                 triggerClassName="environment-row environment-link"

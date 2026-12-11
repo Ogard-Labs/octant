@@ -1134,6 +1134,23 @@ strong {
     );
 }
 
+/* A maximized side panel covers the thread column and the bottom panel and
+   keeps the sidebar. The grid keeps its columns, so the thread does not reflow
+   and comes back as it was; what the panel covers is hidden, which also takes
+   it out of the keyboard's reach. */
+.workspace-layer[data-side-panel-maximized="true"] > .right-utility-dock {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+.workspace-layer[data-side-panel-maximized="true"] > .primary-workspace-layer,
+.workspace-layer[data-side-panel-maximized="true"] > .bottom-utility-panel {
+  visibility: hidden;
+}
+/* Environment's card, where no thread pane holds it, floats over the stage. */
+.shell-frame:has(.workspace-layer[data-side-panel-maximized="true"]) .shell-frame__environment {
+  visibility: hidden;
+}
+
 .primary-workspace-layer {
   position: relative;
   display: grid;
@@ -4633,19 +4650,24 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
    its own soft card at a shared width, so the row reads as a set of open
    conversations rather than a line of links with one highlighted. The open
    one is the brighter chip with a hairline edge; the rest sit a step back.
-   Dock tool tabs keep the bare recipe above. */
-.workspace-content-tabs .content-tab {
+   The side panel's tab bar wears the same recipe through these selectors.
+   Other dock tool tabs keep the bare recipe above. */
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 196px;
   min-width: 112px;
   max-width: 196px;
   height: 28px;
   background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
   border-radius: var(--oct-radius-md);
+  /* The tab's own button spans the whole chip, with the × laid over its end,
+     so the shared keyboard focus edge outlines the whole tab: on the label
+     alone it boxed the title and left the × outside. */
+  position: relative;
 }
-.workspace-content-tabs .content-tab:hover {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
 }
-.workspace-content-tabs .content-tab:has(> :first-child:active) {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:has(> :first-child:active) {
   background: var(--oct-wash-pressed);
 }
 
@@ -4654,20 +4676,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 6%, transparent);
 }
-.workspace-content-tabs .content-tab:has([role="tab"][aria-selected="true"]) {
+:is(.workspace-content-tabs, .side-panel-bar__tabs)
+  .content-tab:has([role="tab"][aria-selected="true"]) {
   background: color-mix(in oklab, var(--oct-fg) 11%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 9%, transparent);
 }
-/* The tab's own button spans the whole chip, with the × laid over its end,
-   so the shared keyboard focus edge outlines the whole tab: on the label
-   alone it boxed the title and left the × outside. */
-.workspace-content-tabs .content-tab {
-  position: relative;
-}
-.workspace-content-tabs .content-tab > .content-tab__select {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
+  flex: 1 1 auto;
+  height: 28px;
+  min-height: 28px;
+  max-width: none;
   padding: 0 var(--oct-space-8) 0 8px;
 }
-.workspace-content-tabs .content-tab > .content-tab__close {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
   width: 22px;
   min-width: 22px;
   height: 24px;
@@ -4695,12 +4716,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   margin-left: var(--oct-space-1);
   background: var(--oct-success-fg);
   border-radius: var(--oct-radius-pill);
-}
-.workspace-content-tabs .content-tab > .content-tab__select {
-  flex: 1 1 auto;
-  height: 28px;
-  min-height: 28px;
-  max-width: none;
 }
 .workspace-pane__header:has(.workspace-content-tabs) .workspace-pane__grip {
   flex: 0 0 auto;

@@ -545,3 +545,31 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .browser-find > button {
   flex: 0 0 auto;
 }
+
+/* The Browser's pages, as a row under its address bar. It stands only with two
+   or more pages, in the toolbar's inset, with a hairline under it like the bar
+   above; each page is a tab of a fixed width whose title gives way to an
+   ellipsis. */
+.browser-page-row {
+  flex: none;
+  min-width: 0;
+  --browser-row-inset: calc(
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+.browser-page-row > .panel-tabs {
+  height: 32px;
+  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
+}
+.browser-page-row .content-tab {
+  flex: 0 0 160px;
+  width: 160px;
+  max-width: 160px;
+  border-radius: var(--oct-radius-md);
+}
+.browser-page-row .content-tab > .content-tab__select {
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  max-width: none;
+}

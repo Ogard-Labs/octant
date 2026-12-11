@@ -276,7 +276,8 @@ decisions, 2026-12-07 and 2026-12-08).
 **Palette roles.** Eight categorical hues (`--octant-palette-red`, `-orange`,
 `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`; read through
 `--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, chart
-marks and provider status. Every mark pairs its hue with a label, icon,
+marks, provider status and file kinds in the Files tree (each kind's hue beside
+its own glyph, under Colour alone; maintainer decision, 2026-12-10). Every mark pairs its hue with a label, icon,
 pattern or border style.
 
 **Mono and custom themes.** Settings › Appearance › Style chooses Colour (the
@@ -928,12 +929,14 @@ back that afternoon after the maintainer compared four candidates at real size
 and asked for bigger, heavier glyphs with the current place fully filled: the
 rail draws the family's 24px drawings in 36px faces, and the current place
 draws Filled (maintainer decision, 2026-12-09). The two panel toggles draw the
-family's nearest 16px drawings, the two-row layout for the bottom panel and the
+family's 16px drawings, a bottom-panel outline for the bottom panel and the
 right panel for the side one, in both states: the pressed face and the
 control's name say whether the panel is shown (maintainer decision,
 2026-12-09; until then they drew the panel's opening and closing edges at 20,
 the only size the family draws those at, heavier than the 16px glyphs beside
-them). A Canvas's Open to the side draws the same right panel at 16, as the
+them). The bottom panel's outline is the family's 20px drawing fitted to 16,
+so it pairs with the side panel's outline and replaces the two-row layout the
+bottom toggle drew from 2026-12-09 (maintainer decision, 2026-12-10). A Canvas's Open to the side draws the same right panel at 16, as the
 side panel's toggle does: the family draws its open-panel edge at 20 alone,
 and it was the last control still drawing 20 (maintainer decision,
 2026-12-09). A 20px-high control holds a 12px
@@ -948,12 +951,12 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Fitted drawings.** Four glyphs have no drawing in the family at a size a
+**Fitted drawings.** Five glyphs have no drawing in the family at a size a
 surface needs. There the family's nearest drawing is fitted to the box, in
 `ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the key at 12 for the sign-in card's kind mark (16 and up only), the
+only), the bottom-panel outline at 16 (20 only), the key at 12 for the sign-in card's kind mark (16 and up only), the
 power mark at 16 for a menu row (20 and up only), and the pull request at 24
-for the rail (16 and 20 only). The first three draw a line a little off their
+for the rail (16 and 20 only). The first four draw a line a little off their
 neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
 would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
 shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
@@ -974,8 +977,13 @@ exports register the same drawing:
   from one, and a Canvas's access to the network. It is never a remote
   computer, a public link or a language.
 - The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
-  or phone glyph is a kind of device or a viewport. A local server that is
+  or phone glyph is a kind of device or a viewport. The Environment button and
+  the Environment tab draw a toolbox (`EnvironmentCard`), the card of what the
+  thread runs with, so the tower stays the computer (maintainer decision,
+  2026-12-10). A local server that is
   listening draws the live mark (`Radio`), not the tower.
+- Maximize and restore the side panel: the diagonal arrows pointing out and in
+  (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
 - Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
   glyph.
 - A worktree the host made for a thread: a linked folder (`Worktree`), not a
@@ -1209,7 +1217,7 @@ failed, never painted.
 | `--oct-nav-row-h`               | 32px        | 28px    |
 | Settings row minimum            | 52px        | 44px    |
 | Dock card row                   | 44px        | 32px    |
-| Environment row                 | 32px        | 32px    |
+| Environment row                 | 28px        | 28px    |
 | `--oct-thread-gutter`           | 40px        | 32px    |
 | Composer prompt padding (block) | 12px        | 8px     |
 
@@ -1413,8 +1421,8 @@ are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
 and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
-A panel toggle draws one glyph whether its panel is shown or hidden (two rows
-for the bottom panel, the right panel for the side one); its pressed face and
+A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
+outline for the bottom panel, the right panel for the side one); its pressed face and
 its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
@@ -1620,7 +1628,9 @@ through the slide.
 
 **Docks.** The side panel's panes and the bottom panel are panes on the
 sheet: flat, touching, one line between neighbours, no corner or gap of their
-own. The side panel's tab bar is the sheet's top row beside the thread's header,
+own. Maximized (**Maximize panel** at the end of its bar; maintainer decision,
+2026-12-10), the side panel spans the thread's column as well and covers the
+thread and the bottom panel, with no animation and no handle; the sidebar stays. The side panel's tab bar is the sheet's top row beside the thread's header,
 on its line and as tall, and its panes start under it; with no tool open the bar
 holds only its +. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
@@ -1656,9 +1666,11 @@ outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays 
 by Close, by its button at the end of the thread's header or by Escape while
 focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
-and a right-aligned muted plain-text detail (32px tall, filled only by the
-pointer; a row that opens something draws no chevron and keeps no room for one, as
-the hover fill and the pointer already say it opens), and a hairline between sections and none
+and a right-aligned muted plain-text detail (28px tall, the menu row's height,
+filled only by the pointer; a row that opens a menu ends in a 12px chevron in
+the meta ink on the content edge, and a row that opens a tool draws none, as the
+hover fill and the pointer already say it opens; maintainer decision,
+2026-12-10), and a hairline between sections and none
 between rows. Every row ends on one trailing edge, and a row's action is one
 style: a 28px ghost icon button whose glyph ends on that edge.
 The list keeps 8px under its last row.
@@ -2479,6 +2491,12 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
 
+The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
+196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
+in front; maintainer decision, 2026-12-10). The Browser is one of those tabs;
+its pages are a 32px row of 160px page tabs under its address bar, drawn only
+with two or more pages, in the toolbar's inset with a hairline under it.
+
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a
 panel's own row): a 28px tab in the control radius with a leading mark (a
@@ -2494,8 +2512,8 @@ named for what its page shows (the title, else the host, "New tab" before a
 page loads). The × shows on the open tab, on hover and
 on focus by opacity alone, so a label never shifts. A tab with unsaved edits
 shows a dot in the × slot until it is hovered or focused. In a pane the tabs
-(the Browser's pages, a shell's sessions, Files' open files) stand in the pane
-bar in place of the tool's name; where no pane bar hosts them (the bottom
+(a shell's sessions, Files' open files) stand in the pane bar in place of the
+tool's name, and the Browser's pages stand in a row under its address bar; where no pane bar hosts them (the bottom
 panel) a panel's own tab row
 is the pane header's 32px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
 ground, with no tint, and its hairline drawn inside its last pixel row; it
