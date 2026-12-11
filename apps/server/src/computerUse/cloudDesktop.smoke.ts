@@ -332,12 +332,10 @@ const sent = await service.transfer({
   path: "octant-smoke-app",
   confirm: async () => "approved",
 });
-const macOsRefusedTransfer =
-  process.platform === "darwin" && sent.status === "refused" && sent.reason === "path-unverifiable";
-step("agent's send-file", sent, sent.status === "delivered" || macOsRefusedTransfer);
+step("agent's send-file", sent, sent.status === "delivered");
 const control = async (command: unknown) =>
   service.control({ ...agentCaller, command: decodeComputerControlCommand(command) });
-if (!macOsRefusedTransfer) {
+if (sent.status === "delivered") {
   const launched = await control({ operation: "launch", appId: "octant-smoke-app" });
   step("agent's launch", launched, controlAnswered(launched));
   const observed = await control({ operation: "observe", appId: "octant-smoke-app", windowId: 1 });
