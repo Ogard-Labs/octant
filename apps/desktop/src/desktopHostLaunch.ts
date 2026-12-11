@@ -229,13 +229,34 @@ export async function startDesktopHostServer<
     readonly startServer: (broker: TBroker | undefined) => TServer;
   },
 ): Promise<{ readonly broker: TBroker | undefined; readonly server: TServer }> {
+  let broker: TBroker | undefined;
+  let brokerRecorded = false;
+  let server: TServer | undefined;
+  let serverRecorded = false;
   try {
-    const broker = await options.startBroker();
-    if (broker !== undefined) launch.acquired({ credentialBroker: broker });
-    const server = options.startServer(broker);
+    broker = await options.startBroker();
+    if (broker !== undefined) {
+      launch.acquired({ credentialBroker: broker });
+      brokerRecorded = true;
+    }
+    if (launch.state !== "acquiring") {
+      throw new Error("Host launch closed before server spawn.");
+    }
+    server = options.startServer(broker);
     launch.acquired({ server });
+    serverRecorded = true;
     return { broker, server };
   } catch {
+    if (server !== undefined && !serverRecorded) {
+      try {
+        server.kill("SIGTERM");
+      } catch {
+        // The child may already have exited.
+      }
+    }
+    if (broker !== undefined && !brokerRecorded) {
+      await Promise.resolve(broker.close()).catch(() => undefined);
+    }
     throw new Error("Octant could not start its managed server resources.");
   }
 }
