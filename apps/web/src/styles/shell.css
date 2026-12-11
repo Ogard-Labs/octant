@@ -3122,9 +3122,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   color: var(--oct-accent-fg);
 }
 
-/* A New coordinator draft's settings, one quiet line under the composer:
-   they came first under the heading and pushed the composer down, though
-   most people keep the defaults. */
+/* Worker limits and model routing sit under the composer so the work comes first. */
 .coordinator-draft-settings {
   display: flex;
   flex-wrap: wrap;
@@ -3133,6 +3131,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   gap: var(--oct-space-1) var(--oct-space-2);
   width: min(100%, var(--oct-composer-width));
   margin: 0 auto;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 

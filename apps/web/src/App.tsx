@@ -12013,6 +12013,7 @@ function LaunchedShell(
                       environmentNames={environmentNames}
                       githubClient={githubClient}
                       hidden={workspaceHidden}
+                      settingsOpen={controller.settingsOpen}
                       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                       hosts={hosts}
                       {...(imageGenerationProfiles === undefined
