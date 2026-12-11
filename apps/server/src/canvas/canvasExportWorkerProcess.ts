@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
+import { isCanvasExportHostConfined } from "@octant/plugin-host/activation";
 import {
   CANVAS_EXPORT_WORKER_MESSAGE_BYTES,
   CANVAS_EXPORT_WORKER_REQUEST_BYTES,
@@ -53,7 +54,7 @@ export async function runCanvasExportWorker(
   const runtime = options.runtime;
   const supervisor = options.supervisor;
   if (
-    options.platform !== "darwin" ||
+    !isCanvasExportHostConfined(options.platform) ||
     supervisor === undefined ||
     runtime === undefined ||
     !input.current()

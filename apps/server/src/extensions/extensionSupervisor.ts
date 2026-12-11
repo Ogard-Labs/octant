@@ -56,6 +56,7 @@ export interface ExtensionProcessStartInput {
 
 export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
+  | ExtensionBubblewrapSandbox
   | OutsideDriverProcessSandbox
   | CanvasExportProcessSandbox;
 
@@ -65,15 +66,17 @@ export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSan
   readonly workerEntryPoint: string;
 }
 
+export interface ExtensionSandboxScope {
+  readonly hostId: string;
+  readonly mode: "chat" | "work" | "code";
+  readonly projectId: string | null;
+  readonly threadId: string | null;
+  readonly providerFamily: string;
+}
+
 export interface ExtensionSeatbeltSandbox {
   readonly kind: "macos-seatbelt";
-  readonly scope: {
-    readonly hostId: string;
-    readonly mode: "chat" | "work" | "code";
-    readonly projectId: string | null;
-    readonly threadId: string | null;
-    readonly providerFamily: string;
-  };
+  readonly scope: ExtensionSandboxScope;
   readonly allowRead: ReadonlyArray<string>;
   readonly allowWrite: ReadonlyArray<string>;
   readonly allowNetwork: boolean;
@@ -83,6 +86,26 @@ export interface ExtensionSeatbeltSandbox {
    * is what limits a process to its listed hosts.
    */
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
+}
+
+/**
+ * Linux Bubblewrap confinement for supervised extension processes such as
+ * plugin MCP servers: isolated mount/PID/network namespaces, minimal read-only
+ * and private writable binds, stripped environment, and fail-closed startup.
+ */
+export interface ExtensionBubblewrapSandbox {
+  readonly kind: "linux-bubblewrap";
+  readonly scope: ExtensionSandboxScope;
+  readonly allowRead: ReadonlyArray<string>;
+  readonly allowWrite: ReadonlyArray<string>;
+  readonly allowNetwork: boolean;
+  /** Optional private 0700 per-launch temporary directory; created if omitted. */
+  readonly temporaryDirectory?: string;
+  /**
+   * Private host Unix socket for allow-listed HTTPS egress inside the
+   * `--unshare-all` network namespace via Octant's Linux egress forwarder.
+   */
+  readonly egressProxySocketPath?: string;
 }
 
 /**

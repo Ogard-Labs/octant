@@ -440,6 +440,22 @@ describe("host-private immutable extension package store", () => {
             allowNetwork: true,
           },
         },
+        {
+          ...launch,
+          sandbox: {
+            kind: "linux-bubblewrap" as const,
+            scope: {
+              hostId: "local",
+              mode: "chat" as const,
+              projectId: null,
+              threadId: null,
+              providerFamily: "claude",
+            },
+            allowRead: [],
+            allowWrite: [],
+            allowNetwork: true,
+          },
+        },
       ]) {
         await expect(store.authorizeRuntimeLaunch(refused)).resolves.toBe(false);
       }

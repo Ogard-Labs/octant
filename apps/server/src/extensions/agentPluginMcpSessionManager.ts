@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { access, open } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, isAbsolute, join, relative } from "node:path";
 import type { AnySchema, ValidateFunction } from "ajv";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
@@ -42,6 +42,7 @@ import {
 } from "../persistence/threadConnectorAppStore";
 import { prepareAgentPluginMcpRuntime } from "./agentPluginMcpRuntime";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { recordShieldWatcherLabels } from "../providers/appManagedToolTaint";
 import type {
@@ -177,8 +178,10 @@ export interface AgentPluginMcpSessionManagerOptions {
   readonly idleTimeoutMs?: number;
   readonly stdioSupervisor?: Pick<ExtensionSupervisor, "startInteractive">;
   readonly baseEnv?: Readonly<Record<string, string>>;
-  /** The host platform; the macOS profile is the one that cannot run a launcher script. */
+  /** The host platform; macOS uses Seatbelt and Linux uses Bubblewrap. */
   readonly platform?: NodeJS.Platform;
+  /** Private directory holding per-launch Linux MCP egress proxy Unix sockets. */
+  readonly egressSocketDirectory?: string;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
   /** Decides a call a connector app's page asked for; without it every such call is declined. */
   readonly authorizeAppToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
@@ -229,6 +232,7 @@ export class AgentPluginMcpSessionManager {
   readonly #stdioSupervisor: Pick<ExtensionSupervisor, "startInteractive"> | undefined;
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
+  readonly #egressSocketDirectory: string | undefined;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
   readonly #authorizeAppToolCall: AgentPluginMcpSessionManagerOptions["authorizeAppToolCall"];
   readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
@@ -311,6 +315,7 @@ export class AgentPluginMcpSessionManager {
     this.#stdioSupervisor = options.stdioSupervisor;
     this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
+    this.#egressSocketDirectory = options.egressSocketDirectory;
     this.#authorizeToolCall = options.authorizeToolCall;
     this.#authorizeAppToolCall = options.authorizeAppToolCall;
     this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
@@ -1527,6 +1532,9 @@ export class AgentPluginMcpSessionManager {
                 supervisor: this.#stdioSupervisor,
                 target,
                 platform: this.#platform,
+                ...(this.#egressSocketDirectory === undefined
+                  ? {}
+                  : { egressSocketDirectory: this.#egressSocketDirectory }),
                 ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
                 ...(target.exclusive === true
                   ? {
@@ -2216,6 +2224,7 @@ function supervisedStdioProcessPort(input: {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive">;
   readonly target: AgentPluginMcpSessionKey;
   readonly platform: NodeJS.Platform;
+  readonly egressSocketDirectory?: string;
   readonly egressHosts?: ReadonlyArray<string>;
   /** Returns a release, or undefined when another process already holds the one slot. */
   readonly exclusive?: { readonly acquire: () => (() => void) | undefined };
@@ -2260,14 +2269,37 @@ function supervisedStdioProcessPort(input: {
         proxy =
           input.egressHosts === undefined
             ? undefined
-            : await startHostAllowListProxy({ allowedHosts: input.egressHosts });
+            : await startHostAllowListProxy({
+                allowedHosts: input.egressHosts,
+                ...(input.platform === "linux"
+                  ? {
+                      endpoint: {
+                        kind: "unix-socket" as const,
+                        parentDirectory: input.egressSocketDirectory ?? tmpdir(),
+                      },
+                    }
+                  : {}),
+              });
       } catch (error) {
         // No process started, so the one slot must not stay taken.
         release?.();
         throw error;
       }
+      if (
+        input.platform === "linux" &&
+        input.egressHosts !== undefined &&
+        proxy?.socketPath === undefined
+      ) {
+        await proxy?.stop().catch(() => undefined);
+        release?.();
+        throw new Error("Linux MCP egress proxy did not expose a Unix socket.");
+      }
       const proxyAddress =
-        proxy === undefined ? undefined : `http://127.0.0.1:${String(proxy.port)}`;
+        proxy === undefined
+          ? undefined
+          : input.platform === "linux"
+            ? `http://127.0.0.1:${String(LINUX_EGRESS_FORWARDER_PORT)}`
+            : `http://127.0.0.1:${String(proxy.port)}`;
       const runtime: ExtensionRuntimeStartInput = {
         extensionId: input.target.extensionId,
         packageId: input.target.packageId,
@@ -2296,14 +2328,26 @@ function supervisedStdioProcessPort(input: {
         approved: true,
         authority: { kind: "trusted-extension", extensionId: input.target.extensionId },
         readiness: "spawn",
-        sandbox: {
-          kind: "macos-seatbelt",
-          scope: input.target.scope,
-          allowRead: [pluginRoot, pluginData, launch.cwd],
-          allowWrite: [pluginData],
-          allowNetwork: false,
-          ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
-        },
+        sandbox:
+          input.platform === "linux"
+            ? {
+                kind: "linux-bubblewrap",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy?.socketPath === undefined
+                  ? {}
+                  : { egressProxySocketPath: proxy.socketPath }),
+              }
+            : {
+                kind: "macos-seatbelt",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
+              },
       };
       let started: Awaited<ReturnType<typeof input.supervisor.startInteractive>>;
       try {

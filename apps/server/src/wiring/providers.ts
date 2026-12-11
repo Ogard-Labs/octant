@@ -16,7 +16,7 @@ import {
 } from "../extensions/selectedExtensions";
 import { createHash, randomUUID } from "node:crypto";
 import { bindGeneratedMcpSignInPolicy } from "../extensions/generatedMcpSignInPolicy";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { acpRegistryAgent } from "@octant/plugin-host/acp-agents";
 import {
@@ -1419,10 +1419,17 @@ export function wireProviders(deps: ProvidersDependencies) {
           : undefined;
       },
     });
+    const mcpEgressSocketDirectory = join(providerDataDirectory, "extensions", "mcp-egress");
+    if (process.platform === "linux") {
+      mkdirSync(mcpEgressSocketDirectory, { recursive: true, mode: 0o700 });
+    }
     const agentPluginMcpSessionManager =
       options.agentPluginMcpSessionManager ??
       new AgentPluginMcpSessionManager({
         store: extensionPackageStore,
+        ...(process.platform === "linux"
+          ? { egressSocketDirectory: mcpEgressSocketDirectory }
+          : {}),
         connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
         connectorResultSource: async (target) => {
           try {

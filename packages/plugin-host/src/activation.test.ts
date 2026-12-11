@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { ExtensionPackageState, type ExtensionActivationState } from "@octant/contracts/extensions";
 import {
+  isCanvasExportHostConfined,
   isExtensionComponentHostAdmitted,
   isExtensionComponentModeSafe,
   resolveExtensionActivation,
@@ -96,7 +97,7 @@ describe("effective extension activation", () => {
 
   it.each([
     ["darwin", "canvas-export-target", true],
-    ["linux", "canvas-export-target", false],
+    ["linux", "canvas-export-target", true],
     ["win32", "canvas-export-target", false],
     ["darwin", "provider-driver", true],
     ["linux", "provider-driver", true],
@@ -336,6 +337,9 @@ describe("outside driver activation for a provider instance", () => {
     expect(outsideDriverHostLaunch("darwin")).toBe("confined");
     expect(outsideDriverHostLaunch("linux")).toBe("unconfined");
     expect(outsideDriverHostLaunch("win32")).toBe("prohibited");
+    expect(isCanvasExportHostConfined("darwin")).toBe(true);
+    expect(isCanvasExportHostConfined("linux")).toBe(true);
+    expect(isCanvasExportHostConfined("win32")).toBe(false);
   });
 
   it("is superseded when the package selects any other version or digest", () => {

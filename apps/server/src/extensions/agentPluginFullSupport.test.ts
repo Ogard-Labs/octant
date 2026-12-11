@@ -587,9 +587,13 @@ rl.on("line", (line) => {
 });
 
 describe("Agent Plugin MCP session manager", () => {
-  async function launchWithEgress(egress: ReadonlyArray<string> | undefined) {
+  async function launchWithEgress(
+    egress: ReadonlyArray<string> | undefined,
+    platform: NodeJS.Platform = "darwin",
+  ) {
     let started: { env: Record<string, string>; sandbox: Record<string, unknown> } | undefined;
     const manager = new AgentPluginMcpSessionManager({
+      platform,
       store: {
         contentRoot: () => "/tmp/plugin",
         pluginDataRoot: () => "/tmp/plugin-data",
@@ -700,19 +704,36 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
-  it("gives a stdio server only a loopback proxy port when its catalog entry lists hosts", async () => {
-    const started = await launchWithEgress(["*.example.com"]);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
+  it("gives a stdio server only a loopback proxy port when its catalog entry lists hosts on macOS", async () => {
+    const started = await launchWithEgress(["*.example.com"], "darwin");
+    expect(started?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
     const ports = started?.sandbox["allowLoopbackPorts"] as ReadonlyArray<number>;
     expect(ports).toHaveLength(1);
     expect(started?.env["HTTPS_PROXY"]).toBe(`http://127.0.0.1:${String(ports[0])}`);
   });
 
-  it("starts a stdio server with no network and no proxy when no hosts are listed", async () => {
-    const started = await launchWithEgress(undefined);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
+  it("gives a Linux stdio server a Unix-socket proxy forwarder when its catalog entry lists hosts", async () => {
+    const started = await launchWithEgress(["*.example.com"], "linux");
+    expect(started?.sandbox).toMatchObject({
+      kind: "linux-bubblewrap",
+      allowNetwork: false,
+      egressProxySocketPath: expect.stringMatching(/proxy\.sock$/),
+    });
     expect(started?.sandbox).not.toHaveProperty("allowLoopbackPorts");
-    expect(started?.env).not.toHaveProperty("HTTPS_PROXY");
+    expect(started?.env["HTTPS_PROXY"]).toBe("http://127.0.0.1:3128");
+    expect(started?.env["NODE_USE_ENV_PROXY"]).toBe("1");
+  });
+
+  it("starts a stdio server with no network and no proxy when no hosts are listed", async () => {
+    const macos = await launchWithEgress(undefined, "darwin");
+    expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
+    expect(macos?.sandbox).not.toHaveProperty("allowLoopbackPorts");
+    expect(macos?.env).not.toHaveProperty("HTTPS_PROXY");
+
+    const linux = await launchWithEgress(undefined, "linux");
+    expect(linux?.sandbox).toMatchObject({ kind: "linux-bubblewrap", allowNetwork: false });
+    expect(linux?.sandbox).not.toHaveProperty("egressProxySocketPath");
+    expect(linux?.env).not.toHaveProperty("HTTPS_PROXY");
   });
 
   it("preserves oversized MCP catalogues for the downstream fail-closed capacity check", async () => {
@@ -1856,6 +1877,7 @@ describe("Agent Plugin MCP session manager", () => {
         }
       | undefined;
     const manager = new AgentPluginMcpSessionManager({
+      platform: "darwin",
       store: {
         contentRoot: () => "/tmp/plugin",
         pluginDataRoot: () => "/tmp/plugin-data",
@@ -1897,6 +1919,69 @@ describe("Agent Plugin MCP session manager", () => {
       }),
       sandbox: {
         kind: "macos-seatbelt",
+        scope: effective.scope,
+        allowRead: expect.arrayContaining([
+          "/tmp/plugin",
+          expect.stringContaining("/tmp/plugin-data/"),
+        ]),
+        allowWrite: [expect.stringContaining("/tmp/plugin-data/")],
+        allowNetwork: false,
+      },
+    });
+  });
+
+  it("selects Linux Bubblewrap confinement for stdio MCP servers on Linux hosts", async () => {
+    let observed:
+      | {
+          entryPoint: string;
+          command: string;
+          env: Readonly<Record<string, string>>;
+          sandbox: unknown;
+        }
+      | undefined;
+    const manager = new AgentPluginMcpSessionManager({
+      platform: "linux",
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: {
+              local: { type: "stdio", command: basename(process.execPath) },
+            },
+          }),
+      },
+      baseEnv: { PATH: dirname(process.execPath), HOME: "/tmp/approved-home" },
+      stdioSupervisor: {
+        startInteractive: async (runtime) => {
+          observed = {
+            entryPoint: runtime.entryPoint,
+            command: runtime.command,
+            env: runtime.env,
+            sandbox: runtime.sandbox,
+          };
+          throw new Error("stop after admission capture");
+        },
+      },
+    });
+
+    const effective = effectiveMcpSnapshot("mcp-local", "local", {
+      mode: "chat",
+      threadId: "17000000-0000-4000-8000-000000000001" as never,
+    });
+    await manager.reconcile(effective);
+
+    expect(observed).toMatchObject({
+      entryPoint: "/tmp/plugin/mcp.json",
+      command: process.execPath,
+      env: expect.objectContaining({
+        PATH: dirname(process.execPath),
+        HOME: expect.stringContaining("/tmp/plugin-data/"),
+        PLUGIN_ROOT: "/tmp/plugin",
+      }),
+      sandbox: {
+        kind: "linux-bubblewrap",
         scope: effective.scope,
         allowRead: expect.arrayContaining([
           "/tmp/plugin",

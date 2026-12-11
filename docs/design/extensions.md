@@ -210,16 +210,27 @@ that is not yet effective for the thread is refused and never reaches the model.
   `<prefix>/etc/openssl@3`, never the rest of the prefix. It also grants
   `/` and metadata of every parent folder of those roots, because a runtime
   such as node will not start without them. Metadata names a folder; it does
-  not read its contents. An outside provider driver's process runs on the
+  not read its contents. On Linux, plugin MCP servers run through the shared
+  Bubblewrap confinement builder (`--unshare-all`, `--new-session`,
+  `--die-with-parent`, `--cap-drop ALL`, read-only system and plugin roots, a
+  private `0700` temporary folder and plugin data directory, stripped
+  environment without host secrets or `$HOME`, no direct network, and
+  allow-listed HTTPS egress only through a private Unix-socket host proxy and
+  Octant's in-capsule forwarder), failing closed when `bwrap` is unavailable
+  and waiting for the capsule's PID namespace to end on stop. Canvas export
+  workers run on Linux through the same Bubblewrap builder with no network,
+  seccomp fork/exec denial, read-only package root, staged read-only bootstrap,
+  private `0700` temporary folder, and the same fixed environment as macOS.
+  An outside provider driver's process runs on the
   server's own runtime (Bun in development, Electron's Node in the packaged
   app, whose app bundle is then the runtime's install) and takes a stricter
   profile from the shared confinement builder (no network, no exec but its
   runtime, no fork, a read-only package, one temporary folder, of the system
-  only what a runtime reads to start, and a fixed environment). Linux has no
-  extension-process confinement, so a driver the person installed, trusted
-  and enabled runs there without one, with the same fixed environment, and
-  its provider row says so (maintainer decision, 2026-11-16); on any other
-  host its component is `host-prohibited`
+  only what a runtime reads to start, and a fixed environment). On Linux an
+  outside provider driver the person installed, trusted and enabled still runs
+  unconfined, with the same fixed environment, and its provider row says so
+  (maintainer decision, 2026-11-16); on any other host its component is
+  `host-prohibited`
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`

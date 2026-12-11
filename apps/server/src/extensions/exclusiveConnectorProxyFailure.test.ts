@@ -6,7 +6,11 @@ const proxy = vi.hoisted(() => ({ failures: 1 }));
 vi.mock("./hostAllowListProxy", () => ({
   startHostAllowListProxy: async () => {
     if (proxy.failures-- > 0) throw new Error("no file descriptors");
-    return { port: 49999, stop: async () => undefined };
+    return {
+      port: 49999,
+      socketPath: "/tmp/octant-mock-proxy.sock",
+      stop: async () => undefined,
+    };
   },
 }));
 

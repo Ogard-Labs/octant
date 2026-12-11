@@ -22,7 +22,7 @@ async function main(): Promise<void> {
     versions: process.versions,
     execPath: process.execPath,
   });
-  if (process.platform !== "darwin" || runtime === undefined)
+  if ((process.platform !== "darwin" && process.platform !== "linux") || runtime === undefined)
     throw new Error("This host has no available native export-worker runtime.");
   if (spawnSync("/usr/bin/true").status !== 0)
     throw new Error("The native control process was unavailable outside confinement.");

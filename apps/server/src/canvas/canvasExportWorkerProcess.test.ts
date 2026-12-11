@@ -154,15 +154,30 @@ describe("supervised Canvas export invocations", () => {
     });
     expect(stopped).toHaveBeenCalledTimes(1);
   });
+  it("describes and exports on Linux through the same supervised worker contract", async () => {
+    const { options, launches, stopped } = harness((_line, send) =>
+      send({ kind: "description", destination: { account: "Linux account" } }),
+    );
+    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toMatchObject({
+      kind: "description",
+      destination: { account: "Linux account" },
+    });
+    expect(launches[0]).toMatchObject({
+      args: ["/host/canvasExportWorker.mjs", "/private/tmp/plugin/export.mjs"],
+      env: {},
+      sandbox: { kind: "canvas-export", packageRoot: "/private/tmp/plugin" },
+    });
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
   it("refuses changed authority and unsupported platforms before a process exists", async () => {
     const { options, launches } = harness(() => undefined);
     expect(await runCanvasExportWorker(options, { ...input, current: () => false })).toEqual({
       kind: "failed",
     });
-    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toEqual({
+    expect(await runCanvasExportWorker({ ...options, platform: "win32" }, input)).toEqual({
       kind: "failed",
     });
-    expect(await runCanvasExportWorker({ ...options, platform: "win32" }, input)).toEqual({
+    expect(await runCanvasExportWorker({ ...options, platform: "freebsd" }, input)).toEqual({
       kind: "failed",
     });
     expect(launches).toHaveLength(0);

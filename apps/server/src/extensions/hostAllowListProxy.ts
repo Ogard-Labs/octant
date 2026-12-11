@@ -1,7 +1,11 @@
 import { createServer, type Server } from "node:http";
 import { lookup } from "node:dns/promises";
+import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { connect, isIP, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import type { Duplex } from "node:stream";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 
 /**
  * Whether a host name is covered by the allow-list. `*.example.com` covers the
@@ -49,14 +53,25 @@ export function isLocalNetworkAddress(address: string): boolean {
   );
 }
 
+export type HostAllowListProxyEndpointRequest =
+  | { readonly kind: "loopback" }
+  | { readonly kind: "unix-socket"; readonly parentDirectory: string };
+
 export interface HostAllowListProxy {
-  /** The loopback port a confined process may be granted. */
+  /**
+   * The loopback port a confined process may be granted on macOS, or the
+   * forwarder loopback port inside a Linux Bubblewrap network namespace.
+   */
   readonly port: number;
+  /** Private Unix socket path when bound for a Linux Bubblewrap forwarder. */
+  readonly socketPath?: string;
   readonly stop: () => Promise<void>;
 }
 
 export interface HostAllowListProxyOptions {
   readonly allowedHosts: ReadonlyArray<string>;
+  /** Loopback TCP on macOS (default); private Unix socket for Linux Bubblewrap. */
+  readonly endpoint?: HostAllowListProxyEndpointRequest;
   /** Test seam; the host uses the system resolver. */
   readonly resolve?: (host: string) => Promise<string>;
   /** Test seam: a test tunnels to a loopback echo server, which the host never allows. */
@@ -134,6 +149,45 @@ export async function startHostAllowListProxy(
       () => refuse("502 Bad Gateway"),
     );
   });
+  if (options.endpoint?.kind === "unix-socket") {
+    const parent = options.endpoint.parentDirectory;
+    if (!isAbsolute(parent)) {
+      throw new Error("The connector proxy socket directory must be an absolute path.");
+    }
+    const resolvedParent = realpathSync(parent);
+    // Linux limits Unix socket sun_path to 108 bytes (macOS 104). Keep the
+    // socket inside the configured private directory when it fits, else fall
+    // back to a private 0700 directory under the host temporary root.
+    const socketBase =
+      Buffer.byteLength(resolvedParent, "utf8") <= 80 ? resolvedParent : realpathSync(tmpdir());
+    const socketDirectory = mkdtempSync(join(socketBase, "m-"));
+    chmodSync(socketDirectory, 0o700);
+    const socketPath = join(socketDirectory, "proxy.sock");
+    try {
+      await new Promise<void>((resolveListen, reject) => {
+        server.once("error", reject);
+        server.listen({ path: socketPath, exclusive: true }, () => resolveListen());
+      });
+      chmodSync(socketPath, 0o600);
+    } catch (error) {
+      server.close();
+      rmSync(socketDirectory, { recursive: true, force: true });
+      throw error;
+    }
+    return {
+      port: LINUX_EGRESS_FORWARDER_PORT,
+      socketPath,
+      stop: () =>
+        new Promise<void>((resolveStop) => {
+          stopped = true;
+          for (const socket of sockets) socket.destroy();
+          server.close(() => {
+            rmSync(socketDirectory, { recursive: true, force: true });
+            resolveStop();
+          });
+        }),
+    };
+  }
   await new Promise<void>((resolveListen, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolveListen());

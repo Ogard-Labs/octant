@@ -1,5 +1,5 @@
-import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -387,7 +387,11 @@ describe("node extension process port", () => {
     expect(profile).toContain(`(allow file-write* (subpath "${temporaryDirectory}"))`);
     expect(
       profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
-    ).toEqual([`(allow file-write* (subpath "${temporaryDirectory}"))`]);
+    ).toEqual(
+      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
+        (path) => `(allow file-write* (subpath "${path}"))`,
+      ),
+    );
     expect(observed?.env).toEqual({
       PATH: "/usr/bin:/bin",
       LANG: "en_US.UTF-8",
@@ -463,7 +467,11 @@ describe("node extension process port", () => {
     ]);
     expect(
       profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
-    ).toEqual([`(allow file-write* (subpath "${temporaryDirectory}"))`]);
+    ).toEqual(
+      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
+        (path) => `(allow file-write* (subpath "${path}"))`,
+      ),
+    );
     expect(observed?.env).toEqual({
       PATH: "/usr/bin:/bin",
       LANG: "en_US.UTF-8",
@@ -607,8 +615,8 @@ describe("node extension process port", () => {
     expect(spawned).toBe(false);
   });
 
-  it("runs an outside driver on Linux without confinement, with its fixed environment, and refuses a Canvas export target there", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-linux-"));
+  it("runs an outside driver on Linux without confinement, with its fixed environment, and fails closed for a Canvas export worker when bwrap is missing", async () => {
+    const root = realpathSync(await mkdtemp(join(tmpdir(), "octant-driver-linux-")));
     receiptDirectories.push(root);
     const packageRoot = join(root, "package");
     await mkdir(packageRoot);
@@ -628,6 +636,7 @@ describe("node extension process port", () => {
       spawn,
       shutdownTimeoutMs: 100,
       platform: "linux",
+      sandboxPath: join(root, "missing-bwrap"),
       homeDirectory: join(root, "home"),
     });
     const child = await port.start({
@@ -656,9 +665,13 @@ describe("node extension process port", () => {
 
     const exportFolder = join(root, "export-tmp");
     await mkdir(exportFolder, { mode: 0o700 });
+    const worker = join(root, "worker.mjs");
+    await writeFile(worker, "// export worker\n");
     await expect(
       port.start({
         ...startInput,
+        args: [worker, join(packageRoot, "export.mjs")],
+        cwd: packageRoot,
         readiness: "spawn",
         sandbox: {
           kind: "canvas-export",
@@ -666,7 +679,7 @@ describe("node extension process port", () => {
           instanceId: "instance-a",
           packageRoot,
           temporaryDirectory: exportFolder,
-          workerEntryPoint: join(packageRoot, "worker.mjs"),
+          workerEntryPoint: worker,
         },
       }),
     ).rejects.toThrow("could not be started");
@@ -1045,4 +1058,522 @@ it("stages only the trusted Canvas bootstrap without exposing its host directory
   expect(profile).not.toContain("(allow network");
   expect(profile).not.toContain("(allow process-fork)");
   expect(profile).not.toContain("(allow process-exec)");
+});
+
+describe("Linux Bubblewrap confinement for plugin MCP servers and Canvas export workers", () => {
+  function mountPairs(
+    args: ReadonlyArray<string>,
+    flag: "--bind" | "--ro-bind",
+  ): ReadonlyArray<readonly [string, string]> {
+    const pairs: Array<readonly [string, string]> = [];
+    for (let index = 0; index < args.length; index += 1) {
+      if (args[index] === "--") break;
+      if (args[index] === flag) {
+        pairs.push([args[index + 1] ?? "", args[index + 2] ?? ""]);
+        index += 2;
+      }
+    }
+    return pairs;
+  }
+
+  function tmpfsTargets(args: ReadonlyArray<string>): ReadonlyArray<string> {
+    const targets: string[] = [];
+    for (let index = 0; index < args.length; index += 1) {
+      if (args[index] === "--") break;
+      if (args[index] === "--tmpfs") {
+        targets.push(args[index + 1] ?? "");
+        index += 1;
+      }
+    }
+    return targets;
+  }
+
+  async function linuxFixture() {
+    const root = realpathSync(await mkdtemp(join(tmpdir(), "octant-linux-ext-bwrap-")));
+    receiptDirectories.push(root);
+    const home = join(root, "home");
+    const pluginRoot = join(root, "plugin");
+    const pluginData = join(root, "plugin-data");
+    const temporaryDirectory = join(root, "tmp");
+    const bwrapPath = join(root, "bwrap");
+    await Promise.all([
+      mkdir(home),
+      mkdir(pluginRoot),
+      mkdir(pluginData, { mode: 0o700 }),
+      mkdir(temporaryDirectory, { mode: 0o700 }),
+    ]);
+    await writeFile(bwrapPath, '#!/bin/sh\nexec "$@"\n', { mode: 0o700 });
+    await chmod(bwrapPath, 0o700);
+    return { root, home, pluginRoot, pluginData, temporaryDirectory, bwrapPath };
+  }
+
+  const mcpScope = {
+    hostId: "local",
+    mode: "work" as const,
+    projectId: null,
+    threadId: "thread-1",
+    providerFamily: "openai-compatible",
+  };
+
+  it("confines a network-denied Linux plugin MCP server with isolated namespaces, read-only plugin root, private temp, and stripped secrets", async () => {
+    const f = await linuxFixture();
+    const serverScript = join(f.pluginRoot, "server.mjs");
+    await writeFile(serverScript, "// mcp\n");
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly env: NodeJS.ProcessEnv | undefined;
+        }
+      | undefined;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      observed = { command: String(command), args: [...(args ?? [])], env: options?.env };
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const previousCanary = process.env.OCTANT_HOST_CANARY;
+    process.env.OCTANT_HOST_CANARY = "host-ambient-secret";
+    try {
+      const port = createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: f.bwrapPath,
+        homeDirectory: f.home,
+      });
+      const child = await port.start({
+        ...startInput,
+        command: process.execPath,
+        args: [serverScript],
+        cwd: f.pluginRoot,
+        readiness: "spawn",
+        env: {
+          PATH: dirname(process.execPath),
+          HOME: f.home,
+          TMPDIR: "/tmp",
+          PLUGIN_ROOT: f.pluginRoot,
+          PLUGIN_DATA: f.pluginData,
+          CUSTOM_PLUGIN_FLAG: "keep-me",
+          OCTANT_CREDENTIAL: "host-credential",
+          OCTANT_SERVER_TOKEN: "host-token",
+          ANTHROPIC_API_KEY: "sk-ant-host",
+          OPENAI_API_KEY: "sk-openai-host",
+          AWS_SECRET_ACCESS_KEY: "aws-secret",
+          GH_TOKEN: "gh-secret",
+          LD_PRELOAD: "/tmp/evil.so",
+          NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+          SSH_AUTH_SOCK: "/tmp/ssh-agent.sock",
+          XDG_CONFIG_HOME: join(f.home, ".config"),
+        },
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: mcpScope,
+          allowRead: [f.pluginRoot, f.pluginData],
+          allowWrite: [f.pluginData],
+          allowNetwork: false,
+          temporaryDirectory: f.temporaryDirectory,
+        },
+      });
+      await child.stop().catch(() => undefined);
+    } finally {
+      if (previousCanary === undefined) delete process.env.OCTANT_HOST_CANARY;
+      else process.env.OCTANT_HOST_CANARY = previousCanary;
+    }
+
+    expect(observed?.command).toBe(f.bwrapPath);
+    const args = observed?.args ?? [];
+    expect(args).toContain("--unshare-all");
+    expect(args).not.toContain("--share-net");
+    expect(args).toContain("--new-session");
+    expect(args).toContain("--die-with-parent");
+    expect(args).toContain("--cap-drop");
+    expect(args[args.indexOf("--cap-drop") + 1]).toBe("ALL");
+    expect(args).toContain("--remount-ro");
+    expect(tmpfsTargets(args)).toContain("/tmp");
+    expect(mountPairs(args, "--ro-bind")).toContainEqual(["/proc/sys", "/proc/sys"]);
+    expect(mountPairs(args, "--ro-bind")).toContainEqual([f.pluginRoot, f.pluginRoot]);
+    expect(mountPairs(args, "--bind")).not.toContainEqual([f.pluginRoot, f.pluginRoot]);
+    expect(mountPairs(args, "--bind")).toContainEqual([f.pluginData, f.pluginData]);
+    expect(mountPairs(args, "--bind")).toContainEqual([f.temporaryDirectory, f.temporaryDirectory]);
+    expect(mountPairs(args, "--ro-bind").some(([, target]) => target === f.home)).toBe(false);
+    expect(mountPairs(args, "--bind").some(([, target]) => target === f.home)).toBe(false);
+    expect(args.slice(-5)).toEqual(["--chdir", f.pluginRoot, "--", process.execPath, serverScript]);
+
+    const env = observed?.env ?? {};
+    expect(env.HOME).toBe(f.temporaryDirectory);
+    expect(env.TMPDIR).toBe(f.temporaryDirectory);
+    expect(env.PLUGIN_ROOT).toBe(f.pluginRoot);
+    expect(env.PLUGIN_DATA).toBe(f.pluginData);
+    expect(env.CUSTOM_PLUGIN_FLAG).toBe("keep-me");
+    for (const stripped of [
+      "OCTANT_HOST_CANARY",
+      "OCTANT_CREDENTIAL",
+      "OCTANT_SERVER_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "OPENAI_API_KEY",
+      "AWS_SECRET_ACCESS_KEY",
+      "GH_TOKEN",
+      "LD_PRELOAD",
+      "NODE_OPTIONS",
+      "SSH_AUTH_SOCK",
+      "XDG_CONFIG_HOME",
+    ]) {
+      expect(env).not.toHaveProperty(stripped);
+    }
+  });
+
+  it("routes a proxied Linux plugin MCP server through the Unix-socket forwarder without sharing host network", async () => {
+    const f = await linuxFixture();
+    const socketDir = join(f.root, "egress");
+    await mkdir(socketDir, { mode: 0o700 });
+    const socketPath = join(socketDir, "proxy.sock");
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly env: SpawnOptions["env"];
+        }
+      | undefined;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      observed = { command: String(command), args: [...(args ?? [])], env: options?.env };
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: f.bwrapPath,
+      homeDirectory: f.home,
+    });
+    const child = await port.start({
+      ...startInput,
+      command: process.execPath,
+      args: [join(f.pluginRoot, "server.mjs")],
+      cwd: f.pluginRoot,
+      readiness: "spawn",
+      env: {
+        HOME: f.pluginData,
+        HTTPS_PROXY: "http://127.0.0.1:3128",
+        NODE_USE_ENV_PROXY: "1",
+      },
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: mcpScope,
+        allowRead: [f.pluginRoot, f.pluginData],
+        allowWrite: [f.pluginData],
+        allowNetwork: false,
+        egressProxySocketPath: socketPath,
+      },
+    });
+    const autoTempDir = observed?.env?.TMPDIR;
+    expect(typeof autoTempDir).toBe("string");
+    expect(statSync(autoTempDir ?? "").mode & 0o777).toBe(0o700);
+    await child.stop().catch(() => undefined);
+
+    const args = observed?.args ?? [];
+    expect(observed?.command).toBe(f.bwrapPath);
+    expect(args).toContain("--unshare-all");
+    expect(args).not.toContain("--share-net");
+    expect(mountPairs(args, "--ro-bind")).toContainEqual([socketDir, socketDir]);
+    expect(args).toContain(join(socketDir, "forwarder.cjs"));
+    expect(args).toContain(socketPath);
+    expect(args).toContain("3128");
+    // HOME stays pluginData since it is inside allowWrite and not host HOME.
+    expect(observed?.env?.HOME).toBe(f.pluginData);
+    expect(observed?.env?.HTTPS_PROXY).toBe("http://127.0.0.1:3128");
+    expect(existsSync(autoTempDir ?? "")).toBe(false);
+  });
+
+  it("adds --share-net only when a Linux plugin MCP server explicitly declares network access", async () => {
+    const f = await linuxFixture();
+    let observedArgs: ReadonlyArray<string> = [];
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      observedArgs = [...(input[1] ?? [])];
+      return nodeSpawn(process.execPath, ["-e", ""], input[2]);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: f.bwrapPath,
+      homeDirectory: f.home,
+    });
+    const child = await port.start({
+      ...startInput,
+      command: process.execPath,
+      args: [join(f.pluginRoot, "server.mjs")],
+      cwd: f.pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: mcpScope,
+        allowRead: [f.pluginRoot, f.pluginData],
+        allowWrite: [f.pluginData],
+        allowNetwork: true,
+        temporaryDirectory: f.temporaryDirectory,
+      },
+    });
+    await child.stop().catch(() => undefined);
+    expect(observedArgs).toContain("--unshare-all");
+    expect(observedArgs).toContain("--share-net");
+  });
+
+  it("fails closed for Linux plugin MCP servers when bwrap is missing, network policy conflicts, or roots widen host access", async () => {
+    const f = await linuxFixture();
+    const sharedTemp = join(f.root, "shared-tmp");
+    await mkdir(sharedTemp, { mode: 0o755 });
+    let spawned = false;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      spawned = true;
+      return nodeSpawn(...input);
+    }) as typeof nodeSpawn;
+    const missingPort = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: join(f.root, "missing-bwrap"),
+      homeDirectory: f.home,
+    });
+    await expect(
+      missingPort.start({
+        ...startInput,
+        command: process.execPath,
+        args: [join(f.pluginRoot, "server.mjs")],
+        cwd: f.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: mcpScope,
+          allowRead: [f.pluginRoot],
+          allowWrite: [f.pluginData],
+          allowNetwork: false,
+          temporaryDirectory: f.temporaryDirectory,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: f.bwrapPath,
+      homeDirectory: f.home,
+    });
+    for (const badSandbox of [
+      {
+        kind: "linux-bubblewrap" as const,
+        scope: mcpScope,
+        allowRead: [f.home],
+        allowWrite: [f.pluginData],
+        allowNetwork: false,
+        temporaryDirectory: f.temporaryDirectory,
+      },
+      {
+        kind: "linux-bubblewrap" as const,
+        scope: mcpScope,
+        allowRead: ["/"],
+        allowWrite: [f.pluginData],
+        allowNetwork: false,
+        temporaryDirectory: f.temporaryDirectory,
+      },
+      {
+        kind: "linux-bubblewrap" as const,
+        scope: mcpScope,
+        allowRead: [f.pluginRoot],
+        allowWrite: ["/etc"],
+        allowNetwork: false,
+        temporaryDirectory: f.temporaryDirectory,
+      },
+      {
+        kind: "linux-bubblewrap" as const,
+        scope: mcpScope,
+        allowRead: [f.pluginRoot],
+        allowWrite: [f.pluginData],
+        allowNetwork: false,
+        temporaryDirectory: sharedTemp,
+      },
+      {
+        kind: "linux-bubblewrap" as const,
+        scope: mcpScope,
+        allowRead: [f.pluginRoot],
+        allowWrite: [f.pluginData],
+        allowNetwork: true,
+        egressProxySocketPath: join(f.root, "proxy.sock"),
+        temporaryDirectory: f.temporaryDirectory,
+      },
+    ]) {
+      await expect(
+        port.start({
+          ...startInput,
+          command: process.execPath,
+          args: [join(f.pluginRoot, "server.mjs")],
+          cwd: f.pluginRoot,
+          readiness: "spawn",
+          sandbox: badSandbox,
+        }),
+      ).rejects.toThrow("could not be started");
+    }
+    expect(spawned).toBe(false);
+  });
+
+  it("confines a Linux Canvas export worker with Bubblewrap, seccomp fork/exec denial, staged bootstrap, and fixed environment", async () => {
+    const f = await linuxFixture();
+    const workerHostDir = join(f.root, "host-worker");
+    await mkdir(workerHostDir);
+    const worker = join(workerHostDir, "canvasExportWorker.mjs");
+    await writeFile(worker, "// trusted linux export bootstrap\n");
+    const entryPoint = join(f.pluginRoot, "export.mjs");
+    await writeFile(entryPoint, "export const canvasExport = {};\n");
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly env: NodeJS.ProcessEnv | undefined;
+        }
+      | undefined;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      observed = { command: String(command), args: [...(args ?? [])], env: options?.env };
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: f.bwrapPath,
+      homeDirectory: f.home,
+    });
+    const child = await port.start({
+      ...startInput,
+      command: process.execPath,
+      args: [worker, entryPoint],
+      cwd: f.pluginRoot,
+      readiness: "spawn",
+      env: {
+        ANTHROPIC_API_KEY: "sk-host-secret",
+        OCTANT_EXTENSION_ID: startInput.extensionId,
+      },
+      sandbox: {
+        kind: "canvas-export",
+        runtime: "bun",
+        instanceId: "export-linux-1",
+        packageRoot: f.pluginRoot,
+        temporaryDirectory: f.temporaryDirectory,
+        workerEntryPoint: worker,
+      },
+    });
+    await child.stop().catch(() => undefined);
+
+    // Seccomp-wrapped bwrap launch via /bin/sh -c 'exec "$bwrap" --seccomp 3 ...'
+    expect(observed?.command).toBe("/bin/sh");
+    const wrapperArgs = observed?.args ?? [];
+    expect(wrapperArgs[2]).toBe("octant-bwrap");
+    expect(wrapperArgs[3]).toBe(f.bwrapPath);
+    const bwrapArgs = wrapperArgs.slice(5);
+    expect(bwrapArgs).toContain("--unshare-all");
+    expect(bwrapArgs).not.toContain("--share-net");
+    expect(bwrapArgs).toContain("--new-session");
+    expect(bwrapArgs).toContain("--die-with-parent");
+    expect(bwrapArgs).toContain("--cap-drop");
+    expect(bwrapArgs[bwrapArgs.indexOf("--cap-drop") + 1]).toBe("ALL");
+    expect(tmpfsTargets(bwrapArgs)).toContain("/tmp");
+    expect(tmpfsTargets(bwrapArgs)).toContain("/bin");
+    expect(tmpfsTargets(bwrapArgs)).toContain("/usr/bin");
+    expect(mountPairs(bwrapArgs, "--ro-bind")).toContainEqual([f.pluginRoot, f.pluginRoot]);
+    expect(mountPairs(bwrapArgs, "--bind")).toEqual([[f.temporaryDirectory, f.temporaryDirectory]]);
+    // Host directory holding canvasExportWorker.mjs must never be bound into the capsule.
+    expect(mountPairs(bwrapArgs, "--ro-bind").some(([, target]) => target === workerHostDir)).toBe(
+      false,
+    );
+    const staged = join(f.temporaryDirectory, "canvas-export-bootstrap.mjs");
+    expect(await readFile(staged, "utf8")).toBe("// trusted linux export bootstrap\n");
+    expect(statSync(staged).mode & 0o777).toBe(0o400);
+    expect(bwrapArgs.slice(-6)).toEqual([
+      "--chdir",
+      f.pluginRoot,
+      "--",
+      process.execPath,
+      staged,
+      entryPoint,
+    ]);
+    expect(observed?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: f.temporaryDirectory,
+      TMPDIR: f.temporaryDirectory,
+    });
+  });
+
+  it("confines a Linux Canvas export worker on Electron's Node and refuses system-dir Electron paths", async () => {
+    const f = await linuxFixture();
+    const electronDir = join(f.root, "opt-octant");
+    await mkdir(electronDir);
+    const electron = join(electronDir, "octant");
+    await writeFile(electron, "#!/bin/sh\n", { mode: 0o755 });
+    const worker = join(f.root, "worker.mjs");
+    await writeFile(worker, "// worker\n");
+    const entryPoint = join(f.pluginRoot, "export.mjs");
+    await writeFile(entryPoint, "export const canvasExport = {};\n");
+    let observed:
+      | { readonly args: ReadonlyArray<string>; readonly env: SpawnOptions["env"] }
+      | undefined;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      observed = { args: [...(input[1] ?? [])], env: input[2]?.env };
+      return nodeSpawn(process.execPath, ["-e", ""], input[2]);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: f.bwrapPath,
+      homeDirectory: f.home,
+    });
+    const child = await port.start({
+      ...startInput,
+      command: electron,
+      args: [worker, entryPoint],
+      cwd: f.pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "canvas-export",
+        runtime: "electron-node",
+        instanceId: "export-electron-linux",
+        packageRoot: f.pluginRoot,
+        temporaryDirectory: f.temporaryDirectory,
+        workerEntryPoint: worker,
+      },
+    });
+    await child.stop().catch(() => undefined);
+
+    const bwrapArgs = observed?.args.slice(5) ?? [];
+    expect(mountPairs(bwrapArgs, "--ro-bind")).toContainEqual([electronDir, electronDir]);
+    expect(observed?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: f.temporaryDirectory,
+      TMPDIR: f.temporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+
+    const freshTmp = join(f.root, "tmp-bad-electron");
+    await mkdir(freshTmp, { mode: 0o700 });
+    await expect(
+      port.start({
+        ...startInput,
+        command: "/usr/bin/electron",
+        args: [worker, entryPoint],
+        cwd: f.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "canvas-export",
+          runtime: "electron-node",
+          instanceId: "export-electron-bad",
+          packageRoot: f.pluginRoot,
+          temporaryDirectory: freshTmp,
+          workerEntryPoint: worker,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+  });
 });

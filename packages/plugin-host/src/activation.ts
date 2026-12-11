@@ -100,10 +100,11 @@ export function isExtensionComponentModeSafe(
 }
 
 /**
- * Whether a host may ever run a stored component's process. Only macOS
- * confines one (deny-default Seatbelt with no network, exec, or fork). A
- * stored provider-driver component is an outside driver, which Linux also
- * runs, unconfined and labelled ({@link outsideDriverHostLaunch}). Any other
+ * Whether a host may ever run a stored component's process. macOS confines
+ * stored components under deny-default Seatbelt; Linux confines Canvas export
+ * workers under Bubblewrap with no network, exec, or fork. A stored
+ * provider-driver component is an outside driver, which Linux also runs,
+ * unconfined and labelled ({@link outsideDriverHostLaunch}). Any other
  * component with a process, and every component on Windows, is
  * `host-prohibited` rather than started unconfined.
  */
@@ -126,7 +127,12 @@ export function isExtensionComponentHostAdmitted(
   if (component.kind === "provider-driver") {
     return outsideDriverHostLaunch(platform) !== "prohibited";
   }
-  return component.kind !== "canvas-export-target" || isOutsideDriverHostConfined(platform);
+  return component.kind !== "canvas-export-target" || isCanvasExportHostConfined(platform);
+}
+
+/** Whether this platform confines a Canvas export worker's process. */
+export function isCanvasExportHostConfined(platform: string): boolean {
+  return platform === "darwin" || platform === "linux";
 }
 
 /** Whether this platform confines an outside provider driver's process. */

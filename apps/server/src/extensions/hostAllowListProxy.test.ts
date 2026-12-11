@@ -1,6 +1,10 @@
 import { createServer, request as httpRequest } from "node:http";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createServer as createTcpServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import {
   hostIsAllowed,
   isLocalNetworkAddress,
@@ -14,9 +18,18 @@ afterEach(async () => {
   proxy = undefined;
 });
 
-function connectVia(port: number, authority: string): Promise<{ status: number; body: string }> {
+function connectVia(
+  target: number | { readonly socketPath: string },
+  authority: string,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = httpRequest({ host: "127.0.0.1", port, method: "CONNECT", path: authority });
+    const req = httpRequest({
+      ...(typeof target === "number"
+        ? { host: "127.0.0.1", port: target }
+        : { socketPath: target.socketPath }),
+      method: "CONNECT",
+      path: authority,
+    });
     req.on("connect", (response, socket) => {
       socket.write("ping");
       socket.once("data", (data) => {
@@ -130,5 +143,43 @@ describe("the host allow-list proxy", () => {
     expect((await connectVia(proxy.port, "other.example.com:443")).status).toBe(403);
     await new Promise<void>((resolve) => echo.close(() => resolve()));
     createServer().close();
+  });
+
+  it("tunnels only listed hosts over a private 0700 Unix socket for Linux capsules and removes it on stop", async () => {
+    const parentDirectory = mkdtempSync(join(tmpdir(), "octant-allowlist-unix-"));
+    const echo = createTcpServer((socket) =>
+      socket.on("data", (data) => socket.write(`echo:${data.toString()}`)),
+    );
+    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", () => resolve()));
+    const address = echo.address();
+    const upstreamPort = typeof address === "object" && address !== null ? address.port : 0;
+    try {
+      const unixProxy = await startHostAllowListProxy({
+        allowedHosts: ["*.jottacloud.com"],
+        endpoint: { kind: "unix-socket", parentDirectory },
+        resolve: async () => "127.0.0.1",
+        refuseLocalNetwork: false,
+        upstreamPort,
+      });
+      proxy = unixProxy;
+      expect(unixProxy.port).toBe(LINUX_EGRESS_FORWARDER_PORT);
+      expect(unixProxy.socketPath).toBeDefined();
+      const socketPath = unixProxy.socketPath ?? "";
+      const socketDirectory = dirname(socketPath);
+      expect(statSync(socketDirectory).mode & 0o777).toBe(0o700);
+      expect(statSync(socketPath).mode & 0o777).toBe(0o600);
+      expect(await connectVia({ socketPath }, "id.jottacloud.com:443")).toEqual({
+        status: 200,
+        body: "echo:ping",
+      });
+      expect((await connectVia({ socketPath }, "other.example.com:443")).status).toBe(403);
+      expect((await connectVia({ socketPath }, "id.jottacloud.com:80")).status).toBe(403);
+      await unixProxy.stop();
+      proxy = undefined;
+      expect(existsSync(socketDirectory)).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => echo.close(() => resolve()));
+      rmSync(parentDirectory, { recursive: true, force: true });
+    }
   });
 });

@@ -42,7 +42,7 @@ export async function prepareAgentPluginMcpRuntime(
     throw new Error("PLUGIN_ROOT and PLUGIN_DATA roots must be absolute paths.");
   }
   const pluginData = join(options.pluginDataRoot, sanitizeIdentity(options.pluginIdentity));
-  await mkdir(pluginData, { recursive: true });
+  await mkdir(pluginData, { recursive: true, mode: 0o700 });
 
   const document = validateAgentPluginsMcpDocument(mcpJson, {
     pluginSchema: AGENT_PLUGINS_PLUGIN_SCHEMA,
@@ -118,7 +118,7 @@ async function ensureContainedDirectory(root: string, candidate: string): Promis
       entry = await lstat(current);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      await mkdir(current);
+      await mkdir(current, { mode: 0o700 });
       entry = await lstat(current);
     }
     if (entry.isSymbolicLink()) {
