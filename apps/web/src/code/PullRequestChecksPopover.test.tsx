@@ -57,6 +57,69 @@ describe("describePullRequestChecks", () => {
     expect(info.tone).toBe("positive");
     expect(info.triggerState).toBe("success");
   });
+
+  it("distinguishes truncated same-state counts from complete totals", () => {
+    const allPassing = describePullRequestChecks(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: `pass-${String(index)}`,
+        state: "success" as const,
+      })),
+      120,
+    );
+    expect(allPassing.summary).toBe("120 of 120 passed");
+    expect(allPassing.pillLabel).toBe("Checks passed");
+
+    const allRunning = describePullRequestChecks(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: `run-${String(index)}`,
+        state: "pending" as const,
+      })),
+      120,
+    );
+    expect(allRunning.summary).toBe("100+ of 120 running");
+    expect(allRunning.pillLabel).toBe("100+ running");
+
+    const allFailing = describePullRequestChecks(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: `fail-${String(index)}`,
+        state: "failure" as const,
+      })),
+      120,
+    );
+    expect(allFailing.summary).toBe("100+ of 120 failing");
+    expect(allFailing.pillLabel).toBe("100+ failing");
+
+    const failingAndTruncatedRunning = describePullRequestChecks(
+      [
+        ...Array.from({ length: 40 }, (_, index) => ({
+          name: `fail-${String(index)}`,
+          state: "failure" as const,
+        })),
+        ...Array.from({ length: 60 }, (_, index) => ({
+          name: `run-${String(index)}`,
+          state: "pending" as const,
+        })),
+      ],
+      120,
+    );
+    expect(failingAndTruncatedRunning.summary).toBe("40 failing · 60+ of 120 running");
+    expect(failingAndTruncatedRunning.pillLabel).toBe("40 failing");
+
+    const skippedAndTruncatedPassing = describePullRequestChecks(
+      [
+        ...Array.from({ length: 10 }, (_, index) => ({
+          name: `skip-${String(index)}`,
+          state: "neutral" as const,
+        })),
+        ...Array.from({ length: 90 }, (_, index) => ({
+          name: `pass-${String(index)}`,
+          state: "success" as const,
+        })),
+      ],
+      120,
+    );
+    expect(skippedAndTruncatedPassing.summary).toBe("90+ passed · 10 skipped");
+  });
 });
 
 describe("PullRequestChecksPopover", () => {

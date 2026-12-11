@@ -54,6 +54,7 @@ export function describePullRequestChecks(
     return byState !== 0 ? byState : left.name.localeCompare(right.name);
   });
   const total = Math.max(sorted.length, totalCount ?? 0);
+  const truncated = total > sorted.length;
   let failed = 0;
   let running = 0;
   let passed = 0;
@@ -65,24 +66,33 @@ export function describePullRequestChecks(
     else if (check.state === "neutral") skipped += 1;
   }
 
+  // The server priority-sorts the full rollup (failure, pending, unknown,
+  // neutral, success) before capping `checkRuns`. When the list is truncated,
+  // a state's count is exact unless that state reaches the end of the slice.
+  const failedTruncated = truncated && failed === sorted.length;
+  const runningTruncated = truncated && failed + running === sorted.length;
+
   let heading: string;
   let summary: string;
   let pillLabel: string;
   let tone: PullRequestChecksDescription["tone"];
   let triggerState: PullRequestCheckState;
   if (failed > 0) {
+    const failedCount = failedTruncated ? `${String(failed)}+` : String(failed);
+    const runningCount = runningTruncated ? `${String(running)}+` : String(running);
     heading = "Some checks were not successful";
     summary =
       running > 0
-        ? `${String(failed)} failing · ${String(running)} of ${String(total)} running`
-        : `${String(failed)} of ${String(total)} failing`;
-    pillLabel = `${String(failed)} failing`;
+        ? `${failedCount} failing · ${runningCount} of ${String(total)} running`
+        : `${failedCount} of ${String(total)} failing`;
+    pillLabel = `${failedCount} failing`;
     tone = "negative";
     triggerState = "failure";
   } else if (running > 0) {
+    const runningCount = runningTruncated ? `${String(running)}+` : String(running);
     heading = "Some checks haven't completed yet";
-    summary = `${String(running)} of ${String(total)} running`;
-    pillLabel = `${String(running)} running`;
+    summary = `${runningCount} of ${String(total)} running`;
+    pillLabel = `${runningCount} running`;
     tone = "progress";
     triggerState = "pending";
   } else if (
@@ -90,10 +100,16 @@ export function describePullRequestChecks(
     sorted.every((check) => check.state === "success" || check.state === "neutral")
   ) {
     heading = "All checks have passed";
-    summary =
-      skipped > 0
-        ? `${String(passed)} passed · ${String(skipped)} skipped`
-        : `${String(passed)} of ${String(total)} passed`;
+    if (skipped > 0) {
+      summary =
+        truncated && passed === 0
+          ? `${String(skipped)}+ skipped · ${String(total)} checks`
+          : `${String(passed)}${truncated ? "+" : ""} passed · ${String(skipped)} skipped`;
+    } else {
+      // Every higher-priority state sorts before `success`, so an all-success
+      // slice means all `total` counted checks passed.
+      summary = `${String(truncated ? total : passed)} of ${String(total)} passed`;
+    }
     pillLabel = "Checks passed";
     tone = "positive";
     triggerState = "success";
