@@ -844,6 +844,8 @@ describe("Linux Bubblewrap confinement", () => {
     expect(launch.args.slice(boundary + 1)).toEqual([
       "/octant-exec-only",
       "--exec-only",
+      "--unsetenv",
+      "PWD",
       "--",
       "/bin/true",
       "--flag",

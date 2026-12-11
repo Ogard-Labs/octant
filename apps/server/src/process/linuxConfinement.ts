@@ -841,7 +841,9 @@ export function buildBubblewrapLaunch(
   }
   args.push(...unsetEnvArgs);
   args.push("--chdir", input.boundRoot);
-  const execPrefix = execOnlyInsideCapsule ? ["/octant-exec-only", "--exec-only", "--"] : [];
+  const execPrefix = execOnlyInsideCapsule
+    ? ["/octant-exec-only", "--exec-only", ...unsetEnvArgs, "--"]
+    : [];
   if (forwarder !== undefined && proxied?.endpoint.kind === "unix-socket") {
     // A packaged host's runtime is Electron, which runs a script only as Node.
     if (process.versions.electron !== undefined) {

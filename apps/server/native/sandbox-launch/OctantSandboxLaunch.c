@@ -146,8 +146,15 @@ int main(int argc, char **argv) {
     execvp(argv[3], &argv[3]);
     refuse();
   }
-  if (argc >= 4 && !strcmp(argv[1], "--exec-only") && !strcmp(argv[2], "--")) {
-    exec_only(&argv[3]);
+  if (argc >= 4 && !strcmp(argv[1], "--exec-only")) {
+    int arg = 2;
+    while (arg + 1 < argc && !strcmp(argv[arg], "--unsetenv")) {
+      if (!argv[arg + 1][0] || strchr(argv[arg + 1], '=') || unsetenv(argv[arg + 1]))
+        refuse_exec_only();
+      arg += 2;
+    }
+    if (arg + 1 >= argc || strcmp(argv[arg], "--")) refuse_exec_only();
+    exec_only(&argv[arg + 1]);
   }
   if (argc < 6 || getuid() != geteuid() || getgid() != getegid()) refuse();
   int executable = pin(argv[1], argv[2], argv[3], O_PATH | O_CLOEXEC);

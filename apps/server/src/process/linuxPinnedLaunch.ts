@@ -14,7 +14,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxAuthorityDirectory } from "./sandboxRuntimePolicy";
 import type { ConfinedProcessLaunch } from "./seatbeltProfile";
 
 // Capture installed code at server startup, before any selected workload can
@@ -43,9 +42,8 @@ let reusedExecOnlyHelper: string | undefined;
  * every call. Fails closed when the built Linux helper image is absent.
  */
 export function prepareLinuxExecOnlyHelper(authority?: string): string {
-  const effectiveAuthority = authority ?? sandboxAuthorityDirectory();
-  if (effectiveAuthority !== undefined) {
-    return prepareLinuxSandboxRuntime(effectiveAuthority);
+  if (authority !== undefined) {
+    return prepareLinuxSandboxRuntime(authority);
   }
   if (trustedImage === undefined) {
     throw new Error(

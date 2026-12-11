@@ -18,6 +18,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
 import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
+import { sandboxAuthorityDirectory } from "../process/sandboxRuntimePolicy";
 import {
   makeProcessConfinementLive,
   SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
@@ -684,7 +685,8 @@ async function prepareOutsideDriverLaunch(
     homeDirectory,
   );
   if (platform === "linux") {
-    const helperPath = execOnlyHelperPath ?? prepareLinuxExecOnlyHelper();
+    const helperPath =
+      execOnlyHelperPath ?? prepareLinuxExecOnlyHelper(sandboxAuthorityDirectory());
     const launch = makeProcessConfinementLive({
       platform,
       sandboxPath,
