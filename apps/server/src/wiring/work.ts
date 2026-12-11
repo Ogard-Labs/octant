@@ -1963,10 +1963,8 @@ export function wireWork(deps: WorkDependencies) {
         const computerAsk =
           input.computerUseDestination === undefined || input.routineRun !== undefined
             ? undefined
-            : async (summary: string, signal?: AbortSignal) => {
-                const outcome = await askOnWorkThread(input.thread)(summary, signal);
-                return outcome === "unavailable" ? ("cancelled" as const) : outcome;
-              };
+            : (summary: string, signal?: AbortSignal) =>
+                askOnWorkThread(input.thread)(summary, signal);
         const computer = computerToolsFor(
           computerOwner,
           computerAsk,

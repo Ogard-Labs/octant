@@ -3434,7 +3434,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
           owner: workOwnerB,
           actor: agentOf(threadB),
           leaseId,
-          command: { operation: "screenshot" },
+          command: { operation: "apps" },
         }),
       ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
       await expect(
@@ -3442,7 +3442,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
           owner: code(threadA),
           actor: agentOf(threadA),
           leaseId,
-          command: { operation: "screenshot" },
+          command: { operation: "apps" },
         }),
       ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
 

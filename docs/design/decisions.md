@@ -70,10 +70,10 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
-| [Disposable desktops](#disposable-desktops)                                           | 4         | 2       | 2            | 0                   |
+| [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **238** | **99**       | **2**               |
+| **All areas**                                                                         | **339**   | **239** | **98**       | **2**               |
 
 ## Principles and hard lines
 
@@ -4483,17 +4483,13 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 - Failures are named refusal values, never throws or hangs.
 - Teardown runs on a host-owned path that stays authorized after archive, recipe removal or plugin disable, and can only release, verify and list.
 - Any client that may open the thread may view and operate its desktop; the person's own input needs no approval and is journaled.
-- The Code composer lets a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
+- Code and Work composers let a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
 
-Not built yet:
-
-- Work-mode leasing: only Code turns carry a desktop destination today.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
+Status: Built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 
 ### Desktop isolation and transfer
 
-A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
+A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative or Work-folder-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
 
 - A host-local desktop runs in a dedicated Linux sandbox with its own network namespace and no host loopback (maintainer request, 2026-11-12). Optional per-recipe outbound network routes through a per-lease filtered egress proxy that refuses loopback, private, link-local, and host addresses; offline remains the default. A cloud desktop's key never enters the desktop.
 - Nothing is copied back except screenshots and recordings, as host-held evidence.
