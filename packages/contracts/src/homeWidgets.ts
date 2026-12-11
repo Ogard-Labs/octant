@@ -359,9 +359,6 @@ export function defaultHomeWidgetViewForRead(read: HomeWidgetRead): HomeWidgetVi
   return { piece: "list" };
 }
 
-/** Upper bound on saved personal widgets in `homeCards.customWidgets`. */
-export const MAX_HOME_CUSTOM_WIDGETS = 32;
-
 const HomeWidgetSizes = Schema.Array(HomeWidgetSize).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(3),
@@ -421,12 +418,10 @@ export const HomeCustomWidget = Schema.Union([HomeCustomReadWidget, HomeCustomCa
 export type HomeCustomWidget = typeof HomeCustomWidget.Type;
 
 /**
- * The person's saved personal widgets (gallery's "Yours" section): bounded to
- * {@link MAX_HOME_CUSTOM_WIDGETS}, with unique widget ids and at most one
- * pinned widget per `(canvasId, blockId)`.
+ * The person's saved personal widgets (gallery's "Yours" section), with unique
+ * widget ids and at most one pinned widget per `(canvasId, blockId)`.
  */
 export const HomeCustomWidgets = Schema.Array(HomeCustomWidget).check(
-  Schema.isMaxLength(MAX_HOME_CUSTOM_WIDGETS),
   Schema.makeFilter((widgets) => {
     const seenIds = new Set<string>();
     const seenBlocks = new Set<string>();

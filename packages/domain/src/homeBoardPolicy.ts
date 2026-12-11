@@ -1,5 +1,4 @@
 import {
-  MAX_HOME_CUSTOM_WIDGETS,
   type HomeCustomCanvasBlockWidget,
   type HomeCustomWidget,
   type HomeWidgetId,
@@ -213,15 +212,13 @@ export function findPinnedCanvasBlockWidget(
   );
 }
 
-export type SaveCustomHomeWidgetResult =
-  | {
-      readonly status: "saved";
-      readonly widget: HomeCustomWidget;
-      readonly placed: boolean;
-      readonly updated: boolean;
-      readonly customization: HomeCardCustomization;
-    }
-  | { readonly status: "refused"; readonly reason: "limit-reached" };
+export interface SaveCustomHomeWidgetResult {
+  readonly status: "saved";
+  readonly widget: HomeCustomWidget;
+  readonly placed: boolean;
+  readonly updated: boolean;
+  readonly customization: HomeCardCustomization;
+}
 
 /**
  * Save a personal widget into `homeCards.customWidgets` (deduplicating canvas
@@ -244,9 +241,6 @@ export function saveCustomHomeWidget(
       String(candidate.blockId) === String(widget.blockId)
     );
   });
-  if (existingIndex === -1 && existing.length >= MAX_HOME_CUSTOM_WIDGETS) {
-    return { status: "refused", reason: "limit-reached" };
-  }
   const previous = existingIndex === -1 ? undefined : existing[existingIndex];
   const saved: HomeCustomWidget = previous === undefined ? widget : { ...widget, id: previous.id };
   const nextCustomWidgets =

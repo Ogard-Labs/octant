@@ -865,7 +865,7 @@ by the same schema. Installation, trust and enablement stay separate steps,
 each plugin widget's declared read is stated before the person trusts the
 plugin, and a widget gains no authority and no read of its own; the contract is
 in [Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
-Personal widgets are data only in `homeCards.customWidgets` (at most 32 saved):
+Personal widgets are data only in `homeCards.customWidgets`:
 either a read widget created via **Make a widget** in the gallery's **Yours**
 section using Octant's closed reads, sizes and icons, or a read-only pinned
 Canvas block created via **Pin to Home** on displayable blocks of a saved

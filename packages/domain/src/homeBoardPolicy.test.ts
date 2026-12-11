@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_HOME_CUSTOM_WIDGETS,
   type HomeCustomCanvasBlockWidget,
   type HomeCustomReadWidget,
 } from "@octant/contracts/home-widgets";
@@ -299,7 +298,7 @@ describe("Home board", () => {
     expect(afterDelete.board).toEqual([{ id: "working-now", size: "small" }]);
   });
 
-  it("saves a personal widget to Yours without overflowing a 32-tile board and caps Yours at 32", () => {
+  it("saves personal widgets to Yours past 32 without overflowing a 32-tile board", () => {
     const fullBoard: HomeBoardPlacements = Array.from({ length: MAX_HOME_CARDS }, (_, index) => ({
       id: `retired-${String(index)}`,
       size: "small" as const,
@@ -325,20 +324,20 @@ describe("Home board", () => {
     expect(savedOnFullBoard.customization.board).toHaveLength(MAX_HOME_CARDS);
     expect(savedOnFullBoard.customization.customWidgets).toEqual([readWidget]);
 
-    const fullYours: HomeCardCustomization = {
+    const manyYours: HomeCardCustomization = {
       ...neverArranged,
       board: [],
-      customWidgets: Array.from({ length: MAX_HOME_CUSTOM_WIDGETS }, (_, index) => ({
+      customWidgets: Array.from({ length: MAX_HOME_CARDS }, (_, index) => ({
         ...readWidget,
         id: `custom:saved-${String(index)}`,
         title: `Widget ${String(index)}`,
       })),
     };
-    expect(
-      saveCustomHomeWidget(fullYours, browser, { ...readWidget, id: "custom:overflow" }),
-    ).toEqual({
-      status: "refused",
-      reason: "limit-reached",
+    const savedPastBoardCap = saveCustomHomeWidget(manyYours, browser, {
+      ...readWidget,
+      id: "custom:extra",
     });
+    expect(savedPastBoardCap.status).toBe("saved");
+    expect(savedPastBoardCap.customization.customWidgets).toHaveLength(MAX_HOME_CARDS + 1);
   });
 });

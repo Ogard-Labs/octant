@@ -1,10 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import {
-  decodeHomeCustomWidget,
-  decodeHomeCustomWidgets,
-  MAX_HOME_CUSTOM_WIDGETS,
-} from "./homeWidgets";
+import { decodeHomeCustomWidget, decodeHomeCustomWidgets } from "./homeWidgets";
 import { HomeCardCustomization } from "./shell";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
@@ -67,7 +63,7 @@ describe("Home personal widgets contract", () => {
     expect(decoded.board).toEqual([{ id: "working-now", size: "small" }]);
   });
 
-  it("rejects unknown reads, disallowed sizes, excess fields, duplicates, and counts past 32", () => {
+  it("rejects unknown reads, disallowed sizes, excess fields, and duplicates while allowing more than 32 saved widgets", () => {
     // Unknown read
     expect(() =>
       decodeHomeCustomWidget({
@@ -158,8 +154,8 @@ describe("Home personal widgets contract", () => {
       ]),
     ).toThrow();
 
-    // Past 32 saved personal widgets
-    const tooMany = Array.from({ length: MAX_HOME_CUSTOM_WIDGETS + 1 }, (_, index) => ({
+    // Saving more than 32 personal widgets in Yours is allowed without requiring deletion.
+    const many = Array.from({ length: 40 }, (_, index) => ({
       id: `custom:w-${String(index)}`,
       kind: "read" as const,
       title: `Widget ${String(index)}`,
@@ -168,6 +164,6 @@ describe("Home personal widgets contract", () => {
       sizes: ["small" as const],
       defaultSize: "small" as const,
     }));
-    expect(() => decodeHomeCustomWidgets(tooMany)).toThrow();
+    expect(decodeHomeCustomWidgets(many)).toHaveLength(40);
   });
 });

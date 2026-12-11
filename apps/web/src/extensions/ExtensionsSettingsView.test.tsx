@@ -3006,6 +3006,55 @@ describe("Sign in to a server you added", () => {
     );
   });
 
+  it("scopes the no-code assurance to Home widgets when trusting a mixed plugin package", async () => {
+    const user = userEvent.setup();
+    const base = installedSnapshot();
+    const pkg = base.packages[0];
+    if (pkg === undefined) throw new Error("Expected installed package fixture");
+    const firstComponent = pkg.components[0];
+    if (firstComponent === undefined) throw new Error("Expected component fixture");
+    const snapshot: ExtensionSnapshot = {
+      ...base,
+      packages: [
+        {
+          ...pkg,
+          displayName: "Mixed Toolkit",
+          activation: { ...pkg.activation, trusted: false },
+          components: [
+            firstComponent,
+            {
+              component: {
+                id: "triage" as never,
+                kind: "home-widget",
+                displayName: "Triage queue",
+                declaredCapabilities: [],
+                homeWidget: {
+                  glyph: "request",
+                  sizes: ["wide"],
+                  defaultSize: "wide",
+                  read: "waiting-requests",
+                  view: { piece: "list" },
+                },
+              },
+              activation: pkg.activation,
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+          ],
+        },
+      ],
+    };
+    const c = client({ snapshot });
+
+    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    await screen.findByText("Mixed Toolkit");
+    await user.click(screen.getByRole("button", { name: "Trust source" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Trust Mixed Toolkit?" });
+    expect(
+      within(dialog).getByText(/Trusting this source also trusts the plugin's other components\./),
+    ).toBeVisible();
+  });
+
   it("shows a plugin home widget's read in the Library trust dialog before trusting", async () => {
     const user = userEvent.setup();
     const base = installedSnapshot();

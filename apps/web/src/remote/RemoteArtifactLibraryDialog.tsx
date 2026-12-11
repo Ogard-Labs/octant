@@ -4,6 +4,7 @@ import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { useMemo, useState } from "react";
 import { ArtifactLibrarySurface } from "../artifacts/ArtifactLibrarySurface";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
+import { HomePinningContext } from "../home/homePinningContext";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { RemoteProductPort } from "./remoteProductClients";
@@ -44,18 +45,20 @@ export function RemoteArtifactLibraryDialog(props: RemoteArtifactLibraryDialogPr
               Back to artifacts
             </OctantButton>
           </div>
-          <CanvasWorkspaceTab
-            client={canvasClient}
-            key={String(openEntry.canvasId)}
-            tab={{
-              kind: "canvas",
-              id: openTabId,
-              mode: openEntry.mode,
-              title: openEntry.title,
-              canvasId: openEntry.canvasId,
-              projectId: openEntry.projectId ?? null,
-            }}
-          />
+          <HomePinningContext.Provider value={undefined}>
+            <CanvasWorkspaceTab
+              client={canvasClient}
+              key={String(openEntry.canvasId)}
+              tab={{
+                kind: "canvas",
+                id: openTabId,
+                mode: openEntry.mode,
+                title: openEntry.title,
+                canvasId: openEntry.canvasId,
+                projectId: openEntry.projectId ?? null,
+              }}
+            />
+          </HomePinningContext.Provider>
         </div>
       ) : (
         <ArtifactLibrarySurface

@@ -16,9 +16,11 @@ export interface HomePinCanvasBlockRequest {
   readonly defaultSize: HomeWidgetSize;
 }
 
-export type HomePinCanvasBlockOutcome =
-  | { readonly status: "pinned"; readonly placed: boolean; readonly updated: boolean }
-  | { readonly status: "refused"; readonly reason: "limit-reached" };
+export interface HomePinCanvasBlockOutcome {
+  readonly status: "pinned";
+  readonly placed: boolean;
+  readonly updated: boolean;
+}
 
 export interface HomePinningPort {
   readonly isPinned: (canvasId: CanvasId, blockId: CanvasBlockId) => boolean;
@@ -74,9 +76,6 @@ export function useHomePinningPort(options: {
             defaultSize: request.defaultSize,
           },
         );
-        if (result.status !== "saved") {
-          return { status: "refused", reason: result.reason };
-        }
         latestRef.current = result.customization;
         setLocal(result.customization);
         onChangeRef.current(result.customization);

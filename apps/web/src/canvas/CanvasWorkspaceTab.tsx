@@ -130,7 +130,6 @@ import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import { canvasChoiceMessage, canvasDecisionFormMessage } from "./canvasChoiceMessage";
 import { createCanvasActionRuntime } from "./canvasActionRuntime";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
-import { MAX_HOME_CUSTOM_WIDGETS } from "@octant/contracts/home-widgets";
 import { useHomePinning, type HomePinningPort } from "../home/homePinningContext";
 import { WindowNoticeContext } from "../shell/windowNotice";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
@@ -557,12 +556,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         blockId: block.blockId,
         ...defaults,
       });
-      if (outcome.status === "refused") {
-        const detail = `You can save up to ${String(MAX_HOME_CUSTOM_WIDGETS)} personal widgets. Delete one in Home's widget gallery first.`;
-        setHomePinStatus(detail);
-        emitWindowNotice?.({ title: "Couldn't pin to Home", detail, tone: "warning" });
-        return;
-      }
       if (!outcome.placed) {
         const detail = `Home holds ${String(MAX_HOME_CARDS)} widgets. ${defaults.title} was saved in Yours.`;
         setHomePinStatus(detail);

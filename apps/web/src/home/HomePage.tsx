@@ -83,7 +83,6 @@ export function HomePage(props: HomePageProps) {
       boardWindow,
       widget,
     );
-    if (result.status !== "saved") return { placed: false };
     if (result.placed) {
       setPlacements(homeBoardOf(result.customization, boardWindow));
     }

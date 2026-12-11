@@ -4,7 +4,6 @@ import {
   HOME_WIDGET_READS,
   HOME_WIDGET_READ_DESCRIPTIONS,
   HOME_WIDGET_READ_SHAPES,
-  MAX_HOME_CUSTOM_WIDGETS,
   type HomeCustomReadWidget,
   type HomeCustomWidget,
   type HomeWidgetGlyph,
@@ -114,7 +113,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   const octantShown = octant.filter(matches);
   const pluginsShown = plugins.status === "read" ? plugins.widgets.filter(matches) : [];
   const full = props.placed.size >= MAX_HOME_CARDS;
-  const atCustomLimit = customWidgets.length >= MAX_HOME_CUSTOM_WIDGETS;
   const section = (title: string, widgets: ReadonlyArray<HomeWidget>, sentence?: string) => (
     <GallerySection
       full={full}
@@ -128,7 +126,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   );
   const yoursSection = (
     <YoursSection
-      atCustomLimit={atCustomLimit}
       full={full}
       making={making}
       notice={yoursNotice}
@@ -233,7 +230,6 @@ function YoursSection(props: {
   readonly widgets: ReadonlyArray<HomeCustomWidget>;
   readonly placed: ReadonlySet<string>;
   readonly full: boolean;
-  readonly atCustomLimit: boolean;
   readonly making: boolean;
   readonly notice: string | undefined;
   readonly onStartMake: (() => void) | undefined;
@@ -250,13 +246,7 @@ function YoursSection(props: {
           Yours
         </h3>
         {props.onStartMake === undefined || props.making ? null : (
-          <OctantButton
-            disabled={props.atCustomLimit}
-            onClick={props.onStartMake}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+          <OctantButton onClick={props.onStartMake} size="sm" type="button" variant="outline">
             Make a widget
           </OctantButton>
         )}

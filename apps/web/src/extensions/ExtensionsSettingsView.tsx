@@ -536,6 +536,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     readonly stateVersion: ExtensionSnapshot["packages"][number]["stateVersion"];
     readonly name: string;
     readonly homeWidgets: ReadonlyArray<HomeWidgetTrustEntry>;
+    readonly hasOtherComponents: boolean;
   }>();
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
@@ -1389,12 +1390,16 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   : [],
                               );
                             if (homeWidgets.length > 0) {
+                              const hasOtherComponents = pkg.components.some(
+                                (entry) => entry.component.kind !== "home-widget",
+                              );
                               setTrustingPackage({
                                 extensionId: pkg.extensionId,
                                 packageId: pkg.packageId,
                                 stateVersion: pkg.stateVersion,
                                 name: installedPackageName(pkg),
                                 homeWidgets,
+                                hasOtherComponents,
                               });
                               return Promise.resolve(false);
                             }
@@ -1508,8 +1513,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                     }}
                     title={`Trust ${trustingPackage.name}?`}
                   >
-                    This plugin contributes Home widgets that read the data listed below. It runs no
-                    code and adds no requests or polling of its own.
+                    {trustingPackage.hasOtherComponents
+                      ? "This plugin's Home widgets read the data listed below and run no code or requests of their own. Trusting this source also trusts the plugin's other components."
+                      : "This plugin's Home widgets read the data listed below. They run no code and add no requests or polling of their own."}
                   </OctantConfirmDialog>
                 ) : null}
               </OctantDialogPresence>
