@@ -1269,6 +1269,132 @@ describe("RemoteWorkspace", () => {
     }
   });
 
+  it("reattaches to the Browser-granted replacement terminal when closing and reopening the Terminal tool", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const terminals = new Map<
+      string,
+      { readonly state: "running" | "stopped"; readonly browserGranted: boolean }
+    >([[String(coordinator.id), { state: "running", browserGranted: false }]]);
+    const attachIds: Array<string> = [];
+    const executeOperation = vi.fn(
+      async (command: {
+        readonly kind: string;
+        readonly operationId: string;
+        readonly terminalId?: string;
+        readonly browserGrant?: string;
+      }) => {
+        const id = command.terminalId ?? String(coordinator.id);
+        if (command.kind === "stop-terminal") {
+          terminals.set(id, { state: "stopped", browserGranted: false });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "stopped",
+          };
+        }
+        if (command.kind === "start-terminal") {
+          const granted = command.browserGrant === "on";
+          terminals.set(id, { state: "running", browserGranted: granted });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "running",
+            ...(granted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        if (command.kind === "attach-terminal") {
+          attachIds.push(id);
+          const entry = terminals.get(id) ?? { state: "stopped", browserGranted: false };
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: entry.state,
+            ...(entry.browserGranted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        return {
+          kind: "terminal-state",
+          operationId: command.operationId,
+          terminalId: id,
+          state: "running",
+        };
+      },
+    );
+    const terminalClients = {
+      ...clients,
+      code: {
+        ...clients.code,
+        executeOperation,
+        operationContent: vi.fn(async () => new Uint8Array()),
+        subscribeOperation: vi.fn(async function* (
+          _t: unknown,
+          _o: unknown,
+          _c: unknown,
+          signal?: AbortSignal,
+        ) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+        watchTerminal: undefined,
+      } as unknown as CodeClient,
+    };
+
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={terminalClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    // Open Terminal -> switch Browser grant ON (creates replacement terminal ID).
+    await user.click(await screen.findByRole("button", { name: "Terminal" }));
+    await user.click(await screen.findByRole("button", { name: "More terminal actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Let this terminal use the Browser…" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Restart with the Browser" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    const grantedId = [...terminals.entries()].find(([, entry]) => entry.browserGranted)?.[0];
+    expect(grantedId).toBeDefined();
+    expect(grantedId).not.toBe(String(coordinator.id));
+
+    // Close and reopen the Terminal tool: it reattaches to the granted replacement shell.
+    await user.click(screen.getByRole("button", { name: "Close Terminal" }));
+    await user.click(screen.getByRole("button", { name: "Terminal" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Switch off" })).toBeVisible();
+    expect(attachIds.at(-1)).toBe(grantedId);
+  });
+
   it("shows Browser downloads view and direct switch in paired Browser for Full host-person and hides them when restricted", async () => {
     const { clients, coordinator } = coordinatorFixture();
     let shellSettings = defaultShellSettings();

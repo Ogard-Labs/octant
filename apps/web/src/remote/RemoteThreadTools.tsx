@@ -202,6 +202,37 @@ export function RemoteThreadBrowser(props: {
   );
 }
 
+const rememberedRemoteTerminalIds = new WeakMap<
+  CodeController["client"],
+  Map<string, CodeTerminalId>
+>();
+
+function rememberedTerminalKey(threadId: unknown, checkoutId: unknown): string {
+  return `${String(threadId)}:${String(checkoutId)}`;
+}
+
+function getRememberedTerminalId(
+  client: CodeController["client"],
+  threadId: unknown,
+  checkoutId: unknown,
+): CodeTerminalId | undefined {
+  return rememberedRemoteTerminalIds.get(client)?.get(rememberedTerminalKey(threadId, checkoutId));
+}
+
+function setRememberedTerminalId(
+  client: CodeController["client"],
+  threadId: unknown,
+  checkoutId: unknown,
+  terminalId: CodeTerminalId,
+): void {
+  let byScope = rememberedRemoteTerminalIds.get(client);
+  if (byScope === undefined) {
+    byScope = new Map();
+    rememberedRemoteTerminalIds.set(client, byScope);
+  }
+  byScope.set(rememberedTerminalKey(threadId, checkoutId), terminalId);
+}
+
 /**
  * A Code thread's terminal over the device session for a Full person-paired
  * browser: reuses `CodeTerminalPane` with its Browser grant switch and host
@@ -246,6 +277,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         });
         if (!isActive()) return;
         if (result.kind === "terminal-state") {
+          setRememberedTerminalId(props.controller.client, threadId, checkoutId, result.terminalId);
           setTerminal(result);
         } else if (result.kind === "operation-failed") {
           setFailure(result.failure.message);
@@ -276,7 +308,12 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
     }
     let active = true;
     const isActive = () => active;
-    const defaultTerminalId = decodeCodeTerminalId(String(threadId));
+    // Reattach the active shell (for example, a replacement started when the
+    // Browser grant was toggled on) instead of falling back to the stopped
+    // thread-derived ID after closing and reopening the Terminal tool.
+    const preferredTerminalId =
+      getRememberedTerminalId(props.controller.client, threadId, checkoutId) ??
+      decodeCodeTerminalId(String(threadId));
     setLoading(true);
     void (async () => {
       try {
@@ -285,10 +322,16 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
           operationId: decodeCodeOperationId(crypto.randomUUID()),
           threadId,
           checkoutId,
-          terminalId: defaultTerminalId,
+          terminalId: preferredTerminalId,
         });
         if (!active) return;
         if (attached.kind === "terminal-state" && attached.state !== "unavailable") {
+          setRememberedTerminalId(
+            props.controller.client,
+            threadId,
+            checkoutId,
+            attached.terminalId,
+          );
           setTerminal(attached);
           setLoading(false);
           return;
@@ -314,7 +357,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
           setLoading(false);
           return;
         }
-        await start(defaultTerminalId, isActive);
+        await start(preferredTerminalId, isActive);
       } catch {
         if (active) {
           setFailure("Terminal could not be opened. Reconnect and retry.");
@@ -385,6 +428,14 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
           String(startedTerminalId) === String(terminal.terminalId)
         }
         onOpeningDrawn={() => setStartedTerminalId(undefined)}
+        onTerminalIdChange={(nextTerminalId) =>
+          setRememberedTerminalId(
+            props.controller.client,
+            view.thread.id,
+            view.checkout.id,
+            nextTerminalId,
+          )
+        }
         restart={{
           columns: 100,
           rows: 30,

@@ -131,6 +131,8 @@ export interface CodeTerminalPaneProps {
    * and answers none of the queries in it.
    */
   readonly onOpeningDrawn?: () => void;
+  /** Told whenever the pane switches to a replacement shell (restart or Browser grant). */
+  readonly onTerminalIdChange?: (terminalId: CodeTerminalId) => void;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
   /**
    * The thread's working directory inside its checkout, where the shell starts
@@ -195,6 +197,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [runningProgram, setRunningProgram] = useState<string>();
   const onRunningProgram = useRef(props.onRunningProgram);
   onRunningProgram.current = props.onRunningProgram;
+  const onTerminalIdChange = useRef(props.onTerminalIdChange);
+  onTerminalIdChange.current = props.onTerminalIdChange;
   const [browserPending, setBrowserPending] = useState(false);
   const [browserRefusal, setBrowserRefusal] = useState<string>();
   const readSelection = useRef<(() => string) | undefined>(undefined);
@@ -244,6 +248,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     openingOf.current = String(next.terminalId);
     setResult(next);
   };
+
+  useEffect(() => {
+    onTerminalIdChange.current?.(result.terminalId);
+  }, [result.terminalId]);
 
   useEffect(() => {
     if (result.state !== "running") setRunningProgram(undefined);
