@@ -175,14 +175,31 @@ export function useFoldedControls(
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let frameId: number | undefined;
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        measure();
+      });
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(node);
     const leadNode = node.querySelector(".dock-tile__lead");
     if (leadNode !== null) observer.observe(leadNode);
     for (const ruler of node.querySelectorAll("[data-ruler], [data-node-ruler]")) {
       observer.observe(ruler);
     }
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
     // `key` stands for everything about the items that changes their width.
   }, [bar, key, trailing]);
   return fold;

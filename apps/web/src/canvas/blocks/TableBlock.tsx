@@ -1,3 +1,4 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, MessageSquare, Pin } from "../../ui/icons";
 import {
@@ -16,6 +17,9 @@ import { OctantSelectField, type OctantSelectOption } from "../../ui/base/Octant
 import { formatCanvasValue } from "../canvasRuntime";
 import { PathLabel } from "./ReferenceBlocks";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+
+const TABLE_VIRTUALIZE_THRESHOLD = 50;
+const TABLE_ROW_ESTIMATE_PX = 34;
 
 type TableBlockShape = Extract<CanvasBlock, { readonly kind: "table" }>;
 type ColumnId = CanvasTableColumn["id"];
@@ -266,6 +270,7 @@ export function TableBlock({
     ),
   ];
 
+  const pinnedKey = pinnedVisible.map(({ column }) => String(column.id)).join("\0");
   // A pinned cell sticks at the width of everything pinned before it, which
   // only the drawn header knows: column widths follow their content.
   useLayoutEffect(() => {
@@ -287,7 +292,21 @@ export function TableBlock({
     const observer = new ResizeObserver(measure);
     if (grid.current !== null) observer.observe(grid.current);
     return () => observer.disconnect();
+  }, [pinnedKey, commentable, visible.length]);
+
+  const scrollRegionRef = useRef<HTMLDivElement>(null);
+  const virtualizeRows = grouped === undefined && ordered.length > TABLE_VIRTUALIZE_THRESHOLD;
+  const rowVirtualizer = useVirtualizer({
+    count: virtualizeRows ? ordered.length : 0,
+    getScrollElement: () => scrollRegionRef.current,
+    estimateSize: () => TABLE_ROW_ESTIMATE_PX,
+    overscan: 10,
   });
+  const virtualRowItems = virtualizeRows ? rowVirtualizer.getVirtualItems() : [];
+  const firstVirtualRow = virtualRowItems[0];
+  const lastVirtualRow = virtualRowItems[virtualRowItems.length - 1];
+  const useVirtualWindow =
+    virtualizeRows && firstVirtualRow !== undefined && lastVirtualRow !== undefined;
 
   const pinStyle = (columnId: ColumnId) => {
     const left = pinOffsets.get(String(columnId));
@@ -575,6 +594,7 @@ export function TableBlock({
       <div
         aria-label="Table data"
         className="canvas-block__table-scroll"
+        ref={scrollRegionRef}
         role="region"
         tabIndex={0}
       >
@@ -627,7 +647,42 @@ export function TableBlock({
               </tr>
             </tbody>
           ) : grouped === undefined ? (
-            <tbody>{ordered.map(renderRow)}</tbody>
+            <tbody>
+              {useVirtualWindow ? (
+                <>
+                  {firstVirtualRow.start > 0 ? (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={columnCount}
+                        style={{
+                          height: `${String(firstVirtualRow.start)}px`,
+                          padding: 0,
+                          border: 0,
+                        }}
+                      />
+                    </tr>
+                  ) : null}
+                  {virtualRowItems.map((item) => {
+                    const row = ordered[item.index];
+                    return row === undefined ? null : renderRow(row);
+                  })}
+                  {rowVirtualizer.getTotalSize() - lastVirtualRow.end > 0 ? (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={columnCount}
+                        style={{
+                          height: `${String(rowVirtualizer.getTotalSize() - lastVirtualRow.end)}px`,
+                          padding: 0,
+                          border: 0,
+                        }}
+                      />
+                    </tr>
+                  ) : null}
+                </>
+              ) : (
+                ordered.map(renderRow)
+              )}
+            </tbody>
           ) : (
             <Fragment>{grouped.map(renderGroup)}</Fragment>
           )}

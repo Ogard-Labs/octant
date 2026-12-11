@@ -866,7 +866,11 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   );
   if (!hasMenu) {
     return (
-      <div className="sidebar-navigation__thread-row">
+      <div
+        className="sidebar-navigation__thread-row"
+        data-has-actions={inlineActions ? "true" : undefined}
+        data-has-lineage={lineageMark === undefined ? undefined : "true"}
+      >
         {lineageMark}
         {wrappedRow}
         {inlineActions ? (
@@ -1107,7 +1111,11 @@ export function ThreadRowContextMenu(props: {
   // Each opening, so a menu that failed to load says so again when reopened.
   const [asked, setAsked] = useState(0);
   return (
-    <div className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}>
+    <div
+      className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}
+      data-has-actions={props.inlineActions ? "true" : undefined}
+      data-has-lineage={props.leading === undefined ? undefined : "true"}
+    >
       {props.leading}
       <OctantContextMenuRoot
         onOpenChange={(next) => {

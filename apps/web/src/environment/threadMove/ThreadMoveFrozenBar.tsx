@@ -71,7 +71,9 @@ export function ThreadMoveFrozenBar(props: {
             className="thread-move-frozen__progress"
             role="progressbar"
           >
-            <span style={{ width: `${String(value)}%` }} />
+            <span
+              style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, value)) / 100)})` }}
+            />
           </div>
         }
         title={`Moving to ${sending.destinationName}`}

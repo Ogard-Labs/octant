@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { openPdf, type PdfPages } from "./pdfDocument";
 
 /**
@@ -43,6 +43,76 @@ const FAILURE_COPY: Readonly<Record<PdfViewerFailure, string>> = {
  * memory. A file that is too large, asks for a password or cannot be parsed
  * says which, and the dialog around it keeps Download.
  */
+interface SharedPageObservers {
+  readonly observeNear: (element: Element, onChange: (near: boolean) => void) => () => void;
+  readonly observeWidth: (element: Element, onChange: (width: number) => void) => () => void;
+}
+
+function createSharedPageObservers(region: HTMLElement): {
+  readonly observers: SharedPageObservers;
+  readonly disconnect: () => void;
+} {
+  const nearListeners = new Map<Element, (near: boolean) => void>();
+  const widthListeners = new Map<Element, (width: number) => void>();
+
+  const intersection =
+    typeof IntersectionObserver === "undefined"
+      ? undefined
+      : new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              nearListeners.get(entry.target)?.(entry.isIntersecting);
+            }
+          },
+          { root: region, rootMargin: DRAW_AHEAD },
+        );
+
+  const resize =
+    typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            const shown = Math.round(entry.contentRect.width);
+            if (shown > 0) widthListeners.get(entry.target)?.(shown);
+          }
+        });
+
+  return {
+    observers: {
+      observeNear(element, onChange) {
+        if (intersection === undefined) {
+          onChange(true);
+          return () => undefined;
+        }
+        nearListeners.set(element, onChange);
+        intersection.observe(element);
+        return () => {
+          nearListeners.delete(element);
+          intersection.unobserve(element);
+        };
+      },
+      observeWidth(element, onChange) {
+        if (resize === undefined) {
+          onChange(UNMEASURED_PAGE_WIDTH);
+          return () => undefined;
+        }
+        widthListeners.set(element, onChange);
+        resize.observe(element);
+        return () => {
+          widthListeners.delete(element);
+          resize.unobserve(element);
+        };
+      },
+    },
+    disconnect() {
+      intersection?.disconnect();
+      resize?.disconnect();
+      nearListeners.clear();
+      widthListeners.clear();
+    },
+  };
+}
+
 export default function PdfAttachmentViewer(props: {
   readonly name: string;
   readonly bytes: number | undefined;
@@ -54,6 +124,14 @@ export default function PdfAttachmentViewer(props: {
     tooLarge ? { status: "failed", reason: "too-large" } : { status: "reading" },
   );
   const [region, setRegion] = useState<HTMLDivElement | null>(null);
+  const shared = useMemo(
+    () => (region === null ? undefined : createSharedPageObservers(region)),
+    [region],
+  );
+  useEffect(() => {
+    if (shared === undefined) return;
+    return () => shared.disconnect();
+  }, [shared]);
 
   useEffect(() => {
     if (tooLarge) return;
@@ -118,15 +196,15 @@ export default function PdfAttachmentViewer(props: {
         // here to scroll them.
         tabIndex={0}
       >
-        {region === null
+        {shared === undefined
           ? null
           : Array.from({ length: shown }, (_, index) => (
               <PdfPage
                 key={index}
+                observers={shared.observers}
                 pageCount={pages.pageCount}
                 pageNumber={index + 1}
                 pages={pages}
-                region={region}
               />
             ))}
       </div>
@@ -144,10 +222,10 @@ function PdfPage(props: {
   readonly pages: PdfPages;
   readonly pageNumber: number;
   readonly pageCount: number;
-  /** The scrolling region, which clips the pages: what "near view" is measured against. */
-  readonly region: HTMLElement;
+  /** Shared region-scoped observers so a long PDF holds O(1) observers instead of O(N). */
+  readonly observers: SharedPageObservers;
 }) {
-  const { pages, pageNumber, region } = props;
+  const { pages, pageNumber, observers } = props;
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
@@ -162,36 +240,14 @@ function PdfPage(props: {
   useEffect(() => {
     const element = frame.current;
     if (element === null) return;
-    // Without an observer (a test's document) every page is drawn.
-    if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const last = entries.at(-1);
-        if (last !== undefined) setNear(last.isIntersecting);
-      },
-      { root: region, rootMargin: DRAW_AHEAD },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [region]);
+    return observers.observeNear(element, setNear);
+  }, [observers]);
 
   useEffect(() => {
     const element = frame.current;
     if (element === null) return;
-    if (typeof ResizeObserver === "undefined") {
-      setWidth(UNMEASURED_PAGE_WIDTH);
-      return;
-    }
-    const observer = new ResizeObserver((entries) => {
-      const shown = Math.round(entries.at(-1)?.contentRect.width ?? 0);
-      if (shown > 0) setWidth(shown);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    return observers.observeWidth(element, setWidth);
+  }, [observers]);
 
   useEffect(() => {
     const target = canvas.current;

@@ -235,25 +235,10 @@ function createGlPainter(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext):
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (program !== undefined) gl.deleteProgram(program);
       if (vertexArray !== null) gl.deleteVertexArray(vertexArray);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
       program = undefined;
     },
   };
-}
-
-function shadersCompile(gl: WebGL2RenderingContext): boolean {
-  const vertex = gl.createShader(gl.VERTEX_SHADER);
-  const fragment = gl.createShader(gl.FRAGMENT_SHADER);
-  if (vertex === null || fragment === null) return false;
-  gl.shaderSource(vertex, FLOWING_VERTEX_SHADER);
-  gl.compileShader(vertex);
-  gl.shaderSource(fragment, FLOWING_FRAGMENT_SHADER);
-  gl.compileShader(fragment);
-  const compiled =
-    gl.getShaderParameter(vertex, gl.COMPILE_STATUS) === true &&
-    gl.getShaderParameter(fragment, gl.COMPILE_STATUS) === true;
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  return compiled;
 }
 
 /**
@@ -274,17 +259,13 @@ export function runFlowingField(
     powerPreference: "low-power",
     preserveDrawingBuffer: false,
   };
-  const probe = document.createElement("canvas").getContext("webgl2", attributes);
   let painter: FlowingPainter | undefined;
-  if (probe !== null) {
+  const gl = canvas.getContext("webgl2", attributes);
+  if (gl !== null) {
     try {
-      const compiled = shadersCompile(probe);
-      probe.getExtension("WEBGL_lose_context")?.loseContext();
-      if (compiled) {
-        const gl = canvas.getContext("webgl2", attributes);
-        if (gl !== null) painter = createGlPainter(canvas, gl);
-      }
+      painter = createGlPainter(canvas, gl);
     } catch {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
       painter = undefined;
     }
   }
@@ -396,13 +377,22 @@ export function runFlowingField(
   };
   document.addEventListener("visibilitychange", visibility);
 
+  let refitTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
     fit();
     draw(performance.now());
   };
-  const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(refit);
+  const scheduleRefit = () => {
+    if (refitTimer !== undefined) clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      refitTimer = undefined;
+      refit();
+    }, 100);
+  };
+  const observer =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
   observer?.observe(root);
-  const stopPixelRatio = watchDisplayPixelRatio(refit);
+  const stopPixelRatio = watchDisplayPixelRatio(scheduleRefit);
 
   const intersect =
     typeof IntersectionObserver === "undefined"
@@ -428,6 +418,7 @@ export function runFlowingField(
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     if (nextFrame !== undefined) clearTimeout(nextFrame);
+    if (refitTimer !== undefined) clearTimeout(refitTimer);
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     stopPixelRatio();

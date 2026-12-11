@@ -1,7 +1,11 @@
-import { useMemo } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useMemo, useRef, useState } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildTableViewModel } from "./previewChunkModel";
+
+const PREVIEW_TABLE_VIRTUALIZE_THRESHOLD = 50;
+const PREVIEW_TABLE_ROW_ESTIMATE_PX = 32;
 
 const DELIMITER_LABEL: Record<string, string> = {
   ",": "CSV",
@@ -13,19 +17,34 @@ const DELIMITER_LABEL: Record<string, string> = {
 /**
  * Read-only CSV/TSV preview viewer. Renders the row grid as a sticky-
  * header table with detected-delimiter metadata and a visible fidelity
- * notice when the render budget truncated the grid. Cells are focusable
- * for accessibility and selection.
+ * notice when the render budget truncated the grid. Uses roving focus
+ * across cells and virtualizes large tables.
  */
 export function TableViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
   const model = useMemo(() => buildTableViewModel(props.chunks), [props.chunks]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [activeCell, setActiveCell] = useState<{ readonly row: number; readonly col: number }>({
+    row: -1,
+    col: 0,
+  });
   const rowCount = model.rows.length;
-  const columnCount = model.rows.reduce((max, row) => Math.max(max, row.length), 0);
+  const columnCount = useMemo(
+    () => model.rows.reduce((max, row) => Math.max(max, row.length), 0),
+    [model.rows],
+  );
   const header = model.rows[0] ?? [];
-  const body = model.rows.slice(1);
+  const body = useMemo(() => model.rows.slice(1), [model.rows]);
   const delimiterLabel = DELIMITER_LABEL[model.delimiter] ?? "Delimited";
+  const virtualize = body.length > PREVIEW_TABLE_VIRTUALIZE_THRESHOLD;
+  const virtualizer = useVirtualizer({
+    count: virtualize ? body.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => PREVIEW_TABLE_ROW_ESTIMATE_PX,
+    overscan: 10,
+  });
 
   if (rowCount === 0) {
     return (
@@ -37,6 +56,25 @@ export function TableViewer(props: {
       </section>
     );
   }
+
+  const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
+  const firstItem = virtualItems[0];
+  const lastItem = virtualItems[virtualItems.length - 1];
+  const useVirtualWindow = virtualize && firstItem !== undefined && lastItem !== undefined;
+
+  const renderBodyRow = (row: ReadonlyArray<string>, r: number) => (
+    <tr key={r}>
+      {Array.from({ length: columnCount }, (_, c) => (
+        <td
+          key={c}
+          onFocus={() => setActiveCell({ row: r, col: c })}
+          tabIndex={activeCell.row === r && activeCell.col === c ? 0 : -1}
+        >
+          {row[c] ?? ""}
+        </td>
+      ))}
+    </tr>
+  );
 
   return (
     <section className="preview-viewer" aria-label="Table preview">
@@ -51,7 +89,7 @@ export function TableViewer(props: {
           <span>{columnCount} columns</span>
         </div>
       </div>
-      <div className="preview-viewer__body preview-viewer__body--flush">
+      <div className="preview-viewer__body preview-viewer__body--flush" ref={scrollRef}>
         <table className="preview-table datatable" aria-label={props.manifest.target.displayName}>
           <caption>
             {delimiterLabel} preview of {props.manifest.target.displayName}: {rowCount} rows,{" "}
@@ -60,22 +98,48 @@ export function TableViewer(props: {
           <thead>
             <tr>
               {Array.from({ length: columnCount }, (_, c) => (
-                <th key={c} scope="col" tabIndex={0}>
+                <th
+                  key={c}
+                  onFocus={() => setActiveCell({ row: -1, col: c })}
+                  scope="col"
+                  tabIndex={activeCell.row === -1 && activeCell.col === c ? 0 : -1}
+                >
                   {header[c] ?? ""}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {body.map((row, r) => (
-              <tr key={r}>
-                {Array.from({ length: columnCount }, (_, c) => (
-                  <td key={c} tabIndex={0}>
-                    {row[c] ?? ""}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {useVirtualWindow ? (
+              <>
+                {firstItem.start > 0 ? (
+                  <tr aria-hidden="true">
+                    <td
+                      colSpan={Math.max(1, columnCount)}
+                      style={{ height: `${String(firstItem.start)}px`, padding: 0, border: 0 }}
+                    />
+                  </tr>
+                ) : null}
+                {virtualItems.map((item) => {
+                  const row = body[item.index];
+                  return row === undefined ? null : renderBodyRow(row, item.index);
+                })}
+                {virtualizer.getTotalSize() - lastItem.end > 0 ? (
+                  <tr aria-hidden="true">
+                    <td
+                      colSpan={Math.max(1, columnCount)}
+                      style={{
+                        height: `${String(virtualizer.getTotalSize() - lastItem.end)}px`,
+                        padding: 0,
+                        border: 0,
+                      }}
+                    />
+                  </tr>
+                ) : null}
+              </>
+            ) : (
+              body.map(renderBodyRow)
+            )}
           </tbody>
         </table>
       </div>

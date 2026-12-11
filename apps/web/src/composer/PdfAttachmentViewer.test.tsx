@@ -28,10 +28,16 @@ class FakeObserver {
   takeRecords() {
     return [];
   }
-  show(isIntersecting: boolean) {
+  show(isIntersecting: boolean, index?: number) {
+    const chosen =
+      index === undefined
+        ? this.targets
+        : this.targets[index] === undefined
+          ? []
+          : [this.targets[index]];
     act(() => {
       this.callback(
-        this.targets.map((target) => ({ target, isIntersecting }) as IntersectionObserverEntry),
+        chosen.map((target) => ({ target, isIntersecting }) as IntersectionObserverEntry),
         this as unknown as IntersectionObserver,
       );
     });
@@ -78,13 +84,14 @@ describe("PDF attachment viewer", () => {
     );
 
     const region = await screen.findByRole("region", { name: "manual.pdf, 3 pages" });
-    await waitFor(() => expect(FakeObserver.all).toHaveLength(3));
+    await waitFor(() => expect(FakeObserver.all).toHaveLength(1));
+    await waitFor(() => expect(FakeObserver.all[0]?.targets).toHaveLength(3));
     // Near view is measured against the scrolling region that clips the pages.
-    expect(FakeObserver.all.every((observer) => observer.options?.root === region)).toBe(true);
+    expect(FakeObserver.all[0]?.options?.root).toBe(region);
     expect(draw).not.toHaveBeenCalled();
 
-    const [first] = FakeObserver.all;
-    first?.show(true);
+    const [shared] = FakeObserver.all;
+    shared?.show(true, 0);
     await waitFor(() => expect(draw).toHaveBeenCalledOnce());
     const canvas = within(region).getByRole("img", { name: "Page 1 of 3" }) as HTMLCanvasElement;
     const page = canvas.parentElement;
@@ -92,16 +99,16 @@ describe("PDF attachment viewer", () => {
     expect(canvas.width).toBe(600);
     expect(page?.style.aspectRatio).toMatch(/^0\.75/);
 
-    first?.show(false);
+    shared?.show(false, 0);
     expect(cancels[0]).toHaveBeenCalledOnce();
     expect(canvas.width).toBe(0);
     expect(canvas.height).toBe(0);
     expect(page).toHaveAttribute("data-state", "waiting");
     // The released page keeps the drawn page's proportions.
     expect(page?.style.aspectRatio).toMatch(/^0\.75/);
-    expect(first?.disconnected).toBe(false);
+    expect(shared?.disconnected).toBe(false);
 
-    first?.show(true);
+    shared?.show(true, 0);
     await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(page).toHaveAttribute("data-state", "drawn"));
     expect(canvas.width).toBe(600);

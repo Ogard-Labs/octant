@@ -234,6 +234,43 @@ export function DiagramBoard(props: DiagramBoardProps) {
     };
   };
 
+  const dragFrameRef = useRef<number | undefined>(undefined);
+  const pendingDragRef = useRef<
+    | { readonly kind: "pan"; readonly x: number; readonly y: number }
+    | { readonly kind: "node"; readonly nodeId: string; readonly x: number; readonly y: number }
+    | undefined
+  >(undefined);
+
+  const flushPendingDrag = useCallback(() => {
+    if (dragFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(dragFrameRef.current);
+      dragFrameRef.current = undefined;
+    }
+    const pending = pendingDragRef.current;
+    pendingDragRef.current = undefined;
+    if (pending === undefined) return;
+    if (pending.kind === "pan") {
+      setViewport((current) => ({ ...current, x: pending.x, y: pending.y }));
+      return;
+    }
+    setOverrides((current) => {
+      const next = new Map(current);
+      next.set(pending.nodeId, { x: pending.x, y: pending.y });
+      return next;
+    });
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (dragFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(dragFrameRef.current);
+      }
+      dragFrameRef.current = undefined;
+      pendingDragRef.current = undefined;
+    },
+    [],
+  );
+
   const onPointerMove = (event: PointerEvent<SVGElement>) => {
     const drag = dragRef.current;
     if (drag === undefined) return;
@@ -242,21 +279,32 @@ export function DiagramBoard(props: DiagramBoardProps) {
     const dy = (event.clientY - drag.startClientY) * factor;
     if (Math.abs(dx) + Math.abs(dy) > 0) drag.moved = true;
     if (drag.kind === "pan") {
-      setViewport((current) => ({ ...current, x: drag.startX - dx, y: drag.startY - dy }));
+      pendingDragRef.current = { kind: "pan", x: drag.startX - dx, y: drag.startY - dy };
+    } else if (drag.nodeId !== undefined) {
+      pendingDragRef.current = {
+        kind: "node",
+        nodeId: drag.nodeId,
+        x: Math.round(drag.startX + dx),
+        y: Math.round(drag.startY + dy),
+      };
+    } else {
       return;
     }
-    if (drag.nodeId === undefined) return;
-    const nodeId = drag.nodeId;
-    setOverrides((current) => {
-      const next = new Map(current);
-      next.set(nodeId, { x: Math.round(drag.startX + dx), y: Math.round(drag.startY + dy) });
-      return next;
+    if (typeof requestAnimationFrame !== "function") {
+      flushPendingDrag();
+      return;
+    }
+    if (dragFrameRef.current !== undefined) return;
+    dragFrameRef.current = requestAnimationFrame(() => {
+      dragFrameRef.current = undefined;
+      flushPendingDrag();
     });
   };
 
   const onPointerUp = (event: PointerEvent<SVGElement>) => {
     const drag = dragRef.current;
     dragRef.current = undefined;
+    flushPendingDrag();
     if (drag === undefined) return;
     releasePointer(event);
     if (drag.kind !== "node" || drag.nodeId === undefined || !drag.moved) return;
