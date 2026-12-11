@@ -16,7 +16,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 export const ThemeMode = Schema.Literals(["system", "light", "dark"]);
 export type ThemeMode = typeof ThemeMode.Type;
 
-export const ThemeDensity = Schema.Literals(["comfortable", "compact"]);
+export const ThemeDensity = Schema.Literals(["compact", "comfortable", "spacious"]);
 export type ThemeDensity = typeof ThemeDensity.Type;
 
 export const ThemeTranslucency = Schema.Literals(["translucent", "opaque"]);
@@ -514,7 +514,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
       // The platform face (SF Pro on a Mac): it is what makes Octant read as
       // a native app. Geist stays bundled as a choice on Settings › Text.
       family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-      size: 14,
+      size: 13,
       weight: 400,
     },
     editor: {

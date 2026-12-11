@@ -34,14 +34,14 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
-  it("saves a chosen accent colour with dark ink on it, and Blue puts the theme's own back", async () => {
+  it("saves a chosen accent colour with dark ink on it, and Cobalt puts the theme's own back", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();
     const { rerender } = render(
       <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
     );
 
-    expect(screen.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Cobalt" })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: "Clay" }));
     expect(applyPatch).toHaveBeenLastCalledWith({
       semanticOverrides: [
@@ -65,7 +65,7 @@ describe("ThemeAppearanceEditor", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: "Clay" })).toHaveAttribute("aria-checked", "true");
-    await user.click(screen.getByRole("radio", { name: "Blue" }));
+    await user.click(screen.getByRole("radio", { name: "Cobalt" }));
     expect(applyPatch).toHaveBeenLastCalledWith({ semanticOverrides: [] });
   });
 

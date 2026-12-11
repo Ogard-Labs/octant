@@ -56,13 +56,13 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantThemeMode).toBe("light");
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
     expect(root.style.getPropertyValue("--octant-surface")).toBe("#ffffff");
-    expect(root.style.getPropertyValue("--octant-surface-raised")).toBe("#fdfdfc");
+    expect(root.style.getPropertyValue("--octant-surface-raised")).toBe("#fcfcfb");
     expect(root.style.getPropertyValue("--octant-surface-muted")).toBe("#f0f0ef");
     expect(root.style.getPropertyValue("--octant-border-subtle")).toBe("#e0e0de");
-    expect(root.style.getPropertyValue("--octant-focus")).toBe("#1f6f96");
+    expect(root.style.getPropertyValue("--octant-focus")).toBe("#0169cc");
     expect(root.style.getPropertyValue("--octant-palette-green")).toBe("#41761c");
     expect(root.style.getPropertyValue("--octant-sidebar-translucent-subtle")).toBe(
-      "color-mix(in srgb, #fafaf9 88%, transparent)",
+      "color-mix(in srgb, #f8f8f7 88%, transparent)",
     );
     expect(root.style.getPropertyValue("--octant-workspace-translucent-subtle")).toBe(
       "color-mix(in srgb, #ffffff 88%, transparent)",
@@ -384,7 +384,7 @@ describe("ThemeSettingsProvider", () => {
         </ThemeSettingsProvider>,
       );
       expect(setApprovalSurfacePalette).toHaveBeenCalledWith(
-        expect.objectContaining({ mode: "dark", surface: "#232323" }),
+        expect.objectContaining({ mode: "dark", surface: "#1b1b1e" }),
       );
       result.unmount();
     } finally {

@@ -141,8 +141,8 @@ describe("window glass", () => {
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x14, 0x14, 0x14] : [0xf3, 0xf3, 0xf3]);
-        expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
+        expect(ground).toEqual(mode === "dark" ? [0x0d, 0x0d, 0x0f] : [0xf1, 0xf1, 0xf0]);
+        expect(sheet).toEqual(mode === "dark" ? [0x17, 0x17, 0x19] : [0xfe, 0xfe, 0xfe]);
       }
     }
   });

@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { WindowChrome } from "./WindowChrome";
 
 it("holds no controls at the sheet's corner and lets every press through to the header", () => {
@@ -552,8 +551,8 @@ describe("WindowChrome", () => {
   });
 
   it("keeps semantic shell borders and controls restrained", () => {
-    expect(cssRule(":root")).toContain("--octant-border: #303030;");
-    expect(cssRule(":root")).toContain("--octant-border-strong: #4d4d4d;");
+    expect(cssRule(":root")).toContain("--octant-border: #28282d;");
+    expect(cssRule(":root")).toContain("--octant-border-strong: #43434a;");
     // The window's controls stand on the ground over the rail and the list:
     // the sheet's inset down and one header tall, so they centre where the
     // sheet's headers do, with nothing drawn round them.

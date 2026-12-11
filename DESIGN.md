@@ -124,36 +124,37 @@ one decorative thing is the [application ground](docs/design/application-ground.
 
 ## Foundations
 
-Sizes are written at the 13px reference size unless a passage says "at the default"; the default interface size is 14px (maintainer request 2026-11-15: text read weak beside its icons at 13px), so every type token is drawn at 14/13 of its step, rounded to a whole pixel ([Type](#type)). Type and control heights scale
+Sizes are written at the 13px default interface size (maintainer request 2026-12-11: tighten default UI density and restore crisp contrast), so `--oct-text-step` is `1` at the default and every type token scales smoothly and rounds to a whole pixel ([Type](#type)). Type and control heights scale
 with the Appearance interface size; spacing, icons and radii do not.
 
 ### Colour roles and surfaces
 
 The theme roles live in `packages/theme/src/tokens.ts`; the renderer fallback in
-`apps/web/src/styles.css` mirrors them exactly. Text is three greys and never a
-fourth.
+`apps/web/src/styles.css` mirrors them exactly. Dark mode uses a deep obsidian
+ground with crisp silver-white strong ink and an electric Cobalt blue default
+accent; light mode uses clean paper surfaces with crisp dark ink.
 
 | Role                   | CSS variable                 | Dark      | Light     | Use                                                                                                                                                                 |
 | ---------------------- | ---------------------------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application background | `--octant-app-background`    | `#151515` | `#fafaf9` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
-| Sidebar                | `--octant-sidebar(-opaque)`  | `#101010` | `#fafaf9` | Source of the window's ground; sidebar role                                                                                                                         |
-| Workspace              | `--octant-workspace`         | `#1a1a1a` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
-| Floating               | `--octant-floating`          | `#232323` | `#fdfdfc` | Source of the float tone                                                                                                                                            |
-| Control                | `--octant-control`           | `#2b2b2b` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
-| Control hover          | `--octant-control-hover`     | `#333333` | `#e2e2e1` | Pointed-at control                                                                                                                                                  |
-| Control pressed        | `--octant-control-pressed`   | `#3b3b3b` | `#d3d3d2` | Pressed control                                                                                                                                                     |
-| Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
-| Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
-| Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
-| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
-| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
-| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#58585c` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
-| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
-| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
-| Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | A mark on what is chosen (a checked box, a slider); never a button's fill                                                                                           |
-| Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
-| Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
-| Selection              | `--octant-selection`         | `#2c2c2c` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
+| Application background | `--octant-app-background`    | `#0e0e0f` | `#f8f8f7` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
+| Sidebar                | `--octant-sidebar(-opaque)`  | `#0b0b0c` | `#f8f8f7` | Source of the window's ground; sidebar role                                                                                                                         |
+| Workspace              | `--octant-workspace`         | `#121214` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
+| Floating               | `--octant-floating`          | `#1b1b1e` | `#fcfcfb` | Source of the float tone                                                                                                                                            |
+| Control                | `--octant-control`           | `#222226` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
+| Control hover          | `--octant-control-hover`     | `#2b2b30` | `#e4e4e3` | Pointed-at control                                                                                                                                                  |
+| Control pressed        | `--octant-control-pressed`   | `#34343a` | `#d6d6d5` | Pressed control                                                                                                                                                     |
+| Border                 | `--octant-border`            | `#28282d` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
+| Strong border          | `--octant-border-strong`     | `#43434a` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
+| Strong divider         | `--octant-divider-strong`    | `#8a8a92` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
+| Strong text            | `--octant-text-strong`       | `#f5f5f7` | `#0d0d0f` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#e2e2e6` | `#27272a` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
+| Secondary text         | `--octant-text-secondary`    | `#a6a6ae` | `#52525b` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Muted text             | `--octant-text-muted`        | `#82828a` | `#6b6b74` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Accent                 | `--octant-accent`            | `#1f6feb` | `#0169cc` | Checked switches, checked boxes, sliders, active scheme ring, unread marks; primary solid buttons take `--octant-text-strong`                                       |
+| Accent text            | `--octant-accent-text`       | `#58a6ff` | `#0169cc` | Accent as text, held to 4.5:1                                                                                                                                       |
+| Accent foreground      | `--octant-accent-foreground` | `#ffffff` | `#ffffff` | Text and checked switch thumb on the accent fill                                                                                                                    |
+| Selection              | `--octant-selection`         | `#242429` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
 | Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                                                      |
 
 **Pull-request roles.** `--oct-pr-open`, `--oct-pr-merged`, `--oct-pr-closed`,

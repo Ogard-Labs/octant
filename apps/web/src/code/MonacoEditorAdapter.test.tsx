@@ -275,7 +275,7 @@ describe("MonacoEditorAdapter", () => {
       </ThemeSettingsProvider>,
     );
     expect(live.setColors).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: "dark", background: "#1a1a1a" }),
+      expect.objectContaining({ mode: "dark", background: "#121214" }),
     );
     expect(mount).toHaveBeenCalledOnce();
   });

@@ -1892,6 +1892,7 @@ textarea.settings-view__text-input {
 
 .settings-scheme__card[aria-checked="true"] {
   background: var(--secondary);
+  box-shadow: inset 0 0 0 1.5px var(--octant-accent);
 }
 
 .settings-scheme__card[aria-checked="true"] .settings-scheme__label::before {

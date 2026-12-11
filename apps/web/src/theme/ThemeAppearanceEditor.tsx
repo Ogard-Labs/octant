@@ -256,8 +256,9 @@ export function ThemeAppearanceEditor(props: {
                   }}
                   value={[shownDensity]}
                 >
-                  <OctantToggleGroupItem value="comfortable">Comfortable</OctantToggleGroupItem>
                   <OctantToggleGroupItem value="compact">Compact</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="comfortable">Comfortable</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="spacious">Spacious</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
@@ -474,15 +475,15 @@ function runsOnMac(): boolean {
 
 const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>> = {
   light: {
-    ground: decodeThemeHexColor("#f4f4f2"),
-    ink: decodeThemeHexColor("#1c1c1e"),
-    accent: decodeThemeHexColor("#1f6f96"),
+    ground: decodeThemeHexColor("#f8f8f7"),
+    ink: decodeThemeHexColor("#0d0d0f"),
+    accent: decodeThemeHexColor("#0169cc"),
     contrast: "standard",
   },
   dark: {
-    ground: decodeThemeHexColor("#161616"),
-    ink: decodeThemeHexColor("#ececec"),
-    accent: decodeThemeHexColor("#6aa9d6"),
+    ground: decodeThemeHexColor("#121214"),
+    ink: decodeThemeHexColor("#f5f5f7"),
+    accent: decodeThemeHexColor("#1f6feb"),
     contrast: "standard",
   },
 };
