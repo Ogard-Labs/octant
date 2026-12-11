@@ -508,6 +508,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
                           setLocalFocusRequest((current) => current + 1);
                         }
                       }}
+                      onMouseDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
+                      onPointerDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
                       title=""
                     />
                   </OctantTooltip>

@@ -897,6 +897,18 @@ describe("ShellSidebar", () => {
       expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
     });
 
+    it("collapses an empty focused search field when its header toggle is clicked again", async () => {
+      const user = userEvent.setup();
+      render(<SearchingSidebar search={vi.fn(async () => NO_HITS)} />);
+      const toggle = screen.getByRole("button", { name: "Search threads" });
+      await user.click(toggle);
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      expect(field).toHaveFocus();
+
+      await user.click(toggle);
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
+    });
+
     it("says so when message search is unavailable", async () => {
       const user = userEvent.setup();
       render(
