@@ -196,6 +196,26 @@ html:not([data-octant-reduced-transparency="true"])
   );
 }
 
+/* Under forced colours a plain pane's scrollbar falls back to the system's
+   (styles.css). Neither editor nor terminal offers a forced-colours option and
+   both inject their theme slider rules after this stylesheet, so override them
+   here with system palette colours so thumbs stay distinguishable on Canvas. */
+@media (forced-colors: active) {
+  .monaco-scrollable-element > .scrollbar > .slider,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+
+  .monaco-scrollable-element > .scrollbar > .slider:hover,
+  .monaco-scrollable-element > .scrollbar > .slider.active,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+}
+
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of
    it: a gutter as wide as the button and its inset, so no line runs under it.
    Without it the button covered the end of the first lines. */
