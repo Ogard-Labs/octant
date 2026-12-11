@@ -133,6 +133,8 @@ export interface WorkComposerAdapterProps {
   readonly extensionClient?: ExtensionClient;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Allows submitting with no Project so the host makes a scratch folder for this thread. */
+  readonly allowNoProject?: boolean;
   readonly onAttachFolder?: () => void;
   /** The line at the column's foot: New thread's counts and the way Home. */
   readonly foot?: ReactNode;
@@ -326,10 +328,10 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
-      // A Work thread belongs to a Project, so the first turn
-      // cannot start until one is chosen. Refusing here, with a visible reason,
-      // is what makes the Project control a requirement rather than a suggestion.
-      if (!hasFolder) {
+      // A Work thread belongs to a Project. Unless the host supports making a
+      // scratch folder for No project, refuse here with a visible reason so the
+      // Project control reads as a requirement rather than a suggestion.
+      if (!hasFolder && props.allowNoProject !== true) {
         setProjectRequired(true);
         return;
       }

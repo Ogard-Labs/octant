@@ -95,6 +95,12 @@ export interface ThreadMoveRequest {
   readonly checkoutAvailability?: CodeCheckoutIdentity["availability"];
 }
 
+/** The scratch Project whose Turn into project dialog is open. */
+export interface PromoteScratchProjectRequest {
+  readonly projectId: ProjectId;
+  readonly threadTitle: string;
+}
+
 export type ShellActions = {
   readonly activateContentTab: ShellController["activateContentTab"];
   readonly activatePane: ShellController["activatePane"];
@@ -176,6 +182,10 @@ export type ShellActions = {
    * sidebar that owns the request.
    */
   readonly requestMoveToProject: (request: ThreadMoveRequest | undefined) => void;
+  /** Opens the Turn into project dialog for a scratch-folder Work thread. */
+  readonly requestPromoteScratchProject: (
+    request: PromoteScratchProjectRequest | undefined,
+  ) => void;
   readonly noteCanvasReferences: NonNullable<WorkspaceViewProps["onCanvasReferencesObserved"]>;
   readonly noteHandedOffDocument: (mode: OctantMode, threadId: string, canvasId: string) => void;
   readonly onComputerUseSessionChange: NonNullable<

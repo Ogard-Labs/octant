@@ -26,7 +26,7 @@ const ReviewOutsideContentDialog = lazy(() =>
 /**
  * The thread a pane shows, for the composer inside it. Absent where a composer
  * has no thread yet, where the thread lives on another host, and wherever the
- * window is not a local one.
+ * session does not act as the host's person.
  */
 export interface OutsideContentThread extends ExternalContentThread {
   readonly client: ContextClient;
@@ -53,8 +53,8 @@ const OutsideContentMarkContext = createContext<OutsideContentMark | undefined>(
  * Owns the mark of the thread a pane shows, for the two places that say it
  * (the Environment panel's row and the icon in the composer's row) and for the
  * one review dialog both open. Server-owned: this only reads the mark and
- * sends the person's clear. A paired device is refused the read, so it never
- * shows a mark.
+ * sends the person's clear. Any session the host does not take as its own
+ * person is refused the read, so it never shows a mark.
  */
 export function OutsideContentProvider(props: {
   readonly thread: OutsideContentThread | undefined;

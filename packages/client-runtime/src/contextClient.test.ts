@@ -441,6 +441,29 @@ describe("ContextClient and a thread's outside-content mark", () => {
       remote.clearExternalContent({ mode: "code", threadId, expectedVersion: 2 }),
     ).rejects.toMatchObject({ category: "unavailable" });
     expect(fetch).not.toHaveBeenCalled();
+
+    const gatedOff = createContextClient({
+      ...options,
+      baseUrl: "http://127.0.0.1",
+      externalContentAvailable: false,
+    });
+    expect(gatedOff.externalContentAvailable).toBe(false);
+    await expect(gatedOff.readExternalContent({ mode: "code", threadId })).rejects.toMatchObject({
+      category: "unavailable",
+    });
+    await expect(
+      gatedOff.clearExternalContent({ mode: "code", threadId, expectedVersion: 2 }),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(fetch).not.toHaveBeenCalled();
+
+    const gatedOn = createContextClient({
+      ...options,
+      baseUrl: "https://host.example.test",
+      externalContentAvailable: true,
+    });
+    expect(gatedOn.externalContentAvailable).toBe(true);
+    await expect(gatedOn.readExternalContent({ mode: "code", threadId })).resolves.toEqual(state);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("reports a paired device's refusal as unauthorized", async () => {

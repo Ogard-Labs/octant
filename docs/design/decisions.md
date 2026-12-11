@@ -4409,7 +4409,7 @@ Not built yet:
 
 - The rest of hub coordination, beyond guests and windows reaching spokes directly: designed, not built.
 - Image attachments in a session on another computer: not built.
-- The hub telling its own window about a spoke or standby it added: not built. A real phone is a maintainer check.
+- Real-phone push delivery for new-device alerts: maintainer check still owed (hub window and connected-device alerts for added spokes, standbys, windows, and direct pairings are built).
 - The load level beside the roster in a window: not built.
 
 Status: Partly built. Since: 2026-11-19. Detail: [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work) and [decisions](hub-and-spokes.md#decisions).
