@@ -17,8 +17,15 @@ import type {
 } from "@octant/contracts";
 import { classifyRemoteSourceClass, normalizePeerAddress } from "../remoteRequestFacts";
 import type { RequestTransportFacts } from "../server";
-import { acceptWebSocketUpgrade, type WebSocketLivenessOptions } from "../webSocketRelay";
+import {
+  acceptWebSocketUpgrade,
+  type WebSocketLivenessOptions,
+  type WebSocketMessage,
+  type WebSocketPeer,
+  type WebSocketPeerEvents,
+} from "../webSocketRelay";
 import { webSocketByteStream } from "../relayedConnection";
+import type { RelayTunnelEnd } from "./hubRelayService";
 import type { HubStatePort, SpokeRelayState } from "./hubStateStore";
 
 export interface RelayDevice {
@@ -33,8 +40,10 @@ export type SpokeRelayHubAnswer =
   | { readonly taken: true; readonly relay?: RelayAddress };
 
 export interface SpokeRelayHubPort {
-  /** Sends the hub this host's list. */
+  /** Sends the hub (and named standbys when Standby is ticked) this host's list. */
   readonly sendDevices: (update: HubRelayDevicesUpdate) => Promise<SpokeRelayHubAnswer>;
+  /** Whose copies this host sends to, so a changed standby order or grant triggers a resend. */
+  readonly recipients?: () => string;
 }
 
 export interface SpokeRelayServiceOptions {
@@ -149,13 +158,17 @@ export class SpokeRelayService {
   }
 
   /**
-   * What was last sent, and to which hub: a spoke that follows a promoted hub
-   * keeps its devices, but the new hub has never heard of them.
+   * What was last sent, and to which hub and standbys: a spoke that follows a
+   * promoted hub or sees a new standby order resends even when its devices
+   * did not change.
    */
   #sendKey(fingerprints: ReadonlyArray<string>): string {
     const link = this.#options.state.load().link;
     const hub = link === undefined ? "" : `${String(link.hubMemberId)}@${link.hubOrigin}`;
-    return `${hub}#${fingerprints.join(",")}`;
+    const recipients = this.#options.hub.recipients?.();
+    return recipients === undefined
+      ? `${hub}#${fingerprints.join(",")}`
+      : `${hub}|${recipients}#${fingerprints.join(",")}`;
   }
 
   async publish(): Promise<void> {
@@ -257,7 +270,6 @@ export class SpokeRelayService {
       relayed: true,
       relayedDeviceFingerprint: input.deviceFingerprint,
     };
-    const serve = this.#options.serve;
     return {
       status: "accepted",
       response: acceptWebSocketUpgrade(
@@ -265,25 +277,91 @@ export class SpokeRelayService {
           protocol: undefined,
           open: (client) => {
             client.enableLiveness?.(this.#options.liveness);
-            const { stream, events } = webSocketByteStream(client);
-            const fingerprint = input.deviceFingerprint;
-            const held = this.#streams.get(fingerprint) ?? new Set<Duplex>();
-            held.add(stream);
-            this.#streams.set(fingerprint, held);
-            stream.once("close", () => {
-              held.delete(stream);
-              if (held.size === 0 && this.#streams.get(fingerprint) === held) {
-                this.#streams.delete(fingerprint);
-              }
-            });
-            if (!serve(stream, facts)) stream.destroy();
-            return events;
+            return this.#servePeer(client, input.deviceFingerprint, facts);
           },
           cancel: () => undefined,
         },
         { "cache-control": "no-store" },
       ),
     };
+  }
+
+  /**
+   * Opens a tunnel directly inside this host when a standing-in standby relays
+   * a device to itself, applying the same grant, pause, device-list, and cap
+   * checks as a network tunnel.
+   */
+  openLocalTunnel(input: {
+    readonly deviceFingerprint: string;
+  }):
+    | { readonly status: "accepted"; readonly tunnel: RelayTunnelEnd }
+    | { readonly status: "refused"; readonly kind: RelayTunnelRefusal } {
+    if (!this.#options.relayGranted()) return { status: "refused", kind: "relay-not-granted" };
+    if (this.#options.paused()) return { status: "refused", kind: "remote-access-paused" };
+    if (!this.#fingerprints().includes(input.deviceFingerprint)) {
+      return { status: "refused", kind: "device-not-listed" };
+    }
+    let open = 0;
+    for (const streams of this.#streams.values()) open += streams.size;
+    if (open >= TUNNELS_MAX) return { status: "refused", kind: "busy" };
+    const facts: RequestTransportFacts = {
+      listenerTrust: "remote",
+      sourceClass: "tailscale",
+      sourceKey: createHash("sha256").update(`relay|${input.deviceFingerprint}`).digest("hex"),
+      relayed: true,
+      relayedDeviceFingerprint: input.deviceFingerprint,
+    };
+    let closed = false;
+    let hubEvents: WebSocketPeerEvents | undefined;
+    let localEvents: WebSocketPeerEvents | undefined;
+    const localPeer: WebSocketPeer = {
+      send: (message: WebSocketMessage) => {
+        if (!closed) hubEvents?.message(message);
+      },
+      close: (code: number, reason: string) => {
+        if (closed) return;
+        closed = true;
+        hubEvents?.closed(code, reason);
+      },
+    };
+    const endpoint = {
+      start: (events: WebSocketPeerEvents) => {
+        if (closed) {
+          events.closed(1000, "");
+          return;
+        }
+        hubEvents = events;
+        localEvents = this.#servePeer(localPeer, input.deviceFingerprint, facts);
+      },
+      send: (message: WebSocketMessage) => {
+        if (!closed) localEvents?.message(message);
+      },
+      close: (code: number, reason: string) => {
+        if (closed) return;
+        closed = true;
+        localEvents?.closed(code, reason);
+      },
+    };
+    return { status: "accepted", tunnel: { endpoint, head: Buffer.alloc(0) } };
+  }
+
+  #servePeer(
+    client: WebSocketPeer,
+    deviceFingerprint: string,
+    facts: RequestTransportFacts,
+  ): WebSocketPeerEvents {
+    const { stream, events } = webSocketByteStream(client);
+    const held = this.#streams.get(deviceFingerprint) ?? new Set<Duplex>();
+    held.add(stream);
+    this.#streams.set(deviceFingerprint, held);
+    stream.once("close", () => {
+      held.delete(stream);
+      if (held.size === 0 && this.#streams.get(deviceFingerprint) === held) {
+        this.#streams.delete(deviceFingerprint);
+      }
+    });
+    if (!this.#options.serve(stream, facts)) stream.destroy();
+    return events;
   }
 
   #load(): SpokeRelayState {

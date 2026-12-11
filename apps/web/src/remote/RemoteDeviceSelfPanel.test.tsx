@@ -222,4 +222,28 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
       expect(screen.getByRole("button", { name: "Rotate this device's key" })).toBeDisabled(),
     );
   });
+
+  it("offers one-click reconnect with the new key when origin is provided", async () => {
+    const user = userEvent.setup();
+    const { bridge, server } = await readyBridge();
+    render(
+      <RemoteDeviceSelfPanel
+        bridge={bridge}
+        onRevoked={vi.fn()}
+        onSignedOut={vi.fn()}
+        origin={ORIGIN}
+        standing={{ actsAsHostPerson: true }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Rotate this device's key" }));
+    await user.click(screen.getByRole("button", { name: "Rotate key" }));
+
+    await screen.findByRole("status");
+    const reconnect = await screen.findByRole("button", { name: "Reconnect with new key" });
+    await user.click(reconnect);
+
+    await waitFor(() => expect(bridge.getState().kind).toBe("ready"));
+    expect(server.credentialGeneration()).toBe(2);
+  });
 });

@@ -230,7 +230,14 @@
     (a database client, a debugger), under the same proxy session.
     `POST /api/server-proxy/forwards` names either a port or a thread's listed
     server, as a grant names it (a thread's Local servers row, or a Running
-    services row), never both. The host reads who the device is from its own
+    services row), never both; `GET /api/server-proxy/forwards` lists the
+    asking device's active forwards for its current proxy session, and
+    `POST /api/server-proxy/forwards/close` stops one immediately (tearing down
+    live connections and journaling `remote-server.forward-closed@1` with
+    `reason: "device-closed"` and the device actor). Read-only devices and
+    agent grants are refused on all three routes, and paired-computer thread
+    port-forward controls appear only when `actsAsHostPerson && !readOnly`.
+    The host reads who the device is from its own
     record, never from the session. A device the host's own person paired may
     name any port. A device only the hub introduced must name a server
     (`source-required` otherwise), and the Act item grants it a forward only

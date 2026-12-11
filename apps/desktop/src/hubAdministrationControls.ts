@@ -104,6 +104,7 @@ const CertificateBody = Schema.Struct({
 
 export const HUB_ADMINISTRATION_OPERATIONS = {
   status: { method: "GET", path: "/api/desktop/hub/status" },
+  usage: { method: "GET", path: "/api/desktop/hub/usage" },
   enable: { method: "POST", path: "/api/desktop/hub/enable" },
   disable: { method: "POST", path: "/api/desktop/hub/disable" },
   "join-code": {

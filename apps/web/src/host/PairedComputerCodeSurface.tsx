@@ -26,7 +26,13 @@ import { PairedComputerConnectDialog } from "./PairedComputerConnectDialog";
 import { PairedComputerThreadServers } from "./PairedComputerThreadServers";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import type { RemoteServerGrantSource } from "@octant/contracts";
-import type { RemoteOpenMode, RemoteOpenOutcome } from "../home/runningServices";
+import type {
+  RemoteForwardCloseOutcome,
+  RemoteForwardListOutcome,
+  RemoteForwardOutcome,
+  RemoteOpenMode,
+  RemoteOpenOutcome,
+} from "../home/runningServices";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
 import { usePairedComposerStashScope } from "../remote/usePairedComposerStashScope";
 
@@ -57,6 +63,15 @@ export interface PairedComputerCodeSurfaceProps {
     source: RemoteServerGrantSource,
     mode: RemoteOpenMode,
   ) => Promise<RemoteOpenOutcome>;
+  /**
+   * Lists, opens, and stops loopback port forwards on that computer; offered
+   * only when this device acts as that computer's person and is not read-only.
+   */
+  readonly portForwards?: {
+    readonly open: (target: number | RemoteServerGrantSource) => Promise<RemoteForwardOutcome>;
+    readonly list: () => Promise<RemoteForwardListOutcome>;
+    readonly close: (forwardId: string) => Promise<RemoteForwardCloseOutcome>;
+  };
   readonly selectProjectRequest?: Readonly<{
     readonly projectId: string;
     readonly sequence: number;
@@ -86,7 +101,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
   const hostName =
     props.hosts.find((host) => String(host.hostId) === String(props.selectedHostId))?.displayName ??
     "that computer";
-  const { openServer } = props;
+  const { openServer, portForwards } = props;
   const openBootstrap = useContext(AddRepositoryToComputerContext);
   const federation = useHostFederationStack();
   const [connectOpen, setConnectOpen] = useState(false);
@@ -223,23 +238,42 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
               {...(props.selectProjectRequest === undefined
                 ? {}
                 : { selectProjectRequest: props.selectProjectRequest })}
-              {...(openServer === undefined
+              {...(openServer === undefined &&
+              !(
+                standing.actsAsHostPerson &&
+                standing.accessLevel !== "read-only" &&
+                portForwards !== undefined
+              )
                 ? {}
                 : {
                     renderThreadExtras: (
                       thread: CodeThread,
                       checkout: CodeCheckoutIdentity | undefined,
-                    ) => (
-                      <PairedComputerThreadServers
-                        key={String(thread.id)}
-                        client={localServers}
-                        inOwnWorktree={checkout?.kind === "managed-worktree"}
-                        hostName={hostName}
-                        open={openServer}
-                        projectId={thread.projectId}
-                        threadId={thread.id}
-                      />
-                    ),
+                    ) => {
+                      const canForwardPorts =
+                        standing.actsAsHostPerson &&
+                        standing.accessLevel !== "read-only" &&
+                        portForwards !== undefined;
+                      return (
+                        <PairedComputerThreadServers
+                          key={String(thread.id)}
+                          client={localServers}
+                          inOwnWorktree={checkout?.kind === "managed-worktree"}
+                          hostName={hostName}
+                          {...(openServer === undefined ? {} : { open: openServer })}
+                          canForwardPorts={canForwardPorts}
+                          {...(canForwardPorts
+                            ? {
+                                forwardPort: portForwards.open,
+                                listForwards: portForwards.list,
+                                closeForward: portForwards.close,
+                              }
+                            : {})}
+                          projectId={thread.projectId}
+                          threadId={thread.id}
+                        />
+                      );
+                    },
                   })}
               onNavigate={() => undefined}
               onOpenCanvas={() => undefined}

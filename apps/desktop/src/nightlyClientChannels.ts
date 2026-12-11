@@ -189,6 +189,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   remoteServerPageSigned: "octant-only",
   remoteServerPageForgetHost: "octant-only",
   remotePortForwardOpen: "octant-only",
+  remotePortForwardClose: "octant-only",
   // The Nightly client has no host dialogs of its own to move into the window.
   windowAskRequest: "octant-only",
   windowAskReply: "octant-only",

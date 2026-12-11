@@ -113,7 +113,9 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/remote/auth/rotate-key" },
   { method: "POST", path: "/api/remote/auth/revoke-self" },
   { method: "POST", path: "/api/server-proxy/grants" },
+  { method: "GET", path: "/api/server-proxy/forwards" },
   { method: "POST", path: "/api/server-proxy/forwards" },
+  { method: "POST", path: "/api/server-proxy/forwards/close" },
   { method: "GET", path: "/api/host/resources" },
   { method: "POST", path: "/api/code/local-servers/commands" },
   { method: "POST", path: "/api/code/desktops" },
@@ -185,6 +187,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
   { method: "GET", path: "/api/providers/bootstrap" },
+  { method: "GET", path: "/api/provider-usage-limits" },
   // Provider CLI updates and version checks on person-paired computers; the
   // remote host refuses every restricted or hub-introduced device itself.
   {

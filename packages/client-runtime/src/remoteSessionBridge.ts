@@ -90,6 +90,8 @@ export interface RemoteSessionBridgeOptions {
  * through `sign`.
  */
 export interface StagedDeviceKeyRotation {
+  /** Key store identifier for the newly staged replacement key. */
+  readonly keyId?: string;
   readonly publicKeyPem: string;
   readonly fingerprint: string;
   /** Sign a rotation transcript with the staged key (base64url ieee-p1363). */
@@ -121,6 +123,8 @@ export interface RemoteSessionBridge {
   readonly reconnect: () => void;
   readonly disconnect: () => void;
   readonly connection: () => RemoteConnection | undefined;
+  /** Signs a request payload with the currently active paired device key. */
+  readonly signWithDeviceKey?: (payload: string) => Promise<string>;
   /** The `serverBuildVersion` from this session's verified signed host hello, once read. */
   readonly serverBuildVersion?: () => string | undefined;
 }
@@ -577,6 +581,7 @@ export function createRemoteSessionBridge(
         throw error;
       }
       return {
+        keyId: stagedKeyId,
         publicKeyPem: derived.publicKeyPem,
         fingerprint: derived.fingerprint,
         sign: (payload) => stagedKey.sign(payload),
@@ -608,6 +613,11 @@ export function createRemoteSessionBridge(
       emit({ kind: "idle" });
     },
     connection: () => activeConnection,
+    signWithDeviceKey: async (payload: string) => {
+      const keyId = activeDeviceKeyId;
+      if (keyId === undefined) throw new Error("No paired device key is active.");
+      return createPairingDeviceKeyAdapter(deviceKeyStore, keyId).sign(payload);
+    },
     serverBuildVersion: () => hostFacts?.serverBuildVersion,
   };
 }

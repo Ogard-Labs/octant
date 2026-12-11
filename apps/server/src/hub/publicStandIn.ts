@@ -5,8 +5,10 @@
 // of the spokes that ticked both Public and Standby, so it can serve the
 // moment it stands in, and hands the hub back what it still queues.
 
+import type { HubRelayService } from "./hubRelayService";
 import type { HubVisitorService } from "./hubVisitorService";
 import type { HubWebhookService } from "./hubWebhookService";
+import type { SpokeRelayService } from "./spokeRelayService";
 import type { SpokeVisitorService } from "./spokeVisitorService";
 import type { SpokeWebhookService } from "./spokeWebhookService";
 import {
@@ -123,6 +125,8 @@ export interface OwnPublicServices {
   readonly visitors: Pick<HubVisitorService, "receiveGrants">;
   readonly spokeWebhooks: Pick<SpokeWebhookService, "receive">;
   readonly spokeVisitors: Pick<SpokeVisitorService, "fetch">;
+  readonly relay?: Pick<HubRelayService, "receiveDevices">;
+  readonly spokeRelay?: Pick<SpokeRelayService, "openLocalTunnel">;
 }
 
 /** The sequence of the hub-signed roster copy targets come from; empty without one. */

@@ -326,6 +326,7 @@ export function remoteAccessAdministrationOf(
 /** What a window asks of this host's hub role and hub membership. */
 export type HubAdministrationOperation =
   | "status"
+  | "usage"
   | "enable"
   | "disable"
   | "join-code"
@@ -545,6 +546,8 @@ export interface OctantHostBridge
     | { readonly kind: "listening"; readonly port: number }
     | { readonly kind: "refused"; readonly message: string }
   >;
+  /** Stops a local loopback port-forward listener opened by this window. Absent outside the desktop app. */
+  readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
   /**
    * Closes the windows of a removed host's pages, clears their storage, and
    * forgets their names. Absent outside the desktop app.

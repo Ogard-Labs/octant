@@ -226,4 +226,78 @@ describe("a thread's servers on another computer", () => {
       "Couldn't list this thread's servers on Studio.",
     );
   });
+
+  it("lists, opens, and stops loopback port forwards only when port forwarding is permitted", async () => {
+    const user = userEvent.setup();
+    const forwardId = `rpf_${"ab".repeat(32)}`;
+    const active = [
+      {
+        forwardId,
+        remotePort: 5173,
+        localPort: 5173,
+        expiresAt: 3_600_000,
+        connections: 0,
+      },
+    ];
+    const listForwards = vi.fn(async () => ({ kind: "listed" as const, forwards: [...active] }));
+    const forwardPort = vi.fn(async (port: unknown) => {
+      active.push({
+        forwardId: `rpf_${"cd".repeat(32)}`,
+        remotePort: Number(port),
+        localPort: Number(port),
+        expiresAt: 3_600_000,
+        connections: 0,
+      });
+      return { kind: "forwarded" as const, localPort: Number(port) };
+    });
+    const closeForward = vi.fn(async (id: string) => ({ kind: "closed" as const, forwardId: id }));
+
+    const restricted = render(
+      <PairedComputerThreadServers
+        canForwardPorts={false}
+        client={client()}
+        closeForward={closeForward}
+        forwardPort={forwardPort}
+        hostName="Studio"
+        inOwnWorktree
+        listForwards={listForwards}
+        open={vi.fn()}
+        projectId={PROJECT}
+        threadId={THREAD}
+      />,
+    );
+    await screen.findByText("vite on port 5173");
+    expect(screen.queryByRole("button", { name: /Forward port/i })).toBeNull();
+    expect(listForwards).not.toHaveBeenCalled();
+    restricted.unmount();
+
+    render(
+      <PairedComputerThreadServers
+        canForwardPorts
+        client={client()}
+        closeForward={closeForward}
+        forwardPort={forwardPort}
+        hostName="Studio"
+        inOwnWorktree
+        listForwards={listForwards}
+        open={vi.fn()}
+        projectId={PROJECT}
+        threadId={THREAD}
+      />,
+    );
+    await screen.findByText("localhost:5173 → port 5173 on Studio");
+
+    // Forward an arbitrary loopback port via the form.
+    await user.type(screen.getByLabelText("Loopback port on Studio"), "8080");
+    await user.click(screen.getByRole("button", { name: "Forward port" }));
+    expect(forwardPort).toHaveBeenCalledWith(8080);
+    await screen.findByText("localhost:8080 → port 8080 on Studio");
+
+    // Stop an active forward.
+    await user.click(screen.getByRole("button", { name: "Stop forwarding port 5173" }));
+    expect(closeForward).toHaveBeenCalledWith(forwardId);
+    await waitFor(() =>
+      expect(screen.queryByText("localhost:5173 → port 5173 on Studio")).toBeNull(),
+    );
+  });
 });

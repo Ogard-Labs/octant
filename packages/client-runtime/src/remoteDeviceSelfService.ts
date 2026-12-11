@@ -18,6 +18,8 @@ export class RemoteDeviceSelfServiceFailure extends Error {
 }
 
 export interface RemoteRotateDeviceKeyResult {
+  /** Key store identifier of the adopted replacement key, when exposed by the bridge. */
+  readonly keyId?: string;
   /** Fingerprint of the key the host now accepts for this device. */
   readonly newDeviceKeyFingerprint: string;
   /** Credential generation the host advanced this device to. */
@@ -193,6 +195,7 @@ export async function remoteRotateDeviceKey(input: {
   }
   input.bridge.disconnect();
   return {
+    ...(staged.keyId === undefined ? {} : { keyId: staged.keyId }),
     newDeviceKeyFingerprint: staged.fingerprint,
     credentialGeneration,
     ...(warning === undefined ? {} : { warning }),

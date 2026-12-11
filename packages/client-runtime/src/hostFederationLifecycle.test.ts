@@ -617,4 +617,46 @@ describe("HostFederationLifecycle (Post-preview B6)", () => {
 
     expect(observed).toEqual([]);
   });
+
+  it("rotates one paired computer's device key, updates its registry credential, and resumes without touching other computers", async () => {
+    const { registry, lifecycle, bridges } = await seedTwoRemotes();
+    expect(lifecycle.get(HOST_A)?.actions.canRotateKey).toBe(true);
+    expect(lifecycle.get(LOCAL_HOST_ID)?.actions.canRotateKey).toBe(false);
+
+    const rotated = await lifecycle.rotateKey?.(HOST_A, {
+      rotateKey: async (bridge) => {
+        bridge.disconnect();
+        return {
+          keyId: "key-studio-rotated",
+          newDeviceKeyFingerprint: "b".repeat(64),
+          credentialGeneration: 2,
+        };
+      },
+    });
+    expect(rotated).toEqual({
+      ok: true,
+      hostId: HOST_A,
+      newDeviceKeyFingerprint: "b".repeat(64),
+      credentialGeneration: 2,
+    });
+    const updated = await registry.get(HOST_A);
+    expect(updated?.credential).toMatchObject({
+      keyId: "key-studio-rotated",
+      credentialGeneration: 2,
+    });
+    // Host B is unaffected by Host A's key rotation.
+    expect((await registry.get(HOST_B))?.credential?.credentialGeneration).toBe(1);
+    expect(bridges.get(HOST_B)?.getState().kind).toBe("ready");
+
+    // Refuses key rotation when a computer is not ready.
+    bridges.get(HOST_B)?.setState({
+      kind: "unavailable",
+      reason: "Offline",
+      hostId: HOST_B,
+      displayName: "Laptop",
+    });
+    lifecycle.observeTransportChange();
+    const refused = await lifecycle.rotateKey?.(HOST_B);
+    expect(refused?.ok).toBe(false);
+  });
 });

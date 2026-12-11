@@ -278,7 +278,7 @@ import {
   readTailscaleAddress,
 } from "../hub/tailscaleCliDaemon";
 import { PublicEntranceService } from "../hub/publicEntranceService";
-import { forwardToActingHub } from "../hub/publicEntranceForwarding";
+import { createForwardRelayToActingHub, forwardToActingHub } from "../hub/publicEntranceForwarding";
 import { HubWebhookService } from "../hub/hubWebhookService";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
 import { webhookBodyFiles } from "../hub/webhookBodyFiles";
@@ -799,21 +799,41 @@ export function wireRemote(deps: RemoteDependencies) {
   // The public entrance is made with the hub services below; the gateway's pause
   // hook reaches it through this slot, since the gateway can be made first.
   let publicEntranceBound: PublicEntranceService | undefined;
-  let relaysBound: { readonly hub: HubRelayService; readonly spoke: SpokeRelayService } | undefined;
+  let relaysBound:
+    | {
+        readonly hub: HubRelayService;
+        readonly spoke: SpokeRelayService;
+        readonly closeForwarded?: () => void;
+      }
+    | undefined;
   const publicEntranceSlot = {
     bind: (service: PublicEntranceService) => {
       publicEntranceBound = service;
     },
-    bindRelays: (relays: { readonly hub: HubRelayService; readonly spoke: SpokeRelayService }) => {
+    bindRelays: (relays: {
+      readonly hub: HubRelayService;
+      readonly spoke: SpokeRelayService;
+      readonly closeForwarded?: () => void;
+    }) => {
       relaysBound = relays;
     },
     reconcile: () => {
       // A pause ends the relays already carrying, not only the next ones.
-      if (readRemoteAccessPaused(persistence.connection)) relaysBound?.hub.closeAll();
+      if (readRemoteAccessPaused(persistence.connection)) {
+        relaysBound?.hub.closeAll();
+        relaysBound?.closeForwarded?.();
+      }
       void publicEntranceBound?.reconcile().catch(() => undefined);
+    },
+    standInFrozen: () => {
+      relaysBound?.hub.closeAll();
     },
     deviceRemoved: (deviceId: string) =>
       void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined),
+    deviceKeyRotated: () => {
+      relaysBound?.spoke.sweep();
+      void relaysBound?.spoke.publish().catch(() => undefined);
+    },
   };
   const injectedRemoteListenerServices = options.remoteListener?.services;
   const resolveRemoteGatewayServices = (): Omit<RemoteGatewayServices, "config" | "serve"> => {
@@ -833,6 +853,9 @@ export function wireRemote(deps: RemoteDependencies) {
       onDeviceRemoved: (deviceId) => {
         pairedDeviceAlerts.dropDevice(deviceId);
         publicEntranceSlot.deviceRemoved(deviceId);
+      },
+      onDeviceKeyRotated: () => {
+        publicEntranceSlot.deviceKeyRotated();
       },
       hostId: identity.hostId,
       displayName: identity.displayName,
@@ -1288,6 +1311,7 @@ export function wireRemote(deps: RemoteDependencies) {
     noteHubWakeGeneration: (generation) => spokeWakeService.noteHubWakeGeneration(generation),
     // Bound below, once the webhook receipt exists; a step-down before then has nothing queued.
     handBackPublic: (link) => handBackPublic(link),
+    onStandInFrozen: () => publicEntranceSlot.standInFrozen(),
   });
   scheduleBackgroundInterval(
     () => void failoverService.tick().catch(() => undefined),
@@ -1668,6 +1692,8 @@ export function wireRemote(deps: RemoteDependencies) {
     visitors: hubVisitors,
     spokeWebhooks,
     spokeVisitors,
+    relay: hubRelay,
+    spokeRelay,
   });
   const hubVisitors = new HubVisitorService({
     state: hubStateStore,
@@ -1704,13 +1730,18 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  // The device relay (decision H36): only the acting hub admits devices, by the
-  // keys each host listed, and every host serves a tunnel as its own listener.
+  // The device relay (decision H36): only the acting hub (or a standing-in
+  // standby whose person chose to serve) admits devices, by the keys each host
+  // listed, and every host serves a tunnel as its own listener.
   const hubRelay = new HubRelayService({
     state: hubStateStore,
-    serving: () => hubService.status().enabled,
+    serving: servesPublicNow,
+    standingIn: () => !hubService.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(hubStateStore.load()),
-    hubMemberId: () => hubService.hubMemberId(),
+    hubMemberId: () =>
+      hubService.status().enabled
+        ? hubService.hubMemberId()
+        : String(hubStateStore.load().link?.hubMemberId ?? hubService.hubMemberId()),
     openTunnel: (targetMemberId, fingerprint) =>
       openRelayTunnel(
         {
@@ -1718,6 +1749,7 @@ export function wireRemote(deps: RemoteDependencies) {
           identity: resolveHubIdentity,
           transport: hubTransport,
           now: Date.now,
+          own: () => ownPublic(),
           selfMemberId: () => hubService.hubMemberId(),
         },
         targetMemberId,
@@ -1745,6 +1777,8 @@ export function wireRemote(deps: RemoteDependencies) {
       identity: resolveHubIdentity,
       transport: hubTransport,
       now: Date.now,
+      own: () => ownPublic(),
+      standbyGranted,
     }),
     devices: () =>
       (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
@@ -1757,7 +1791,17 @@ export function wireRemote(deps: RemoteDependencies) {
       currentRemoteGateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: recordHubMembership,
   });
-  publicEntranceSlot.bindRelays({ hub: hubRelay, spoke: spokeRelay });
+  const forwardRelay = createForwardRelayToActingHub({
+    state: hubStateStore,
+    identity: resolveHubIdentity,
+    now: Date.now,
+    followingStandby: () => failoverService.status().followingStandby,
+  });
+  publicEntranceSlot.bindRelays({
+    hub: hubRelay,
+    spoke: spokeRelay,
+    closeForwarded: () => forwardRelay.closeAll(),
+  });
   scheduleBackgroundInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeVisitors.look().catch(() => undefined),
@@ -1765,12 +1809,14 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   scheduleBackgroundInterval(() => void hubWebhooks.tick().catch(() => undefined), WEBHOOK_LOOK_MS);
   // A standby the hub took out of the order keeps no copy of a spoke's sealed
-  // secrets or grants; the spokes can no longer reach it to withdraw them.
+  // secrets, visitor grants, or relay device fingerprints; the spokes can no
+  // longer reach it to withdraw them.
   scheduleBackgroundInterval(() => {
     if (holdsPublicCopies({ hubEnabled: hubService.status().enabled, state: hubStateStore.load() }))
       return;
     hubWebhooks.forgetCopies();
     hubVisitors.forgetCopies();
+    hubRelay.forgetCopies();
   }, WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeWebhooks.look().catch(() => undefined),
@@ -1819,6 +1865,7 @@ export function wireRemote(deps: RemoteDependencies) {
         now: Date.now(),
         followingStandby: failoverService.status().followingStandby,
       }),
+    forwardRelay: forwardRelay.handle,
   });
   publicEntranceSlot.bind(publicEntrance);
   handBackPublic = (link) =>
@@ -1840,7 +1887,10 @@ export function wireRemote(deps: RemoteDependencies) {
     void publicEntrance
       .reconcile()
       .then((open) => {
-        if (!open) hubRelay.closeAll();
+        if (!open) {
+          hubRelay.closeAll();
+          forwardRelay.closeAll();
+        }
         hubRelay.sweep();
         return publicEntrance.refreshFunnelName();
       })
@@ -1908,6 +1958,12 @@ export function wireRemote(deps: RemoteDependencies) {
     signIn: signInService,
     spokeSignIn: spokeSignInService,
     readUsageLimits: () => deps.providerUsageLimitsService.snapshot(),
+    readUsageProviders: () =>
+      persistence.readProviderInstances().map((instance) => ({
+        id: String(instance.id),
+        displayName: instance.displayName,
+        driverKind: instance.driverKind,
+      })),
     publicEntrance,
     publicState: () => hubStateStore.load(),
     webhooks: hubWebhooks,

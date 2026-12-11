@@ -962,6 +962,7 @@ describe("desktop preload bridge", () => {
       "close",
       "closeBrowserExtensionPopup",
       "closeCanvasPrototype",
+      "closeRemotePortForward",
       "commandBrowserSurface",
       "denyRemotePairingRequest",
       "detachBrowserSurface",

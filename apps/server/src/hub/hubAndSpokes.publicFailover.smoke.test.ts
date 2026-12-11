@@ -6,8 +6,10 @@
 // the hub; the standby stands in and serves both features; the hub returns and
 // the standby hands back what it still queues. Every delivery runs once.
 
-import { createHmac, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { HubMemberId, type HubGrant } from "@octant/contracts";
+import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
+import { createRelayedListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
 import { visitorProofPayload } from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -57,11 +59,16 @@ async function startEntrance(host: HubTestHost): Promise<PublicEntrance> {
       }
       return host.spoke.status().membership === "member" ? "forward" : "closed";
     },
-    handlers: () => ({
-      webhook: (request) => host.webhooks.handle(request),
-      ...host.visitors.handlers(),
-    }),
+    handlers: () => {
+      const relay = host.relayHub.handler();
+      return {
+        webhook: (request) => host.webhooks.handle(request),
+        ...host.visitors.handlers(),
+        ...(relay === undefined ? {} : { relay }),
+      };
+    },
     forward: (envelope) => host.forwardPublicRequest(envelope),
+    forwardRelay: host.forwardPublicRelay,
   });
   host.attachPublicEntrance(entrance);
   cleanups.push(() => entrance.close());
@@ -404,4 +411,215 @@ describe("the public entrance during failover", () => {
     expect(view.endpoints[0]?.deliveries).toBe(1);
     expect(view.log.filter((entry) => entry.outcome === "accepted")).toHaveLength(1);
   });
+
+  it("carries paired device relays through a standing-in standby while the hub is down and tears them down on step-down", async () => {
+    const network = new HubTestNetwork();
+    const hub = await start(network, "Mac mini", 50);
+    const standby = await start(network, "Standby", 51);
+    const spoke = await start(network, "Laptop", 52);
+    expect(hub.hub.enable(window).status).toBe("enabled");
+    await join(hub, standby);
+    await join(hub, spoke);
+    standby.spoke.setGrant(
+      { items: ["roster", "introduce", "owners", "standby", "relay"], actProjects: [] },
+      window,
+    );
+    spoke.spoke.setGrant(
+      { items: ["roster", "introduce", "owners", "standby", "relay"], actProjects: [] },
+      window,
+    );
+    const ordered = await hub.hub.setStandbyOrder([decodeMemberId(standby.hostId)], window);
+    if (ordered.status !== "ordered") throw new Error(JSON.stringify(ordered));
+    await vi.waitFor(() =>
+      expect(spoke.state.load().link?.roster.roster.standbyOrder ?? []).toHaveLength(1),
+    );
+    hub.relayHub.setEnabled(true, window);
+    setServeWhileStandingIn({
+      state: standby.state,
+      enabled: true,
+      principal: window,
+      record: (change) => standby.records.push(change),
+    });
+    await standby.failover.tick();
+    await spoke.failover.tick();
+
+    const makeDevice = () => {
+      const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+      const der = publicKey.export({ format: "der", type: "spki" });
+      return {
+        pem: String(publicKey.export({ format: "pem", type: "spki" })).trim(),
+        spki: der.toString("base64url"),
+        fingerprint: createHash("sha256").update(der).digest("hex"),
+        sign: (payload: string) =>
+          sign("sha256", Buffer.from(payload), {
+            key: privateKey,
+            dsaEncoding: "ieee-p1363",
+          }).toString("base64url"),
+      };
+    };
+
+    const spokeDevice = makeDevice();
+    const spokeReg = spoke.gateway.admitIntroducedDevice({
+      devicePublicKey: spokeDevice.pem,
+      deviceLabel: "Phone",
+      origin: spoke.origin,
+      sourceClass: "tailscale",
+    });
+    await spoke.spokeRelay.allow(String(spokeReg.deviceId), true, window);
+
+    const standbyDevice = makeDevice();
+    const standbyReg = standby.gateway.admitIntroducedDevice({
+      devicePublicKey: standbyDevice.pem,
+      deviceLabel: "Standby Phone",
+      origin: standby.origin,
+      sourceClass: "tailscale",
+    });
+    await standby.spokeRelay.allow(String(standbyReg.deviceId), true, window);
+
+    // Standby received copies of both the spoke's and its own relay device keys.
+    expect(standby.relayHub.status().hosts).toBe(2);
+
+    const standbyEntrance = await startEntrance(standby);
+    const spokePin = spoke.listener.tlsPin;
+    const standbyPin = standby.listener.tlsPin;
+    if (spokePin === null || standbyPin === null) throw new Error("Missing listener pin.");
+
+    const relayTo = (
+      target: HubTestHost,
+      pin: string,
+      key: ReturnType<typeof makeDevice>,
+      port: number,
+    ) =>
+      createRelayedListenerFetch({
+        origin: target.origin,
+        trust: { current: { kind: "pinned", pin } },
+        relay: {
+          url: `ws://127.0.0.1:${port}/relay/v1`,
+          targetMemberId: target.hostId,
+          hubMemberId: hub.hostId,
+          admit: async (payload) => ({ signature: key.sign(payload), deviceSpki: key.spki }),
+          timeoutMs: 5_000,
+        },
+      });
+
+    // While the hub is up, standby's entrance forwards /relay/v1 to the acting hub.
+    const beforeMarker = randomBytes(16).toString("base64url");
+    const beforeUrl = new URL("/api/remote/hello", spoke.origin);
+    beforeUrl.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, beforeMarker);
+    const beforeRes = await relayTo(spoke, spokePin, spokeDevice, standbyEntrance.port)(beforeUrl);
+    expect(beforeRes.status).toBe(200);
+    expect(JSON.stringify(await beforeRes.json())).toContain(beforeMarker);
+
+    // Hub stops; after failover time the standby stands in and serves device relays directly.
+    network.stop(hub.address);
+    await pause(FAILOVER_AFTER_MS + 40);
+    await standby.failover.tick();
+    expect(standby.failover.standingIn()).toBe(true);
+
+    // Paired device reaches the spoke through the standing-in standby (same hubMemberId!).
+    const spokeMarker = randomBytes(16).toString("base64url");
+    const spokeUrl = new URL("/api/remote/hello", spoke.origin);
+    spokeUrl.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, spokeMarker);
+    const spokeRes = await relayTo(spoke, spokePin, spokeDevice, standbyEntrance.port)(spokeUrl);
+    expect(spokeRes.status).toBe(200);
+    expect(JSON.stringify(await spokeRes.json())).toContain(spokeMarker);
+
+    // Paired device also reaches the standby itself via in-process local relay tunnel.
+    const selfMarker = randomBytes(16).toString("base64url");
+    const selfUrl = new URL("/api/remote/hello", standby.origin);
+    selfUrl.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, selfMarker);
+    const selfRes = await relayTo(
+      standby,
+      standbyPin,
+      standbyDevice,
+      standbyEntrance.port,
+    )(selfUrl);
+    expect(selfRes.status).toBe(200);
+    expect(JSON.stringify(await selfRes.json())).toContain(selfMarker);
+
+    // Unauthorized device key is refused by the standing-in standby.
+    await expect(
+      relayTo(
+        spoke,
+        spokePin,
+        makeDevice(),
+        standbyEntrance.port,
+      )(new URL("/api/remote/hello", spoke.origin)),
+    ).rejects.toThrow("could not be reached");
+
+    // Hub returns: standby steps down, demotes cleanly, and forwards again.
+    network.start(hub.address);
+    await standby.failover.tick();
+    expect(standby.failover.standingIn()).toBe(false);
+    expect(standby.relayHub.status().tunnels).toBe(0);
+  }, 30_000);
+
+  it("refuses standby relay admission on a split network when the spoke can still reach its hub", async () => {
+    const network = new HubTestNetwork();
+    const hub = await start(network, "Mac mini", 60);
+    const standby = await start(network, "Standby", 61);
+    const spoke = await start(network, "Laptop", 62);
+    expect(hub.hub.enable(window).status).toBe("enabled");
+    await join(hub, standby);
+    await join(hub, spoke);
+    standby.spoke.setGrant(standbyGrant, window);
+    spoke.spoke.setGrant(
+      { items: ["roster", "introduce", "owners", "standby", "relay"], actProjects: [] },
+      window,
+    );
+    const ordered = await hub.hub.setStandbyOrder([decodeMemberId(standby.hostId)], window);
+    if (ordered.status !== "ordered") throw new Error(JSON.stringify(ordered));
+    await vi.waitFor(() =>
+      expect(spoke.state.load().link?.roster.roster.standbyOrder ?? []).toHaveLength(1),
+    );
+    hub.relayHub.setEnabled(true, window);
+    setServeWhileStandingIn({
+      state: standby.state,
+      enabled: true,
+      principal: window,
+      record: (change) => standby.records.push(change),
+    });
+    await standby.failover.tick();
+    await spoke.failover.tick();
+
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const der = publicKey.export({ format: "der", type: "spki" });
+    const reg = spoke.gateway.admitIntroducedDevice({
+      devicePublicKey: String(publicKey.export({ format: "pem", type: "spki" })).trim(),
+      deviceLabel: "Phone",
+      origin: spoke.origin,
+      sourceClass: "tailscale",
+    });
+    await spoke.spokeRelay.allow(String(reg.deviceId), true, window);
+    const standbyEntrance = await startEntrance(standby);
+    const spokePin = spoke.listener.tlsPin;
+    if (spokePin === null) throw new Error("Missing listener pin.");
+
+    // Split ONLY hub <-> standby; spoke still reaches hub.
+    network.split(hub.address, standby.address);
+    await pause(FAILOVER_AFTER_MS + 40);
+    await standby.failover.tick();
+    expect(standby.failover.standingIn()).toBe(true);
+
+    const relayed = createRelayedListenerFetch({
+      origin: spoke.origin,
+      trust: { current: { kind: "pinned", pin: spokePin } },
+      relay: {
+        url: `ws://127.0.0.1:${standbyEntrance.port}/relay/v1`,
+        targetMemberId: spoke.hostId,
+        hubMemberId: hub.hostId,
+        admit: async (payload) => ({
+          signature: sign("sha256", Buffer.from(payload), {
+            key: privateKey,
+            dsaEncoding: "ieee-p1363",
+          }).toString("base64url"),
+          deviceSpki: der.toString("base64url"),
+        }),
+        timeoutMs: 5_000,
+      },
+    });
+    // Spoke probes hub, sees hub is reachable, and refuses the standby's tunnel (no split-brain).
+    await expect(relayed(new URL("/api/remote/hello", spoke.origin))).rejects.toThrow();
+    expect(standby.relayHub.status().tunnels).toBe(0);
+  }, 30_000);
 });

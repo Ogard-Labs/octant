@@ -20,6 +20,7 @@ const LazyRemoteArtifactLibraryDialog = lazy(async () => ({
   default: (await import("./RemoteArtifactLibraryDialog")).RemoteArtifactLibraryDialog,
 }));
 import type { RemoteSessionBridge } from "@octant/client-runtime";
+import { createRemoteServerProxyClient } from "@octant/client-runtime/remote-server-proxy-client";
 import { createConnectionSupervisor, type ConnectionStatus } from "@octant/client-runtime";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
 import {
@@ -163,6 +164,60 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     () => createRemoteDiagnosticsExportClient(props.bridge),
     [props.bridge],
   );
+  const remoteHostName = hosts[0]?.displayName ?? "Paired computer";
+  const remoteProxyClient = useMemo(() => {
+    const signWithDeviceKey = props.bridge.signWithDeviceKey;
+    if (
+      !standing.actsAsHostPerson ||
+      standing.accessLevel === "read-only" ||
+      signWithDeviceKey === undefined
+    ) {
+      return undefined;
+    }
+    return createRemoteServerProxyClient({
+      hostName: remoteHostName,
+      fetch: globalThis.fetch.bind(globalThis),
+      issueSession: async () => {
+        const connection = props.bridge.connection();
+        if (connection === undefined) throw new Error("Not connected.");
+        return connection.issueServerProxySession();
+      },
+      sign: signWithDeviceKey,
+    });
+  }, [props.bridge, remoteHostName, standing.actsAsHostPerson, standing.accessLevel]);
+  useEffect(() => () => remoteProxyClient?.forget(), [remoteProxyClient]);
+  const portForwards = useMemo(() => {
+    if (remoteProxyClient === undefined) return undefined;
+    return {
+      open: async (port: number) => {
+        const opening = await remoteProxyClient.openForward(port);
+        if (opening.status === "refused")
+          return { kind: "refused" as const, message: opening.message };
+        return { kind: "opened" as const, port: Number(opening.forward.port) };
+      },
+      list: async () => {
+        const listed = await remoteProxyClient.listForwards();
+        if (listed.status === "refused")
+          return { kind: "refused" as const, message: listed.message };
+        return {
+          kind: "listed" as const,
+          forwards: listed.forwards.map((item) => ({
+            forwardId: String(item.forwardId),
+            remotePort: Number(item.port),
+            expiresAt: item.expiresAt,
+            connections: item.connections,
+            ...(item.threadId === undefined ? {} : { threadId: String(item.threadId) }),
+          })),
+        };
+      },
+      close: async (forwardId: string) => {
+        const closed = await remoteProxyClient.closeForward(forwardId);
+        if (closed.status === "refused")
+          return { kind: "refused" as const, message: closed.message };
+        return { kind: "closed" as const, forwardId };
+      },
+    };
+  }, [remoteProxyClient]);
   // The matrix names what the host forwards for this session; a restricted
   // session reaches only the grant list with Revoke among the settings surfaces.
   const reachableSettings = useMemo(
@@ -359,6 +414,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
             ? {}
             : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
           mode={activeMode}
+          hostName={remoteHostName}
+          {...(portForwards === undefined ? {} : { portForwards })}
           {...(personPort === undefined ? {} : { worktreePort: personPort })}
           readOnly={standing.accessLevel === "read-only"}
           stashScope={stashScope}
@@ -387,6 +444,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
 
       <RemoteDeviceSelfPanel
         bridge={props.bridge}
+        origin={origin}
         onRevoked={props.onReset}
         onSignedOut={() => {
           if (props.onSignedOut !== undefined) {

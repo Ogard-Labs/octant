@@ -4,7 +4,13 @@ import type {
   RemotePortForwardAsker,
   RemotePortForwardService,
 } from "./remotePortForwardService";
-import { decodeRemotePortForwardRequest, encodeRemotePortForwardResult } from "@octant/contracts";
+import {
+  decodeRemotePortForwardCloseRequest,
+  decodeRemotePortForwardRequest,
+  encodeRemotePortForwardCloseResult,
+  encodeRemotePortForwardListResult,
+  encodeRemotePortForwardResult,
+} from "@octant/contracts";
 import {
   REMOTE_ACCESS_PAUSED_REASON,
   type DeviceAccessLevel,
@@ -95,6 +101,7 @@ export const REMOTE_AUTH_ROUTE_IDS = {
 export const REMOTE_SERVER_PROXY_ROUTE_IDS = {
   grants: "server-proxy-grants",
   forwards: "server-proxy-forwards",
+  forwardsClose: "server-proxy-forwards-close",
   relay: "server-proxy-relay",
 } as const;
 
@@ -883,6 +890,19 @@ export function createRemoteHttpAuthentication(
               });
       if (route.id === REMOTE_SERVER_PROXY_ROUTE_IDS.forwards) {
         if (proxy.forwards === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+        const asker = forwardAsker(handoff.principal);
+        if (handoff.requestFacts.method === "GET") {
+          if (asker === "agent-grant") throw new RemoteHttpAuthFailure(403, "unauthorized");
+          return jsonResponse(
+            200,
+            encodeRemotePortForwardListResult(
+              proxy.forwards.listForDevice({
+                deviceId: String(verified.principal.deviceId),
+                sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
+              }),
+            ),
+          );
+        }
         const forwardRequest = decodeBounded(
           decodeRemotePortForwardRequest,
           await readJsonObject(handoff.request),
@@ -892,12 +912,32 @@ export function createRemoteHttpAuthentication(
           encodeRemotePortForwardResult(
             await proxy.forwards.open({
               deviceId: String(verified.principal.deviceId),
-              asker: forwardAsker(handoff.principal),
+              asker,
               sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
               request: forwardRequest,
               ...(observeServer === undefined ? {} : { observeServer }),
               stillAuthorized: () => proxy.sessions.describe(sessionId) !== undefined,
               signal: request.signal,
+            }),
+          ),
+        );
+      }
+      if (route.id === REMOTE_SERVER_PROXY_ROUTE_IDS.forwardsClose) {
+        if (proxy.forwards === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+        if (forwardAsker(handoff.principal) === "agent-grant") {
+          throw new RemoteHttpAuthFailure(403, "unauthorized");
+        }
+        const closeRequest = decodeBounded(
+          decodeRemotePortForwardCloseRequest,
+          await readJsonObject(handoff.request),
+        );
+        return jsonResponse(
+          200,
+          encodeRemotePortForwardCloseResult(
+            proxy.forwards.closeForDevice({
+              deviceId: String(verified.principal.deviceId),
+              sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
+              forwardId: String(closeRequest.forwardId),
             }),
           ),
         );

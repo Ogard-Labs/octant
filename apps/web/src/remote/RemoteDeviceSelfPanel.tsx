@@ -28,6 +28,8 @@ export interface RemoteDeviceSelfPanelProps {
    * own read of the device.
    */
   readonly standing: RemoteSessionStanding;
+  /** Origin of that computer, used to resume directly with the new key after rotation. */
+  readonly origin?: string;
   readonly onSignedOut: () => void;
   readonly onRevoked: (warning?: string) => void;
 }
@@ -70,9 +72,12 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
     useState<Awaited<ReturnType<typeof fetchRemoteOwnDeviceMetadata>>>();
   const [confirmingRotate, setConfirmingRotate] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [rotatedAwaitingReconnect, setRotatedAwaitingReconnect] = useState(false);
   const [status, setStatus] = useState("");
   const [statusAssertive, setStatusAssertive] = useState(false);
   const ready = state.kind === "ready";
+  const reconnectOrigin =
+    props.origin !== undefined && props.origin !== "" ? props.origin : undefined;
   const { accessLevel } = props.standing;
   // The restricted standing is what the shell assumes while the host has not
   // answered, so its level is not one the host gave this device.
@@ -87,6 +92,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
 
   useEffect(() => {
     if (!ready) return;
+    setRotatedAwaitingReconnect(false);
     void fetchRemoteOwnDeviceMetadata({ bridge: props.bridge })
       .then((value) => {
         if (!alive.current) return;
@@ -210,6 +216,18 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
         >
           Revoke this device
         </OctantButton>
+        {rotatedAwaitingReconnect && state.kind === "idle" && reconnectOrigin !== undefined ? (
+          <OctantButton
+            onClick={() => {
+              setRotatedAwaitingReconnect(false);
+              props.bridge.resume(reconnectOrigin);
+            }}
+            type="button"
+            variant="default"
+          >
+            Reconnect with new key
+          </OctantButton>
+        ) : null}
       </div>
       <OctantDialogPresence>
         {confirmingRotate && ready ? (
@@ -223,7 +241,10 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
               void runAction(
                 ROTATE_LABEL,
                 () => remoteRotateDeviceKey({ bridge: props.bridge }),
-                () => setMetadata(undefined),
+                (warning) => {
+                  setMetadata(undefined);
+                  setRotatedAwaitingReconnect(warning === undefined);
+                },
                 ROTATE_SUCCESS,
                 rotateButtonRef,
               );

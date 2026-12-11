@@ -1,5 +1,5 @@
 import { createHash, verify } from "node:crypto";
-import type { EventActor } from "@octant/contracts";
+import { decodeEventActor, type EventActor } from "@octant/contracts";
 import { REMOTE_ACCESS_EVENT_NAMES, type StableHostId } from "@octant/contracts/remote-access";
 import {
   decodeRemoteOwnDeviceMetadataV1,
@@ -120,6 +120,8 @@ export class RemoteCredentialLifecycleService {
     readonly deviceId: string;
     readonly newDeviceKeyFingerprint: string;
     readonly newDevicePublicKey: string;
+    /** The paired device that asked. Absent, the host's own record is written. */
+    readonly actor?: EventActor;
   }): RemoteCredentialOperationReceipt {
     validateDeviceKeyFingerprint(input.newDeviceKeyFingerprint);
     const keyFacts = requireCanonicalDeviceKey(
@@ -130,6 +132,7 @@ export class RemoteCredentialLifecycleService {
       commandId: input.commandId,
       hostId: input.hostId,
       deviceId: input.deviceId,
+      ...(input.actor === undefined ? {} : { actor: input.actor }),
       reasonCode: "credential-rotated",
       operationKind: "rotate-device",
       operationDigest: digestOperation({
@@ -421,6 +424,12 @@ export class RemoteCredentialLifecycleService {
     if (device.credential_generation !== input.credentialGeneration) {
       throw new RemoteCredentialLifecycleError("conflict", "Device credential is unavailable.");
     }
+    if (input.newDeviceKeyFingerprint === device.device_key_fingerprint) {
+      throw new RemoteCredentialLifecycleError(
+        "invalid",
+        "Replacement device key must differ from the current key.",
+      );
+    }
     if (
       !verifyNewKeyRotationProof({
         hostId: input.hostId,
@@ -439,6 +448,11 @@ export class RemoteCredentialLifecycleService {
       deviceId: input.deviceId,
       newDeviceKeyFingerprint: input.newDeviceKeyFingerprint,
       newDevicePublicKey: keyFacts.canonicalPem,
+      actor: decodeEventActor({
+        kind: "remote-device",
+        actorId: input.deviceId,
+        deviceId: input.deviceId,
+      }),
     });
   }
 

@@ -754,4 +754,27 @@ describe("a port forward from another computer", () => {
     });
     expect(refused).toBe(true);
   });
+
+  it("closes a specific forward listener only for the window that owns it", async () => {
+    const { pages } = await harness();
+    const request = forwardRequest();
+    const opened = await pages.openForward(7, request);
+    if (opened.kind !== "listening") throw new Error(opened.message);
+    const forwardId = String(request.forward.forwardId);
+
+    // Another window cannot close this window's listener.
+    expect(pages.closeForward(8, forwardId)).toBe(false);
+    expect(pages.closeForward(7, forwardId)).toBe(true);
+    expect(pages.closeForward(7, forwardId)).toBe(false);
+
+    const refused = await new Promise<boolean>((resolve) => {
+      const socket = connectTcp(opened.port, "127.0.0.1");
+      socket.on("error", () => resolve(true));
+      socket.on("connect", () => {
+        socket.destroy();
+        resolve(false);
+      });
+    });
+    expect(refused).toBe(true);
+  });
 });

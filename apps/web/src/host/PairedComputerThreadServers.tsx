@@ -2,14 +2,20 @@ import type { LocalServerClient } from "@octant/client-runtime";
 import type { CodeThreadId } from "@octant/contracts/code";
 import type { LocalServerListener, RemoteServerGrantSource } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
-import { useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocalServersController } from "../environment/useLocalServersController";
 import {
   REMOTE_OPEN_LIMITS,
+  remoteForwardNote,
+  type ActivePortForward,
+  type RemoteForwardCloseOutcome,
+  type RemoteForwardListOutcome,
+  type RemoteForwardOutcome,
   type RemoteOpenMode,
   type RemoteOpenOutcome,
 } from "../home/runningServices";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
 
 /**
  * The servers a thread on another computer has running, where the person
@@ -29,10 +35,20 @@ export function PairedComputerThreadServers(props: {
    */
   readonly inOwnWorktree: boolean;
   readonly hostName: string;
-  readonly open: (
+  readonly open?: (
     source: RemoteServerGrantSource,
     mode: RemoteOpenMode,
   ) => Promise<RemoteOpenOutcome>;
+  /**
+   * True only when this device acts as the paired computer's person and is not
+   * read-only; the computer enforces the same rule on every forward request.
+   */
+  readonly canForwardPorts?: boolean;
+  readonly forwardPort?: (
+    target: number | RemoteServerGrantSource,
+  ) => Promise<RemoteForwardOutcome>;
+  readonly listForwards?: () => Promise<RemoteForwardListOutcome>;
+  readonly closeForward?: (forwardId: string) => Promise<RemoteForwardCloseOutcome>;
 }) {
   const controller = useLocalServersController({
     client: props.client,
@@ -43,6 +59,24 @@ export function PairedComputerThreadServers(props: {
   });
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  const [portInput, setPortInput] = useState("");
+  const [activeForwards, setActiveForwards] = useState<ReadonlyArray<ActivePortForward>>([]);
+  const forwardingEnabled = props.canForwardPorts === true && props.forwardPort !== undefined;
+  const { listForwards } = props;
+  const refreshForwards = useCallback(async () => {
+    if (!forwardingEnabled || listForwards === undefined) return;
+    const listed = await listForwards();
+    if (listed.kind === "listed") {
+      setActiveForwards(listed.forwards);
+    }
+  }, [forwardingEnabled, listForwards]);
+  useEffect(() => {
+    if (!forwardingEnabled) {
+      setActiveForwards([]);
+      return;
+    }
+    void refreshForwards();
+  }, [forwardingEnabled, refreshForwards, props.threadId]);
   // A listing still in hand from another thread would offer that thread's
   // servers under this one's ids, which the host refuses as not listed.
   const snapshot =
@@ -61,7 +95,7 @@ export function PairedComputerThreadServers(props: {
         {`Couldn't list this thread's servers on ${props.hostName}. ${controller.errorMessage}`}
       </p>
     );
-  if (listeners.length === 0) {
+  if (listeners.length === 0 && !forwardingEnabled) {
     return listingFailure === null ? null : (
       <section aria-label={`Servers on ${props.hostName}`} className="local-servers">
         {listingFailure}
@@ -78,6 +112,7 @@ export function PairedComputerThreadServers(props: {
         : `This server runs in the Project folder, not this thread's own worktree, so it opens only on ${props.hostName}.`;
 
   const open = async (listener: LocalServerListener, mode: RemoteOpenMode) => {
+    if (props.open === undefined) return;
     setBusy(String(listener.listenerId));
     setMessage(undefined);
     try {
@@ -96,49 +131,168 @@ export function PairedComputerThreadServers(props: {
     }
   };
 
+  const startPortForward = async (busyKey: string, port: number) => {
+    if (!forwardingEnabled || props.forwardPort === undefined) return;
+    setBusy(busyKey);
+    setMessage(undefined);
+    try {
+      const outcome = await props.forwardPort(port);
+      if (outcome.kind === "refused") {
+        setMessage(outcome.message);
+      } else {
+        setMessage(remoteForwardNote(outcome.localPort));
+        await refreshForwards();
+      }
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const submitLoopbackPort = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = Number(portInput.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {
+      setMessage("Enter a port between 1 and 65535.");
+      return;
+    }
+    setPortInput("");
+    await startPortForward(`port:${String(parsed)}`, parsed);
+  };
+
+  const stopPortForward = async (forwardId: string) => {
+    if (props.closeForward === undefined) return;
+    setBusy(`close:${forwardId}`);
+    setMessage(undefined);
+    try {
+      const outcome = await props.closeForward(forwardId);
+      if (outcome.kind === "refused") {
+        setMessage(outcome.message);
+      } else {
+        setActiveForwards((current) => current.filter((item) => item.forwardId !== forwardId));
+        setMessage("Stopped port forward.");
+      }
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
   return (
     <section aria-label={`Servers on ${props.hostName}`} className="local-servers">
-      <ul className="local-servers__list">
-        {listeners.map((listener) => {
-          const name = `${listener.framework ?? listener.processName} on port ${String(listener.port)}`;
-          const working = busy === String(listener.listenerId);
-          const reason = refusal(listener);
-          if (reason !== undefined) {
-            return (
-              <li className="local-servers__row" key={String(listener.listenerId)}>
-                <span>{name}</span>
-                <span className="local-servers__state">{reason}</span>
-              </li>
-            );
-          }
-          return (
-            <li className="local-servers__row" key={String(listener.listenerId)}>
-              <span>{name}</span>
-              <OctantButton
-                aria-label={`Open ${name} in Octant`}
-                disabled={busy !== undefined}
-                onClick={() => void open(listener, "octant-browser")}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {working ? "Opening…" : "Open in Octant"}
-              </OctantButton>
-              <OctantButton
-                aria-label={`Open ${name} in your default browser`}
-                disabled={busy !== undefined}
-                onClick={() => void open(listener, "default-browser")}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Open in default browser
-              </OctantButton>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="local-servers__state">{REMOTE_OPEN_LIMITS}</p>
+      {listeners.length === 0 ? null : (
+        <>
+          <ul className="local-servers__list">
+            {listeners.map((listener) => {
+              const name = `${listener.framework ?? listener.processName} on port ${String(listener.port)}`;
+              const working = busy === String(listener.listenerId);
+              const forwardingRow = busy === `forward:${String(listener.listenerId)}`;
+              const reason = refusal(listener);
+              return (
+                <li className="local-servers__row" key={String(listener.listenerId)}>
+                  <span>{name}</span>
+                  {reason !== undefined ? (
+                    <span className="local-servers__state">{reason}</span>
+                  ) : props.open === undefined ? null : (
+                    <>
+                      <OctantButton
+                        aria-label={`Open ${name} in Octant`}
+                        disabled={busy !== undefined}
+                        onClick={() => void open(listener, "octant-browser")}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {working ? "Opening…" : "Open in Octant"}
+                      </OctantButton>
+                      <OctantButton
+                        aria-label={`Open ${name} in your default browser`}
+                        disabled={busy !== undefined}
+                        onClick={() => void open(listener, "default-browser")}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Open in default browser
+                      </OctantButton>
+                    </>
+                  )}
+                  {forwardingEnabled ? (
+                    <OctantButton
+                      aria-label={`Forward port ${String(listener.port)} from ${props.hostName}`}
+                      disabled={busy !== undefined}
+                      onClick={() =>
+                        void startPortForward(
+                          `forward:${String(listener.listenerId)}`,
+                          Number(listener.port),
+                        )
+                      }
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      {forwardingRow ? "Forwarding…" : "Forward port"}
+                    </OctantButton>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {props.open === undefined ? null : (
+            <p className="local-servers__state">{REMOTE_OPEN_LIMITS}</p>
+          )}
+        </>
+      )}
+      {forwardingEnabled ? (
+        <div className="local-servers__forwards">
+          <form
+            className="local-servers__row"
+            noValidate
+            onSubmit={(event) => void submitLoopbackPort(event)}
+          >
+            <OctantInput
+              aria-label={`Loopback port on ${props.hostName}`}
+              disabled={busy !== undefined}
+              inputMode="numeric"
+              onChange={(event) => setPortInput(event.target.value)}
+              placeholder="Loopback port (1–65535)"
+              value={portInput}
+            />
+            <OctantButton disabled={busy !== undefined} size="sm" type="submit" variant="ghost">
+              Forward port
+            </OctantButton>
+          </form>
+          {activeForwards.length === 0 ? null : (
+            <ul
+              aria-label={`Active port forwards on ${props.hostName}`}
+              className="local-servers__list"
+            >
+              {activeForwards.map((forward) => {
+                const stopping = busy === `close:${forward.forwardId}`;
+                const summary =
+                  forward.localPort === undefined
+                    ? `Port ${String(forward.remotePort)} on ${props.hostName}`
+                    : `localhost:${String(forward.localPort)} → port ${String(forward.remotePort)} on ${props.hostName}`;
+                return (
+                  <li className="local-servers__row" key={forward.forwardId}>
+                    <span>{summary}</span>
+                    {props.closeForward === undefined ? null : (
+                      <OctantButton
+                        aria-label={`Stop forwarding port ${String(forward.remotePort)}`}
+                        disabled={busy !== undefined}
+                        onClick={() => void stopPortForward(forward.forwardId)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {stopping ? "Stopping…" : "Stop forward"}
+                      </OctantButton>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : null}
       {listingFailure}
       {message === undefined ? null : (
         <p className="local-servers__state" role="status">

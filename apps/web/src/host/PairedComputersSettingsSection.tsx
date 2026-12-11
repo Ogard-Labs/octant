@@ -40,6 +40,11 @@ export function PairedComputersSettingsSection({
     readonly text: string;
   }>();
   const [forgetting, setForgetting] = useState<PairedComputer>();
+  const [rotating, setRotating] = useState<{
+    readonly computer: PairedComputer;
+    readonly hostId: string;
+  }>();
+  const [rotatingOrigin, setRotatingOrigin] = useState<string>();
   const [claiming, setClaiming] = useState<PairedComputerPairing>();
   // The lifecycle changes in place; reading it through the store keeps each
   // row's connection note current without a poll.
@@ -49,6 +54,7 @@ export function PairedComputersSettingsSection({
     () => federation?.lifecycle.list(),
   );
   const forgetOpener = useRef<HTMLElement | null>(null);
+  const rotateOpener = useRef<HTMLElement | null>(null);
   const [computers, setComputers] = useState<ReadonlyArray<PairedComputer>>([]);
 
   const refresh = useCallback(async () => {
@@ -160,6 +166,50 @@ export function PairedComputersSettingsSection({
     }
   };
 
+  const rotateKey = async (entry: {
+    readonly computer: PairedComputer;
+    readonly hostId: string;
+  }) => {
+    setRotating(undefined);
+    setRotatingOrigin(entry.computer.origin);
+    setMessage(undefined);
+    try {
+      const outcome = await federation?.lifecycle.rotateKey?.(entry.hostId);
+      if (outcome === undefined) {
+        setMessage({ kind: "error", text: "Octant couldn't rotate that device key." });
+        return;
+      }
+      if (!outcome.ok) {
+        setMessage({
+          kind: "error",
+          text:
+            outcome.reason ??
+            `Octant couldn't rotate the device key for ${entry.computer.displayName}.`,
+        });
+        return;
+      }
+      setMessage(
+        outcome.warning === undefined
+          ? {
+              kind: "success",
+              text: `Rotated the device key for ${entry.computer.displayName} and reconnected.`,
+            }
+          : { kind: "error", text: outcome.warning },
+      );
+    } catch (error) {
+      setMessage({
+        kind: "error",
+        text: failureMessage(
+          error,
+          `Octant couldn't rotate the device key for ${entry.computer.displayName}.`,
+        ),
+      });
+    } finally {
+      setRotatingOrigin(undefined);
+      await refresh();
+    }
+  };
+
   const connectionNote = (computer: PairedComputer): string => {
     const host = connected?.find((entry) => entry.origin === computer.origin);
     if (host === undefined) return "Not connected in this window. Forget it and pair again.";
@@ -242,39 +292,79 @@ export function PairedComputersSettingsSection({
             />
           </SettingRow>
         )}
-        {computers.map((computer) => (
-          <SettingRow
-            description={`${computer.origin} · ${connectionNote(computer)}${relayNote(computer)}`}
-            key={computer.origin}
-            label={computer.displayName}
-            scope="app"
-            settingId={`paired-computer-${computer.origin}`}
-          >
-            <div className="host-settings__controls">
-              {bridge.setPairedComputerRelay === undefined ? null : (
-                <OctantSwitch
-                  checked={computer.relayThroughHub?.enabled === true}
-                  label={`Reach ${computer.displayName} through the hub when away`}
-                  onCheckedChange={(enabled) => void chooseRelay(computer, enabled)}
-                />
-              )}
-              <OctantButton
-                aria-haspopup="dialog"
-                aria-label={`Forget ${computer.displayName}`}
-                onClick={(event) => {
-                  forgetOpener.current = event.currentTarget;
-                  setForgetting(computer);
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Forget…
-              </OctantButton>
-            </div>
-          </SettingRow>
-        ))}
+        {computers.map((computer) => {
+          const snapshot = connected?.find((entry) => entry.origin === computer.origin);
+          const canRotate =
+            snapshot !== undefined &&
+            snapshot.state === "ready" &&
+            federation?.lifecycle.rotateKey !== undefined;
+          return (
+            <SettingRow
+              description={`${computer.origin} · ${connectionNote(computer)}${relayNote(computer)}`}
+              key={computer.origin}
+              label={computer.displayName}
+              scope="app"
+              settingId={`paired-computer-${computer.origin}`}
+            >
+              <div className="host-settings__controls">
+                {bridge.setPairedComputerRelay === undefined ? null : (
+                  <OctantSwitch
+                    checked={computer.relayThroughHub?.enabled === true}
+                    label={`Reach ${computer.displayName} through the hub when away`}
+                    onCheckedChange={(enabled) => void chooseRelay(computer, enabled)}
+                  />
+                )}
+                {canRotate ? (
+                  <OctantButton
+                    aria-haspopup="dialog"
+                    aria-label={`Rotate key for ${computer.displayName}`}
+                    disabled={rotatingOrigin === computer.origin}
+                    onClick={(event) => {
+                      rotateOpener.current = event.currentTarget;
+                      setRotating({ computer, hostId: snapshot.hostId });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {rotatingOrigin === computer.origin ? "Rotating…" : "Rotate key…"}
+                  </OctantButton>
+                ) : null}
+                <OctantButton
+                  aria-haspopup="dialog"
+                  aria-label={`Forget ${computer.displayName}`}
+                  onClick={(event) => {
+                    forgetOpener.current = event.currentTarget;
+                    setForgetting(computer);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Forget…
+                </OctantButton>
+              </div>
+            </SettingRow>
+          );
+        })}
       </div>
+      <OctantDialogPresence>
+        {rotating === undefined ? null : (
+          <OctantConfirmDialog
+            cancelLabel="Keep current key"
+            confirmLabel="Rotate key"
+            destructive
+            onCancel={() => setRotating(undefined)}
+            onConfirm={() => void rotateKey(rotating)}
+            restoreFocus={rotateOpener}
+            title={`Rotate key for ${rotating.computer.displayName}?`}
+          >
+            Replace this app&apos;s saved device key for {rotating.computer.displayName}? The
+            current key stops working immediately and cannot be restored. This computer stays paired
+            and reconnects with the new key.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {forgetting === undefined ? null : (
           <OctantConfirmDialog
