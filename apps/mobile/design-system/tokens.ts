@@ -79,6 +79,8 @@ export type ThemeColors = {
   paletteGreen: string;
   paletteTeal: string;
   accent: string;
+  accentText: string;
+  accentTextForeground: string;
   accentMuted: string;
   danger: string;
   success: string;
@@ -193,6 +195,8 @@ export const lightColors: ThemeColors = {
   paletteGreen: shared("palette-green", "light"),
   paletteTeal: shared("palette-teal", "light"),
   accent: shared("accent", "light"),
+  accentText: shared("accent-text", "light"),
+  accentTextForeground: shared("accent-foreground", "light"),
   accentMuted: shared("text-secondary", "light"),
   danger: shared("danger-text", "light"),
   success: shared("success-text", "light"),
@@ -276,6 +280,8 @@ export const darkColors: ThemeColors = {
   paletteGreen: shared("palette-green", "dark"),
   paletteTeal: shared("palette-teal", "dark"),
   accent: shared("accent", "dark"),
+  accentText: shared("accent-text", "dark"),
+  accentTextForeground: shared("app-background", "dark"),
   accentMuted: shared("text-secondary", "dark"),
   danger: shared("danger-text", "dark"),
   success: shared("success-text", "dark"),

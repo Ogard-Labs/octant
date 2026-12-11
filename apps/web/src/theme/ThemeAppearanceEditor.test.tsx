@@ -1,7 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  CUSTOM_THEME_PRESET_ID,
+  DEFAULT_THEME_SETTINGS,
+  decodeThemePresetId,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { PluginThemesContext } from "./pluginThemes";
@@ -493,7 +498,10 @@ describe("handing the theme to a project outside Octant", () => {
   it("ships readable default dark Custom seeds across Soft, Standard, and Firm contrast", async () => {
     const { fireEvent, render, screen } = await import("@testing-library/react");
     const applyPatch = vi.fn(async () => true);
-    const settings = { ...DEFAULT_THEME_SETTINGS, darkPresetId: "custom" as const };
+    const settings: ThemeSettings = {
+      ...DEFAULT_THEME_SETTINGS,
+      darkPresetId: decodeThemePresetId(CUSTOM_THEME_PRESET_ID),
+    };
     render(
       <ThemeAppearanceEditor
         part="look"
