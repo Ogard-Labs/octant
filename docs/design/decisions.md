@@ -991,6 +991,7 @@ A Project shows the icon a person chose, else the favicon or app icon in its own
 - The host reads a short fixed list of paths with no walk, pattern or network; the renderer never reads disk. A found file counts only with no symbolic link below the Project folder, at most 256 KB, matching its extension.
 - Only a window on this host that can reach the Project sets or removes a chosen icon; a paired device only reads. The host keeps its own copy and never reads the picked path again.
 - The icon is served on the authenticated Project API with `nosniff` and a script-forbidding CSP.
+- An asker may name the picture types it draws (`Accept`), and gets the first icon of one of them. A phone draws no SVG, so it is served the PNG or ICO beside one; a chosen icon it cannot draw is answered as none.
 
 Status: Built. Since: 2026-11-11. Detail: [Workspace: Navigation and Projects](workspace.md#navigation-and-projects).
 

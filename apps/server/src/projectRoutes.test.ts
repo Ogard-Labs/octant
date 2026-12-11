@@ -1052,7 +1052,24 @@ describe("Project icon route", () => {
     expect(response?.headers.get("content-security-policy")).toContain("default-src 'none'");
     expect(response?.headers.get("etag")).toBe('"2a-1f"');
     expect(new Uint8Array(await (response as Response).arrayBuffer())).toEqual(bytes);
-    expect(read).toHaveBeenCalledWith(windowId, projectId);
+    expect(response?.headers.get("vary")).toContain("accept");
+    expect(read).toHaveBeenCalledWith(
+      windowId,
+      projectId,
+      new Set(["image/svg+xml", "image/png", "image/x-icon"]),
+    );
+  });
+
+  it("asks only for the types the request says it draws", async () => {
+    const { route, read } = iconRoute({ status: "none" });
+
+    const response = await route(
+      new Request(iconUrl, { headers: { ...headers, accept: "image/png, image/x-icon" } }),
+    );
+
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get("vary")).toContain("accept");
+    expect(read).toHaveBeenCalledWith(windowId, projectId, new Set(["image/png", "image/x-icon"]));
   });
 
   it("answers not modified when the person's copy is current", async () => {

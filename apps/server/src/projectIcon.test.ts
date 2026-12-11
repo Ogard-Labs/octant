@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { findProjectIcon, MAX_PROJECT_ICON_BYTES } from "./projectIcon";
+import { findProjectIcon, MAX_PROJECT_ICON_BYTES, projectIconTypesAccepted } from "./projectIcon";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>';
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -45,6 +45,23 @@ describe("Project icon lookup", () => {
     const found = await findProjectIcon(root);
 
     expect(found.status === "found" && found.mediaType).toBe("image/x-icon");
+  });
+
+  it("passes over an earlier icon the asker cannot draw for the first one it can", async () => {
+    const root = await folder();
+    await writeFile(join(root, "favicon.svg"), SVG);
+    await writeFile(join(root, "icon.png"), PNG);
+    const draws = (accept: string) =>
+      findProjectIcon(root, process.platform, open, projectIconTypesAccepted(accept));
+
+    const forPhone = await draws("image/png, image/x-icon");
+    const forWindow = await draws("image/*");
+
+    expect(forPhone.status === "found" && forPhone.mediaType).toBe("image/png");
+    expect(forWindow.status === "found" && forWindow.mediaType).toBe("image/svg+xml");
+    // Nothing it can draw is no icon, not the SVG after all.
+    await rm(join(root, "icon.png"));
+    expect(await draws("image/png")).toEqual({ status: "none" });
   });
 
   it("finds a monorepo's favicon in its web app when the root has none", async () => {
@@ -218,5 +235,35 @@ describe("Project icon lookup", () => {
 
     expect(found.status).toBe("none");
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("the icon types an asker draws", () => {
+  it("takes every type from a request that names none, any type, or any image", () => {
+    for (const accept of [null, "", "*/*", "image/avif,image/webp,image/*,*/*;q=0.8"])
+      expect([...projectIconTypesAccepted(accept)].sort()).toEqual([
+        "image/png",
+        "image/svg+xml",
+        "image/x-icon",
+      ]);
+  });
+
+  it("takes only the types a request names, under either name for an ICO", () => {
+    expect([...projectIconTypesAccepted("image/png")]).toEqual(["image/png"]);
+    expect([...projectIconTypesAccepted("Image/PNG;q=0.9 , image/vnd.microsoft.icon")]).toEqual([
+      "image/png",
+      "image/x-icon",
+    ]);
+  });
+
+  it("takes no type a request refuses or does not name", () => {
+    expect([...projectIconTypesAccepted("image/png, image/svg+xml;q=0")]).toEqual(["image/png"]);
+    expect([...projectIconTypesAccepted("application/json")]).toEqual([]);
+  });
+
+  it("keeps a type refused by name refused beside a range that takes any type", () => {
+    for (const accept of ["image/svg+xml;q=0, */*", "image/*, image/svg+xml;q=0"])
+      expect([...projectIconTypesAccepted(accept)].sort()).toEqual(["image/png", "image/x-icon"]);
+    expect([...projectIconTypesAccepted("image/*;q=0, image/png")]).toEqual(["image/png"]);
   });
 });

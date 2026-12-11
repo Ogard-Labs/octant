@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import {
   readMobileProjectIcon,
   type MobileProjectIcon,
+  type MobileProjectIconMediaType,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 
@@ -42,22 +43,28 @@ const opensWith = (bytes: Uint8Array, signature: ReadonlyArray<number>) =>
   signature.every((value, index) => bytes[index] === value);
 
 /**
- * The address the row draws, for the types this phone draws itself. A PNG is
+ * The types this phone draws itself, which it names when it asks. A PNG is
  * drawn everywhere and an ICO where the system reads one (iOS). An SVG is
  * never drawn: it is markup from a repository, the phone carries nothing that
  * draws it without interpreting it, and a picture in it can name an address.
+ */
+export function drawnProjectIconTypes(platform: string): ReadonlyArray<MobileProjectIconMediaType> {
+  return platform === "ios" ? ["image/png", "image/x-icon"] : ["image/png"];
+}
+
+/**
+ * The address the row draws, when the icon is of a type this phone draws and
+ * its bytes are that type. The answer is checked although the phone named its
+ * types: a computer that does not read them still sends its first icon.
  */
 export function drawableProjectIcon(
   icon: Extract<MobileProjectIcon, { readonly status: "found" }>,
   platform: string,
 ): string | undefined {
+  if (!drawnProjectIconTypes(platform).includes(icon.mediaType)) return undefined;
   if (icon.mediaType === "image/png" && opensWith(icon.bytes, PNG_SIGNATURE))
     return `data:image/png;base64,${base64(icon.bytes)}`;
-  if (
-    icon.mediaType === "image/x-icon" &&
-    platform === "ios" &&
-    opensWith(icon.bytes, ICO_SIGNATURE)
-  )
+  if (icon.mediaType === "image/x-icon" && opensWith(icon.bytes, ICO_SIGNATURE))
     return `data:image/x-icon;base64,${base64(icon.bytes)}`;
   return undefined;
 }
@@ -85,7 +92,8 @@ export function useProjectIcon(
     if (key === undefined || transport === undefined || projectId === undefined) return;
     const ask = () => {
       held.set(key, { kind: "asking" });
-      void readMobileProjectIcon(transport, projectId).then((icon) => {
+      const draws = drawnProjectIconTypes(Platform.OS);
+      void readMobileProjectIcon(transport, projectId, draws).then((icon) => {
         const uri = icon.status === "found" ? drawableProjectIcon(icon, Platform.OS) : undefined;
         held.set(
           key,

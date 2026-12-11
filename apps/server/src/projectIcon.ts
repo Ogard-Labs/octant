@@ -58,6 +58,45 @@ function workspaceIconCandidates(): ReadonlyArray<string> {
 
 export type ProjectIconMediaType = "image/svg+xml" | "image/png" | "image/x-icon";
 
+const PROJECT_ICON_MEDIA_TYPES: ReadonlyArray<ProjectIconMediaType> = [
+  "image/svg+xml",
+  "image/png",
+  "image/x-icon",
+];
+
+/**
+ * The icon types an asker draws, as its `Accept` header names them. A window's
+ * renderer draws all three and its request says so (any type, any image, or
+ * no header at all). A phone names PNG, and ICO where its system reads one: it
+ * never draws an SVG, and a Project whose first icon was `favicon.svg` showed
+ * letters there although `favicon.png` lay beside it. Quality values are not
+ * weighed, since the candidate order already decides between two accepted
+ * types; a range refused with `q=0` is left out.
+ */
+export function projectIconTypesAccepted(accept: string | null): ReadonlySet<ProjectIconMediaType> {
+  if (accept === null || accept.trim() === "") return new Set(PROJECT_ICON_MEDIA_TYPES);
+  const named = new Set<ProjectIconMediaType>();
+  const refused = new Set<ProjectIconMediaType>();
+  let any = false;
+  for (const range of accept.split(",")) {
+    const [name = "", ...parameters] = range.split(";").map((part) => part.trim().toLowerCase());
+    const refuses = parameters.some((parameter) => /^q=0(\.0*)?$/.test(parameter));
+    if (name === "*/*" || name === "image/*") {
+      if (!refuses) any = true;
+      continue;
+    }
+    // The registered name for an ICO; the host serves it under the older one.
+    const type = name === "image/vnd.microsoft.icon" ? "image/x-icon" : name;
+    const known = PROJECT_ICON_MEDIA_TYPES.find((candidate) => candidate === type);
+    if (known !== undefined) (refuses ? refused : named).add(known);
+  }
+  // A type refused by name stays refused beside a range that takes any type:
+  // the more specific range decides, wherever it stands in the header.
+  return new Set(
+    PROJECT_ICON_MEDIA_TYPES.filter((type) => !refused.has(type) && (any || named.has(type))),
+  );
+}
+
 export type ProjectIconLookup =
   | {
       readonly status: "found";
@@ -258,11 +297,16 @@ export async function readCandidate(
   }
 }
 
-/** Find the icon inside one Project folder. Reads only the folder it is given. */
+/**
+ * Find the icon inside one Project folder. Reads only the folder it is given.
+ * With `accepted`, a candidate of another type is passed over unopened, so the
+ * first file the asker can draw wins.
+ */
 export async function findProjectIcon(
   canonicalRoot: string,
   platform: NodeJS.Platform = process.platform,
   openFile: OpenIconFile = open,
+  accepted?: ReadonlySet<ProjectIconMediaType>,
 ): Promise<ProjectIconLookup> {
   let root: string;
   try {
@@ -271,6 +315,8 @@ export async function findProjectIcon(
     return { status: "none" };
   }
   for (const candidate of PROJECT_ICON_CANDIDATES) {
+    const mediaType = mediaTypeFor(candidate);
+    if (accepted !== undefined && (mediaType === undefined || !accepted.has(mediaType))) continue;
     const found = await readCandidate(root, candidate, platform, openFile);
     if (found !== undefined) return found;
   }
@@ -278,7 +324,12 @@ export async function findProjectIcon(
 }
 
 export interface ProjectIconReader {
-  readonly read: (windowId: WindowId, projectId: ProjectId) => Promise<ProjectIconLookup>;
+  /** `accepted` names the types the asker draws; without it every type is served. */
+  readonly read: (
+    windowId: WindowId,
+    projectId: ProjectId,
+    accepted?: ReadonlySet<ProjectIconMediaType>,
+  ) => Promise<ProjectIconLookup>;
 }
 
 /** The icon a person chose for a Project, kept in the host's own data folder. */
@@ -290,23 +341,33 @@ export interface ProjectCustomIconLookup {
  * Reads the icon for a Project this window can reach: the one the person chose
  * first, then the favicon found in the Project's folder. A Project that is not
  * active or is unknown to this window has no icon. A Chat Project has no
- * folder, so only a chosen icon can show there.
+ * folder, so only a chosen icon can show there. An asker that cannot draw the
+ * chosen icon gets none: the folder's icon is the one the person put aside,
+ * so it does not come back on the devices that cannot draw its replacement.
  */
 export function createProjectIconReader(dependencies: {
   readonly projects: Pick<ProjectService, "bootstrap">;
-  readonly find?: (canonicalRoot: string) => Promise<ProjectIconLookup>;
+  readonly find?: (
+    canonicalRoot: string,
+    accepted?: ReadonlySet<ProjectIconMediaType>,
+  ) => Promise<ProjectIconLookup>;
   readonly custom?: ProjectCustomIconLookup;
 }): ProjectIconReader {
-  const find = dependencies.find ?? findProjectIcon;
+  const find =
+    dependencies.find ??
+    ((canonicalRoot, accepted) => findProjectIcon(canonicalRoot, process.platform, open, accepted));
   return {
-    read: async (windowId, projectId) => {
+    read: async (windowId, projectId, accepted) => {
       const bootstrap = await dependencies.projects.bootstrap(windowId);
       const project = bootstrap.active.find((candidate) => candidate.id === projectId);
       if (project === undefined) return { status: "none" };
       const found: ProjectIconLookup =
-        project.type === "chat" ? { status: "none" } : await find(project.binding.canonicalRoot);
+        project.type === "chat"
+          ? { status: "none" }
+          : await find(project.binding.canonicalRoot, accepted);
       const chosen = (await dependencies.custom?.read(projectId)) ?? { status: "none" };
       if (chosen.status === "found") {
+        if (accepted !== undefined && !accepted.has(chosen.mediaType)) return { status: "none" };
         return { ...chosen, source: "custom", foundAvailable: found.status === "found" };
       }
       return found;
