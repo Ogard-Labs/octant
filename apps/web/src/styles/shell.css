@@ -2524,7 +2524,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
-    .workspace-pane:first-of-type
+    .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     min-height: var(--oct-window-row-h);
     padding-top: calc(var(--oct-sheet-top) + 2px);
@@ -2533,7 +2533,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
     .primary-workspace-layer
-    .workspace-pane:first-of-type
+    .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     --pane-header-inset: calc(
       var(--oct-rail-w) + 4 * var(--oct-rail-button-h) + var(--oct-space-4)
@@ -2543,7 +2543,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   html[data-octant-native-host="true"]
     .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
-    .workspace-pane:first-of-type
+    .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     --pane-header-inset: calc(
       var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) -
@@ -2554,7 +2554,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   html[data-octant-native-host="true"]
     .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
     .primary-workspace-layer
-    .workspace-pane:first-of-type
+    .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     --pane-header-inset: calc(
       var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) +

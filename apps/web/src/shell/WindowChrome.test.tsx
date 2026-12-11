@@ -1105,7 +1105,7 @@ describe("WindowChrome", () => {
     );
     expect(styles).not.toMatch(/window-controls-reach|pane-header-start/);
     expect(styles).toMatch(
-      /shell--sidebar-collapsed[\s\S]*?\.workspace-pane:first-of-type[\s\S]*?\.workspace-pane__header/,
+      /shell--sidebar-collapsed[\s\S]*?\.workspace-pane\[data-top-left-pane="true"\][\s\S]*?\.workspace-pane__header/,
     );
   });
 

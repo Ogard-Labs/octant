@@ -8354,10 +8354,11 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // The head's search field is always shown; Enter on text that matches
+    // Opening the head's search field and pressing Enter on text that matches
     // nothing in the list hands it to the full search, which searches every mode.
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     await user.type(
-      within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("combobox", {
+      within(sidebar).getByRole("combobox", {
         name: "Search threads",
       }),
       "zqxv{Enter}",

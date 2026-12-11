@@ -186,6 +186,7 @@ export interface PaneFacts {
 
 interface WorkspaceNodeProps extends SplitWorkspaceProps {
   readonly node: WorkspaceLayoutNode;
+  readonly isTopLeft?: boolean;
 }
 
 /*
@@ -226,7 +227,7 @@ export function SplitWorkspace(props: SplitWorkspaceProps) {
   useSplitComposerWidth(props.drag.rootRef, props.layout);
   return (
     <div className="workspace-root" ref={props.drag.rootRef} style={splitContainerStyle}>
-      <WorkspaceNode {...props} node={props.layout} />
+      <WorkspaceNode {...props} isTopLeft node={props.layout} />
       {props.drag.active === null ? null : <WorkspaceDragStatus drag={props.drag.active} />}
       <ComposerThreadDropAnnouncer />
     </div>
@@ -260,7 +261,7 @@ function WorkspaceNode(props: WorkspaceNodeProps) {
       role="group"
       style={splitStyle}
     >
-      <WorkspaceNode {...props} node={split.first} />
+      <WorkspaceNode {...props} isTopLeft={props.isTopLeft === true} node={split.first} />
       <WorkspaceSplitResize
         nodeId={split.nodeId}
         onCommit={props.onCommitResize}
@@ -268,7 +269,7 @@ function WorkspaceNode(props: WorkspaceNodeProps) {
         orientation={split.orientation}
         ratio={split.ratio}
       />
-      <WorkspaceNode {...props} node={split.second} />
+      <WorkspaceNode {...props} isTopLeft={false} node={split.second} />
     </div>
   );
 }
@@ -763,6 +764,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         data-active={active ? "true" : "false"}
         data-focused={focused ? "true" : "false"}
         data-header={showHeader ? "true" : "false"}
+        data-top-left-pane={props.isTopLeft === true ? "true" : undefined}
         data-surface-kind={surface.kind}
         data-workspace-can-split={canSplit ? "true" : "false"}
         data-workspace-pane-id={pane.paneId}
