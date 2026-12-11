@@ -18,6 +18,11 @@ import type {
   SafariCookieImportOutcome,
   SafariCookieSource,
 } from "./safariCookieImport";
+import {
+  cleanupBrowserProfilePasskeys,
+  type BrowserProfilePasskeyCleanupResult,
+  type ProfilePasskeyKeychainRemover,
+} from "./browserProfilePasskeyCleanup";
 
 /** The part of an Electron session a stored profile's store needs. */
 export interface BrowserProfileSessionPort {
@@ -44,6 +49,7 @@ export interface BrowserProfileSessionPort {
   };
   clearStorageData(options?: { readonly storages?: ReadonlyArray<string> }): Promise<void>;
   clearCache(): Promise<void>;
+  clearAuthCache?(): Promise<void>;
   flushStorageData?(): void;
 }
 
@@ -60,6 +66,12 @@ export interface BrowserProfileStoreOptions {
   readonly onExtensionSession?: (profile: StoredBrowserProfile) => void;
   /** Probes and reads Safari's cookie container inside the desktop app's own TCC context. */
   readonly safariCookies?: SafariCookieSource;
+  /** Host platform; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform;
+  /** Octant's Touch ID passkey Keychain group, when this build is signed with it. */
+  readonly passkeyKeychainGroup?: string;
+  /** Optional scoped Keychain remover for profile-owned Touch ID passkeys. */
+  readonly removeKeychainPasskeys?: ProfilePasskeyKeychainRemover;
 }
 
 export interface StoredBrowserProfileSize {
@@ -79,6 +91,10 @@ export interface BrowserProfileStore {
   readonly hasAccountProfile: (profileId: string) => boolean;
   readonly list: (includeSizes?: boolean) => Promise<ReadonlyArray<StoredBrowserProfileSize>>;
   readonly clear: (profile: StoredBrowserProfile, scope: BrowserProfileClearScope) => Promise<void>;
+  /** Cleans up profile-scoped passkey and WebAuthn state without touching sibling profiles. */
+  readonly clearPasskeys: (
+    profile: StoredBrowserProfile,
+  ) => Promise<BrowserProfilePasskeyCleanupResult>;
   /** Sets each cookie in the profile's own session and counts what the session kept. */
   readonly importCookies: (
     profile: StoredBrowserProfile,
@@ -327,8 +343,27 @@ export function createBrowserProfileStore(
       await options.closeProfilePages(profile);
       const session = options.sessionFor(partitionFor(profile));
       await session.clearStorageData(scope === "cookies" ? { storages: ["cookies"] } : undefined);
-      if (scope === "all") await session.clearCache();
+      if (scope === "all") {
+        await session.clearCache();
+        await session.clearAuthCache?.();
+      }
       session.flushStorageData?.();
+    },
+    async clearPasskeys(profile) {
+      await options.closeProfilePages(profile);
+      const session = options.sessionFor(partitionFor(profile));
+      return cleanupBrowserProfilePasskeys({
+        partitionsDirectory: options.partitionsDirectory,
+        profile,
+        session,
+        ...(options.platform === undefined ? {} : { platform: options.platform }),
+        ...(options.passkeyKeychainGroup === undefined
+          ? {}
+          : { keychainAccessGroup: options.passkeyKeychainGroup }),
+        ...(options.removeKeychainPasskeys === undefined
+          ? {}
+          : { removeKeychainPasskeys: options.removeKeychainPasskeys }),
+      });
     },
     async importCookies(profile, cookies) {
       return writeCookiesToSession(profile, cookies);

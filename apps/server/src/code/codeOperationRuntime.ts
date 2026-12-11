@@ -332,6 +332,16 @@ import {
 } from "../providers/nativeSessionHistory";
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import type { ForgeDeliveryTarget } from "./forgePullRequestPorts";
+import type { PlanService } from "../plan/planService";
+import {
+  approveRecordedThreadPlan,
+  createPlanProposalTools,
+  formatProviderProposedPlan,
+  isRecordedThreadPlanCurrent,
+  recordProviderProposedThreadPlan,
+  type PlanApprovalOutcome,
+  type RecordedThreadPlanRef,
+} from "../plan/planProposalTools";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -930,6 +940,12 @@ export interface CodeOperationRuntimeOptions {
    * reads as no, so what only the person may allow is never offered.
    */
   readonly actsAsPerson?: (windowId: WindowId) => boolean;
+  /**
+   * Durable thread plan service, wired into Plan-mode `octant_propose_plan`
+   * and structured provider level-change approvals so approval covers the
+   * exact proposed revision.
+   */
+  readonly planService?: Pick<PlanService, "read" | "execute">;
   /**
    * Lets the model offer out-of-scope work as a side task the person may
    * start, and the designated planner offer one to the Project board.
@@ -4164,6 +4180,8 @@ interface ActiveTurn {
       readonly kind: "enter-plan" | "exit-plan";
       readonly to: ProviderExecutionPolicy;
       readonly planReturnPolicy?: ProviderExecutionPolicy;
+      readonly planRef?: RecordedThreadPlanRef;
+      readonly finishTool?: (outcome: PlanApprovalOutcome) => void;
     }
   >;
   /**
@@ -6176,15 +6194,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const shield = this.#options.shield;
     const requestId = event.requestId;
     if (requestId === undefined || active.connection === undefined) {
+      if (
+        event.levelChange?.kind === "exit-plan" &&
+        event.levelChange.structuredPlan !== undefined
+      ) {
+        return;
+      }
       this.#persistNormalized(active, event);
       return;
     }
+    const connection = active.connection;
     // A runtime that has not yet answered a Stop can keep working and ask for
     // more. The person asked for the turn to end, so nothing new is put to
     // them; the request is declined and the turn waits for the runtime.
     if (active.abort.signal.aborted) {
       await Effect.runPromise(
-        active.connection
+        connection
           .answerApproval({
             sessionId: active.sessionId as never,
             requestId,
@@ -6197,7 +6222,51 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // A level change is the person's alone: no reviewer answers it.
     if (event.levelChange !== undefined || event.requiresUser === true) {
-      this.#persistNormalized(active, event);
+      let planRef: RecordedThreadPlanRef | undefined;
+      let formattedPlan: string | undefined;
+      if (
+        event.levelChange?.kind === "exit-plan" &&
+        event.levelChange.structuredPlan !== undefined
+      ) {
+        const declineStructuredPlan = async (reason: string) => {
+          await Effect.runPromise(
+            connection
+              .answerApproval({
+                sessionId: active.sessionId as never,
+                requestId,
+                approved: false,
+                scope: "once",
+                reason,
+              })
+              .pipe(Effect.catch(() => Effect.void)),
+          );
+        };
+        if (this.#options.planService === undefined) {
+          await declineStructuredPlan(
+            "Structured thread plan storage is unavailable; stay in Plan mode.",
+          );
+          return;
+        }
+        const recorded = await recordProviderProposedThreadPlan(this.#options.planService, {
+          threadId: String(active.thread.id),
+          plan: event.levelChange.structuredPlan,
+          uuid: this.#options.uuid,
+        });
+        if (recorded.status !== "recorded") {
+          await declineStructuredPlan(recorded.message);
+          return;
+        }
+        if (
+          active.abort.signal.aborted ||
+          (active.state !== "running" && active.state !== "waiting")
+        ) {
+          await declineStructuredPlan("The turn stopped before the plan could be reviewed.");
+          return;
+        }
+        planRef = recorded.planRef;
+        formattedPlan = recorded.formattedPlan;
+      }
+      this.#persistNormalized(active, event, planRef, formattedPlan);
       return;
     }
     const restore = (text: string | undefined) =>
@@ -6273,7 +6342,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const active = this.#active.get(threadId);
     if (active === undefined || (active.state !== "running" && active.state !== "waiting"))
       return undefined;
-    if (active.approvals.size > 0 || active.toolApprovals.size > 0) return "approval";
+    if (active.approvals.size > 0 || active.toolApprovals.size > 0 || active.levelChanges.size > 0)
+      return "approval";
     return active.questions.size > 0 ? "user-input" : undefined;
   }
 
@@ -6289,7 +6359,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const pending: CodeTurnPendingRequest[] = [];
     for (const active of this.#active.values()) {
       if (active.state !== "running" && active.state !== "waiting") continue;
-      const approvals = new Set([...active.approvals.keys(), ...active.toolApprovals.keys()]);
+      const approvals = new Set([
+        ...active.approvals.keys(),
+        ...active.toolApprovals.keys(),
+        ...active.levelChanges.keys(),
+      ]);
       if (approvals.size === 0 && active.questions.size === 0) continue;
       // A provider may ask again under an identity it used before; the latest
       // ask is the one still waiting.
@@ -6963,10 +7037,87 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     );
   }
 
+  #askPlanExitApproval(
+    active: ActiveTurn,
+    input: {
+      readonly title: string;
+      readonly formattedPlan: string;
+      readonly planRef: RecordedThreadPlanRef;
+    },
+    signal?: AbortSignal,
+  ): Promise<PlanApprovalOutcome> {
+    if (
+      signal?.aborted ||
+      active.abort.signal.aborted ||
+      activeTurnLevel(active, active.thread.executionPolicy) !== "plan" ||
+      active.levelChanges.size >= 4
+    ) {
+      return Promise.resolve({ status: "cancelled" });
+    }
+    const approvalId = CodeApprovalId.make(this.#options.uuid());
+    const change = levelChangeTarget(active.thread, "exit-plan");
+    const summary =
+      boundProviderSummary(`Approve plan: ${input.title}`) ??
+      "Approve the proposed plan before leaving Plan.";
+    return whileApprovalWaited(
+      () =>
+        new Promise<PlanApprovalOutcome>((resolve) => {
+          const finishTool = (outcome: PlanApprovalOutcome) => {
+            if (!active.levelChanges.delete(String(approvalId))) return;
+            active.approvalPostures.delete(String(approvalId));
+            signal?.removeEventListener("abort", abort);
+            active.abort.signal.removeEventListener("abort", abort);
+            if (outcome.status === "cancelled") {
+              active.turnTiming.approvalAnswered({
+                approvalId: String(approvalId),
+                occurredAt: this.#options.clock(),
+              });
+              this.#recordInputSettled(active, "approval", String(approvalId), "unanswered");
+              this.#options.onPendingRequestWithdrawn?.();
+            }
+            resolve(outcome);
+          };
+          const abort = () => finishTool({ status: "cancelled" });
+          active.levelChanges.set(String(approvalId), {
+            kind: "exit-plan",
+            ...change,
+            planRef: input.planRef,
+            finishTool,
+          });
+          active.approvalPostures.set(String(approvalId), this.#approvalPosture(active));
+          signal?.addEventListener("abort", abort, { once: true });
+          active.abort.signal.addEventListener("abort", abort, { once: true });
+          try {
+            const callingTool = executingToolCallId();
+            const frame = this.#appendTurnEvent(active, {
+              event: {
+                kind: "approval-requested",
+                approvalId,
+                action: "level-change",
+                summary,
+                ...(callingTool === undefined ? {} : { toolCallId: callingTool }),
+                levelChange: {
+                  to: change.to,
+                  plan: this.#options.evidence.put(input.formattedPlan),
+                },
+                answers: { reason: true },
+              },
+            });
+            active.cursor = frame.cursor;
+          } catch {
+            finishTool({ status: "cancelled" });
+          }
+        }),
+    );
+  }
+
   withdrawThreadAsks(threadId: string): void {
     for (const active of this.#active.values()) {
       if (String(active.thread.id) !== threadId) continue;
       for (const ask of active.toolApprovals.values()) ask.finish("cancelled");
+      for (const ask of active.levelChanges.values()) {
+        ask.finishTool?.({ status: "cancelled" });
+      }
     }
   }
 
@@ -7067,7 +7218,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const toolApproval = active?.toolApprovals.get(input.approvalId);
     const levelChange = active?.levelChanges.get(input.approvalId);
 
-    if (active !== undefined && providerRequestId !== undefined && levelChange !== undefined)
+    if (
+      active !== undefined &&
+      levelChange !== undefined &&
+      (providerRequestId !== undefined || levelChange.finishTool !== undefined)
+    )
       return this.#answerLevelChange(active, input, providerRequestId, levelChange);
     if (
       active !== undefined &&
@@ -7319,29 +7474,112 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   async #answerLevelChange(
     active: ActiveTurn,
     input: Parameters<CodeOperationTurnPort["answerApproval"]>[0],
-    providerRequestId: string,
-    asked: { readonly kind: "enter-plan" | "exit-plan" },
+    providerRequestId: string | undefined,
+    asked: {
+      readonly kind: "enter-plan" | "exit-plan";
+      readonly planRef?: RecordedThreadPlanRef;
+      readonly finishTool?: (outcome: PlanApprovalOutcome) => void;
+    },
   ) {
     const connection = active.connection;
-    if (connection === undefined) return turnState("failed");
-    const answer = (approved: boolean) =>
-      Effect.runPromise(
+    if (
+      asked.finishTool === undefined &&
+      (connection === undefined || providerRequestId === undefined)
+    )
+      return turnState("failed");
+    // Only the host's own person may approve a level change out of Plan; a
+    // device the hub introduced cannot widen the thread's access, so the card
+    // stays open for the person.
+    if (
+      input.decision === "approved" &&
+      this.#options.actsAsPerson !== undefined &&
+      (input.windowId === undefined || this.#options.actsAsPerson(input.windowId) !== true)
+    ) {
+      return turnState("failed", {
+        category: "failed",
+        message:
+          "Only you, from the Octant window on this computer or a device you paired at Full access, can allow this.",
+      });
+    }
+    const answerProvider = (approved: boolean, reason?: string) => {
+      if (connection === undefined || providerRequestId === undefined) {
+        return Promise.resolve({ reasonDelivered: false });
+      }
+      return Effect.runPromise(
         connection
           .answerApproval({
             sessionId: active.sessionId as never,
             requestId: providerRequestId,
             approved,
             scope: "once",
+            ...(reason === undefined ? {} : { reason }),
           })
-          .pipe(Effect.catch(() => Effect.void)),
+          .pipe(
+            Effect.map((answered) => ({ reasonDelivered: answered?.reasonDelivered === true })),
+            Effect.catch(() => Effect.succeed({ reasonDelivered: false })),
+          ),
       );
-    active.approvals.delete(input.approvalId);
-    active.approvalPostures.delete(input.approvalId);
-    active.levelChanges.delete(input.approvalId);
+    };
+    const trimmedReason = input.reason?.trim();
+    const reason =
+      input.decision === "denied" && trimmedReason !== undefined && trimmedReason.length > 0
+        ? trimmedReason
+        : undefined;
     if (input.decision === "denied") {
-      await answer(false);
+      active.turnTiming.approvalAnswered({
+        approvalId: input.approvalId,
+        occurredAt: this.#options.clock(),
+      });
+      if (asked.finishTool !== undefined) {
+        asked.finishTool(
+          reason === undefined
+            ? { status: "declined" }
+            : { status: "changes-requested", feedback: reason },
+        );
+        this.#recordApprovalAnswered(active, input, "denied");
+        if (reason !== undefined) {
+          this.#recordDeclineReason(active, input, reason);
+          return { ...answeredTurnState(active.state), declineReason: "delivered" as const };
+        }
+        return answeredTurnState(active.state);
+      }
+      active.approvals.delete(input.approvalId);
+      active.approvalPostures.delete(input.approvalId);
+      active.levelChanges.delete(input.approvalId);
+      const delivered = await answerProvider(false, reason);
       this.#recordApprovalAnswered(active, input, "denied");
-      return answeredTurnState(active.state);
+      if (reason !== undefined && delivered.reasonDelivered) {
+        this.#recordDeclineReason(active, input, reason);
+      }
+      return {
+        ...answeredTurnState(active.state),
+        ...(reason === undefined
+          ? {}
+          : {
+              declineReason: delivered.reasonDelivered
+                ? ("delivered" as const)
+                : ("not-delivered" as const),
+            }),
+      };
+    }
+    if (
+      asked.kind === "exit-plan" &&
+      asked.planRef !== undefined &&
+      this.#options.planService !== undefined
+    ) {
+      const currentCheck = isRecordedThreadPlanCurrent(this.#options.planService, asked.planRef);
+      if (currentCheck.status === "refused") {
+        if (asked.finishTool !== undefined) {
+          asked.finishTool({ status: "unavailable", message: currentCheck.message });
+        } else {
+          active.approvals.delete(input.approvalId);
+          active.approvalPostures.delete(input.approvalId);
+          active.levelChanges.delete(input.approvalId);
+          await answerProvider(false);
+        }
+        this.#recordApprovalAnswered(active, input, "denied");
+        return turnState("failed", { category: "failed", message: currentCheck.message });
+      }
     }
     // Worked out from the thread as it is now, not as the turn found it: a
     // person who lowered the level while the ask was open gets the plan's
@@ -7361,13 +7599,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             }) ?? Promise.resolve(false)
           ).catch(() => false);
     if (!changed) {
-      await answer(false);
+      if (asked.finishTool !== undefined) {
+        asked.finishTool({ status: "declined" });
+      } else {
+        active.approvals.delete(input.approvalId);
+        active.approvalPostures.delete(input.approvalId);
+        active.levelChanges.delete(input.approvalId);
+        await answerProvider(false);
+      }
       // The agent heard a denial, so the ask is settled as one.
       this.#recordApprovalAnswered(active, input, "denied");
       return turnState("failed", {
         category: "failed",
         message: "The thread's level could not be changed. Change it from the level menu.",
       });
+    }
+    if (
+      asked.kind === "exit-plan" &&
+      asked.planRef !== undefined &&
+      this.#options.planService !== undefined
+    ) {
+      await approveRecordedThreadPlan(this.#options.planService, asked.planRef);
     }
     // Entering Plan narrows what the session may do, so a driver whose gate
     // can hold the running session to Plan applies it there and the turn goes
@@ -7379,7 +7631,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (change.to === "plan") active.thread = { ...active.thread, executionPolicy: "plan" };
     const inPlace =
       change.to === "plan" &&
-      connection.changeLevelInPlace !== undefined &&
+      connection?.changeLevelInPlace !== undefined &&
       (active.state === "running" || active.state === "waiting") &&
       (
         await Effect.runPromise(
@@ -7389,7 +7641,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           }),
         )
       ).status === "applied";
-    await answer(true);
+    active.turnTiming.approvalAnswered({
+      approvalId: input.approvalId,
+      occurredAt: this.#options.clock(),
+    });
+    if (asked.finishTool !== undefined) {
+      asked.finishTool({ status: "approved", nextLevel: change.to });
+    } else {
+      active.approvals.delete(input.approvalId);
+      active.approvalPostures.delete(input.approvalId);
+      active.levelChanges.delete(input.approvalId);
+      await answerProvider(true);
+    }
     this.#recordApprovalAnswered(active, input, "approved", inPlace ? "in-place" : "next-turn");
     if (inPlace) {
       this.#revokeBrowserGrants(active);
@@ -7408,9 +7671,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
     active.abort.abort();
-    await Effect.runPromise(
-      connection.interrupt(active.sessionId as never).pipe(Effect.catch(() => Effect.void)),
-    );
+    if (connection !== undefined) {
+      await Effect.runPromise(
+        connection.interrupt(active.sessionId as never).pipe(Effect.catch(() => Effect.void)),
+      );
+    }
     return turnState("interrupted");
   }
 
@@ -8282,6 +8547,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           windowId: active.windowId,
           secrets: active.secrets,
         }),
+        active.thread.executionPolicy === "plan" &&
+          active.routineRun === undefined &&
+          !isRoutineHostScope(active.windowId) &&
+          this.#options.planService !== undefined
+          ? createPlanProposalTools({
+              mode: "code",
+              threadId: String(active.thread.id),
+              readPosture: () =>
+                activeTurnLevel(
+                  active,
+                  this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+                    active.thread.executionPolicy,
+                ),
+              isUnattended: () =>
+                active.routineRun !== undefined || isRoutineHostScope(active.windowId),
+              planService: this.#options.planService,
+              askPlanApproval: (request, signal) =>
+                this.#askPlanExitApproval(active, request, signal),
+              uuid: this.#options.uuid,
+            })
+          : undefined,
       );
     }
     if (supportsAcpClientCapabilities) {
@@ -8945,9 +9231,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 ...[...active.questions]
                   .filter((requestId) => !active.harnessQuestions.has(requestId))
                   .map((requestId) => ({ ask: "question" as const, requestId })),
-                ...[...active.approvals.keys(), ...active.toolApprovals.keys()].map(
-                  (requestId) => ({ ask: "approval" as const, requestId }),
-                ),
+                ...[
+                  ...active.approvals.keys(),
+                  ...active.toolApprovals.keys(),
+                  ...active.levelChanges.keys(),
+                ].map((requestId) => ({ ask: "approval" as const, requestId })),
               ])
             : [];
         for (const { ask, requestId } of open) {
@@ -9133,7 +9421,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
   }
 
-  #persistNormalized(active: ActiveTurn, event: CodeTurnEvent): void {
+  #persistNormalized(
+    active: ActiveTurn,
+    event: CodeTurnEvent,
+    planRef?: RecordedThreadPlanRef,
+    formattedPlan?: string,
+  ): void {
     this.#observeTurnTiming(active, event);
     if (event.category === "message" || event.category === "reasoning") {
       this.#bufferDelta(active, event.category, event.text ?? " ");
@@ -9144,6 +9437,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active,
       this.#options.evidence,
       this.#options.uuid,
+      planRef,
+      formattedPlan,
     );
     if (operationEvent === undefined) return;
     const provenance = event.synthesized === true ? "synthesized" : "live";
@@ -10092,6 +10387,8 @@ function normalizedOperationEvent(
   active: ActiveTurn,
   evidence: CodeOperationEvidencePort,
   uuid: () => string,
+  planRef?: RecordedThreadPlanRef,
+  formattedPlan?: string,
 ): CodeOperationEvent | undefined {
   if (event.category === "message" || event.category === "reasoning") {
     return {
@@ -10105,7 +10402,17 @@ function normalizedOperationEvent(
     active.approvals.set(String(approvalId), event.requestId);
     if (event.levelChange !== undefined) {
       const change = levelChangeTarget(active.thread, event.levelChange.kind);
-      active.levelChanges.set(String(approvalId), { kind: event.levelChange.kind, ...change });
+      active.levelChanges.set(String(approvalId), {
+        kind: event.levelChange.kind,
+        ...change,
+        ...(planRef === undefined ? {} : { planRef }),
+      });
+      const planText =
+        event.levelChange.plan ??
+        formattedPlan ??
+        (event.levelChange.structuredPlan === undefined
+          ? undefined
+          : formatProviderProposedPlan(event.levelChange.structuredPlan));
       return {
         kind: "approval-requested",
         approvalId,
@@ -10115,10 +10422,11 @@ function normalizedOperationEvent(
           "The agent asks to change this thread's level.",
         levelChange: {
           to: change.to,
-          ...(event.levelChange.plan === undefined
-            ? {}
-            : { plan: evidence.put(event.levelChange.plan) }),
+          ...(planText === undefined ? {} : { plan: evidence.put(planText) }),
         },
+        ...(event.levelChange.kind === "exit-plan" && event.levelChange.structuredPlan !== undefined
+          ? { answers: { reason: true } }
+          : {}),
       };
     }
     return {

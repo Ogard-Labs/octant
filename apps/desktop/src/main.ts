@@ -2418,12 +2418,16 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       openRecordingEncoder: openBrowserRecordingEncoder,
     });
     const surfaceHost = browserSurfaceHost;
+    const passkeyKeychainGroup = passkeyPlatformOptions(packagedRuntimeManifest, process.platform)
+      ?.touchID.keychainAccessGroup;
     const profileStore = (browserProfileStore ??= createBrowserProfileStore({
       partitionsDirectory: browserProfilesDirectory(),
       sessionFor: (partition) => session.fromPartition(partition),
       closeProfilePages: (profile) => surfaceHost.closeProfileContexts(profile),
       onExtensionSession: (profile) => browserExtensionBridge?.attachProfile(profile),
       safariCookies: createSafariCookieSource({ home: homedir() }),
+      platform: process.platform,
+      ...(passkeyKeychainGroup === undefined ? {} : { passkeyKeychainGroup }),
     }));
     const extensionPreloadPath = resolve(
       dirname(fileURLToPath(import.meta.url)),
