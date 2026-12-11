@@ -677,7 +677,7 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
           "  callerSecretAbsent: process.env.SECRET_FROM_CALLER === undefined,",
           "};",
           'try { result.packageRead = readFileSync(entryPath, "utf8").includes("export-ok"); } catch {}',
-          'try { writeFileSync(join(process.env.TEMP ?? "", "work.txt"), "ok"); result.tempWrite = true; } catch {}',
+          'try { writeFileSync(join(process.env.TEMP ?? "", "work.txt"), "ok"); result.tempWrite = true; } catch (error) { process.stderr.write(`tempWrite failed (${process.env.TEMP ?? ""}): ${String(error)}\\n`); }',
           'try { writeFileSync(join(packageRoot, "tamper.txt"), "no"); } catch { result.packageWriteBlocked = true; }',
           // Avoid default piped stdio inside an AppContainer: libuv retries
           // CreateNamedPipeW under ERROR_ACCESS_DENIED before reaching

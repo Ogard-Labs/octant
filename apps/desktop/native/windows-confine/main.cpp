@@ -428,6 +428,24 @@ SavedEnvVar read_env_var(const wchar_t* name) {
   return saved;
 }
 
+std::wstring query_real_user_profile_dir() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+  DWORD length = 0;
+  GetUserProfileDirectoryW(token, nullptr, &length);
+  std::wstring profile;
+  if (length > 1) {
+    profile.assign(length, L'\0');
+    if (GetUserProfileDirectoryW(token, profile.data(), &length)) {
+      while (!profile.empty() && profile.back() == L'\0') profile.pop_back();
+    } else {
+      profile.clear();
+    }
+  }
+  CloseHandle(token);
+  return profile;
+}
+
 // CreateAppContainerProfile and DeleteAppContainerProfile resolve the user's
 // AppData\Local\Packages directory through Userenv using USERPROFILE /
 // LOCALAPPDATA. When the host spawns this launcher with a stripped extension
@@ -438,20 +456,7 @@ SavedEnvVar read_env_var(const wchar_t* name) {
 class ScopedRealUserProfileEnv {
 public:
   ScopedRealUserProfileEnv() {
-    HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return;
-    DWORD length = 0;
-    GetUserProfileDirectoryW(token, nullptr, &length);
-    std::wstring profile;
-    if (length > 1) {
-      profile.assign(length, L'\0');
-      if (GetUserProfileDirectoryW(token, profile.data(), &length)) {
-        while (!profile.empty() && profile.back() == L'\0') profile.pop_back();
-      } else {
-        profile.clear();
-      }
-    }
-    CloseHandle(token);
+    const std::wstring profile = query_real_user_profile_dir();
     if (profile.empty()) return;
 
     const SavedEnvVar current_profile = read_env_var(L"USERPROFILE");
@@ -493,12 +498,15 @@ private:
 };
 
 // Windows AppContainer process creation (BasepAppContainerEnvironmentExtension)
-// queries baseline profile/system variables (such as LOCALAPPDATA) in the
-// environment block and fails with ERROR_ENVVAR_NOT_FOUND (203) when a
-// stripped extension environment omits them. Build an explicit Unicode block
-// from the caller's environment, filling only missing baseline keys from
-// already-granted sandbox paths and the SystemRoot drive (never host profile
-// paths or secrets).
+// reads LOCALAPPDATA from the child environment block (failing with
+// ERROR_ENVVAR_NOT_FOUND (203) when omitted) and rewrites LOCALAPPDATA, TEMP,
+// and TMP in the child to <LOCALAPPDATA>\Packages\<AppContainerName>\AC and
+// ...\AC\Temp before the child starts. Supply the token's real AppData\Local
+// only for missing LOCALAPPDATA so Windows redirects those variables onto the
+// container's own ephemeral AC and AC\Temp folders (created by
+// CreateAppContainerProfile and deleted by DeleteAppContainerProfile), while
+// keeping USERPROFILE, APPDATA, HOMEDRIVE, and HOMEPATH pointed into the
+// already-granted sandbox directory.
 std::vector<wchar_t> build_appcontainer_child_environment(const Options& options) {
   std::vector<std::pair<std::wstring, std::wstring>> entries;
   LPWCH raw = GetEnvironmentStringsW();
@@ -536,7 +544,11 @@ std::vector<wchar_t> build_appcontainer_child_environment(const Options& options
       ? sysroot_value->substr(0, 2)
       : L"C:";
 
-  if (find_value(L"LOCALAPPDATA") == nullptr) entries.emplace_back(L"LOCALAPPDATA", fallback_dir);
+  const std::wstring real_profile = query_real_user_profile_dir();
+  const std::wstring local_app_data =
+    !real_profile.empty() ? real_profile + L"\\AppData\\Local" : fallback_dir;
+
+  if (find_value(L"LOCALAPPDATA") == nullptr) entries.emplace_back(L"LOCALAPPDATA", local_app_data);
   if (find_value(L"APPDATA") == nullptr) entries.emplace_back(L"APPDATA", home_dir);
   if (find_value(L"SYSTEMDRIVE") == nullptr) entries.emplace_back(L"SYSTEMDRIVE", sys_drive);
   if (home_dir.size() >= 3 && home_dir[1] == L':') {
@@ -582,6 +594,12 @@ public:
       return false;
     }
     created_ = true;
+    const std::wstring real_profile = query_real_user_profile_dir();
+    if (!real_profile.empty()) {
+      const std::wstring ac_temp =
+        real_profile + L"\\AppData\\Local\\Packages\\" + name_ + L"\\AC\\Temp";
+      CreateDirectoryW(ac_temp.c_str(), nullptr);
+    }
     return true;
   }
 
