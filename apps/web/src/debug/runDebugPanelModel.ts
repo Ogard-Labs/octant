@@ -51,9 +51,9 @@ export function refusalText(reason: CodeDebugRefusalReason): string {
     case "attach-unsupported":
       return "This debug adapter does not support attaching this way.";
     case "target-not-found":
-      return "No running process or loopback listener matched that target.";
+      return "No running process or loopback listener matched.";
     case "target-prohibited":
-      return "Octant refused to attach to that target. It must be your own process running a program inside this thread's checkout or extra folders, never Octant itself or a non-loopback address.";
+      return "Octant refused to attach to that process. It must be your own process running a program inside this thread's checkout or extra folders, never Octant itself or a non-loopback address.";
     case "no-session":
       return "That debug session is no longer running.";
   }

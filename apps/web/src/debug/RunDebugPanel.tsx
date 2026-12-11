@@ -1000,9 +1000,9 @@ function AttachForm(props: {
       ) : (
         <>
           <div className="run-debug__field">
-            <span aria-hidden="true">Loopback host</span>
+            <span aria-hidden="true">Loopback address</span>
             <OctantSelectField
-              aria-label="Loopback host"
+              aria-label="Loopback address"
               onValueChange={(host) =>
                 change({
                   host: host === "localhost" || host === "::1" ? host : "127.0.0.1",
@@ -1033,7 +1033,7 @@ function AttachForm(props: {
       )}
       <p className="run-debug__hint">
         Runs the adapter outside Octant&apos;s sandbox at Full access for a process inside this
-        checkout. Detaching leaves the target process running.
+        checkout. Detaching leaves the process running.
       </p>
       {props.message === undefined ? null : (
         <OctantAlert tone="warning">{props.message}</OctantAlert>
