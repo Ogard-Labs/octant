@@ -1,3 +1,4 @@
+import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -9,12 +10,20 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
+import {
+  decodeThreadExternalContentClearOutcome,
+  decodeThreadExternalContentState,
+  type ThreadExternalContentState,
+} from "@octant/contracts/content-provenance";
 import {
   decodeCodeThread,
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
+  decodeWorkThreadTranscript,
+  decodeWorkThreadTranscriptWindow,
   type CodeBootstrap,
 } from "@octant/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1140,5 +1149,365 @@ describe("RemoteWorkspace", () => {
     expect(typeof personCanvas.revisePlanTask).toBe("function");
     expect(typeof personCanvas.restoreVersion).toBe("function");
     expect(typeof personCanvas.importHtml).toBe("function");
+  });
+
+  describe("outside-content taint mark and Review/Clear dialog", () => {
+    function markedOutsideContent(threadId: string, version = 4): ThreadExternalContentState {
+      return decodeThreadExternalContentState({
+        threadId,
+        externalContentIngested: true,
+        version,
+        ingestionCount: 2,
+        sources: [
+          {
+            sourceLabel: "web-fetch",
+            ingestionCount: 2,
+            firstIngestedAt: "2026-10-12T10:00:00.000Z",
+            lastIngestedAt: "2026-10-12T10:05:00.000Z",
+          },
+        ],
+      });
+    }
+
+    function fakeOutsideContentClient(threadId: string, version = 4) {
+      let current = markedOutsideContent(threadId, version);
+      const readExternalContent = vi.fn(async () => current);
+      const clearExternalContent = vi.fn(async (input: { readonly expectedVersion: number }) => {
+        current = decodeThreadExternalContentState({
+          threadId,
+          externalContentIngested: false,
+          version: input.expectedVersion + 1,
+          ingestionCount: 0,
+          sources: [],
+        });
+        return decodeThreadExternalContentClearOutcome({ kind: "cleared", state: current });
+      });
+      const hostPerson = {
+        externalContentAvailable: true,
+        readExternalContent,
+        clearExternalContent,
+        inspect: vi.fn(),
+        execute: vi.fn(),
+        readCompaction: vi.fn(),
+      } as unknown as ContextClient;
+      const restricted = {
+        ...hostPerson,
+        externalContentAvailable: false,
+      } as unknown as ContextClient;
+      return {
+        externalContent: restricted,
+        externalContentHostPerson: hostPerson,
+        readExternalContent,
+        clearExternalContent,
+      };
+    }
+
+    it("shows the mark in a host-person-paired Code thread, opens Review, and clears at the expected version", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const taint = fakeOutsideContentClient(String(coordinator.id), 4);
+      const user = userEvent.setup();
+
+      render(
+        <RemoteWorkspace
+          actsAsHostPerson
+          clients={{
+            ...clients,
+            externalContent: taint.externalContent,
+            externalContentHostPerson: taint.externalContentHostPerson,
+          }}
+          connected
+          mode="code"
+        />,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const mark = await screen.findByRole("button", { name: "Outside content, review" });
+      expect(mark).toHaveTextContent("Outside content");
+      const row = await screen.findByRole("region", { name: "Outside content" });
+      expect(row).toHaveTextContent("Outside content · read 2 times");
+      expect(row).toHaveAttribute("data-effective", "true");
+      expect(taint.readExternalContent).toHaveBeenCalledWith(
+        { mode: "code", threadId: String(coordinator.id) },
+        expect.any(AbortSignal),
+      );
+
+      await user.click(mark);
+      const dialog = await screen.findByRole("dialog", { name: "Outside content in this thread" });
+      expect(within(dialog).getByText("Web pages")).toBeVisible();
+      expect(within(dialog).getByRole("button", { name: "Keep asking" })).toBeEnabled();
+      await user.click(within(dialog).getByRole("button", { name: "Clear mark" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(taint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "code",
+        threadId: String(coordinator.id),
+        expectedVersion: 4,
+      });
+      expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+    });
+
+    it("keeps the outside-content row reachable to review and clear in a Full access paired Code thread", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const fullAccessThread = decodeCodeThread({
+        ...coordinator,
+        executionPolicy: "full-access",
+      });
+      const code = {
+        ...clients.code,
+        bootstrap: vi.fn(async () => ({
+          ...(await clients.code.bootstrap()),
+          threads: [fullAccessThread],
+        })),
+        navigation: vi.fn(async () => ({ threads: [fullAccessThread], activity: [], runtime: [] })),
+        thread: vi.fn(async () => ({
+          ...(await clients.code.thread(coordinator.id)),
+          thread: fullAccessThread,
+        })),
+      } as unknown as CodeClient;
+      const taint = fakeOutsideContentClient(String(fullAccessThread.id), 6);
+      const user = userEvent.setup();
+
+      render(
+        <RemoteWorkspace
+          actsAsHostPerson
+          clients={{
+            ...clients,
+            code,
+            externalContent: taint.externalContent,
+            externalContentHostPerson: taint.externalContentHostPerson,
+          }}
+          connected
+          mode="code"
+        />,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const row = await screen.findByRole("region", { name: "Outside content" });
+      await waitFor(() => expect(row).toHaveAttribute("data-effective", "false"));
+      expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+
+      await user.click(within(row).getByRole("button", { name: "Review" }));
+      const dialog = await screen.findByRole("dialog", { name: "Outside content in this thread" });
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+      expect(within(dialog).queryByRole("button", { name: "Keep asking" })).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: "Clear mark" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(taint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "code",
+        threadId: String(fullAccessThread.id),
+        expectedVersion: 6,
+      });
+      expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+    });
+
+    it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
+      const user = userEvent.setup();
+      const chatThreadId = "22000000-0000-4000-8000-000000000001";
+      const providerId = "10000000-0000-4000-8000-000000000001";
+      const chatView = decodeChatThreadView({
+        thread: {
+          id: chatThreadId,
+          title: "Paired chat",
+          lifecycle: "active",
+          providerInstanceId: providerId,
+          modelId: "model-a",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be calm.",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+        turns: [],
+        lastSequence: 0,
+        contents: [],
+        attachments: [],
+        citations: [],
+        workListVersion: 0,
+        followUpVersion: 0,
+        workItems: [],
+      });
+      const chatBootstrap = decodeChatBootstrap({
+        settings: {
+          defaultProviderInstanceId: providerId,
+          defaultModelId: "model-a",
+          defaultResearchEnabled: false,
+          defaultResearchRouting: "automatic",
+          defaultPersonalityInstructions: "Be calm.",
+          version: 1,
+          updatedAt: now,
+        },
+        threads: [chatView.thread],
+      });
+      const chatTaint = fakeOutsideContentClient(chatThreadId, 2);
+      const baseClients = workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      });
+      const chatClients: RemoteProductClients = {
+        ...baseClients,
+        project: {
+          ...unused<ProjectClient>("project"),
+          bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+        } as unknown as ProjectClient,
+        canvas: {
+          ...unused<RemoteProductClients["canvas"]>("canvas"),
+          threadReferenceCards: async () => ({ cards: [] }) as never,
+        },
+        chat: {
+          ...unused<ChatClient>("chat"),
+          bootstrap: vi.fn(async () => chatBootstrap),
+          navigation: vi.fn(async () => ({ threads: [chatView.thread], runtime: [] })),
+          thread: vi.fn(async () => chatView),
+          threadWindow: undefined,
+          subscribe: vi.fn(async function* (_id: unknown, _cursor: unknown, signal: AbortSignal) {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            yield* [];
+          }),
+        } as unknown as ChatClient,
+        externalContent: chatTaint.externalContent,
+        externalContentHostPerson: chatTaint.externalContentHostPerson,
+      };
+
+      const { unmount } = render(
+        <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Paired chat" }));
+      const chatMark = await screen.findByRole("button", { name: "Outside content, review" });
+      await user.click(chatMark);
+      const chatDialog = await screen.findByRole("dialog", {
+        name: "Outside content in this thread",
+      });
+      await user.click(within(chatDialog).getByRole("button", { name: "Clear mark" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(chatTaint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "chat",
+        threadId: chatThreadId,
+        expectedVersion: 2,
+      });
+      unmount();
+
+      const workThread = hostCreatedThread();
+      const workTaint = fakeOutsideContentClient(String(workThread.id), 3);
+      const workBootstrap = decodeWorkThreadBootstrap({ threads: [workThread] });
+      const workTestClients: RemoteProductClients = {
+        ...workClients({
+          bootstrap: async () => workBootstrap,
+          navigation: async () => ({ threads: [workThread], runtime: [] }),
+        }),
+        project: {
+          ...unused<ProjectClient>("project"),
+          bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+        } as unknown as ProjectClient,
+        canvas: {
+          ...unused<RemoteProductClients["canvas"]>("canvas"),
+          threadReferenceCards: async () => ({ cards: [] }) as never,
+        },
+        workThread: {
+          ...unused<WorkThreadClient>("workThread"),
+          bootstrap: vi.fn(async () => workBootstrap),
+          navigation: vi.fn(async () => ({ threads: [workThread], runtime: [] })),
+        } as unknown as WorkThreadClient,
+        workTurn: {
+          ...unused<WorkTurnClient>("workTurn"),
+          transcript: vi.fn(async () =>
+            decodeWorkThreadTranscript({ threadId: workThread.id, turns: [] }),
+          ),
+          transcriptWindow: vi.fn(async () =>
+            decodeWorkThreadTranscriptWindow({
+              version: 1,
+              threadId: workThread.id,
+              turns: [],
+              liveCursor: 0,
+              hasEarlier: false,
+              hasLater: false,
+            }),
+          ),
+          subscribe: vi.fn(async function* (_id: unknown, _cursor: unknown, signal: AbortSignal) {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            yield* [];
+          }),
+        } as unknown as WorkTurnClient,
+        workMutation: {
+          ...unused<WorkMutationClient>("workMutation"),
+          list: vi.fn(async () => ({ items: [] })),
+        } as unknown as WorkMutationClient,
+        workRequest: {
+          ...unused<WorkRequestClient>("workRequest"),
+          list: vi.fn(async () => ({
+            requests: [],
+            pendingApprovals: [],
+            pendingQuestions: [],
+          })),
+        } as unknown as WorkRequestClient,
+        externalContent: workTaint.externalContent,
+        externalContentHostPerson: workTaint.externalContentHostPerson,
+      };
+
+      render(<RemoteWorkspace actsAsHostPerson clients={workTestClients} connected mode="work" />);
+      await user.click(await screen.findByRole("button", { name: "Host brief" }));
+      const workMark = await screen.findByRole("button", { name: "Outside content, review" });
+      await user.click(workMark);
+      const workDialog = await screen.findByRole("dialog", {
+        name: "Outside content in this thread",
+      });
+      await user.click(within(workDialog).getByRole("button", { name: "Clear mark" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(workTaint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "work",
+        threadId: String(workThread.id),
+        expectedVersion: 3,
+      });
+    });
+
+    it("neither fetches nor renders the outside-content mark or clear action for restricted, non-host-person, or read-only sessions", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const user = userEvent.setup();
+      const cases = [
+        { label: "non-host-person", actsAsHostPerson: false, readOnly: false },
+        { label: "read-only", actsAsHostPerson: false, readOnly: true },
+        { label: "read-only-with-person-flag", actsAsHostPerson: true, readOnly: true },
+      ] as const;
+
+      for (const scenario of cases) {
+        const taint = fakeOutsideContentClient(String(coordinator.id), 4);
+        const { unmount } = render(
+          <RemoteWorkspace
+            actsAsHostPerson={scenario.actsAsHostPerson}
+            clients={{
+              ...clients,
+              project: {
+                ...unused<ProjectClient>("project"),
+                bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+              } as unknown as ProjectClient,
+              // Even if a caller passed an enabled client directly, non-host-person
+              // and read-only sessions must never query or render it.
+              externalContent: taint.externalContentHostPerson,
+              externalContentHostPerson: taint.externalContentHostPerson,
+            }}
+            connected
+            mode="code"
+            readOnly={scenario.readOnly}
+          />,
+        );
+
+        await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+        await screen.findByRole("region", { name: "Code thread" });
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(taint.readExternalContent).not.toHaveBeenCalled();
+        expect(taint.clearExternalContent).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+        unmount();
+      }
+    });
   });
 });

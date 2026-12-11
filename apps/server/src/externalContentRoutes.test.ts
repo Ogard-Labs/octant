@@ -637,7 +637,10 @@ describe("the private listener and the thread external-content route", () => {
 
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
-    const device = (admittedBy?: "host-person" | "hub-roster") =>
+    const device = (
+      admittedBy?: "host-person" | "hub-roster",
+      accessLevel?: "full" | "approve-and-steer" | "read-only",
+    ) =>
       createRemoteDevicePrincipal({
         hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
         deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
@@ -647,6 +650,7 @@ describe("the private listener and the thread external-content route", () => {
         capabilityDigest: "b".repeat(64),
         sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
         ...(admittedBy === undefined ? {} : { admittedBy }),
+        ...(accessLevel === undefined ? {} : { accessLevel }),
       });
     const ask = (principal: ReturnType<typeof device>) =>
       product({
@@ -656,6 +660,8 @@ describe("the private listener and the thread external-content route", () => {
 
     expect((await ask(device("hub-roster")))?.status).toBe(403);
     expect((await ask(device()))?.status).toBe(403);
+    expect((await ask(device("host-person", "approve-and-steer")))?.status).toBe(403);
+    expect((await ask(device("host-person", "read-only")))?.status).toBe(403);
     expect(dispatch).not.toHaveBeenCalled();
     expect((await ask(device("host-person")))?.status).toBe(200);
     expect(dispatch).toHaveBeenCalledOnce();

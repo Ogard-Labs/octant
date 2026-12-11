@@ -6,6 +6,7 @@ import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-w
 import {
   canvasClientFor,
   createRemoteProductClients,
+  externalContentClientFor,
   remoteProductPort,
 } from "./remoteProductClients";
 
@@ -101,6 +102,92 @@ describe("remote product clients", () => {
     it("offers a hub-introduced, restricted or read-only browser none of them", () => {
       const canvas = canvasClientFor(clients(), false);
       for (const control of personControls) expect(canvas).not.toHaveProperty(control);
+    });
+  });
+
+  describe("the thread outside-content mark over a paired session", () => {
+    const threadId = "40000000-0000-4000-8000-000000000001";
+    const markedState = {
+      threadId,
+      externalContentIngested: true,
+      version: 3,
+      ingestionCount: 2,
+      sources: [
+        {
+          sourceLabel: "web-fetch",
+          ingestionCount: 2,
+          firstIngestedAt: "2026-10-12T10:00:00.000Z",
+          lastIngestedAt: "2026-10-12T10:05:00.000Z",
+        },
+      ],
+    };
+    const clearedState = {
+      threadId,
+      externalContentIngested: false,
+      version: 4,
+      ingestionCount: 0,
+      sources: [],
+    };
+
+    it("enables reading and clearing only for host-person-paired sessions and sends nothing otherwise", async () => {
+      const sent: URL[] = [];
+      const bodies: unknown[] = [];
+      const bridge = await readyPairedBridge(sent, {
+        actsAsHostPerson: true,
+        wrapFetch: (inner) => async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.pathname === "/api/thread-external-content") {
+            const raw =
+              typeof init?.body === "string"
+                ? init.body
+                : init?.body !== undefined && init.body !== null
+                  ? await new Response(init.body).text()
+                  : input instanceof Request
+                    ? await input.clone().text()
+                    : "";
+            const parsed: unknown = JSON.parse(raw);
+            bodies.push(parsed);
+            return typeof parsed === "object" &&
+              parsed !== null &&
+              "kind" in parsed &&
+              parsed.kind === "clear"
+              ? Response.json({ kind: "cleared", state: clearedState })
+              : Response.json(markedState);
+          }
+          return inner(input, init);
+        },
+      });
+      const clients = createRemoteProductClients(bridge);
+
+      // The ungated base client and any non-host-person session stay unavailable and make no calls.
+      expect(clients.externalContent?.externalContentAvailable).toBe(false);
+      const restricted = externalContentClientFor(clients, false);
+      expect(restricted?.externalContentAvailable).toBe(false);
+      await expect(
+        restricted?.readExternalContent({ mode: "code", threadId }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      await expect(
+        restricted?.clearExternalContent({ mode: "code", threadId, expectedVersion: 3 }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      expect(sent.filter((url) => url.pathname === "/api/thread-external-content")).toEqual([]);
+
+      // A host-person-paired session reads and clears over the paired origin.
+      const hostPerson = externalContentClientFor(clients, true);
+      expect(hostPerson?.externalContentAvailable).toBe(true);
+      await expect(hostPerson?.readExternalContent({ mode: "code", threadId })).resolves.toEqual(
+        markedState,
+      );
+      await expect(
+        hostPerson?.clearExternalContent({ mode: "code", threadId, expectedVersion: 3 }),
+      ).resolves.toEqual({ kind: "cleared", state: clearedState });
+
+      const calls = sent.filter((url) => url.pathname === "/api/thread-external-content");
+      expect(calls).toHaveLength(2);
+      for (const call of calls) expect(call.origin).toBe(ORIGIN);
+      expect(bodies).toEqual([
+        { kind: "read", mode: "code", threadId },
+        { kind: "clear", mode: "code", threadId, expectedVersion: 3 },
+      ]);
     });
   });
 });

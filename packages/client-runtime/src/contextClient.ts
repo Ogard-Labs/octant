@@ -27,6 +27,13 @@ export interface ContextClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
   readonly windowCapability: string;
+  /**
+   * Whether this client may read and clear a thread's outside-content mark.
+   * Defaults to `true` on a loopback HTTP host (a local window) and `false`
+   * otherwise. Callers over a paired session pass `true` only when the host
+   * confirmed the session acts as its own person, and `false` otherwise.
+   */
+  readonly externalContentAvailable?: boolean;
 }
 
 export interface ContextClient {
@@ -47,13 +54,13 @@ export interface ContextClient {
   ): Promise<ContextCompactionState>;
   /**
    * Whether this client may read and clear a thread's outside-content mark.
-   * True for a local window; the host refuses a paired device, so the client
-   * does not offer it off a loopback host.
+   * True for a local window or a paired session that acts as the host's person;
+   * false for any other session, which the host refuses as well.
    */
   readonly externalContentAvailable: boolean;
   /**
    * The sources a thread took outside content from, with the version a clear
-   * must name. A local window only.
+   * must name. Available to a local window or a host-person-paired session.
    */
   readExternalContent(
     thread: ExternalContentThread,
@@ -62,7 +69,7 @@ export interface ContextClient {
   /**
    * Records that the person reviewed what the thread read and takes its mark
    * away. A refusal (a turn in flight, a newer ingestion) is an outcome, not a
-   * failure. A local window only.
+   * failure. Available to a local window or a host-person-paired session.
    */
   clearExternalContent(
     thread: ExternalContentThread & { readonly expectedVersion: number },
@@ -109,7 +116,8 @@ export function createContextClient(options: ContextClientOptions): ContextClien
     }
     acceptedSequences.set(key, snapshot.sequence);
   };
-  const externalContentAvailable = isLoopbackHttp(options.baseUrl);
+  const externalContentAvailable =
+    options.externalContentAvailable ?? isLoopbackHttp(options.baseUrl);
   return {
     externalContentAvailable,
     async taskAccess(subject, signal) {

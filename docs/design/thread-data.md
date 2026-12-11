@@ -164,13 +164,14 @@
   - On replay a clear deletes the thread's ingestion rows and zeroes its taint
     row, and the projection ignores an event at or below the last one it
     applied for that thread. A journal without the event replays unchanged.
-  - The surface is two places for the thread a local window or, not built yet,
-    a paired device has open, drawn only while the thread is marked (a
-    maintainer's choice, 2026-11-14). In the thread's Environment panel, of
-    every kind that has one, an "Outside content · read N times" row with a
-    Review action; its outside-content glyph takes the strong ink only while
-    the mark has effect, that is below Full access. In the composer's bottom
-    bar, the neutral **Outside content** status chip among the trailing
+  - The surface is two places for the thread a local window or a paired browser
+    acting as the host's person has open (phone UI not built yet), drawn only
+    while the thread is marked (a maintainer's choice, 2026-11-14). In the
+    thread's Environment panel, of every kind that has one (and at the top of
+    an open thread in the paired browser), an "Outside content · read N times"
+    row with a Review action; its outside-content glyph takes the strong ink
+    only while the mark has effect, that is below Full access. In the composer's
+    bottom bar, the neutral **Outside content** status chip among the trailing
     controls, only below Full access, named "Outside content, review", with
     a tooltip that says what outside content is and that it can carry
     instructions aimed at the agent ([Thread view](thread-view.md#outside-content-on-tool-rows)
@@ -182,8 +183,9 @@
     that new outside content marks the thread again, and holds Clear mark back
     while a turn is running or messages are queued. Every refusal
     is shown as its own sentence, and a `stale` one reloads the list. A client
-    that is not on a loopback host (`externalContentAvailable`) neither
-    reads nor draws it. An approval on a marked thread says that the mark is
+    without `externalContentAvailable` (any non-loopback client, or a paired
+    browser session that does not act as the host's person) neither reads nor
+    draws it. An approval on a marked thread says that the mark is
     why it asks, as **Untrusted-content taint** above describes.
 
 ## Data lifecycle

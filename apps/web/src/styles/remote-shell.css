@@ -61,12 +61,24 @@
 }
 
 .remote-workspace__thread-view {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   background: var(--oct-surface);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   overflow: hidden;
+}
+
+.remote-workspace__thread-view > .outside-content-row {
+  flex: none;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.remote-workspace__thread-view > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* The thread and, when one is open, the tool beside it (Files, Simulator,
@@ -162,7 +174,6 @@
    card's surface and border matched the frame's and vanished. They take only
    their own height, clear the edge, and sit on the thread's ground. */
 .remote-workspace__thread-view:has(> .remote-workspace__proposals) {
-  grid-template-rows: auto minmax(0, 1fr);
   background: var(--oct-bg);
 }
 
