@@ -194,7 +194,7 @@ function disableExternalContent(client: ContextClient): ContextClient {
     Promise.reject(
       new ContextClientFailure(
         "unavailable",
-        "A thread's outside content is reviewed only by the host's own person.",
+        "A thread's outside content is reviewed only by this computer's own person.",
       ),
     );
   return {
