@@ -510,6 +510,7 @@ export interface WorkspaceViewProps {
   readonly goalClient?: GoalClient;
   readonly goalLoopClient?: GoalLoopClient;
   readonly planClient?: PlanClient;
+  readonly shipClient?: import("@octant/client-runtime/ship-client").ShipClient;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
@@ -534,7 +535,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
-  readonly onOpenCitedFile?: (threadId: CodeThreadId, file: CitedFile) => void;
+  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -1359,7 +1360,10 @@ function SurfaceLinkActionsProvider(props: {
     () =>
       onOpenCitedFile === undefined || terminalThreadId === undefined
         ? undefined
-        : { openCitedFile: (file: CitedFile) => onOpenCitedFile(terminalThreadId, file) },
+        : {
+            openCitedFile: (file: CitedFile) =>
+              onOpenCitedFile(String(terminalThreadId), file, "code"),
+          },
     [onOpenCitedFile, terminalThreadId],
   );
   return (
@@ -2143,7 +2147,8 @@ function renderCodeTab(
         {...(props.onOpenCitedFile === undefined
           ? {}
           : {
-              onOpenCitedFile: (file: CitedFile) => props.onOpenCitedFile?.(tab.threadId, file),
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "code"),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined
@@ -2269,6 +2274,7 @@ function renderCodeTab(
                 ? {}
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
+              {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
               {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
                 ? {}
                 : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
@@ -2884,6 +2890,12 @@ function renderNonCodeTab(
         {...(props.onOpenCanvasReference === undefined
           ? {}
           : { onOpenCanvasReference: props.onOpenCanvasReference })}
+        {...(props.onOpenCitedFile === undefined
+          ? {}
+          : {
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "chat"),
+            })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : {
@@ -3036,6 +3048,12 @@ function renderNonCodeTab(
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
+                    {...(props.onOpenCitedFile === undefined
+                      ? {}
+                      : {
+                          onOpenCitedFile: (file: CitedFile) =>
+                            props.onOpenCitedFile?.(String(tab.threadId), file, "work"),
+                        })}
                     {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
                     {...(props.projectServerUrl === undefined
                       ? {}
@@ -4022,6 +4040,7 @@ function ChatThreadWorkspace(props: {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly onCanvasReferencesObserved?: (
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
@@ -4151,6 +4170,9 @@ function ChatThreadWorkspace(props: {
             {...(props.onOpenCanvasReference === undefined
               ? {}
               : { onOpenCanvas: props.onOpenCanvasReference })}
+            {...(props.onOpenCitedFile === undefined
+              ? {}
+              : { onOpenCitedFile: props.onOpenCitedFile })}
             {...(props.onCanvasReferencesObserved === undefined
               ? {}
               : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}

@@ -1,4 +1,9 @@
-import type { HomeWidgetId, HomeWidgetSize } from "@octant/contracts/home-widgets";
+import {
+  type HomeCustomCanvasBlockWidget,
+  type HomeCustomWidget,
+  type HomeWidgetId,
+  type HomeWidgetSize,
+} from "@octant/contracts/home-widgets";
 import {
   MAX_HOME_CARDS,
   type HomeBoardPlacements,
@@ -191,4 +196,117 @@ export const HOME_TILE_GEOMETRY: {
 export function homeTileHeightPx(size: HomeWidgetSize): number {
   const { rows } = HOME_TILE_GEOMETRY[size];
   return rows * HOME_BOARD_ROW_PX + (rows - 1) * HOME_BOARD_GAP_PX;
+}
+
+/** Find an already-saved pinned Canvas block widget by Canvas and block id. */
+export function findPinnedCanvasBlockWidget(
+  customization: HomeCardCustomization | undefined,
+  canvasId: string,
+  blockId: string,
+): HomeCustomCanvasBlockWidget | undefined {
+  return customization?.customWidgets?.find(
+    (widget): widget is HomeCustomCanvasBlockWidget =>
+      widget.kind === "canvas-block" &&
+      String(widget.canvasId) === String(canvasId) &&
+      String(widget.blockId) === String(blockId),
+  );
+}
+
+export interface SaveCustomHomeWidgetResult {
+  readonly status: "saved";
+  readonly widget: HomeCustomWidget;
+  readonly placed: boolean;
+  readonly updated: boolean;
+  readonly customization: HomeCardCustomization;
+}
+
+/**
+ * Save a personal widget into `homeCards.customWidgets` (deduplicating canvas
+ * block widgets by `canvasId + blockId`) and place it at the end of the Home
+ * board when under {@link MAX_HOME_CARDS} tiles. When the board is full, the
+ * widget is still saved in Yours without modifying the board.
+ */
+export function saveCustomHomeWidget(
+  customization: HomeCardCustomization,
+  window: HomeBoardWindow,
+  widget: HomeCustomWidget,
+): SaveCustomHomeWidgetResult {
+  const existing = customization.customWidgets ?? [];
+  const existingIndex = existing.findIndex((candidate) => {
+    if (candidate.id === widget.id) return true;
+    return (
+      widget.kind === "canvas-block" &&
+      candidate.kind === "canvas-block" &&
+      String(candidate.canvasId) === String(widget.canvasId) &&
+      String(candidate.blockId) === String(widget.blockId)
+    );
+  });
+  const previous = existingIndex === -1 ? undefined : existing[existingIndex];
+  const saved: HomeCustomWidget = previous === undefined ? widget : { ...widget, id: previous.id };
+  const nextCustomWidgets =
+    existingIndex === -1
+      ? [...existing, saved]
+      : existing.map((candidate, index) => (index === existingIndex ? saved : candidate));
+
+  const currentBoard = homeBoardOf(customization, window);
+  const alreadyOnBoard = currentBoard.some((placement) => placement.id === saved.id);
+  if (alreadyOnBoard) {
+    return {
+      status: "saved",
+      widget: saved,
+      placed: true,
+      updated: previous !== undefined,
+      customization: {
+        ...customization,
+        customWidgets: nextCustomWidgets,
+      },
+    };
+  }
+  const addition = addHomeWidget(currentBoard, {
+    id: saved.id,
+    defaultSize: saved.defaultSize,
+  });
+  if (addition.status === "added") {
+    return {
+      status: "saved",
+      widget: saved,
+      placed: true,
+      updated: previous !== undefined,
+      customization: {
+        ...customization,
+        board: addition.board,
+        customWidgets: nextCustomWidgets,
+      },
+    };
+  }
+  return {
+    status: "saved",
+    widget: saved,
+    placed: false,
+    updated: previous !== undefined,
+    customization: {
+      ...customization,
+      customWidgets: nextCustomWidgets,
+    },
+  };
+}
+
+/**
+ * Remove a personal widget from Yours and take it off the Home board if placed.
+ */
+export function deleteCustomHomeWidget(
+  customization: HomeCardCustomization,
+  id: HomeWidgetId,
+): HomeCardCustomization {
+  const existing = customization.customWidgets ?? [];
+  const nextCustomWidgets = existing.filter((widget) => widget.id !== id);
+  const nextBoard =
+    customization.board === undefined || customization.board === null
+      ? customization.board
+      : removeHomeWidget(customization.board, id);
+  return {
+    ...customization,
+    ...(nextBoard === undefined ? {} : { board: nextBoard }),
+    customWidgets: nextCustomWidgets,
+  };
 }

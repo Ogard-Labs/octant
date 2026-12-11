@@ -37,6 +37,11 @@ import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectorsView } from "./ConnectorsView";
+import {
+  HomeWidgetReview,
+  HomeWidgetTrustList,
+  type HomeWidgetTrustEntry,
+} from "./homeWidgetReview";
 import { ServerConnections } from "./ServerConnections";
 import { LibraryView, type LibraryInspection } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
@@ -524,6 +529,14 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
     readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
     readonly name: string;
+  }>();
+  const [trustingPackage, setTrustingPackage] = useState<{
+    readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
+    readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
+    readonly stateVersion: ExtensionSnapshot["packages"][number]["stateVersion"];
+    readonly name: string;
+    readonly homeWidgets: ReadonlyArray<HomeWidgetTrustEntry>;
+    readonly hasOtherComponents: boolean;
   }>();
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
@@ -1361,8 +1374,37 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                 );
                               },
                             })}
-                        onTrust={(trusted) =>
-                          runLifecycle(
+                        onTrust={(trusted) => {
+                          if (trusted) {
+                            const homeWidgets: ReadonlyArray<HomeWidgetTrustEntry> =
+                              pkg.components.flatMap((entry) =>
+                                entry.component.kind === "home-widget" &&
+                                entry.component.homeWidget !== undefined
+                                  ? [
+                                      {
+                                        id: String(entry.component.id),
+                                        displayName: entry.component.displayName,
+                                        read: entry.component.homeWidget.read,
+                                      },
+                                    ]
+                                  : [],
+                              );
+                            if (homeWidgets.length > 0) {
+                              const hasOtherComponents = pkg.components.some(
+                                (entry) => entry.component.kind !== "home-widget",
+                              );
+                              setTrustingPackage({
+                                extensionId: pkg.extensionId,
+                                packageId: pkg.packageId,
+                                stateVersion: pkg.stateVersion,
+                                name: installedPackageName(pkg),
+                                homeWidgets,
+                                hasOtherComponents,
+                              });
+                              return Promise.resolve(false);
+                            }
+                          }
+                          return runLifecycle(
                             {
                               kind: "set-source-trust",
                               commandVersion: COMMAND_VERSION,
@@ -1371,8 +1413,8 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                               trusted,
                             },
                             `${pkg.extensionId}:${pkg.packageId}`,
-                          )
-                        }
+                          );
+                        }}
                         onPluginDesired={(desired) =>
                           runLifecycle(
                             {
@@ -1448,6 +1490,35 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   )}
                 </ul>
               )}
+              <OctantDialogPresence>
+                {trustingPackage !== undefined ? (
+                  <OctantConfirmDialog
+                    cancelLabel="Cancel"
+                    confirmLabel="Trust source"
+                    details={<HomeWidgetTrustList widgets={trustingPackage.homeWidgets} />}
+                    onCancel={() => setTrustingPackage(undefined)}
+                    onConfirm={() => {
+                      const pending = trustingPackage;
+                      setTrustingPackage(undefined);
+                      void runLifecycle(
+                        {
+                          kind: "set-source-trust",
+                          commandVersion: COMMAND_VERSION,
+                          extensionId: pending.extensionId,
+                          expectedStateVersion: pending.stateVersion,
+                          trusted: true,
+                        },
+                        `${pending.extensionId}:${pending.packageId}`,
+                      );
+                    }}
+                    title={`Trust ${trustingPackage.name}?`}
+                  >
+                    {trustingPackage.hasOtherComponents
+                      ? "This plugin's Home widgets read the data listed below and run no code or requests of their own. Trusting this source also trusts the plugin's other components."
+                      : "This plugin's Home widgets read the data listed below. They run no code and add no requests or polling of their own."}
+                  </OctantConfirmDialog>
+                ) : null}
+              </OctantDialogPresence>
               <OctantDialogPresence>
                 {uninstallingPackage !== undefined ? (
                   <OctantConfirmDialog
@@ -1961,6 +2032,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   {component.debugAdapter === undefined ? null : (
                                     <DebugAdapterReview review={component.debugAdapter} />
                                   )}
+                                  {component.homeWidget === undefined ? null : (
+                                    <HomeWidgetReview declaration={component.homeWidget} />
+                                  )}
                                 </li>
                               ))}
                             </ul>
@@ -2096,6 +2170,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                           )}
                           {component.debugAdapter === undefined ? null : (
                             <DebugAdapterReview review={component.debugAdapter} />
+                          )}
+                          {component.homeWidget === undefined ? null : (
+                            <HomeWidgetReview declaration={component.homeWidget} />
                           )}
                         </li>
                       ))}
@@ -2914,6 +2991,10 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
                 >
                   {effectiveLabel(componentState.effectiveState)}
                 </p>
+                {componentState.component.kind === "home-widget" &&
+                componentState.component.homeWidget !== undefined ? (
+                  <HomeWidgetReview declaration={componentState.component.homeWidget} />
+                ) : null}
                 <OctantButton
                   size="sm"
                   variant="secondary"

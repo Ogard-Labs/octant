@@ -24,6 +24,7 @@ import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readChatContent,
+  readChatNavigation,
   readChatSettings,
   readChatThread,
   readChatThreads,
@@ -54,13 +55,20 @@ const ids = {
   settingsEvent: "86000000-0000-4000-8000-000000000007",
 } as const;
 
-type DriverBehavior = "checkpoint-disconnect" | "complete" | "pending" | "question";
+type DriverBehavior =
+  | "checkpoint-disconnect"
+  | "complete"
+  | "pending"
+  | "question"
+  | "secret-question";
 
 interface SentTurn {
   readonly providerInstanceId: string;
+  readonly prompt: string;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly toolNames: ReadonlyArray<string>;
   readonly context: ReadonlyArray<{ readonly kind: string; readonly text: string }>;
+  readonly resumedCursor?: string;
 }
 
 interface LifecycleFixture {
@@ -139,19 +147,44 @@ function makeDriver(input: {
   readonly behaviors: Array<DriverBehavior>;
   readonly sentTurns: Array<SentTurn>;
   readonly interruptedSessions: Array<string>;
+  readonly conversationOwnership?: "host" | "provider";
+  readonly resumeCursorValue?: string;
 }): ProviderDriver {
   return {
     kind: "openai-compatible",
+    conversationOwnership: input.conversationOwnership ?? "host",
     probe: () => Effect.succeed(input.probeSequence?.shift() ?? input.probe),
     acquire: () => {
       const behavior = input.behaviors.shift() ?? "complete";
       const queue = Effect.runSync(Queue.unbounded<never, Cause.Done>());
+      let resumedCursor: string | undefined;
       return Effect.succeed({
         subscribe: Effect.succeed(Stream.fromQueue(queue)),
         start: (startInput: { readonly sessionId: string }) =>
-          Effect.succeed({ sessionId: startInput.sessionId }),
+          Effect.succeed({
+            sessionId: startInput.sessionId,
+            ...(input.resumeCursorValue === undefined
+              ? {}
+              : {
+                  resumeCursor: {
+                    driverKind: "openai-compatible",
+                    value: input.resumeCursorValue,
+                  },
+                }),
+          }),
+        resume: (resumeInput: {
+          readonly sessionId: string;
+          readonly resumeCursor: { readonly value: string };
+        }) => {
+          resumedCursor = resumeInput.resumeCursor.value;
+          return Effect.succeed({
+            sessionId: resumeInput.sessionId,
+            resumeCursor: resumeInput.resumeCursor,
+          });
+        },
         send: (turn: {
           readonly sessionId: string;
+          readonly prompt: string;
           readonly attachments: ReadonlyArray<{ readonly attachmentId: string }>;
           readonly tools: ReadonlyArray<{ readonly name: string }>;
           readonly context?: ReadonlyArray<{ readonly kind: string; readonly text: string }>;
@@ -159,9 +192,11 @@ function makeDriver(input: {
           Effect.gen(function* () {
             input.sentTurns.push({
               providerInstanceId: input.instanceId,
+              prompt: turn.prompt,
               attachmentIds: turn.attachments.map((attachment) => attachment.attachmentId),
               toolNames: turn.tools.map((tool) => tool.name),
               context: turn.context ?? [],
+              ...(resumedCursor === undefined ? {} : { resumedCursor }),
             });
             yield* Queue.offer(queue, {
               kind: "text-delta",
@@ -169,13 +204,14 @@ function makeDriver(input: {
               text: behavior === "checkpoint-disconnect" ? "checkpoint" : "streaming",
             } as never);
             if (behavior === "pending") return;
-            if (behavior === "question") {
+            if (behavior === "question" || behavior === "secret-question") {
               yield* Queue.offer(queue, {
                 kind: "user-input-request",
                 sessionId: turn.sessionId,
                 requestId: "q-parked",
-                prompt: "Approve the plan?",
-                options: [{ label: "Yes" }, { label: "No" }],
+                prompt: behavior === "secret-question" ? "Enter token?" : "Approve the plan?",
+                options: behavior === "secret-question" ? [] : [{ label: "Yes" }, { label: "No" }],
+                ...(behavior === "secret-question" ? { secret: true } : {}),
               } as never);
               return;
             }
@@ -229,6 +265,7 @@ function makePersistence(databasePath: string): PersistenceService {
       permissionPersistence: { mode: "approval-gated" },
     }),
     readChatSettings: () => readChatSettings(connection),
+    readChatNavigation: () => readChatNavigation(connection),
     readChatThread: (threadId: ChatThreadId) => readChatThread(connection, threadId),
     readChatThreads: () => readChatThreads(connection),
     readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
@@ -269,6 +306,8 @@ function seedSettings(persistence: PersistenceService): void {
 
 function createFixture(behaviors?: {
   readonly providerA?: Array<DriverBehavior>;
+  readonly providerAConversationOwnership?: "host" | "provider";
+  readonly providerAResumeCursorValue?: string;
   readonly providerB?: Array<DriverBehavior>;
   readonly providerBReadiness?: ProviderProbeResult["readiness"];
   readonly providerBAttachments?: boolean;
@@ -287,6 +326,12 @@ function createFixture(behaviors?: {
     behaviors: [...(behaviors?.providerA ?? [])],
     sentTurns,
     interruptedSessions,
+    ...(behaviors?.providerAConversationOwnership === undefined
+      ? {}
+      : { conversationOwnership: behaviors.providerAConversationOwnership }),
+    ...(behaviors?.providerAResumeCursorValue === undefined
+      ? {}
+      : { resumeCursorValue: behaviors.providerAResumeCursorValue }),
   });
   const providerBBaseProbe = probe(ids.providerB, "model-b", {
     readiness: behaviors?.providerBReadiness ?? "ready",
@@ -736,8 +781,8 @@ describe("Chat lifecycle integration", () => {
     fixture.close();
   });
 
-  it("settles a restored waiting attempt interrupted when its question outlived the provider session", async () => {
-    const fixture = createFixture({ providerA: ["question"] });
+  it("keeps a restored waiting question answerable after restart and continues with the person's answer", async () => {
+    const fixture = createFixture({ providerA: ["question", "complete"] });
     const created = await fixture.service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -760,6 +805,9 @@ describe("Chat lifecycle integration", () => {
     });
 
     await fixture.restart();
+    // Startup reaping retains a waiting attempt instead of settling it interrupted.
+    const reaped = await fixture.service.reapStaleProviderSessions({ staleAfterMs: 0 });
+    expect(reaped.reaped).toBe(0);
 
     const restored = fixture.service.read(created.thread.id);
     const turn = restored.turns[0];
@@ -768,9 +816,186 @@ describe("Chat lifecycle integration", () => {
       throw new Error("Expected the waiting attempt after restart.");
     expect(attempt.outcome).toBe("waiting");
     expect(attempt.pendingQuestion?.requestId).toBe("q-parked");
+    expect(fixture.service.listPendingQuestions()).toEqual([
+      expect.objectContaining({
+        mode: "chat",
+        kind: "question",
+        threadId: created.thread.id,
+        text: "Approve the plan?",
+        answer: expect.objectContaining({
+          threadId: created.thread.id,
+          turnId: turn.id,
+          attemptId: attempt.id,
+          requestId: "q-parked",
+        }),
+      }),
+    ]);
+    expect(fixture.service.navigationRow(created.thread.id)).toMatchObject({
+      awaitingInput: true,
+      awaitingKind: "user-input",
+    });
+
+    const answered = await fixture.service.execute({
+      kind: "answer-chat-turn-question",
+      threadId: created.thread.id,
+      expectedVersion: restored.thread.version,
+      turnId: turn.id,
+      attemptId: attempt.id,
+      requestId: "q-parked",
+      answer: "Yes",
+    });
+    expect(answered).toMatchObject({
+      kind: "attempt-updated",
+      attempt: {
+        id: attempt.id,
+        outcome: "interrupted",
+        answeredQuestions: [
+          expect.objectContaining({
+            requestId: "q-parked",
+            prompt: "Approve the plan?",
+            answer: "Yes",
+          }),
+        ],
+      },
+    });
+
+    await until(
+      () => fixture.service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    const afterContinue = fixture.service.read(created.thread.id);
+    expect(afterContinue.turns[0]?.attempts[0]?.failure).toBeUndefined();
+    expect(afterContinue.turns[0]?.attempts[0]?.pendingQuestion).toBeUndefined();
+    expect(afterContinue.turns[1]?.attempts[0]?.outcome).toBe("completed");
+    expect(fixture.sentTurns.at(-1)?.prompt).toContain("Approve the plan?");
+    expect(fixture.sentTurns.at(-1)?.prompt).toContain("Answer: Yes");
+    expect(fixture.service.listPendingQuestions()).toEqual([]);
+    fixture.close();
+  });
+
+  it("resumes a provider-owned session cleanly when answering a waiting question after restart", async () => {
+    const fixture = createFixture({
+      providerA: ["question", "complete"],
+      providerAConversationOwnership: "provider",
+      providerAResumeCursorValue: "provider-session-42",
+    });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Provider-owned waiting question",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+
+    const pendingSend = fixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Ask before proceeding.",
+    });
+    void pendingSend.catch(() => undefined);
+    await until(() => {
+      const attempt = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
+      return attempt?.outcome === "waiting" && attempt.pendingQuestion !== undefined;
+    });
+
+    await fixture.restart();
+    await fixture.service.reapStaleProviderSessions({ staleAfterMs: 0 });
+    const restored = fixture.service.read(created.thread.id);
+    const turn = restored.turns[0];
+    const attempt = turn?.attempts[0];
+    if (turn === undefined || attempt === undefined)
+      throw new Error("Expected the waiting attempt after restart.");
+    expect(attempt.outcome).toBe("waiting");
+
+    await fixture.service.execute({
+      kind: "answer-chat-turn-question",
+      threadId: created.thread.id,
+      expectedVersion: restored.thread.version,
+      turnId: turn.id,
+      attemptId: attempt.id,
+      requestId: "q-parked",
+      answer: "Yes",
+    });
+
+    await until(
+      () => fixture.service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    expect(fixture.sentTurns.at(-1)?.resumedCursor).toBe("provider-session-42");
+    expect(fixture.sentTurns.at(-1)?.prompt).toContain("Answer: Yes");
+    fixture.close();
+  });
+
+  it("settles a restored waiting attempt interrupted when its question outlived an unresumable provider session", async () => {
+    const fixture = createFixture({
+      providerA: ["question"],
+    });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Unresumable waiting question",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+
+    const pendingSend = fixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Ask the question.",
+    });
+    void pendingSend.catch(() => undefined);
+    await until(() => {
+      const attempt = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
+      return attempt?.outcome === "waiting" && attempt.pendingQuestion !== undefined;
+    });
+
+    // Simulate restarting with a provider-owned driver for an attempt that has no resume cursor.
+    fixture.persistence.connection.close();
+    const reopened = makePersistence(fixture.databasePath);
+    const providerOwnedWithoutCursor = makeDriver({
+      instanceId: ids.providerA,
+      probe: probe(ids.providerA, "model-a"),
+      behaviors: ["complete"],
+      sentTurns: fixture.sentTurns,
+      interruptedSessions: fixture.interruptedSessions,
+      conversationOwnership: "provider",
+    });
+    const restartedService = new ChatService({
+      persistence: reopened,
+      dataDirectory: fixture.dataDirectory,
+      uuid: nextUuid(),
+      clock: () => now,
+      threadWork: new ThreadWorkService({
+        persistence: reopened,
+        uuid: nextUuid(),
+        clock: () => now,
+      }),
+      driver: () => providerOwnedWithoutCursor,
+      contextHarness: new ContextHarnessService({
+        persistence: reopened,
+        uuid: nextUuid(),
+        clock: () => now,
+      }),
+      capacityScheduler: makeProviderCapacityScheduler({
+        now: () => Date.parse(now),
+        random: () => 0.5,
+        maxRetryJitterMs: 0,
+        ambiguousReservationTtlMs: 60_000,
+      }),
+      researchRouter: new ResearchRouter({
+        webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
+      }),
+    });
+
+    const restored = restartedService.read(created.thread.id);
+    const turn = restored.turns[0];
+    const attempt = turn?.attempts[0];
+    if (turn === undefined || attempt === undefined)
+      throw new Error("Expected the waiting attempt after restart.");
+    expect(attempt.outcome).toBe("waiting");
+    expect(attempt.pendingQuestion?.requestId).toBe("q-parked");
+    expect(restartedService.listPendingQuestions()).toEqual([]);
 
     await expect(
-      fixture.service.execute({
+      restartedService.execute({
         kind: "answer-chat-turn-question",
         threadId: created.thread.id,
         expectedVersion: restored.thread.version,
@@ -781,11 +1006,90 @@ describe("Chat lifecycle integration", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
 
-    const settled = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
+    const settled = restartedService.read(created.thread.id).turns[0]?.attempts[0];
     expect(settled?.outcome).toBe("interrupted");
     expect(settled?.failure?.code).toBe("unavailable");
     expect(settled?.pendingQuestion).toBeUndefined();
+    reopened.connection.close();
+  });
+
+  it("refuses to continue a secret question after restart and clears an orphaned question when the person sends a new message", async () => {
+    const fixture = createFixture({ providerA: ["secret-question", "complete"] });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Secret waiting question",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+
+    const pendingSend = fixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Ask for a token.",
+    });
+    void pendingSend.catch(() => undefined);
+    await until(() => {
+      const attempt = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
+      return attempt?.outcome === "waiting" && attempt.pendingQuestion !== undefined;
+    });
+
+    await fixture.restart();
+    const restored = fixture.service.read(created.thread.id);
+    const turn = restored.turns[0];
+    const attempt = turn?.attempts[0];
+    if (turn === undefined || attempt === undefined)
+      throw new Error("Expected the waiting attempt after restart.");
+    expect(fixture.service.listPendingQuestions()).toEqual([]);
+
+    await expect(
+      fixture.service.execute(
+        {
+          kind: "answer-chat-turn-question",
+          threadId: created.thread.id,
+          expectedVersion: restored.thread.version,
+          turnId: turn.id,
+          attemptId: attempt.id,
+          requestId: "q-parked",
+          secretAnswer: "super-secret-value",
+        },
+        { initiator: "user" },
+      ),
+    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+
+    // And a fresh message supersedes a waiting question without leaving an old card.
+    const nextFixture = createFixture({ providerA: ["question", "complete"] });
+    const nextThread = await nextFixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Superseded waiting question",
+    });
+    if (nextThread.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    const pendingNext = nextFixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: nextThread.thread.id,
+      expectedVersion: nextThread.thread.version,
+      prompt: "Ask before restart.",
+    });
+    void pendingNext.catch(() => undefined);
+    await until(
+      () =>
+        nextFixture.service.read(nextThread.thread.id).turns[0]?.attempts[0]?.outcome === "waiting",
+    );
+    await nextFixture.restart();
+    const afterRestart = nextFixture.service.read(nextThread.thread.id);
+    await nextFixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: nextThread.thread.id,
+      expectedVersion: afterRestart.thread.version,
+      prompt: "Never mind, do something else.",
+    });
+    const afterSend = nextFixture.service.read(nextThread.thread.id);
+    expect(afterSend.turns[0]?.attempts[0]?.outcome).toBe("interrupted");
+    expect(afterSend.turns[0]?.attempts[0]?.pendingQuestion).toBeUndefined();
+    expect(afterSend.turns[1]?.attempts[0]?.outcome).toBe("completed");
     fixture.close();
+    nextFixture.close();
   });
 
   it("cancels, refuses unsupported original inputs until an explicit text-only choice, and persists research and work state", async () => {

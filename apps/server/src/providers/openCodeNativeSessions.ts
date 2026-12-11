@@ -17,20 +17,29 @@
  * and never taken up a second time, so two threads never drive one session.
  * Between the driver's claim and the host's record, the claim is held here.
  */
-import { isAbsolute, resolve } from "node:path";
+import { constants } from "node:fs";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ProviderFailure, ProviderInstanceId, ProviderResumeCursor } from "@octant/contracts";
 import type {
   ProviderDriver,
   ProviderNativeSession,
+  ProviderNativeSessionHistory,
   ProviderNativeSessionMessage,
   ProviderSessionForkRequest,
 } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
+import { openReadOnlySqlite } from "../persistence/sqlitePort";
 import type { OpenCodeClientPort } from "./openCodeDriver";
+import { openCodeDatabaseNames } from "./openCodeUsageHistory";
 import { providerResumeBinding } from "./resumeBinding";
 import { nativeSessionsPage } from "./nativeSessionPaging";
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const MAX_LOCAL_HISTORY_MESSAGES = 500;
+const MAX_LOCAL_PARTS_PER_READ = 4_000;
+const MAX_LOCAL_MESSAGE_FILE_BYTES = 1024 * 1024;
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
 
 /** Runs `use` against a server for the folder, started outside any thread. */
 export type OpenCodeSessionClient = <A>(
@@ -48,6 +57,68 @@ function normalizedRoot(root: string): boolean {
 
 function inFolder(directory: string, projectRoot: string): boolean {
   return isAbsolute(directory) && resolve(directory) === projectRoot;
+}
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : undefined;
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function normalizeRole(value: unknown): "user" | "assistant" | undefined {
+  return value === "user" || value === "assistant" ? value : undefined;
+}
+
+function normalizedPartsFromValue(value: unknown): ReadonlyArray<unknown> {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string" && value.length > 0) return [{ type: "text", text: value }];
+  return [];
+}
+
+/**
+ * Normalizes a message record from OpenCode 2's HTTP API or local store into
+ * `{ role, parts }` for {@link openCodeSessionMessages}. Handles direct
+ * `{ role | type, parts | content | text }`, wrapped `{ info, parts }`, and
+ * SQLite `{ data }` payloads without throwing on unrecognized shapes.
+ */
+export function adaptOpenCodeSessionMessage(
+  raw: unknown,
+  externalParts: ReadonlyArray<unknown> = [],
+): { readonly role: "user" | "assistant"; readonly parts: ReadonlyArray<unknown> } | undefined {
+  const record = asRecord(raw);
+  if (record === undefined) return undefined;
+  const info = asRecord(record.info);
+  const data = asRecord(record.data);
+  const role =
+    normalizeRole(record.role) ??
+    normalizeRole(record.type) ??
+    normalizeRole(info?.role) ??
+    normalizeRole(info?.type) ??
+    normalizeRole(data?.role) ??
+    normalizeRole(data?.type);
+  if (role === undefined) return undefined;
+  const parts: unknown[] = [
+    ...externalParts,
+    ...normalizedPartsFromValue(record.parts),
+    ...(record.parts === undefined ? normalizedPartsFromValue(record.content) : []),
+    ...(record.parts === undefined && record.content === undefined
+      ? normalizedPartsFromValue(record.text)
+      : []),
+    ...(data === undefined
+      ? []
+      : [
+          ...normalizedPartsFromValue(data.parts),
+          ...(data.parts === undefined ? normalizedPartsFromValue(data.content) : []),
+          ...(data.parts === undefined && data.content === undefined
+            ? normalizedPartsFromValue(data.text)
+            : []),
+        ]),
+  ];
+  return { role, parts };
 }
 
 /**
@@ -70,14 +141,19 @@ export function openCodeSessionMessages(
         typeof part.text === "string" &&
         part.synthetic !== true &&
         part.ignored !== true
-      )
+      ) {
         texts.push(part.text);
-      else if (
-        message.role === "assistant" &&
-        part.type === "tool" &&
-        typeof part.tool === "string"
-      )
-        tools.push(part.tool);
+      } else if (message.role === "assistant") {
+        const toolName =
+          part.type === "tool"
+            ? (nonEmptyString(part.tool) ?? nonEmptyString(part.name))
+            : part.type === "tool-invocation" || part.type === "tool_use"
+              ? (nonEmptyString(part.toolName) ??
+                nonEmptyString(part.tool) ??
+                nonEmptyString(part.name))
+              : undefined;
+        if (toolName !== undefined) tools.push(toolName);
+      }
     }
     if (texts.length === 0 && tools.length === 0) return [];
     return [
@@ -88,6 +164,305 @@ export function openCodeSessionMessages(
       },
     ];
   });
+}
+
+function parseJsonObject(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (typeof value !== "string") return asRecord(value);
+  try {
+    return asRecord(JSON.parse(value));
+  } catch {
+    return undefined;
+  }
+}
+
+async function readBoundedJsonFile(
+  rootRealPath: string,
+  filePath: string,
+): Promise<Readonly<Record<string, unknown>> | undefined> {
+  try {
+    const stat = await lstat(filePath);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_LOCAL_MESSAGE_FILE_BYTES) {
+      return undefined;
+    }
+    const resolved = await realpath(filePath);
+    const rel = relative(rootRealPath, resolved);
+    if (rel === "" || rel.startsWith("..") || rel.includes(`..${sep}`) || isAbsolute(rel)) {
+      return undefined;
+    }
+    const handle = await open(resolved, constants.O_RDONLY | NO_FOLLOW);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > MAX_LOCAL_MESSAGE_FILE_BYTES) return undefined;
+      const buffer = Buffer.alloc(info.size);
+      const { bytesRead } = await handle.read(buffer, 0, info.size, 0);
+      return parseJsonObject(buffer.subarray(0, bytesRead).toString("utf8"));
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+function tableColumns(
+  db: ReturnType<typeof openReadOnlySqlite>,
+  tableName: string,
+): ReadonlySet<string> {
+  const rows = db.all(`PRAGMA table_info(${tableName})`);
+  const columns = new Set<string>();
+  for (const row of rows) {
+    const name = nonEmptyString(asRecord(row)?.name);
+    if (name !== undefined) columns.add(name);
+  }
+  return columns;
+}
+
+function sqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+function readPartsFromSqlite(
+  db: ReturnType<typeof openReadOnlySqlite>,
+  tables: ReadonlySet<string>,
+  sessionId: string,
+  messageIds: ReadonlySet<string>,
+): ReadonlyMap<string, ReadonlyArray<unknown>> {
+  const partTable = tables.has("session_part")
+    ? "session_part"
+    : tables.has("part")
+      ? "part"
+      : undefined;
+  if (partTable === undefined || messageIds.size === 0) return new Map();
+  const columns = tableColumns(db, partTable);
+  if (!columns.has("message_id") || !columns.has("data")) return new Map();
+  const orderBy = columns.has("time_created")
+    ? "ORDER BY time_created ASC, rowid ASC"
+    : "ORDER BY rowid ASC";
+  // Restrict to the selected newest message IDs before applying LIMIT so a
+  // long session with >4,000 older parts never crowds out recent messages.
+  const messageFilter = `message_id IN (${[...messageIds].map(sqlLiteral).join(", ")})`;
+  const whereClause = columns.has("session_id")
+    ? `session_id = ${sqlLiteral(sessionId)} AND ${messageFilter}`
+    : messageFilter;
+  const rows = db.all(
+    `SELECT message_id AS messageId, data FROM ${partTable} WHERE ${whereClause} ${orderBy} LIMIT ${MAX_LOCAL_PARTS_PER_READ}`,
+  );
+  const grouped = new Map<string, unknown[]>();
+  for (const row of rows) {
+    const rec = asRecord(row);
+    const messageId = nonEmptyString(rec?.messageId);
+    if (messageId === undefined || !messageIds.has(messageId)) continue;
+    const part = parseJsonObject(rec?.data);
+    if (part === undefined) continue;
+    const list = grouped.get(messageId) ?? [];
+    list.push(part);
+    grouped.set(messageId, list);
+  }
+  return grouped;
+}
+
+function readSessionFromSqlite(
+  dbPath: string,
+  projectRoot: string,
+  sessionId: string,
+): ProviderNativeSessionHistory | undefined {
+  let db: ReturnType<typeof openReadOnlySqlite> | undefined;
+  try {
+    db = openReadOnlySqlite(dbPath);
+    db.exec("PRAGMA busy_timeout = 100");
+    const tables = new Set<string>();
+    for (const row of db.all("SELECT name FROM sqlite_master WHERE type = 'table'")) {
+      const name = nonEmptyString(asRecord(row)?.name);
+      if (name !== undefined) tables.add(name);
+    }
+    if (tables.has("session")) {
+      const sessionColumns = tableColumns(db, "session");
+      if (sessionColumns.has("id") && sessionColumns.has("directory")) {
+        const sessionRow = asRecord(
+          db.all(
+            `SELECT id, directory FROM session WHERE id = ${sqlLiteral(sessionId)} LIMIT 1`,
+          )[0],
+        );
+        if (sessionRow !== undefined) {
+          const dir = nonEmptyString(sessionRow.directory);
+          if (dir === undefined || !inFolder(dir, projectRoot)) return undefined;
+        }
+      }
+    }
+    const messageTable = tables.has("session_message")
+      ? "session_message"
+      : tables.has("message")
+        ? "message"
+        : undefined;
+    if (messageTable === undefined) return undefined;
+    const columns = tableColumns(db, messageTable);
+    if (!columns.has("session_id") || !columns.has("data")) return undefined;
+    const idSelect = columns.has("id") ? "id" : "CAST(rowid AS TEXT) AS id";
+    const typeSelect = columns.has("type") ? ", type" : "";
+    const orderBy = columns.has("time_created")
+      ? "ORDER BY time_created DESC, rowid DESC"
+      : "ORDER BY rowid DESC";
+    const rows = db.all(
+      `SELECT ${idSelect}${typeSelect}, data FROM ${messageTable} WHERE session_id = ${sqlLiteral(sessionId)} ${orderBy} LIMIT ${MAX_LOCAL_HISTORY_MESSAGES + 1}`,
+    );
+    if (rows.length === 0) return undefined;
+    const hasMore = rows.length > MAX_LOCAL_HISTORY_MESSAGES;
+    const newestFirst = hasMore ? rows.slice(0, MAX_LOCAL_HISTORY_MESSAGES) : rows;
+    const chronological = [...newestFirst].reverse();
+    const messageIds = new Set<string>();
+    for (const row of chronological) {
+      const id = nonEmptyString(asRecord(row)?.id);
+      if (id !== undefined) messageIds.add(id);
+    }
+    const partsByMessage = readPartsFromSqlite(db, tables, sessionId, messageIds);
+    const adapted: Array<{
+      readonly role: "user" | "assistant";
+      readonly parts: ReadonlyArray<unknown>;
+    }> = [];
+    for (const row of chronological) {
+      const rec = asRecord(row);
+      if (rec === undefined) continue;
+      const id = nonEmptyString(rec.id);
+      const data = parseJsonObject(rec.data);
+      const normalized = adaptOpenCodeSessionMessage(
+        {
+          ...data,
+          ...(rec.type !== undefined && data?.type === undefined ? { type: rec.type } : {}),
+        },
+        id === undefined ? [] : (partsByMessage.get(id) ?? []),
+      );
+      if (normalized !== undefined) adapted.push(normalized);
+    }
+    const messages = openCodeSessionMessages(adapted);
+    if (messages.length === 0) return undefined;
+    let omitted = 0;
+    if (hasMore) {
+      const countRow = asRecord(
+        db.all(
+          `SELECT COUNT(*) AS total FROM ${messageTable} WHERE session_id = ${sqlLiteral(sessionId)}`,
+        )[0],
+      );
+      const total = typeof countRow?.total === "number" ? countRow.total : 0;
+      omitted = Math.max(1, total - chronological.length);
+    }
+    return {
+      status: "read",
+      messages,
+      ...(omitted > 0 ? { omitted } : {}),
+    };
+  } catch {
+    return undefined;
+  } finally {
+    db?.close();
+  }
+}
+
+async function readSessionFromStorageFiles(
+  dataDirectory: string,
+  sessionId: string,
+): Promise<ProviderNativeSessionHistory | undefined> {
+  const messageBase = join(dataDirectory, "storage", "message");
+  let messageRoot: string;
+  try {
+    messageRoot = await realpath(messageBase);
+  } catch {
+    return undefined;
+  }
+  const sessionFolder = join(messageRoot, sessionId);
+  let files: ReadonlyArray<string>;
+  try {
+    const stat = await lstat(sessionFolder);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return undefined;
+    files = (await readdir(sessionFolder)).filter((name) => name.endsWith(".json")).sort();
+  } catch {
+    return undefined;
+  }
+  if (files.length === 0) return undefined;
+  const partBase = join(dataDirectory, "storage", "part");
+  let partRoot: string | undefined;
+  try {
+    partRoot = await realpath(partBase);
+  } catch {
+    partRoot = undefined;
+  }
+  const records: Array<{
+    readonly created: number;
+    readonly id: string;
+    readonly data: Readonly<Record<string, unknown>>;
+  }> = [];
+  for (const file of files.slice(-(MAX_LOCAL_HISTORY_MESSAGES * 2))) {
+    const parsed = await readBoundedJsonFile(messageRoot, join(sessionFolder, file));
+    if (parsed === undefined) continue;
+    const id = nonEmptyString(parsed.id) ?? file.replace(/\.json$/u, "");
+    const time = asRecord(parsed.time);
+    const created = typeof time?.created === "number" ? time.created : 0;
+    records.push({ created, id, data: parsed });
+  }
+  records.sort((left, right) => left.created - right.created || left.id.localeCompare(right.id));
+  const omitted = Math.max(0, files.length - Math.min(records.length, MAX_LOCAL_HISTORY_MESSAGES));
+  const kept = records.slice(-MAX_LOCAL_HISTORY_MESSAGES);
+  const adapted: Array<{
+    readonly role: "user" | "assistant";
+    readonly parts: ReadonlyArray<unknown>;
+  }> = [];
+  for (const item of kept) {
+    const externalParts: unknown[] = [];
+    if (partRoot !== undefined && SESSION_ID.test(item.id)) {
+      const partFolder = join(partRoot, item.id);
+      try {
+        const stat = await lstat(partFolder);
+        if (stat.isDirectory() && !stat.isSymbolicLink()) {
+          const partFiles = (await readdir(partFolder))
+            .filter((name) => name.endsWith(".json"))
+            .sort()
+            .slice(0, 64);
+          for (const partFile of partFiles) {
+            const parsedPart = await readBoundedJsonFile(partRoot, join(partFolder, partFile));
+            if (parsedPart !== undefined) externalParts.push(parsedPart);
+          }
+        }
+      } catch {
+        // Missing or unreadable part folder leaves inline text/content intact.
+      }
+    }
+    const normalized = adaptOpenCodeSessionMessage(item.data, externalParts);
+    if (normalized !== undefined) adapted.push(normalized);
+  }
+  const messages = openCodeSessionMessages(adapted);
+  if (messages.length === 0) return undefined;
+  return {
+    status: "read",
+    messages,
+    ...(omitted > 0 ? { omitted } : {}),
+  };
+}
+
+/**
+ * Reads an OpenCode session's prior messages directly from OpenCode's local
+ * data directory without mutating any file or database. Returns undefined
+ * when the store is absent, unreadable, or holds no matching session.
+ */
+export async function readOpenCodeLocalSessionHistory(options: {
+  readonly dataDirectory: string;
+  readonly projectRoot: string;
+  readonly sessionId: string;
+}): Promise<ProviderNativeSessionHistory | undefined> {
+  if (!SESSION_ID.test(options.sessionId) || !normalizedRoot(options.projectRoot)) return undefined;
+  let names: ReadonlyArray<string> = [];
+  try {
+    names = await readdir(options.dataDirectory);
+  } catch {
+    return undefined;
+  }
+  for (const name of openCodeDatabaseNames(names)) {
+    const found = readSessionFromSqlite(
+      join(options.dataDirectory, name),
+      options.projectRoot,
+      options.sessionId,
+    );
+    if (found !== undefined) return found;
+  }
+  return readSessionFromStorageFiles(options.dataDirectory, options.sessionId);
 }
 
 /** Adoptions of one OpenCode session waiting their turn, so a check and its claim are one step. */
@@ -109,6 +484,8 @@ export function makeOpenCodeNativeSessions(options: {
   /** The OpenCode sessions the host's journal records an Octant thread holding. */
   readonly heldSessions: () => ReadonlySet<string>;
   readonly withClient: OpenCodeSessionClient;
+  /** OpenCode's local data directory for read-only fallback history import. */
+  readonly dataDirectory?: string;
 }): NonNullable<ProviderDriver["nativeSessions"]> {
   // OpenCode session id -> the Octant session that claimed it, until the host
   // records the adoption or the driver gives the claim back.
@@ -217,20 +594,45 @@ export function makeOpenCodeNativeSessions(options: {
       wrongInstance(input.instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.tryPromise({
-            try: () =>
-              options.withClient(input.projectRoot, async (client) => {
-                const sessionMessages = client.sessionMessages;
-                if (
-                  sessionMessages === undefined ||
-                  !SESSION_ID.test(input.nativeSessionId) ||
-                  !normalizedRoot(input.projectRoot)
-                )
-                  return { status: "unsupported" as const };
-                return {
-                  status: "read" as const,
-                  messages: openCodeSessionMessages(await sessionMessages(input.nativeSessionId)),
-                };
-              }),
+            try: async (): Promise<ProviderNativeSessionHistory> => {
+              if (!SESSION_ID.test(input.nativeSessionId) || !normalizedRoot(input.projectRoot)) {
+                return { status: "unsupported" };
+              }
+              let clientError: unknown;
+              let clientSupported = false;
+              try {
+                const live = await options.withClient(input.projectRoot, async (client) => {
+                  const sessionMessages = client.sessionMessages;
+                  if (sessionMessages === undefined) return undefined;
+                  clientSupported = true;
+                  return sessionMessages(input.nativeSessionId);
+                });
+                if (live !== undefined) {
+                  const messages = openCodeSessionMessages(live.messages);
+                  if (messages.length > 0 || options.dataDirectory === undefined) {
+                    return {
+                      status: "read",
+                      messages,
+                      ...(live.omitted !== undefined && live.omitted > 0
+                        ? { omitted: live.omitted }
+                        : {}),
+                    };
+                  }
+                }
+              } catch (error) {
+                clientError = error;
+              }
+              if (options.dataDirectory !== undefined) {
+                const local = await readOpenCodeLocalSessionHistory({
+                  dataDirectory: options.dataDirectory,
+                  projectRoot: input.projectRoot,
+                  sessionId: input.nativeSessionId,
+                });
+                if (local !== undefined) return local;
+              }
+              if (clientError !== undefined) throw clientError;
+              return clientSupported ? { status: "read", messages: [] } : { status: "unsupported" };
+            },
             catch: () =>
               failure("unavailable", "The OpenCode session's messages could not be read."),
           }),

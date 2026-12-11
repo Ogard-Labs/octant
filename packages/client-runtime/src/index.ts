@@ -139,6 +139,7 @@ export * from "./approvalDeclines";
 export * from "./mobileWorkClient";
 export { readMobileProjectHookResults } from "./projectHookClient";
 export * from "./mobileProjectToolsClient";
+export * from "./mobileCanvasClient";
 export * from "./mobileProjectIconClient";
 export * from "./mobileExtensionToolApprovalClient";
 export * from "./mobileBrowserApprovalClient";

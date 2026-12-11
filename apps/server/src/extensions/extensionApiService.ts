@@ -607,6 +607,7 @@ function previewFor(inspection: InspectedExtensionPackage) {
           ...(instructions === undefined ? {} : { instructions }),
           ...(languageServer === undefined ? {} : { languageServer }),
           ...(debugAdapter === undefined ? {} : { debugAdapter }),
+          ...(component.homeWidget === undefined ? {} : { homeWidget: component.homeWidget }),
         } satisfies ExtensionPackageReviewComponent;
       }),
     },
