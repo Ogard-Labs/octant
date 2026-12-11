@@ -63,6 +63,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "debug-adapter",
     "pull-request-reviewer",
     "pull-request-guide-writer",
+    "ship-target",
     "canvas-export-target",
     ...rendererKinds,
     ...providerDriverKind,
@@ -104,17 +105,21 @@ export function isExtensionComponentModeSafe(
  * and Linux (Bubblewrap + process-deny seccomp) confine stored component
  * processes (no network, exec, or fork for worker/driver classes; scoped
  * filesystem and optional host allow-list proxy for plugin MCP servers).
- * Windows has no extension-process confinement yet, so every stored executable
- * component is `host-prohibited` there rather than started unconfined.
+ * Windows confines offline plugin MCP servers and Canvas export workers under
+ * AppContainer + Job Object only when `octant-windows-confine.exe` is present
+ * (`windowsConfinementAvailable: true`). Any other component with a process
+ * without confinement stays `host-prohibited` rather than started unconfined.
  */
 export function isExtensionComponentHostAdmitted(
   platform: string,
   component: ExtensionComponent,
+  options?: { readonly windowsConfinementAvailable?: boolean },
 ): boolean {
   // Pull request reviewer and guide writer plugins have no out-of-process
   // confined worker launch class yet, so no platform runs them from a stored
   // package.
   if (
+    component.kind === "ship-target" ||
     component.kind === "pull-request-reviewer" ||
     component.kind === "pull-request-guide-writer"
   ) {
@@ -123,10 +128,16 @@ export function isExtensionComponentHostAdmitted(
   if (component.kind === "provider-driver") {
     return outsideDriverHostLaunch(platform) !== "prohibited";
   }
-  return (
-    (component.kind !== "canvas-export-target" && component.kind !== "cloud-machine-target") ||
-    isOutsideDriverHostConfined(platform)
-  );
+  if (component.kind === "canvas-export-target") {
+    return (
+      isOutsideDriverHostConfined(platform) ||
+      (platform === "win32" && options?.windowsConfinementAvailable === true)
+    );
+  }
+  if (component.kind === "cloud-machine-target") {
+    return isOutsideDriverHostConfined(platform);
+  }
+  return true;
 }
 
 /** Whether this platform confines an outside provider driver's process. */

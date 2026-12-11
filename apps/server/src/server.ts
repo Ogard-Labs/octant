@@ -189,6 +189,7 @@ import { browserSecretOrigin } from "./browser/browserToolOperations";
 import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
 import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
+import { wireShip } from "./wiring/ship";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
 import {
@@ -355,6 +356,7 @@ export function startOctantServer(
       providerRuntimeRegistry,
       selectCodeConversation,
       workArtifactProjection,
+      workCoordinatorProjection,
       workThreadProjection,
       workTurnProjection,
       workTurnsCutOffByRestart,
@@ -701,6 +703,7 @@ export function startOctantServer(
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
       playbookRoutes,
       playbookService,
       projectBindingRoutes,
@@ -710,7 +713,6 @@ export function startOctantServer(
       replyDetailRoutes,
       shellRoutes,
       shellService,
-      shipRoutes,
       spendCeilingService,
       themeRoutes,
       themeService,
@@ -759,6 +761,7 @@ export function startOctantServer(
       persistence,
       workThreadProjection,
       codeActiveTurns,
+      planService,
     });
     const {
       agentPluginMcpSessionManager,
@@ -1384,11 +1387,13 @@ export function startOctantServer(
       coordinatorWakes,
       codeThreadWakeupPort,
       pullRequestMergeObserver,
+      repositoryTestProcessPort,
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      planService,
       playbookService,
       projectHooks,
       connectorHistory,
@@ -1566,6 +1571,19 @@ export function startOctantServer(
       }
     });
     workShieldHolder.port = hostShield;
+    const { shipRoutes } = yield* wireShip({
+      codeOperationRuntime,
+      extensionApiService,
+      gitObservationPort,
+      isPairedDeviceScope,
+      onWindowRevoked,
+      options,
+      persistence,
+      repositoryTestProcessPort,
+      resolveThreadStrict,
+      roots,
+      windowAuthorityStore,
+    });
     const {
       codeCheckoutOpenRoutes,
       terminalPathTargetRoutes,
@@ -1676,6 +1694,7 @@ export function startOctantServer(
       threadUnfinishedWork,
       imageDescriber,
       resolveThreadStrict,
+      onWindowRevoked,
       verifyModelToolsOnFirstUse,
       threadMoveHolds,
       conversationInputTransfer,
@@ -1930,6 +1949,7 @@ export function startOctantServer(
       workThreadWakeupPort,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
+      workCoordinatorService,
       workThreadService,
       workThreadMentions,
       workThreadReads,
@@ -2028,6 +2048,7 @@ export function startOctantServer(
       followUpCreation,
       githubIssueContextService,
       goalService,
+      planService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,
@@ -2076,6 +2097,7 @@ export function startOctantServer(
       windowAuthorityStore,
       windowHoldsProject,
       workArtifactProjection,
+      workCoordinatorProjection,
       workAttachments,
       workProjectStatusFiles,
       workProjectStatusReader,
@@ -2369,6 +2391,7 @@ export function startOctantServer(
       projectService,
       projectTerminals,
       providerDataDirectory,
+      resolveThreadStrict,
       routeCodeService,
       roots,
       serverConnection,
@@ -2545,6 +2568,7 @@ export function startOctantServer(
       routeCodeService,
       windowAuthorityStore,
       workArtifactProjection,
+      workCoordinatorService,
       workflowService,
       workProjectStatusReader,
       workResearchProjection,

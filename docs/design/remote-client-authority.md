@@ -93,20 +93,30 @@
     links, export notices); Artifact library, tags, Claude page copy, mirror
     and synced routes; thread export with captures; Preview text editing; the
     Browser's profiles, extensions, flows, captures, downloads, Take over and
-    signed-in pages; provider OAuth, Cloud IAM, tooling and integration
-    sign-in; live tasks and session adoption; memory proposals; replica store
-    and membership (both still loopback-only routes); connector sign-in;
-    diagnostics export, journal growth and the support bundle. The paired
-    browser shows these to a person session only: Host settings ›
-    **Permissions** and › Diagnostics; Claude and Codex tool setup; a
-    Canvas's Allow network, public link review, export approval, comments and
-    design-system switch; a thread's outside-content mark and Review/Clear
-    dialog across Chat, Work and Code; a thread's Browser captures and prompts,
-    answered with no live pane; each Project's switches beside its default mode
-    (no default-branch push switch, as in a window). Work and Code's **Project
-    tools** lists a terminal, the Project's running terminals to pick up
-    (each with where it was opened) and the device's Private page (a profile
-    choice there is refused with the host's sentence); a Chat thread's Canvas tools
+    signed-in pages; provider OAuth, organization device-code sign-in
+    (`/api/providers/device-sign-in/{begin,poll}`), Cloud IAM, tooling and
+    integration sign-in; live tasks and session adoption; memory proposals;
+    replica store and membership (`/api/replica-store/*`,
+    `/api/replica-membership/*`); structured Chat/Work tool-call records
+    (`/api/threads/tool-call-records`); connector sign-in; diagnostics export,
+    journal growth and the support bundle. The paired browser shows these to a
+    Full host-person session only (`actsAsHostPerson === true && !readOnly`):
+    Computer settings › **Sync** (replica store, replica membership, and
+    artifact mirror), **Providers** (agent runtimes plus model endpoints with
+    organization PKCE and device-code sign-in), **Permissions**, and
+    **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
+    public link review, export approval, comments and design-system switch; a
+    thread's outside-content mark and Review/Clear dialog across Chat, Work and
+    Code; a thread's Browser captures and prompts, answered with no live pane;
+    expandable structured tool-call records on Chat and Work tool rows (Code
+    threads already carry structured tool-activity rows); each Project's
+    switches beside its default mode (no default-branch push switch, as in a
+    window). Work and Code's **Project tools** lists a terminal, the Project's
+    running terminals to pick up (each with where it was opened), saved Project
+    terminal actions (for Code Projects and Work Projects with Developer tools
+    enabled, local and Server Projects, through the host-resolved review
+    dialog), and the device's Private page (a profile choice there is refused
+    with the host's sentence); a Chat thread's Canvas tools
     hold **Import HTML…** alone, since a device's plain create is not built.
     The phone offers the same Project tools in Views and panes (a
     **Terminal** that lists the Project's running terminals first when there
@@ -946,7 +956,8 @@
       `/api/remote/auth/server-proxy-session`, `/api/remote/auth/sign-out`,
       `/api/remote/auth/rotate-key`, `/api/remote/auth/revoke-self`;
       `GET /api/remote/auth/device`; `POST /api/server-proxy/grants`;
-      `POST /api/server-proxy/forwards`;
+      `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
+      `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
       `GET /api/todos` and `POST /api/todos/commands`; and the Code routes a
       window needs to start a thread on that computer and follow it there:
@@ -956,8 +967,8 @@
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
-      `GET /api/projects/bootstrap`, `/api/providers/bootstrap` and
-      `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
+      `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
+      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
@@ -1086,9 +1097,14 @@
       phone's unreachable pairing message says to allow local network access
       and try again. Android needs no
       permission beyond network access for a private address.
-- **Adding a computer in one step.** Partly built: the host certificate,
-  pairing code, client trust rule, desktop and phone pinning above, and the
-  one-line start. Key rotation is planned.
+- **Adding a computer in one step.** Built: the host certificate,
+  pairing code, client trust rule, desktop and phone pinning above, the
+  one-line start, and atomic one-step device key rotation (`POST /api/remote/auth/rotate-key`
+  authenticates the live session, verifies fresh-key possession, rejects
+  same-key rotation, advances `credentialGeneration` in one journaled transition
+  attributed to the `remote-device` actor, invalidates the superseded key and
+  active relay sessions immediately, and lets the client persist the new key
+  and resume with one click).
   - **One-line start.** `octant server install --artifact <path> --pair` and
     `octant server start --pair` install and start the service as without
     the flag, then make only the loopback administration calls

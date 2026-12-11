@@ -650,6 +650,7 @@ export interface OctantHostBridge {
    */
   readonly openRemoteServerPage?: (request: unknown) => Promise<RemoteServerPageBridgeOutcome>;
   readonly openRemotePortForward?: (request: unknown) => Promise<RemotePortForwardBridgeOutcome>;
+  readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
   readonly forgetRemoteServerPages?: (
     hostId: string,
   ) => Promise<{ readonly status: "forgotten" | "incomplete"; readonly message?: string }>;
@@ -1684,6 +1685,13 @@ export function createHostBridge(
               return { kind: "refused", message: "Octant could not forward this port." };
             }
           },
+          closeRemotePortForward: async (forwardId: string): Promise<boolean> => {
+            try {
+              return (await ipc.invoke(IPC_CHANNELS.remotePortForwardClose, forwardId)) === true;
+            } catch {
+              return false;
+            }
+          },
           forgetRemoteServerPages: async (hostId: string) => {
             const outcome = (await ipc
               .invoke(IPC_CHANNELS.remoteServerPageForgetHost, hostId)
@@ -2055,6 +2063,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "introduceWindowToHub",
   "openRemoteServerPage",
   "openRemotePortForward",
+  "closeRemotePortForward",
   "forgetRemoteServerPages",
   "subscribeRemoteServerPageSigning",
   "hubAdministrationRequest",

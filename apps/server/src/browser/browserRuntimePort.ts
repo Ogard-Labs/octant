@@ -22,6 +22,7 @@ import type {
 } from "@octant/contracts/browser-presentation";
 import type {
   BrowserProfileClearScope,
+  BrowserProfilePasskeyCleanupStatus,
   ImportedCookie,
   StoredBrowserProfile,
 } from "@octant/contracts/browser-profiles";
@@ -281,6 +282,11 @@ export class BrowserProfileUnavailableError extends Error {
   }
 }
 
+/** Outcome of removing one profile's scoped passkey / WebAuthn state. */
+export interface BrowserProfilePasskeyCleanupResult {
+  readonly status: BrowserProfilePasskeyCleanupStatus;
+}
+
 /** The stores behind the Project and Personal profiles, kept by the desktop app. */
 export interface BrowserProfileStorePort {
   readonly createAccount?: (label: string) => Promise<BrowserAccountProfileCreateResult>;
@@ -292,6 +298,14 @@ export interface BrowserProfileStorePort {
     }>
   >;
   readonly clear: (profile: StoredBrowserProfile, scope: BrowserProfileClearScope) => Promise<void>;
+  /**
+   * Removes profile-scoped passkey / WebAuthn state (session auth cache,
+   * partition Touch ID metadata secret, and Octant Keychain entries owned by
+   * this profile alone) without touching any sibling profile or system passkeys.
+   */
+  readonly clearPasskeys?: (
+    profile: StoredBrowserProfile,
+  ) => Promise<BrowserProfilePasskeyCleanupResult>;
   /**
    * Makes the extensions loaded in a profile's session exactly these: loads the
    * ones that are missing or changed and removes the rest. A Private page has no

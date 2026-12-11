@@ -70,7 +70,12 @@ export interface ServerCodeProjects {
    * Every bound server Project across Code and Work (including Work entries
    * without a thread-creation binding revision), for Project-level tools and wake status.
    */
-  readonly allProjects?: ReadonlyArray<ServerCodeProject & { readonly mode: "code" | "work" }>;
+  readonly allProjects?: ReadonlyArray<
+    ServerCodeProject & {
+      readonly mode: "code" | "work";
+      readonly developerToolsEnabled?: boolean;
+    }
+  >;
   /** Reads the host again, as after the person binds a folder in Settings. */
   readonly refresh: () => void;
   /** Live wake-on-open status per server Project id while a suspended cloud machine wakes. */
@@ -120,7 +125,12 @@ export function useServerCodeProjectsSource(
   const [projects, setProjects] = useState<ReadonlyArray<ServerCodeProject>>([]);
   const [workProjects, setWorkProjects] = useState<ReadonlyArray<ServerWorkProject>>([]);
   const [allProjects, setAllProjects] = useState<
-    ReadonlyArray<ServerCodeProject & { readonly mode: "code" | "work" }>
+    ReadonlyArray<
+      ServerCodeProject & {
+        readonly mode: "code" | "work";
+        readonly developerToolsEnabled?: boolean;
+      }
+    >
   >([]);
   const [catalog, setCatalog] = useState<"loading" | "ready" | "failed">("loading");
   const [revision, setRevision] = useState(0);
@@ -192,6 +202,9 @@ export function useServerCodeProjectsSource(
         const nextAll = view.projects.map((project) => ({
           ...entryOf(project),
           mode: project.mode === "work" ? ("work" as const) : ("code" as const),
+          ...(project.developerTools === undefined
+            ? {}
+            : { developerToolsEnabled: project.developerTools.enabled }),
         }));
         // An unchanged answer keeps its identity, so a poll that found nothing
         // new re-renders nothing that reads it.

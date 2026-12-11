@@ -145,6 +145,13 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path.startsWith("/api/work/")) {
+    if (
+      method === "POST" &&
+      (path === "/api/work/coordinator/commands" ||
+        path === "/api/work/coordinator/proposals/commands")
+    ) {
+      return undefined;
+    }
     if (method === "POST" && path === "/api/work/board") return "project.overview.read";
     // Staging a picture is the first half of sending the thread a turn.
     if (method === "PUT" && path === "/api/work/attachments") return "work.update-document";

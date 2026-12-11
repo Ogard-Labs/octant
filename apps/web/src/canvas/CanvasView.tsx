@@ -8,7 +8,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import type { CanvasDocumentComments } from "./CanvasDocument";
+import type { CanvasDocumentComments, CanvasDocumentHomePin } from "./CanvasDocument";
 import type { CanvasActionRuntime } from "./canvasActionRuntime";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -112,6 +112,7 @@ export interface CanvasViewProps {
   /** Sends a choice to the Canvas's thread, or says why not; omitted, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   readonly comments?: CanvasDocumentComments;
+  readonly pinToHome?: CanvasDocumentHomePin;
   readonly placement?: "document" | "thread";
 }
 
@@ -134,6 +135,7 @@ export function CanvasView({
   onQuickExport,
   choiceRuntime,
   comments,
+  pinToHome,
   placement,
 }: CanvasViewProps) {
   // Validating builds a new definition, block by block. Doing it on every
@@ -176,6 +178,7 @@ export function CanvasView({
           {...(onQuickExport === undefined ? {} : { onQuickExport })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
           {...(comments === undefined ? {} : { comments })}
+          {...(pinToHome === undefined ? {} : { pinToHome })}
           {...(placement === undefined ? {} : { placement })}
         />
       </Suspense>

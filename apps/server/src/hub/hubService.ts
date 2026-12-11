@@ -10,7 +10,10 @@ import {
   HubMemberId,
   NO_LISTENER_PIN,
   NewMemberAlertId,
+  ProviderDriverKind,
+  ProviderUsageLimitsSnapshot,
   UtcTimestamp,
+  decodeProviderUsageLimitsSnapshot,
   encodeSignedHubRoster,
   type AuditActingPrincipal,
   type HubHeartbeatResponse,
@@ -66,6 +69,8 @@ import type { SpokeDeviceLifecycle } from "./spokeLinkService";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const decodeDeviceId = Schema.decodeUnknownSync(EventActorDeviceId);
+const decodeDriverKind = Schema.decodeUnknownSync(ProviderDriverKind);
+const encodeProviderUsageLimitsSnapshot = Schema.encodeSync(ProviderUsageLimitsSnapshot);
 const decodeAlertId = Schema.decodeUnknownSync(NewMemberAlertId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const DEFAULT_FAILOVER_AFTER_SECONDS = 300;
@@ -287,6 +292,24 @@ export type HubReadThreadsOutcome =
   | { readonly status: "changed"; readonly readThreads: HubReadThreadsScope | null }
   | { readonly status: "refused"; readonly kind: "hub-role-off" };
 
+export interface HubMemberUsageProvider {
+  readonly id: string;
+  readonly displayName: string;
+  readonly driverKind: ProviderDriverKind;
+}
+
+export interface HubMemberUsageReading {
+  readonly memberId: HubMemberId;
+  readonly name: string;
+  readonly freshness: "ready" | "stale" | "refused" | "unavailable";
+  readonly limits?: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
+  readonly providers?: ReadonlyArray<HubMemberUsageProvider>;
+}
+
+export type HubMembersUsageOutcome =
+  | { readonly status: "read"; readonly members: ReadonlyArray<HubMemberUsageReading> }
+  | { readonly status: "refused"; readonly kind: "hub-role-off" };
+
 const publicKeyPem = (publicKey: string): string => {
   const body = Buffer.from(publicKey, "base64url").toString("base64");
   return `-----BEGIN PUBLIC KEY-----\n${body.match(/.{1,64}/g)?.join("\n") ?? body}\n-----END PUBLIC KEY-----`;
@@ -298,6 +321,14 @@ const MAX_REMEMBERED_REMOVALS = 256;
 export class HubService {
   readonly #options: HubServiceOptions;
   readonly #verifier: HubLinkVerifier;
+  readonly #usageCache = new Map<
+    string,
+    {
+      readonly identityKeyFingerprint: string;
+      readonly limits: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
+      readonly providers: ReadonlyArray<HubMemberUsageProvider>;
+    }
+  >();
   #ownerListRevision = 0;
 
   constructor(options: HubServiceOptions) {
@@ -620,6 +651,7 @@ export class HubService {
         ),
       },
     });
+    this.#usageCache.clear();
     this.#revokeMemberDevices(current.hub.members.map((member) => member.windowDeviceId));
     this.#options.record({ change: "hub-role-disabled", actingPrincipal: principal });
     return { status: "disabled" };
@@ -1763,6 +1795,7 @@ export class HubService {
         .filter((member) => String(member.introducedBy) === memberId)
         .map((member) => String(member.memberId)),
     ]);
+    for (const removedId of leaving) this.#usageCache.delete(removedId);
     const members = roster.members.filter((member) => !leaving.has(String(member.memberId)));
     const signed = this.#sign({
       ...roster,
@@ -1849,6 +1882,96 @@ export class HubService {
   }
 
   /**
+   * Reads each roster spoke's provider plan-limit snapshot over the signed hub
+   * link (`GET /api/hub/usage`). Runs only on the hub itself, never on a
+   * standby standing in; drops cached readings immediately on refusal or
+   * member identity change, and never invents zeros for offline or unread spokes.
+   */
+  async readMembersUsage(): Promise<HubMembersUsageOutcome> {
+    const hub = this.#options.state.load().hub;
+    if (hub?.enabled !== true || hub.roster === undefined) {
+      return { status: "refused", kind: "hub-role-off" };
+    }
+    const identity = this.#options.identity();
+    const senderMemberId = String(hubMemberId(identity));
+    const spokes = hub.roster.roster.members.filter(
+      (member) => member.role !== "hub" && member.role !== "guest",
+    );
+    const activeIds = new Set(spokes.map((member) => String(member.memberId)));
+    for (const cachedId of Array.from(this.#usageCache.keys())) {
+      if (!activeIds.has(cachedId)) this.#usageCache.delete(cachedId);
+    }
+    const members = await Promise.all(
+      spokes.map(async (member): Promise<HubMemberUsageReading> => {
+        const key = String(member.memberId);
+        const cached = this.#usageCache.get(key);
+        const validCache =
+          cached !== undefined && cached.identityKeyFingerprint === member.identityKeyFingerprint
+            ? cached
+            : undefined;
+        if (cached !== undefined && validCache === undefined) {
+          this.#usageCache.delete(key);
+        }
+        const staleOrUnavailable = (): HubMemberUsageReading =>
+          validCache === undefined
+            ? { memberId: member.memberId, name: member.name, freshness: "unavailable" }
+            : {
+                memberId: member.memberId,
+                name: member.name,
+                freshness: "stale",
+                limits: validCache.limits,
+                providers: validCache.providers,
+              };
+        const origin =
+          hub.members.find((record) => String(record.memberId) === key)?.listenerOrigin ??
+          memberOrigin(member);
+        if (origin === undefined) return staleOrUnavailable();
+        const answer = await sendHubLinkRequest({
+          transport: this.#options.transport,
+          target: { origin, pin: listenerPinFromDigest(member.listenerPin) },
+          signHostPayload: identity.signing.signHostPayload,
+          senderMemberId,
+          recipientMemberId: key,
+          method: "GET",
+          path: "/api/hub/usage",
+          now: this.#options.now(),
+        });
+        if (answer.status !== "answered") return staleOrUnavailable();
+        if (answer.response.status === 401 || answer.response.status === 403) {
+          this.#usageCache.delete(key);
+          return { memberId: member.memberId, name: member.name, freshness: "refused" };
+        }
+        if (!answer.response.ok) return staleOrUnavailable();
+        try {
+          const body = (await answer.response.json()) as {
+            readonly limits?: unknown;
+            readonly providers?: unknown;
+          };
+          const limits = encodeProviderUsageLimitsSnapshot(
+            decodeProviderUsageLimitsSnapshot(body.limits),
+          );
+          const providers = parseUsageProviders(body.providers);
+          this.#usageCache.set(key, {
+            identityKeyFingerprint: member.identityKeyFingerprint,
+            limits,
+            providers,
+          });
+          return {
+            memberId: member.memberId,
+            name: member.name,
+            freshness: "ready",
+            limits,
+            providers,
+          };
+        } catch {
+          return staleOrUnavailable();
+        }
+      }),
+    );
+    return { status: "read", members };
+  }
+
+  /**
    * Sends the roster to the listed members that run a listener the hub can
    * reach, standbys included. A member's origin is the one it joined with, or
    * the one its roster entry names when the hub never held it. Failures are not
@@ -1926,4 +2049,25 @@ export class HubService {
       signature: signer.sign(hubRosterSigningPayload(roster)),
     };
   }
+}
+
+function parseUsageProviders(value: unknown): ReadonlyArray<HubMemberUsageProvider> {
+  if (!Array.isArray(value)) return [];
+  const providers: HubMemberUsageProvider[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as {
+      readonly id?: unknown;
+      readonly displayName?: unknown;
+      readonly driverKind?: unknown;
+    };
+    if (typeof record.id !== "string" || typeof record.displayName !== "string") continue;
+    try {
+      const driverKind = decodeDriverKind(record.driverKind);
+      providers.push({ id: record.id, displayName: record.displayName, driverKind });
+    } catch {
+      continue;
+    }
+  }
+  return providers;
 }

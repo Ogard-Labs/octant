@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   createMobileCodeFromPrompt,
+  createMobileScratchProject,
   createMobileWorkFromPrompt,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
@@ -17,6 +18,7 @@ import {
   mobileCodeProjectWorkspace,
   MobileCodeCreationFailure,
   MobileInboxFailure,
+  RESTRICTED_REMOTE_SESSION,
   type MobileCodeCreationRetry,
   type MobileCodeDeliveryTargetProposal,
   type MobileCodeProjectOption,
@@ -162,6 +164,9 @@ const PageContext = createContext<NewThreadPage | undefined>(undefined);
 /** The one draft New thread holds, which says whose typing a send may claim. */
 const HOME_TYPED_SCOPE = "mobile-home";
 
+/** Sentinel id for starting a Work thread with its own host-created scratch folder. */
+export const NO_PROJECT_OPTION_ID = "__octant_no_project__";
+
 export function useNewThread(): NewThread {
   const value = useContext(Context);
   if (value === undefined) throw new Error("New threads start inside NewThreadProvider.");
@@ -250,6 +255,7 @@ export function NewThreadProvider(props: {
   const {
     placementTransport,
     placementLabel,
+    standing,
     placementAccessReason,
     placementDisabledReason,
     refreshPlacement,
@@ -263,6 +269,11 @@ export function NewThreadProvider(props: {
     modelLabel,
     createChat,
   } = usePlacement({ fallbackToFirstHost: false });
+  const canStartScratchWork =
+    standing !== undefined &&
+    standing !== RESTRICTED_REMOTE_SESSION &&
+    standing.actsAsHostPerson &&
+    standing.accessLevel !== "read-only";
   // A Code thread's first turn starts inside its creation, with no moment to
   // hand it a file, so only Chat and Work offer one here.
   const attachmentMode = composerMode === "work" ? "work" : "chat";
@@ -361,17 +372,22 @@ export function NewThreadProvider(props: {
     void Promise.all([
       fetchMobileWorkProjects(placementTransport).catch(unread),
       fetchMobileCodeProjects(placementTransport).catch(unread),
-    ]).then(([nextWork, nextCode]) => {
+    ]).then(([nextWorkRaw, nextCode]) => {
       if (cancelled || !projectRequestGuard.isCurrent(request)) return;
+      // Scratch folders belong to their own threads and stay hidden from Project pickers.
+      const nextWork = nextWorkRaw.filter((project) => project.origin !== "scratch");
       setWorkProjects(nextWork);
       setCodeProjects(nextCode);
       const started = startedProjectId.current;
       setWorkProjectId((current) =>
         nextWork.some((project) => project.projectId === started)
           ? started
-          : nextWork.some((project) => project.projectId === current)
+          : current === NO_PROJECT_OPTION_ID
             ? current
-            : nextWork[0]?.projectId,
+            : nextWork.some((project) => project.projectId === current)
+              ? current
+              : (nextWork[0]?.projectId ??
+                (canStartScratchWork ? NO_PROJECT_OPTION_ID : undefined)),
       );
       setCodeProjectId((current) =>
         nextCode.some((project) => project.projectId === started)
@@ -422,7 +438,21 @@ export function NewThreadProvider(props: {
     workProjects,
   ]);
 
+  useEffect(() => {
+    if (canStartScratchWork) {
+      setWorkProjectId((current) =>
+        current === undefined && workProjects.length === 0 ? NO_PROJECT_OPTION_ID : current,
+      );
+    } else {
+      setWorkProjectId((current) =>
+        current === NO_PROJECT_OPTION_ID ? workProjects[0]?.projectId : current,
+      );
+    }
+  }, [canStartScratchWork, workProjects]);
+
   const selectedWorkProject = workProjects.find((project) => project.projectId === workProjectId);
+  const usingScratchWork =
+    composerMode === "work" && workProjectId === NO_PROJECT_OPTION_ID && canStartScratchWork;
   const selectedCodeProject = codeProjects.find((project) => project.projectId === codeProjectId);
   // The link is sent once the host answered with the thread, before the person
   // reads it; a list that refuses or cannot be reached leaves the thread as it is.
@@ -515,23 +545,34 @@ export function NewThreadProvider(props: {
         return;
       }
       if (mode === "work") {
-        if (selectedWorkProject === undefined) {
-          setComposerError(MOBILE_COPY.workNoProject);
-          return;
-        }
         if (selectedModel === undefined) {
           setComposerError("Choose a model from your computer before starting Work.");
+          return;
+        }
+        let targetWorkProject = selectedWorkProject;
+        if (usingScratchWork) {
+          const created = await createMobileScratchProject(placementTransport, {
+            title: prompt,
+          });
+          if (created.status === "refused") {
+            setComposerError(created.message);
+            return;
+          }
+          targetWorkProject = created.project;
+        }
+        if (targetWorkProject === undefined) {
+          setComposerError(MOBILE_COPY.workNoProject);
           return;
         }
         const row = await createMobileWorkFromPrompt({
           transport: placementTransport,
           prompt,
           ...typedClaim,
-          projectId: selectedWorkProject.projectId,
+          projectId: targetWorkProject.projectId,
           providerInstanceId: selectedModel.providerInstanceId,
           modelId: selectedModel.modelId,
           ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
-          bindingRevisionId: selectedWorkProject.bindingRevisionId,
+          bindingRevisionId: targetWorkProject.bindingRevisionId,
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
         });
@@ -558,12 +599,24 @@ export function NewThreadProvider(props: {
     }
   };
 
-  const projectChoices = (
-    composerMode === "code" ? codeProjects : composerMode === "work" ? workProjects : []
-  ).map((project) => ({
-    id: project.projectId,
-    label: formatScreenshotSafeLabel(project.name),
-  }));
+  const workChoices = [
+    ...(canStartScratchWork
+      ? [{ id: NO_PROJECT_OPTION_ID, label: MOBILE_COPY.workNoProjectOption }]
+      : []),
+    ...workProjects.map((project) => ({
+      id: project.projectId,
+      label: formatScreenshotSafeLabel(project.name),
+    })),
+  ];
+  const projectChoices =
+    composerMode === "code"
+      ? codeProjects.map((project) => ({
+          id: project.projectId,
+          label: formatScreenshotSafeLabel(project.name),
+        }))
+      : composerMode === "work"
+        ? workChoices
+        : [];
   const chosenProject =
     composerMode === "code"
       ? selectedCodeProject
@@ -642,9 +695,9 @@ export function NewThreadProvider(props: {
     slashProviderLabel: selectedModel?.detail,
     placementLabel,
     placementDisabledReason,
-    projectLabel: chosenProject?.name,
+    projectLabel: usingScratchWork ? MOBILE_COPY.workNoProjectOption : chosenProject?.name,
     projects: projectChoices,
-    selectedProjectId: chosenProject?.projectId,
+    selectedProjectId: usingScratchWork ? NO_PROJECT_OPTION_ID : chosenProject?.projectId,
     hosts: hosts.map((host) => ({ id: host.hostId, label: host.label })),
     // The person's choice, also while that computer is out of reach, so the
     // menu stays to choose another.

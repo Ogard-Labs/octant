@@ -1466,4 +1466,61 @@ describe("Pooled provider limits headline", () => {
     // Once on its pooled segment and once in its own reading under Each account.
     expect(screen.getAllByText(/\+70% back in /)).toHaveLength(2);
   });
+
+  it("shows connected hub members alongside local usage with honest usage-sharing-off and unavailable states", async () => {
+    vi.useFakeTimers({ now: new Date("2026-08-23T12:00:00.000Z"), toFake: ["Date"] });
+    const studioId = decodeHostId("studio-spoke");
+    const privateId = decodeHostId("private-spoke");
+    const offlineId = decodeHostId("offline-spoke");
+    const data = snapshot();
+    const studioAccounts = providerLimitAccounts(studioId, data, [provider], "Studio");
+    const paired = vi.spyOn(pairedLimits, "usePairedProviderLimits");
+    paired.mockReturnValue({
+      hosts: [
+        {
+          hostId: studioId,
+          hostDisplayName: "Studio",
+          freshness: "ready",
+          through: "hub",
+          accounts: studioAccounts,
+        },
+        {
+          hostId: privateId,
+          hostDisplayName: "Private Laptop",
+          freshness: "unauthorized",
+          through: "hub",
+          accounts: [],
+        },
+        {
+          hostId: offlineId,
+          hostDisplayName: "Offline Mini",
+          freshness: "unavailable",
+          through: "hub",
+          accounts: [],
+        },
+      ],
+      refresh: vi.fn(async () => {}),
+    });
+    try {
+      render(
+        <ProviderUsageLimitsPanel
+          client={{ list: async () => data, refresh: async () => data }}
+          instances={[provider]}
+        />,
+      );
+      expect(
+        await screen.findByRole("meter", {
+          name: "Primary provider · Studio, 5-hour window remaining",
+        }),
+      ).toHaveValue(25);
+      expect(screen.getByText("Private Laptop · Usage sharing off")).toBeVisible();
+      expect(screen.getByText("Offline Mini · Unavailable")).toBeVisible();
+      // Unread hub members never produce fake-zero meters.
+      expect(screen.queryByRole("meter", { name: /Private Laptop/ })).toBeNull();
+      expect(screen.queryByRole("meter", { name: /Offline Mini/ })).toBeNull();
+    } finally {
+      paired.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

@@ -207,6 +207,14 @@ export function editorFileProjection(
   switch (result.status) {
     case "editable":
       return { ...fields, state: "available", content: result.content, metadata: result.metadata };
+    case "image":
+      return {
+        ...fields,
+        state: "image",
+        content: result.content,
+        mediaType: result.mediaType,
+        metadata: result.metadata,
+      };
     case "read-only":
       return { ...fields, state: "read-only", metadata: result.metadata, reason: result.reason };
     case "interrupted":
@@ -223,11 +231,13 @@ const EDITOR_LANGUAGES: Readonly<Record<string, string>> = {
   go: "go",
   h: "c",
   html: "html",
+  htm: "html",
   java: "java",
   js: "javascript",
   json: "json",
   jsx: "javascript",
   kt: "kotlin",
+  markdown: "markdown",
   md: "markdown",
   mjs: "javascript",
   py: "python",
@@ -235,6 +245,7 @@ const EDITOR_LANGUAGES: Readonly<Record<string, string>> = {
   rs: "rust",
   sh: "shell",
   sql: "sql",
+  svg: "xml",
   swift: "swift",
   toml: "toml",
   ts: "typescript",

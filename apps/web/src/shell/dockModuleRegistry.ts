@@ -75,10 +75,12 @@ export const dockModuleInputs = {
     "windowCapability",
   ],
   files: [
+    "chatClient",
     "codeController",
     "codeThreadView",
     "hostBridge",
     "onOpenFile",
+    "onOpenWorkFile",
     "projectExtraFolders",
     "requestedCitedFile",
     "serverUrl",

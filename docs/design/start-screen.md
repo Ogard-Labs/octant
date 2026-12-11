@@ -842,15 +842,18 @@ The gallery floats where Environment does, at its width and corner, as the
 same float: a head that names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
-**Octant**, Octant's eighteen widgets, and **From plugins**, the widgets
-enabled plugins offer, each row its glyph, its name, the plugin's name, and
-**Add** or "On Home" when it is placed already. Search matches a widget's name
-or its plugin's name; with no match it says "No widget matches “{text}”." Until
-the host has said which plugins are on, From plugins says "Looking for plugins'
-widgets…"; with none, "No plugin you have on offers a widget." **Add** places
-the widget at the board's end at the size it starts at. A board holds each
-widget once and at most 32 tiles; when full, the gallery says "Home holds 32
-widgets. Remove one to add another." and Add is off.
+**Yours**, the person's own widgets and pinned Canvas blocks with **Make a
+widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
+widgets enabled plugins offer, each row its glyph, its name, the source or
+plugin's name, and **Add** or "On Home" when it is placed already (with
+**Delete** on rows in Yours to remove a personal widget from Yours and from
+the board). Search matches a widget's name, read label, source or plugin's
+name; with no match it says "No widget matches “{text}”." Until the host has
+said which plugins are on, From plugins says "Looking for plugins' widgets…";
+with none, "No plugin you have on offers a widget." **Add** places the widget
+at the board's end at the size it starts at. A board holds each widget once and
+at most 32 tiles; when full, the gallery says "Home holds 32 widgets. Remove
+one to add another." and Add is off.
 
 ### Widgets from plugins
 
@@ -859,11 +862,15 @@ a glyph from the host's icons, the sizes it can take and the one it starts at,
 one read from the list above, and the host-drawn piece that read fills.
 Octant's own widgets are one bundled package of the same components, decoded
 by the same schema. Installation, trust and enablement stay separate steps,
-and a widget gains no authority and no read of its own; the contract is in
-[Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
-A widget a person makes ("Make a widget", or "Pin to Home" from a Canvas
-block) and the gallery's **Yours** section are decided and not built yet
-([Decisions and requirements: Home board](decisions.md#home-board)).
+each plugin widget's declared read is stated before the person trusts the
+plugin, and a widget gains no authority and no read of its own; the contract is
+in [Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
+Personal widgets are data only in `homeCards.customWidgets`:
+either a read widget created via **Make a widget** in the gallery's **Yours**
+section using Octant's closed reads, sizes and icons, or a read-only pinned
+Canvas block created via **Pin to Home** on displayable blocks of a saved
+Canvas (never running prototype scripts or actions, and drawing an honest
+unavailable or failed state if the Canvas or block cannot be read).
 
 ## Needs you across surfaces
 

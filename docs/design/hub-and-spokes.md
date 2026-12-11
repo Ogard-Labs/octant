@@ -1224,21 +1224,21 @@ spoke checks it on every hub request. A standby hub acting as hub uses the
 same grant, except Status and Usage (below), only on spokes that ticked
 Standby:
 
-| Hub grant item | Lets the hub                                                                                                                                                                                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Roster         | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                                              |
-| Status         | Read host resources, running threads' titles and states, waiting approvals (count and kind), and update status, the same read a paired device has                                                                                                                      |
-| Introduce      | Introduce other members to this spoke; each becomes a full member here (decision H2). Ticked by default                                                                                                                                                                |
-| Wake           | Hold this spoke's routine wake times and wake it (see [Wake service](#wake-service))                                                                                                                                                                                   |
-| Owners         | Let the person's owner devices, and an owner computer's desktop window, act on this spoke as the person (see [Owner devices](#owner-devices)). Ticked by default                                                                                                       |
-| Standby        | Let a standby hub the person named use this same grant, except Status and Usage, while it stands in for the hub (see [Failover](#failover))                                                                                                                            |
-| Push           | Receive this spoke's checked v2 phone notifications and send them directly to Apple and Google through the hub's push sender                                                                                                                                           |
-| Provision      | Offer configuration (below). Every offer lands on the spoke as a proposal the person on the spoke applies, unless the person turned on auto-apply for that kind of offer ([decision H5](#decisions))                                                                   |
-| Sign-in        | Ask this spoke's person to sign in to a provider account on this spoke. Nothing starts until a person on the spoke accepts; the hub learns one outcome word (see [Shared sign-ins](#shared-sign-ins))                                                                  |
-| Act            | Act on the spoke as a paired device would, within the Projects the person names: create threads, send turns, answer questions. Approvals stay on the spoke (below)                                                                                                     |
-| Usage          | Read the spoke's provider plan-limit readings, the windows its own Limits view shows, through `GET /api/hub/usage` (maintainer decision C, 2026-11-26). Never a credential, thread, or cost                                                                            |
-| Public         | Hold this spoke's visitor-link grants and sealed webhook secrets, and carry visitor traffic and webhook deliveries between the [public entrance](#public-entrance) and this spoke. The spoke still checks every fetch and owns every run (built, run only on loopback) |
-| Relay          | Carry this spoke's own paired devices to it through the public entrance as ciphertext the hub cannot read ([Your own devices through the hub](#your-own-devices-through-the-hub); built, run only on loopback)                                                         |
+| Hub grant item | Lets the hub                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Roster         | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                                                                                                                                            |
+| Status         | Read host resources, running threads' titles and states, waiting approvals (count and kind), and update status, the same read a paired device has                                                                                                                                                                                                                    |
+| Introduce      | Introduce other members to this spoke; each becomes a full member here (decision H2). Ticked by default                                                                                                                                                                                                                                                              |
+| Wake           | Hold this spoke's routine wake times and wake it (see [Wake service](#wake-service))                                                                                                                                                                                                                                                                                 |
+| Owners         | Let the person's owner devices, and an owner computer's desktop window, act on this spoke as the person (see [Owner devices](#owner-devices)). Ticked by default                                                                                                                                                                                                     |
+| Standby        | Let a standby hub the person named use this same grant, except Status and Usage, while it stands in for the hub (see [Failover](#failover))                                                                                                                                                                                                                          |
+| Push           | Receive this spoke's checked v2 phone notifications and send them directly to Apple and Google through the hub's push sender                                                                                                                                                                                                                                         |
+| Provision      | Offer configuration (below). Every offer lands on the spoke as a proposal the person on the spoke applies, unless the person turned on auto-apply for that kind of offer ([decision H5](#decisions))                                                                                                                                                                 |
+| Sign-in        | Ask this spoke's person to sign in to a provider account on this spoke. Nothing starts until a person on the spoke accepts; the hub learns one outcome word (see [Shared sign-ins](#shared-sign-ins))                                                                                                                                                                |
+| Act            | Act on the spoke as a paired device would, within the Projects the person names: create threads, send turns, answer questions. Approvals stay on the spoke (below)                                                                                                                                                                                                   |
+| Usage          | Read the spoke's provider plan-limit readings, the windows its own Limits view shows, through `GET /api/hub/usage` (maintainer decision C, 2026-11-26; optionally carrying non-secret provider display names and driver kinds for pooled Limits display, aggregated by the hub's local window via `GET /api/desktop/hub/usage`). Never a credential, thread, or cost |
+| Public         | Hold this spoke's visitor-link grants and sealed webhook secrets, and carry visitor traffic and webhook deliveries between the [public entrance](#public-entrance) and this spoke. The spoke still checks every fetch and owns every run (built, run only on loopback)                                                                                               |
+| Relay          | Carry this spoke's own paired devices to it through the public entrance as ciphertext the hub cannot read ([Your own devices through the hub](#your-own-devices-through-the-hub); built, run only on loopback)                                                                                                                                                       |
 
 **Status and Usage stay with the hub itself.** A standby standing in uses
 the spoke's grant for what keeps the network running (the roster, wakes,
@@ -4057,11 +4057,17 @@ between hosts on loopback; what is not built is listed below.
   tunnels when its Relay item, its allowance for that device, or the device
   itself goes, or remote access pauses there. Revoking a device takes its
   key off the hub's list at once.
-- **Not built yet:** WebSocket routes inside a relay (a host
-  answers them 501); a relay through a forwarding member or a standing-in
-  standby (only the acting hub admits relays, and a forwarding member answers
-  the relay route 404). The switch and each host's device list are in
-  Settings › Public entrance › Device relay as well as the CLI.
+- **Relayed WebSockets and standby failover.** WebSocket upgrades inside a
+  relayed TLS connection pass through the same remote authentication, origin,
+  and path policy as HTTP requests, capped at 16 concurrent WebSockets per
+  relayed connection and torn down immediately when the outer relay tunnel
+  closes. A forwarding member forwards `/relay/v1` upgrades over signed
+  `/api/hub/public/forward-relay` to the acting hub or standing-in standby,
+  and a named standby holding the spoke's `Standby` and `Relay` grant items
+  admits relayed devices once the hub is verified unreachable (refusing
+  split-brain admission while the hub answers) and tears down every open
+  tunnel immediately on step-down. The switch and each host's device list are
+  in Settings › Public entrance › Device relay as well as the CLI.
 - **Phone push is separate.** The relay carries a device's own connection,
   not notifications. The store build of the phone app still gets push through
   the minimal Octant push gateway

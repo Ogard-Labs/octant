@@ -34,6 +34,8 @@ describe("buildWorkThreadNavigation", () => {
         title: "Research brief",
         projectId: "20000000-0000-4000-8000-000000000101",
         providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
+        modelId: "model-one",
+        createdAt: "2026-08-01T20:00:00.000Z",
         updatedAt: "2026-08-01T20:00:00.000Z",
       },
     ]);
@@ -49,6 +51,8 @@ describe("buildWorkThreadNavigation", () => {
         title: "Research brief",
         projectId: "20000000-0000-4000-8000-000000000101",
         providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
+        modelId: "model-one",
+        createdAt: "2026-08-01T20:00:00.000Z",
         updatedAt: "2026-08-01T20:00:00.000Z",
       },
     ]);
@@ -93,6 +97,8 @@ describe("buildWorkThreadNavigation", () => {
         followUpDue,
         projectId: "20000000-0000-4000-8000-000000000101",
         providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
+        modelId: "model-one",
+        createdAt: "2026-08-01T20:00:00.000Z",
         updatedAt: "2026-08-01T20:00:00.000Z",
       },
     ]);
