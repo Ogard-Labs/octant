@@ -3,7 +3,7 @@ import { AMAZON_BEDROCK_CLOUD_IAM_SIGN_IN } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
 import { thisComputerName, useHostPlatform } from "../../platform";
 import { SettingRow } from "../../settings/primitives";
-import { getInjectedHostBridge } from "../../shell/hostBridge";
+import { getInjectedHostBridge, type ProviderDeviceSignInBridge } from "../../shell/hostBridge";
 import { DeviceCodeSignIn } from "../DeviceCodeSignIn";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -152,6 +152,7 @@ export function CloudEndpointSignIn(props: {
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
   ) => Promise<ProviderOAuthCommandResult | undefined>;
+  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
 }) {
   const computer = thisComputerName(useHostPlatform());
   const [state, setState] = useState<CloudSignInState>({ kind: "checking" });
@@ -221,8 +222,9 @@ export function CloudEndpointSignIn(props: {
   const ended = state.kind === "signed-in" && props.lastCheckRefusedSignIn === true;
   const disabled = props.disabled || busy;
   const command = bedrockSignInCommand(props.instance.displayName);
-  // Present only in a local desktop window.
-  const deviceSignIn = getInjectedHostBridge()?.providerDeviceSignIn;
+  // Present in a local desktop window or a Full host-person paired browser.
+  const deviceSignIn =
+    props.onProviderDeviceSignIn ?? getInjectedHostBridge()?.providerDeviceSignIn;
   return (
     <div aria-busy={busy} className="provider-card__edit-actions provider-oauth-sign-in">
       {busy ? (

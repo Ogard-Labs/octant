@@ -46,6 +46,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import {
   canvasClientFor,
+  toolCallRecordsClientFor,
   type RemoteProductClients,
   type RemoteProductPort,
 } from "./remoteProductClients";
@@ -63,6 +64,7 @@ import {
   type ReplyDetailSource,
   type ReplyDetailThread,
 } from "../transcript/replyDetail";
+import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -139,6 +141,14 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
     props.mode,
     props.actsAsHostPerson === true,
   );
+  const toolCallRecordsClient = useMemo(
+    () =>
+      toolCallRecordsClientFor(
+        props.clients,
+        props.actsAsHostPerson === true && props.readOnly !== true,
+      ),
+    [props.clients, props.actsAsHostPerson, props.readOnly],
+  );
   return (
     <VideoClientContext.Provider
       value={
@@ -150,9 +160,11 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
       <ConversationInputClientContext.Provider value={props.clients.conversationInputs}>
         <ReplyDetailSourceContext.Provider value={replyDetail}>
           <ReplyDetailContext.Provider value={replyDetail.reading.defaultLevel}>
-            <ComposerStashScopeContext.Provider value={props.stashScope}>
-              <RemoteModeSurface {...props} />
-            </ComposerStashScopeContext.Provider>
+            <ToolCallRecordsClientContext.Provider value={toolCallRecordsClient}>
+              <ComposerStashScopeContext.Provider value={props.stashScope}>
+                <RemoteModeSurface {...props} />
+              </ComposerStashScopeContext.Provider>
+            </ToolCallRecordsClientContext.Provider>
           </ReplyDetailContext.Provider>
         </ReplyDetailSourceContext.Provider>
       </ConversationInputClientContext.Provider>
@@ -339,7 +351,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           workThreadClient={props.clients.workThread}
         />
       ) : null}
-      {props.actsAsHostPerson === true && props.mode !== "chat" ? (
+      {props.actsAsHostPerson === true && props.readOnly !== true && props.mode !== "chat" ? (
         <RemoteProjectTools
           key={`tools-${props.mode}`}
           mode={props.mode}

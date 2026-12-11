@@ -94,6 +94,7 @@ export async function beginCloudIamSignIn(input: {
   readonly instanceId: ProviderInstanceId;
   readonly principal: PrincipalKind;
   readonly actorId: string;
+  readonly actor?: EventActor | undefined;
   readonly acknowledgeTerms: boolean;
 }): Promise<
   | { readonly view: CloudIamSignInView; readonly descriptor?: undefined }
@@ -116,6 +117,7 @@ export async function beginCloudIamSignIn(input: {
     const recorded = dependencies.terms.acknowledgeTerms({
       principalKind: input.principal,
       actorId: input.actorId,
+      actor: input.actor,
       descriptor: termsDescriptor,
     });
     if (recorded.kind === "refused") return { view: { kind: "refused", reason: "invalid" } };
@@ -133,7 +135,7 @@ export async function beginCloudIamSignIn(input: {
       termsAcknowledgedAt: new Date().toISOString(),
     });
   } catch {
-    return { view: refuse(dependencies, target.descriptor, "unavailable") };
+    return { view: refuse(dependencies, target.descriptor, "unavailable", undefined, input.actor) };
   }
   if (
     isRecord(raw) &&
@@ -144,12 +146,16 @@ export async function beginCloudIamSignIn(input: {
     typeof raw.userCode === "string" &&
     typeof raw.expiresAt === "string"
   ) {
-    append(dependencies, {
-      name: "host-oauth.sign-in-started",
-      descriptorId: target.descriptor.descriptorId,
-      attemptId: raw.attemptId,
-      flow: "device-code",
-    });
+    append(
+      dependencies,
+      {
+        name: "host-oauth.sign-in-started",
+        descriptorId: target.descriptor.descriptorId,
+        attemptId: raw.attemptId,
+        flow: "device-code",
+      },
+      input.actor,
+    );
     return {
       descriptor: target.descriptor,
       view: {
@@ -161,7 +167,7 @@ export async function beginCloudIamSignIn(input: {
       },
     };
   }
-  return { view: refuse(dependencies, target.descriptor, refusalOf(raw)) };
+  return { view: refuse(dependencies, target.descriptor, refusalOf(raw), undefined, input.actor) };
 }
 
 /**
@@ -176,6 +182,7 @@ export async function settleCloudIamSignIn(input: {
   readonly instanceId: ProviderInstanceId;
   readonly descriptor: CloudIamSignInDescriptor;
   readonly attemptId: string;
+  readonly actor?: EventActor | undefined;
 }): Promise<CloudIamSignInView> {
   const { dependencies, descriptor } = input;
   let raw: unknown;
@@ -186,10 +193,10 @@ export async function settleCloudIamSignIn(input: {
   }
   if (!isRecord(raw) || raw.kind === "awaiting-consent") return { kind: "waiting" };
   if (raw.kind === "refused" || raw.kind === "unknown") {
-    return refuse(dependencies, descriptor, refusalOf(raw), input.attemptId);
+    return refuse(dependencies, descriptor, refusalOf(raw), input.attemptId, input.actor);
   }
   if (raw.kind !== "signed-in" || typeof raw.credentialRef !== "string") {
-    return refuse(dependencies, descriptor, "unavailable", input.attemptId);
+    return refuse(dependencies, descriptor, "unavailable", input.attemptId, input.actor);
   }
   const credentialRef = raw.credentialRef;
   const current = cloudIamSignInTarget(dependencies.readInstance(input.instanceId));
@@ -205,7 +212,7 @@ export async function settleCloudIamSignIn(input: {
     dependencies.credentials === undefined
   ) {
     await dependencies.broker.revoke(credentialRef).catch(() => undefined);
-    return refuse(dependencies, descriptor, "invalid", input.attemptId);
+    return refuse(dependencies, descriptor, "invalid", input.attemptId, input.actor);
   }
   try {
     await forgetReplacedGrant(dependencies, input.instanceId, credentialRef);
@@ -215,14 +222,18 @@ export async function settleCloudIamSignIn(input: {
       "[cloud-iam] a sign-in finished but its pointer could not be stored.",
     );
     await dependencies.broker.revoke(credentialRef).catch(() => undefined);
-    return refuse(dependencies, descriptor, "unavailable", input.attemptId);
+    return refuse(dependencies, descriptor, "unavailable", input.attemptId, input.actor);
   }
-  append(dependencies, {
-    name: "host-oauth.sign-in-completed",
-    descriptorId: descriptor.descriptorId,
-    attemptId: input.attemptId,
-    credentialRef,
-  });
+  append(
+    dependencies,
+    {
+      name: "host-oauth.sign-in-completed",
+      descriptorId: descriptor.descriptorId,
+      attemptId: input.attemptId,
+      credentialRef,
+    },
+    input.actor,
+  );
   return { kind: "signed-in", accountLabel: current.accountLabel };
 }
 
@@ -481,13 +492,18 @@ function refuse(
   descriptor: CloudIamSignInDescriptor,
   reason: CloudIamSignInRefusal,
   attemptId?: string,
+  actor?: EventActor,
 ): CloudIamSignInView {
-  append(dependencies, {
-    name: "host-oauth.sign-in-refused",
-    descriptorId: descriptor.descriptorId,
-    reason,
-    ...(attemptId === undefined ? {} : { attemptId }),
-  });
+  append(
+    dependencies,
+    {
+      name: "host-oauth.sign-in-refused",
+      descriptorId: descriptor.descriptorId,
+      reason,
+      ...(attemptId === undefined ? {} : { attemptId }),
+    },
+    actor,
+  );
   return { kind: "refused", reason };
 }
 

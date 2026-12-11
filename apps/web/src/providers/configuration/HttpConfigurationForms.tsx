@@ -22,7 +22,7 @@ import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { SettingRow } from "../../settings/primitives";
-import { getInjectedHostBridge } from "../../shell/hostBridge";
+import { getInjectedHostBridge, type ProviderDeviceSignInBridge } from "../../shell/hostBridge";
 import { DeviceCodeSignIn } from "../DeviceCodeSignIn";
 import {
   emptyTransientCredential,
@@ -833,6 +833,7 @@ export function DirectoryEndpointSignIn(props: {
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
   ) => Promise<import("../ProviderOAuthSignIn").ProviderOAuthCommandResult | undefined>;
+  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
   readonly onOpenExternalUrl?: (url: string) => void;
 }) {
   const [signedOut, setSignedOut] = useState(false);
@@ -845,11 +846,11 @@ export function DirectoryEndpointSignIn(props: {
       ? AZURE_FOUNDRY_DIRECTORY_SIGN_IN
       : GATEWAY_DIRECTORY_SIGN_IN;
   // Only an Azure AI Foundry endpoint the person opted in signs in with a
-  // code, and only a local desktop window holds the bridge that shows one.
+  // code, in a local desktop window or a Full host-person paired browser.
   const deviceSignIn =
     props.instance.driverKind === "azure-foundry" &&
     props.instance.configuration.deviceCodeSignIn === true
-      ? getInjectedHostBridge()?.providerDeviceSignIn
+      ? (props.onProviderDeviceSignIn ?? getInjectedHostBridge()?.providerDeviceSignIn)
       : undefined;
   return (
     <>

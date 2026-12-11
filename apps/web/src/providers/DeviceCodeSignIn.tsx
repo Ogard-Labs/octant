@@ -21,11 +21,10 @@ type DeviceSignInState =
 const COULD_NOT_START = "Octant couldn't start the sign-in. Try again.";
 
 /**
- * An organization sign-in with a device code, shown in a local desktop
- * window. The code may appear here because only this window can reach the
- * host-local sign-in, through the desktop app: a paired device and a remote
- * browser are handed no `request`, and this renders nothing for them. A code
- * shown on a page someone else can reach is how device-code phishing works.
+ * An organization sign-in with a device code, shown in a local desktop window
+ * or a Full paired browser of the host's person. Restricted, read-only, and
+ * hub-introduced sessions are handed no `request`, so this renders nothing for
+ * them and the host refuses those routes regardless.
  */
 export function DeviceCodeSignIn(props: {
   readonly instanceId: string;
@@ -143,7 +142,11 @@ export function DeviceCodeSignIn(props: {
             enter a sign-in code someone sent you.
           </p>
           <p role="status">Waiting for you to finish at your organization's page…</p>
-          {props.onOpenExternalUrl === undefined ? null : (
+          {props.onOpenExternalUrl === undefined ? (
+            <a href={state.verificationUri} rel="noopener noreferrer" target="_blank">
+              Open the page
+            </a>
+          ) : (
             <OctantButton
               onClick={() => props.onOpenExternalUrl?.(state.verificationUri)}
               size="sm"

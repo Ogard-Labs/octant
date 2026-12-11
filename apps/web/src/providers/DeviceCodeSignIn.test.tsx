@@ -79,6 +79,10 @@ describe("sign-in with a code in a local desktop window", () => {
     });
     expect(screen.getByText("WXYZ-1234")).toBeVisible();
     expect(screen.getByText("https://device.sso.us-east-1.amazonaws.com/")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open the page" })).toHaveAttribute(
+      "href",
+      "https://device.sso.us-east-1.amazonaws.com/",
+    );
     expect(screen.getByText(/Never enter a sign-in code someone sent you/)).toBeVisible();
 
     await act(async () => {

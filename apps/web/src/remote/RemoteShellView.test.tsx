@@ -1490,13 +1490,17 @@ describe("RemoteShellView", () => {
     restrictedView.unmount();
   });
 
-  it("mounts Automatic models, Desktop recipes, Artifacts, and editable Sync/Mirror for a Full host-person paired browser and hides them when restricted", async () => {
+  it("mounts Automatic models, Desktop recipes, Artifacts, and editable Sync/Mirror in Computer settings for a Full host-person paired browser and hides them when restricted", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true);
     const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    // Sync store/membership setup and Artifact Mirror load instead of the read-only note.
+    const settings = await screen.findByRole("region", { name: "Computer settings" });
+    // Sync settings stay closed until opened so initial shell mount avoids eager reads.
+    expect(seen.map((request) => request.path)).not.toContain("/api/replica-membership/state");
+
+    await user.click(await within(settings).findByRole("button", { name: "Sync" }));
     await waitFor(
       () => {
         const paths = seen.map((request) => request.path);
@@ -1507,7 +1511,6 @@ describe("RemoteShellView", () => {
       { timeout: 4000 },
     );
 
-    const settings = await screen.findByRole("region", { name: "Computer settings" });
     await user.click(await within(settings).findByRole("button", { name: "Automatic models" }));
     await waitFor(
       () => {
@@ -1536,11 +1539,15 @@ describe("RemoteShellView", () => {
     const { bridge: restrictedBridge } = await readyBridge(restrictedSeen, false, false);
     const restrictedView = render(<RemoteShellView bridge={restrictedBridge} onReset={vi.fn()} />);
     await screen.findByRole("note", { name: "Only on that computer" });
+    expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Automatic models" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Desktop recipes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Artifacts" })).toBeNull();
     expect(restrictedSeen.map((request) => request.path)).not.toContain(
       "/api/replica-store/settings",
+    );
+    expect(restrictedSeen.map((request) => request.path)).not.toContain(
+      "/api/replica-membership/state",
     );
     expect(restrictedSeen.map((request) => request.path)).not.toContain("/api/artifacts/mirror");
     restrictedView.unmount();
