@@ -1911,6 +1911,9 @@ function LaunchedShell(
     readonly threadKey: string;
     readonly request: { readonly file: CitedFile };
   }>();
+  const [citedFileOpenedByThread, setCitedFileOpenedByThread] = useState<
+    ReadonlySet<ThreadUtilityDockKey>
+  >(() => new Set());
   const [requestedAgentReview, setRequestedAgentReview] = useState<{
     readonly threadKey: string;
     readonly request: AgentResultReviewRequest;
@@ -4485,10 +4488,14 @@ function LaunchedShell(
         (thread) => String(thread.id) === String(activeWorkThreadId),
       )?.projectId,
     ) !== undefined;
+  const dockChatMode = activeMode === "chat";
+  const dockHasCitedFile =
+    dockThreadKey !== undefined && citedFileOpenedByThread.has(dockThreadKey);
   const dockToolCapabilities = useMemo<DockToolCapabilities>(
     () => ({
       ...(dockServerCheckout ? { serverCheckout: true } : {}),
       ...(dockServerWork ? { serverWork: true } : {}),
+      ...(dockChatMode ? { chatMode: true, hasCitedFile: dockHasCitedFile } : {}),
       addAgentInvoked: dockAddAgentInvoked,
       hasAppleSimulator: dockHasAppleSimulator,
       hasCanvasDocument: writtenCanvasKind === "canvas" ? true : dockHasCanvasDocument,
@@ -4501,9 +4508,11 @@ function LaunchedShell(
     }),
     [
       dockAddAgentInvoked,
+      dockChatMode,
       dockHasAppleSimulator,
       dockHasCanvasDocument,
       dockHasChildRuns,
+      dockHasCitedFile,
       dockHasDelivery,
       dockHasExistingThread,
       dockHasPlanArtifact,
@@ -6033,8 +6042,16 @@ function LaunchedShell(
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "agents"));
   }
-  function openCitedFileForThread(threadId: string, file: CitedFile) {
-    const key = threadUtilityDockKey("code", threadId);
+  function openCitedFileForThread(threadId: string, file: CitedFile, mode: OctantMode = "code") {
+    const key = threadUtilityDockKey(mode, threadId);
+    if (mode === "chat") {
+      setCitedFileOpenedByThread((current) => {
+        if (current.has(key)) return current;
+        const next = new Set(current);
+        next.add(key);
+        return next;
+      });
+    }
     // A new object each time, so citing the same file again opens it again.
     setRequestedCitedFile({ threadKey: key, request: { file } });
     setDockVisible(true);

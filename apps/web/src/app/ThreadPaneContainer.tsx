@@ -1001,8 +1001,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     onOpenReview={(threadId, request) =>
                       openReviewForThread(String(threadId), request)
                     }
-                    onOpenCitedFile={(threadId, file) =>
-                      openCitedFileForThread(String(threadId), file)
+                    onOpenCitedFile={(threadId, file, mode) =>
+                      openCitedFileForThread(String(threadId), file, mode)
                     }
                     onSelectPullRequest={selectProjectPullRequestIdentity}
                     onOpenThreadPullRequestTab={(threadId, pullRequest, title) =>
