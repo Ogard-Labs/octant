@@ -21,6 +21,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
 
@@ -791,6 +792,52 @@ describe("RemoteWorkspace", () => {
     );
     const readOnlyTools = await screen.findByRole("toolbar", { name: "Thread tools" });
     expect(within(readOnlyTools).queryByRole("button", { name: "Pull request" })).toBeNull();
+  });
+
+  it("keeps the paired Pull request draft intact when activeView refreshes without changing thread or checkout", async () => {
+    const { coordinator } = coordinatorFixture();
+    let observeCalls = 0;
+    const executeOperation = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.kind === "observe-pull-request") {
+        observeCalls += 1;
+        return { kind: "pull-request-review", state: "none" };
+      }
+      return {
+        kind: "git-observed",
+        operationId: command.operationId,
+        status: [],
+        head: { kind: "branch", name: "feature/paired-pr" },
+      };
+    });
+    const client = { executeOperation };
+    const controllerFor = (title: string) =>
+      ({
+        client,
+        activeView: {
+          thread: { ...coordinator, title, executionPolicy: "full-access" },
+          checkout: {
+            id: coordinator.checkoutId,
+            kind: "worktree",
+            head: { kind: "branch", name: "feature/paired-pr" },
+          },
+          extraRepositories: [],
+        },
+      }) as never;
+
+    const { rerender } = render(
+      <RemoteCodePullRequest controller={controllerFor("Initial title")} />,
+    );
+    const titleInput = (await screen.findByLabelText("Pull request title", undefined, {
+      timeout: 5_000,
+    })) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Keep this PR draft" } });
+
+    rerender(<RemoteCodePullRequest controller={controllerFor("Renamed elsewhere")} />);
+
+    expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe(
+      "Keep this PR draft",
+    );
+    expect(observeCalls).toBe(1);
   });
 
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {

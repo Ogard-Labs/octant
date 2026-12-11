@@ -182,12 +182,15 @@ export function RemoteCodePullRequest(props: {
           repositories.some((repo) => String(repo.checkoutId) === String(selectedCheckoutId))
         ? (selectedCheckoutId ?? defaultCheckout)
         : defaultCheckout;
+  const threadId = activeView?.thread.id;
+  // Key scope by thread and checkout IDs so unrelated activeView refreshes
+  // (such as a thread rename) do not unmount the PR form and wipe drafts.
   const effectiveScope = useMemo(
     () =>
-      activeView === undefined || effectiveCheckoutId === undefined
+      threadId === undefined || effectiveCheckoutId === undefined
         ? undefined
-        : { threadId: activeView.thread.id, checkoutId: effectiveCheckoutId },
-    [activeView, effectiveCheckoutId],
+        : { threadId, checkoutId: effectiveCheckoutId },
+    [threadId, effectiveCheckoutId],
   );
   const [review, setReview] = useState<CodePullRequestReview>();
   const [failure, setFailure] = useState<string>();
