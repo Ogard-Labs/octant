@@ -223,7 +223,7 @@ export function HomeScreen(props: HomeScreenProps) {
               <View style={styles.tiles} testID="mobile-home-count-tiles">
                 <CountTile
                   count={counts.needsAttention}
-                  hue={colors.paletteBlue}
+                  hue={threadRowInk("asking", colors)}
                   icon="file-tray"
                   label={MOBILE_COPY.needsAttention}
                   onPress={() => props.onOpenCounted("attention")}
@@ -241,7 +241,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 />
                 <CountTile
                   count={counts.toReview}
-                  hue={colors.palettePurple}
+                  hue={threadRowInk("finished", colors)}
                   icon="checkmark-circle"
                   label={MOBILE_COPY.toReview}
                   onPress={() => props.onOpenCounted("review")}
