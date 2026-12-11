@@ -119,6 +119,26 @@ describe("describePullRequestChecks", () => {
       120,
     );
     expect(skippedAndTruncatedPassing.summary).toBe("90+ passed · 10 skipped");
+
+    const skippedFillingCapAheadOfPassing = describePullRequestChecks(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: `skip-${String(index)}`,
+        state: "neutral" as const,
+      })),
+      { checkCounts: { passed: 20, total: 20 }, truncated: true },
+    );
+    expect(skippedFillingCapAheadOfPassing.summary).toBe("20 passed · 100+ skipped");
+    expect(skippedFillingCapAheadOfPassing.truncated).toBe(true);
+
+    const unknownFillingCap = describePullRequestChecks(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: `unknown-${String(index)}`,
+        state: "unknown" as const,
+      })),
+      { checkCounts: { passed: 20, total: 20 }, truncated: true },
+    );
+    expect(unknownFillingCap.summary).toBe("100+ checks");
+    expect(unknownFillingCap.truncated).toBe(true);
   });
 });
 
@@ -213,6 +233,31 @@ describe("PullRequestChecksPopover", () => {
     await user.click(within(dialog).getByRole("button", { name: "View all on GitHub" }));
     expect(openExternal).toHaveBeenLastCalledWith(
       "https://github.com/octant/octant/pull/12/checks",
+    );
+  });
+
+  it("offers View all on GitHub when truncated is true even if counted checks fit in the array length", async () => {
+    const user = userEvent.setup();
+    render(
+      <PullRequestChecksPopover
+        allChecksUrl="https://github.com/octant/octant/pull/15/checks"
+        checkCounts={{ passed: 20, total: 20 }}
+        checks={Array.from({ length: 100 }, (_, index) => ({
+          name: `skip-${String(index)}`,
+          state: "neutral" as const,
+        }))}
+        trigger={<span>Checks passed</span>}
+        triggerLabel="Checks: 20 passed · 100+ skipped"
+        truncated
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Checks: 20 passed · 100+ skipped" }));
+    const dialog = await screen.findByRole("dialog", { name: "All checks have passed" });
+    expect(within(dialog).getByText("20 passed · 100+ skipped")).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: "View all on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/octant/octant/pull/15/checks",
     );
   });
 });

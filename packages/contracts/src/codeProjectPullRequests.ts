@@ -1043,6 +1043,8 @@ export const CodeProjectPullRequestRow = Schema.Struct({
   checkRuns: Schema.optional(
     Schema.Array(PullRequestCheckItem).check(Schema.isMaxLength(MAX_PULL_REQUEST_CHECK_RUNS)),
   ),
+  /** Set when the host capped `checkRuns` from a larger rollup. */
+  checkRunsTruncated: Schema.optional(Schema.Boolean),
   /**
    * Set only on an open pull request that is on its way in: auto-merge is on
    * (`auto-merge`) or it sits in the merge queue (`queued`; absent when the

@@ -1,6 +1,10 @@
 import "./pull-request-checks-popover.css";
 import { useContext, useId, useState, type ReactNode } from "react";
-import type { PullRequestCheckItem, PullRequestCheckState } from "@octant/contracts";
+import type {
+  PullRequestCheckCounts,
+  PullRequestCheckItem,
+  PullRequestCheckState,
+} from "@octant/contracts";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -37,6 +41,13 @@ export interface PullRequestChecksDescription {
   readonly collapsed: ReadonlyArray<PullRequestCheckItem>;
   readonly hiddenCount: number;
   readonly total: number;
+  readonly truncated: boolean;
+}
+
+export interface PullRequestChecksDescriptionOptions {
+  readonly checkCounts?: PullRequestCheckCounts | undefined;
+  readonly totalCount?: number | undefined;
+  readonly truncated?: boolean | undefined;
 }
 
 /**
@@ -47,14 +58,17 @@ export interface PullRequestChecksDescription {
  */
 export function describePullRequestChecks(
   checks: ReadonlyArray<PullRequestCheckItem>,
-  totalCount?: number,
+  options?: number | PullRequestChecksDescriptionOptions,
 ): PullRequestChecksDescription {
+  const opts = typeof options === "number" ? { totalCount: options } : options;
   const sorted = [...checks].sort((left, right) => {
     const byState = CHECK_PRIORITY[left.state] - CHECK_PRIORITY[right.state];
     return byState !== 0 ? byState : left.name.localeCompare(right.name);
   });
-  const total = Math.max(sorted.length, totalCount ?? 0);
-  const truncated = total > sorted.length;
+  const countedTotal = opts?.checkCounts?.total ?? opts?.totalCount;
+  const countedPassed = opts?.checkCounts?.passed;
+  const total = Math.max(sorted.length, countedTotal ?? 0);
+  const truncated = opts?.truncated === true || (countedTotal ?? 0) > sorted.length;
   let failed = 0;
   let running = 0;
   let passed = 0;
@@ -71,6 +85,9 @@ export function describePullRequestChecks(
   // a state's count is exact unless that state reaches the end of the slice.
   const failedTruncated = truncated && failed === sorted.length;
   const runningTruncated = truncated && failed + running === sorted.length;
+  const skippedTruncated = truncated && failed === 0 && running === 0 && skipped === sorted.length;
+  const denominator =
+    countedTotal !== undefined ? Math.max(failed + running + passed, countedTotal) : sorted.length;
 
   let heading: string;
   let summary: string;
@@ -83,15 +100,15 @@ export function describePullRequestChecks(
     heading = "Some checks were not successful";
     summary =
       running > 0
-        ? `${failedCount} failing · ${runningCount} of ${String(total)} running`
-        : `${failedCount} of ${String(total)} failing`;
+        ? `${failedCount} failing · ${runningCount} of ${String(denominator)} running`
+        : `${failedCount} of ${String(denominator)} failing`;
     pillLabel = `${failedCount} failing`;
     tone = "negative";
     triggerState = "failure";
   } else if (running > 0) {
     const runningCount = runningTruncated ? `${String(running)}+` : String(running);
     heading = "Some checks haven't completed yet";
-    summary = `${runningCount} of ${String(total)} running`;
+    summary = `${runningCount} of ${String(denominator)} running`;
     pillLabel = `${runningCount} running`;
     tone = "progress";
     triggerState = "pending";
@@ -100,22 +117,34 @@ export function describePullRequestChecks(
     sorted.every((check) => check.state === "success" || check.state === "neutral")
   ) {
     heading = "All checks have passed";
+    const effectivePassed = countedPassed !== undefined ? Math.max(passed, countedPassed) : passed;
     if (skipped > 0) {
-      summary =
-        truncated && passed === 0
-          ? `${String(skipped)}+ skipped · ${String(total)} checks`
-          : `${String(passed)}${truncated ? "+" : ""} passed · ${String(skipped)} skipped`;
+      const skippedCount = skippedTruncated ? `${String(skipped)}+` : String(skipped);
+      if (effectivePassed === 0 && truncated && countedPassed === undefined) {
+        summary = `${skippedCount} skipped`;
+      } else {
+        const passedCount =
+          truncated && countedPassed === undefined
+            ? `${String(effectivePassed)}+`
+            : String(effectivePassed);
+        summary = `${passedCount} passed · ${skippedCount} skipped`;
+      }
     } else {
       // Every higher-priority state sorts before `success`, so an all-success
-      // slice means all `total` counted checks passed.
-      summary = `${String(truncated ? total : passed)} of ${String(total)} passed`;
+      // slice means all `denominator` counted checks passed.
+      summary = `${String(truncated ? Math.max(effectivePassed, denominator) : effectivePassed)} of ${String(denominator)} passed`;
     }
     pillLabel = "Checks passed";
     tone = "positive";
     triggerState = "success";
   } else {
     heading = "Checks";
-    summary = total === 1 ? "1 check" : `${String(total)} checks`;
+    summary =
+      truncated && (countedTotal ?? 0) <= sorted.length
+        ? `${String(total)}+ checks`
+        : total === 1
+          ? "1 check"
+          : `${String(total)} checks`;
     pillLabel = summary;
     tone = "neutral";
     triggerState = "neutral";
@@ -137,6 +166,7 @@ export function describePullRequestChecks(
     collapsed,
     hiddenCount: Math.max(0, sorted.length - collapsed.length),
     total,
+    truncated,
   };
 }
 
@@ -247,8 +277,12 @@ export function PullRequestCheckDetailsLink(props: {
 
 export interface PullRequestChecksPopoverProps {
   readonly checks: ReadonlyArray<PullRequestCheckItem>;
+  /** Counted checks (`passed`/`total`) from the full rollup when available. */
+  readonly checkCounts?: PullRequestCheckCounts | undefined;
   /** Total counted checks when the list may have been bounded above `checks.length`. */
   readonly totalCount?: number | undefined;
+  /** True when the host capped `checks` from a larger rollup (including skipped/unknown runs). */
+  readonly truncated?: boolean | undefined;
   readonly stale?: boolean | undefined;
   /** Pull request checks URL (`…/pull/N/checks`), offered when more checks exist on GitHub. */
   readonly allChecksUrl?: string | undefined;
@@ -272,12 +306,16 @@ export function PullRequestChecksPopover(props: PullRequestChecksPopoverProps) {
   const [expanded, setExpanded] = useState(false);
   const headingId = useId();
   const linkActions = useContext(MarkdownLinkActionsContext);
-  const info = describePullRequestChecks(props.checks, props.totalCount);
+  const info = describePullRequestChecks(props.checks, {
+    checkCounts: props.checkCounts,
+    totalCount: props.totalCount,
+    truncated: props.truncated,
+  });
   const visible = expanded ? info.sorted : info.collapsed;
   const externalOpener = props.onOpenExternal ?? linkActions?.openExternal;
   const safeAllUrl =
     props.allChecksUrl === undefined ? undefined : safeGithubUrl(props.allChecksUrl);
-  const truncatedOnHost = info.total > info.sorted.length;
+  const truncatedOnHost = info.truncated;
 
   return (
     <OctantPopover

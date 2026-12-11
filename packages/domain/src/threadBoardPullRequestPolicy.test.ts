@@ -321,7 +321,11 @@ describe("thread board pull-request policy", () => {
       },
       { name: "lint", state: "success" as const },
     ];
-    const matchedRow = { ...row({ number: 1, checks: "pending" }), checkRuns };
+    const matchedRow = {
+      ...row({ number: 1, checks: "pending" }),
+      checkRuns,
+      checkRunsTruncated: true,
+    };
     const summaries = composeThreadBoardPullRequestSummaries({
       rows: [matchedRow],
       snapshotFreshness: {
@@ -332,5 +336,6 @@ describe("thread board pull-request policy", () => {
       matches: [{ row: matchedRow }],
     });
     expect(summaries.items[0]?.checkRuns).toEqual(checkRuns);
+    expect(summaries.items[0]?.checkRunsTruncated).toBe(true);
   });
 });

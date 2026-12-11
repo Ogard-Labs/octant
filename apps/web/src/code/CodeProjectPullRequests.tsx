@@ -1505,7 +1505,10 @@ function PullRequestRows(props: {
         const checkInfo =
           checkRuns === undefined
             ? undefined
-            : describePullRequestChecks(checkRuns, row.checkCounts?.total);
+            : describePullRequestChecks(checkRuns, {
+                checkCounts: row.checkCounts,
+                truncated: row.checkRunsTruncated,
+              });
         const attention = row.draft ? undefined : pullRequestAttention(row);
         const checksAttention =
           checkInfo !== undefined &&
@@ -1547,9 +1550,10 @@ function PullRequestRows(props: {
                 <PullRequestChecksPopover
                   align="start"
                   allChecksUrl={prAddress === undefined ? undefined : `${prAddress}/checks`}
+                  checkCounts={row.checkCounts}
                   checks={checkRuns}
                   side="bottom"
-                  totalCount={row.checkCounts?.total}
+                  truncated={row.checkRunsTruncated}
                   trigger={
                     <>
                       <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />

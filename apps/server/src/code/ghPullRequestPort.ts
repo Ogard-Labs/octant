@@ -1609,7 +1609,12 @@ function decodeActivePullRequests(
       review: summarizeReview(item.reviewDecision),
       reviewRequestedFrom: reviewRequestLogins(item.reviewRequests),
       failingChecks: decodeFailingChecks(item.statusCheckRollup),
-      ...(checkRuns === undefined ? {} : { checkRuns }),
+      ...(checkRuns === undefined
+        ? {}
+        : {
+            checkRuns: checkRuns.items,
+            ...(checkRuns.truncated ? { checkRunsTruncated: true } : {}),
+          }),
       crossRepository: item.isCrossRepository === true,
       ...optionalFacts(item, state),
       ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
@@ -1952,10 +1957,18 @@ function compareChecksByPriority(
   return byState !== 0 ? byState : left.name.localeCompare(right.name);
 }
 
-function decodeCheckRuns(value: unknown): ReadonlyArray<PullRequestCheckItem> | undefined {
+function decodeCheckRuns(value: unknown):
+  | {
+      readonly items: ReadonlyArray<PullRequestCheckItem>;
+      readonly truncated: boolean;
+    }
+  | undefined {
   const decoded = decodeAllChecks(value);
   if (decoded.length === 0) return undefined;
-  return decoded.sort(compareChecksByPriority).slice(0, MAX_PULL_REQUEST_CHECK_RUNS);
+  return {
+    items: decoded.sort(compareChecksByPriority).slice(0, MAX_PULL_REQUEST_CHECK_RUNS),
+    truncated: decoded.length > MAX_PULL_REQUEST_CHECK_RUNS,
+  };
 }
 
 function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {

@@ -194,6 +194,8 @@ export const ThreadBoardPullRequestSummary = Schema.Struct({
   checkRuns: Schema.optional(
     Schema.Array(PullRequestCheckItem).check(Schema.isMaxLength(MAX_PULL_REQUEST_CHECK_RUNS)),
   ),
+  /** Set when the host capped `checkRuns` from a larger rollup. */
+  checkRunsTruncated: Schema.optional(Schema.Boolean),
   merging: Schema.optional(PullRequestMerging),
   /** Absent on a pull request of no stack, and on a board card, which has no room for it. */
   stack: Schema.optional(PullRequestStackPlace),

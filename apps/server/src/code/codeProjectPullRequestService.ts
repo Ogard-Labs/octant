@@ -2235,6 +2235,10 @@ export class CodeProjectPullRequestService {
             checkRuns: row.checkRuns
               .slice(0, MAX_PULL_REQUEST_CHECK_RUNS)
               .map((check) => ({ ...check })),
+            ...(row.checkRunsTruncated === true ||
+            row.checkRuns.length > MAX_PULL_REQUEST_CHECK_RUNS
+              ? { checkRunsTruncated: true }
+              : {}),
           }),
       ...(row.merging === undefined ? {} : { merging: row.merging }),
       ...(link === undefined ? {} : { linkId: link.linkId }),
@@ -2437,6 +2441,9 @@ export class CodeProjectPullRequestService {
         ? {}
         : {
             checkRuns: prioritizeCheckRuns(observed.checks),
+            ...(observed.checks.length > MAX_PULL_REQUEST_CHECK_RUNS
+              ? { checkRunsTruncated: true }
+              : {}),
           }),
       ...(pullRequest.merging === undefined ? {} : { merging: pullRequest.merging }),
       ...(link === undefined ? {} : { linkId: link.linkId }),

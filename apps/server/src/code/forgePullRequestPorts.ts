@@ -236,6 +236,8 @@ export interface ForgeActivePullRequestRow {
   readonly checkCounts?: PullRequestCheckCounts;
   /** Individual check runs from the same rollup, prioritized failing then pending first. */
   readonly checkRuns?: ReadonlyArray<PullRequestCheckItem>;
+  /** Set when the rollup exceeded `MAX_PULL_REQUEST_CHECK_RUNS`. */
+  readonly checkRunsTruncated?: boolean;
   /** Set only on an open pull request that is on its way in. */
   readonly merging?: PullRequestMerging;
   /** GitHub GraphQL node ID of the pull request, when available. */

@@ -1241,6 +1241,7 @@ describe("GhPullRequestPort active list", () => {
     expect(row?.checks).toBe("failing");
     expect(row?.checkCounts).toEqual({ passed: 505, total: 507 });
     expect(row?.checkRuns).toHaveLength(100);
+    expect(row?.checkRunsTruncated).toBe(true);
     expect(row?.checkRuns?.slice(0, 2)).toEqual([
       {
         name: "late-failure",
@@ -1249,6 +1250,39 @@ describe("GhPullRequestPort active list", () => {
       },
       { name: "late-running", state: "pending" },
     ]);
+  });
+
+  it("marks checkRunsTruncated when skipped checks fill the cap ahead of passing checks", async () => {
+    const skipped = Array.from({ length: 100 }, (_, index) => ({
+      name: `skip-${String(index).padStart(3, "0")}`,
+      conclusion: "SKIPPED",
+      status: "COMPLETED",
+    }));
+    const passing = Array.from({ length: 20 }, (_, index) => ({
+      name: `pass-${String(index).padStart(2, "0")}`,
+      conclusion: "SUCCESS",
+      status: "COMPLETED",
+    }));
+    const { port } = fixture([
+      {
+        exitCode: 0,
+        stdout: JSON.stringify([
+          {
+            ...activeRow,
+            statusCheckRollup: [...skipped, ...passing],
+          },
+        ]),
+      },
+    ]);
+    const result = await port.listActive(
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
+      new AbortController().signal,
+    );
+    if (result.status !== "ok") throw new Error("expected an ok list");
+    const row = result.rows[0];
+    expect(row?.checkCounts).toEqual({ passed: 20, total: 20 });
+    expect(row?.checkRuns).toHaveLength(100);
+    expect(row?.checkRunsTruncated).toBe(true);
   });
 
   it("marks a pull request in the merge queue as queued, ahead of auto-merge, with one read-only query", async () => {

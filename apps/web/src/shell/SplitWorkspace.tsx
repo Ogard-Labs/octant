@@ -767,7 +767,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const pullRequestChecksInfo =
     pullRequestChecks === undefined || pullRequest === undefined
       ? undefined
-      : describePullRequestChecks(pullRequestChecks, pullRequest.checkCounts?.total);
+      : describePullRequestChecks(pullRequestChecks, {
+          checkCounts: pullRequest.checkCounts,
+          truncated: pullRequest.checkRunsTruncated,
+        });
   const pullRequestAddress =
     pullRequest === undefined ? undefined : pullRequestActions?.addressOf(pullRequest.identity);
   const pullRequestChecksChip =
@@ -785,10 +788,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
           allChecksUrl={
             pullRequestAddress === undefined ? undefined : `${pullRequestAddress}/checks`
           }
+          checkCounts={pullRequest.checkCounts}
           checks={pullRequestChecks}
           side="bottom"
           stale={pullRequest.freshness !== "fresh"}
-          totalCount={pullRequest.checkCounts?.total}
+          truncated={pullRequest.checkRunsTruncated}
           trigger={
             <>
               <PullRequestCheckStatusIcon size={12} state={pullRequestChecksInfo.triggerState} />

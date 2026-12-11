@@ -116,7 +116,10 @@ function summarizePullRequest(
     ...(row.checkCounts === undefined ? {} : { checkCounts: row.checkCounts }),
     ...(row.checkRuns === undefined || row.checkRuns.length === 0
       ? {}
-      : { checkRuns: row.checkRuns }),
+      : {
+          checkRuns: row.checkRuns,
+          ...(row.checkRunsTruncated === true ? { checkRunsTruncated: true } : {}),
+        }),
     ...(row.merging === undefined ? {} : { merging: row.merging }),
     ...(stack === undefined ? {} : { stack }),
   };

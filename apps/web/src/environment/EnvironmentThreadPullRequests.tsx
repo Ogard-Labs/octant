@@ -342,7 +342,10 @@ function ThreadPullRequestRow(props: {
   const checkInfo =
     checkRuns === undefined
       ? undefined
-      : describePullRequestChecks(checkRuns, summary.checkCounts?.total);
+      : describePullRequestChecks(checkRuns, {
+          checkCounts: summary.checkCounts,
+          truncated: summary.checkRunsTruncated,
+        });
   const url = githubPullRequestUrl(summary.identity, props.repositoryHost);
   const checksUrl = url ?? pullRequestActions?.addressOf(summary.identity);
   const openOnGithub = props.onOpenOnGithub;
@@ -395,11 +398,12 @@ function ThreadPullRequestRow(props: {
         <PullRequestChecksPopover
           align="end"
           allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
+          checkCounts={summary.checkCounts}
           checks={checkRuns}
           onOpenExternal={props.onOpenExternal}
           side="bottom"
           stale={summary.freshness !== "fresh"}
-          totalCount={summary.checkCounts?.total}
+          truncated={summary.checkRunsTruncated}
           trigger={
             <>
               <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
