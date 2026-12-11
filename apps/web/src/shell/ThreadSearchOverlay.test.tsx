@@ -56,7 +56,7 @@ describe("ThreadSearchOverlay", () => {
     // Said as the shared dialog's width, which a width of its own loses to:
     // the overlay opened at the 420px default.
     expect(threadSearchStyles).toMatch(
-      /\.thread-search\s*\{[^}]*--octant-dialog-width:\s*520px;[^}]*max-height:/s,
+      /\.thread-search\s*\{[^}]*--octant-dialog-width:\s*520px;[^}]*--octant-dialog-height:/s,
     );
     expect(threadSearchStyles).not.toMatch(/\.thread-search\s*\{[^}]*\bwidth:\s*min\(/s);
   });

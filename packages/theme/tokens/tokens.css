@@ -288,6 +288,7 @@
   --oct-elev-subtle: none;
   --octant-shadow-control: none;
   --octant-shadow-control-pressed: none;
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   --octant-shadow-lg: none;
   --octant-shadow-md: none;
@@ -449,6 +450,7 @@
   --octant-palette-yellow: #8a6218;
   --octant-focus: #1f6f96;
   --octant-focus-ring: #1f6f96;
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
   --oct-glass-highlight: rgba(255, 255, 255, 0.85);
@@ -541,6 +543,7 @@
     --octant-palette-yellow: #8a6218;
     --octant-focus: #1f6f96;
     --octant-focus-ring: #1f6f96;
+    --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
     --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
     --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
     --oct-glass-highlight: rgba(255, 255, 255, 0.85);
