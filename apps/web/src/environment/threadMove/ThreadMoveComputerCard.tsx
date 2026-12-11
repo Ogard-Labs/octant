@@ -570,7 +570,7 @@ function MoveProgress(props: {
         className="environment-move__bar"
         role="progressbar"
       >
-        <span style={{ width: `${String(value)}%` }} />
+        <span style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, value)) / 100)})` }} />
       </div>
       <p className="environment-move__sentence">
         Moving to {sending.destinationName}

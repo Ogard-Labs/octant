@@ -376,15 +376,26 @@ export function runMovingPrint(
   };
 
   const fit = () => {
+    // Perform every DOM geometry read before mutating canvas dimensions so
+    // layout is computed at most once per resize instead of interleaved.
     const rect = canvas.getBoundingClientRect();
+    const nextColumns = Math.max(1, Math.ceil(rect.width / cell));
+    const nextRows = Math.max(1, Math.ceil(rect.height / cell));
+    const stageStart = document
+      .querySelector("main.workspace:not([hidden]) .welcome-stage")
+      ?.getBoundingClientRect().left;
+    const contentColumn = readContentColumns(canvas, nextColumns * cell);
+    const sidebarColumn = readSidebarColumns(canvas);
+    const innerHeight = window.innerHeight;
+
     canvasWidth = rect.width;
     canvasHeight = rect.height;
     const ratio = Math.min(MAX_RATIO, displayPixelRatio());
     canvas.width = Math.max(1, Math.round(rect.width * ratio));
     canvas.height = Math.max(1, Math.round(rect.height * ratio));
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    columns = Math.max(1, Math.ceil(rect.width / cell));
-    rows = Math.max(1, Math.ceil(rect.height / cell));
+    columns = nextColumns;
+    rows = nextRows;
     grid.width = columns;
     grid.height = rows;
     const stride = Math.max(1, Math.round(4 / cell));
@@ -400,17 +411,12 @@ export function runMovingPrint(
     // whose middle is out of sight. A scene is composed for what the window
     // shows, and the heading and the composer sit within that, so the scene
     // and its calm are measured against the window, not the page.
-    const visibleHeight = Math.min(rows * cell, window.innerHeight || rows * cell);
+    const visibleHeight = Math.min(rows * cell, innerHeight || rows * cell);
     sceneRows = Math.max(1, Math.min(rows, Math.ceil(visibleHeight / cell)));
     // A ground that runs under the sidebar is composed for the start screen's
     // own stage, which begins where the sidebar ends.
-    const stageStart = document
-      .querySelector("main.workspace:not([hidden]) .welcome-stage")
-      ?.getBoundingClientRect().left;
     const lead =
-      stageStart === undefined
-        ? 0
-        : Math.max(0, Math.round((stageStart - canvas.getBoundingClientRect().left) / cell));
+      stageStart === undefined ? 0 : Math.max(0, Math.round((stageStart - rect.left) / cell));
     scene =
       source.scene === undefined
         ? undefined
@@ -418,8 +424,6 @@ export function runMovingPrint(
     // A scene is calmed behind the start screen's content column, across its
     // full height; a colour picture keeps every cell.
     shares = new Float32Array(columns * rows);
-    const contentColumn = readContentColumns(canvas, columns * cell);
-    const sidebarColumn = readSidebarColumns(canvas);
     const floor = source.scene === "ridges" ? RIDGES_CALM_FLOOR : columnFloor(isDarkPage(ink));
     const calmed = scene !== undefined || twoTone !== undefined;
     for (let column = 0; column < columns; column += 1) {
@@ -610,18 +614,19 @@ export function runMovingPrint(
     window.addEventListener("pointerdown", wave, { passive: true });
     document.addEventListener("visibilitychange", visibility);
   }
-  let refitFrame: number | undefined;
+  let refitTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
     if (!begun || stopped) return;
     fit();
     draw(performance.now());
   };
   const scheduleRefit = () => {
-    if (!begun || stopped || refitFrame !== undefined) return;
-    refitFrame = requestAnimationFrame(() => {
-      refitFrame = undefined;
+    if (!begun || stopped) return;
+    if (refitTimer !== undefined) clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      refitTimer = undefined;
       refit();
-    });
+    }, 120);
   };
   const observer =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
@@ -654,7 +659,7 @@ export function runMovingPrint(
   return () => {
     stopped = true;
     halt();
-    if (refitFrame !== undefined) cancelAnimationFrame(refitFrame);
+    if (refitTimer !== undefined) clearTimeout(refitTimer);
     if (idle !== undefined) {
       if (hasIdle) window.cancelIdleCallback(idle);
       else window.clearTimeout(idle);

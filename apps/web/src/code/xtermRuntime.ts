@@ -666,13 +666,33 @@ const LIGATURE_SEQUENCES = [
   "<!---",
 ].toSorted((a, b) => b.length - a.length);
 
+const LIGATURES_BY_FIRST_CHAR = (() => {
+  const byChar = new Map<number, string[]>();
+  for (const sequence of LIGATURE_SEQUENCES) {
+    const code = sequence.charCodeAt(0);
+    const list = byChar.get(code);
+    if (list === undefined) byChar.set(code, [sequence]);
+    else list.push(sequence);
+  }
+  return byChar;
+})();
+
 export function ligatureRanges(text: string): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   for (let index = 0; index < text.length; index += 1) {
-    const sequence = LIGATURE_SEQUENCES.find((candidate) => text.startsWith(candidate, index));
-    if (sequence === undefined) continue;
-    ranges.push([index, index + sequence.length]);
-    index += sequence.length - 1;
+    const candidates = LIGATURES_BY_FIRST_CHAR.get(text.charCodeAt(index));
+    if (candidates === undefined) continue;
+    let matched: string | undefined;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[i];
+      if (candidate !== undefined && text.startsWith(candidate, index)) {
+        matched = candidate;
+        break;
+      }
+    }
+    if (matched === undefined) continue;
+    ranges.push([index, index + matched.length]);
+    index += matched.length - 1;
   }
   return ranges;
 }
