@@ -4059,6 +4059,10 @@ export function startOctantServer(
           }
           try {
             await appleToolchainService.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await androidToolchainService.close();
           } catch (error) {
             shutdownFailure ??= error;
@@ -4070,6 +4074,10 @@ export function startOctantServer(
           }
           try {
             await warmingProviders;
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await providerRuntimeRegistry.closeAll();
           } catch (error) {
             shutdownFailure ??= error;
@@ -4085,7 +4093,15 @@ export function startOctantServer(
             browserSessionGrants.close();
             browserUploadPermissions.close();
             browserDownloadPermissions.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await browserDelegatedChildren.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await browserAutomationService?.close();
           } catch (error) {
             shutdownFailure ??= error;
@@ -4096,6 +4112,10 @@ export function startOctantServer(
           try {
             stopComputerSettingsWatch();
             stopDesktopLeases();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             if (computerUseTools !== undefined) await computerUseTools.close();
             else await computerUseRuntime.close();
           } catch (error) {

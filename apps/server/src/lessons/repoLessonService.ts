@@ -226,7 +226,7 @@ export class RepoLessonService {
     });
     if (id === undefined) return refusal("Too many requests are waiting for review.");
     const pendingId = id;
-    void waiting.then(() => this.#pending.delete(pendingId));
+    void waiting.finally(() => this.#pending.delete(pendingId)).catch(() => undefined);
     return { kind: "lesson-proposed" } as const;
   }
 

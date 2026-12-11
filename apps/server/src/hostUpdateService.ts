@@ -258,13 +258,25 @@ export class HostUpdateService {
     // Record the in-flight request id while the runner finishes writing its result.
     this.#latestRequestId = String(pending.requestId);
     let polls = 0;
+    let polling = false;
     this.#startupWatcher = setInterval(() => {
+      if (polling) return;
+      polling = true;
       polls += 1;
-      void this.#consumeResultFileIfPresent().then((consumed) => {
-        if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-          this.#stopStartupWatcher();
-        }
-      });
+      void this.#consumeResultFileIfPresent()
+        .then((consumed) => {
+          if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
+            this.#stopStartupWatcher();
+          }
+        })
+        .catch(() => {
+          if (polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
+            this.#stopStartupWatcher();
+          }
+        })
+        .finally(() => {
+          polling = false;
+        });
     }, STARTUP_RESULT_POLL_MS);
     this.#startupWatcher.unref?.();
     return undefined;
@@ -1180,13 +1192,25 @@ export class HostUpdateService {
   #watchResultWhileRunning(): void {
     this.#stopStartupWatcher();
     let polls = 0;
+    let polling = false;
     this.#startupWatcher = setInterval(() => {
+      if (polling) return;
+      polling = true;
       polls += 1;
-      void this.#consumeResultFileIfPresent().then((consumed) => {
-        if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-          this.#stopStartupWatcher();
-        }
-      });
+      void this.#consumeResultFileIfPresent()
+        .then((consumed) => {
+          if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
+            this.#stopStartupWatcher();
+          }
+        })
+        .catch(() => {
+          if (polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
+            this.#stopStartupWatcher();
+          }
+        })
+        .finally(() => {
+          polling = false;
+        });
     }, STARTUP_RESULT_POLL_MS);
     this.#startupWatcher.unref?.();
   }

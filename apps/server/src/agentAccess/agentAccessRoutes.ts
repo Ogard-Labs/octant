@@ -266,19 +266,31 @@ export function createAgentAccessListenerRouteHandler(
             streamAbort.abort();
           }
         }, KEEPALIVE_MS);
-        void call.then((value) => {
-          stopKeepalive();
-          if (closed) return;
-          closed = true;
-          try {
-            controller.enqueue(
-              encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
-            );
-            controller.close();
-          } catch {
-            // The client disconnected before the final frame was written.
-          }
-        });
+        keepalive.unref?.();
+        void call
+          .then((value) => {
+            stopKeepalive();
+            if (closed) return;
+            closed = true;
+            try {
+              controller.enqueue(
+                encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
+              );
+              controller.close();
+            } catch {
+              // The client disconnected before the final frame was written.
+            }
+          })
+          .catch(() => {
+            stopKeepalive();
+            if (closed) return;
+            closed = true;
+            try {
+              controller.close();
+            } catch {
+              // Stream already closed or errored.
+            }
+          });
       },
       cancel() {
         closed = true;
