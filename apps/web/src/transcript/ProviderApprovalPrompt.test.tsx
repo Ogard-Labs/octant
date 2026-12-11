@@ -45,11 +45,16 @@ describe("provider approval prompt", () => {
       within(card).getByText("This thread asks before it runs commands or changes files."),
     ).toBeTruthy();
     const well = within(card).getByRole("group", { name: "The call it asks about" });
-    // A short command fits its well, so nothing offers to show more of it.
-    expect(well.textContent).toBe("bun test apps/web/src/composer");
+    // A short command fits its well, so nothing offers to show more of it,
+    // while keeping a quiet Copy button for the command.
+    expect(well.querySelector("code")?.textContent).toBe("bun test apps/web/src/composer");
+    expect(within(well).queryByRole("button", { name: "Show all" })).toBeNull();
+    expect(within(well).getByRole("button", { name: "Copy the call it asks about" })).toBeVisible();
     // The command comes before the answers in the document, so a screen reader
     // meets it first; the stylesheet lays the card out in the same order.
-    const answers = within(card).getAllByRole("button");
+    const answers = Array.from(
+      card.querySelectorAll<HTMLButtonElement>(".ask-card__answers button"),
+    );
     expect(answers.map((button) => button.textContent)).toEqual([
       "Deny",
       "Remember for this Project",

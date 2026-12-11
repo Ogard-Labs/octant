@@ -123,7 +123,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
       }
       context={
         <>
-          <AskWell label="The call it asks about" text={callOf(approval)} />
+          <AskWell copyable label="The call it asks about" text={callOf(approval)} />
           {approval.detail === undefined ? null : (
             <pre className="native-harness-question__detail">{approval.detail}</pre>
           )}
@@ -206,7 +206,7 @@ export function HarnessApprovalLostPanel(props: {
   return (
     <OctantApprovalCard
       actions={props.children}
-      context={<AskWell label="The call it asks about" text={callOf(approval)} />}
+      context={<AskWell copyable label="The call it asks about" text={callOf(approval)} />}
       detail="Octant restarted while this was waiting, so it did not run. Resume to continue; the agent asks again if it still needs it."
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"

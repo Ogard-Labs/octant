@@ -467,23 +467,23 @@ on mid-grey glass) and never a blur (the packaged window does not frost
 page content over its native material: a backdrop filter there lays a sharp copy
 under the fill).
 
-| Surface                                                                                | Opaque window                                                                                                                                        | Window glass                                                                                                                                                                                       | Reduced transparency / increased contrast                             |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Rail, thread list                                                                      | the window's ground, one step under the sheet                                                                                                        | clear on the ground                                                                                                                                                                                | the window's ground, opaque                                           |
-| The sheet: stage, tiles, bottom panel                                                  | pane; outline ink 9% (dark), 14% (light)                                                                                                             | one small step of the veil over the ground; outline ink 12%                                                                                                                                        | pane (the opaque window's; strong pane line under increased contrast) |
-| In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | the float's glass step (`--octant-float-glass`), hairline outline inset 1px, no shadow, no blur                                                      | the same                                                                                                                                                                                           | the float, opaque (strong outline under increased contrast)           |
-| Settings group                                                                         | ink 2% + hairline                                                                                                                                    | ink 2% + hairline                                                                                                                                                                                  | ink 2% + hairline                                                     |
-| Dock card                                                                              | ink 4% (oklab)                                                                                                                                       | ink 4% (oklab)                                                                                                                                                                                     | same                                                                  |
-| Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                                                                                                             | ink 3% mixed into the page colour                                     |
-| Control fill, chip, segmented track                                                    | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                                                                                                     | control roles                                                         |
-| Outline button                                                                         | rests on the page colour                                                                                                                             | rests on the card step                                                                                                                                                                             | page colour                                                           |
-| Composer box                                                                           | card colour + hairline, no shadow                                                                                                                    | ink 7% + hairline, no shadow, no blur                                                                                                                                                              | card colour                                                           |
-| Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                                                                                                                    | card colour; strong border under increased contrast                   |
-| Card that asks (approval, question, sign-in, proposal)                                 | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; no shadow, hairline outline    | float at 96%, no blur, no shadow, hairline outline                                                                                                                                                 | opaque float; strong border under increased contrast                  |
-| Composer notice                                                                        | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the composer's ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur                                                                              | opaque float, strong border                                           |
-| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                                                                                                              | opaque float, no blur                                                 |
-| Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | as menus in a browser; in the Mac window a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows            | Mac window: a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows; full screen and other desktop windows: float at 96%, no blur; Settings sheet: opaque | opaque float                                                          |
-| Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                                                                                                           | the same                                                              |
+| Surface                                                                                | Opaque window                                                                                                                                                                        | Window glass                                                                                                                                                                                       | Reduced transparency / increased contrast                             |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Rail, thread list                                                                      | the window's ground, one step under the sheet                                                                                                                                        | clear on the ground                                                                                                                                                                                | the window's ground, opaque                                           |
+| The sheet: stage, tiles, bottom panel                                                  | pane; outline ink 9% (dark), 14% (light)                                                                                                                                             | one small step of the veil over the ground; outline ink 12%                                                                                                                                        | pane (the opaque window's; strong pane line under increased contrast) |
+| In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | the float's glass step (`--octant-float-glass`), hairline outline inset 1px, no shadow, no blur                                                                                      | the same                                                                                                                                                                                           | the float, opaque (strong outline under increased contrast)           |
+| Settings group                                                                         | ink 2% + hairline                                                                                                                                                                    | ink 2% + hairline                                                                                                                                                                                  | ink 2% + hairline                                                     |
+| Dock card                                                                              | ink 4% (oklab)                                                                                                                                                                       | ink 4% (oklab)                                                                                                                                                                                     | same                                                                  |
+| Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                                                    | ink 3%                                                                                                                                                                                             | ink 3% mixed into the page colour                                     |
+| Control fill, chip, segmented track                                                    | control roles                                                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                                                                                                     | control roles                                                         |
+| Outline button                                                                         | rests on the page colour                                                                                                                                                             | rests on the card step                                                                                                                                                                             | page colour                                                           |
+| Composer box                                                                           | `--octant-float-glass` + `--oct-hairline-strong` outline + `--octant-shadow-card-float`                                                                                              | ink 7% + `--oct-hairline-strong`, `--octant-shadow-card-float`, no blur                                                                                                                            | card colour, no shadow                                                |
+| Person's message (bubble)                                                              | card colour, no hairline                                                                                                                                                             | ink 4%, no blur                                                                                                                                                                                    | card colour; strong border under increased contrast                   |
+| Card that asks (approval, question, sign-in, proposal)                                 | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; `--oct-hairline-strong` outline + `--octant-shadow-card-float` | float at 96%, no blur, `--oct-hairline-strong` outline + `--octant-shadow-card-float`                                                                                                              | opaque float, no shadow; strong border under increased contrast       |
+| Composer notice                                                                        | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow                                 | with no ground, the composer's ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur                                                                              | opaque float, strong border                                           |
+| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                                                 | float at 96%, no blur                                                                                                                                                                              | opaque float, no blur                                                 |
+| Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | as menus in a browser; in the Mac window a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows                                            | Mac window: a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows; full screen and other desktop windows: float at 96%, no blur; Settings sheet: opaque | opaque float                                                          |
+| Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                                                        | the same                                                                                                                                                                                           | the same                                                              |
 
 - **Why the ground keeps most of the veil, and the sheet's step is small.** Under
   Glass the rail, sidebar and stage once measured one grey in the packaged app, so the window had no
@@ -1015,14 +1015,14 @@ fetched, never emoji.
 
 ### Lines
 
-| Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline and every pane divider on the sheet                                                                                                    |
-| `--oct-hairline`         | ink 8% (oklab)                                                                                                                                                                  | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state, the composer's box and a card that asks above it |
-| `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                               |
-| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                                                        |
-| `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                                                          |
-| `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                                                           |
+| Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline and every pane divider on the sheet                                                                         |
+| `--oct-hairline`         | ink 8% (oklab)                                                                                                                                                                  | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state                        |
+| `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble, the composer's box, and a card that asks above it) |
+| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                             |
+| `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                               |
+| `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                                |
 
 - Lines are 1px and drawn where they cost no layout: an `outline` with a
   negative offset on a card or the composer, a `border` on the sheet's
@@ -1035,23 +1035,24 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page         | card or wash                                               | one hairline; no shadow                           |
-| 2 Composer | The composer's box, a card that asks above it, and the Environment card       | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline; no shadow                           |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline and `--octant-shadow-pop`            |
+| Level      | What                                                                          | Fill                                                       | Edge and shadow                                                                                                |
+| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                                                                                           |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                                                                                       |
+| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page         | card or wash                                               | one hairline; no shadow                                                                                        |
+| 2 Composer | The composer's box, a card that asks above it, and the Environment card       | `--octant-float-glass` (see [Translucency](#translucency)) | `--oct-hairline-strong` and `--octant-shadow-card-float` (composer and ask cards); one hairline on Environment |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border                                                              |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                                                                                           |
+| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline and `--octant-shadow-pop`                                                                         |
 
-| Shadow token               | Dark                                                                   | Light                                                                  | Use                                                     |
-| -------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------- |
-| `--octant-shadow-pop`      | `0 16px 40px -14px rgb(0 0 0 / 70%)`                                   | `0 16px 40px -14px rgb(16 24 40 / 28%)`                                | Every floating surface, under its hairline outline      |
-| `--octant-shadow-overlay`  | `0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%)` | `0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%)` | A small float drawn by a feature (tooltip card)         |
-| `--oct-shadow-float`       | `0 6px 24px -10px rgb(0 0 0 / 30%)`                                    | `0 4px 18px -6px` ink 7%                                               | A picker pinned to the composer, a notice card          |
-| `--oct-shadow-rest`        | `0 2px 12px -6px rgb(0 0 0 / 30%)`                                     | `0 2px 12px -6px` ink 7%                                               | The composer's box: the float's ink, closer and shorter |
-| `--octant-shadow-hairline` | `0 0 0 1px var(--octant-border)`                                       | the same                                                               | A ring where an outline cannot be used                  |
+| Shadow token                 | Dark                                                                      | Light                                                                         | Use                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `--octant-shadow-pop`        | `0 16px 40px -14px rgb(0 0 0 / 70%)`                                      | `0 16px 40px -14px rgb(16 24 40 / 28%)`                                       | Every floating surface, under its hairline outline                                                         |
+| `--octant-shadow-card-float` | `inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%)` | `inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%)` | The composer's box and the ask cards stacked above it (`none` under increased contrast and forced colours) |
+| `--octant-shadow-overlay`    | `0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%)`    | `0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%)`        | A small float drawn by a feature (tooltip card)                                                            |
+| `--oct-shadow-float`         | `0 6px 24px -10px rgb(0 0 0 / 30%)`                                       | `0 4px 18px -6px` ink 7%                                                      | A picker pinned to the composer, a notice card                                                             |
+| `--oct-shadow-rest`          | `0 2px 12px -6px rgb(0 0 0 / 30%)`                                        | `0 2px 12px -6px` ink 7%                                                      | The composer's box: the float's ink, closer and shorter                                                    |
+| `--octant-shadow-hairline`   | `0 0 0 1px var(--octant-border)`                                          | the same                                                                      | A ring where an outline cannot be used                                                                     |
 
 The resting shadow tokens (`--octant-shadow-xs`, `-sm`, `-md`, `-lg`,
 `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`,
@@ -2268,19 +2269,21 @@ is costly to render mounts only while open.
 - **Purpose.** The one card every ask is drawn on: a permission, a question,
   an input, a sign-in or a proposal, standing in the
   [stack above the composer](#cards-above-the-composer).
-- **Anatomy.** The composer's own card: its fill, its 16px corner and its
-  standard hairline, with no shadow, so the stack and the composer read as one
-  family (maintainer decision, 2026-12-08: "I essentially want all cards to
-  look the same"). It carries no coloured rail, no tinted ring, no fill behind
-  the kind, no status or accent colour and no banded footer; the look is
-  [locked](#cards-above-the-composer). `kind` names the ask in the head, its
-  glyph and word in the meta ink for every kind, beside its quiet
-  right-aligned stack place; `summary` (the question) stacks cleanly above `detail` (why it is
-  asked, derived from the thread's mode for provider approvals); `context`
-  renders in a recessed terminal well (`--octant-well` with a `--oct-hairline`
-  edge); `children` carry structured choice rows or forms; and the foot, on
-  the same surface with no rule above it, holds `where`
-  at its start and `actions` (`AskAnswer`) at its end, followed by any `error`.
+- **Anatomy.** The composer's own card: its fill, its 16px corner, its crisp
+  `--oct-hairline-strong` outline and quiet `--octant-shadow-card-float` lift,
+  so the stack and the composer read as one elevated family (maintainer
+  decisions, 2026-12-08: "I essentially want all cards to look the same", and
+  2026-12-11: Material Match). It carries no coloured rail, no tinted ring, no
+  fill behind the kind, no status or accent colour and no banded footer; the
+  look is [locked](#cards-above-the-composer). `kind` names the ask in the head,
+  its glyph and word in the meta ink for every kind, beside its quiet
+  right-aligned stack place; `summary` (the question) stacks cleanly above
+  `detail` (why it is asked, derived from the thread's mode for provider
+  approvals); `context` renders in a recessed terminal well (`--octant-well`
+  with a `--oct-hairline` edge, and a quiet trailing `Copy` button on command
+  and script wells); `children` carry structured choice rows or forms; and the
+  foot, on the same surface with no rule above it, holds `where` at its start
+  and `actions` (`AskAnswer`) at its end, followed by any `error`.
   `label` names the group. A card whose root is its own form or
   section (a question set, a sign-in) draws the same parts, `AskCardHead`,
   `AskCardQuestion` and `AskCardError`, with its place in the stack read by
@@ -2539,18 +2542,19 @@ Every composer (a start screen or a thread, in Chat, Work and Code) is one
 unified two-row box at the reading measure; in a split every composer takes the
 narrowest pane's width.
 
-- **The box** rests flat on the sheet: the frosted float fill with its blur in
-  a browser, the float colour at 96% with no blur in the desktop app, and the
-  control wash (ink 7%) under glass in a browser, the standard hairline
-  (`--oct-hairline`, ink 8%) in both schemes, and no shadow. A card that asks
-  above it is drawn the same way
-  (maintainer decisions, 2026-12-04 and 2026-12-08;
-  [Cards above the composer](#cards-above-the-composer)). It is a calm rounded rectangle at `--oct-radius-lg`
-  (16px) at every height, with a full-width prompt row on top and a balanced
-  control bar along the bottom so typing a second line never flips the box's
-  layout (`data-shape="box"`). Over an application ground in
-  a browser it is the glass surface (floor, thick tint, blur); in the desktop app
-  it is the float colour at 96%.
+- **The box** sits calmly elevated above the sheet: the frosted float fill with
+  its blur in a browser, the float colour at 96% with no blur in the desktop
+  app, and the control wash (ink 7%) under glass in a browser, paired with the
+  strong hairline (`--oct-hairline-strong`, ink 13%) and the quiet grounding
+  shadow (`--octant-shadow-card-float`, cleared under increased contrast and
+  forced colours). A card that asks above it is drawn the exact same way
+  (maintainer decisions, 2026-12-04, 2026-12-08 and 2026-12-11;
+  [Cards above the composer](#cards-above-the-composer)). It is a calm rounded
+  rectangle at `--oct-radius-lg` (16px) at every height, with a full-width
+  prompt row on top and a balanced control bar along the bottom so typing a
+  second line never flips the box's layout (`data-shape="box"`). Over an
+  application ground in a browser it is the glass surface (floor, thick tint,
+  blur); in the desktop app it is the float colour at 96%.
 - **Top row**: the frameless prompt (and any attachment or extension chips above
   it). Attachments sit in the shared attachment strip, the same in Chat, Work
   and Code and on a sent message: each chip is a button named "Open <name>"
@@ -2846,20 +2850,23 @@ how the card is drawn, not its words, its answers or which cards exist.
   requests, the thread's children's requests).
 - **Material.** The composer's: the float fill and its frost
   (`--octant-float-glass` with the backdrop token, so 96% with no blur in the
-  desktop app, Glass on or off), `--oct-radius-lg`, the standard hairline
-  (`--oct-hairline`) inside its edge, and no shadow. A pop shadow on a 12px
-  corner (2026-12-04), then a coloured rail and a tinted badge (2026-12-07),
-  each made the card a different object from the composer under it. Where the
-  composer turns see-through (window glass, an application ground) the card
-  keeps the dense fill. It takes the floats' roles, so an outline answer rests clear on
-  it and its meta reads in the float's reading ink. It enters with a fade and
-  a 4px rise over `--oct-motion-base`, none under reduced motion. Reduced
-  transparency and increased contrast make it the opaque float; increased
-  contrast draws the strong border and forced colours a `CanvasText` edge. A
-  Canvas form is a page, not a float: its card that asks is the card on a
-  panel (the card fill, one hairline, `--oct-radius-md`, at most 72ch). A
-  dialog that asks (Canvas export) draws the head, the question and the
-  answers on its own surface, with no floating material and no place.
+  desktop app, Glass on or off), `--oct-radius-lg` (16px), the crisp strong
+  hairline (`--oct-hairline-strong`) inside its edge, and the quiet shared lift
+  (`--octant-shadow-card-float`, a 1px top highlight and soft grounding drop,
+  cleared under increased contrast and forced colours — maintainer decision,
+  2026-12-11, Option A Material Match). Both the card and the composer carry
+  these exact declarations so they remain one unified family; a coloured rail
+  or tinted kind badge stays refused. Where the composer turns see-through
+  (window glass, an application ground) the card keeps the dense fill. It takes
+  the floats' roles, so an outline answer rests clear on it and its meta reads
+  in the float's reading ink. It enters with a fade and a 4px rise over
+  `--oct-motion-base`, none under reduced motion. Reduced transparency and
+  increased contrast make it the opaque float; increased contrast draws the
+  strong border and clears the shadow, and forced colours draw a `CanvasText`
+  edge with no shadow. A Canvas form is a page, not a float: its card that asks
+  is the card on a panel (the card fill, one hairline, `--oct-radius-md`, at
+  most 72ch). A dialog that asks (Canvas export) draws the head, the question
+  and the answers on its own surface, with no floating material and no place.
 - **Head.** The card's first line, 16px from its top and 20px from its sides,
   with no rule under it: the kind's 12px glyph and its name in the meta ink
   (`--oct-meta`) at 11px and medium weight, **Permission** (a
@@ -2883,12 +2890,12 @@ how the card is drawn, not its words, its answers or which cards exist.
   Then what it is asked about: a well, fields or options. No accent-coloured
   text.
 - **Well.** What the person answers about (a command, a path, a script, an
-  entry a proposal would write) sits in a wash of the ink at 6%
-  (`--oct-fill-3`) on `--oct-radius-sm`, 8 by 12px, in the mono face at the
-  detail size, wrapped rather than cut. The tray well (`--octant-well`) is not
-  used: in dark it is black at 34%, and the command outweighed the question. A
-  command longer than three lines folds there and offers Show all (Show less
-  once open).
+  entry a proposal would write) sits in a recessed terminal well
+  (`--octant-well` with a `--oct-hairline` edge) on `--oct-radius-sm`, 8 by
+  12px, in the mono face at the detail size, wrapped rather than cut. Command
+  and script wells offer a quiet trailing `Copy` button (`xs` ghost) that copies
+  the full text even while clamped. A command longer than three lines folds
+  there and offers Show all (Show less once open).
 - **Foot.** One row on the card's own surface, with no rule above it and no
   band behind it, 12px under the question and 16px from the card's foot: where
   the ask applies at its start, in the meta ink at 12px, and the answers at its
