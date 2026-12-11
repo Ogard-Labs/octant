@@ -454,7 +454,11 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       agentsWriteWithoutAsking: (projectId) =>
         projectAgentsMayWriteMemory(persistence.readProject(projectId)),
       isHostScope: isRoutineHostScope,
-      isPairedDeviceScope: isRestrictedDeviceScope,
+      // Only a live local window or a currently paired Full host-person device
+      // can render and confirm a Project memory card.
+      canConfirmScope: (scopeId) =>
+        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+        (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId)),
       outsideContent: (threadId) => readApprovalOutsideContent(persistence.connection, threadId),
       uuid: randomUUID,
       now: Date.now,

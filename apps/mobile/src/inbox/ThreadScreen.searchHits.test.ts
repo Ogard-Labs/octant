@@ -364,6 +364,10 @@ vi.mock("../surfaces/BrowserSurfacePanel", () => ({
 vi.mock("../surfaces/BrowserApprovalCard", () => ({ BrowserApprovalCard: () => null }));
 vi.mock("../surfaces/ExtensionToolApprovalCard", () => ({ ExtensionToolApprovalCard: () => null }));
 vi.mock("../surfaces/ThreadSecretCard", () => ({ ThreadSecretCards: () => null }));
+vi.mock("../surfaces/CredentialRequestCards", () => ({
+  CredentialRequestCards: () => null,
+  CommandCredentialCards: () => null,
+}));
 vi.mock("../surfaces/AgentProposalCards", () => ({
   MemoryProposalCard: () => null,
   RoutineProposalCard: () => null,

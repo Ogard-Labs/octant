@@ -330,7 +330,7 @@
     outside-content mark; edits person memory and spend ceilings; saves and
     deletes benchmark suites and starts, cancels, and purges runs; changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -340,20 +340,23 @@
     browser offers these where its shell has a control: the thread mode
     picker, Default modes (including "Ask again" for retained Project image and
     video generation choices, and Chat mode generation choices when retained),
-    starting a Work or Code thread, tool prompts, a coordinator's proposed
-    workers, Code thread Terminal with the Browser grant switch, Browser
-    downloads view and direct "Let agents download files" toggle in the thread
-    Browser panel, Computer settings › Extensions, Providers (key entry and
-    Claude artifacts switch included), Permissions (including Browser uploads
-    and downloads and Recurring downloads), Agent access, and Paired devices;
-    the phone offers a coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
+    starting a Work or Code thread, tool prompts, Project memory confirmation
+    cards, one-use credential cards and saved-command run approvals, a
+    coordinator's proposed workers, Code thread Terminal with the Browser grant
+    switch, Browser downloads view and direct "Let agents download files"
+    toggle in the thread Browser panel, Computer settings › Extensions,
+    Providers (key entry and Claude artifacts switch included), Permissions
+    (including Browser uploads and downloads and Recurring downloads), Agent
+    access, and Paired devices; the phone offers Project memory confirmation
+    cards, one-use credential cards, saved-command run approvals, and a
+    coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
     Always allow in this Project on a rememberable tool prompt.
   - **What stays on the host.** The private listener forwards these to no
     device, a person-paired one included: the listener's own controls
     and the rest of the desktop bridge, whose routes answer only the bridge
     secret a window on the host holds and whose native controls (a folder
-    picker, an external editor) exist only there; a window's own shell (its bootstrap, workspace commands and local sessions); linking a secret store and
-    pointing a key at it, which are acts at the machine; pointing a runtime at an executable, which goes through the host's native file picker; choosing a new skill folder or a local plugin folder, which goes through the host's native folder picker; the replica store and its membership; and the whole host's
+    picker, an external editor) exist only there; a window's own shell (its bootstrap, workspace commands and local sessions); linking a secret store,
+    pointing a key at it (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving or removing command credential bindings, which are acts at the machine; pointing a runtime at an executable, which goes through the host's native file picker; choosing a new skill folder or a local plugin folder, which goes through the host's native folder picker; the replica store and its membership; and the whole host's
     export, bulk data with no bound for a remote caller. Importing cookies from the host's Keychain into a Browser profile and a server Project's port forward, which listens on the host's own loopback, stay with a window too. Not built yet: the list of ports a server serves, which a preview picks from (`/api/server-project-listeners`), is not open to a person-paired device either. Granting a site login permission in the Browser (`/api/browser/credential-use`) is open to such a device for the page it holds; linking or unlocking the store it reads stays at the machine. Removing a provider together with its key is not offered to a device, which removes the provider and then the key.
   - **The journal names the device.** A person-paired device's change is
     journaled with the device as its actor (`remote-device`, its id), resolved

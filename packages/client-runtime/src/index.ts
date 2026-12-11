@@ -144,6 +144,8 @@ export * from "./mobileProjectIconClient";
 export * from "./mobileExtensionToolApprovalClient";
 export * from "./mobileBrowserApprovalClient";
 export * from "./mobileThreadSecretsClient";
+export * from "./mobileCredentialRequestsClient";
+export * from "./pairedCredentialRequestsClient";
 export * from "./mobileAgentProposalClient";
 export * from "./mobileConnectorSignInClient";
 export * from "./zenClient";

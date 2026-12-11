@@ -65,7 +65,7 @@ const HELP = [
   "- supersede with entryId and content: replace that entry's text; the old text stays in the Project's history.",
   "- retract with entryId and reason: take an entry out of memory.",
   "At Full access, or when the Project lets agents write its memory without asking, a write is made at once and reports written; the entry is marked as written by an agent in this thread with nobody asked, and the person can retract it.",
-  "Otherwise a write shows the person a card with the exact change and waits for their answer; nothing is written unless they confirm, and no answer covers a later write. A turn with nobody at a window on this computer (a routine's run, a paired device's turn) cannot make a write that needs that card.",
+  "Otherwise a write shows the person a card with the exact change and waits for their answer; nothing is written unless they confirm, and no answer covers a later write. A turn with nobody who can confirm (a routine's run, a restricted or guest device's turn) cannot make a write that needs that card.",
   "A change made against memory that changed meanwhile is not applied; list again and write again only if it still matters. Plan mode refuses create, supersede, and retract.",
 ].join("\n");
 
@@ -93,10 +93,11 @@ export function createProjectMemoryTools(input: {
   readonly readMemory: () => ProjectMemoryView | undefined;
   readonly proposals: Pick<ProjectMemoryProposalService, "propose">;
   /**
-   * Whether no person at a window on this computer can confirm this turn's
-   * writes: the host runs it on its own, or a paired device started it.
+   * Whether no person who can confirm this turn's writes is present: the host
+   * runs it on its own, or a restricted, guest, or no-longer-current device
+   * started it. A function is evaluated per tool call.
    */
-  readonly nobodyToConfirm: boolean;
+  readonly nobodyToConfirm: boolean | (() => boolean);
   /** Why this turn may not write at all, such as Plan mode; undefined allows it. */
   readonly writeRefusal?: () => string | undefined;
   /** Whether the thread is at Full access now. */
@@ -130,11 +131,15 @@ export function createProjectMemoryTools(input: {
         }
         if (parsed.operation === "list") return { result: listResult(memory) };
         const refusal = input.writeRefusal?.();
+        const nobodyToConfirm =
+          typeof input.nobodyToConfirm === "function"
+            ? input.nobodyToConfirm()
+            : input.nobodyToConfirm;
         const decision = agentProjectMemoryWrite({
           plan: refusal !== undefined,
           fullAccess: input.fullAccess(),
           projectAllows: input.projectAllowsUnaskedWrites(),
-          somebodyAtWindow: !input.nobodyToConfirm,
+          somebodyAtWindow: !nobodyToConfirm,
         });
         if (decision === "refuse-plan") {
           return refused("plan-mode", refusal ?? "Plan mode cannot change Project memory.");
@@ -142,7 +147,7 @@ export function createProjectMemoryTools(input: {
         if (decision === "refuse-nobody-to-confirm") {
           return refused(
             "nobody-to-confirm",
-            "A change to Project memory is confirmed by the person at a window on this computer, and this turn has none. Mention the change in your reply instead.",
+            "A change to Project memory is confirmed by the person at a window on this computer or a device they paired at Full, and this turn has none. Mention the change in your reply instead.",
           );
         }
         const change = changeFor(parsed, memory.active);

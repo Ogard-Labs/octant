@@ -1,9 +1,13 @@
 import { randomUUID, randomBytes } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, type EventActor } from "@octant/contracts";
 import { DeviceId, StableHostId, RemoteSessionId } from "@octant/contracts/remote-access";
-import { decodeCommandCredentialDefinition } from "@octant/contracts/command-credentials";
+import {
+  decodeCommandCredentialDefinition,
+  type CommandCredentialJournalRecord,
+} from "@octant/contracts/command-credentials";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { commandCredentialRoutes } from "./commandCredentialRoutes";
@@ -141,7 +145,7 @@ async function fixture() {
   };
 }
 describe("person and provider command authorization", () => {
-  it("requires a current local principal, rejects paired and forged fields, and keeps other Project bindings private", async () => {
+  it("requires a current local or Full host-person-paired principal, rejects restricted/guest/forged fields, and keeps other Project bindings private", async () => {
     const f = await fixture();
     expect((await f.route(f.request(undefined, "wrong")))?.status).toBe(401);
     const remote = f.request();
@@ -158,7 +162,7 @@ describe("person and provider command authorization", () => {
         capabilityDigest: "fixture",
       },
     });
-    expect((await f.route(remote))?.status).toBe(401);
+    expect((await f.route(remote))?.status).toBe(403);
     expect(
       (
         await f.route(
@@ -307,5 +311,236 @@ describe("person and provider command authorization", () => {
     await tool.close?.();
     expect(await pending).toMatchObject({ result: { status: "cancelled", effect: "none" } });
     expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("admits a host-person-paired Full device to view, review, approve, and deny saved command runs with device actor journal attribution while keeping binding save/remove local-only", async () => {
+    const store = new WindowAuthorityStore();
+    const localWindow = decodeWindowId(randomUUID());
+    store.register({
+      windowId: localWindow,
+      capability: randomBytes(32).toString("base64url"),
+      now: Date.now(),
+    });
+    const deviceId = randomUUID();
+    const deviceScope = decodeWindowId(deviceId);
+    const project = randomUUID();
+    const thread = randomUUID();
+    let deviceCurrent = true;
+    const journaled: Array<{
+      readonly record: CommandCredentialJournalRecord;
+      readonly actor: EventActor | undefined;
+    }> = [];
+    const execute = vi.fn(
+      async (
+        _binding: unknown,
+        _context: unknown,
+        _signal: AbortSignal,
+        current: () => boolean,
+        started: () => void,
+      ) => {
+        if (!current())
+          return {
+            status: "refused" as const,
+            effect: "none" as const,
+            output: "",
+            truncated: false,
+          };
+        started();
+        return {
+          status: "exited" as const,
+          effect: "completed" as const,
+          exitCode: 0,
+          output: "masked-output-only",
+          truncated: false,
+        };
+      },
+    );
+    const service = new CommandCredentialBindings({
+      now: () => performance.now(),
+      uuid: randomUUID,
+      canConfigure: (w, p) => w === String(localWindow) && p === project,
+      canRun: (w, p) =>
+        p === project &&
+        (w === String(localWindow) || (deviceCurrent && w === String(deviceScope))),
+      context: async (w, t) =>
+        (w === String(localWindow) || (deviceCurrent && w === String(deviceScope))) && t === thread
+          ? {
+              windowId: w,
+              threadId: t,
+              projectId: project,
+              root: "/fixture",
+              authorityKey: "one",
+              executionPolicy: "approval-gated",
+              current: () => w === String(localWindow) || deviceCurrent,
+              revalidate: async () => true,
+            }
+          : undefined,
+      pin: async (executable) => ({
+        executable,
+        digest: "a".repeat(64),
+        credentialExecutable: "/usr/local/bin/op",
+        credentialExecutableDigest: "b".repeat(64),
+        credentialVersion: "2.33.0",
+      }),
+      execute,
+      record: (record, actor) => {
+        journaled.push({ record, actor });
+      },
+      records: [],
+    });
+    services.push(service);
+    const definition = decodeCommandCredentialDefinition({
+      label: "Deploy check",
+      projectId: project,
+      executable: "/usr/bin/client",
+      args: ["status"],
+      directory: "",
+      accountId: "a".repeat(26),
+      environment: [
+        {
+          name: "API_TOKEN",
+          vaultId: "v".repeat(26),
+          itemId: "i".repeat(26),
+          fieldId: "credential",
+        },
+      ],
+      timeoutMs: 1000,
+    });
+    const saved = await service.save(localWindow, definition);
+    if (saved.kind !== "command-credential-view" || !saved.bindings[0])
+      throw Error("Expected saved binding");
+    const binding = saved.bindings[0];
+
+    const route = commandCredentialRoutes(service, store, undefined, {
+      sessionCurrent: () => deviceCurrent,
+    });
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)(randomUUID()),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    });
+    const sendRemote = (
+      principal: ReturnType<typeof createRemoteDevicePrincipal>,
+      body?: unknown,
+    ) => {
+      const req = new Request(
+        `http://127.0.0.1/api/secret-stores/command-bindings${body === undefined ? `?projectId=${project}&threadId=${thread}` : ""}`,
+        {
+          method: body === undefined ? "GET" : "POST",
+          ...(body === undefined
+            ? {}
+            : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+        },
+      );
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return route(req);
+    };
+
+    // Host-person-paired Full device sees saved bindings for the Project.
+    const viewed = await sendRemote(fullPrincipal);
+    expect(viewed?.status).toBe(200);
+    expect(await viewed?.json()).toMatchObject({
+      kind: "command-credential-view",
+      bindings: [{ bindingId: binding.bindingId }],
+      requests: [],
+    });
+
+    // Saving or removing bindings stays strictly local-window only.
+    expect((await sendRemote(fullPrincipal, { kind: "save", definition }))?.status).toBe(403);
+    expect(
+      (
+        await sendRemote(fullPrincipal, {
+          kind: "remove",
+          bindingId: binding.bindingId,
+          expectedRevision: binding.revision,
+        })
+      )?.status,
+    ).toBe(403);
+
+    // Restricted, read-only, guest, and agent-grant devices are refused 403.
+    const refusedPrincipals = [
+      createRemoteDevicePrincipal({ ...fullPrincipal, accessLevel: "read-only" }),
+      createRemoteDevicePrincipal({ ...fullPrincipal, accessLevel: "approve-and-steer" }),
+      createRemoteDevicePrincipal({ ...fullPrincipal, admittedBy: "hub-roster" }),
+      createRemoteDevicePrincipal({ ...fullPrincipal, origin: AGENT_ACCESS_ORIGIN }),
+    ];
+    for (const principal of refusedPrincipals) {
+      expect((await sendRemote(principal))?.status).toBe(403);
+      expect(
+        (
+          await sendRemote(principal, {
+            kind: "review",
+            bindingId: binding.bindingId,
+            threadId: thread,
+            operationId: randomUUID(),
+          })
+        )?.status,
+      ).toBe(403);
+    }
+
+    // Host-person-paired Full device reviews and approves a run, journaling the device actor.
+    const reviewed = await sendRemote(fullPrincipal, {
+      kind: "review",
+      bindingId: binding.bindingId,
+      threadId: thread,
+      operationId: randomUUID(),
+    });
+    expect(reviewed?.status).toBe(200);
+    const reviewBody = await reviewed?.json();
+    const requestId = reviewBody?.requests?.[0]?.requestId;
+    expect(typeof requestId).toBe("string");
+
+    const approved = await sendRemote(fullPrincipal, { kind: "approve", requestId });
+    expect(approved?.status).toBe(200);
+    expect(await approved?.json()).toMatchObject({
+      kind: "command-credential-receipt",
+      status: "exited",
+      effect: "completed",
+      output: "masked-output-only",
+    });
+    expect(execute).toHaveBeenCalledOnce();
+    const runRecords = journaled.flatMap((entry) =>
+      entry.record.name === "command-binding.run"
+        ? [{ record: entry.record, actor: entry.actor }]
+        : [],
+    );
+    expect(runRecords.map((entry) => entry.record.status)).toEqual([
+      "approved",
+      "started",
+      "exited",
+    ]);
+    for (const entry of runRecords) {
+      expect(entry.actor).toEqual({
+        kind: "remote-device",
+        actorId: deviceId,
+        deviceId,
+      });
+    }
+
+    // Host-person-paired Full device can deny a second request and records the device actor.
+    const secondReview = await sendRemote(fullPrincipal, {
+      kind: "review",
+      bindingId: binding.bindingId,
+      threadId: thread,
+      operationId: randomUUID(),
+    });
+    const secondRequestId = (await secondReview?.json())?.requests?.[0]?.requestId;
+    const denied = await sendRemote(fullPrincipal, { kind: "deny", requestId: secondRequestId });
+    expect(denied?.status).toBe(200);
+    expect(await denied?.json()).toMatchObject({ status: "denied", effect: "none" });
+    expect(journaled.at(-1)).toMatchObject({
+      record: { name: "command-binding.run", status: "denied" },
+      actor: { kind: "remote-device", actorId: deviceId, deviceId },
+    });
+
+    // Revoking or signing out the device stops further reads and approvals with 401.
+    deviceCurrent = false;
+    expect((await sendRemote(fullPrincipal))?.status).toBe(401);
+    expect((await sendRemote(fullPrincipal, { kind: "approve", requestId }))?.status).toBe(401);
   });
 });

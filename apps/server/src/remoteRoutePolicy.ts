@@ -128,7 +128,10 @@ const LOCAL_ONLY_PREFIXES = [
   // caller. Every other host-control route is forwarded below.
   "/api/host-control/export",
   // Linking a store and pointing a key at it are acts at this machine.
-  "/api/secret-stores",
+  // Running a saved command binding is forwarded separately below for a
+  // person-paired Full device; saving or removing bindings stays local-only.
+  "/api/secret-stores/settings",
+  "/api/secret-stores/commands",
   // Source-side repository inspection and ignored-file reads stay local to the
   // machine that owns the source Code Project.
   "/api/projects/repository-bootstrap/inspect",
@@ -1594,6 +1597,32 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 262_144,
+  },
+  // One-use credential cards on a device that acts as the host's person: GET
+  // reads pending cards for one thread (`?threadId=`), POST submits a one-use
+  // answer or decline. Uncatalogued, so restricted and hub-introduced devices
+  // never reach it; the route itself refuses any non-person or agent session.
+  {
+    kind: "exact" as const,
+    path: "/api/credential-requests",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 8_192,
+    maxResponseBytes: 32 * 1_024,
+  },
+  // Saved-command credential runs on a device that acts as the host's person:
+  // GET reads saved bindings and pending runs for one Code Project or thread,
+  // POST reviews, approves, denies, or cancels a run (saving or removing
+  // bindings stays local-window only). Uncatalogued for restricted devices.
+  {
+    kind: "exact" as const,
+    path: "/api/secret-stores/command-bindings",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 16_384,
+    maxResponseBytes: 512 * 1_024,
   },
   // One-time connector OAuth callback relay for a person-paired device:
   // JSON-only, tightly bounded, never in the restricted device catalogue.

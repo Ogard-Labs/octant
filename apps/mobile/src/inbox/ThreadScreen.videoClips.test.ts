@@ -105,6 +105,10 @@ vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPa
 vi.mock("../surfaces/BrowserApprovalCard", () => ({ BrowserApprovalCard: nothing }));
 vi.mock("../surfaces/ExtensionToolApprovalCard", () => ({ ExtensionToolApprovalCard: nothing }));
 vi.mock("../surfaces/ThreadSecretCard", () => ({ ThreadSecretCards: nothing }));
+vi.mock("../surfaces/CredentialRequestCards", () => ({
+  CredentialRequestCards: nothing,
+  CommandCredentialCards: nothing,
+}));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: nothing }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: nothing }));
 vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: nothing }));

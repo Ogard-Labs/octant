@@ -548,6 +548,9 @@ function RemoteChatSurface(
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(props.actsAsHostPerson && props.readOnly !== true
+                ? { memoryProposalClient: props.clients.project }
+                : {})}
               narrow
               readOnly={props.readOnly === true}
               onOpenCanvas={props.onOpenCanvas}
@@ -687,6 +690,9 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
                 pairedThreadSecrets={
                   props.actsAsHostPerson ? props.clients.threadSecrets : undefined
                 }
+                {...(props.actsAsHostPerson && props.readOnly !== true
+                  ? { memoryProposalClient: props.clients.project }
+                  : {})}
                 providerGroups={props.providerGroups}
                 {...(props.extensionClient === undefined
                   ? {}
@@ -779,6 +785,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly threadSecrets?: RemoteProductClients["threadSecrets"];
+    readonly credentialRequests?: RemoteProductClients["credentialRequests"];
+    readonly commandCredentials?: RemoteProductClients["commandCredentials"];
     readonly externalContent?: RemoteProductClients["externalContent"];
     readonly externalContentHostPerson?: RemoteProductClients["externalContentHostPerson"];
   };
@@ -1166,6 +1174,19 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 : { extensionClient: props.extensionClient })}
               pairedDevice
               pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
+              pairedCredentialRequests={
+                props.actsAsHostPerson && !threadReadOnly
+                  ? props.clients.credentialRequests
+                  : undefined
+              }
+              commandCredentialsClient={
+                props.actsAsHostPerson && !threadReadOnly
+                  ? props.clients.commandCredentials
+                  : undefined
+              }
+              {...(props.actsAsHostPerson && !threadReadOnly
+                ? { memoryProposalClient: props.clients.project }
+                : {})}
               {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
               {...(listingClient === undefined
                 ? {}
