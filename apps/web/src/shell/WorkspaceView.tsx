@@ -201,10 +201,13 @@ import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext } from "../transcript/threadAsks";
 import {
+  CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../code/CoordinatorWorkersPanel";
 import { coordinatorWorkerRows } from "../code/coordinatorWorkerPanel";
+import { workCoordinatorWorkerRows } from "../work/workCoordinatorWorkerPanel";
+import type { ChatThreadNavigationItem } from "./navigationModel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import type {
   CoordinatorWorker,
@@ -280,6 +283,16 @@ function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 const CoordinatorProposalCards = lazy(() =>
   import("../code/CoordinatorProposalCards").then((module) => ({
     default: module.CoordinatorProposalCards,
+  })),
+);
+const WorkCoordinatorProposalCards = lazy(() =>
+  import("../work/WorkCoordinatorProposalCards").then((module) => ({
+    default: module.WorkCoordinatorProposalCards,
+  })),
+);
+const WorkProjectCoordinator = lazy(() =>
+  import("../work/WorkProjectCoordinator").then((module) => ({
+    default: module.WorkProjectCoordinator,
   })),
 );
 const ChatWorkspace = lazy(() =>
@@ -421,6 +434,8 @@ export interface WorkspaceViewProps {
   readonly workMutationClient?: WorkMutationClient;
   readonly workThreadClient?: WorkThreadClient;
   readonly workThreads?: ReadonlyArray<WorkThread>;
+  readonly workNavigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly onRefreshWorkThreads?: () => void;
   readonly workTurnClient?: WorkTurnClient;
   readonly workChangeRevision?: number;
   /**
@@ -2931,6 +2946,95 @@ function renderNonCodeTab(
     const initialThread = props.workThreads?.find(
       (thread) => String(thread.id) === String(tab.threadId),
     );
+    const workRows = props.workNavigationRows ?? [];
+    const workRow = workRows.find((row) => row.threadId === String(tab.threadId));
+    const isWorkCoordinator = workRow?.coordinator === true;
+    const workWorkerRows = isWorkCoordinator
+      ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
+          row.modelId === undefined || row.providerInstanceId === undefined
+            ? "Model unknown"
+            : modelDisplayName(props.workProviderGroups ?? [], {
+                providerInstanceId: row.providerInstanceId,
+                modelId: row.modelId,
+              }),
+        )
+      : [];
+    const workWorkersList: ReadonlyArray<CoordinatorWorker> = workWorkerRows.map((row) => ({
+      threadId: row.threadId,
+      title: row.title,
+    }));
+    const openWorkWorker = (workerId: string, workerTitle?: string) => {
+      const targetThread = props.workThreads?.find(
+        (candidate) => String(candidate.id) === workerId,
+      );
+      const targetRow = workRows.find((candidate) => candidate.threadId === workerId);
+      const projectId =
+        targetThread?.projectId ??
+        initialThread?.projectId ??
+        (targetRow?.projectId as ProjectId | undefined);
+      if (projectId !== undefined) {
+        props.onOpenWorkThread?.(
+          targetThread?.id ?? decodeWorkThreadId(workerId),
+          projectId,
+          workerTitle ?? targetThread?.title ?? targetRow?.title,
+        );
+      }
+    };
+    const workCoordinatorSource: CoordinatorWorkersSource | undefined = isWorkCoordinator
+      ? {
+          rows: workWorkerRows,
+          onOpenWorker: (workerId) => openWorkWorker(workerId),
+        }
+      : undefined;
+    const workCoordinatorAsks: ReactNode =
+      isWorkCoordinator && initialThread !== undefined ? (
+        <Suspense fallback={null}>
+          {workThreadClient.readCoordinator === undefined ? null : (
+            <WorkCoordinatorProposalCards
+              client={workThreadClient}
+              coordinatorThread={initialThread}
+              {...(props.workTurnClient === undefined ? {} : { turnClient: props.workTurnClient })}
+              {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+              {...(props.workChangeRevision === undefined
+                ? {}
+                : { changeRevision: props.workChangeRevision })}
+              onOpenThread={(workerId, workerTitle) =>
+                props.onOpenWorkThread?.(workerId, initialThread.projectId, workerTitle)
+              }
+              {...(props.onRefreshWorkThreads === undefined
+                ? {}
+                : { onRefreshThreads: props.onRefreshWorkThreads })}
+              projectId={initialThread.projectId}
+            />
+          )}
+          {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
+            <CoordinatorWorkerRequests
+              mode="work"
+              onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
+              source={props.workerRequestSource}
+              workers={workWorkersList}
+            />
+          )}
+        </Suspense>
+      ) : undefined;
+    const workCoordinatorWorkers: ReactNode = isWorkCoordinator ? (
+      <>
+        <CoordinatorWorkerCards
+          onOpenWorker={(workerId) => openWorkWorker(workerId)}
+          rows={workWorkerRows}
+        />
+        {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
+          <Suspense fallback={null}>
+            <CoordinatorWorkerAskRows
+              mode="work"
+              onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
+              source={props.workerRequestSource}
+              workers={workWorkersList}
+            />
+          </Suspense>
+        )}
+      </>
+    ) : undefined;
     return (
       <WorkThreadDisplayBoundary key={tab.id}>
         {({ displayReady, onDisplayReadyChange }) => (
@@ -3090,9 +3194,22 @@ function renderNonCodeTab(
                           onOpenWorkThread: (opened) =>
                             props.onOpenWorkThread?.(opened.id, opened.projectId, opened.title),
                         })}
+                    {...(workCoordinatorAsks === undefined
+                      ? {}
+                      : { coordinatorAsks: workCoordinatorAsks })}
+                    {...(workCoordinatorWorkers === undefined
+                      ? {}
+                      : { coordinatorWorkers: workCoordinatorWorkers })}
                   />
                 </Suspense>
               </ThreadActivityPictureInPicture>
+              {workCoordinatorSource === undefined ? null : (
+                <CoordinatorWorkersPanelSlot
+                  coordinatorThreadId={String(tab.threadId)}
+                  coordinatorTitle={initialThread?.title ?? tab.title}
+                  source={workCoordinatorSource}
+                />
+              )}
             </WorkThreadEnvironment>
           </Suspense>
         )}
@@ -3447,6 +3564,23 @@ function renderNonCodeTab(
                     {...(props.workOverviewClient === undefined
                       ? {}
                       : { client: props.workOverviewClient })}
+                    {...(props.workThreadClient === undefined
+                      ? {}
+                      : { threadClient: props.workThreadClient })}
+                    {...(props.workTurnClient === undefined
+                      ? {}
+                      : { turnClient: props.workTurnClient })}
+                    {...(props.workThreads === undefined ? {} : { threads: props.workThreads })}
+                    {...(props.workNavigationRows === undefined
+                      ? {}
+                      : { navigationRows: props.workNavigationRows })}
+                    {...(props.workChangeRevision === undefined
+                      ? {}
+                      : { changeRevision: props.workChangeRevision })}
+                    {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+                    {...(props.onRefreshWorkThreads === undefined
+                      ? {}
+                      : { onRefreshThreads: props.onRefreshWorkThreads })}
                     {...(props.workResearchClient === undefined
                       ? {}
                       : { researchClient: props.workResearchClient })}
@@ -4301,6 +4435,13 @@ function singlePaneSurfaceNeedsHeader(surface: WorkspaceTab | undefined): boolea
 function WorkProjectOverviewSlot(props: {
   readonly availability?: ProjectAvailability;
   readonly client?: WorkOverviewClient;
+  readonly threadClient?: WorkThreadClient;
+  readonly turnClient?: WorkTurnClient;
+  readonly threads?: ReadonlyArray<WorkThread>;
+  readonly navigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly changeRevision?: number;
+  readonly hostId?: import("@octant/contracts/host").HostId;
+  readonly onRefreshThreads?: () => void;
   readonly researchClient?: WorkResearchClient;
   readonly createStarterArtifactAvailable: boolean;
   readonly createThreadAvailable: boolean;
@@ -4403,6 +4544,32 @@ function WorkProjectOverviewSlot(props: {
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         <WorkOverview
           projectId={props.projectId}
+          {...(props.threadClient?.readCoordinator === undefined
+            ? {}
+            : {
+                coordinator: (
+                  <Suspense fallback={null}>
+                    <WorkProjectCoordinator
+                      client={props.threadClient}
+                      {...(props.turnClient === undefined ? {} : { turnClient: props.turnClient })}
+                      {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
+                      {...(props.changeRevision === undefined
+                        ? {}
+                        : { changeRevision: props.changeRevision })}
+                      {...(props.navigationRows === undefined
+                        ? {}
+                        : { navigationRows: props.navigationRows })}
+                      onOpenThread={(threadId) => props.onOpenThread?.(String(threadId))}
+                      {...(props.onRefreshThreads === undefined
+                        ? {}
+                        : { onRefreshThreads: props.onRefreshThreads })}
+                      projectId={props.projectId}
+                      providerGroups={props.providerGroups}
+                      threads={props.threads ?? []}
+                    />
+                  </Suspense>
+                ),
+              })}
           {...(props.researchClient === undefined
             ? {}
             : {

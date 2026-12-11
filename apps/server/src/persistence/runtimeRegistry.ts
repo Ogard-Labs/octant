@@ -164,6 +164,9 @@ import {
   WorkThreadUpdated,
   WorkThreadCompletionConfirmed,
   WorkSettingsUpdated,
+  WORK_COORDINATOR_EVENT_NAMES,
+  WorkCoordinatorDesignationUpdated,
+  WorkCoordinatorProposalUpdated,
   WorkTurnAccepted,
   WorkTurnLoopNoticed,
   WorkTurnLoopStopped,
@@ -1023,6 +1026,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("work.thread-updated@1", 1, WorkThreadUpdated)
     .register("work.thread-completion-confirmed@1", 1, WorkThreadCompletionConfirmed)
     .register("work.settings-updated@1", 1, WorkSettingsUpdated)
+    .register(WORK_COORDINATOR_EVENT_NAMES.designationUpdated, 1, WorkCoordinatorDesignationUpdated)
+    .register(WORK_COORDINATOR_EVENT_NAMES.proposalUpdated, 1, WorkCoordinatorProposalUpdated)
     .register("work.turn-accepted@1", 1, WorkTurnAccepted)
     .register("work.turn-updated@1", 1, WorkTurnUpdated)
     .register("work.turn-loop-noticed@1", 1, WorkTurnLoopNoticed)
