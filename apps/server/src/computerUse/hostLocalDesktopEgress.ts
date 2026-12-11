@@ -120,7 +120,6 @@ export async function startHostLocalDesktopEgress(
           kind: "allow",
           host: canonical.host,
           port,
-          ruleId: undefined,
           by: "project-rule",
         };
       }
@@ -131,11 +130,10 @@ export async function startHostLocalDesktopEgress(
             kind: "allow",
             host: normalized,
             port,
-            ruleId: undefined,
             by: "project-rule",
           };
         }
-        return { kind: "refuse", reason: "private-destination" };
+        return { kind: "refuse", reason: "ip-literal" };
       }
       return { kind: "refuse", reason: canonical.reason };
     },

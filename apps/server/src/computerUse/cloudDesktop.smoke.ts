@@ -78,7 +78,7 @@ import {
   recordSmokeKillMarker,
   resolveSmokeTarget,
   verifySmokeRestartRecovery,
-} from "./cloudDesktopSmoke";
+} from "./cloudDesktopHelpers.smoke";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection } from "../persistence/projection";

@@ -28,7 +28,7 @@ import {
   resolveSmokeTarget,
   smokeKillMarkerPath,
   verifySmokeRestartRecovery,
-} from "./cloudDesktopSmoke";
+} from "./cloudDesktopHelpers.smoke";
 
 const directories: Array<string> = [];
 afterEach(() => {

@@ -3,6 +3,7 @@ import type {
   ComputerUseDestinationSelection,
   DesktopLease,
   DesktopLeaseId,
+  DesktopLeaseMode,
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopLeaseId } from "@octant/contracts";
@@ -43,7 +44,7 @@ function readyLeaseChoices(
   const ready = leases.filter((lease) => lease.state === "ready");
   return ready.map((lease, index) => {
     const base = providerName(providers, lease.providerId);
-    const where = desktopWhere(lease, providers);
+    const where = desktopWhere(providers, lease);
     const detail = where === undefined ? base : `${base} · ${where}`;
     const prefix = ready.length > 1 ? `Desktop ${index + 1}` : "Desktop";
     return {
@@ -69,9 +70,10 @@ function readyLeaseChoices(
 export function useThreadDesktopDestination(input: {
   readonly client: Pick<DesktopPaneClient, "request"> | undefined;
   readonly threadId: string;
+  readonly mode?: DesktopLeaseMode;
   readonly enabled: boolean;
 }): ThreadDesktopDestinationState {
-  const { client, threadId, enabled } = input;
+  const { client, threadId, mode, enabled } = input;
   const [hostScreen, setHostScreen] = useState(false);
   const [readyLeases, setReadyLeases] = useState<ReadonlyArray<ReadyDesktopChoice>>([]);
   const [selected, setSelected] = useState<string>(DEFAULT_CHOICE);
@@ -93,6 +95,7 @@ export function useThreadDesktopDestination(input: {
       const answer = await client.request({
         kind: "overview",
         threadId,
+        ...(mode === "work" ? { mode: "work" } : {}),
       });
       if (activeThreadRef.current !== threadId) return;
       if (answer.status !== "overview") {
@@ -108,7 +111,7 @@ export function useThreadDesktopDestination(input: {
     } catch {
       // Keep the last observed lease state on transient read errors.
     }
-  }, [client, enabled, threadId]);
+  }, [client, enabled, mode, threadId]);
 
   useEffect(() => {
     if (!enabled || client === undefined) {
@@ -190,7 +193,7 @@ export function ComposerDesktopDestination(props: {
       disabled={props.disabled === true}
       onValueChange={props.state.onChange}
       options={props.state.options}
-      triggerClassName={props.state.stale ? "text-destructive" : undefined}
+      {...(props.state.stale ? { triggerClassName: "text-destructive" } : {})}
       value={props.state.value}
       variant="bare"
     />

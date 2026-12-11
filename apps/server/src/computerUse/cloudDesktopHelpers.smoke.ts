@@ -18,9 +18,8 @@ import type {
   DesktopHttpsPort,
   DesktopProvider,
 } from "@octant/plugin-api/desktop-provider";
-import type { DesktopLeaseProjection } from "../persistence/desktopLeaseProjection";
+import type { DesktopLeaseProjection } from "./desktopLeaseProjection";
 import type {
-  DesktopLeaseAcquireInput,
   DesktopLeaseCaller,
   DesktopLeaseReconciliation,
   DesktopLeaseService,
@@ -169,7 +168,7 @@ export function buildSmokeAcquireInput(input: {
   readonly caller: DesktopLeaseCaller;
   readonly target: CloudSmokeTarget;
   readonly recipe: DesktopRecipe;
-}): DesktopLeaseAcquireInput {
+}): Parameters<DesktopLeaseService["acquire"]>[0] {
   const confirmedEstimateUsdCents =
     input.target.billed && input.recipe.hourlyCostUsdCents !== undefined
       ? desktopLeaseSpendEstimate({

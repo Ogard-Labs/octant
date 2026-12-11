@@ -1,5 +1,5 @@
-import { createServer, type AddressInfo } from "node:http";
-import { connect as netConnect } from "node:net";
+import { createServer } from "node:http";
+import { connect as netConnect, type AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,7 +46,9 @@ async function sendProxyGet(options: {
       );
     });
     const chunks: Array<Buffer> = [];
-    socket.on("data", (chunk) => chunks.push(chunk));
+    socket.on("data", (chunk) =>
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk),
+    );
     socket.on("error", reject);
     socket.on("end", () => {
       const text = Buffer.concat(chunks).toString("utf8");

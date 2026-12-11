@@ -5985,7 +5985,9 @@ it("sends the selected disposable desktop lease as computerUseDestination from t
   const user = userEvent.setup();
   const leaseA = "90000000-0000-4000-8000-0000000000a1";
   const leaseB = "90000000-0000-4000-8000-0000000000b2";
-  const sendFollowUp = vi.fn(async () => true);
+  const sendFollowUp = vi.fn<(...args: ReadonlyArray<unknown>) => Promise<boolean>>(
+    async () => true,
+  );
   const desktopPaneClient = {
     request: vi.fn(async () => ({
       status: "overview" as const,
