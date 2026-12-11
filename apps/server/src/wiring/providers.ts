@@ -1059,6 +1059,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       new ExtensionSupervisor({
         process: createNodeExtensionProcessPort({
           receiptDirectory: join(providerDataDirectory, "extensions", "runtime-receipts"),
+          ...(packagedWindowsLauncher === undefined
+            ? {}
+            : {
+                windowsConfinement: {
+                  launcherPath: packagedWindowsLauncher,
+                  leaseStore: windowsConfinementLeases,
+                },
+              }),
         }),
         clock: () => new Date().toISOString(),
         authorizeLaunch: (input) => extensionPackageStore.authorizeRuntimeLaunch(input),
@@ -1496,6 +1504,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readCodeThread: (threadId) => persistence.readCodeThread(threadId),
       },
       process.platform,
+      { windowsConfinementAvailable: packagedWindowsLauncher !== undefined },
     );
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
@@ -3182,6 +3191,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         runtime: outsideDriverRuntime,
         workerEntryPoint: canvasExportWorkerEntryPoint,
         platform: process.platform,
+        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
       },
       extensionRoutes,
       providerToolingRoutes,

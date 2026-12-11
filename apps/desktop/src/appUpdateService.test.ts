@@ -30,10 +30,13 @@ import {
   updateFeedUrl,
 } from "./appUpdateFeed";
 import { createPinnedUpdateFetch, isPrivateAddress } from "@octant/host-runtime";
-import type {
-  WindowsInstallerApplyResult,
-  WindowsInstallerPort,
-  WindowsInstallLocation,
+import {
+  createPackagedWindowsInstallerPort,
+  OCTANT_WINDOWS_PUBLISHER,
+  type WindowsInstallerApplyResult,
+  type WindowsInstallerFiles,
+  type WindowsInstallerPort,
+  type WindowsInstallLocation,
 } from "./windowsInstallerUpdate";
 import {
   createAppUpdateService,
@@ -1146,6 +1149,27 @@ describe("where the feed is", () => {
         arch: "arm64",
       }),
     ).toBe("https://octant.sh/updates/candidate/darwin-arm64.octant.json");
+    expect(
+      updateFeedUrl("https://octant.sh/updates", {
+        ring: "stable",
+        platform: "win32",
+        arch: "x64",
+      }),
+    ).toBe("https://octant.sh/updates/stable/win32-x64.json");
+    expect(
+      updateFeedUrl("https://octant.sh/updates", {
+        ring: "candidate",
+        platform: "win32",
+        arch: "x64",
+      }),
+    ).toBe("https://octant.sh/updates/candidate/win32-x64.octant.json");
+    expect(
+      updateFeedUrl("https://octant.sh/updates", {
+        ring: "preview",
+        platform: "win32",
+        arch: "x64",
+      }),
+    ).toBe("https://octant.sh/updates/preview/win32-x64.octant-nightly.json");
   });
 
   it("refuses a configured endpoint it cannot reach securely rather than falling back", () => {
@@ -1405,10 +1429,12 @@ describe("applying an update", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("reads the signed feed on Linux and still refuses Windows", () => {
+  it("reads the signed feed on macOS, Linux, and wired Windows builds, and refuses unwired Windows builds", () => {
     expect(supportsSignedDesktopUpdateChannel("darwin")).toBe(true);
     expect(supportsSignedDesktopUpdateChannel("linux")).toBe(true);
     expect(supportsSignedDesktopUpdateChannel("win32")).toBe(false);
+    expect(supportsSignedDesktopUpdateChannel("win32", "absent")).toBe(false);
+    expect(supportsSignedDesktopUpdateChannel("win32", "wired")).toBe(true);
   });
 });
 
@@ -1689,6 +1715,40 @@ describe("Windows installer updates", () => {
     expect(updates.state().available).toBeUndefined();
   });
 
+  it("says an unsigned installer cannot be installed in-app, and discards it", async () => {
+    const { updates } = windowsService({
+      applied: { kind: "untrusted-publisher", reason: "unsigned" },
+    });
+    await updates.check();
+    await updates.download();
+
+    expect(await updates.install({ activeAgentCount: 0, activityUnconfirmed: false })).toEqual({
+      kind: "not-ready",
+    });
+    expect(updates.state()).toMatchObject({
+      status: "refused",
+      refusal: "untrusted-signature",
+      message:
+        "The downloaded installer is unsigned, so in-app installation is unavailable and it was discarded.",
+    });
+    expect(updates.state().available).toBeUndefined();
+  });
+
+  it("reports failure without installing when the owned host cannot be stopped first", async () => {
+    const { updates } = windowsService({ applied: { kind: "host-stop-failed" } });
+    await updates.check();
+    await updates.download();
+
+    expect(await updates.install({ activeAgentCount: 0, activityUnconfirmed: false })).toEqual({
+      kind: "not-ready",
+    });
+    expect(updates.state()).toMatchObject({
+      status: "failed",
+      message:
+        "Octant could not stop its local host before starting the installer, so nothing was installed.",
+    });
+  });
+
   it("says the signature check could not run, and installs nothing", async () => {
     const { updates } = windowsService({ applied: { kind: "check-unavailable" } });
     await updates.check();
@@ -1701,6 +1761,101 @@ describe("Windows installer updates", () => {
       status: "failed",
       message: "Windows could not check the installer's signature, so nothing was installed.",
     });
+  });
+
+  it("completes the full packaged Windows installer hand-off end to end with Authenticode, host stop, and relaunch", async () => {
+    const installerBytes = Buffer.alloc(0x90);
+    installerBytes.write("MZ", 0, "latin1");
+    installerBytes.writeUInt32LE(0x40, 0x3c);
+    installerBytes.write("PE\0\0", 0x40, "latin1");
+    installerBytes.write("octant-win32-installer", 0x80, "latin1");
+    const installerSha = createHash("sha256").update(installerBytes).digest("hex");
+    const peRelease = { ...windowsRelease, sha256: installerSha } as unknown as AppUpdateRelease;
+
+    const written = new Map<string, Uint8Array>();
+    const files: WindowsInstallerFiles = {
+      makePrivateDirectory: async () => "C:\\Users\\person\\AppData\\Local\\Temp\\octant-update-9",
+      writeFile: async (path, bytes) => void written.set(path, bytes),
+      readFile: async (path) => {
+        const stored = written.get(path);
+        if (stored === undefined) throw new Error("missing");
+        return stored;
+      },
+      removeDirectory: async () => void written.clear(),
+    };
+    const events: string[] = [];
+    const localAppData = "C:\\Users\\person\\AppData\\Local";
+    const installDir = `${localAppData}\\Programs\\Octant`;
+    const windowsInstaller = createPackagedWindowsInstallerPort({
+      platform: "win32",
+      packaged: true,
+      productName: "Octant",
+      executablePath: `${installDir}\\Octant.exe`,
+      environment: { LOCALAPPDATA: localAppData },
+      exists: async (path) =>
+        path.toLowerCase() === `${installDir}\\uninstall octant.exe`.toLowerCase(),
+      files,
+      readSignature: async () => {
+        events.push("authenticode");
+        return { kind: "read", status: "Valid", publisher: OCTANT_WINDOWS_PUBLISHER };
+      },
+      beforeLaunch: async () => {
+        events.push("stop-host");
+      },
+      launch: async (path, args) => {
+        events.push(`launch:${path}:${args.join(" ")}`);
+      },
+      quit: () => {
+        events.push("quit");
+      },
+    });
+    expect(windowsInstaller).toBeDefined();
+
+    const feedUrl = updateFeedUrl(FEED_BASE_URL, {
+      ring: "stable",
+      platform: "win32",
+      arch: "x64",
+    });
+    const fetchImpl = vi.fn(async (input: string) => {
+      if (input.startsWith(feedUrl)) {
+        return new Response(JSON.stringify(signedFeed(peRelease)), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(served(installerBytes), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+
+    const port = updater();
+    const updates = createAppUpdateService({
+      updater: port,
+      ...(windowsInstaller === undefined ? {} : { windowsInstaller }),
+      feedBaseUrl: FEED_BASE_URL,
+      app: { version: "0.2.0" as AppVersion, platform: "win32", arch: "x64", product: "octant" },
+      automaticChecks: false,
+      verifier: createFeedVerifier(onEveryRing(publicKeyBase64)),
+      fetchImpl,
+      clock: () => "2026-08-19T10:00:00.000Z",
+    });
+
+    expect(await updates.check()).toMatchObject({ status: "available" });
+    expect(await updates.download()).toMatchObject({ status: "ready" });
+    // Download alone never verifies, stops the host, or runs the installer.
+    expect(events).toEqual([]);
+    expect(port.calls.setFeedURL).toHaveLength(0);
+
+    // Explicit install hands off in strict order and refuses a duplicate concurrent call.
+    const first = updates.install({ activeAgentCount: 0, activityUnconfirmed: false });
+    const duplicate = updates.install({ activeAgentCount: 0, activityUnconfirmed: false });
+    expect(await duplicate).toEqual({ kind: "not-ready" });
+    expect(await first).toEqual({ kind: "installing" });
+    expect(events).toEqual([
+      "authenticode",
+      "stop-host",
+      "launch:C:\\Users\\person\\AppData\\Local\\Temp\\octant-update-9\\octant-update-setup.exe:/S /relaunch",
+      "quit",
+    ]);
+    expect(port.calls.quitAndInstall).toBe(0);
   });
 });
 

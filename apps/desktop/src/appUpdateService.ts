@@ -32,10 +32,11 @@ import type { WindowsInstallerApplyResult, WindowsInstallerPort } from "./window
  * request, because the only file this service will replace is the portable
  * image it was started from.
  *
- * Windows publishes one too, but reads it only when the app was given its
- * installer hand-off. Without one (today's packaged app), Windows refuses as
- * before: its feed builds on the Linux path and is not trusted until that has
- * been exercised on a real image.
+ * Windows publishes one too, and packaged Windows builds wire the signed
+ * per-user installer hand-off so updates check the signed feed, verify the
+ * downloaded installer's SHA-256 and Authenticode publisher, stop the owned
+ * host, and relaunch only when the person asks. Without the hand-off (such as
+ * an unpackaged development build), Windows refuses fail-closed.
  */
 export function supportsSignedDesktopUpdateChannel(
   platform: string,
@@ -162,6 +163,7 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
   let cancelScheduled: (() => void) | undefined;
   let generation = 0;
   let nativeDownloadGeneration: number | undefined;
+  let installing = false;
 
   const publish = (next: Partial<AppUpdateState>): AppUpdateState => {
     state = { ...state, ...next, currentVersion: options.app.version, automaticChecks, ring };
@@ -312,6 +314,7 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
     }
     switch (applied.kind) {
       case "launched":
+        stagedImage = undefined;
         return { kind: "installing" };
       case "corrupt":
         publishWithoutOffer({
@@ -325,7 +328,9 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
           status: "refused",
           refusal: "untrusted-signature",
           message:
-            "The downloaded installer is not signed by Octant's publisher, so it was discarded.",
+            applied.reason === "unsigned"
+              ? "The downloaded installer is unsigned, so in-app installation is unavailable and it was discarded."
+              : "The downloaded installer is not signed by Octant's publisher, so it was discarded.",
         });
         return { kind: "not-ready" };
       case "not-installed":
@@ -341,6 +346,14 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
         publish({
           status: "failed",
           message: "Windows could not check the installer's signature, so nothing was installed.",
+        });
+        return { kind: "not-ready" };
+      case "host-stop-failed":
+        stagedImage = undefined;
+        publish({
+          status: "failed",
+          message:
+            "Octant could not stop its local host before starting the installer, so nothing was installed.",
         });
         return { kind: "not-ready" };
       case "launch-failed":
@@ -638,13 +651,18 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
         }
       | { readonly kind: "not-ready" }
     > {
-      if (state.status !== "ready") return { kind: "not-ready" };
+      if (state.status !== "ready" || installing) return { kind: "not-ready" };
       const readiness = resolveUpdateInstallReadiness(work);
       if (readiness.kind === "wait") return readiness;
-      if (options.app.platform === "linux") return applyPortableImage();
-      if (options.app.platform === "win32") return applyWindowsInstaller();
-      options.updater.quitAndInstall();
-      return { kind: "installing" };
+      installing = true;
+      try {
+        if (options.app.platform === "linux") return await applyPortableImage();
+        if (options.app.platform === "win32") return await applyWindowsInstaller();
+        options.updater.quitAndInstall();
+        return { kind: "installing" };
+      } finally {
+        installing = false;
+      }
     },
 
     dispose(): void {

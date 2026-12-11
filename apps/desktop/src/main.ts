@@ -205,6 +205,7 @@ import {
   takeReplacedProcessId,
   waitForReplacedProcessExit,
 } from "./portableImageUpdate";
+import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import {
   buildApplicationMenuTemplate,
@@ -5365,15 +5366,49 @@ export function planHostQuitAfterLastClient(state: {
   };
 }
 
+/**
+ * Stops the desktop-owned Windows host before handing off to the verified
+ * per-user installer so installed executables and native modules are not held
+ * open. Separately managed hosts are never stopped here.
+ */
+async function stopOwnedHostForWindowsUpdate(): Promise<(() => void) | undefined> {
+  disposeKeepAwake();
+  disposeDesktopRemoteUpdate();
+  if (hostLifecycle.snapshot().ownership === "managed") return undefined;
+  const release = await hostLifecycle.holdStartsStopped();
+  const retained = desktopHostLaunch;
+  if (retained !== undefined) {
+    try {
+      await closeDesktopHostLaunch(retained);
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+  return release;
+}
+
 function appUpdates(): ReturnType<typeof createAppUpdateService> {
-  appUpdateService ??= createAppUpdateService({
+  if (appUpdateService !== undefined) return appUpdateService;
+  const quitForUpdate = () => {
+    markNativeUpdateQuit();
+    app.quit();
+  };
+  const windowsInstaller = createPackagedWindowsInstallerPort({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    productName: applicationIdentity.productName,
+    executablePath: process.execPath,
+    environment: process.env,
+    beforeLaunch: stopOwnedHostForWindowsUpdate,
+    quit: quitForUpdate,
+  });
+  appUpdateService = createAppUpdateService({
     updater: electronAutoUpdater,
     portableImage: createPortableImagePort({
-      quit: () => {
-        markNativeUpdateQuit();
-        app.quit();
-      },
+      quit: quitForUpdate,
     }),
+    ...(windowsInstaller === undefined ? {} : { windowsInstaller }),
     feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
     app: {
       version: app.getVersion() as AppVersion,

@@ -100,16 +100,19 @@ export function isExtensionComponentModeSafe(
 }
 
 /**
- * Whether a host may ever run a stored component's process. Only macOS
- * confines one (deny-default Seatbelt with no network, exec, or fork). A
- * stored provider-driver component is an outside driver, which Linux also
- * runs, unconfined and labelled ({@link outsideDriverHostLaunch}). Any other
- * component with a process, and every component on Windows, is
- * `host-prohibited` rather than started unconfined.
+ * Whether a host may ever run a stored component's process. macOS confines
+ * stored workers under Seatbelt, and Windows confines Canvas export workers
+ * under AppContainer + Job Object only when `octant-windows-confine.exe` is
+ * present (`windowsConfinementAvailable: true`). A stored provider-driver
+ * component is an outside driver, which Linux also runs, unconfined and
+ * labelled ({@link outsideDriverHostLaunch}). Any other component with a
+ * process without confinement stays `host-prohibited` rather than started
+ * unconfined.
  */
 export function isExtensionComponentHostAdmitted(
   platform: string,
   component: ExtensionComponent,
+  options?: { readonly windowsConfinementAvailable?: boolean },
 ): boolean {
   // A cloud machine target calls a cloud provider on the person's account, and
   // no launch class yet confines a process that needs that network reach, so
@@ -126,7 +129,13 @@ export function isExtensionComponentHostAdmitted(
   if (component.kind === "provider-driver") {
     return outsideDriverHostLaunch(platform) !== "prohibited";
   }
-  return component.kind !== "canvas-export-target" || isOutsideDriverHostConfined(platform);
+  if (component.kind === "canvas-export-target") {
+    return (
+      isOutsideDriverHostConfined(platform) ||
+      (platform === "win32" && options?.windowsConfinementAvailable === true)
+    );
+  }
+  return true;
 }
 
 /** Whether this platform confines an outside provider driver's process. */

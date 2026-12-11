@@ -52,6 +52,7 @@ import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
 import { createPortableImagePort } from "./portableImageUpdate";
+import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { resolveUpdateFeedBaseUrl } from "./appUpdateFeed";
 import { nativeMaterialSupported } from "./windowPresentation";
 import {
@@ -739,6 +740,23 @@ export async function runNightlyClient(
           app.quit();
         },
       }),
+      ...(() => {
+        const windowsInstaller = createPackagedWindowsInstallerPort({
+          platform: process.platform,
+          packaged: app.isPackaged,
+          productName: identity.productName,
+          executablePath: process.execPath,
+          environment: process.env,
+          quit: () => {
+            updating = true;
+            filesClose.releaseAll();
+            acceptedQuit = true;
+            updates?.dispose();
+            app.quit();
+          },
+        });
+        return windowsInstaller === undefined ? {} : { windowsInstaller };
+      })(),
       feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
       app: {
         version: decodeAppVersion(app.getVersion()),

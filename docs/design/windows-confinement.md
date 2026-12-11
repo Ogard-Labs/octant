@@ -345,6 +345,22 @@ run the file or command effect under the same or narrower OS-enforced grants; a
 lexical check followed by host-authority I/O, a host tool bridge, or the
 person's separate terminal is not equivalent.
 
+**Executable extensions on Windows.** Supervised stdio plugin MCP servers and
+Canvas export workers run on Windows only through `octant-windows-confine.exe`
+(fresh AppContainer SID, minimal read-only ACL grants for the plugin bundle and
+runtime directory, writable grants only for `PLUGIN_DATA` and a fresh private
+temporary folder, stripped environment with no ambient host secrets, durable
+pre-ACL lease cleanup, and a kill-on-close Job Object). Canvas export workers
+additionally stage their bootstrap inside the private temporary folder, run
+with `--active-process-limit 1` and zero network capabilities, and are admitted
+on Windows only when `octant-windows-confine.exe` is present. Stdio plugin MCP
+servers default to zero network capabilities, refuse host loopback egress
+proxies fail-closed rather than widening network access, and refuse `.cmd` or
+non-`.exe` binaries. Every confined Windows extension launch fails closed when
+`octant-windows-confine.exe` is unavailable and never falls back to an
+unwrapped spawn. Language servers and debug adapters keep their existing
+Windows rules above.
+
 **Boundary.** For a Codex thread, [Codex's own sandbox](#codexs-own-sandbox-on-windows)
 replaces the launcher described in this paragraph and the next; the launcher
 rules still govern Strict catalog reads and any later runtime admitted through
