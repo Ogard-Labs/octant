@@ -1538,6 +1538,57 @@ describe("ShellSidebar", () => {
     await user.unhover(home);
     await waitFor(() => expect(list()).toBeNull());
   });
+
+  it("does not steal focus when hovering Home peeks a retained search query", async () => {
+    const user = userEvent.setup();
+    const results = buildSidebarSearchResults({
+      query: "plan",
+      threads: LISTED,
+      projects: [{ id: RELEASE_PROJECT_ID, name: "Release" }],
+      contentHits: [],
+      contentTruncated: false,
+    });
+    render(
+      <>
+        <ShellSidebar
+          chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+          home={{ active: false, onOpen: vi.fn() }}
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={<nav aria-label="Projects">Project navigation</nav>}
+          rail={{ projects: [] }}
+          settings={defaultShellSettings()}
+          threadSearch={{
+            query: "plan",
+            onQueryChange: vi.fn(),
+            results,
+            contentStatus: "idle",
+            onOpen: vi.fn(),
+            onShowAll: vi.fn(),
+          }}
+          workspace={defaultWindowWorkspace(windowId)}
+        />
+        <textarea aria-label="Composer" />
+      </>,
+    );
+
+    const composer = screen.getByRole("textbox", { name: "Composer" });
+    composer.focus();
+    expect(composer).toHaveFocus();
+
+    const home = screen.getByRole("button", { name: "Home" });
+    await user.hover(home);
+    const peeked = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    expect(within(peeked).getByRole("combobox", { name: "Search threads" })).toHaveValue("plan");
+    expect(composer).toHaveFocus();
+
+    await user.unhover(home);
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull(),
+    );
+    expect(composer).toHaveFocus();
+  });
 });
 
 const RELEASE_PROJECT_ID = "00000000-0000-4000-8000-000000000911";

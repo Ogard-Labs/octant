@@ -76,6 +76,11 @@ export function useListPeek(enabled: boolean): ListPeek {
 
   useEffect(() => clear, []);
 
+  const hasPortalPopup = () =>
+    [...document.querySelectorAll(OPEN_POPUP_SELECTOR)].some(
+      (node) => list.current?.contains(node) !== true,
+    );
+
   const onPointerLeave = useCallback(() => {
     inside.current = false;
     clear();
@@ -84,7 +89,7 @@ export function useListPeek(enabled: boolean): ListPeek {
       const focused = document.activeElement;
       const typing =
         focused instanceof HTMLInputElement && list.current?.contains(focused) === true;
-      if (pressed.current || typing || document.querySelector(OPEN_POPUP_SELECTOR) !== null) {
+      if (pressed.current || typing || hasPortalPopup()) {
         timer.current = setTimeout(settle, LIST_PEEK_CLOSE_DELAY_MS);
         return;
       }
@@ -96,7 +101,7 @@ export function useListPeek(enabled: boolean): ListPeek {
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && document.querySelector(OPEN_POPUP_SELECTOR) === null) close();
+      if (event.key === "Escape" && !hasPortalPopup()) close();
     };
     const onPointerMove = (event: globalThis.PointerEvent) => {
       if (!inside.current || !(event.target instanceof Element)) return;

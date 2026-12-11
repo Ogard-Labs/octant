@@ -193,16 +193,20 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchInUse, setSearchInUse] = useState(false);
   const [localFocusRequest, setLocalFocusRequest] = useState(0);
+  const consumedFocusRequest = useRef(0);
   const handledFocusRequest = useRef(search?.focusRequest);
+  // Hidden, the sidebar is the rail alone, and resting on Home shows the list
+  // floating beside it.
+  const peek = useListPeek(props.rail !== undefined && props.home !== undefined);
   useEffect(() => {
     if (search === undefined || search.focusRequest === handledFocusRequest.current) return;
     handledFocusRequest.current = search.focusRequest;
     setSearchExpanded(true);
     setSearchInUse(true);
-  }, [search?.focusRequest, search]);
-  // Hidden, the sidebar is the rail alone, and resting on Home shows the list
-  // floating beside it.
-  const peek = useListPeek(props.rail !== undefined && props.home !== undefined);
+    if (props.rail === undefined || peek.open) {
+      setLocalFocusRequest((current) => current + 1);
+    }
+  }, [search?.focusRequest, search, props.rail, peek.open]);
   const searchVisible =
     search !== undefined && (searchExpanded || searchInUse || search.query !== "");
   const searchOpen = searchVisible;
@@ -565,9 +569,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 {searchVisible && search !== undefined ? (
                   <div className="sidebar__head-row" data-search-open={String(searchOpen)}>
                     <SidebarSearchField
-                      autoFocus
+                      autoFocus={localFocusRequest > consumedFocusRequest.current}
                       cursor={searchCursor}
                       focusTick={localFocusRequest}
+                      onAutoFocusConsumed={() => {
+                        consumedFocusRequest.current = localFocusRequest;
+                      }}
                       onOpenChange={handleSearchOpenChange}
                       search={search}
                     />
