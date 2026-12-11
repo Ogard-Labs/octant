@@ -186,6 +186,15 @@ function namespaceMembers(namespace: string): number {
 }
 
 describe("host-local desktop capsule under real Bubblewrap", () => {
+  it("requires its Bubblewrap, virtual display, and GUI input prerequisites in the hosted proof job", () => {
+    if (process.env.OCTANT_REQUIRE_HOST_LOCAL_DESKTOP === "1") {
+      expect(canRunBwrap).toBe(true);
+      expect(canRunBash).toBe(true);
+      expect(canRunDesktop).toBe(true);
+      expect(executable("/usr/bin/xev")).toBe(true);
+    }
+  });
+
   it.runIf(canRunBwrap)(
     "keeps the checkout, home, keyring, session bus, SSH agent, and OCTANT values out of a desktop",
     async () => {
