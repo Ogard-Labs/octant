@@ -57,11 +57,18 @@ export interface ExtensionProcessStartInput {
 export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
   | OutsideDriverProcessSandbox
-  | CanvasExportProcessSandbox;
+  | CanvasExportProcessSandbox
+  | CloudMachineProcessSandbox;
 
 /** A host-owned protocol worker under the same deny-default isolation as outside drivers. */
 export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "canvas-export";
+  readonly workerEntryPoint: string;
+}
+
+/** A host-owned cloud machine worker: deny-default offline Seatbelt, provider HTTPS via host IPC. */
+export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
+  readonly kind: "cloud-machine";
   readonly workerEntryPoint: string;
 }
 
@@ -778,7 +785,11 @@ function sameIdentity(
 
 function sandboxScopeKey(sandbox: ExtensionProcessSandbox | undefined): string {
   if (sandbox === undefined) return "global";
-  if (sandbox.kind === "outside-driver" || sandbox.kind === "canvas-export")
+  if (
+    sandbox.kind === "outside-driver" ||
+    sandbox.kind === "canvas-export" ||
+    sandbox.kind === "cloud-machine"
+  )
     return `${sandbox.kind}\u0000${sandbox.instanceId}`;
   const { scope } = sandbox;
   return [
