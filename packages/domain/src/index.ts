@@ -248,6 +248,7 @@ export * from "./agentMessagePolicy";
 export * from "./siblingThreadPolicy";
 export * from "./coordinatorDoneWhenPolicy";
 export * from "./coordinatorPolicy";
+export * from "./workCoordinatorPolicy";
 export * from "./coordinatorWorkerChoicePolicy";
 export * from "./providerAvailabilityPolicy";
 export * from "./automationPolicy";

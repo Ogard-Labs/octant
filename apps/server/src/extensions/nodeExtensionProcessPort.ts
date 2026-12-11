@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   access,
@@ -15,16 +15,30 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, win32 } from "node:path";
+import { isSameOrInside, windowsGuardPath } from "@octant/domain/secret-guard-policy";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
 import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
 import { sandboxAuthorityDirectory } from "../process/sandboxRuntimePolicy";
 import {
   makeProcessConfinementLive,
+  ProcessConfinementError,
   SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
   seatbeltAllowLiteralMetadataRule,
   seatbeltAllowLiteralReadRule,
+  type ConfinedProcessLaunch,
+  type ProcessConfinementPrepareInput,
 } from "../process/seatbeltProfile";
+import {
+  resolvePackagedWindowsConfineLauncher,
+  type WindowsConfinementOptions,
+} from "../process/windowsConfinement";
+import {
+  buildWindowsExtensionBaseEnvironment,
+  buildWindowsMcpEnvironment,
+  prepareWindowsMcpConfinedLaunch,
+} from "./agentPluginMcpRuntime";
 import {
   captureProcessGroupWitnesses,
   ownsProcessGroup,
@@ -39,6 +53,7 @@ import type {
   ExtensionProcessPort,
   ExtensionProcessReceipt,
   ExtensionProcessStartInput,
+  ExtensionWindowsAppContainerSandbox,
   OutsideDriverProcessSandbox,
   CanvasExportProcessSandbox,
   CloudMachineProcessSandbox,
@@ -67,6 +82,22 @@ export interface NodeExtensionProcessPortOptions {
   readonly execOnlyHelperPath?: string;
   /** The home folder whose private paths the driver profile denies; the host's by default. */
   readonly homeDirectory?: string;
+  /**
+   * Windows AppContainer + Job Object confinement options (`octant-windows-confine.exe`
+   * and optional durable pre-ACL lease store). Absent on Windows fails closed
+   * for every confined extension launch.
+   */
+  readonly windowsConfinement?: WindowsConfinementOptions;
+  /** Host environment used only to locate Windows `SystemRoot`; never inherited wholesale. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+}
+
+interface PreparedExtensionLaunch {
+  readonly command: string;
+  readonly args: string[];
+  readonly env: Readonly<Record<string, string>>;
+  readonly onSpawned?: (pid: number) => void;
+  readonly verifyCleanup?: () => Promise<void>;
 }
 
 interface DurableReceipt {
@@ -90,6 +121,19 @@ export function createNodeExtensionProcessPort(
   const platform = options.platform ?? process.platform;
   const sandboxPath =
     options.sandboxPath ?? (platform === "linux" ? DEFAULT_BWRAP_PATH : "/usr/bin/sandbox-exec");
+  const packagedWindowsLauncher =
+    platform === "win32" && options.windowsConfinement === undefined
+      ? resolvePackagedWindowsConfineLauncher()
+      : undefined;
+  const windowsConfinement: WindowsConfinementOptions | undefined =
+    options.windowsConfinement ??
+    (packagedWindowsLauncher === undefined
+      ? undefined
+      : {
+          launcherPath: packagedWindowsLauncher,
+          ...(options.homeDirectory === undefined ? {} : { homeDirectory: options.homeDirectory }),
+        });
+  const hostEnvironment = options.environment ?? process.env;
   if (options.receiptDirectory !== undefined && !isAbsolute(options.receiptDirectory)) {
     throw new Error("Extension receipt directory must be an absolute path.");
   }
@@ -105,9 +149,15 @@ export function createNodeExtensionProcessPort(
         sandboxPath,
         options.execOnlyHelperPath,
         options.homeDirectory,
+        windowsConfinement,
+        hostEnvironment,
       ),
     receipts: () => readReceipts(options.receiptDirectory, shutdownTimeoutMs, processIdentity),
   };
+}
+
+function isAbsoluteForPlatform(path: string, platform: NodeJS.Platform): boolean {
+  return platform === "win32" ? windowsNativePath(path) !== undefined : isAbsolute(path);
 }
 
 async function startProcess(
@@ -120,37 +170,54 @@ async function startProcess(
   sandboxPath: string,
   execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
 ): Promise<ExtensionProcessHandle> {
-  if (!isAbsolute(input.command) || !isAbsolute(input.cwd)) {
+  if (
+    !isAbsoluteForPlatform(input.command, platform) ||
+    !isAbsoluteForPlatform(input.cwd, platform)
+  ) {
     throw new Error("Extension process launch metadata must use absolute paths.");
   }
   if (input.signal.aborted)
     throw new DOMException("Extension process was interrupted.", "AbortError");
 
+  let launch: PreparedExtensionLaunch | undefined;
   let child: ChildProcessWithoutNullStreams;
   try {
-    const launch = await prepareProcessLaunch(
+    launch = await prepareProcessLaunch(
       input,
       platform,
       sandboxPath,
       execOnlyHelperPath,
       homeDirectory,
+      windowsConfinement,
+      hostEnvironment,
     );
     child = spawn(launch.command, launch.args, {
       cwd: input.cwd,
       detached: process.platform !== "win32",
-      env:
-        input.sandbox?.kind === "outside-driver" ||
-        input.sandbox?.kind === "canvas-export" ||
-        input.sandbox?.kind === "cloud-machine"
-          ? outsideDriverEnvironment(input.sandbox)
-          : { PATH: SAFE_PATH, ...input.env },
+      env: launch.env,
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
+      ...(platform === "win32" ? { windowsHide: true } : {}),
     });
   } catch {
+    await launch?.verifyCleanup?.().catch(() => undefined);
     throw new Error("Extension process could not be started.");
   }
+
+  let spawnedRecorded = false;
+  const recordLauncherSpawned = (pid: number | undefined): void => {
+    if (spawnedRecorded || pid === undefined) return;
+    spawnedRecorded = true;
+    launch?.onSpawned?.(pid);
+  };
+  recordLauncherSpawned(child.pid);
+
+  let launchCleanup: Promise<void> | undefined;
+  const verifyLaunchCleanup = (): Promise<void> =>
+    (launchCleanup ??= launch?.verifyCleanup?.().catch(() => undefined) ?? Promise.resolve());
 
   const wait = new Promise<ExtensionProcessExit>((resolve) => {
     child.once("close", (code, signal) => resolve({ code, signal }));
@@ -182,12 +249,16 @@ async function startProcess(
   let outputBytes = 0;
   let outputOverflowed = false;
   let handshakeBuffer = "";
+  let stderrTail = "";
   let termination: Promise<void> | undefined;
   let receiptPath: string | undefined;
   let ownedProcessIdentity: string | undefined;
   const stop = (): Promise<void> => {
     termination ??= (async () => {
-      if (child.pid === undefined) return;
+      if (child.pid === undefined) {
+        await verifyLaunchCleanup();
+        return;
+      }
       if (ownedProcessIdentity === undefined) {
         // The ChildProcess handle still identifies the direct launch. Without
         // its stable group identity it cannot authorize a negative-PID signal.
@@ -205,6 +276,7 @@ async function startProcess(
         );
       }
       if (receiptPath !== undefined) await unlink(receiptPath).catch(() => undefined);
+      await verifyLaunchCleanup();
     })();
     return termination;
   };
@@ -231,7 +303,12 @@ async function startProcess(
   // Interactive stdio stdout is the MCP JSON-RPC transport. Protocol framing
   // owns its per-message bound; only stderr remains diagnostic output.
   if (input.readiness !== "spawn") child.stdout.on("data", consumeReady);
-  child.stderr.on("data", capture);
+  child.stderr.on("data", (chunk: Buffer | string) => {
+    capture(chunk);
+    if (stderrTail.length < MAX_HANDSHAKE_BYTES) {
+      stderrTail = `${stderrTail}${chunk.toString()}`.slice(0, MAX_HANDSHAKE_BYTES);
+    }
+  });
   child.once("close", () => {
     if (!readySettled) {
       readySettled = true;
@@ -252,13 +329,9 @@ async function startProcess(
     .then(async () => {
       input.signal.removeEventListener("abort", onAbort);
       if (
-        receiptPath === undefined ||
-        child.pid === undefined ||
-        ownedProcessIdentity === undefined
-      )
-        return;
-      // A closed leader does not establish that all its descendants have exited.
-      if (
+        receiptPath !== undefined &&
+        child.pid !== undefined &&
+        ownedProcessIdentity !== undefined &&
         !(await ownsProcessGroup(
           child.pid,
           ownedProcessIdentity,
@@ -269,15 +342,22 @@ async function startProcess(
       ) {
         await unlink(receiptPath).catch(() => undefined);
       }
+      await verifyLaunchCleanup();
     })
     .catch(() => undefined);
 
   try {
     await waitForSpawn(child);
     if (child.pid === undefined) throw new Error("Extension process did not expose a valid pid.");
+    recordLauncherSpawned(child.pid);
     ownedProcessIdentity = await processIdentity(child.pid);
     if (ownedProcessIdentity === undefined) {
-      throw new Error("Extension process identity is unavailable.");
+      const detail = stderrTail.trim().replace(/\s+/gu, " ");
+      throw new Error(
+        detail.length > 0
+          ? `Extension process identity is unavailable (${detail}).`
+          : "Extension process identity is unavailable.",
+      );
     }
     witnesses = await captureProcessGroupWitnesses(
       child.pid,
@@ -320,18 +400,46 @@ async function prepareProcessLaunch(
   sandboxPath: string,
   execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
-): Promise<{ readonly command: string; readonly args: string[] }> {
-  if (platform === "win32")
-    throw new Error("Extension processes require Windows host confinement.");
+  windowsConfinement: WindowsConfinementOptions | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): Promise<PreparedExtensionLaunch> {
+  if (platform === "win32") {
+    if (input.sandbox === undefined) {
+      throw new Error("Extension processes require Windows host confinement.");
+    }
+    if (input.sandbox.kind === "windows-appcontainer") {
+      return await prepareWindowsMcpLaunch(
+        input,
+        input.sandbox,
+        homeDirectory,
+        windowsConfinement,
+        hostEnvironment,
+      );
+    }
+    if (input.sandbox.kind === "canvas-export") {
+      return await prepareWindowsCanvasExportLaunch(
+        input,
+        input.sandbox,
+        homeDirectory,
+        windowsConfinement,
+        hostEnvironment,
+      );
+    }
+    throw new Error("Extension process sandbox is unavailable on this host.");
+  }
   if (input.sandbox === undefined) {
-    return { command: input.command, args: [...input.args] };
+    return {
+      command: input.command,
+      args: [...input.args],
+      env: { PATH: SAFE_PATH, ...input.env },
+    };
   }
   if (
     input.sandbox.kind === "outside-driver" ||
     input.sandbox.kind === "canvas-export" ||
     input.sandbox.kind === "cloud-machine"
   ) {
-    return await prepareOutsideDriverLaunch(
+    const launch = await prepareOutsideDriverLaunch(
       input,
       input.sandbox,
       platform,
@@ -339,17 +447,19 @@ async function prepareProcessLaunch(
       execOnlyHelperPath,
       homeDirectory,
     );
+    return { ...launch, env: outsideDriverEnvironment(input.sandbox) };
   }
   if (input.sandbox.kind === "linux-bubblewrap") {
     if (platform !== "linux") {
       throw new Error("Extension process sandbox is unavailable on this host.");
     }
-    return await prepareLinuxBubblewrapExtensionLaunch(
+    const launch = await prepareLinuxBubblewrapExtensionLaunch(
       input,
       input.sandbox,
       sandboxPath,
       homeDirectory,
     );
+    return { ...launch, env: { PATH: SAFE_PATH, ...input.env } };
   }
   if (input.sandbox.kind !== "macos-seatbelt" || platform !== "darwin") {
     throw new Error("Extension process sandbox is unavailable on this host.");
@@ -416,6 +526,253 @@ async function prepareProcessLaunch(
   return {
     command: sandboxPath,
     args: ["-p", `${profile}\n`, "--", input.command, ...input.args],
+    env: { PATH: SAFE_PATH, ...input.env },
+  };
+}
+
+/**
+ * Pure confinement plan input for a Windows Canvas export worker: read-only
+ * plugin bundle and runtime folder, one fresh private temp folder for writes
+ * and the staged bootstrap, zero network capabilities, and active-process
+ * limit 1 (no child processes).
+ */
+export function buildWindowsCanvasExportConfinementInput(input: {
+  readonly executable: string;
+  readonly args: ReadonlyArray<string>;
+  readonly packageRoot: string;
+  readonly temporaryDirectory: string;
+  readonly homeDirectory?: string;
+}): ProcessConfinementPrepareInput {
+  const executable = windowsNativePath(input.executable);
+  if (executable === undefined || !/\.exe$/iu.test(executable)) {
+    throw new ProcessConfinementError(
+      "incompatible",
+      "Windows Canvas export confinement starts only a .exe runtime.",
+    );
+  }
+  const packageRoot = windowsNativePath(input.packageRoot);
+  const temporaryDirectory = windowsNativePath(input.temporaryDirectory);
+  if (packageRoot === undefined || temporaryDirectory === undefined) {
+    throw new ProcessConfinementError(
+      "invalid-configuration",
+      "Windows Canvas export confinement requires drive-absolute paths.",
+    );
+  }
+  assertWindowsTemporaryPathDisjoint(temporaryDirectory, packageRoot, input.homeDirectory);
+  return {
+    executable,
+    args: [...input.args],
+    boundRoot: packageRoot,
+    writeBoundRoot: false,
+    temporaryDirectory,
+    readRoots: [packageRoot, win32.dirname(executable)],
+    explicitReadOnlyRoots: [packageRoot],
+    networkEgress: "none",
+    allowProcessExec: false,
+    allowProcessFork: false,
+    ownAccountAccess: "none",
+  };
+}
+
+/**
+ * Prepares a Windows AppContainer + kill-on-close Job Object launch for a
+ * Canvas export worker. Fails closed when `windowsConfinement` is absent.
+ */
+export function prepareWindowsCanvasExportConfinedLaunch(
+  input: Parameters<typeof buildWindowsCanvasExportConfinementInput>[0],
+  windowsConfinement: WindowsConfinementOptions | undefined,
+): ConfinedProcessLaunch {
+  if (windowsConfinement === undefined) {
+    throw new ProcessConfinementError(
+      "incompatible",
+      "Windows Canvas export confinement requires octant-windows-confine.exe.",
+    );
+  }
+  const preparedInput = buildWindowsCanvasExportConfinementInput(input);
+  return makeProcessConfinementLive({
+    platform: "win32",
+    windowsConfinement,
+  }).prepare(preparedInput);
+}
+
+function assertWindowsTemporaryPathDisjoint(
+  temporaryDirectory: string,
+  packageRoot: string,
+  homeDirectory: string | undefined,
+): void {
+  const tempForm = windowsGuardPath(temporaryDirectory);
+  const packageForm = windowsGuardPath(packageRoot);
+  if (
+    tempForm === undefined ||
+    packageForm === undefined ||
+    isSameOrInside(tempForm, packageForm) ||
+    isSameOrInside(packageForm, tempForm)
+  ) {
+    throw new ProcessConfinementError(
+      "invalid-configuration",
+      "Windows extension temporary folder must not overlap the package root.",
+    );
+  }
+  if (homeDirectory !== undefined) {
+    const homeForm = windowsGuardPath(homeDirectory);
+    if (homeForm !== undefined && isSameOrInside(homeForm, tempForm)) {
+      throw new ProcessConfinementError(
+        "invalid-configuration",
+        "Windows extension temporary folder must not contain the home directory.",
+      );
+    }
+  }
+}
+
+function resolveWindowsNativePath(path: string): string {
+  if (process.platform !== "win32") return path;
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+async function assertWindowsTemporaryDirectoryOnDisk(
+  folder: string,
+  options: { readonly mustBeEmpty: boolean },
+): Promise<void> {
+  if (process.platform !== "win32") return;
+  const status = await lstat(folder).catch(() => undefined);
+  if (status === undefined || !status.isDirectory() || status.isSymbolicLink()) {
+    throw new Error("Windows extension temporary folder is not its own.");
+  }
+  if (options.mustBeEmpty && (await readdir(folder).catch(() => undefined))?.length !== 0) {
+    throw new Error("Windows extension temporary folder is not empty.");
+  }
+}
+
+/**
+ * Node.js (and Electron under `ELECTRON_RUN_AS_NODE=1`) resolves its entry
+ * script with `fs.realpathSync`, which calls `lstat("C:\\")` up to the drive
+ * root and fails with `EPERM` inside a deny-by-default Windows AppContainer.
+ * Paths have already been canonicalized and verified link-free on the host by
+ * `octant-windows-confine.exe`, so prepending `--preserve-symlinks` and
+ * `--preserve-symlinks-main` prevents the forbidden ancestor walk.
+ */
+function windowsNodeAppContainerArgs(
+  executable: string,
+  args: ReadonlyArray<string>,
+  electronRunAsNode: boolean,
+): ReadonlyArray<string> {
+  const isNode = electronRunAsNode || win32.basename(executable).toLowerCase() === "node.exe";
+  if (!isNode) return args;
+  const prefix: string[] = [];
+  if (!args.includes("--preserve-symlinks")) prefix.push("--preserve-symlinks");
+  if (!args.includes("--preserve-symlinks-main")) prefix.push("--preserve-symlinks-main");
+  return prefix.length === 0 ? args : [...prefix, ...args];
+}
+
+async function prepareWindowsMcpLaunch(
+  input: ExtensionProcessStartInput,
+  sandbox: ExtensionWindowsAppContainerSandbox,
+  homeDirectory: string | undefined,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): Promise<PreparedExtensionLaunch> {
+  if (windowsConfinement === undefined) {
+    throw new Error("Windows confinement launcher octant-windows-confine.exe is unavailable.");
+  }
+  await assertWindowsTemporaryDirectoryOnDisk(sandbox.temporaryDirectory, { mustBeEmpty: false });
+  const runtime = resolveWindowsNativePath(input.command);
+  const effectiveConfinement: WindowsConfinementOptions =
+    homeDirectory !== undefined && windowsConfinement.homeDirectory === undefined
+      ? { ...windowsConfinement, homeDirectory }
+      : windowsConfinement;
+  const confined = prepareWindowsMcpConfinedLaunch(
+    {
+      executable: runtime,
+      args: windowsNodeAppContainerArgs(runtime, input.args, false),
+      cwd: input.cwd,
+      allowRead: sandbox.allowRead,
+      allowWrite: sandbox.allowWrite,
+      temporaryDirectory: sandbox.temporaryDirectory,
+      allowNetwork: sandbox.allowNetwork,
+      ...(sandbox.allowLoopbackPorts === undefined
+        ? {}
+        : { allowLoopbackPorts: sandbox.allowLoopbackPorts }),
+    },
+    effectiveConfinement,
+  );
+  const pluginData = input.env.PLUGIN_DATA;
+  return {
+    command: confined.command,
+    args: [...confined.args],
+    env: buildWindowsMcpEnvironment({
+      temporaryDirectory: sandbox.temporaryDirectory,
+      ...(pluginData !== undefined && windowsNativePath(pluginData) !== undefined
+        ? { pluginData }
+        : {}),
+      declaredEnv: input.env,
+      hostEnvironment,
+    }),
+    ...(confined.onSpawned === undefined ? {} : { onSpawned: confined.onSpawned }),
+    ...(confined.verifyCleanup === undefined ? {} : { verifyCleanup: confined.verifyCleanup }),
+  };
+}
+
+async function prepareWindowsCanvasExportLaunch(
+  input: ExtensionProcessStartInput,
+  sandbox: CanvasExportProcessSandbox,
+  homeDirectory: string | undefined,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): Promise<PreparedExtensionLaunch> {
+  if (windowsConfinement === undefined) {
+    throw new Error("Windows confinement launcher octant-windows-confine.exe is unavailable.");
+  }
+  if (input.args[0] !== sandbox.workerEntryPoint) {
+    throw new Error("Canvas export bootstrap does not match its launch.");
+  }
+  const temporary = windowsNativePath(sandbox.temporaryDirectory);
+  if (temporary === undefined) {
+    throw new Error("Extension sandbox paths must be drive-absolute on Windows.");
+  }
+  await assertWindowsTemporaryDirectoryOnDisk(temporary, { mustBeEmpty: true });
+  const stagedWorker = win32.join(temporary, "canvas-export-bootstrap.mjs");
+  if (process.platform === "win32") {
+    // Stage only the trusted bootstrap in the private scratch folder so the
+    // worker never needs a read grant to the host checkout/resources directory.
+    // Do not set NTFS read-only (`chmod 0o400`) on Windows, which blocks temp
+    // folder cleanup with EPERM.
+    await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
+  }
+  const runtime = resolveWindowsNativePath(input.command);
+  const effectiveConfinement: WindowsConfinementOptions =
+    homeDirectory !== undefined && windowsConfinement.homeDirectory === undefined
+      ? { ...windowsConfinement, homeDirectory }
+      : windowsConfinement;
+  const confined = prepareWindowsCanvasExportConfinedLaunch(
+    {
+      executable: runtime,
+      args: windowsNodeAppContainerArgs(
+        runtime,
+        [stagedWorker, ...input.args.slice(1)],
+        sandbox.runtime === "electron-node",
+      ),
+      packageRoot: sandbox.packageRoot,
+      temporaryDirectory: temporary,
+      ...(effectiveConfinement.homeDirectory === undefined
+        ? {}
+        : { homeDirectory: effectiveConfinement.homeDirectory }),
+    },
+    effectiveConfinement,
+  );
+  return {
+    command: confined.command,
+    args: [...confined.args],
+    env: buildWindowsExtensionBaseEnvironment({
+      temporaryDirectory: temporary,
+      hostEnvironment,
+      electronRunAsNode: sandbox.runtime === "electron-node",
+    }),
+    ...(confined.onSpawned === undefined ? {} : { onSpawned: confined.onSpawned }),
+    ...(confined.verifyCleanup === undefined ? {} : { verifyCleanup: confined.verifyCleanup }),
   };
 }
 

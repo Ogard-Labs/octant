@@ -71,6 +71,8 @@ export interface FailoverOptions {
    * the stand-in then goes on until the next look.
    */
   readonly handBackPublic?: (link: HubLinkState) => Promise<boolean>;
+  /** Called immediately when step-down freezes stand-in authority so live stand-in relays tear down. */
+  readonly onStandInFrozen?: () => void;
   /** Replaces a preliminary direct-pairing alert when a stand-in join promotes that device to a hub member. */
   readonly onMemberJoinedDevice?: (deviceId: string) => void;
 }
@@ -604,6 +606,7 @@ export class FailoverService {
     // Freeze membership first, in the same step that reads the changes, so the
     // hand-back holds every change and the end of the stand-in drops none.
     this.#holdMembership(true);
+    this.#options.onStandInFrozen?.();
     if (this.#options.handBackPublic !== undefined && !(await this.#options.handBackPublic(link))) {
       this.#holdMembership(false);
       return;

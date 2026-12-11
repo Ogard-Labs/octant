@@ -92,9 +92,17 @@ import {
   type ServerProjectsClient,
 } from "@octant/client-runtime/server-projects-client";
 import {
+  createReplicaMembershipClient,
+  type ReplicaMembershipClient,
+} from "@octant/client-runtime/replica-membership-client";
+import {
   createReplicaSyncStatusClient,
   type ReplicaSyncStatusClient,
 } from "@octant/client-runtime/replica-sync-status-client";
+import {
+  createThreadExportClient,
+  type ThreadExportClient,
+} from "@octant/client-runtime/thread-export-client";
 import { createWorkTurnClient, type WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import {
   createServiceOfferClient,
@@ -114,6 +122,7 @@ import { browserOwnerMergeUnlock, createBrowserGuestStore } from "../host/browse
 import { platformPasskeys } from "../host/ownerPasskey";
 import { runProviderOAuthCommand } from "../providers/providerOAuthClient";
 import type { ProviderOAuthCommand } from "../providers/ProviderOAuthSignIn";
+import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 
 /**
  * What the host takes on a Canvas only from its own person, at a window or on
@@ -190,6 +199,30 @@ export function canvasClientFor(
   return { ...clients.canvas, ...clients.canvasHostPerson };
 }
 
+/**
+ * Replica membership administration is offered only when this browser acts as
+ * the host's person at Full access; any other session is handed nothing and the
+ * host refuses the routes anyway.
+ */
+export function replicaMembershipClientFor(
+  clients: Pick<RemoteProductClients, "replicaMembership">,
+  actsAsHostPerson: boolean,
+): ReplicaMembershipClient | undefined {
+  return actsAsHostPerson ? clients.replicaMembership : undefined;
+}
+
+/**
+ * Structured Chat and Work tool-call records are offered only when this browser
+ * acts as the host's person at Full access; any other session sees summaries
+ * alone and the host refuses the route anyway.
+ */
+export function toolCallRecordsClientFor(
+  clients: Pick<RemoteProductClients, "toolCallRecords">,
+  actsAsHostPerson: boolean,
+): Pick<ThreadExportClient, "readToolCallRecords"> | undefined {
+  return actsAsHostPerson ? clients.toolCallRecords : undefined;
+}
+
 function disableExternalContent(client: ContextClient): ContextClient {
   const unavailable = () =>
     Promise.reject(
@@ -264,8 +297,18 @@ export interface RemoteProductClients {
   readonly workTurn: WorkTurnClient;
   readonly workMutation: WorkMutationClient;
   readonly workRequest: WorkRequestClient;
-  /** Read-only sync status; setting up, joining, and revoking stay on the host. */
+  /** Read-only sync status; setting up, joining, and revoking require Full access. */
   readonly syncStatus: ReplicaSyncStatusClient;
+  /**
+   * Replica membership reads and commands; offered only when this browser acts
+   * as the host's person at Full access, and refused by the host otherwise.
+   */
+  readonly replicaMembership?: ReplicaMembershipClient;
+  /**
+   * Bounded, redacted structured tool-call records for Chat and Work turns;
+   * offered only when this browser acts as the host's person at Full access.
+   */
+  readonly toolCallRecords?: Pick<ThreadExportClient, "readToolCallRecords">;
   /** Read-only Reply detail; changing a level stays with a window on the host. */
   readonly replyDetail: ReplyDetailClient;
   /**
@@ -427,6 +470,34 @@ export function createRemoteProviderOAuth(bridge: RemoteSessionBridge) {
     }).catch(() => undefined);
 }
 
+/**
+ * Organization device-code sign-in (Amazon Bedrock and opted-in Azure AI
+ * Foundry) over the paired session. The host admits only a Full host-person
+ * paired device and refuses restricted, read-only, and hub-introduced sessions.
+ */
+export function createRemoteProviderDeviceSignIn(
+  bridge: RemoteSessionBridge,
+): ProviderDeviceSignInBridge["providerDeviceSignIn"] {
+  const fetch = createRemoteProductFetch({ bridge });
+  return async (request) => {
+    const path =
+      request.kind === "begin"
+        ? "/api/providers/device-sign-in/begin"
+        : "/api/providers/device-sign-in/poll";
+    const payload =
+      request.kind === "begin"
+        ? { instance: request.instance, acknowledgeTerms: request.acknowledgeTerms }
+        : { instance: request.instance, attemptId: request.attemptId };
+    const response = await fetch(new URL(path, REMOTE_CLIENT_BASE_URL), {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body: unknown = await response.json().catch(() => undefined);
+    return { status: response.status, body };
+  };
+}
+
 function withoutServerListeners(client: ServerProjectsClient): ServerProjectsClient {
   const { listeners: _listeners, ...rest } = client;
   return rest;
@@ -446,6 +517,7 @@ export function createRemoteProductClients(
     windowCapability: NO_WINDOW_CAPABILITY,
   };
   const canvas = createLazyCanvasClient(port);
+  const threadExport = createThreadExportClient(port);
   // A server Project's port forward listens on the loopback of the computer
   // that runs the host, not this browser's, so only a window there is offered
   // one; the host refuses every device too.
@@ -498,6 +570,8 @@ export function createRemoteProductClients(
     workRequest: createWorkRequestClient(port),
     replyDetail: createReplyDetailClient(port),
     syncStatus: createReplicaSyncStatusClient(port),
+    replicaMembership: createReplicaMembershipClient(port),
+    toolCallRecords: { readToolCallRecords: threadExport.readToolCallRecords },
     canvasImportHtml: (request) =>
       canvas.importHtml?.(request) ?? Promise.reject(new Error("Import is unavailable.")),
     canvasHostPerson: pickPersonCanvasControls(canvas),

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -195,16 +195,94 @@ describe("provider terminal", () => {
     }
   });
 
-  it("starts Codex with the account's own CODEX_HOME and without the host's key", () => {
+  it("starts Codex with the account's own CODEX_HOME, telemetry/self-update guards, and without the host's key", () => {
     const launch = resolve(instance("codex"));
     expect(launch).toMatchObject({
       status: "resolved",
       name: "Codex",
-      command: "exec '/opt/tools/codex'",
+      command:
+        "exec '/opt/tools/codex' '-c' 'analytics.enabled=false' '-c' 'check_for_update_on_startup=false'",
     });
     if (launch.status !== "resolved") throw new Error("expected a launch");
     expect(launch.environment.CODEX_HOME).toBe("/Users/person/.octant/codex-work");
     expect(launch.environment.OPENAI_API_KEY).toBeUndefined();
+  });
+
+  it("applies the person's telemetry and self-update switches per launch to interactive Codex terminals without touching HOME", () => {
+    const scratchHome = mkdtempSync(join(tmpdir(), "octant-codex-terminal-home-"));
+    try {
+      const openCodex = (
+        posture: Partial<Parameters<typeof resolveProviderTerminal>[0]> = {},
+      ): string => {
+        const launch = resolveProviderTerminal({
+          instance: decodeProviderInstance({
+            id: "80000000-0000-4000-8000-0000000000b2",
+            displayName: "Codex work",
+            driverKind: "codex",
+            configuration: {
+              kind: "codex-cli",
+              binaryPath: "/opt/tools/codex",
+              codexHome: join(scratchHome, ".codex"),
+            },
+            enabled: true,
+            environmentPolicy: "inherit-host",
+            version: 1,
+            createdAt: "2026-11-21T09:00:00.000Z",
+            updatedAt: "2026-11-21T09:00:00.000Z",
+          }),
+          hostEnvironment: { ...HOST, HOME: scratchHome },
+          homeDirectory: scratchHome,
+          platform: "darwin",
+          shell: "/bin/zsh",
+          strict: false,
+          mode: "code",
+          executionPolicy: "approval-gated",
+          ownChannels: bothOn,
+          ...posture,
+        });
+        if (launch.status !== "resolved") throw new Error("expected a launch");
+        return launch.command;
+      };
+
+      // Both switches ON outside Strict: neither override is passed.
+      expect(openCodex()).toBe("exec '/opt/tools/codex'");
+
+      // Independent switches outside Strict.
+      expect(openCodex({ ownChannels: () => ({ telemetry: true, selfUpdate: false }) })).toBe(
+        "exec '/opt/tools/codex' '-c' 'check_for_update_on_startup=false'",
+      );
+      expect(openCodex({ ownChannels: () => ({ telemetry: false, selfUpdate: true }) })).toBe(
+        "exec '/opt/tools/codex' '-c' 'analytics.enabled=false'",
+      );
+      expect(openCodex({ ownChannels: () => ({ telemetry: false, selfUpdate: false }) })).toBe(
+        "exec '/opt/tools/codex' '-c' 'analytics.enabled=false' '-c' 'check_for_update_on_startup=false'",
+      );
+
+      // Strict, kept sandbox, and chosen sandbox policy always keep both overrides.
+      for (const posture of [
+        { strict: true },
+        { executionPolicy: "full-access", fullAccessSandbox: true },
+        { fullAccessSandbox: true },
+        { sandboxPolicySelected: true },
+      ] as const) {
+        expect(openCodex(posture), JSON.stringify(posture)).toBe(
+          "exec '/opt/tools/codex' '-c' 'analytics.enabled=false' '-c' 'check_for_update_on_startup=false'",
+        );
+      }
+
+      // Host-exported telemetry opt-out holds even with telemetry turned on.
+      expect(
+        openCodex({ hostEnvironment: { ...HOST, HOME: scratchHome, DO_NOT_TRACK: "1" } }),
+      ).toBe("exec '/opt/tools/codex' '-c' 'analytics.enabled=false'");
+      expect(
+        openCodex({ hostEnvironment: { ...HOST, HOME: scratchHome, DISABLE_TELEMETRY: "true" } }),
+      ).toBe("exec '/opt/tools/codex' '-c' 'analytics.enabled=false'");
+
+      // No config.toml or other file is ever created in HOME.
+      expect(readdirSync(scratchHome)).toEqual([]);
+    } finally {
+      rmSync(scratchHome, { recursive: true, force: true });
+    }
   });
 
   it("writes the program in the Windows shell's own words", () => {
@@ -213,7 +291,11 @@ describe("provider terminal", () => {
       "win32",
       "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
     );
-    expect(launch).toMatchObject({ status: "resolved", command: "& 'C:\\Tools\\o''k\\codex.exe'" });
+    expect(launch).toMatchObject({
+      status: "resolved",
+      command:
+        "& 'C:\\Tools\\o''k\\codex.exe' '-c' 'analytics.enabled=false' '-c' 'check_for_update_on_startup=false'",
+    });
   });
 
   it("refuses a provider with no command-line program, a disabled one, and a missing one", () => {

@@ -27,6 +27,7 @@
 #include <cwctype>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
@@ -408,6 +409,169 @@ Edit grant_acl(const std::wstring& path, PSID sid, DWORD mask) {
   return status == ERROR_SUCCESS ? Edit::applied : Edit::failed;
 }
 
+struct SavedEnvVar {
+  std::wstring name;
+  bool had_value = false;
+  std::wstring value;
+};
+
+SavedEnvVar read_env_var(const wchar_t* name) {
+  SavedEnvVar saved{name, false, {}};
+  SetLastError(ERROR_SUCCESS);
+  const DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+  if (needed == 0 && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return saved;
+  saved.had_value = true;
+  if (needed <= 1) return saved;
+  saved.value.assign(needed, L'\0');
+  const DWORD copied = GetEnvironmentVariableW(name, saved.value.data(), needed);
+  saved.value.resize(copied);
+  return saved;
+}
+
+std::wstring query_real_user_profile_dir() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+  DWORD length = 0;
+  GetUserProfileDirectoryW(token, nullptr, &length);
+  std::wstring profile;
+  if (length > 1) {
+    profile.assign(length, L'\0');
+    if (GetUserProfileDirectoryW(token, profile.data(), &length)) {
+      while (!profile.empty() && profile.back() == L'\0') profile.pop_back();
+    } else {
+      profile.clear();
+    }
+  }
+  CloseHandle(token);
+  return profile;
+}
+
+// CreateAppContainerProfile and DeleteAppContainerProfile resolve the user's
+// AppData\Local\Packages directory through Userenv using USERPROFILE /
+// LOCALAPPDATA. When the host spawns this launcher with a stripped extension
+// environment (USERPROFILE pointed into pluginData or a private temp folder
+// and LOCALAPPDATA omitted), those calls fail unless the broker temporarily
+// restores the token's real profile variables during the profile API call and
+// immediately restores the exact stripped environment before CreateProcessW.
+class ScopedRealUserProfileEnv {
+public:
+  ScopedRealUserProfileEnv() {
+    const std::wstring profile = query_real_user_profile_dir();
+    if (profile.empty()) return;
+
+    const SavedEnvVar current_profile = read_env_var(L"USERPROFILE");
+    const SavedEnvVar current_local = read_env_var(L"LOCALAPPDATA");
+    const bool profile_matches = current_profile.had_value &&
+      CompareStringOrdinal(current_profile.value.c_str(), -1, profile.c_str(), -1, TRUE) == CSTR_EQUAL;
+    if (profile_matches && current_local.had_value && !current_local.value.empty()) return;
+
+    override_var(current_profile, profile);
+    override_var(current_local, profile + L"\\AppData\\Local");
+    override_var(read_env_var(L"APPDATA"), profile + L"\\AppData\\Roaming");
+    if (profile.size() >= 3 && profile[1] == L':') {
+      const std::wstring drive = profile.substr(0, 2);
+      override_var(read_env_var(L"HOMEDRIVE"), drive);
+      override_var(read_env_var(L"HOMEPATH"), profile.substr(2));
+      const SavedEnvVar current_sysdrive = read_env_var(L"SYSTEMDRIVE");
+      if (!current_sysdrive.had_value || current_sysdrive.value.empty()) {
+        override_var(current_sysdrive, drive);
+      }
+    }
+  }
+
+  ~ScopedRealUserProfileEnv() {
+    for (auto it = saved_.rbegin(); it != saved_.rend(); ++it) {
+      SetEnvironmentVariableW(it->name.c_str(), it->had_value ? it->value.c_str() : nullptr);
+    }
+  }
+
+  ScopedRealUserProfileEnv(const ScopedRealUserProfileEnv&) = delete;
+  ScopedRealUserProfileEnv& operator=(const ScopedRealUserProfileEnv&) = delete;
+
+private:
+  void override_var(SavedEnvVar prior, const std::wstring& next) {
+    SetEnvironmentVariableW(prior.name.c_str(), next.c_str());
+    saved_.push_back(std::move(prior));
+  }
+
+  std::vector<SavedEnvVar> saved_;
+};
+
+// Windows AppContainer process creation (BasepAppContainerEnvironmentExtension)
+// reads LOCALAPPDATA from the child environment block (failing with
+// ERROR_ENVVAR_NOT_FOUND (203) when omitted) and rewrites LOCALAPPDATA, TEMP,
+// and TMP in the child to <LOCALAPPDATA>\Packages\<AppContainerName>\AC and
+// ...\AC\Temp before the child starts. Supply the token's real AppData\Local
+// only for missing LOCALAPPDATA so Windows redirects those variables onto the
+// container's own ephemeral AC and AC\Temp folders (created by
+// CreateAppContainerProfile and deleted by DeleteAppContainerProfile), while
+// keeping USERPROFILE, APPDATA, HOMEDRIVE, and HOMEPATH pointed into the
+// already-granted sandbox directory.
+std::vector<wchar_t> build_appcontainer_child_environment(const Options& options) {
+  std::vector<std::pair<std::wstring, std::wstring>> entries;
+  LPWCH raw = GetEnvironmentStringsW();
+  if (raw == nullptr) return {};
+  for (const wchar_t* cursor = raw; *cursor != L'\0';) {
+    const std::wstring entry(cursor);
+    cursor += entry.size() + 1;
+    const size_t start = !entry.empty() && entry[0] == L'=' ? 1 : 0;
+    const size_t eq = entry.find(L'=', start);
+    if (eq == std::wstring::npos) continue;
+    entries.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
+  }
+  FreeEnvironmentStringsW(raw);
+
+  auto find_value = [&](const wchar_t* name) -> const std::wstring* {
+    for (const auto& pair : entries) {
+      if (CompareStringOrdinal(pair.first.c_str(), -1, name, -1, TRUE) == CSTR_EQUAL) {
+        return &pair.second;
+      }
+    }
+    return nullptr;
+  };
+
+  const std::wstring* temp_value = find_value(L"TEMP");
+  const std::wstring* profile_value = find_value(L"USERPROFILE");
+  const std::wstring* sysroot_value = find_value(L"SYSTEMROOT");
+  const std::wstring fallback_dir =
+    temp_value != nullptr && !temp_value->empty()
+      ? *temp_value
+      : (profile_value != nullptr && !profile_value->empty() ? *profile_value : options.cwd);
+  const std::wstring home_dir =
+    profile_value != nullptr && !profile_value->empty() ? *profile_value : fallback_dir;
+  const std::wstring sys_drive =
+    sysroot_value != nullptr && sysroot_value->size() >= 2 && (*sysroot_value)[1] == L':'
+      ? sysroot_value->substr(0, 2)
+      : L"C:";
+
+  const std::wstring real_profile = query_real_user_profile_dir();
+  const std::wstring local_app_data =
+    !real_profile.empty() ? real_profile + L"\\AppData\\Local" : fallback_dir;
+
+  if (find_value(L"LOCALAPPDATA") == nullptr) entries.emplace_back(L"LOCALAPPDATA", local_app_data);
+  if (find_value(L"APPDATA") == nullptr) entries.emplace_back(L"APPDATA", home_dir);
+  if (find_value(L"SYSTEMDRIVE") == nullptr) entries.emplace_back(L"SYSTEMDRIVE", sys_drive);
+  if (home_dir.size() >= 3 && home_dir[1] == L':') {
+    if (find_value(L"HOMEDRIVE") == nullptr) entries.emplace_back(L"HOMEDRIVE", home_dir.substr(0, 2));
+    if (find_value(L"HOMEPATH") == nullptr) entries.emplace_back(L"HOMEPATH", home_dir.substr(2));
+  }
+  if (entries.empty()) return {};
+
+  std::sort(entries.begin(), entries.end(), [](const auto& left, const auto& right) {
+    return CompareStringOrdinal(left.first.c_str(), -1, right.first.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+  });
+
+  std::vector<wchar_t> block;
+  for (const auto& pair : entries) {
+    block.insert(block.end(), pair.first.begin(), pair.first.end());
+    block.push_back(L'=');
+    block.insert(block.end(), pair.second.begin(), pair.second.end());
+    block.push_back(L'\0');
+  }
+  block.push_back(L'\0');
+  return block;
+}
+
 class Container {
 public:
   ~Container() { release(); }
@@ -421,6 +585,7 @@ public:
     }
     // A fresh name every launch: an existing profile means the id was reused,
     // and its SID may already hold ACEs this launch never judged.
+    ScopedRealUserProfileEnv profile_env;
     const HRESULT result = CreateAppContainerProfile(name_.c_str(), name_.c_str(), L"Octant confined launch",
       capabilities_.empty() ? nullptr : capabilities_.data(), static_cast<DWORD>(capabilities_.size()), &sid_);
     if (FAILED(result)) {
@@ -429,6 +594,12 @@ public:
       return false;
     }
     created_ = true;
+    const std::wstring real_profile = query_real_user_profile_dir();
+    if (!real_profile.empty()) {
+      const std::wstring ac_temp =
+        real_profile + L"\\AppData\\Local\\Packages\\" + name_ + L"\\AC\\Temp";
+      CreateDirectoryW(ac_temp.c_str(), nullptr);
+    }
     return true;
   }
 
@@ -464,6 +635,7 @@ public:
       sid_ = nullptr;
     }
     if (created_) {
+      ScopedRealUserProfileEnv profile_env;
       if (FAILED(DeleteAppContainerProfile(name_.c_str()))) clean = false;
       created_ = false;
     }
@@ -575,6 +747,7 @@ int recover_container(const Options& options) {
     }
   }
   FreeSid(sid);
+  ScopedRealUserProfileEnv profile_env;
   const HRESULT deleted = DeleteAppContainerProfile(options.container.c_str());
   if (FAILED(deleted) && deleted != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) &&
       deleted != HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) {
@@ -669,10 +842,17 @@ int run(const Options& options) {
     command_line += quote(argument);
   }
   startup.lpAttributeList = attributes;
+  std::vector<wchar_t> child_env =
+    options.full_access ? std::vector<wchar_t>{} : build_appcontainer_child_environment(options);
   PROCESS_INFORMATION process{};
-  const BOOL created = CreateProcessW(options.command[0].c_str(), command_line.data(), nullptr, nullptr,
-    inherited_handles.empty() ? FALSE : TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, nullptr,
-    options.cwd.c_str(), &startup.StartupInfo, &process);
+  BOOL created = FALSE;
+  {
+    std::unique_ptr<ScopedRealUserProfileEnv> broker_profile_env;
+    if (!options.full_access) broker_profile_env = std::make_unique<ScopedRealUserProfileEnv>();
+    created = CreateProcessW(options.command[0].c_str(), command_line.data(), nullptr, nullptr,
+      inherited_handles.empty() ? FALSE : TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+      child_env.empty() ? nullptr : child_env.data(), options.cwd.c_str(), &startup.StartupInfo, &process);
+  }
   held_executable.release();
   if (!created) {
     report(L"could not start the command", GetLastError());

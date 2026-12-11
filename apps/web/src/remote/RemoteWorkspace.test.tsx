@@ -18,6 +18,7 @@ import {
 } from "@octant/contracts/content-provenance";
 import {
   decodeCodeThread,
+  decodeProjectTerminalResult,
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeWorkThread,
@@ -1149,6 +1150,186 @@ describe("RemoteWorkspace", () => {
     expect(typeof personCanvas.revisePlanTask).toBe("function");
     expect(typeof personCanvas.restoreVersion).toBe("function");
     expect(typeof personCanvas.importHtml).toBe("function");
+  });
+
+  it("reads expandable structured tool-call records for Full host-person Work threads and refuses reads when restricted or read-only", async () => {
+    const user = userEvent.setup();
+    const thread = hostCreatedThread();
+    const requestId = "20000000-0000-4000-8000-000000000091";
+    const transcript = {
+      threadId: thread.id,
+      turns: [
+        {
+          requestId,
+          threadId: thread.id,
+          projectId: thread.projectId,
+          status: "completed",
+          authority: {
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+            permissionMode: "ask-first",
+          },
+          transcript: [
+            { role: "user", text: "Inspect the folder" },
+            { role: "assistant", text: "Checked the files." },
+          ],
+          acceptedAt: now,
+          updatedAt: now,
+          settledAt: now,
+          toolSteps: [
+            {
+              toolCallId: "call-1",
+              toolName: "Bash",
+              state: "completed",
+              summary: "exit 0",
+              updatedAt: now,
+            },
+          ],
+          toolStepsTruncated: false,
+          mutations: [],
+          requests: [],
+        },
+      ],
+      hasMoreBefore: false,
+      lastSequence: 1,
+    };
+    const readToolCallRecords = vi.fn(async () => ({
+      kind: "records" as const,
+      records: [
+        {
+          toolCallId: "call-1",
+          toolName: "Bash",
+          input: { text: "ls -la", truncated: false },
+          output: { text: "notes.md", truncated: true },
+          recordedAt: now as never,
+        },
+      ],
+    }));
+    const base = workClients(
+      {
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+      },
+      async () => ({ defaultLevel: "medium", threads: [] }),
+    );
+    const clients: RemoteProductClients = {
+      ...base,
+      canvas: {
+        ...unused<RemoteProductClients["canvas"]>("canvas"),
+        threadReferenceCards: async () => ({
+          mode: "work",
+          threadId: thread.id,
+          projectId: thread.projectId,
+          cards: [],
+        }),
+      },
+      projectTerminal: {
+        execute: async () =>
+          decodeProjectTerminalResult({
+            kind: "project-shells-running",
+            projectId: thread.projectId,
+            shells: [],
+          }),
+      },
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [
+            {
+              id: thread.projectId,
+              type: "work",
+              name: "Docs",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+              binding: { canonicalRoot: "/docs" },
+              bindingRevisionId: "30000000-0000-4000-8000-000000000093",
+              developerTools: {
+                enabled: true,
+                changedBy: {
+                  kind: "local-user",
+                  actorId: "30000000-0000-4000-8000-000000000099",
+                },
+                changedAt: now,
+              },
+              actions: [
+                {
+                  id: "30000000-0000-4000-8000-000000000092",
+                  name: "Check docs",
+                  command: "ls",
+                  directory: ".",
+                },
+              ],
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      workTurn: {
+        ...unused<WorkTurnClient>("workTurn"),
+        transcript: async () => transcript as never,
+        window: async () => transcript as never,
+        subscribe: async function* () {
+          // settled transcript only
+        },
+      } as unknown as WorkTurnClient,
+      workRequest: {
+        ...unused<WorkRequestClient>("workRequest"),
+        list: async () => ({ requests: [] }) as never,
+      } as unknown as WorkRequestClient,
+      toolCallRecords: { readToolCallRecords },
+    };
+
+    const full = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={clients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    expect(await screen.findByText("Checked the files.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check docs" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Bash, done" }));
+    expect(await screen.findByText("ls -la")).toBeVisible();
+    expect(screen.getByText("notes.md")).toBeVisible();
+    expect(readToolCallRecords).toHaveBeenCalledWith({
+      mode: "work",
+      threadId: String(thread.id),
+      turnId: requestId,
+    });
+    full.unmount();
+
+    // Restricted and read-only sessions never read tool-call records and hide Project tools.
+    for (const restrictedProps of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      readToolCallRecords.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={restrictedProps.actsAsHostPerson}
+          clients={clients}
+          connected
+          initialThread={{ mode: "work", threadId: String(thread.id) }}
+          mode="work"
+          readOnly={restrictedProps.readOnly}
+        />,
+      );
+      expect(await screen.findByText("Checked the files.")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Project tools" })).toBeNull();
+      await user.click(await screen.findByRole("button", { name: "Bash, done" }));
+      expect(screen.getByText("exit 0")).toBeVisible();
+      expect(screen.queryByText("ls -la")).toBeNull();
+      expect(readToolCallRecords).not.toHaveBeenCalled();
+      view.unmount();
+    }
   });
 
   describe("outside-content taint mark and Review/Clear dialog", () => {

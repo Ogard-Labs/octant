@@ -1,0 +1,723 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  ReplayCursor,
+  decodeAggregateVersion,
+  decodeBindingRevisionId,
+  decodeHostId,
+  decodeProject,
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeThreadWorkingDirectory,
+  decodeUtcTimestamp,
+  decodeWindowId,
+  decodeWorkCoordinatorProposalId,
+  decodeWorkThread,
+  decodeWorkThreadId,
+  type CreateWorkThreadCommand,
+  type Project,
+  type ProjectId,
+  type WindowId,
+  type WorkAccess,
+  type WorkSettings,
+  type WorkThread,
+  type WorkThreadId,
+} from "@octant/contracts";
+import { Schema } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
+import {
+  hydrateWorkCoordinatorProjectionFromJournal,
+  WorkCoordinatorProjection,
+} from "./workCoordinatorProjection";
+import {
+  WorkCoordinatorService,
+  type WorkCoordinatorServiceOptions,
+} from "./workCoordinatorService";
+import type { WorkThreadExecutionContext } from "./workThreadService";
+
+const directories: Array<string> = [];
+const baseNow = "2026-12-11T12:00:00.000Z";
+const ids = {
+  project: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+  otherProject: decodeProjectId("10000000-0000-4000-8000-000000000002"),
+  codeProject: decodeProjectId("10000000-0000-4000-8000-000000000003"),
+  coordinator: decodeWorkThreadId("20000000-0000-4000-8000-000000000001"),
+  sibling: decodeWorkThreadId("20000000-0000-4000-8000-000000000002"),
+  otherProjectThread: decodeWorkThreadId("20000000-0000-4000-8000-000000000003"),
+  workerSubmitted: decodeWorkThreadId("20000000-0000-4000-8000-000000000010"),
+  provider: decodeProviderInstanceId("50000000-0000-4000-8000-000000000001"),
+  model: decodeProviderModelId("model-a"),
+  window: decodeWindowId("60000000-0000-4000-8000-000000000001"),
+  binding: decodeBindingRevisionId("70000000-0000-4000-8000-000000000001"),
+  host: decodeHostId("local"),
+} as const;
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+function openConnection(): SqliteConnection {
+  const directory = mkdtempSync(join(tmpdir(), "octant-work-coordinator-"));
+  directories.push(directory);
+  const connection = openSqlite(join(directory, "events.sqlite3"));
+  applyMigrations(connection, MIGRATIONS, () => baseNow);
+  return connection;
+}
+
+function makeProject(
+  id: ProjectId,
+  type: "work" | "code" = "work",
+  lifecycle: "active" | "archived" = "active",
+): Project {
+  const binding = { canonicalRoot: "/tmp/project" };
+  return decodeProject({
+    id,
+    name: type === "work" ? "Launch Notes" : "Code Repo",
+    type,
+    lifecycle,
+    pinned: false,
+    rank: "1/1",
+    binding,
+    bindingHistory: [
+      {
+        revisionId: ids.binding,
+        revision: 1,
+        currentBinding: binding,
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+        changedAt: baseNow,
+      },
+    ],
+    ...(type === "code" ? { codeAccessPersistence: "current-session" } : {}),
+    version: 1,
+    createdAt: baseNow,
+    updatedAt: baseNow,
+  });
+}
+
+function makeThread(
+  id: WorkThreadId,
+  overrides: Partial<{
+    readonly projectId: ProjectId;
+    readonly title: string;
+    readonly lifecycle: WorkThread["lifecycle"];
+    readonly access: WorkAccess;
+    readonly coordinatorThreadId: WorkThreadId;
+    readonly completedAt: string;
+    readonly strict: boolean;
+  }> = {},
+): WorkThread {
+  return decodeWorkThread({
+    id,
+    projectId: overrides.projectId ?? ids.project,
+    title: overrides.title ?? "Work thread",
+    lifecycle: overrides.lifecycle ?? "active",
+    providerInstanceId: ids.provider,
+    modelId: ids.model,
+    bindingRevisionId: ids.binding,
+    workingDirectory: ".",
+    access: overrides.access ?? "ask-first",
+    ...(overrides.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: overrides.coordinatorThreadId }),
+    ...(overrides.completedAt === undefined ? {} : { completedAt: overrides.completedAt }),
+    ...(overrides.strict === undefined ? {} : { strict: overrides.strict }),
+    version: 1,
+    createdAt: baseNow,
+    updatedAt: baseNow,
+  });
+}
+
+function harness(
+  overrides: {
+    readonly coordinatorAccess?: WorkAccess;
+    readonly settings?: Partial<WorkSettings>;
+    readonly strict?: boolean;
+    readonly markedThreadIds?: ReadonlySet<string>;
+    readonly failNextCreate?: boolean;
+    readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
+  } = {},
+) {
+  const connection = openConnection();
+  const runtime = createPhase1RuntimeRegistries();
+  const journal = new Journal({
+    connection,
+    registry: runtime.events,
+    projections: runtime.projections,
+    clock: () => baseNow,
+  });
+  const projection = new WorkCoordinatorProjection();
+
+  const projects = new Map<string, Project>([
+    [String(ids.project), makeProject(ids.project, "work")],
+    [String(ids.otherProject), makeProject(ids.otherProject, "work")],
+    [String(ids.codeProject), makeProject(ids.codeProject, "code")],
+  ]);
+  const threads = new Map<string, WorkThread>([
+    [
+      String(ids.coordinator),
+      makeThread(ids.coordinator, {
+        title: "Launch Coordinator",
+        access: overrides.coordinatorAccess ?? "ask-first",
+        ...(overrides.strict === undefined ? {} : { strict: overrides.strict }),
+      }),
+    ],
+    [String(ids.sibling), makeThread(ids.sibling, { title: "Existing Sibling" })],
+    [
+      String(ids.otherProjectThread),
+      makeThread(ids.otherProjectThread, {
+        projectId: ids.otherProject,
+        title: "Other Project Thread",
+      }),
+    ],
+  ]);
+
+  let currentTimeMs = Date.parse(baseNow);
+  let uuidCounter = 0;
+  let failCreate = overrides.failNextCreate ?? false;
+  const starts: Array<{ readonly threadId: string; readonly at: number }> = [];
+  const createdCommands: Array<{
+    readonly command: CreateWorkThreadCommand;
+    readonly context: WorkThreadExecutionContext;
+  }> = [];
+  const startedTurns: Array<{ readonly threadId: WorkThreadId; readonly prompt: string }> = [];
+  const latestTurns = new Map<string, string>();
+  const wakeEnabledFor: Array<WorkThreadId> = [];
+  const threadStates = new Map<string, "working" | "waiting-for-person" | "idle">();
+
+  const settings: WorkSettings = {
+    defaultAccess: "ask-first",
+    version: decodeAggregateVersion(1),
+    updatedAt: decodeUtcTimestamp(baseNow),
+    ...overrides.settings,
+  };
+
+  const options: WorkCoordinatorServiceOptions = {
+    journal,
+    projection,
+    canAccessProject:
+      overrides.canAccessProject ??
+      ((windowId, projectId) =>
+        String(windowId) === String(ids.window) && projects.has(String(projectId))),
+    readProject: (projectId) => projects.get(String(projectId)),
+    readThread: (threadId) => threads.get(String(threadId)),
+    readThreads: () => [...threads.values()],
+    readSettings: () => settings,
+    providerKnown: () => true,
+    createThread: async (_windowId, command, context) => {
+      createdCommands.push({ command, context });
+      if (failCreate) {
+        failCreate = false;
+        return {
+          kind: "creation-not-started" as const,
+          failure: { category: "unavailable", message: "Folder is unavailable." },
+        };
+      }
+      const created = makeThread(command.threadId, {
+        projectId: command.projectId,
+        title: command.title,
+        access: command.access ?? "ask-first",
+        ...(context.coordinatorThreadId === undefined
+          ? {}
+          : { coordinatorThreadId: context.coordinatorThreadId }),
+      });
+      threads.set(String(created.id), created);
+      return { kind: "thread-created", thread: created };
+    },
+    startHostTurn: async (threadId, prompt) => {
+      startedTurns.push({ threadId, prompt });
+      latestTurns.set(String(threadId), `turn-${startedTurns.length}`);
+      return { status: "started", turnId: `turn-${startedTurns.length}` };
+    },
+    latestTurnId: (threadId) => latestTurns.get(String(threadId)),
+    threadState: (threadId) => threadStates.get(String(threadId)) ?? "idle",
+    enableMessageWake: (threadId) => {
+      wakeEnabledFor.push(threadId);
+    },
+    resolveWorkingDirectory: async (_authoritativeRoot, dir) => {
+      if (String(dir).includes("..")) {
+        throw new Error("Working directory escapes the Project folder.");
+      }
+      return `/tmp/project/${String(dir)}`;
+    },
+    isMarked: (threadId) => overrides.markedThreadIds?.has(threadId) ?? false,
+    isStrict: (threadId) => threads.get(threadId)?.strict === true,
+    counts: {
+      recordStart: (threadId, at) => starts.push({ threadId, at }),
+      startsSince: (threadId, since) =>
+        starts.filter((entry) => entry.threadId === threadId && entry.at >= since).length,
+    },
+    clock: () => new Date(currentTimeMs).toISOString(),
+    now: () => currentTimeMs,
+    uuid: () => {
+      uuidCounter += 1;
+      return `90000000-0000-4000-8000-${String(uuidCounter).padStart(12, "0")}`;
+    },
+  };
+
+  const service = new WorkCoordinatorService(options);
+
+  return {
+    service,
+    journal,
+    projection,
+    threads,
+    projects,
+    createdCommands,
+    startedTurns,
+    wakeEnabledFor,
+    threadStates,
+    advanceMs: (ms: number) => {
+      currentTimeMs += ms;
+    },
+    designateCoordinator: () =>
+      service.execute(ids.window, {
+        kind: "designate-work-coordinator-thread",
+        projectId: ids.project,
+        threadId: ids.coordinator,
+        expectedVersion: decodeAggregateVersion(0),
+      }),
+  };
+}
+
+describe("WorkCoordinatorService", () => {
+  it("designates a Work coordinator, prevents Code/cross-Project/worker designation, and rebuilds cleanly from the journal", async () => {
+    const h = harness();
+
+    expect(
+      await h.service.execute(ids.window, {
+        kind: "designate-work-coordinator-thread",
+        projectId: ids.codeProject,
+        threadId: ids.coordinator,
+        expectedVersion: decodeAggregateVersion(0),
+      }),
+    ).toMatchObject({ status: "refused", reason: "project-unavailable" });
+
+    expect(
+      await h.service.execute(ids.window, {
+        kind: "designate-work-coordinator-thread",
+        projectId: ids.project,
+        threadId: ids.otherProjectThread,
+        expectedVersion: decodeAggregateVersion(0),
+      }),
+    ).toMatchObject({ status: "refused", reason: "thread-in-another-project" });
+
+    const designated = await h.designateCoordinator();
+    expect(designated).toMatchObject({
+      status: "designated",
+      designationVersion: 1,
+      designation: { kind: "designated", coordinatorThreadId: ids.coordinator },
+    });
+    expect(h.service.isCoordinator(String(ids.coordinator))).toBe(true);
+    expect(h.service.isCoordinator(String(ids.sibling))).toBe(false);
+
+    // Second active thread cannot take over while one is designated.
+    expect(
+      await h.service.execute(ids.window, {
+        kind: "designate-work-coordinator-thread",
+        projectId: ids.project,
+        threadId: ids.sibling,
+        expectedVersion: decodeAggregateVersion(1),
+      }),
+    ).toMatchObject({ status: "refused", reason: "coordinator-already-designated" });
+
+    // Rebuild a fresh projection from the authoritative journal.
+    const rebuilt = new WorkCoordinatorProjection();
+    const status = hydrateWorkCoordinatorProjectionFromJournal({
+      replay: (cursor) =>
+        h.journal.replayAggregateType({
+          ...Schema.decodeUnknownSync(ReplayCursor)({
+            afterSequence: cursor.afterSequence,
+            limit: cursor.limit,
+          }),
+          aggregateType: cursor.aggregateType ?? "",
+        }),
+      projection: rebuilt,
+    });
+    expect(status).toBe("ok");
+    expect(rebuilt.readDesignation(ids.project)).toMatchObject({
+      kind: "designated",
+      coordinatorThreadId: ids.coordinator,
+    });
+    expect(rebuilt.readDesignationVersion(ids.project)).toBe(1);
+
+    // Clearing designation removes coordinator authority.
+    expect(
+      await h.service.execute(ids.window, {
+        kind: "undesignate-work-coordinator-thread",
+        projectId: ids.project,
+        expectedVersion: decodeAggregateVersion(1),
+      }),
+    ).toMatchObject({ status: "undesignated", designationVersion: 2 });
+    expect(h.service.isCoordinator(String(ids.coordinator))).toBe(false);
+  });
+
+  it("proposes workers below Full access with no side effects, and creates a worker only when a person confirms with idempotent identity", async () => {
+    const h = harness({
+      coordinatorAccess: "ask-first",
+      markedThreadIds: new Set([String(ids.coordinator)]),
+    });
+    await h.designateCoordinator();
+
+    const answer = await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Summarize interviews",
+        prompt: "Read interviews/ and draft a summary.",
+        workingDirectory: "interviews",
+      },
+    });
+
+    expect(answer.isError).toBe(false);
+    expect(answer.result).toMatchObject({ status: "proposed" });
+    expect(h.createdCommands).toHaveLength(0);
+    expect(h.startedTurns).toHaveLength(0);
+
+    const view = h.service.readView(ids.window, ids.project);
+    expect(view.proposals).toHaveLength(1);
+    const entry = view.proposals[0];
+    if (entry === undefined) throw new Error("expected proposal");
+    expect(entry.proposal.title).toBe("Summarize interviews");
+
+    // Refuses confirming above the proposed level.
+    const escalated = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: ids.workerSubmitted,
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Summarize interviews",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        workingDirectory: decodeThreadWorkingDirectory("interviews"),
+        access: "full-access",
+      },
+    });
+    expect(escalated).toMatchObject({
+      status: "refused",
+      reason: "creation-above-proposed-level",
+    });
+    expect(h.createdCommands).toHaveLength(0);
+
+    // Refuses cross-Project confirmation.
+    const crossProject = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: ids.workerSubmitted,
+        hostId: ids.host,
+        projectId: ids.otherProject,
+        title: "Summarize interviews",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        access: "ask-first",
+      },
+    });
+    expect(crossProject).toMatchObject({
+      status: "refused",
+      reason: "creation-project-mismatch",
+    });
+
+    // Confirming with creation.access omitted still clamps creation to the proposed level.
+    const confirmed = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: ids.workerSubmitted,
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Summarize interviews",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        workingDirectory: decodeThreadWorkingDirectory("interviews"),
+      },
+    });
+    expect(confirmed).toMatchObject({
+      status: "confirmed",
+      proposal: { status: "confirmed", createdThreadId: ids.workerSubmitted },
+    });
+    expect(h.createdCommands).toHaveLength(1);
+    expect(h.createdCommands[0]?.command.access).toBe("ask-first");
+    expect(h.createdCommands[0]?.context.coordinatorThreadId).toBe(ids.coordinator);
+    expect(h.createdCommands[0]?.context.inheritedMark).toMatchObject({
+      sourceLabel: "coordinator-start",
+    });
+
+    // Re-confirming the settled proposal is refused so nothing is created twice.
+    const duplicate = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: decodeAggregateVersion(Number(entry.proposalVersion) + 2),
+      creation: {
+        kind: "create-work-thread",
+        threadId: decodeWorkThreadId("20000000-0000-4000-8000-000000000011"),
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Summarize interviews",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        access: "ask-first",
+      },
+    });
+    expect(duplicate).toMatchObject({ status: "refused", reason: "proposal-not-pending" });
+    expect(h.createdCommands).toHaveLength(1);
+  });
+
+  it("declines a pending proposal cleanly without creating any thread, and records failed creation attempts", async () => {
+    const h = harness({ coordinatorAccess: "ask-first", failNextCreate: true });
+    await h.designateCoordinator();
+
+    await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: { operation: "start", title: "Audit budget", prompt: "Audit the budget sheet." },
+    });
+
+    const view1 = h.service.readView(ids.window, ids.project);
+    const proposal = view1.proposals[0];
+    if (proposal === undefined) throw new Error("expected proposal");
+
+    const failed = await h.service.resolveProposal(ids.window, {
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: proposal.proposal.id,
+      expectedVersion: proposal.proposalVersion,
+      creation: {
+        kind: "create-work-thread",
+        threadId: ids.workerSubmitted,
+        hostId: ids.host,
+        projectId: ids.project,
+        title: "Audit budget",
+        providerInstanceId: ids.provider,
+        modelId: ids.model,
+        bindingRevisionId: ids.binding,
+        access: "ask-first",
+      },
+    });
+    expect(failed).toMatchObject({ status: "refused", reason: "creation-not-started" });
+
+    // Refresh shows failed creationAttempt; person can now decline.
+    const view2 = h.service.readView(ids.window, ids.project);
+    const updated = view2.proposals[0];
+    expect(updated?.proposal.creationAttempt?.status).toBe("failed");
+
+    const declined = await h.service.resolveProposal(ids.window, {
+      kind: "decline-work-coordinator-proposal",
+      proposalId: decodeWorkCoordinatorProposalId(String(proposal.proposal.id)),
+      expectedVersion: updated?.proposalVersion ?? decodeAggregateVersion(3),
+    });
+    expect(declined).toMatchObject({ status: "declined" });
+    expect(h.threads.has(String(ids.workerSubmitted))).toBe(false);
+  });
+
+  it("auto-starts sibling Work workers at Full access, replays assignmentId idempotently, and respects propose-for-approval override", async () => {
+    const h = harness({
+      coordinatorAccess: "full-access",
+      settings: { coordinatorStarting: "start-without-asking" },
+    });
+    await h.designateCoordinator();
+
+    const assignmentId = "30000000-0000-4000-8000-000000000042";
+    const first = await h.service.start({
+      assignmentId,
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Write FAQ",
+        prompt: "Write the launch FAQ from docs/notes.md.",
+      },
+    });
+    expect(first.isError).toBe(false);
+    expect(first.result).toMatchObject({
+      status: "started",
+      title: "Write FAQ",
+      firstTurn: "started",
+    });
+    expect(h.createdCommands).toHaveLength(1);
+    expect(h.startedTurns).toHaveLength(1);
+    expect(h.wakeEnabledFor).toContain(ids.coordinator);
+
+    // Repeating the same assignmentId replays the existing worker without creating a duplicate.
+    const replay = await h.service.start({
+      assignmentId,
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Write FAQ",
+        prompt: "Write the launch FAQ from docs/notes.md.",
+      },
+    });
+    expect(replay.isError).toBe(false);
+    expect(replay.result).toMatchObject({ status: "started", title: "Write FAQ" });
+    expect(h.createdCommands).toHaveLength(1);
+    expect(h.startedTurns).toHaveLength(1);
+
+    // Per-Project propose-for-approval override forces proposals even at Full access.
+    const proposeHarness = harness({
+      coordinatorAccess: "full-access",
+      settings: {
+        coordinatorStarting: "start-without-asking",
+        coordinatorStartingByProject: { [ids.project]: "propose-for-approval" },
+      },
+    });
+    await proposeHarness.designateCoordinator();
+    const proposed = await proposeHarness.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: { operation: "start", title: "Review slides", prompt: "Review the slide deck." },
+    });
+    expect(proposed.isError).toBe(false);
+    expect(proposed.result).toMatchObject({ status: "proposed" });
+    expect(proposeHarness.createdCommands).toHaveLength(0);
+  });
+
+  it("refuses start in Plan, for non-coordinator or worker threads, for escaping folders, and under Strict taint at Full access", async () => {
+    const hPlan = harness({ coordinatorAccess: "plan" });
+    await hPlan.designateCoordinator();
+    expect(
+      await hPlan.service.start({
+        callerThreadId: String(ids.coordinator),
+        windowId: ids.window,
+        profileAllowsStart: true,
+        fields: { operation: "start", title: "Blocked in plan", prompt: "Should not start." },
+      }),
+    ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+
+    const hOrdinary = harness({ coordinatorAccess: "full-access" });
+    await hOrdinary.designateCoordinator();
+    expect(
+      await hOrdinary.service.start({
+        callerThreadId: String(ids.sibling),
+        windowId: ids.window,
+        profileAllowsStart: true,
+        fields: { operation: "start", title: "Not a coordinator", prompt: "Should not start." },
+      }),
+    ).toMatchObject({ isError: true, result: { status: "refused", reason: "unauthorized" } });
+
+    // Escaping workingDirectory is refused before creation.
+    expect(
+      await hOrdinary.service.start({
+        callerThreadId: String(ids.coordinator),
+        windowId: ids.window,
+        profileAllowsStart: true,
+        fields: {
+          operation: "start",
+          title: "Escape attempt",
+          prompt: "Try to escape folder.",
+          workingDirectory: "../outside",
+        },
+      }),
+    ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+
+    // Strict + outside-content mark refuses explicit Full access worker starts.
+    const hTainted = harness({
+      coordinatorAccess: "full-access",
+      strict: true,
+      markedThreadIds: new Set([String(ids.coordinator)]),
+    });
+    await hTainted.designateCoordinator();
+    expect(
+      await hTainted.service.start({
+        callerThreadId: String(ids.coordinator),
+        windowId: ids.window,
+        profileAllowsStart: true,
+        fields: {
+          operation: "start",
+          title: "Tainted full",
+          prompt: "Run at full.",
+          level: "full-access",
+        },
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "policy" },
+    });
+  });
+
+  it("exposes octant_threads start only to the designated Work coordinator outside Plan, and injects host-fact roster and notices", async () => {
+    const h = harness({ coordinatorAccess: "full-access" });
+    await h.designateCoordinator();
+
+    const makeTools = (threadId: WorkThreadId) =>
+      createThreadsTools({
+        mode: "work",
+        windowId: ids.window,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        service: { answer: vi.fn() },
+        source: {
+          list: () => [],
+          read: () => undefined,
+          readThread: () => undefined,
+          readState: () => undefined,
+        } as never,
+        coordinator: h.service,
+      });
+
+    const coordinatorDefs = makeTools(ids.coordinator).definitions;
+    expect(JSON.stringify(coordinatorDefs)).toContain('"start"');
+
+    const ordinaryDefs = makeTools(ids.sibling).definitions;
+    expect(JSON.stringify(ordinaryDefs)).not.toContain('"start"');
+
+    // Start a worker and confirm host-fact roster + one-shot state notice appear in contextFor.
+    await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Research pricing",
+        prompt: "Compare competitor pricing.",
+      },
+    });
+    const worker = [...h.threads.values()].find(
+      (thread) => String(thread.coordinatorThreadId) === String(ids.coordinator),
+    );
+    if (worker === undefined) throw new Error("expected worker");
+
+    h.threadStates.set(String(worker.id), "working");
+    h.service.sweep();
+    h.threadStates.set(String(worker.id), "waiting-for-person");
+    h.service.sweep();
+
+    const firstContext = h.service.contextFor(String(ids.coordinator));
+    expect(firstContext).toContain(`${String(worker.id)}@${String(ids.project)}`);
+    expect(firstContext).toContain("became waiting-for-person");
+    // Host facts never echo agent-written titles into coordinator context.
+    expect(firstContext).not.toContain("Research pricing");
+
+    // Notices are one-shot: next context read carries the roster without repeating the notice.
+    const secondContext = h.service.contextFor(String(ids.coordinator));
+    expect(secondContext).toContain(`${String(worker.id)}@${String(ids.project)}`);
+    expect(secondContext).not.toContain("became waiting-for-person");
+  });
+});

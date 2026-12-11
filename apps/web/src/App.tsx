@@ -3492,6 +3492,74 @@ function LaunchedShell(
             source,
             mode,
           );
+  const pairedComputerPortForwards = useMemo(() => {
+    const opener = remoteServerLiveOpener;
+    const registry = federation?.registry;
+    const deviceKeyStore = federation?.deviceKeyStore;
+    if (
+      opener === undefined ||
+      opener.openForward === undefined ||
+      opener.listForwards === undefined ||
+      opener.closeForward === undefined ||
+      registry === undefined ||
+      deviceKeyStore === undefined ||
+      pairedComputerCodeBridge === undefined ||
+      pairedComputerOrigin === undefined ||
+      pairedComputerName === undefined
+    ) {
+      return undefined;
+    }
+    const hostId = String(createHostId);
+    const hostName = pairedComputerName;
+    const origin = pairedComputerOrigin;
+    const bridge = pairedComputerCodeBridge;
+    const resolveHost = async () => {
+      const credential = (await registry.get(hostId))?.credential;
+      const connection = bridge.connection();
+      if (credential === undefined || connection === undefined) return undefined;
+      const deviceKey = createPairingDeviceKeyAdapter(deviceKeyStore, credential.keyId);
+      return {
+        hostId,
+        hostName,
+        origin,
+        credentialKeyId: credential.keyId,
+        issueSession: () => connection.issueServerProxySession(),
+        sign: (payload: string) => deviceKey.sign(payload),
+        ...(pairedComputerFetch === undefined || !isRemotePairingOrigin(origin)
+          ? {}
+          : { fetch: pairedComputerFetch }),
+      };
+    };
+    const unreachable = {
+      kind: "refused" as const,
+      message: `Can't reach ${hostName}. Check that it's on and on the same network.`,
+    };
+    const openForward = opener.openForward;
+    const listForwards = opener.listForwards;
+    const closeForward = opener.closeForward;
+    return {
+      open: async (target: number | RemoteServerGrantSource) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : openForward(host, target);
+      },
+      list: async () => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : listForwards(host);
+      },
+      close: async (forwardId: string) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : closeForward(host, forwardId);
+      },
+    };
+  }, [
+    remoteServerLiveOpener,
+    federation,
+    pairedComputerCodeBridge,
+    pairedComputerOrigin,
+    createHostId,
+    pairedComputerName,
+    pairedComputerFetch,
+  ]);
   const pairedComputersBridge = pairedComputersOf(props.hostBridge);
   const renderPairedComputerCodeStart =
     pairedComputerCodeBridge === undefined
@@ -3523,6 +3591,9 @@ function LaunchedShell(
                 {...(pairedComputerServerOpener === undefined
                   ? {}
                   : { openServer: pairedComputerServerOpener })}
+                {...(pairedComputerPortForwards === undefined
+                  ? {}
+                  : { portForwards: pairedComputerPortForwards })}
                 {...(pairedProject !== undefined &&
                 String(pairedProject.hostId) === String(createHostId)
                   ? { selectProjectRequest: pairedProject }
@@ -9399,6 +9470,7 @@ function LaunchedShell(
     paneId?: PaneId,
     extensionSelections?: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>,
     attachments?: ReadonlyArray<File>,
+    stay?: import("./composer/draftStartStay").DraftStartStay,
   ): Promise<boolean | void> | void {
     if (prompt === undefined || prompt.trim() === "") {
       const done = afterDraftKept(resetNewTaskDraft("chat", paneId), () => {
@@ -9425,6 +9497,9 @@ function LaunchedShell(
       undefined,
       modelOptionValues,
       paneId,
+      undefined,
+      undefined,
+      stay,
     );
   }
 
@@ -10487,6 +10562,7 @@ function LaunchedShell(
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
+    stay?: import("./composer/draftStartStay").DraftStartStay,
   ): Promise<boolean> {
     const typedClaim = typedSendClaim(prompt);
     const sentFromTodo = todoStartOfSentDraft(mode);
@@ -10495,16 +10571,33 @@ function LaunchedShell(
       (mode === "chat" || mode === "work" || mode === "code"
         ? controller.workspace?.activePaneIds[mode]
         : undefined);
-    setDraftCreating(true);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    setRailPlaceholder(undefined);
+    // A start the composer stays on (⌘↩) leaves the window on the draft: the
+    // thread is not opened, and a refusal goes to that composer, which is
+    // already the next draft.
+    let createdThreadId: string | undefined;
+    const showDraftError = (message: string | undefined): void => {
+      if (stay === undefined) setDraftError(message);
+      else if (message !== undefined)
+        stay.report({
+          status: "refused",
+          reason: message,
+          ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
+        });
+    };
+    if (stay === undefined) {
+      setDraftCreating(true);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setRailPlaceholder(undefined);
+    }
     let firstPromptAnnouncedFor: import("@octant/contracts").CodeThreadId | undefined;
     try {
       if (mode === "chat") {
         const draftSelection = preferredChatSelection;
         if (draftSelection === undefined && chatProviderGroups.length > 0) {
-          setDraftError("No visible Chat model is available. Re-enable a model in Settings first.");
+          showDraftError(
+            "No visible Chat model is available. Re-enable a model in Settings first.",
+          );
           return false;
         }
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
@@ -10514,28 +10607,40 @@ function LaunchedShell(
             ? undefined
             : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
         const submittedChatDraftGeneration = newTaskDrafts.generation(newThreadDraftScope("chat"));
-        const result = await chatController.execute({
-          kind: "create-chat-thread",
-          title,
-          ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
-          ...(issueContext === undefined ? {} : { issueContext }),
-          ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
-        });
+        const chatExecuteOptions = stay === undefined ? undefined : { silent: true as const };
+        const result = await chatController.execute(
+          {
+            kind: "create-chat-thread",
+            title,
+            ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
+            ...(issueContext === undefined ? {} : { issueContext }),
+            ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
+          },
+          chatExecuteOptions,
+        );
         if (result?.kind !== "thread-created") {
-          setDraftError(chatController.errorMessage ?? "The chat thread could not be created.");
+          showDraftError(
+            chatController.lastExecuteError.current ??
+              chatController.errorMessage ??
+              "The chat thread could not be created.",
+          );
           return false;
         }
+        createdThreadId = String(result.thread.id);
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
         // Clear the pane that submitted this create. Welcome panes cannot
         // become active, and another Chat pane can be current by the time
-        // create finishes, so the caller passes the submitting pane.
-        void resetNewTaskDraft(
-          "chat",
-          paneToReset,
-          "sent",
-          undefined,
-          submittedChatDraftGeneration,
-        );
+        // create finishes, so the caller passes the submitting pane. A start
+        // the composer stays on already cleared it for the next draft.
+        if (stay === undefined) {
+          void resetNewTaskDraft(
+            "chat",
+            paneToReset,
+            "sent",
+            undefined,
+            submittedChatDraftGeneration,
+          );
+        }
         let thread = result.thread;
         if (
           draftSelection !== undefined &&
@@ -10543,40 +10648,58 @@ function LaunchedShell(
             thread.modelId !== draftSelection.modelId ||
             modelOptionValues !== undefined)
         ) {
-          const changed = await chatController.execute({
-            kind: "change-chat-provider",
-            threadId: thread.id,
-            expectedVersion: thread.version,
-            providerInstanceId: draftSelection.providerInstanceId,
-            modelId: draftSelection.modelId,
-            ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
-          });
+          const changed = await chatController.execute(
+            {
+              kind: "change-chat-provider",
+              threadId: thread.id,
+              expectedVersion: thread.version,
+              providerInstanceId: draftSelection.providerInstanceId,
+              modelId: draftSelection.modelId,
+              ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
+            },
+            chatExecuteOptions,
+          );
           if (changed?.kind !== "thread-updated") {
-            if (
-              await openCreatedChatThread(
-                thread.id,
-                thread.title,
-                prompt,
-                undefined,
-                typedClaim.typedByPerson === true,
-              )
-            ) {
-              chatController.reportError(
-                "The selected Chat provider and model could not be applied. Retry from the open thread.",
-              );
-              seedOpenedComposerDraft(
-                "chat",
-                String(thread.id),
-                prompt,
-                false,
-                typedClaim.typedByPerson === true,
-              );
+            if (stay === undefined) {
+              if (
+                await openCreatedChatThread(
+                  thread.id,
+                  thread.title,
+                  prompt,
+                  undefined,
+                  typedClaim.typedByPerson === true,
+                )
+              ) {
+                chatController.reportError(
+                  "The selected Chat provider and model could not be applied. Retry from the open thread.",
+                );
+                seedOpenedComposerDraft(
+                  "chat",
+                  String(thread.id),
+                  prompt,
+                  false,
+                  typedClaim.typedByPerson === true,
+                );
+              }
+              return true;
             }
-            return true;
+            seedOpenedComposerDraft(
+              "chat",
+              String(thread.id),
+              prompt,
+              (images ?? []).length > 0,
+              typedClaim.typedByPerson === true,
+            );
+            showDraftError(
+              chatController.lastExecuteError.current ??
+                "The selected Chat provider and model could not be applied. Open the thread to retry.",
+            );
+            return false;
           }
           thread = changed.thread;
         }
         if (
+          stay === undefined &&
           !(await openCreatedChatThread(
             thread.id,
             thread.title,
@@ -10611,45 +10734,64 @@ function LaunchedShell(
             attachmentIds.length === 0 || chatClient === undefined
               ? thread.version
               : (await chatClient.thread(thread.id)).thread.version;
-          const sent = await chatController.execute({
-            kind: "send-chat-turn",
-            ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
-            ...(draftExtensionSelections.length === 0
-              ? {}
-              : { extensionSelections: draftExtensionSelections }),
-            threadId: thread.id,
-            expectedVersion,
-            prompt,
-            ...typedClaim,
-          });
+          const sent = await chatController.execute(
+            {
+              kind: "send-chat-turn",
+              ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+              ...(draftExtensionSelections.length === 0
+                ? {}
+                : { extensionSelections: draftExtensionSelections }),
+              threadId: thread.id,
+              expectedVersion,
+              prompt,
+              ...typedClaim,
+            },
+            chatExecuteOptions,
+          );
           if (sent === undefined) {
-            chatController.reportError(
-              "The first message could not be sent. Retry from the open thread.",
-            );
             seedOpenedComposerDraft(
               "chat",
               String(thread.id),
               prompt,
-              false,
+              stay !== undefined && (images ?? []).length > 0,
               typedClaim.typedByPerson === true,
             );
+            if (stay === undefined) {
+              chatController.reportError(
+                "The first message could not be sent. Retry from the open thread.",
+              );
+            } else {
+              showDraftError(
+                chatController.lastExecuteError.current ??
+                  "The thread was created, but its first message could not be sent.",
+              );
+            }
             // False keeps the files the welcome composer staged, so a failed
             // first send does not drop them along with the message.
             return false;
           }
-        } catch {
-          chatController.reportError(
-            "The first message could not be sent. Retry from the open thread.",
-          );
+        } catch (error) {
           seedOpenedComposerDraft(
             "chat",
             String(thread.id),
             prompt,
-            false,
+            stay !== undefined && (images ?? []).length > 0,
             typedClaim.typedByPerson === true,
           );
+          if (stay === undefined) {
+            chatController.reportError(
+              "The first message could not be sent. Retry from the open thread.",
+            );
+          } else {
+            showDraftError(
+              error instanceof Error && error.message !== ""
+                ? error.message
+                : "The thread was created, but its first message could not be sent.",
+            );
+          }
           return false;
         }
+        stay?.report({ status: "started", threadId: String(thread.id) });
       } else if (mode === "code") {
         const destinationHostId = refuseUnlessCreatableDestination({
           action: "create-code-thread",
@@ -10806,7 +10948,7 @@ function LaunchedShell(
         const destinationHostId = refuseUnlessCreatableDestination({
           action: "create-work-thread",
           requiredCapability: "work",
-          onRefuse: (reason) => setDraftError(reason),
+          onRefuse: (reason) => showDraftError(reason),
         });
         if (destinationHostId === undefined) return false;
         const providerInstanceId = workProviderChoice?.instanceId;
@@ -10825,19 +10967,19 @@ function LaunchedShell(
           // Verify a provider is ready before making a folder on disk so a
           // refused start never leaves an empty scratch folder behind.
           if (providerInstanceId === undefined || modelId === undefined) {
-            setDraftError(
+            showDraftError(
               "No provider is available. Configure a provider before starting a thread.",
             );
             return false;
           }
           const createdScratch = await projectController.createScratch(title, destinationHostId);
           if (createdScratch.status === "refused") {
-            setDraftError(createdScratch.message);
+            showDraftError(createdScratch.message);
             return false;
           }
           const latestRevision = createdScratch.project.bindingHistory.at(-1);
           if (latestRevision === undefined) {
-            setDraftError("The thread's folder is not available.");
+            showDraftError("The thread's folder is not available.");
             return false;
           }
           project = {
@@ -10863,7 +11005,7 @@ function LaunchedShell(
             activeProject: activeWorkProject,
           });
           if (resolution.kind === "unresolved-selection") {
-            setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+            showDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
             return false;
           }
           const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
@@ -10881,11 +11023,11 @@ function LaunchedShell(
                   }
                 : undefined;
           if (project === undefined) {
-            setDraftError("No active Work Project is available.");
+            showDraftError("No active Work Project is available.");
             return false;
           }
           if (providerInstanceId === undefined || modelId === undefined) {
-            setDraftError(
+            showDraftError(
               "No provider is available. Configure a provider before starting a thread.",
             );
             return false;
@@ -10908,16 +11050,19 @@ function LaunchedShell(
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
-          setDraftError("The thread could not be created.");
+          showDraftError("The thread could not be created.");
           return false;
         }
+        createdThreadId = String(created.thread.id);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
-        await controller.openWorkThread(
-          created.thread.id,
-          created.thread.title,
-          undefined,
-          created.thread.projectId,
-        );
+        if (stay === undefined) {
+          await controller.openWorkThread(
+            created.thread.id,
+            created.thread.title,
+            undefined,
+            created.thread.projectId,
+          );
+        }
         if (scratchWarning !== undefined) {
           threadNotices.say(String(created.thread.id), {
             tone: "warning",
@@ -10926,6 +11071,7 @@ function LaunchedShell(
         }
         await workNavigation.refresh();
         let firstTurnFailed = false;
+        let firstTurnFailureReason: string | undefined;
         try {
           const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
           const started = await workTurnClient.startFirstTurn({
@@ -10958,8 +11104,13 @@ function LaunchedShell(
               : { threadMentionIds }),
           });
           firstTurnFailed = started.kind !== "accepted";
-        } catch {
+          if (started.kind !== "accepted" && started.message !== "") {
+            firstTurnFailureReason = started.message;
+          }
+        } catch (error) {
           firstTurnFailed = true;
+          firstTurnFailureReason =
+            error instanceof Error && error.message !== "" ? error.message : undefined;
         }
         if (firstTurnFailed) {
           seedOpenedComposerDraft(
@@ -10969,6 +11120,16 @@ function LaunchedShell(
             (images ?? []).length > 0,
             typedClaim.typedByPerson === true,
           );
+          if (stay !== undefined) {
+            showDraftError(
+              firstTurnFailureReason ??
+                "The thread was created, but its first turn could not be started.",
+            );
+            return false;
+          }
+        } else if (stay !== undefined) {
+          void workNavigation.refresh();
+          stay.report({ status: "started", threadId: String(created.thread.id) });
         }
       }
       return true;
@@ -10986,11 +11147,13 @@ function LaunchedShell(
         error instanceof Error && error.message.trim() !== ""
           ? error.message
           : "Review the provider and project status.";
-      setDraftError(`The thread could not be created. ${detail}`);
+      showDraftError(`The thread could not be created. ${detail}`);
       return false;
     } finally {
-      setDraftCreating(false);
-      setDraftPendingMessage(undefined);
+      if (stay === undefined) {
+        setDraftCreating(false);
+        setDraftPendingMessage(undefined);
+      }
     }
   }
 

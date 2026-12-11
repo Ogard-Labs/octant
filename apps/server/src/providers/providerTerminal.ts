@@ -9,6 +9,7 @@ import { acpAgentProfile } from "@octant/contracts/acp-agent-profiles";
 import { isAcpAgentInstance, providerTerminalName } from "@octant/domain";
 import { acpRunsOnOwnHome, sanitizeAcpEnvironment } from "./acpProcess";
 import { acpProviderProfiles, type AcpProviderKind, type AcpSessionMode } from "./acpProfiles";
+import { codexInteractiveTerminalArgs } from "./codexProcess";
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import { launchOwnChannels, providerSwitchesApply } from "./providerOwnChannels";
 import { resolveProviderToolingAccount } from "./providerToolingAccount";
@@ -121,16 +122,20 @@ function toolingProgram(
   instance: ProviderInstance,
   input: Parameters<typeof resolveProviderTerminal>[0],
 ): Program | undefined {
+  const channels = terminalOwnChannels(instance.driverKind, input);
   const account = resolveProviderToolingAccount(
     instance,
     input.hostEnvironment,
     input.homeDirectory,
     input.strict,
-    terminalOwnChannels(instance.driverKind, input),
+    channels,
   );
-  return account === undefined
-    ? undefined
-    : { binary: account.binary, args: [], environment: account.environment };
+  if (account === undefined) return undefined;
+  const args =
+    instance.driverKind === "codex"
+      ? codexInteractiveTerminalArgs(channels, input.hostEnvironment)
+      : [];
+  return { binary: account.binary, args, environment: account.environment };
 }
 
 /**

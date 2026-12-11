@@ -528,6 +528,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           wake,
         })),
+      onSetCoordinatorWake: (threadId, wake) =>
+        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+          kind: "set-work-thread-coordinator-wake",
+          threadId: decodeWorkThreadId(threadId),
+          expectedVersion,
+          wake,
+        })),
       onPinInPane: actions.pinWorkThreadInPane,
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });

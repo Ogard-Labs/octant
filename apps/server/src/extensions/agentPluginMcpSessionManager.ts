@@ -1,8 +1,9 @@
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { access, open } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, delimiter, isAbsolute, join, relative } from "node:path";
+import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, isAbsolute, join, relative, win32 } from "node:path";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import type { AnySchema, ValidateFunction } from "ajv";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
 import type {
@@ -40,7 +41,10 @@ import {
   connectorAppPageDigest,
   type ConnectorAppCapture,
 } from "../persistence/threadConnectorAppStore";
-import { prepareAgentPluginMcpRuntime } from "./agentPluginMcpRuntime";
+import {
+  approvedWindowsMcpHostDirectories,
+  prepareAgentPluginMcpRuntime,
+} from "./agentPluginMcpRuntime";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { recordShieldWatcherLabels } from "../providers/appManagedToolTaint";
@@ -177,8 +181,10 @@ export interface AgentPluginMcpSessionManagerOptions {
   readonly idleTimeoutMs?: number;
   readonly stdioSupervisor?: Pick<ExtensionSupervisor, "startInteractive">;
   readonly baseEnv?: Readonly<Record<string, string>>;
-  /** The host platform; the macOS profile is the one that cannot run a launcher script. */
+  /** The host platform; determines which confinement profile and executable checks apply. */
   readonly platform?: NodeJS.Platform;
+  /** Creates a fresh private temporary directory for a confined Windows MCP launch. */
+  readonly createTemporaryDirectory?: () => Promise<string>;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
   /** Decides a call a connector app's page asked for; without it every such call is declined. */
   readonly authorizeAppToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
@@ -229,6 +235,7 @@ export class AgentPluginMcpSessionManager {
   readonly #stdioSupervisor: Pick<ExtensionSupervisor, "startInteractive"> | undefined;
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
+  readonly #createTemporaryDirectory: (() => Promise<string>) | undefined;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
   readonly #authorizeAppToolCall: AgentPluginMcpSessionManagerOptions["authorizeAppToolCall"];
   readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
@@ -309,8 +316,9 @@ export class AgentPluginMcpSessionManager {
     this.#toolCallTimeoutMs = boundedTimeout(options.toolCallTimeoutMs, 30_000, 60_000);
     this.#idleTimeoutMs = boundedTimeout(options.idleTimeoutMs, 5 * 60_000, 30 * 60_000);
     this.#stdioSupervisor = options.stdioSupervisor;
-    this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
+    this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment(this.#platform);
+    this.#createTemporaryDirectory = options.createTemporaryDirectory;
     this.#authorizeToolCall = options.authorizeToolCall;
     this.#authorizeAppToolCall = options.authorizeAppToolCall;
     this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
@@ -1484,10 +1492,15 @@ export class AgentPluginMcpSessionManager {
     )
       return;
     const launch =
-      withSecrets.transport === "stdio" && !isAbsolute(withSecrets.command)
+      withSecrets.transport === "stdio" &&
+      !isAbsoluteForPlatform(withSecrets.command, this.#platform)
         ? {
             ...withSecrets,
-            command: await resolveApprovedExecutable(withSecrets.command, this.#baseEnv.PATH),
+            command: await resolveApprovedExecutable(
+              withSecrets.command,
+              this.#baseEnv.PATH,
+              this.#platform,
+            ),
           }
         : withSecrets;
     if (
@@ -1527,6 +1540,9 @@ export class AgentPluginMcpSessionManager {
                 supervisor: this.#stdioSupervisor,
                 target,
                 platform: this.#platform,
+                ...(this.#createTemporaryDirectory === undefined
+                  ? {}
+                  : { createTemporaryDirectory: this.#createTemporaryDirectory }),
                 ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
                 ...(target.exclusive === true
                   ? {
@@ -2132,15 +2148,54 @@ async function prepareMcpTool(
   }
 }
 
-export function approvedAgentPluginMcpBaseEnvironment(): Readonly<Record<string, string>> {
+export function approvedAgentPluginMcpBaseEnvironment(
+  platform: NodeJS.Platform = process.platform,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Readonly<Record<string, string>> {
+  if (platform === "win32") {
+    const rawSystemRoot = Object.entries(environment).find(
+      ([key, value]) => key.toUpperCase() === "SYSTEMROOT" && value !== undefined && value !== "",
+    )?.[1];
+    const systemRoot =
+      rawSystemRoot === undefined
+        ? "C:\\Windows"
+        : (windowsNativePath(rawSystemRoot) ?? "C:\\Windows");
+    return {
+      PATH: approvedWindowsMcpHostDirectories(environment).join(";"),
+      SystemRoot: systemRoot,
+    };
+  }
   return {
     HOME: homedir(),
     PATH: ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter),
   };
 }
 
-async function resolveApprovedExecutable(command: string, approvedPath: string | undefined) {
-  if (isAbsolute(command)) return command;
+function isAbsoluteForPlatform(path: string, platform: NodeJS.Platform): boolean {
+  return platform === "win32" ? windowsNativePath(path) !== undefined : isAbsolute(path);
+}
+
+async function resolveApprovedExecutable(
+  command: string,
+  approvedPath: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+) {
+  if (isAbsoluteForPlatform(command, platform)) return command;
+  if (platform === "win32") {
+    const exeName = /\.exe$/iu.test(command) ? command : `${command}.exe`;
+    for (const directory of (approvedPath ?? "").split(";")) {
+      const normalizedDirectory = windowsNativePath(directory);
+      if (normalizedDirectory === undefined) continue;
+      const candidate = win32.join(normalizedDirectory, exeName);
+      try {
+        const meta = await stat(candidate);
+        if (meta.isFile()) return candidate;
+      } catch {
+        // Continue through the fixed, reviewed Windows search path.
+      }
+    }
+    throw new Error(`MCP stdio executable ${command} is unavailable on the approved host path.`);
+  }
   for (const directory of (approvedPath ?? "").split(delimiter)) {
     if (!isAbsolute(directory)) continue;
     const candidate = join(directory, command);
@@ -2216,13 +2271,14 @@ function supervisedStdioProcessPort(input: {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive">;
   readonly target: AgentPluginMcpSessionKey;
   readonly platform: NodeJS.Platform;
+  readonly createTemporaryDirectory?: () => Promise<string>;
   readonly egressHosts?: ReadonlyArray<string>;
   /** Returns a release, or undefined when another process already holds the one slot. */
   readonly exclusive?: { readonly acquire: () => (() => void) | undefined };
 }): AgentPluginMcpStdioProcessPort {
   return {
     start: async (launch, signal) => {
-      if (!isAbsolute(launch.command)) {
+      if (!isAbsoluteForPlatform(launch.command, input.platform)) {
         throw new Error("MCP stdio command was not resolved before supervisor admission.");
       }
       const pluginRoot = launch.env.PLUGIN_ROOT;
@@ -2230,15 +2286,27 @@ function supervisedStdioProcessPort(input: {
       if (
         typeof pluginRoot !== "string" ||
         typeof pluginData !== "string" ||
-        !isAbsolute(pluginRoot) ||
-        !isAbsolute(pluginData)
+        !isAbsoluteForPlatform(pluginRoot, input.platform) ||
+        !isAbsoluteForPlatform(pluginData, input.platform)
       ) {
         throw new Error("MCP stdio sandbox roots are unavailable.");
+      }
+      if (input.platform === "win32") {
+        if (input.egressHosts !== undefined) {
+          throw new Error(
+            "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
+          );
+        }
+        if (!/\.exe$/iu.test(launch.command)) {
+          throw new Error(
+            "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
+          );
+        }
       }
       if (input.platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
         throw new Error(pythonLauncherRefusal(launch.name, launch.command));
       }
-      const insidePlugin = isContainedPath(pluginRoot, launch.command);
+      const insidePlugin = isContainedPathForPlatform(pluginRoot, launch.command, input.platform);
       if (
         (insidePlugin || input.platform === "darwin") &&
         (await startsWithShebang(launch.command))
@@ -2255,8 +2323,27 @@ function supervisedStdioProcessPort(input: {
           "This connector keeps one login for the whole computer and is already running for another thread. It frees up when that thread's connection closes.",
         );
       }
+      let windowsTemporaryDirectory: string | undefined;
+      const removeWindowsTemporaryDirectory = async () => {
+        if (windowsTemporaryDirectory === undefined) return;
+        const directory = windowsTemporaryDirectory;
+        windowsTemporaryDirectory = undefined;
+        if (process.platform === "win32" || input.createTemporaryDirectory === undefined) {
+          await rm(directory, {
+            recursive: true,
+            force: true,
+            ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+          }).catch(() => undefined);
+        }
+      };
       let proxy: Awaited<ReturnType<typeof startHostAllowListProxy>> | undefined;
       try {
+        if (input.platform === "win32") {
+          windowsTemporaryDirectory =
+            input.createTemporaryDirectory !== undefined
+              ? await input.createTemporaryDirectory()
+              : await createWindowsMcpTemporaryDirectory();
+        }
         proxy =
           input.egressHosts === undefined
             ? undefined
@@ -2265,48 +2352,72 @@ function supervisedStdioProcessPort(input: {
                 ...(input.platform === "linux" ? { transport: "unix-socket" as const } : {}),
               });
       } catch (error) {
-        // No process started, so the one slot must not stay taken.
+        // No process started, so the one slot and temp folder must not stay taken.
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw error;
       }
       const proxyAddress =
         proxy === undefined ? undefined : `http://127.0.0.1:${String(proxy.port)}`;
+      const entryPoint = insidePlugin
+        ? launch.command
+        : input.platform === "win32"
+          ? win32.join(pluginRoot, input.target.configurationEntryPoint)
+          : join(pluginRoot, input.target.configurationEntryPoint);
       const sandbox =
-        input.platform === "linux"
+        input.platform === "win32" && windowsTemporaryDirectory !== undefined
           ? ({
-              kind: "linux-bubblewrap",
+              kind: "windows-appcontainer",
               scope: input.target.scope,
-              allowRead: [pluginRoot, pluginData, launch.cwd],
+              allowRead:
+                isContainedPathForPlatform(pluginData, launch.cwd, "win32") ||
+                isContainedPathForPlatform(pluginRoot, launch.cwd, "win32")
+                  ? [pluginRoot]
+                  : [pluginRoot, launch.cwd],
               allowWrite: [pluginData],
+              temporaryDirectory: windowsTemporaryDirectory,
               allowNetwork: false,
-              ...(proxy?.endpoint?.kind === "unix-socket"
-                ? { egressProxySocketPath: proxy.endpoint.path }
-                : {}),
             } as const)
-          : ({
-              kind: "macos-seatbelt",
-              scope: input.target.scope,
-              allowRead: [pluginRoot, pluginData, launch.cwd],
-              allowWrite: [pluginData],
-              allowNetwork: false,
-              ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
-            } as const);
+          : input.platform === "linux"
+            ? ({
+                kind: "linux-bubblewrap",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy?.endpoint?.kind === "unix-socket"
+                  ? { egressProxySocketPath: proxy.endpoint.path }
+                  : {}),
+              } as const)
+            : ({
+                kind: "macos-seatbelt",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
+              } as const);
       const runtime: ExtensionRuntimeStartInput = {
         extensionId: input.target.extensionId,
         packageId: input.target.packageId,
         componentId: input.target.componentId,
         version: input.target.version,
         digest: input.target.digest,
-        entryPoint: isContainedPath(pluginRoot, launch.command)
-          ? launch.command
-          : join(pluginRoot, input.target.configurationEntryPoint),
+        entryPoint,
         command: launch.command,
         args: launch.args,
         cwd: launch.cwd,
         env: {
           ...launch.env,
           HOME: pluginData,
-          TMPDIR: pluginData,
+          TMPDIR: windowsTemporaryDirectory ?? pluginData,
+          ...(windowsTemporaryDirectory === undefined
+            ? {}
+            : {
+                USERPROFILE: pluginData,
+                TEMP: windowsTemporaryDirectory,
+                TMP: windowsTemporaryDirectory,
+              }),
           ...(proxyAddress === undefined
             ? {}
             : {
@@ -2326,12 +2437,14 @@ function supervisedStdioProcessPort(input: {
         started = await input.supervisor.startInteractive(runtime, signal);
       } catch (error) {
         await proxy?.stop();
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw error;
       }
       if (started.process.stdin === undefined || started.process.stdout === undefined) {
         await started.process.stop().catch(() => undefined);
         await proxy?.stop();
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw new Error("Supervised MCP process did not expose stdio.");
       }
@@ -2343,18 +2456,27 @@ function supervisedStdioProcessPort(input: {
             await started.process.stop();
           } finally {
             await proxy?.stop();
+            await removeWindowsTemporaryDirectory();
             release?.();
           }
         },
         once: (_event, listener) =>
           started.process.once("exit", () => {
             void proxy?.stop();
+            void removeWindowsTemporaryDirectory();
             release?.();
             listener();
           }),
       };
     },
   };
+}
+
+async function createWindowsMcpTemporaryDirectory(): Promise<string> {
+  const base =
+    process.platform === "win32" ? realpathSync.native(tmpdir()) : await realpath(tmpdir());
+  const created = await mkdtemp(join(base, "octant-mcp-tmp-"));
+  return process.platform === "win32" ? realpathSync.native(created) : created;
 }
 
 /**
@@ -2425,7 +2547,18 @@ function authorityScopeKey(scope: ExtensionEffectiveSnapshot["scope"]): string {
   ].join("\u0000");
 }
 
-function isContainedPath(root: string, candidate: string): boolean {
+function isContainedPathForPlatform(
+  root: string,
+  candidate: string,
+  platform: NodeJS.Platform,
+): boolean {
+  if (platform === "win32") {
+    const normalizedRoot = windowsNativePath(root);
+    const normalizedCandidate = windowsNativePath(candidate);
+    if (normalizedRoot === undefined || normalizedCandidate === undefined) return false;
+    const child = win32.relative(normalizedRoot.toLowerCase(), normalizedCandidate.toLowerCase());
+    return child === "" || (!win32.isAbsolute(child) && !child.split("\\").includes(".."));
+  }
   if (!isAbsolute(root) || !isAbsolute(candidate)) return false;
   const child = relative(root, candidate);
   return child === "" || (!isAbsolute(child) && !child.split(/[\\/]/).includes(".."));
