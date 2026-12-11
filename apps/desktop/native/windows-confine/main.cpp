@@ -492,6 +492,74 @@ private:
   std::vector<SavedEnvVar> saved_;
 };
 
+// Windows AppContainer process creation (BasepAppContainerEnvironmentExtension)
+// queries baseline profile/system variables (such as LOCALAPPDATA) in the
+// environment block and fails with ERROR_ENVVAR_NOT_FOUND (203) when a
+// stripped extension environment omits them. Build an explicit Unicode block
+// from the caller's environment, filling only missing baseline keys from
+// already-granted sandbox paths and the SystemRoot drive (never host profile
+// paths or secrets).
+std::vector<wchar_t> build_appcontainer_child_environment(const Options& options) {
+  std::vector<std::pair<std::wstring, std::wstring>> entries;
+  LPWCH raw = GetEnvironmentStringsW();
+  if (raw == nullptr) return {};
+  for (const wchar_t* cursor = raw; *cursor != L'\0';) {
+    const std::wstring entry(cursor);
+    cursor += entry.size() + 1;
+    const size_t start = !entry.empty() && entry[0] == L'=' ? 1 : 0;
+    const size_t eq = entry.find(L'=', start);
+    if (eq == std::wstring::npos) continue;
+    entries.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
+  }
+  FreeEnvironmentStringsW(raw);
+
+  auto find_value = [&](const wchar_t* name) -> const std::wstring* {
+    for (const auto& pair : entries) {
+      if (CompareStringOrdinal(pair.first.c_str(), -1, name, -1, TRUE) == CSTR_EQUAL) {
+        return &pair.second;
+      }
+    }
+    return nullptr;
+  };
+
+  const std::wstring* temp_value = find_value(L"TEMP");
+  const std::wstring* profile_value = find_value(L"USERPROFILE");
+  const std::wstring* sysroot_value = find_value(L"SYSTEMROOT");
+  const std::wstring fallback_dir =
+    temp_value != nullptr && !temp_value->empty()
+      ? *temp_value
+      : (profile_value != nullptr && !profile_value->empty() ? *profile_value : options.cwd);
+  const std::wstring home_dir =
+    profile_value != nullptr && !profile_value->empty() ? *profile_value : fallback_dir;
+  const std::wstring sys_drive =
+    sysroot_value != nullptr && sysroot_value->size() >= 2 && (*sysroot_value)[1] == L':'
+      ? sysroot_value->substr(0, 2)
+      : L"C:";
+
+  if (find_value(L"LOCALAPPDATA") == nullptr) entries.emplace_back(L"LOCALAPPDATA", fallback_dir);
+  if (find_value(L"APPDATA") == nullptr) entries.emplace_back(L"APPDATA", home_dir);
+  if (find_value(L"SYSTEMDRIVE") == nullptr) entries.emplace_back(L"SYSTEMDRIVE", sys_drive);
+  if (home_dir.size() >= 3 && home_dir[1] == L':') {
+    if (find_value(L"HOMEDRIVE") == nullptr) entries.emplace_back(L"HOMEDRIVE", home_dir.substr(0, 2));
+    if (find_value(L"HOMEPATH") == nullptr) entries.emplace_back(L"HOMEPATH", home_dir.substr(2));
+  }
+  if (entries.empty()) return {};
+
+  std::sort(entries.begin(), entries.end(), [](const auto& left, const auto& right) {
+    return CompareStringOrdinal(left.first.c_str(), -1, right.first.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+  });
+
+  std::vector<wchar_t> block;
+  for (const auto& pair : entries) {
+    block.insert(block.end(), pair.first.begin(), pair.first.end());
+    block.push_back(L'=');
+    block.insert(block.end(), pair.second.begin(), pair.second.end());
+    block.push_back(L'\0');
+  }
+  block.push_back(L'\0');
+  return block;
+}
+
 class Container {
 public:
   ~Container() { release(); }
@@ -756,10 +824,17 @@ int run(const Options& options) {
     command_line += quote(argument);
   }
   startup.lpAttributeList = attributes;
+  std::vector<wchar_t> child_env =
+    options.full_access ? std::vector<wchar_t>{} : build_appcontainer_child_environment(options);
   PROCESS_INFORMATION process{};
-  const BOOL created = CreateProcessW(options.command[0].c_str(), command_line.data(), nullptr, nullptr,
-    inherited_handles.empty() ? FALSE : TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, nullptr,
-    options.cwd.c_str(), &startup.StartupInfo, &process);
+  BOOL created = FALSE;
+  {
+    std::unique_ptr<ScopedRealUserProfileEnv> broker_profile_env;
+    if (!options.full_access) broker_profile_env = std::make_unique<ScopedRealUserProfileEnv>();
+    created = CreateProcessW(options.command[0].c_str(), command_line.data(), nullptr, nullptr,
+      inherited_handles.empty() ? FALSE : TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+      child_env.empty() ? nullptr : child_env.data(), options.cwd.c_str(), &startup.StartupInfo, &process);
+  }
   held_executable.release();
   if (!created) {
     report(L"could not start the command", GetLastError());
