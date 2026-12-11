@@ -299,7 +299,7 @@
   width: 100%;
   max-width: 160px;
   height: 24px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__metric .cmetric-sparkline-line {
@@ -1855,7 +1855,7 @@
 }
 
 .canvas-block__table-pin[aria-pressed="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__table-pin:hover,
@@ -2029,7 +2029,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2087,7 +2087,7 @@
 }
 
 .canvas-block__row-comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__row-comment-marker:hover,
@@ -3799,7 +3799,7 @@
 }
 
 .canvas-block__comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* Focus takes the hover fill: a marker that already shows its count has no
