@@ -42,7 +42,6 @@ import {
 import type { useContextController } from "../context/useContextController";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
-import type { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
@@ -252,7 +251,11 @@ export interface ThreadPaneContainerProps {
   readonly isNarrow: boolean;
   readonly lastSelectedHealthyHostId?: HostId;
   readonly linearClient: NonNullable<WorkspaceViewProps["linearClient"]>;
-  readonly machineChanges: ReturnType<typeof useMachineChangeFeed>;
+  readonly codeNavigationRevision: number;
+  readonly workNavigationRevision: number;
+  readonly activeModeNavigationRevision: number;
+  readonly pendingRequestSettingsKey: string;
+  readonly pendingRequestWorkspaceKey: string;
   readonly memoryRevision: number;
   readonly navigation: ShellNavigationModel;
   readonly pendingDraftBranch?: string;
@@ -350,7 +353,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     isNarrow,
     lastSelectedHealthyHostId,
     linearClient,
-    machineChanges,
+    codeNavigationRevision,
+    workNavigationRevision,
+    activeModeNavigationRevision,
+    pendingRequestSettingsKey,
+    pendingRequestWorkspaceKey,
     memoryRevision,
     threadsNeedingYou,
     threadsWorking,
@@ -585,6 +592,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     chatClient,
     computerUseClient,
     contextClient,
+    desktopPaneClient,
     extensionClient,
     folderBrowseClient,
     followUpSuggestionClient,
@@ -621,20 +629,20 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         : {
             pendingRequestClient,
             answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
-            feedRevision: machineChanges.codeNavigation,
+            feedRevision: codeNavigationRevision,
             modes: ["code"],
-            settings,
-            workspace,
+            settings: pendingRequestSettingsKey,
+            workspace: pendingRequestWorkspaceKey,
           },
     [
       chatClient,
       codeClient,
-      machineChanges.codeNavigation,
+      codeNavigationRevision,
       pendingRequestClient,
-      settings,
+      pendingRequestSettingsKey,
+      pendingRequestWorkspaceKey,
       workRequestClient,
       workTurnClient,
-      workspace,
     ],
   );
   // A draft only: the quote lands in a clean composer in the same Project and
@@ -894,8 +902,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     workThreads={workNavigation.bootstrap?.threads ?? []}
                     onWorkThreadUpdated={workNavigation.applyThread}
                     workTurnClient={workTurnClient}
-                    workChangeRevision={machineChanges.workNavigation}
-                    sideTaskNavigationRevision={machineChanges[`${activeMode}Navigation`]}
+                    workChangeRevision={workNavigationRevision}
+                    sideTaskNavigationRevision={activeModeNavigationRevision}
                     workRequestClient={workRequestClient}
                     workOverviewClient={workOverviewClient}
                     workResearchClient={workResearchClient}
@@ -919,6 +927,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       setUsageOpen(true);
                     }}
                     browserAutomationClient={browserAutomationClient}
+                    {...(desktopPaneClient === undefined ? {} : { desktopPaneClient })}
                     computerUseClient={computerUseClient}
                     onComputerUseSessionChange={onComputerUseSessionChange}
                     isNarrow={isNarrow}

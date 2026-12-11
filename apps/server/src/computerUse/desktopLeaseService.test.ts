@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -1217,7 +1225,8 @@ describe("desktop lease service", () => {
     expect(runningDesktops(fake.backend)).toBe(1);
 
     // A file leaves the machine for a placement off it, Full access included.
-    // Only Linux can verify the open handle's path; elsewhere transfer refuses `path-unverifiable`.
+    // Linux (`/proc/self/fd`) and macOS (`O_NOFOLLOW_ANY`) both prove the open
+    // handle's path; elsewhere transfer refuses `path-unverifiable`.
     state.recipes.set(threadC, inPlacement("other-machine", cloudCredential));
     const away = await acquired(service, threadC);
     writeFileSync(join(checkout, "app.bin"), "built app");
@@ -1227,7 +1236,7 @@ describe("desktop lease service", () => {
       leaseId: away,
       path: "app.bin",
     });
-    if (process.platform === "linux") {
+    if (process.platform === "linux" || process.platform === "darwin") {
       expect(transferResult).toMatchObject({ status: "delivered" });
       expect(state.askedTransfers.map((request) => request.asks)).toEqual(["off-machine"]);
       expect(state.askedTransfers[0]?.provider).toMatchObject({ locality: "cloud", billed: false });
@@ -1566,526 +1575,557 @@ function sentEvents(connection: SqliteConnection) {
   ).map((row) => ({ actor: row.actor_kind, payload: JSON.parse(row.payload_json) as unknown }));
 }
 
-// Only Linux names the file an open handle reached; elsewhere every read
-// refuses `path-unverifiable`, which the artifact read's own suite covers.
-describe.runIf(process.platform === "linux")("desktop artifact transfer", () => {
-  it("sends one checkout-relative file and journals its path, size, and SHA-256 before delivery", async () => {
-    const fake = createFakeDesktopProvider();
-    let journaledFirst = false;
-    const watching: DesktopProvider = {
-      ...fake.provider,
-      deliver: async (handle, name, bytes) => {
-        journaledFirst = sentEvents(harness.connection).length === 1;
-        return fake.provider.deliver(handle, name, bytes);
-      },
-    };
-    const harness = host({ providers: [{ provider: watching }] });
-    const { service, checkout, connection } = harness;
-    const backend = fake.backend;
-    mkdirSync(join(checkout, "dist"));
-    writeFileSync(join(checkout, "dist", "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-
-    const result = await service.transfer({
-      owner: code(threadA),
-      actor: agentOf(threadA),
-      leaseId,
-      path: "./dist//app.bin",
-    });
-
-    const artifact = {
-      path: "dist/app.bin",
-      name: "app.bin",
-      size: 9,
-      sha256: sha256("built app"),
-    };
-    expect(result).toEqual({ status: "delivered", artifact });
-    expect(backend.delivered()).toEqual([
-      {
-        resource: expect.any(String),
-        name: "app.bin",
-        bytes: new TextEncoder().encode("built app"),
-      },
-    ]);
-    expect(sentEvents(connection)).toEqual([
-      {
-        actor: "agent",
-        payload: { leaseId, owner: code(threadA), providerId: "fake-desktop", ...artifact },
-      },
-    ]);
-    expect(journaledFirst).toBe(true);
-    // The lease's history still replays after a transfer, so release verifies as before.
-    await expect(
-      service.release({ owner: code(threadA), actor: person, leaseId }),
-    ).resolves.toMatchObject({ status: "released" });
-  });
-
-  it("refuses absolute, escaping, symlinked, .git, oversized, and non-file paths without sending anything", async () => {
-    const { service, backend, checkout, connection } = host();
-    const outside = join(checkout, "..", "outside.txt");
-    writeFileSync(outside, "host secret");
-    mkdirSync(join(checkout, "dist"));
-    writeFileSync(join(checkout, "dist", "app.bin"), "built app");
-    symlinkSync(outside, join(checkout, "dist", "escape.bin"));
-    symlinkSync(join(checkout, "dist", "app.bin"), join(checkout, "dist", "inside.bin"));
-    symlinkSync(join(checkout, "dist"), join(checkout, "linked"));
-    mkdirSync(join(checkout, ".git"));
-    writeFileSync(join(checkout, ".git", "config"), "[remote]");
-    // Sparse: one byte over the limit costs no disk.
-    writeFileSync(join(checkout, "dist", "huge.bin"), "");
-    truncateSync(join(checkout, "dist", "huge.bin"), DESKTOP_ARTIFACT_MAXIMUM_BYTES + 1);
-    const leaseId = await acquired(service, threadA);
-    const send = (path: string) =>
-      service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path });
-
-    for (const [path, reason] of [
-      [outside, "path-absolute"],
-      ["../outside.txt", "path-escapes-root"],
-      ["dist/../../outside.txt", "path-escapes-root"],
-      ["dist/escape.bin", "path-symlink"],
-      ["dist/inside.bin", "path-symlink"],
-      ["linked/app.bin", "path-symlink"],
-      [".git/config", "path-in-git"],
-      ["dist/huge.bin", "too-large"],
-      ["dist", "not-a-file"],
-      ["dist/missing.bin", "not-found"],
-      ["", "path-invalid"],
-    ] as const) {
-      await expect(send(path)).resolves.toEqual({ status: "refused", reason });
-    }
-    expect(backend.calls()).not.toContain("deliver");
-    expect(sentEvents(connection)).toEqual([]);
-  });
-
-  it("refuses in Plan, and below Full access asks with the path, size, hash, and destination", async () => {
-    const { service, state, backend, checkout, connection } = host({
-      executionPolicy: "approval-gated",
-    });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
-
-    state.answer = "declined";
-    await expect(service.transfer(fromAgent)).resolves.toEqual({
-      status: "refused",
-      reason: "declined",
-    });
-    expect(state.askedTransfers).toEqual([
-      {
-        owner: code(threadA),
-        leaseId,
-        provider: {
-          providerId: "fake-desktop",
-          displayName: "Fake desktop",
-          locality: "host-local",
-          billed: false,
+// Linux (`/proc/self/fd`) and macOS (`O_NOFOLLOW_ANY`) both verify where an
+// open handle landed; elsewhere reads refuse `path-unverifiable`, which the
+// artifact read's own suite covers.
+describe.runIf(process.platform === "linux" || process.platform === "darwin")(
+  "desktop artifact transfer",
+  () => {
+    it("sends one checkout-relative file and journals its path, size, and SHA-256 before delivery", async () => {
+      const fake = createFakeDesktopProvider();
+      let journaledFirst = false;
+      const watching: DesktopProvider = {
+        ...fake.provider,
+        deliver: async (handle, name, bytes) => {
+          journaledFirst = sentEvents(harness.connection).length === 1;
+          return fake.provider.deliver(handle, name, bytes);
         },
-        asks: "in-thread",
-        artifact: { path: "app.bin", name: "app.bin", size: 9, sha256: sha256("built app") },
-      },
-    ]);
-    expect(backend.calls()).not.toContain("deliver");
-    expect(sentEvents(connection)).toEqual([]);
+      };
+      const harness = host({ providers: [{ provider: watching }] });
+      const { service, checkout, connection } = harness;
+      const backend = fake.backend;
+      mkdirSync(join(checkout, "dist"));
+      writeFileSync(join(checkout, "dist", "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
 
-    state.answer = "approved";
-    await expect(service.transfer(fromAgent)).resolves.toMatchObject({ status: "delivered" });
-    // A person who sends a file to a host-local desktop has already decided.
-    await expect(service.transfer({ ...fromAgent, actor: person })).resolves.toMatchObject({
-      status: "delivered",
-    });
-    expect(state.askedTransfers).toHaveLength(2);
+      const result = await service.transfer({
+        owner: code(threadA),
+        actor: agentOf(threadA),
+        leaseId,
+        path: "./dist//app.bin",
+      });
 
-    state.threads.set(threadA, { active: true, executionPolicy: "plan" });
-    await expect(service.transfer({ ...fromAgent, actor: person })).resolves.toEqual({
-      status: "refused",
-      reason: "plan-mode",
-    });
-    expect(state.askedTransfers).toHaveLength(2);
-  });
-
-  it("asks an agent's transfer where the agent's turn asks, and only there", async () => {
-    const { service, state, checkout, connection } = host({ executionPolicy: "approval-gated" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const askedInThread: Array<string> = [];
-    const fromAgent = {
-      owner: code(threadA),
-      actor: agentOf(threadA),
-      leaseId,
-      path: "app.bin",
-      confirm: async (request: DesktopTransferConfirmation) => {
-        askedInThread.push(`${request.artifact.path} ${request.artifact.sha256}`);
-        return "declined" as const;
-      },
-    };
-
-    await expect(service.transfer(fromAgent)).resolves.toEqual({
-      status: "refused",
-      reason: "declined",
-    });
-    expect(askedInThread).toEqual([`app.bin ${sha256("built app")}`]);
-    expect(state.askedTransfers).toEqual([]);
-    expect(sentEvents(connection)).toEqual([]);
-
-    await expect(
-      service.transfer({ ...fromAgent, confirm: async () => "approved" }),
-    ).resolves.toMatchObject({ status: "delivered" });
-    expect(sentEvents(connection)).toMatchObject([{ actor: "agent" }]);
-    expect(state.askedTransfers).toEqual([]);
-  });
-
-  it("asks an agent's transfer once per thread below Full access, and again once the thread has read outside content", async () => {
-    const { service, state, checkout } = host({ executionPolicy: "approval-gated" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const asked: Array<boolean> = [];
-    const fromAgent = (externalContentIngested: boolean, answer: "approved" | "declined") => ({
-      owner: code(threadA),
-      actor: agentOf(threadA),
-      leaseId,
-      path: "app.bin",
-      turn: { executionPolicy: "approval-gated" as const, externalContentIngested },
-      confirm: async () => {
-        asked.push(externalContentIngested);
-        return answer;
-      },
+      const artifact = {
+        path: "dist/app.bin",
+        name: "app.bin",
+        size: 9,
+        sha256: sha256("built app"),
+      };
+      expect(result).toEqual({ status: "delivered", artifact });
+      expect(backend.delivered()).toEqual([
+        {
+          resource: expect.any(String),
+          name: "app.bin",
+          bytes: new TextEncoder().encode("built app"),
+        },
+      ]);
+      expect(sentEvents(connection)).toEqual([
+        {
+          actor: "agent",
+          payload: { leaseId, owner: code(threadA), providerId: "fake-desktop", ...artifact },
+        },
+      ]);
+      expect(journaledFirst).toBe(true);
+      // The lease's history still replays after a transfer, so release verifies as before.
+      await expect(
+        service.release({ owner: code(threadA), actor: person, leaseId }),
+      ).resolves.toMatchObject({ status: "released" });
     });
 
-    // A refusal is not remembered: the next send asks again.
-    await expect(service.transfer(fromAgent(false, "declined"))).resolves.toMatchObject({
-      status: "refused",
-    });
-    await expect(service.transfer(fromAgent(false, "approved"))).resolves.toMatchObject({
-      status: "delivered",
-    });
-    await expect(service.transfer(fromAgent(false, "declined"))).resolves.toMatchObject({
-      status: "delivered",
-    });
-    expect(asked).toEqual([false, false]);
-    expect(state.transferAnswers).toEqual([{ threadId: threadA, threadMarked: false }]);
+    it("refuses absolute, escaping, symlinked, .git, oversized, and non-file paths without sending anything", async () => {
+      const { service, backend, checkout, connection } = host();
+      const outside = join(checkout, "..", "outside.txt");
+      writeFileSync(outside, "host secret");
+      mkdirSync(join(checkout, "dist"));
+      writeFileSync(join(checkout, "dist", "app.bin"), "built app");
+      symlinkSync(outside, join(checkout, "dist", "escape.bin"));
+      symlinkSync(join(checkout, "dist", "app.bin"), join(checkout, "dist", "inside.bin"));
+      symlinkSync(join(checkout, "dist"), join(checkout, "linked"));
+      mkdirSync(join(checkout, ".git"));
+      writeFileSync(join(checkout, ".git", "config"), "[remote]");
+      // Sparse: one byte over the limit costs no disk.
+      writeFileSync(join(checkout, "dist", "huge.bin"), "");
+      truncateSync(join(checkout, "dist", "huge.bin"), DESKTOP_ARTIFACT_MAXIMUM_BYTES + 1);
+      const leaseId = await acquired(service, threadA);
+      const send = (path: string) =>
+        service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path });
 
-    // An answer from before the mark does not cover the marked thread.
-    await expect(service.transfer(fromAgent(true, "approved"))).resolves.toMatchObject({
-      status: "delivered",
-    });
-    await expect(service.transfer(fromAgent(true, "declined"))).resolves.toMatchObject({
-      status: "delivered",
-    });
-    expect(asked).toEqual([false, false, true]);
-  });
-
-  it("sends unasked under a Project's remembered answer and records nothing for the thread", async () => {
-    const { service, state, checkout } = host({ executionPolicy: "approval-gated" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const asked: Array<boolean> = [];
-    const fromAgent = (answeredForProject: boolean) => ({
-      owner: code(threadA),
-      actor: agentOf(threadA),
-      leaseId,
-      path: "app.bin",
-      turn: {
-        executionPolicy: "approval-gated" as const,
-        externalContentIngested: false,
-        answeredForProject,
-      },
-      confirm: async () => {
-        asked.push(answeredForProject);
-        return "declined" as const;
-      },
+      for (const [path, reason] of [
+        [outside, "path-absolute"],
+        ["../outside.txt", "path-escapes-root"],
+        ["dist/../../outside.txt", "path-escapes-root"],
+        ["dist/escape.bin", "path-symlink"],
+        ["dist/inside.bin", "path-symlink"],
+        ["linked/app.bin", "path-symlink"],
+        [".git/config", "path-in-git"],
+        ["dist/huge.bin", "too-large"],
+        ["dist", "not-a-file"],
+        ["dist/missing.bin", "not-found"],
+        ["", "path-invalid"],
+      ] as const) {
+        await expect(send(path)).resolves.toEqual({ status: "refused", reason });
+      }
+      expect(backend.calls()).not.toContain("deliver");
+      expect(sentEvents(connection)).toEqual([]);
     });
 
-    await expect(service.transfer(fromAgent(true))).resolves.toMatchObject({
-      status: "delivered",
-    });
-    expect(asked).toEqual([]);
-    expect(state.transferAnswers).toEqual([]);
-    // Once the Project's answer is forgotten, the thread is asked again.
-    await expect(service.transfer(fromAgent(false))).resolves.toMatchObject({
-      status: "refused",
-      reason: "declined",
-    });
-    expect(asked).toEqual([false]);
-  });
+    it("refuses in Plan, and below Full access asks with the path, size, hash, and destination", async () => {
+      const { service, state, backend, checkout, connection } = host({
+        executionPolicy: "approval-gated",
+      });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
 
-  it("asks an agent's transfer on a Full access thread only when its turn runs lower, outside content or not", async () => {
-    const { service, checkout, connection } = host({ executionPolicy: "full-access" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const asked: Array<string> = [];
-    const fromAgent = (
-      executionPolicy: ProviderExecutionPolicy,
-      externalContentIngested: boolean,
-    ) => ({
-      owner: code(threadA),
-      actor: agentOf(threadA),
-      leaseId,
-      path: "app.bin",
-      turn: { executionPolicy, externalContentIngested },
-      confirm: async () => {
-        asked.push(`${executionPolicy} ${String(externalContentIngested)}`);
-        return "declined" as const;
-      },
-    });
-
-    for (const [executionPolicy, tainted] of [
-      ["approval-gated", false],
-      ["auto-accept-edits", true],
-    ] as const) {
-      await expect(service.transfer(fromAgent(executionPolicy, tainted))).resolves.toEqual({
+      state.answer = "declined";
+      await expect(service.transfer(fromAgent)).resolves.toEqual({
         status: "refused",
         reason: "declined",
       });
-    }
-    await expect(service.transfer(fromAgent("plan", false))).resolves.toEqual({
-      status: "refused",
-      reason: "plan-mode",
-    });
-    expect(asked).toEqual(["approval-gated false", "auto-accept-edits true"]);
-    expect(sentEvents(connection)).toEqual([]);
+      expect(state.askedTransfers).toEqual([
+        {
+          owner: code(threadA),
+          leaseId,
+          provider: {
+            providerId: "fake-desktop",
+            displayName: "Fake desktop",
+            locality: "host-local",
+            billed: false,
+          },
+          asks: "in-thread",
+          artifact: { path: "app.bin", name: "app.bin", size: 9, sha256: sha256("built app") },
+        },
+      ]);
+      expect(backend.calls()).not.toContain("deliver");
+      expect(sentEvents(connection)).toEqual([]);
 
-    for (const tainted of [false, true]) {
-      await expect(service.transfer(fromAgent("full-access", tainted))).resolves.toMatchObject({
+      state.answer = "approved";
+      await expect(service.transfer(fromAgent)).resolves.toMatchObject({ status: "delivered" });
+      // A person who sends a file to a host-local desktop has already decided.
+      await expect(service.transfer({ ...fromAgent, actor: person })).resolves.toMatchObject({
         status: "delivered",
       });
-    }
-    expect(asked).toHaveLength(2);
-  });
+      expect(state.askedTransfers).toHaveLength(2);
 
-  it("always asks before a file leaves the machine for a cloud desktop, Full access included", async () => {
-    const cloud = createFakeDesktopProvider({
-      id: "cloud.example",
-      locality: "cloud",
-      billed: true,
+      state.threads.set(threadA, { active: true, executionPolicy: "plan" });
+      await expect(service.transfer({ ...fromAgent, actor: person })).resolves.toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      expect(state.askedTransfers).toHaveLength(2);
     });
-    const { service, state, checkout } = host({ providers: [cloud] });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    for (const actor of [agentOf(threadA), person]) {
+
+    it("asks an agent's transfer where the agent's turn asks, and only there", async () => {
+      const { service, state, checkout, connection } = host({ executionPolicy: "approval-gated" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const askedInThread: Array<string> = [];
+      const fromAgent = {
+        owner: code(threadA),
+        actor: agentOf(threadA),
+        leaseId,
+        path: "app.bin",
+        confirm: async (request: DesktopTransferConfirmation) => {
+          askedInThread.push(`${request.artifact.path} ${request.artifact.sha256}`);
+          return "declined" as const;
+        },
+      };
+
+      await expect(service.transfer(fromAgent)).resolves.toEqual({
+        status: "refused",
+        reason: "declined",
+      });
+      expect(askedInThread).toEqual([`app.bin ${sha256("built app")}`]);
+      expect(state.askedTransfers).toEqual([]);
+      expect(sentEvents(connection)).toEqual([]);
+
       await expect(
-        service.transfer({ owner: code(threadA), actor, leaseId, path: "app.bin" }),
+        service.transfer({ ...fromAgent, confirm: async () => "approved" }),
       ).resolves.toMatchObject({ status: "delivered" });
-    }
-    expect(state.askedTransfers.map((request) => request.asks)).toEqual([
-      "off-machine",
-      "off-machine",
-    ]);
-  });
-
-  it("sends a file to a cloud desktop without asking once a person turns the confirmation off, and Plan still refuses", async () => {
-    const cloud = createFakeDesktopProvider({
-      id: "cloud.example",
-      locality: "cloud",
-      billed: true,
+      expect(sentEvents(connection)).toMatchObject([{ actor: "agent" }]);
+      expect(state.askedTransfers).toEqual([]);
     });
-    const { service, state, checkout } = host({ providers: [cloud] });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
-    const send = (actor: EventActor) =>
-      service.transfer({ owner: code(threadA), actor, leaseId, path: "app.bin" });
 
-    for (const actor of [agentOf(threadA), person]) {
-      await expect(send(actor)).resolves.toMatchObject({ status: "delivered" });
-    }
-    expect(state.askedTransfers).toEqual([]);
+    it("asks an agent's transfer once per thread below Full access, and again once the thread has read outside content", async () => {
+      const { service, state, checkout } = host({ executionPolicy: "approval-gated" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const asked: Array<boolean> = [];
+      const fromAgent = (externalContentIngested: boolean, answer: "approved" | "declined") => ({
+        owner: code(threadA),
+        actor: agentOf(threadA),
+        leaseId,
+        path: "app.bin",
+        turn: { executionPolicy: "approval-gated" as const, externalContentIngested },
+        confirm: async () => {
+          asked.push(externalContentIngested);
+          return answer;
+        },
+      });
 
-    // Below Full access the agent's send asks in its thread, as on this machine.
-    state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
-    await send(agentOf(threadA));
-    expect(state.askedTransfers.map((request) => request.asks)).toEqual(["in-thread"]);
+      // A refusal is not remembered: the next send asks again.
+      await expect(service.transfer(fromAgent(false, "declined"))).resolves.toMatchObject({
+        status: "refused",
+      });
+      await expect(service.transfer(fromAgent(false, "approved"))).resolves.toMatchObject({
+        status: "delivered",
+      });
+      await expect(service.transfer(fromAgent(false, "declined"))).resolves.toMatchObject({
+        status: "delivered",
+      });
+      expect(asked).toEqual([false, false]);
+      expect(state.transferAnswers).toEqual([{ threadId: threadA, threadMarked: false }]);
 
-    state.threads.set(threadA, { active: true, executionPolicy: "plan" });
-    for (const actor of [agentOf(threadA), person]) {
-      await expect(send(actor)).resolves.toEqual({ status: "refused", reason: "plan-mode" });
-    }
-    expect(state.askedTransfers).toHaveLength(1);
-  });
-
-  it("asks before an agent sends a file to a cloud desktop under a Project's remembered answer, with the confirmation off", async () => {
-    const cloud = createFakeDesktopProvider({
-      id: "cloud.example",
-      locality: "cloud",
-      billed: true,
+      // An answer from before the mark does not cover the marked thread.
+      await expect(service.transfer(fromAgent(true, "approved"))).resolves.toMatchObject({
+        status: "delivered",
+      });
+      await expect(service.transfer(fromAgent(true, "declined"))).resolves.toMatchObject({
+        status: "delivered",
+      });
+      expect(asked).toEqual([false, false, true]);
     });
-    const { service, state, checkout } = host({
-      providers: [cloud],
-      executionPolicy: "approval-gated",
-    });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
-    const asked: Array<string> = [];
 
-    await expect(
-      service.transfer({
+    it("sends unasked under a Project's remembered answer and records nothing for the thread", async () => {
+      const { service, state, checkout } = host({ executionPolicy: "approval-gated" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const asked: Array<boolean> = [];
+      const fromAgent = (answeredForProject: boolean) => ({
         owner: code(threadA),
         actor: agentOf(threadA),
         leaseId,
         path: "app.bin",
         turn: {
-          executionPolicy: "approval-gated",
+          executionPolicy: "approval-gated" as const,
           externalContentIngested: false,
-          answeredForProject: true,
+          answeredForProject,
         },
-        confirm: async (request) => {
-          asked.push(request.asks);
-          return "declined";
+        confirm: async () => {
+          asked.push(answeredForProject);
+          return "declined" as const;
         },
-      }),
-    ).resolves.toEqual({ status: "refused", reason: "declined" });
-    expect(asked).toEqual(["in-thread"]);
-    expect(cloud.backend.calls()).not.toContain("deliver");
-  });
+      });
 
-  it("refuses a send nobody was asked about when the person turns the confirmation back on meanwhile", async () => {
-    const cloud = createFakeDesktopProvider({
-      id: "cloud.example",
-      locality: "cloud",
-      billed: true,
+      await expect(service.transfer(fromAgent(true))).resolves.toMatchObject({
+        status: "delivered",
+      });
+      expect(asked).toEqual([]);
+      expect(state.transferAnswers).toEqual([]);
+      // Once the Project's answer is forgotten, the thread is asked again.
+      await expect(service.transfer(fromAgent(false))).resolves.toMatchObject({
+        status: "refused",
+        reason: "declined",
+      });
+      expect(asked).toEqual([false]);
     });
-    const { service, state, checkout } = host({
-      providers: [cloud],
-      executionPolicy: "approval-gated",
-    });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    state.threads.set(threadA, { active: true, executionPolicy: "full-access" });
-    const leaseId = await acquired(service, threadA);
-    state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
-    service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
-    state.whileDeciding = () => {
-      service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: true } });
-    };
 
-    await expect(
-      service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" }),
-    ).resolves.toEqual({ status: "refused", reason: "declined" });
-    expect(cloud.backend.calls()).not.toContain("deliver");
-  });
+    it("asks an agent's transfer on a Full access thread only when its turn runs lower, outside content or not", async () => {
+      const { service, checkout, connection } = host({ executionPolicy: "full-access" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const asked: Array<string> = [];
+      const fromAgent = (
+        executionPolicy: ProviderExecutionPolicy,
+        externalContentIngested: boolean,
+      ) => ({
+        owner: code(threadA),
+        actor: agentOf(threadA),
+        leaseId,
+        path: "app.bin",
+        turn: { executionPolicy, externalContentIngested },
+        confirm: async () => {
+          asked.push(`${executionPolicy} ${String(externalContentIngested)}`);
+          return "declined" as const;
+        },
+      });
 
-  it("delivers the bytes that were approved even when the file changes while a person decides", async () => {
-    const { service, state, backend, checkout, connection } = host({
-      executionPolicy: "approval-gated",
-    });
-    const file = join(checkout, "app.bin");
-    writeFileSync(file, "approved build");
-    const leaseId = await acquired(service, threadA);
-    state.whileDeciding = () => writeFileSync(file, "something else entirely");
-
-    await expect(
-      service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" }),
-    ).resolves.toMatchObject({
-      status: "delivered",
-      artifact: { sha256: sha256("approved build") },
-    });
-    expect(backend.delivered().map((delivery) => new TextDecoder().decode(delivery.bytes))).toEqual(
-      ["approved build"],
-    );
-    expect(sentEvents(connection)[0]?.payload).toMatchObject({ sha256: sha256("approved build") });
-  });
-
-  it("refuses when the posture or the lease changes while a person decides", async () => {
-    const { service, state, backend, checkout } = host({ executionPolicy: "approval-gated" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
-
-    state.whileDeciding = () => {
-      state.threads.set(threadA, { active: true, executionPolicy: "full-access" });
-    };
-    await expect(service.transfer(fromAgent)).resolves.toEqual({
-      status: "refused",
-      reason: "declined",
-    });
-    state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
-    state.whileDeciding = () => {
-      void service.release({ owner: code(threadA), actor: person, leaseId });
-    };
-    await expect(service.transfer(fromAgent)).resolves.toEqual({
-      status: "refused",
-      reason: "lease-ended",
-    });
-    expect(backend.calls()).not.toContain("deliver");
-  });
-
-  it("holds one transfer's bytes per lease at a time, so concurrent transfers cannot multiply them", async () => {
-    const { service, state, backend, checkout } = host({ executionPolicy: "approval-gated" });
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
-    let answer: () => void = () => undefined;
-    const asking = new Promise<void>((asked) => {
-      state.whileDeciding = () =>
-        new Promise<void>((resolve) => {
-          answer = resolve;
-          asked();
+      for (const [executionPolicy, tainted] of [
+        ["approval-gated", false],
+        ["auto-accept-edits", true],
+      ] as const) {
+        await expect(service.transfer(fromAgent(executionPolicy, tainted))).resolves.toEqual({
+          status: "refused",
+          reason: "declined",
         });
+      }
+      await expect(service.transfer(fromAgent("plan", false))).resolves.toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      expect(asked).toEqual(["approval-gated false", "auto-accept-edits true"]);
+      expect(sentEvents(connection)).toEqual([]);
+
+      for (const tainted of [false, true]) {
+        await expect(service.transfer(fromAgent("full-access", tainted))).resolves.toMatchObject({
+          status: "delivered",
+        });
+      }
+      expect(asked).toHaveLength(2);
     });
 
-    const first = service.transfer(fromAgent);
-    await asking;
-    await expect(service.transfer(fromAgent)).resolves.toEqual({
-      status: "refused",
-      reason: "transfer-in-progress",
+    it("always asks before a file leaves the machine for a cloud desktop, Full access included", async () => {
+      const cloud = createFakeDesktopProvider({
+        id: "cloud.example",
+        locality: "cloud",
+        billed: true,
+      });
+      const { service, state, checkout } = host({ providers: [cloud] });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      for (const actor of [agentOf(threadA), person]) {
+        await expect(
+          service.transfer({ owner: code(threadA), actor, leaseId, path: "app.bin" }),
+        ).resolves.toMatchObject({ status: "delivered" });
+      }
+      expect(state.askedTransfers.map((request) => request.asks)).toEqual([
+        "off-machine",
+        "off-machine",
+      ]);
     });
-    expect(state.askedTransfers).toHaveLength(1);
-    answer();
-    await expect(first).resolves.toMatchObject({ status: "delivered" });
 
-    state.whileDeciding = () => undefined;
-    await expect(service.transfer(fromAgent)).resolves.toMatchObject({ status: "delivered" });
-    expect(backend.delivered()).toHaveLength(2);
-  });
+    it("sends a file to a cloud desktop without asking once a person turns the confirmation off, and Plan still refuses", async () => {
+      const cloud = createFakeDesktopProvider({
+        id: "cloud.example",
+        locality: "cloud",
+        billed: true,
+      });
+      const { service, state, checkout } = host({ providers: [cloud] });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
+      const send = (actor: EventActor) =>
+        service.transfer({ owner: code(threadA), actor, leaseId, path: "app.bin" });
 
-  it("refuses when the thread's root changes while the transfer waits behind another lease change", async () => {
-    const fake = createFakeDesktopProvider();
-    const harness = host({
-      executionPolicy: "approval-gated",
-      providers: [
-        {
-          provider: {
-            ...fake.provider,
-            // The extension holds the lease's order while the thread moves to another root.
-            extend: async (handle, expiresAt) => {
-              await new Promise((resolve) => setTimeout(resolve, 20));
-              harness.state.roots.set(threadA, join(harness.checkout, "elsewhere"));
-              return fake.provider.extend(handle, expiresAt);
+      for (const actor of [agentOf(threadA), person]) {
+        await expect(send(actor)).resolves.toMatchObject({ status: "delivered" });
+      }
+      expect(state.askedTransfers).toEqual([]);
+
+      // Below Full access the agent's send asks in its thread, as on this machine.
+      state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
+      await send(agentOf(threadA));
+      expect(state.askedTransfers.map((request) => request.asks)).toEqual(["in-thread"]);
+
+      state.threads.set(threadA, { active: true, executionPolicy: "plan" });
+      for (const actor of [agentOf(threadA), person]) {
+        await expect(send(actor)).resolves.toEqual({ status: "refused", reason: "plan-mode" });
+      }
+      expect(state.askedTransfers).toHaveLength(1);
+    });
+
+    it("asks before an agent sends a file to a cloud desktop under a Project's remembered answer, with the confirmation off", async () => {
+      const cloud = createFakeDesktopProvider({
+        id: "cloud.example",
+        locality: "cloud",
+        billed: true,
+      });
+      const { service, state, checkout } = host({
+        providers: [cloud],
+        executionPolicy: "approval-gated",
+      });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
+      const asked: Array<string> = [];
+
+      await expect(
+        service.transfer({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          path: "app.bin",
+          turn: {
+            executionPolicy: "approval-gated",
+            externalContentIngested: false,
+            answeredForProject: true,
+          },
+          confirm: async (request) => {
+            asked.push(request.asks);
+            return "declined";
+          },
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "declined" });
+      expect(asked).toEqual(["in-thread"]);
+      expect(cloud.backend.calls()).not.toContain("deliver");
+    });
+
+    it("refuses a send nobody was asked about when the person turns the confirmation back on meanwhile", async () => {
+      const cloud = createFakeDesktopProvider({
+        id: "cloud.example",
+        locality: "cloud",
+        billed: true,
+      });
+      const { service, state, checkout } = host({
+        providers: [cloud],
+        executionPolicy: "approval-gated",
+      });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      state.threads.set(threadA, { active: true, executionPolicy: "full-access" });
+      const leaseId = await acquired(service, threadA);
+      state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
+      service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: false } });
+      state.whileDeciding = () => {
+        service.setLeaseSettings({ actor: person, change: { confirmBilledDesktops: true } });
+      };
+
+      await expect(
+        service.transfer({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          path: "app.bin",
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "declined" });
+      expect(cloud.backend.calls()).not.toContain("deliver");
+    });
+
+    it("delivers the bytes that were approved even when the file changes while a person decides", async () => {
+      const { service, state, backend, checkout, connection } = host({
+        executionPolicy: "approval-gated",
+      });
+      const file = join(checkout, "app.bin");
+      writeFileSync(file, "approved build");
+      const leaseId = await acquired(service, threadA);
+      state.whileDeciding = () => writeFileSync(file, "something else entirely");
+
+      await expect(
+        service.transfer({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          path: "app.bin",
+        }),
+      ).resolves.toMatchObject({
+        status: "delivered",
+        artifact: { sha256: sha256("approved build") },
+      });
+      expect(
+        backend.delivered().map((delivery) => new TextDecoder().decode(delivery.bytes)),
+      ).toEqual(["approved build"]);
+      expect(sentEvents(connection)[0]?.payload).toMatchObject({
+        sha256: sha256("approved build"),
+      });
+    });
+
+    it("refuses when the posture or the lease changes while a person decides", async () => {
+      const { service, state, backend, checkout } = host({ executionPolicy: "approval-gated" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
+
+      state.whileDeciding = () => {
+        state.threads.set(threadA, { active: true, executionPolicy: "full-access" });
+      };
+      await expect(service.transfer(fromAgent)).resolves.toEqual({
+        status: "refused",
+        reason: "declined",
+      });
+      state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
+      state.whileDeciding = () => {
+        void service.release({ owner: code(threadA), actor: person, leaseId });
+      };
+      await expect(service.transfer(fromAgent)).resolves.toEqual({
+        status: "refused",
+        reason: "lease-ended",
+      });
+      expect(backend.calls()).not.toContain("deliver");
+    });
+
+    it("holds one transfer's bytes per lease at a time, so concurrent transfers cannot multiply them", async () => {
+      const { service, state, backend, checkout } = host({ executionPolicy: "approval-gated" });
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      const fromAgent = { owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" };
+      let answer: () => void = () => undefined;
+      const asking = new Promise<void>((asked) => {
+        state.whileDeciding = () =>
+          new Promise<void>((resolve) => {
+            answer = resolve;
+            asked();
+          });
+      });
+
+      const first = service.transfer(fromAgent);
+      await asking;
+      await expect(service.transfer(fromAgent)).resolves.toEqual({
+        status: "refused",
+        reason: "transfer-in-progress",
+      });
+      expect(state.askedTransfers).toHaveLength(1);
+      answer();
+      await expect(first).resolves.toMatchObject({ status: "delivered" });
+
+      state.whileDeciding = () => undefined;
+      await expect(service.transfer(fromAgent)).resolves.toMatchObject({ status: "delivered" });
+      expect(backend.delivered()).toHaveLength(2);
+    });
+
+    it("refuses when the thread's root changes while the transfer waits behind another lease change", async () => {
+      const fake = createFakeDesktopProvider();
+      const harness = host({
+        executionPolicy: "approval-gated",
+        providers: [
+          {
+            provider: {
+              ...fake.provider,
+              // The extension holds the lease's order while the thread moves to another root.
+              extend: async (handle, expiresAt) => {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                harness.state.roots.set(threadA, join(harness.checkout, "elsewhere"));
+                return fake.provider.extend(handle, expiresAt);
+              },
             },
           },
-        },
-      ],
+        ],
+      });
+      const { service, state, checkout } = harness;
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      let extending: Promise<unknown> = Promise.resolve();
+      state.whileDeciding = () => {
+        extending = service.extend({ owner: code(threadA), actor: person, leaseId, byMinutes: 30 });
+      };
+
+      await expect(
+        service.transfer({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          path: "app.bin",
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "declined" });
+      await expect(extending).resolves.toMatchObject({ status: "extended" });
+      expect(fake.backend.calls()).not.toContain("deliver");
     });
-    const { service, state, checkout } = harness;
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    let extending: Promise<unknown> = Promise.resolve();
-    state.whileDeciding = () => {
-      extending = service.extend({ owner: code(threadA), actor: person, leaseId, byMinutes: 30 });
-    };
 
-    await expect(
-      service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" }),
-    ).resolves.toEqual({ status: "refused", reason: "declined" });
-    await expect(extending).resolves.toMatchObject({ status: "extended" });
-    expect(fake.backend.calls()).not.toContain("deliver");
-  });
-
-  it("refuses another thread's transfer, a system transfer, and one with no root", async () => {
-    const { service, state, checkout } = host();
-    writeFileSync(join(checkout, "app.bin"), "built app");
-    const leaseId = await acquired(service, threadA);
-    await expect(
-      service.transfer({ owner: code(threadB), actor: agentOf(threadB), leaseId, path: "app.bin" }),
-    ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
-    await expect(
-      service.transfer({ owner: code(threadA), actor: system, leaseId, path: "app.bin" }),
-    ).resolves.toEqual({ status: "refused", reason: "not-permitted" });
-    state.roots.delete(threadA);
-    await expect(
-      service.transfer({ owner: code(threadA), actor: agentOf(threadA), leaseId, path: "app.bin" }),
-    ).resolves.toEqual({ status: "refused", reason: "no-root" });
-  });
-});
+    it("refuses another thread's transfer, a system transfer, and one with no root", async () => {
+      const { service, state, checkout } = host();
+      writeFileSync(join(checkout, "app.bin"), "built app");
+      const leaseId = await acquired(service, threadA);
+      await expect(
+        service.transfer({
+          owner: code(threadB),
+          actor: agentOf(threadB),
+          leaseId,
+          path: "app.bin",
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
+      await expect(
+        service.transfer({ owner: code(threadA), actor: system, leaseId, path: "app.bin" }),
+      ).resolves.toEqual({ status: "refused", reason: "not-permitted" });
+      state.roots.delete(threadA);
+      await expect(
+        service.transfer({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          path: "app.bin",
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "no-root" });
+    });
+  },
+);
 
 describe("desktop lease service over the bundled cloud and daemon-run providers", () => {
   const spacesOf = () => {
@@ -2276,22 +2316,28 @@ describe("desktop lease service over the bundled cloud and daemon-run providers"
   });
 
   it.runIf(process.platform === "darwin")(
-    "refuses artifact transfer on macOS as path-unverifiable without asking, journaling, or delivering",
+    "transfers an ordinary checkout file on macOS through O_NOFOLLOW_ANY after confirmation and refuses a symlink",
     async () => {
       const spaces = spacesOf();
       const macHost = host({ platform: "darwin", hasScreen: true, providers: [spaces] });
       macHost.state.daemonUserId = 1_000;
+      macHost.state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
       macHost.state.recipes.set(threadA, onSpaces);
       const macService = macHost.restart();
       await macService.start();
 
       writeFileSync(join(macHost.checkout, "app.bin"), "built app");
+      const outside = realpathSync(mkdtempSync(join(tmpdir(), "octant-mac-outside-")));
+      directories.push(outside);
+      writeFileSync(join(outside, "secret.bin"), "secret");
+      symlinkSync(join(outside, "secret.bin"), join(macHost.checkout, "escaped.bin"));
+
       const started = await macService.acquire({ owner: code(threadA), actor: agentOf(threadA) });
       expect(started).toMatchObject({ status: "acquired" });
       if (started.status !== "acquired") return;
 
       let confirmed = false;
-      const result = await macService.transfer({
+      const delivered = await macService.transfer({
         owner: code(threadA),
         actor: agentOf(threadA),
         leaseId: started.lease.leaseId,
@@ -2302,10 +2348,22 @@ describe("desktop lease service over the bundled cloud and daemon-run providers"
         },
       });
 
-      expect(result).toEqual({ status: "refused", reason: "path-unverifiable" });
-      expect(confirmed).toBe(false);
-      expect(sentEvents(macHost.connection)).toEqual([]);
-      expect(spaces.backend.delivered()).toEqual([]);
+      expect(delivered).toMatchObject({
+        status: "delivered",
+        artifact: { path: "app.bin", name: "app.bin", size: 9 },
+      });
+      expect(confirmed).toBe(true);
+      expect(sentEvents(macHost.connection)).toHaveLength(1);
+      expect(spaces.backend.delivered()).toHaveLength(1);
+
+      const refusedLink = await macService.transfer({
+        owner: code(threadA),
+        actor: agentOf(threadA),
+        leaseId: started.lease.leaseId,
+        path: "escaped.bin",
+      });
+      expect(refusedLink).toEqual({ status: "refused", reason: "path-symlink" });
+      expect(spaces.backend.delivered()).toHaveLength(1);
     },
   );
 });
@@ -3141,6 +3199,20 @@ describe("desktop lease service spend cap for billed desktops", () => {
       actor: "remote-device",
       payload: { monthlyCapUsdCents: 500, previousMonthlyCapUsdCents: 400 },
     });
+    // A second client reads the updated cap, and lowering it from a paired device blocks the next billed start.
+    expect(service.spend({ actor: person })).toMatchObject({
+      status: "spend",
+      summary: { monthlyCapUsdCents: 500 },
+    });
+    expect(
+      service.setSpendCap({ actor: paired, personPairedDevice: true, monthlyCapUsdCents: 50 }),
+    ).toMatchObject({
+      status: "spend",
+      summary: { monthlyCapUsdCents: 50 },
+    });
+    await expect(
+      service.acquire({ owner: code(threadA), actor: agentOf(threadA) }),
+    ).resolves.toEqual({ status: "refused", reason: "spend-cap-reached" });
     service.setSpendCap({ actor: person, monthlyCapUsdCents: 400 });
 
     // The person clearing it turns billed desktops off again, journaled as theirs.
@@ -3314,5 +3386,72 @@ describe("desktop lease service spend cap for billed desktops", () => {
         },
       ],
     });
+  });
+
+  it("supports Work-mode leasing end to end while refusing Plan, cross-thread/cross-mode access, and cleaning up on archive", async () => {
+    const workDir = realpathSync(mkdtempSync(join(tmpdir(), "octant-work-desktop-")));
+    try {
+      const artifact = join(workDir, "report.txt");
+      writeFileSync(artifact, "work-artifact-ok\n");
+      const fake = createFakeDesktopProvider({ id: "work-desktop" });
+      const { service, state } = host({ providers: [fake] });
+      const workOwnerA = { mode: "work" as const, threadId: threadA };
+      const workOwnerB = { mode: "work" as const, threadId: threadB };
+      state.recipes.set(threadA, recipeFor("work-desktop"));
+      state.recipes.set(threadB, recipeFor("work-desktop"));
+      state.roots.set(threadA, workDir);
+      state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
+      state.threads.set(threadB, { active: true, executionPolicy: "plan" });
+
+      // Plan mode refuses Work acquiring a desktop before any provider call.
+      await expect(
+        service.acquire({ owner: workOwnerB, actor: person, scopeId: "win-1" }),
+      ).resolves.toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      expect(fake.backend.calls()).not.toContain("acquire");
+
+      // Active Work thread acquires a desktop and transfers a file from its Work folder.
+      const started = await service.acquire({ owner: workOwnerA, actor: person, scopeId: "win-1" });
+      expect(started).toMatchObject({ status: "acquired", lease: { owner: workOwnerA } });
+      if (started.status !== "acquired") throw new Error("expected acquired");
+      const leaseId = started.lease.leaseId;
+
+      const transfer = await service.transfer({
+        owner: workOwnerA,
+        actor: agentOf(threadA),
+        leaseId,
+        path: "report.txt",
+        turn: { executionPolicy: "approval-gated", externalContentIngested: false },
+        confirm: async () => "approved",
+      });
+      expect(transfer).toMatchObject({ status: "delivered", artifact: { name: "report.txt" } });
+
+      // Another Work thread or a Code thread naming the same threadId is refused.
+      await expect(
+        service.control({
+          owner: workOwnerB,
+          actor: agentOf(threadB),
+          leaseId,
+          command: { operation: "apps" },
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
+      await expect(
+        service.control({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          command: { operation: "apps" },
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
+
+      // Archiving the Work thread cleans up and verifies teardown on sweep.
+      state.threads.set(threadA, { active: false, executionPolicy: "approval-gated" });
+      await service.sweep();
+      expect(fake.backend.desktops()).toEqual([]);
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 });

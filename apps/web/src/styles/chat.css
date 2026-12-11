@@ -1090,7 +1090,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 .composer-voice__button[data-recording="true"] {
-  animation: chat-composer-live var(--oct-motion-pulse) ease-in-out infinite;
+  animation: oct-pulse var(--oct-motion-pulse) ease-in-out infinite;
 }
 
 .composer-voice__timer {
@@ -1278,25 +1278,27 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 
 .transcript-outline__mark::before {
   content: "";
-  width: 8px;
+  width: 24px;
   height: 1px;
   background: var(--oct-meta);
   opacity: 0.6;
+  transform: scaleX(0.333333);
+  transform-origin: left center;
   transition:
-    width var(--oct-motion-fast) ease,
+    transform var(--oct-motion-fast) ease,
     opacity var(--oct-motion-fast) ease;
 }
 
 .transcript-outline__mark:hover::before,
 .transcript-outline__mark:focus-visible::before {
-  width: 16px;
+  transform: scaleX(0.666667);
   opacity: 1;
 }
 
 .transcript-outline__mark[aria-current]::before {
-  width: 24px;
   height: 2px;
   background: var(--oct-fg);
+  transform: scaleX(1);
   opacity: 1;
 }
 

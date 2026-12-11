@@ -4,20 +4,29 @@ import {
   type NewDeviceAlertsClient,
 } from "@octant/client-runtime/new-device-alerts-client";
 import type { AccessActivityPort } from "@octant/client-runtime/access-activity-client";
+import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import {
-  createSandboxRestrictionsClient,
-  type SandboxRestrictionsClient,
-} from "@octant/client-runtime/sandbox-restrictions-client";
-import {
-  createAgentGrantClient,
   createAgentProfileClient,
   createUsageDashboardClient,
-  createPullRequestReviewClient,
-  createSpendCeilingClient,
-  createLocalUsageHistoryClient,
   createRequestCoordinator,
   type AgentProfileClient,
 } from "@octant/client-runtime";
+import type {
+  AgentGrantClient,
+  AgentGrantClientOptions,
+} from "@octant/client-runtime/agent-grant-client";
+import type {
+  PullRequestReviewClient,
+  PullRequestReviewClientOptions,
+} from "@octant/client-runtime/pull-request-review-client";
+import type {
+  SpendCeilingClient,
+  SpendCeilingClientOptions,
+} from "@octant/client-runtime/spend-ceiling-client";
+import type {
+  LocalUsageHistoryClient,
+  LocalUsageHistoryClientOptions,
+} from "@octant/client-runtime/provider-usage-history-client";
 import type {
   BenchmarksClient,
   BenchmarksClientOptions,
@@ -27,35 +36,35 @@ import type {
   AutomationClientOptions,
 } from "@octant/client-runtime/automation-client";
 import { createAgentRunClient, type AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import {
-  createProtectedFilesClient,
-  type ProtectedFilesClient,
+import type {
+  ProtectedFilesClient,
+  ProtectedFilesClientOptions,
 } from "@octant/client-runtime/protected-files-client";
-import {
-  createBlockedToolsClient,
-  type BlockedToolsClient,
+import type {
+  BlockedToolsClient,
+  BlockedToolsClientOptions,
 } from "@octant/client-runtime/blocked-tools-client";
 import type { ArchivedWorktreesClientOptions } from "@octant/client-runtime/archived-worktrees-client";
-import {
-  createDiskCleanupClient,
-  type DiskCleanupClient,
+import type {
+  DiskCleanupClient,
+  DiskCleanupClientOptions,
 } from "@octant/client-runtime/disk-cleanup-client";
-import {
-  createPersonMemoryClient,
-  type PersonMemoryClient,
+import type {
+  PersonMemoryClient,
+  PersonMemoryClientOptions,
 } from "@octant/client-runtime/person-memory-client";
 import {
   createTodoClient,
   type TodoClient,
   type TodoListHostClient,
 } from "@octant/client-runtime/todo-client";
-import {
-  createOctantInstructionsClient,
-  type OctantInstructionsClient,
+import type {
+  OctantInstructionsClient,
+  OctantInstructionsClientOptions,
 } from "@octant/client-runtime/octant-instructions-client";
-import {
-  createAgentMessageClient,
-  type AgentMessageClient,
+import type {
+  AgentMessageClient,
+  AgentMessageClientOptions,
 } from "@octant/client-runtime/agent-message-client";
 import {
   createAgentRunSettingsClient,
@@ -69,7 +78,10 @@ import type {
   AndroidToolchainClient,
   AndroidToolchainClientOptions,
 } from "@octant/client-runtime/android-toolchain-client";
-import { createAutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
+import type {
+  AutomationNotificationClient,
+  AutomationNotificationClientOptions,
+} from "@octant/client-runtime/automation-notification-client";
 import {
   createBrowserAutomationClient,
   type BrowserAutomationClient,
@@ -82,20 +94,26 @@ import {
 } from "@octant/client-runtime/desktop-pane-client";
 import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
-import {
-  createComputerUseClient,
-  type ComputerUseClient,
+import type {
+  ComputerUseClient,
+  ComputerUseClientOptions,
 } from "@octant/client-runtime/computer-use-client";
 import { createContextClient, type ContextClient } from "@octant/client-runtime/context-client";
-import { createDiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
+import type {
+  DiagnosticsExportClient,
+  DiagnosticsExportClientOptions,
+} from "@octant/client-runtime/diagnostics-export-client";
 import {
   createExtensionClient,
   type ExtensionClient,
 } from "@octant/client-runtime/extension-client";
-import { createFolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
-import {
-  createProviderToolingClient,
-  type ProviderToolingClient,
+import type {
+  FolderBrowseClient,
+  FolderBrowseClientOptions,
+} from "@octant/client-runtime/folder-browse-client";
+import type {
+  ProviderToolingClient,
+  ProviderToolingClientOptions,
 } from "@octant/client-runtime/provider-tooling-client";
 import {
   createShieldServersClient,
@@ -117,12 +135,15 @@ import {
   createReplicaMembershipClient,
   type ReplicaMembershipClient,
 } from "@octant/client-runtime/replica-membership-client";
-import {
-  createReplicaSyncStatusClient,
-  type ReplicaSyncStatusClient,
+import type {
+  ReplicaSyncStatusClient,
+  ReplicaSyncStatusClientOptions,
 } from "@octant/client-runtime/replica-sync-status-client";
 import { createGithubClient } from "@octant/client-runtime/github-client";
-import { createGithubCloneClient } from "@octant/client-runtime/github-clone-client";
+import type {
+  GithubCloneClient,
+  GithubCloneClientOptions,
+} from "@octant/client-runtime/github-clone-client";
 import { createGoalClient } from "@octant/client-runtime/goal-client";
 import { createProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import { createProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -130,7 +151,10 @@ import { createFollowUpSuggestionClient } from "@octant/client-runtime/follow-up
 import { createSideTaskClient } from "@octant/client-runtime/side-task-client";
 import { createFinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
 import { createThreadNotesClient } from "@octant/client-runtime/thread-notes-client";
-import { createGoalLoopClient } from "@octant/client-runtime/goal-loop-client";
+import type {
+  GoalLoopClient,
+  GoalLoopClientOptions,
+} from "@octant/client-runtime/goal-loop-client";
 import {
   createNativeHarnessClient,
   type NativeHarnessClient,
@@ -145,9 +169,18 @@ import {
   type ThreadSearchClient,
 } from "@octant/client-runtime/thread-search-client";
 import { createHostControlClient } from "@octant/client-runtime/host-control-client";
-import { createSafeNetworksClient } from "@octant/client-runtime/safe-networks-client";
-import { createImageGenerationClient } from "@octant/client-runtime/image-generation-client";
-import { createVideoGenerationClient } from "@octant/client-runtime/video-generation-client";
+import type {
+  SafeNetworksClient,
+  SafeNetworksClientOptions,
+} from "@octant/client-runtime/safe-networks-client";
+import type {
+  ImageGenerationClient,
+  ImageGenerationClientOptions,
+} from "@octant/client-runtime/image-generation-client";
+import type {
+  VideoGenerationClient,
+  VideoGenerationClientOptions,
+} from "@octant/client-runtime/video-generation-client";
 import { createSpeechClient } from "@octant/client-runtime/speech-client";
 import { createIntegrationClient } from "@octant/client-runtime/integration-client";
 import { createMachineChangeClient } from "@octant/client-runtime/machine-change-client";
@@ -163,7 +196,7 @@ import {
 import { createPreviewClient } from "@octant/client-runtime/preview-client";
 import { createProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { createShipClient, type ShipClient } from "@octant/client-runtime/ship-client";
-import { createUsageClient } from "@octant/client-runtime/usage-client";
+import type { UsageClient, UsageClientOptions } from "@octant/client-runtime/usage-client";
 import { createWorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import { createWorkOverviewClient } from "@octant/client-runtime/work-overview-client";
 import { createWorkRequestClient } from "@octant/client-runtime/work-request-client";
@@ -213,7 +246,7 @@ export interface LaunchedShellClients {
   readonly appleToolchainClient: AppleToolchainClient;
   readonly androidToolchainClient: AndroidToolchainClient;
   readonly automationClient: AutomationClient;
-  readonly automationNotificationClient: ReturnType<typeof createAutomationNotificationClient>;
+  readonly automationNotificationClient: AutomationNotificationClient;
   readonly browserAutomationClient: BrowserAutomationClient;
   readonly canvasClient: CanvasClient;
   /** Absent where the base URL is one the client refuses; the spend cap is local-window only. */
@@ -222,10 +255,10 @@ export interface LaunchedShellClients {
   readonly codeClient: CodeClient;
   readonly computerUseClient: ComputerUseClient;
   readonly contextClient: ContextClient;
-  readonly diagnosticsExportClient: ReturnType<typeof createDiagnosticsExportClient>;
+  readonly diagnosticsExportClient: DiagnosticsExportClient;
   readonly extensionClient: ExtensionClient;
-  readonly folderBrowseClient: ReturnType<typeof createFolderBrowseClient>;
-  readonly githubCloneClient: ReturnType<typeof createGithubCloneClient>;
+  readonly folderBrowseClient: FolderBrowseClient;
+  readonly githubCloneClient: GithubCloneClient;
   readonly githubTransport: ReturnType<typeof createGithubClient>;
   readonly goalClient: ReturnType<typeof createGoalClient>;
   readonly projectBrowserClient: ReturnType<typeof createProjectBrowserClient>;
@@ -234,15 +267,15 @@ export interface LaunchedShellClients {
   readonly sideTaskClient: ReturnType<typeof createSideTaskClient>;
   readonly finishedReceiptClient: ReturnType<typeof createFinishedReceiptClient>;
   readonly threadNotesClient: ReturnType<typeof createThreadNotesClient>;
-  readonly goalLoopClient: ReturnType<typeof createGoalLoopClient>;
+  readonly goalLoopClient: GoalLoopClient;
   readonly hostClient: HostClient;
   readonly hostResourceClient: HostResourceClient;
   readonly threadSearchClient: ThreadSearchClient;
   readonly hostControlClient: ReturnType<typeof createHostControlClient>;
-  readonly safeNetworksClient: ReturnType<typeof createSafeNetworksClient>;
+  readonly safeNetworksClient: SafeNetworksClient;
   readonly serviceOfferClient: ReturnType<typeof createServiceOfferClient>;
-  readonly imageGenerationClient: ReturnType<typeof createImageGenerationClient>;
-  readonly videoGenerationClient: ReturnType<typeof createVideoGenerationClient>;
+  readonly imageGenerationClient: ImageGenerationClient;
+  readonly videoGenerationClient: VideoGenerationClient;
   readonly speechClient: ReturnType<typeof createSpeechClient>;
   readonly linearTransport: ReturnType<typeof createIntegrationClient>;
   readonly machineChangeClient: ReturnType<typeof createMachineChangeClient>;
@@ -269,13 +302,13 @@ export interface LaunchedShellClients {
   /** Read-only sync status, for a client that is not on the host. */
   readonly replicaSyncStatusClient: ReplicaSyncStatusClient;
   readonly shipClient: ShipClient;
-  readonly usageClient: ReturnType<typeof createUsageClient>;
+  readonly usageClient: UsageClient;
   readonly benchmarksClient: BenchmarksClient;
-  readonly localUsageHistoryClient: ReturnType<typeof createLocalUsageHistoryClient> | undefined;
+  readonly localUsageHistoryClient: LocalUsageHistoryClient | undefined;
   readonly usageDashboardClient: ReturnType<typeof createUsageDashboardClient>;
-  readonly spendCeilingClient: ReturnType<typeof createSpendCeilingClient>;
-  readonly pullRequestReviewClient: ReturnType<typeof createPullRequestReviewClient>;
-  readonly agentGrantClient: ReturnType<typeof createAgentGrantClient>;
+  readonly spendCeilingClient: SpendCeilingClient;
+  readonly pullRequestReviewClient: PullRequestReviewClient;
+  readonly agentGrantClient: AgentGrantClient;
   readonly protectedFilesClient: ProtectedFilesClient;
   readonly newDeviceAlertsClient: NewDeviceAlertsClient;
   /** Access activity's clients are made where they are shown, in their own chunks. */
@@ -374,7 +407,7 @@ export function createLaunchedShellClients(
   // Changing an account's own tools is host authority: the client holds the
   // window capability, so only the window on this computer has one.
   const providerToolingClient: ProviderToolingClient | undefined =
-    createProviderToolingClient(port);
+    createLazyProviderToolingClient(port);
 
   let serverProjectsClient: ServerProjectsClient | undefined;
   try {
@@ -407,23 +440,23 @@ export function createLaunchedShellClients(
     agentProfileClient: options.agentProfileClient ?? createAgentProfileClient(port),
     agentRunClient: options.agentRunClient ?? createAgentRunClient(port),
     agentRunSettingsClient: options.agentRunSettingsClient ?? createAgentRunSettingsClient(port),
-    agentMessageClient: createAgentMessageClient(port),
+    agentMessageClient: createLazyAgentMessageClient(port),
     appleToolchainClient: options.appleToolchainClient ?? createLazyAppleToolchainClient(port),
     androidToolchainClient:
       options.androidToolchainClient ?? createLazyAndroidToolchainClient(port),
     automationClient: options.automationClient ?? createLazyAutomationClient(port),
-    automationNotificationClient: createAutomationNotificationClient(port),
+    automationNotificationClient: createLazyAutomationNotificationClient(port),
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
     canvasClient: options.canvasClient ?? createLazyCanvasClient(port),
     desktopPaneClient,
     chatClient: options.chatClient ?? createChatClient(port),
     codeClient: options.codeClient ?? createCodeClient(port),
-    computerUseClient: options.computerUseClient ?? createComputerUseClient(port),
+    computerUseClient: options.computerUseClient ?? createLazyComputerUseClient(port),
     contextClient: options.contextClient ?? createContextClient(port),
-    diagnosticsExportClient: createDiagnosticsExportClient(port),
+    diagnosticsExportClient: createLazyDiagnosticsExportClient(port),
     extensionClient: options.extensionClient ?? createExtensionClient(port),
-    folderBrowseClient: createFolderBrowseClient(port),
-    githubCloneClient: createGithubCloneClient(port),
+    folderBrowseClient: createLazyFolderBrowseClient(port),
+    githubCloneClient: createLazyGithubCloneClient(port),
     githubTransport: createGithubClient(port),
     goalClient: createGoalClient(port),
     projectBrowserClient: createProjectBrowserClient(port),
@@ -432,7 +465,7 @@ export function createLaunchedShellClients(
     sideTaskClient: createSideTaskClient(port),
     finishedReceiptClient: createFinishedReceiptClient(port),
     threadNotesClient: createThreadNotesClient(port),
-    goalLoopClient: createGoalLoopClient(port),
+    goalLoopClient: createLazyGoalLoopClient(port),
     hostClient: options.hostClient ?? createHostClient({ baseUrl: options.serverUrl, fetch }),
     hostResourceClient: createHostResourceClient({
       baseUrl: options.serverUrl,
@@ -441,9 +474,9 @@ export function createLaunchedShellClients(
     }),
     threadSearchClient: options.threadSearchClient ?? createThreadSearchClient(port),
     hostControlClient: createHostControlClient(port),
-    safeNetworksClient: createSafeNetworksClient(port),
-    imageGenerationClient: createImageGenerationClient(port),
-    videoGenerationClient: createVideoGenerationClient(port),
+    safeNetworksClient: createLazySafeNetworksClient(port),
+    imageGenerationClient: createLazyImageGenerationClient(port),
+    videoGenerationClient: createLazyVideoGenerationClient(port),
     serviceOfferClient: createServiceOfferClient(port),
     speechClient: createSpeechClient(port),
     linearTransport: createIntegrationClient({ ...port, slug: "linear" }),
@@ -460,27 +493,27 @@ export function createLaunchedShellClients(
     providerToolingClient,
     serverProjectsClient,
     replicaMembershipClient,
-    replicaSyncStatusClient: createReplicaSyncStatusClient(port),
+    replicaSyncStatusClient: createLazyReplicaSyncStatusClient(port),
     shipClient: options.shipClient ?? createShipClient(port),
-    usageClient: createUsageClient(port),
+    usageClient: createLazyUsageClient(port),
     benchmarksClient: createLazyBenchmarksClient(port),
     usageDashboardClient: createUsageDashboardClient(port),
-    spendCeilingClient: createSpendCeilingClient(port),
-    pullRequestReviewClient: createPullRequestReviewClient(port),
-    agentGrantClient: createAgentGrantClient(port),
-    protectedFilesClient: createProtectedFilesClient(port),
+    spendCeilingClient: createLazySpendCeilingClient(port),
+    pullRequestReviewClient: createLazyPullRequestReviewClient(port),
+    agentGrantClient: createLazyAgentGrantClient(port),
+    protectedFilesClient: createLazyProtectedFilesClient(port),
     newDeviceAlertsClient: createNewDeviceAlertsClient(port),
     accessActivityPort: port,
-    blockedToolsClient: createBlockedToolsClient(port),
-    sandboxRestrictionsClient: createSandboxRestrictionsClient(port),
+    blockedToolsClient: createLazyBlockedToolsClient(port),
+    sandboxRestrictionsClient: createLazySandboxRestrictionsClient(port),
     archivedWorktreesPort: port,
-    diskCleanupClient: createDiskCleanupClient(port),
-    personMemoryClient: createPersonMemoryClient(port),
+    diskCleanupClient: createLazyDiskCleanupClient(port),
+    personMemoryClient: createLazyPersonMemoryClient(port),
     todoClient: options.todoClient ?? localTodos,
     todoListHostClient: options.todoListHostClient ?? localTodos,
-    octantInstructionsClient: createOctantInstructionsClient(port),
+    octantInstructionsClient: createLazyOctantInstructionsClient(port),
     localUsageHistoryClient:
-      providerUsageLimitsClient === undefined ? undefined : createLocalUsageHistoryClient(port),
+      providerUsageLimitsClient === undefined ? undefined : createLazyLocalUsageHistoryClient(port),
     workMutationClient: createWorkMutationClient(port),
     workOverviewClient: createWorkOverviewClient(port),
     workRequestClient: createWorkRequestClient(port),
@@ -639,5 +672,356 @@ function createLazyBenchmarksClient(options: BenchmarksClientOptions): Benchmark
     rateCell: (request) => load().then((client) => client.rateCell(request)),
     history: (request) => load().then((client) => client.history(request)),
     exportRun: (request) => load().then((client) => client.exportRun(request)),
+  };
+}
+
+function lazyClientLoader<T>(loadModule: () => Promise<T>): () => Promise<T> {
+  let promise: Promise<T> | undefined;
+  return () => {
+    promise ??= loadModule().catch((error: unknown) => {
+      promise = undefined;
+      throw error;
+    });
+    return promise;
+  };
+}
+
+function createLazySandboxRestrictionsClient(options: {
+  readonly baseUrl: string;
+  readonly fetch: typeof globalThis.fetch;
+  readonly windowCapability: string;
+}): SandboxRestrictionsClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/sandbox-restrictions-client").then(
+      ({ createSandboxRestrictionsClient }) => createSandboxRestrictionsClient(options),
+    ),
+  );
+  return {
+    settings: (scope, signal) => load().then((client) => client.settings(scope, signal)),
+    change: (command, signal) => load().then((client) => client.change(command, signal)),
+  };
+}
+
+function createLazyBlockedToolsClient(options: BlockedToolsClientOptions): BlockedToolsClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/blocked-tools-client").then(({ createBlockedToolsClient }) =>
+      createBlockedToolsClient(options),
+    ),
+  );
+  return {
+    settings: (signal) => load().then((client) => client.settings(signal)),
+    change: (command, signal) => load().then((client) => client.change(command, signal)),
+  };
+}
+
+function createLazyOctantInstructionsClient(
+  options: OctantInstructionsClientOptions,
+): OctantInstructionsClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/octant-instructions-client").then(
+      ({ createOctantInstructionsClient }) => createOctantInstructionsClient(options),
+    ),
+  );
+  return {
+    read: (signal) => load().then((client) => client.read(signal)),
+    readProject: (projectId, signal) =>
+      load().then((client) => client.readProject(projectId, signal)),
+    change: (command, signal) => load().then((client) => client.change(command, signal)),
+  };
+}
+
+function createLazyAgentMessageClient(options: AgentMessageClientOptions): AgentMessageClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/agent-message-client").then(({ createAgentMessageClient }) =>
+      createAgentMessageClient(options),
+    ),
+  );
+  return {
+    facts: () => load().then((client) => client.facts()),
+  };
+}
+
+function createLazyComputerUseClient(options: ComputerUseClientOptions): ComputerUseClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/computer-use-client").then(({ createComputerUseClient }) =>
+      createComputerUseClient(options),
+    ),
+  );
+  return {
+    list: (signal) => load().then((client) => client.list(signal)),
+    inspect: (request, signal) => load().then((client) => client.inspect(request, signal)),
+    decide: (request, signal) => load().then((client) => client.decide(request, signal)),
+    stop: (request, signal) => load().then((client) => client.stop(request, signal)),
+  };
+}
+
+function createLazyDiagnosticsExportClient(
+  options: DiagnosticsExportClientOptions,
+): DiagnosticsExportClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/diagnostics-export-client").then(
+      ({ createDiagnosticsExportClient }) => createDiagnosticsExportClient(options),
+    ),
+  );
+  return {
+    exportEvidence: (request) => load().then((client) => client.exportEvidence(request)),
+    readJournalGrowth: () => load().then((client) => client.readJournalGrowth()),
+    readSupportBundlePreview: () => load().then((client) => client.readSupportBundlePreview()),
+    exportSupportBundle: (request) => load().then((client) => client.exportSupportBundle(request)),
+  };
+}
+
+function createLazyProtectedFilesClient(
+  options: ProtectedFilesClientOptions,
+): ProtectedFilesClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/protected-files-client").then(({ createProtectedFilesClient }) =>
+      createProtectedFilesClient(options),
+    ),
+  );
+  return {
+    settings: (signal) => load().then((client) => client.settings(signal)),
+    change: (command, signal) => load().then((client) => client.change(command, signal)),
+  };
+}
+
+function createLazyDiskCleanupClient(options: DiskCleanupClientOptions): DiskCleanupClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/disk-cleanup-client").then(({ createDiskCleanupClient }) =>
+      createDiskCleanupClient(options),
+    ),
+  );
+  return {
+    worktrees: (signal) => load().then((client) => client.worktrees(signal)),
+    scanWorktrees: (signal) => load().then((client) => client.scanWorktrees(signal)),
+    removeWorktree: (request, signal) =>
+      load().then((client) => client.removeWorktree(request, signal)),
+    xcodeBuildData: (signal) => load().then((client) => client.xcodeBuildData(signal)),
+    removeXcodeBuildData: (names, signal) =>
+      load().then((client) => client.removeXcodeBuildData(names, signal)),
+  };
+}
+
+function createLazyPersonMemoryClient(options: PersonMemoryClientOptions): PersonMemoryClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/person-memory-client").then(({ createPersonMemoryClient }) =>
+      createPersonMemoryClient(options),
+    ),
+  );
+  return {
+    read: (signal) => load().then((client) => client.read(signal)),
+    change: (command, signal) => load().then((client) => client.change(command, signal)),
+  };
+}
+
+function createLazyProviderToolingClient(
+  options: ProviderToolingClientOptions,
+): ProviderToolingClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/provider-tooling-client").then(
+      ({ createProviderToolingClient }) => createProviderToolingClient(options),
+    ),
+  );
+  return {
+    list: (providerInstanceId) => load().then((client) => client.list(providerInstanceId)),
+    plan: (providerInstanceId, request) =>
+      load().then((client) => client.plan(providerInstanceId, request)),
+    apply: (request) => load().then((client) => client.apply(request)),
+    cancel: (planId) => load().then((client) => client.cancel(planId)),
+    planReadOnly: () => load().then((client) => client.planReadOnly()),
+    setPlanReadOnly: (command) => load().then((client) => client.setPlanReadOnly(command)),
+  };
+}
+
+function createLazyReplicaSyncStatusClient(
+  options: ReplicaSyncStatusClientOptions,
+): ReplicaSyncStatusClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/replica-sync-status-client").then(
+      ({ createReplicaSyncStatusClient }) => createReplicaSyncStatusClient(options),
+    ),
+  );
+  return {
+    read: (signal) => load().then((client) => client.read(signal)),
+  };
+}
+
+function createLazyGithubCloneClient(options: GithubCloneClientOptions): GithubCloneClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/github-clone-client").then(({ createGithubCloneClient }) =>
+      createGithubCloneClient(options),
+    ),
+  );
+  return {
+    execute: (command) => load().then((client) => client.execute(command)),
+    listOperations: () => load().then((client) => client.listOperations()),
+  };
+}
+
+function createLazyGoalLoopClient(options: GoalLoopClientOptions): GoalLoopClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/goal-loop-client").then(({ createGoalLoopClient }) =>
+      createGoalLoopClient(options),
+    ),
+  );
+  return {
+    read: (threadId, signal) => load().then((client) => client.read(threadId, signal)),
+    execute: (command, signal) => load().then((client) => client.execute(command, signal)),
+  };
+}
+
+function createLazySafeNetworksClient(options: SafeNetworksClientOptions): SafeNetworksClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/safe-networks-client").then(({ createSafeNetworksClient }) =>
+      createSafeNetworksClient(options),
+    ),
+  );
+  return {
+    read: (projectId, signal) => load().then((client) => client.read(projectId, signal)),
+    command: (command, projectId, signal) =>
+      load().then((client) => client.command(command, projectId, signal)),
+  };
+}
+
+function createLazyImageGenerationClient(
+  options: ImageGenerationClientOptions,
+): ImageGenerationClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/image-generation-client").then(
+      ({ createImageGenerationClient }) => createImageGenerationClient(options),
+    ),
+  );
+  return {
+    profiles: () => load().then((client) => client.profiles()),
+    list: (input) => load().then((client) => client.list(input)),
+    enqueue: (request) => load().then((client) => client.enqueue(request)),
+    get: (jobId) => load().then((client) => client.get(jobId)),
+    cancel: (jobId) => load().then((client) => client.cancel(jobId)),
+    artifact: (jobId, attachmentId) =>
+      load().then((client) => client.artifact(jobId, attachmentId)),
+    save: (input) => load().then((client) => client.save(input)),
+  };
+}
+
+function createLazyVideoGenerationClient(
+  options: VideoGenerationClientOptions,
+): VideoGenerationClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/video-generation-client").then(
+      ({ createVideoGenerationClient }) => createVideoGenerationClient(options),
+    ),
+  );
+  return {
+    list: (input) => load().then((client) => client.list(input)),
+    stop: (jobId) => load().then((client) => client.stop(jobId)),
+    clipUrl: (jobId, signal) => load().then((client) => client.clipUrl(jobId, signal)),
+  };
+}
+
+function createLazyFolderBrowseClient(options: FolderBrowseClientOptions): FolderBrowseClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/folder-browse-client").then(({ createFolderBrowseClient }) =>
+      createFolderBrowseClient(options),
+    ),
+  );
+  return {
+    browse: (request) => load().then((client) => client.browse(request)),
+    select: (request) => load().then((client) => client.select(request)),
+  };
+}
+
+function createLazyAutomationNotificationClient(
+  options: AutomationNotificationClientOptions,
+): AutomationNotificationClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/automation-notification-client").then(
+      ({ createAutomationNotificationClient }) => createAutomationNotificationClient(options),
+    ),
+  );
+  return {
+    preferences: () => load().then((client) => client.preferences()),
+    status: () => load().then((client) => client.status()),
+    deliveries: (input) => load().then((client) => client.deliveries(input)),
+    update: (input) => load().then((client) => client.update(input)),
+  };
+}
+
+function createLazyUsageClient(options: UsageClientOptions): UsageClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/usage-client").then(({ createUsageClient }) =>
+      createUsageClient(options),
+    ),
+  );
+  return {
+    query: (request) => load().then((client) => client.query(request)),
+    diagnostics: (request) => load().then((client) => client.diagnostics(request)),
+    hostHealth: (request) => load().then((client) => client.hostHealth(request)),
+    export: (request) => load().then((client) => client.export(request)),
+    reset: (request) => load().then((client) => client.reset(request)),
+    retain: (request) => load().then((client) => client.retain(request)),
+  };
+}
+
+function createLazyAgentGrantClient(options: AgentGrantClientOptions): AgentGrantClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/agent-grant-client").then(({ createAgentGrantClient }) =>
+      createAgentGrantClient(options),
+    ),
+  );
+  return {
+    grants: (signal) => load().then((client) => client.grants(signal)),
+    revoke: (request) => load().then((client) => client.revoke(request)),
+    threads: (signal) => load().then((client) => client.threads(signal)),
+    command: (command) => load().then((client) => client.command(command)),
+  };
+}
+
+function createLazyPullRequestReviewClient(
+  options: PullRequestReviewClientOptions,
+): PullRequestReviewClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/pull-request-review-client").then(
+      ({ createPullRequestReviewClient }) => createPullRequestReviewClient(options),
+    ),
+  );
+  return {
+    transport: options,
+    queryProject: (projectId, signal) =>
+      load().then((client) => client.queryProject(projectId, signal)),
+    updateProject: (command, signal) =>
+      load().then((client) => client.updateProject(command, signal)),
+    queryThread: (threadId, signal) =>
+      load().then((client) => client.queryThread(threadId, signal)),
+    updateThread: (command, signal) =>
+      load().then((client) => client.updateThread(command, signal)),
+    queryPullRequest: (input, signal) =>
+      load().then((client) => client.queryPullRequest(input, signal)),
+    updatePullRequest: (command, signal) =>
+      load().then((client) => client.updatePullRequest(command, signal)),
+  };
+}
+
+function createLazySpendCeilingClient(options: SpendCeilingClientOptions): SpendCeilingClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/spend-ceiling-client").then(({ createSpendCeilingClient }) =>
+      createSpendCeilingClient(options),
+    ),
+  );
+  return {
+    snapshot: (input) => load().then((client) => client.snapshot(input)),
+    execute: (command, signal) => load().then((client) => client.execute(command, signal)),
+  };
+}
+
+function createLazyLocalUsageHistoryClient(
+  options: LocalUsageHistoryClientOptions,
+): LocalUsageHistoryClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/provider-usage-history-client").then(
+      ({ createLocalUsageHistoryClient }) => createLocalUsageHistoryClient(options),
+    ),
+  );
+  return {
+    load: (request, signal) => load().then((client) => client.load(request, signal)),
   };
 }

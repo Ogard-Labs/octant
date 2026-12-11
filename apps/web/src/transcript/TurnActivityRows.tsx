@@ -28,10 +28,12 @@ import type { IconComponent } from "../ui/icons";
 import {
   Fragment,
   lazy,
+  memo,
   Suspense,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -266,7 +268,7 @@ function setHas(values: ReadonlySet<string>, id: string, present: boolean): Read
  * starts open. Waiting or in-flight rows never hide inside that outer fold — an
  * approval-pending edit stays visible so it can be judged.
  */
-export function TurnActivityRows(props: TurnActivityRowsProps) {
+export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivityRowsProps) {
   // The outer fold is one of these choices too, so it is remembered on this
   // turn alone: expanding one settled turn must not re-fold another that the
   // user already opened.
@@ -283,6 +285,10 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
     () => new Set(),
   );
   const [toolCallRecords, setToolCallRecords] = useState<ToolCallRecordsState>();
+  const toolCallRecordById = useMemo(() => {
+    if (toolCallRecords?.status !== "read") return undefined;
+    return new Map(toolCallRecords.records.map((record) => [record.toolCallId, record] as const));
+  }, [toolCallRecords]);
   const readRecords = props.toolCallRecords;
   // Held in a ref so a caller that passes a new function each render does not
   // read the records again on every render.
@@ -443,7 +449,12 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
           revealed={revealedSummaryIds.has(id)}
           {...(readRecords === undefined || row.kind !== "tool"
             ? {}
-            : { records: toolCallRecords, onLoadRecords: loadToolCallRecords })}
+            : {
+                records: toolCallRecords,
+                recordById: toolCallRecordById,
+                onLoadRecords: loadToolCallRecords,
+              })}
+          findOpen={findOpen}
           row={row}
           settled={settled && !running}
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
@@ -665,7 +676,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       {deliverables}
     </div>
   );
-}
+});
 
 /**
  * A run of reads, searches, and listings as one row. Its rows stay inside,
@@ -810,7 +821,9 @@ function ActivityDisclosure(props: {
   readonly onReveal: () => void;
   /** Present on a tool row whose surface keeps tool-call records. */
   readonly records?: ToolCallRecordsState | undefined;
+  readonly recordById?: ReadonlyMap<string, ThreadToolCallRecord> | undefined;
   readonly onLoadRecords?: () => void;
+  readonly findOpen?: boolean;
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
 }) {
   const { row } = props;
@@ -873,8 +886,13 @@ function ActivityDisclosure(props: {
         {props.open && row.kind === "tool" && row.canvasPreview !== undefined
           ? props.canvasPreview?.(row.canvasPreview)
           : null}
-        {props.onLoadRecords === undefined ? null : (
-          <ToolCallRecordDetail records={props.records} toolCallId={row.id} />
+        {props.onLoadRecords === undefined ||
+        (!props.open && !(props.findOpen === true && props.records?.status === "read")) ? null : (
+          <ToolCallRecordDetail
+            recordById={props.recordById}
+            records={props.records}
+            toolCallId={row.id}
+          />
         )}
       </div>
     </details>
@@ -936,6 +954,7 @@ function activityDetail(
  */
 function ToolCallRecordDetail(props: {
   readonly records: ToolCallRecordsState | undefined;
+  readonly recordById: ReadonlyMap<string, ThreadToolCallRecord> | undefined;
   readonly toolCallId: string;
 }) {
   const { records } = props;
@@ -949,7 +968,10 @@ function ToolCallRecordDetail(props: {
       </p>
     );
   }
-  const record = records.records.find((candidate) => candidate.toolCallId === props.toolCallId);
+  const record =
+    props.recordById !== undefined
+      ? props.recordById.get(props.toolCallId)
+      : records.records.find((candidate) => candidate.toolCallId === props.toolCallId);
   if (record === undefined || (record.input === undefined && record.output === undefined)) {
     return (
       <p className="turn-activity__empty-detail">No input or output was kept for this call.</p>

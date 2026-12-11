@@ -20,6 +20,7 @@ export const COPIED_KEY_NAMESPACES = [
   "web-search-credential",
   "ssh-key",
   "thread-secret-credential",
+  "cloud-machine-credential",
 ] as const;
 export type CopiedKeyNamespace = (typeof COPIED_KEY_NAMESPACES)[number];
 

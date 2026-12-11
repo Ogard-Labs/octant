@@ -109,6 +109,9 @@ export interface EnabledExtensionFolder {
  */
 export class BrowserExtensionService {
   readonly #options: BrowserExtensionServiceOptions;
+  #cachedAfterSequence = 0;
+  readonly #cachedEvents: BrowserExtensionEvent[] = [];
+  #cachedSummaries: ReadonlyArray<BrowserExtensionSummary> | undefined;
 
   constructor(options: BrowserExtensionServiceOptions) {
     this.#options = options;
@@ -116,7 +119,27 @@ export class BrowserExtensionService {
 
   /** The installed extensions and where each runs. */
   list(): ReadonlyArray<BrowserExtensionSummary> {
-    return reduceBrowserExtensions(this.#events());
+    let appended = false;
+    for (;;) {
+      const page = this.#options.journal.replayAggregateType({
+        aggregateType: BROWSER_EXTENSION_AGGREGATE,
+        afterSequence: this.#cachedAfterSequence,
+        limit: 1_000,
+      });
+      for (const event of page) {
+        this.#cachedEvents.push({
+          eventName: event.eventName,
+          payload: event.payload,
+        } as BrowserExtensionEvent);
+        this.#cachedAfterSequence = Math.max(this.#cachedAfterSequence, event.globalSequence);
+        appended = true;
+      }
+      if (page.length < 1_000) break;
+    }
+    if (appended || this.#cachedSummaries === undefined) {
+      this.#cachedSummaries = reduceBrowserExtensions(this.#cachedEvents);
+    }
+    return this.#cachedSummaries;
   }
 
   /**
@@ -444,26 +467,6 @@ export class BrowserExtensionService {
 
   #folderOf(extensionId: BrowserExtensionId): string {
     return join(this.#directory(), String(extensionId));
-  }
-
-  #events(): ReadonlyArray<BrowserExtensionEvent> {
-    const events: BrowserExtensionEvent[] = [];
-    let afterSequence = 0;
-    for (;;) {
-      const page = this.#options.journal.replayAggregateType({
-        aggregateType: BROWSER_EXTENSION_AGGREGATE,
-        afterSequence,
-        limit: 1_000,
-      });
-      for (const event of page) {
-        events.push({
-          eventName: event.eventName,
-          payload: event.payload,
-        } as BrowserExtensionEvent);
-        afterSequence = Math.max(afterSequence, event.globalSequence);
-      }
-      if (page.length < 1_000) return events;
-    }
   }
 
   #append(

@@ -8,11 +8,6 @@ const MAX_DEPTH = 8;
 /** Driver kinds are short identifiers; anything else names no cursor to look for. */
 const DRIVER_KIND = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
-interface KindHolds {
-  lastSequence: number;
-  readonly sessions: Set<string>;
-}
-
 /**
  * The runtime sessions an Octant thread holds, read from the host's journal,
  * for any driver kind (the provider SDK's `ProviderSessionOwnership`).
@@ -35,7 +30,8 @@ interface KindHolds {
  */
 export class JournalProviderSessionOwnership implements ProviderSessionOwnership {
   readonly #connection: SqliteConnection;
-  readonly #kinds = new Map<string, KindHolds>();
+  readonly #sessionsByKind = new Map<string, Set<string>>();
+  #lastSequence = 0;
 
   constructor(connection: SqliteConnection) {
     this.#connection = connection;
@@ -44,60 +40,74 @@ export class JournalProviderSessionOwnership implements ProviderSessionOwnership
   held(driverKind: ProviderDriverKind): ReadonlySet<string> {
     const kind = String(driverKind);
     if (!DRIVER_KIND.test(kind)) return new Set();
-    const holds = this.#kinds.get(kind) ?? { lastSequence: 0, sessions: new Set<string>() };
-    this.#kinds.set(kind, holds);
-    this.#catchUp(kind, holds);
-    return new Set(holds.sessions);
+    this.#catchUp();
+    return new Set(this.#sessionsByKind.get(kind));
   }
 
-  /** Reads every event after the last read, up to the journal's head when the read began. */
-  #catchUp(kind: string, holds: KindHolds): void {
+  /**
+   * Reads every event after `#lastSequence` up to the journal's head in a
+   * single shared pass across all driver kinds, instead of scanning the full
+   * journal once per provider driver.
+   */
+  #catchUp(): void {
     const head = (
       this.#connection.prepare(`SELECT MAX(global_sequence) AS head FROM event_journal`).get() as
         | { readonly head: number | null }
         | undefined
     )?.head;
-    if (head === undefined || head === null || head <= holds.lastSequence) return;
-    const marker = `"driverKind":${JSON.stringify(kind)}`;
-    let after = holds.lastSequence;
+    if (head === undefined || head === null || head <= this.#lastSequence) return;
+    let after = this.#lastSequence;
     for (;;) {
       const rows = this.#connection
         .prepare(
           `SELECT global_sequence, payload_json
            FROM event_journal
            WHERE global_sequence > ? AND global_sequence <= ?
-             AND instr(payload_json, ?) > 0
+             AND instr(payload_json, '"driverKind":') > 0
            ORDER BY global_sequence ASC
            LIMIT ?`,
         )
-        .all(after, head, marker, SCAN_PAGE_ROWS) as ReadonlyArray<{
+        .all(after, head, SCAN_PAGE_ROWS) as ReadonlyArray<{
         readonly global_sequence: number;
         readonly payload_json: string;
       }>;
       for (const row of rows) {
         after = row.global_sequence;
         try {
-          collect(JSON.parse(row.payload_json), kind, holds.sessions, 0);
+          collectAllKinds(JSON.parse(row.payload_json), this.#sessionsByKind, 0);
         } catch {
           // An event that does not parse names no cursor Octant could resume.
         }
       }
       if (rows.length < SCAN_PAGE_ROWS) break;
     }
-    holds.lastSequence = head;
+    this.#lastSequence = head;
   }
 }
 
-function collect(value: unknown, kind: string, sessions: Set<string>, depth: number): void {
+function collectAllKinds(
+  value: unknown,
+  sessionsByKind: Map<string, Set<string>>,
+  depth: number,
+): void {
   if (depth > MAX_DEPTH || typeof value !== "object" || value === null) return;
   if (Array.isArray(value)) {
-    for (const item of value) collect(item, kind, sessions, depth + 1);
+    for (const item of value) collectAllKinds(item, sessionsByKind, depth + 1);
     return;
   }
   const record = value as Readonly<Record<string, unknown>>;
-  if (record.driverKind === kind && typeof record.value === "string") {
+  if (
+    typeof record.driverKind === "string" &&
+    DRIVER_KIND.test(record.driverKind) &&
+    typeof record.value === "string"
+  ) {
+    let sessions = sessionsByKind.get(record.driverKind);
+    if (sessions === undefined) {
+      sessions = new Set<string>();
+      sessionsByKind.set(record.driverKind, sessions);
+    }
     sessions.add(record.value);
     return;
   }
-  for (const child of Object.values(record)) collect(child, kind, sessions, depth + 1);
+  for (const child of Object.values(record)) collectAllKinds(child, sessionsByKind, depth + 1);
 }

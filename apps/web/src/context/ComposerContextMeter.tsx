@@ -900,7 +900,11 @@ function LimitRow(props: {
           className="context-window-popover__limit-meter"
           role="meter"
         >
-          <span style={{ width: `${String(Math.max(0, Math.min(100, props.percent)))}%` }} />
+          <span
+            style={{
+              transform: `scaleX(${String(Math.max(0, Math.min(100, props.percent)) / 100)})`,
+            }}
+          />
         </span>
       )}
     </div>

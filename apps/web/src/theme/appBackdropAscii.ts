@@ -82,9 +82,6 @@ export function isEmptyGroundClick(target: EventTarget | null, selection: Select
 /** The backing store never exceeds this many device pixels or this ratio. */
 const MAX_RATIO = 2;
 const MAX_PIXELS = 5_000_000;
-/** The ink is read again this many frames apart, so a theme change follows. */
-const INK_CHECK_FRAMES = 30;
-
 export interface AsciiFieldOptions {
   /** The characters the field draws, one cell each. */
   readonly characterSet: string;
@@ -388,11 +385,12 @@ export function runAsciiField(
   if (context === null) return Object.assign(() => undefined, { redraw: () => undefined });
   let surface: Surface | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let rafId: number | undefined;
+  let nextDueAt = 0;
   let idle: number | undefined;
   let stopped = false;
   let onScreen = true;
   let started = 0;
-  let frames = 0;
   let rings: ReadonlyArray<Ripple> = [];
   // The accent glyphs a ring is shown through. They exist only while a ring
   // does, so an idle field carries one layer, not two.
@@ -604,26 +602,63 @@ export function runAsciiField(
     return true;
   };
 
+  const VSYNC_LEAD_MS = 16;
+
+  const queueFrame = () => {
+    timer = undefined;
+    if (!running() || rafId !== undefined) return;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(frame);
+    } else {
+      frame();
+    }
+  };
+
+  const scheduleNext = (now: number) => {
+    const interval = rings.length > 0 ? RING_FRAME_MS : FRAME_MS;
+    // Advance against a steady deadline so setTimeout + requestAnimationFrame
+    // aligns draws to vsync without drifting by an extra refresh each tick.
+    nextDueAt = nextDueAt > 0 && now - nextDueAt < interval ? nextDueAt + interval : now + interval;
+    if (typeof requestAnimationFrame === "function") {
+      const lead = Math.max(0, nextDueAt - performance.now() - VSYNC_LEAD_MS);
+      if (lead > 0) {
+        timer = setTimeout(queueFrame, lead);
+      } else {
+        queueFrame();
+      }
+    } else {
+      timer = setTimeout(frame, Math.max(0, nextDueAt - performance.now()));
+    }
+  };
+
   const frame = () => {
+    rafId = undefined;
     timer = undefined;
     if (!running()) return;
-    frames += 1;
-    if (surface !== undefined && frames % INK_CHECK_FRAMES === 0) {
-      syncInk();
+    const now = performance.now();
+    if (nextDueAt > 0 && now < nextDueAt - 1 && typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(frame);
+      return;
     }
-    draw((performance.now() - started) / 1000);
-    timer = setTimeout(frame, rings.length > 0 ? RING_FRAME_MS : FRAME_MS);
+    draw((now - started) / 1000);
+    scheduleNext(now);
   };
 
   const schedule = () => {
-    if (timer !== undefined || !running()) return;
-    timer = setTimeout(frame, 0);
+    if (timer !== undefined || rafId !== undefined || !running()) return;
+    queueFrame();
   };
 
   const halt = () => {
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timer = undefined;
+    nextDueAt = 0;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (rafId !== undefined) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      rafId = undefined;
+    }
   };
 
   const settle = () => {

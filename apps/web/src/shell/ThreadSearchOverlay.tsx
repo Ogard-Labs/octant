@@ -1,5 +1,5 @@
 import "../styles/thread-search.css";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Archive,
   FolderPlus,
@@ -117,17 +117,32 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
   const scope: ThreadSearchScope =
     props.onScopeChange === undefined ? props.mode : (props.scope ?? "all");
   const modeLabel = scope === "all" ? "all" : MODE_LABEL[scope];
-  const results = buildThreadSearchResults({
-    mode: props.mode,
-    scope,
-    query,
-    threads: props.threads,
-    projects: props.projects,
-    ...(props.unfiledLabel === undefined ? {} : { unfiledLabel: props.unfiledLabel }),
-    ...(props.contentHits === undefined ? {} : { contentHits: props.contentHits }),
-    ...(props.contentTruncated === undefined ? {} : { contentTruncated: props.contentTruncated }),
-  });
-  const hits = flattenThreadSearchHits(results);
+  const results = useMemo(
+    () =>
+      buildThreadSearchResults({
+        mode: props.mode,
+        scope,
+        query,
+        threads: props.threads,
+        projects: props.projects,
+        ...(props.unfiledLabel === undefined ? {} : { unfiledLabel: props.unfiledLabel }),
+        ...(props.contentHits === undefined ? {} : { contentHits: props.contentHits }),
+        ...(props.contentTruncated === undefined
+          ? {}
+          : { contentTruncated: props.contentTruncated }),
+      }),
+    [
+      props.mode,
+      scope,
+      query,
+      props.threads,
+      props.projects,
+      props.unfiledLabel,
+      props.contentHits,
+      props.contentTruncated,
+    ],
+  );
+  const hits = useMemo(() => flattenThreadSearchHits(results), [results]);
   function open(hit: ThreadSearchHit | undefined): void {
     if (hit === undefined) return;
     props.onOpenThread(hit);

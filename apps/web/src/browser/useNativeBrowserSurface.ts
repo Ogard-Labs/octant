@@ -402,12 +402,25 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     let overlayFrame: number | undefined;
     const overlays = new MutationObserver((records) => {
       if (overlayFrame !== undefined) return;
-      const relevant = records.some(
-        (record) =>
-          record.type !== "childList" ||
-          !(record.target instanceof Element) ||
-          record.target.closest("[data-transcript-window]") === null,
-      );
+      const relevant = records.some((record) => {
+        if (!(record.target instanceof Element)) return true;
+        if (
+          record.target.closest(
+            "[data-transcript-window], .xterm, .monaco-editor, .composer-input",
+          ) !== null &&
+          !record.target.matches(input.overlaySelector)
+        ) {
+          if (record.type !== "childList") return false;
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && node.matches(input.overlaySelector)) return true;
+          }
+          for (const node of record.removedNodes) {
+            if (node instanceof Element && node.matches(input.overlaySelector)) return true;
+          }
+          return false;
+        }
+        return true;
+      });
       if (!relevant) return;
       overlayFrame = requestAnimationFrame(() => {
         overlayFrame = undefined;

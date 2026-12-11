@@ -89,8 +89,19 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
     options.onViewState === undefined ? undefined : editor.onDidScrollChange(reportView);
   const viewCursor =
     options.onViewState === undefined ? undefined : editor.onDidChangeCursorPosition(reportView);
+  let cachedOffsetTop: number | undefined;
+  const readOffsetTop = () => {
+    cachedOffsetTop ??= element.offsetTop;
+    return cachedOffsetTop;
+  };
+  const attributionLayout =
+    options.onLineAttribution === undefined && options.onLineAttributionHover === undefined
+      ? undefined
+      : editor.onDidLayoutChange(() => {
+          cachedOffsetTop = undefined;
+        });
   const attributionTop = (lineNumber: number) =>
-    element.offsetTop + (editor.getScrolledVisiblePosition({ lineNumber, column: 1 })?.top ?? 0);
+    readOffsetTop() + (editor.getScrolledVisiblePosition({ lineNumber, column: 1 })?.top ?? 0);
   const lineAttribution =
     options.onLineAttribution === undefined
       ? undefined
@@ -113,18 +124,37 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
             );
           },
         });
+  let lastHoveredLine: number | undefined;
+  let lastHoveredTop: number | undefined;
   const attributionHover =
     options.onLineAttributionHover === undefined
       ? undefined
       : editor.onMouseMove((event) => {
           const line = event.target.position?.lineNumber;
-          if (line !== undefined)
-            options.onLineAttributionHover?.({ line, top: attributionTop(line) });
+          if (line === undefined || line === lastHoveredLine) return;
+          const top = attributionTop(line);
+          if (line === lastHoveredLine && top === lastHoveredTop) return;
+          lastHoveredLine = line;
+          lastHoveredTop = top;
+          options.onLineAttributionHover?.({ line, top });
+        });
+  const attributionLeave =
+    options.onLineAttributionHover === undefined
+      ? undefined
+      : editor.onMouseLeave(() => {
+          if (lastHoveredLine === undefined) return;
+          lastHoveredLine = undefined;
+          lastHoveredTop = undefined;
+          options.onLineAttributionHover?.(undefined);
         });
   const attributionScroll =
     options.onLineAttributionHover === undefined
       ? undefined
-      : editor.onDidScrollChange(() => options.onLineAttributionHover?.(undefined));
+      : editor.onDidScrollChange(() => {
+          lastHoveredLine = undefined;
+          lastHoveredTop = undefined;
+          options.onLineAttributionHover?.(undefined);
+        });
   const disposeMenu = installNativeEditorMenu(
     editor,
     lineAttribution === undefined
@@ -182,7 +212,9 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       viewCursor?.dispose();
       disposeMenu();
       lineAttribution?.dispose();
+      attributionLayout?.dispose();
       attributionHover?.dispose();
+      attributionLeave?.dispose();
       attributionScroll?.dispose();
       disposeGutter?.();
       cursor?.dispose();

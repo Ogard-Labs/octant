@@ -1023,6 +1023,13 @@ export class ThreadMessageQueueService {
     const changed = new Map<string, ThreadMessageQueueScope>();
     for (const event of append.events) {
       if (event.eventVersion !== 1) continue;
+      if (
+        event.aggregateType === "thread-message-queue" ||
+        event.eventName === "chat.deleted@1" ||
+        event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged
+      ) {
+        this.#store.invalidateScopes();
+      }
       const wakeScope = queueScopeForEvent(event);
       if (wakeScope !== undefined) changed.set(queueId(wakeScope), wakeScope);
       if (

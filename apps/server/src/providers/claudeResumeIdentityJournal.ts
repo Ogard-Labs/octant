@@ -57,7 +57,7 @@ export class ClaudeResumeIdentityJournal {
       .prepare(
         `SELECT payload_json
          FROM event_journal
-         WHERE aggregate_type = ? AND event_name = ? AND event_version = 1
+         WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
            AND json_extract(payload_json, '$.providerInstanceId') = ?
            AND json_extract(payload_json, '$.sdkSessionId') = ?
          ORDER BY global_sequence DESC
@@ -97,7 +97,7 @@ export class ClaudeResumeIdentityJournal {
       .prepare(
         `SELECT payload_json
          FROM event_journal
-         WHERE aggregate_type = ? AND event_name = ? AND event_version = 1
+         WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
            AND json_extract(payload_json, '$.providerInstanceId') = ?
          ORDER BY global_sequence ASC`,
       )
@@ -111,7 +111,11 @@ export class ClaudeResumeIdentityJournal {
     }
     for (const record of latest.values()) {
       if (record.identity === undefined) continue;
-      this.remove({ providerInstanceId, sdkSessionId: record.sdkSessionId });
+      this.#append({
+        providerInstanceId,
+        octantSessionId: record.octantSessionId,
+        sdkSessionId: record.sdkSessionId,
+      });
     }
   }
 

@@ -14,6 +14,9 @@ const STATE_SCHEMA_VERSION = 1;
 const CALM_INTERVAL_MS = 15_000;
 /** Pressure is sampled faster, so a crash leaves a recent reading behind. */
 const PRESSURED_INTERVAL_MS = 5_000;
+/** While calm and stable, persist at most once per minute instead of every 15 s. */
+const CALM_PERSIST_HEARTBEAT_MS = 60_000;
+const CALM_PERSIST_RSS_DELTA_MB = 16;
 const MEGABYTE = 1024 ** 2;
 const AUTOMATIC_LIMITS: HostMemoryLimits = { kind: "automatic" };
 
@@ -89,6 +92,13 @@ export class HostMemoryGuard {
   #timer: RepeatingTimer | undefined;
   #running: Promise<void> | undefined;
   #stopped = false;
+  #lastPersisted:
+    | {
+        readonly at: number;
+        readonly pressure: HostMemoryPressure;
+        readonly processMegabytes: number;
+      }
+    | undefined;
 
   constructor(options: HostMemoryGuardOptions) {
     this.#options = options;
@@ -181,10 +191,21 @@ export class HostMemoryGuard {
     }
     this.#pressure = pressure;
     this.#processMegabytes = processMegabytes;
-    // Saved before relief: a kill during cleanup must leave this reading, not
-    // the previous one or the last run's clean-exit marker, on disk.
-    if (!this.#stopped) await this.#persist(false);
     const now = this.#clock();
+    // Saved before relief: a kill during cleanup must leave this reading, not
+    // the previous one or the last run's clean-exit marker, on disk. While
+    // calm with steady RSS, avoid rewriting the temp file every 15 s.
+    const shouldPersist =
+      this.#lastPersisted === undefined ||
+      pressure !== "normal" ||
+      this.#lastPersisted.pressure !== pressure ||
+      Math.abs(processMegabytes - this.#lastPersisted.processMegabytes) >=
+        CALM_PERSIST_RSS_DELTA_MB ||
+      now - this.#lastPersisted.at >= CALM_PERSIST_HEARTBEAT_MS;
+    if (!this.#stopped && shouldPersist) {
+      await this.#persist(false);
+      this.#lastPersisted = { at: now, pressure, processMegabytes };
+    }
     if (
       pressure !== "normal" &&
       source !== "none" &&

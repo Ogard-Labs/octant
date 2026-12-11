@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readdir, stat, mkdir, writeFile, rename, unlink } from "node:fs/promises";
+import { readdir, readFile, stat, mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   decodeProjectId,
@@ -136,10 +136,18 @@ export interface LoadedExtensionIdentity {
   readonly seesTabAddresses: boolean;
 }
 
+interface ParsedExtensionManifest {
+  readonly seesTabAddresses: boolean;
+  readonly hasAction: boolean;
+  readonly popupPage: string | undefined;
+  readonly optionsPage: string | undefined;
+}
+
 interface LoadedExtension {
   readonly electronId: string;
   readonly path: string;
   readonly contentHash: string;
+  readonly manifest: ParsedExtensionManifest;
 }
 
 /**
@@ -196,11 +204,15 @@ export function createBrowserProfileStore(
     for (const entry of wanted) {
       if (here.has(entry.id)) continue;
       try {
-        const extension = await host.loadExtension(entry.path, { allowFileAccess: false });
+        const [extension, manifest] = await Promise.all([
+          host.loadExtension(entry.path, { allowFileAccess: false }),
+          readExtensionManifestAsync(entry.path),
+        ]);
         here.set(entry.id, {
           electronId: extension.id,
           path: entry.path,
           contentHash: entry.contentHash,
+          manifest,
         });
       } catch {
         // An extension Electron cannot load fails inside itself, as the design
@@ -253,7 +265,7 @@ export function createBrowserProfileStore(
     extensionPage(profile, extensionId, kind) {
       const extension = loaded.get(partitionFor(profile))?.get(extensionId);
       if (extension === undefined) return undefined;
-      const page = manifestPage(extension.path, kind);
+      const page = kind === "popup" ? extension.manifest.popupPage : extension.manifest.optionsPage;
       return page === undefined ? undefined : `chrome-extension://${extension.electronId}/${page}`;
     },
     extensionOfElectronId(profile, electronId) {
@@ -261,7 +273,7 @@ export function createBrowserProfileStore(
         if (extension.electronId !== electronId) continue;
         return {
           extensionId,
-          seesTabAddresses: manifestPermissions(extension.path).includes("tabs"),
+          seesTabAddresses: extension.manifest.seesTabAddresses,
         };
       }
       return undefined;
@@ -269,9 +281,8 @@ export function createBrowserProfileStore(
     extensionActionScope(profile, extensionId) {
       const extension = loaded.get(partitionFor(profile))?.get(extensionId);
       if (extension === undefined) return undefined;
-      const manifest = readManifest(extension.path);
-      if (typeof manifest?.action !== "object" || manifest.action === null) return undefined;
-      if (manifestPage(extension.path, "popup") !== undefined) return undefined;
+      if (!extension.manifest.hasAction) return undefined;
+      if (extension.manifest.popupPage !== undefined) return undefined;
       return `chrome-extension://${extension.electronId}/`;
     },
     async list(includeSizes = true) {
@@ -363,37 +374,42 @@ export function createBrowserProfileStore(
   }
 }
 
-function readManifest(folder: string): Record<string, unknown> | undefined {
+const EMPTY_MANIFEST: ParsedExtensionManifest = {
+  seesTabAddresses: false,
+  hasAction: false,
+  popupPage: undefined,
+  optionsPage: undefined,
+};
+
+async function readExtensionManifestAsync(folder: string): Promise<ParsedExtensionManifest> {
   try {
-    const manifest: unknown = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
-    return typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
-      ? (manifest as Record<string, unknown>)
-      : undefined;
+    const raw = await readFile(join(folder, "manifest.json"), "utf8");
+    const manifest: unknown = JSON.parse(raw);
+    if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+      return EMPTY_MANIFEST;
+    }
+    const record = manifest as Record<string, unknown>;
+    const permissions = Array.isArray(record.permissions)
+      ? record.permissions.filter((entry): entry is string => typeof entry === "string")
+      : [];
+    const hasAction = typeof record.action === "object" && record.action !== null;
+    const action = hasAction ? (record.action as Record<string, unknown>) : {};
+    const ui =
+      typeof record.options_ui === "object" && record.options_ui !== null
+        ? (record.options_ui as Record<string, unknown>)
+        : {};
+    return {
+      seesTabAddresses: permissions.includes("tabs"),
+      hasAction,
+      popupPage: validManifestPage(action.default_popup),
+      optionsPage: validManifestPage(record.options_page ?? ui.page),
+    };
   } catch {
-    return undefined;
+    return EMPTY_MANIFEST;
   }
 }
 
-function manifestPermissions(folder: string): ReadonlyArray<string> {
-  const permissions = readManifest(folder)?.permissions;
-  return Array.isArray(permissions)
-    ? permissions.filter((entry): entry is string => typeof entry === "string")
-    : [];
-}
-
-/** The popup or options page the extension's manifest names, as a path inside its folder. */
-function manifestPage(folder: string, kind: "popup" | "options"): string | undefined {
-  const record = readManifest(folder);
-  if (record === undefined) return undefined;
-  const action =
-    typeof record.action === "object" && record.action !== null
-      ? (record.action as Record<string, unknown>)
-      : {};
-  const ui =
-    typeof record.options_ui === "object" && record.options_ui !== null
-      ? (record.options_ui as Record<string, unknown>)
-      : {};
-  const page = kind === "popup" ? action.default_popup : (record.options_page ?? ui.page);
+function validManifestPage(page: unknown): string | undefined {
   return typeof page === "string" &&
     page !== "" &&
     !page.startsWith("/") &&

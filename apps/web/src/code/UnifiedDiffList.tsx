@@ -171,6 +171,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     scrollMargin,
     getItemKey: (index) => diffRowKey(model.rows[index], props.files, index),
     measureElement: measureDiffElement,
+    useAnimationFrameWithResizeObserver: true,
     ...(!virtualized ? { enabled: false } : {}),
   });
 
@@ -185,17 +186,33 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       setScrollMargin(0);
       return;
     }
+    let frameId: number | undefined;
     const update = () => {
       const next = scrollMarginFor(list, scrollElement);
       setScrollMargin((current) => (current === next ? current : next));
     };
+    const scheduleUpdate = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        update();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        update();
+      });
+    };
     update();
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleUpdate);
     const observeLayout = () => {
-      observer?.observe(list);
       observer?.observe(scrollElement);
       for (const child of scrollElement.children) {
-        if (child instanceof Element) observer?.observe(child);
+        // Never self-observe `list` or an ancestor wrapping `list`: virtualizer
+        // row recycling changes `list`'s height and would loop ResizeObserver.
+        if (child instanceof Element && child !== list && !child.contains(list)) {
+          observer?.observe(child);
+        }
       }
     };
     observeLayout();
@@ -206,7 +223,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             // Virtualizer row recycling inside this list must not re-measure scrollMargin.
             if (!records.some((record) => !list.contains(record.target))) return;
             observeLayout();
-            update();
+            scheduleUpdate();
           });
     mutations?.observe(scrollElement, {
       childList: true,
@@ -215,6 +232,9 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       attributeFilter: ["open"],
     });
     return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
       observer?.disconnect();
       mutations?.disconnect();
     };

@@ -38,7 +38,6 @@ export function useDockToolCapabilities(
   options: UseDockToolCapabilitiesOptions,
 ): DockToolCapabilities {
   const [plan, setPlan] = useState<ThreadFlag>(UNKNOWN_FLAG);
-  const [delivery, setDelivery] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const [canvas, setCanvas] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const [childRuns, setChildRuns] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const enabled = options.enabled !== false;
@@ -78,31 +77,48 @@ export function useDockToolCapabilities(
     };
   }, [enabled, planClient, threadId]);
 
+  const [deliveryState, setDeliveryState] = useState<{
+    readonly client: typeof shipClient;
+    readonly value: boolean | "unknown";
+  }>(() => ({ client: shipClient, value: "unknown" }));
   useEffect(() => {
     let alive = true;
     if (!enabled) {
-      setDelivery({ ...(threadId === undefined ? {} : { threadId }), value: "unknown" });
+      setDeliveryState({ client: shipClient, value: "unknown" });
       return;
     }
-    if (threadId === undefined || shipClient === undefined) {
-      setDelivery({ ...(threadId === undefined ? {} : { threadId }), value: false });
-      return () => {
-        alive = false;
-      };
+    if (shipClient === undefined) {
+      setDeliveryState({ client: undefined, value: false });
+      return;
     }
-    setDelivery({ threadId, value: "unknown" });
+    // `shipClient.targets()` is host/project-scoped, not per-thread; avoid
+    // re-fetching on every thread switch once loaded for this client.
+    setDeliveryState((current) =>
+      current.client === shipClient && current.value !== "unknown"
+        ? current
+        : { client: shipClient, value: "unknown" },
+    );
     void shipClient
       .targets()
       .then((targets) => {
-        if (alive) setDelivery({ threadId, value: hasActionableDelivery({ targets }) });
+        if (alive)
+          setDeliveryState({ client: shipClient, value: hasActionableDelivery({ targets }) });
       })
       .catch(() => {
-        if (alive) setDelivery({ threadId, value: false });
+        if (alive) setDeliveryState({ client: shipClient, value: false });
       });
     return () => {
       alive = false;
     };
-  }, [enabled, shipClient, threadId]);
+  }, [enabled, shipClient]);
+  const delivery: ThreadFlag = !enabled
+    ? { ...(threadId === undefined ? {} : { threadId }), value: "unknown" }
+    : threadId === undefined || shipClient === undefined
+      ? { ...(threadId === undefined ? {} : { threadId }), value: false }
+      : {
+          threadId,
+          value: deliveryState.client === shipClient ? deliveryState.value : "unknown",
+        };
 
   useEffect(() => {
     let alive = true;

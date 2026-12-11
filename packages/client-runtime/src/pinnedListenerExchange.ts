@@ -347,10 +347,15 @@ async function requestBody(
   throw new TypeError("A listener fetch sends only a text or byte body.");
 }
 
+const UTF8_DECODER = new TextDecoder();
+const LATIN1_DECODER = new TextDecoder("latin1");
+
 /** Bytes of an opened exchange, buffered only as far as framing needs. */
 class ReplyReader {
   readonly #opening: Extract<PinnedListenerExchangeOpening, { readonly status: "opened" }>;
-  #buffer: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+  #chunks: Uint8Array<ArrayBuffer>[] = [];
+  #headOffset = 0;
+  #available = 0;
   #ended = false;
   #closed = false;
 
@@ -358,7 +363,7 @@ class ReplyReader {
     this.#opening = opening;
   }
 
-  /** Reads more bytes into the buffer; false once the listener closed the connection. */
+  /** Reads more bytes into the chunk queue; false once the listener closed the connection. */
   async #fill(): Promise<boolean> {
     // A closed exchange is read no further, whatever the module would answer.
     if (this.#ended || this.#closed) return false;
@@ -368,47 +373,154 @@ class ReplyReader {
       this.#ended = true;
       return false;
     }
-    const joined = new Uint8Array(this.#buffer.byteLength + next.chunk.byteLength);
-    joined.set(this.#buffer, 0);
-    joined.set(next.chunk, this.#buffer.byteLength);
-    this.#buffer = joined;
+    if (next.chunk.byteLength > 0) {
+      const chunk: Uint8Array<ArrayBuffer> =
+        next.chunk.buffer instanceof ArrayBuffer
+          ? (next.chunk as Uint8Array<ArrayBuffer>)
+          : new Uint8Array(next.chunk);
+      this.#chunks.push(chunk);
+      this.#available += chunk.byteLength;
+    }
     return true;
+  }
+
+  #consume(count: number): Uint8Array<ArrayBuffer> {
+    if (count === 0) return new Uint8Array(0);
+    const first = this.#chunks[0];
+    if (first !== undefined && first.byteLength - this.#headOffset >= count) {
+      const taken = first.subarray(this.#headOffset, this.#headOffset + count);
+      this.#headOffset += count;
+      this.#available -= count;
+      if (this.#headOffset >= first.byteLength) {
+        this.#chunks.shift();
+        this.#headOffset = 0;
+      }
+      return taken;
+    }
+    const out = new Uint8Array(count);
+    let written = 0;
+    while (written < count) {
+      const head = this.#chunks[0];
+      if (head === undefined) break;
+      const remaining = head.byteLength - this.#headOffset;
+      const take = Math.min(remaining, count - written);
+      out.set(head.subarray(this.#headOffset, this.#headOffset + take), written);
+      written += take;
+      this.#headOffset += take;
+      this.#available -= take;
+      if (this.#headOffset >= head.byteLength) {
+        this.#chunks.shift();
+        this.#headOffset = 0;
+      }
+    }
+    return out;
+  }
+
+  #skip(count: number): void {
+    let left = count;
+    while (left > 0) {
+      const head = this.#chunks[0];
+      if (head === undefined) break;
+      const remaining = head.byteLength - this.#headOffset;
+      if (remaining > left) {
+        this.#headOffset += left;
+        this.#available -= left;
+        return;
+      }
+      left -= remaining;
+      this.#available -= remaining;
+      this.#chunks.shift();
+      this.#headOffset = 0;
+    }
+  }
+
+  #byteAt(offset: number): number {
+    let cursor = offset;
+    for (let i = 0; i < this.#chunks.length; i += 1) {
+      const chunk = this.#chunks[i];
+      if (chunk === undefined) break;
+      const start = i === 0 ? this.#headOffset : 0;
+      const len = chunk.byteLength - start;
+      if (cursor < len) return chunk[start + cursor] ?? -1;
+      cursor -= len;
+    }
+    return -1;
+  }
+
+  #findDelimiter(delimiter: ReadonlyArray<number>, startOffset: number): number {
+    const firstByte = delimiter[0];
+    if (firstByte === undefined || this.#available < delimiter.length) return -1;
+    const limit = this.#available - delimiter.length;
+    const head = this.#chunks[0];
+    if (this.#chunks.length === 1 && head !== undefined) {
+      const view = this.#headOffset === 0 ? head : head.subarray(this.#headOffset);
+      for (let index = startOffset; index <= limit; index += 1) {
+        const hit = view.indexOf(firstByte, index);
+        if (hit < 0 || hit > limit) return -1;
+        let matched = true;
+        for (let k = 1; k < delimiter.length; k += 1) {
+          if (view[hit + k] !== delimiter[k]) {
+            matched = false;
+            break;
+          }
+        }
+        if (matched) return hit;
+        index = hit;
+      }
+      return -1;
+    }
+    for (let index = startOffset; index <= limit; index += 1) {
+      if (this.#byteAt(index) !== firstByte) continue;
+      let matched = true;
+      for (let k = 1; k < delimiter.length; k += 1) {
+        if (this.#byteAt(index + k) !== delimiter[k]) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) return index;
+    }
+    return -1;
   }
 
   /** Everything up to `delimiter`, which is consumed and not returned. */
   async until(delimiter: ReadonlyArray<number>, max: number): Promise<Uint8Array<ArrayBuffer>> {
+    let scanned = 0;
     for (;;) {
-      const index = indexOf(this.#buffer, delimiter);
+      const index = this.#findDelimiter(delimiter, scanned);
       if (index >= 0) {
-        const found = this.#buffer.subarray(0, index);
-        this.#buffer = this.#buffer.subarray(index + delimiter.length);
+        const found = this.#consume(index);
+        this.#skip(delimiter.length);
         return found;
       }
-      if (this.#buffer.byteLength > max || !(await this.#fill())) throw unreadable();
+      if (this.#available > max) throw unreadable();
+      scanned = Math.max(0, this.#available - delimiter.length + 1);
+      if (!(await this.#fill())) throw unreadable();
     }
   }
 
   /** Up to `max` bytes, waiting for at least one; undefined once the connection ended. */
   async some(max: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
-    if (this.#buffer.byteLength === 0 && !(await this.#fill())) return undefined;
-    const taken = this.#buffer.subarray(0, Math.min(max, this.#buffer.byteLength));
-    this.#buffer = this.#buffer.subarray(taken.byteLength);
-    return taken;
+    while (this.#available === 0) {
+      if (!(await this.#fill())) return undefined;
+    }
+    return this.#consume(Math.min(max, this.#available));
   }
 
   /** Exactly `count` bytes, or a refusal when the connection ends first. */
   async exactly(count: number): Promise<Uint8Array<ArrayBuffer>> {
-    while (this.#buffer.byteLength < count) {
+    while (this.#available < count) {
       if (!(await this.#fill())) throw unreadable();
     }
-    const taken = this.#buffer.subarray(0, count);
-    this.#buffer = this.#buffer.subarray(count);
-    return taken;
+    return this.#consume(count);
   }
 
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#chunks = [];
+    this.#headOffset = 0;
+    this.#available = 0;
     this.#opening.close();
   }
 }
@@ -523,6 +635,9 @@ class PinnedListenerResponse extends Response {
 
   override async arrayBuffer(): Promise<ArrayBuffer> {
     const bytes = await this.bytes();
+    if (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
+      return bytes.buffer;
+    }
     const copy = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(copy).set(bytes);
     return copy;
@@ -549,7 +664,7 @@ class PinnedListenerResponse extends Response {
   }
 
   override async text(): Promise<string> {
-    return new TextDecoder().decode(await this.bytes());
+    return UTF8_DECODER.decode(await this.bytes());
   }
 
   override async json(): Promise<unknown> {
@@ -566,18 +681,9 @@ class PinnedListenerResponse extends Response {
   }
 }
 
-function indexOf(bytes: Uint8Array, delimiter: ReadonlyArray<number>): number {
-  for (let index = 0; index + delimiter.length <= bytes.byteLength; index += 1) {
-    if (delimiter.every((byte, offset) => bytes[index + offset] === byte)) return index;
-  }
-  return -1;
-}
-
 /** Header and chunk-size text, one byte per character. */
 function latin1(bytes: Uint8Array): string {
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return text;
+  return LATIN1_DECODER.decode(bytes);
 }
 
 function unreadable(): TypeError {

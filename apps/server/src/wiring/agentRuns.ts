@@ -1127,6 +1127,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   const agentRunLiveConversations = new AgentRunLiveConversationStore({
     persistence: agentRunSessionStore.conversations,
+    persistThrottleMs: 500,
   });
   const externalContentIngestionStore = new ExternalContentIngestionStore({
     journal: persistence.journal,

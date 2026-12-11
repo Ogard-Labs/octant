@@ -3555,6 +3555,13 @@ describe("BrowserSurfaceHost", () => {
       "octant:browser-surface:state",
       expect.objectContaining({ control: "user" }),
     );
+    // Repeated pointer movement while the person already holds the surface must
+    // not emit redundant state IPC snapshots on every mouseMove frame.
+    const sendsAfterUserControl = vi.mocked(window.webContents.send).mock.calls.length;
+    for (let i = 0; i < 20; i += 1) {
+      mouseGate?.({ preventDefault: preventMouseRace }, { type: "mouseMove", x: i, y: i });
+    }
+    expect(vi.mocked(window.webContents.send).mock.calls.length).toBe(sendsAfterUserControl);
   });
 
   it("delivers the person's embedded keys and releases while an agent action is in flight", async () => {

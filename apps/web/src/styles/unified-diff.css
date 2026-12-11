@@ -30,6 +30,7 @@
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
+  contain: style;
 }
 
 .unified-diff__file-header {
@@ -97,6 +98,25 @@
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-line-diff);
+}
+
+/* Virtualized diffs swap rows on every scroll tick; fixed table layout avoids
+   re-measuring every column width as lines enter and leave the window. */
+.unified-diff--virtualized .unified-diff__table {
+  table-layout: fixed;
+  contain: layout style;
+}
+
+.unified-diff--virtualized .unified-diff__number {
+  width: 5.5ch;
+}
+
+.unified-diff--virtualized .unified-diff__marker {
+  width: 3ch;
+}
+
+.unified-diff--virtualized .unified-diff__code {
+  overflow: hidden;
 }
 
 .unified-diff__number {
