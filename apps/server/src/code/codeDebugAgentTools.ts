@@ -17,6 +17,9 @@ import {
   MAX_CODE_DEBUG_AGENT_VALUE_LENGTH,
   MAX_CODE_DEBUG_AGENT_VARIABLES,
   decodeCodeDebugToolArguments,
+  type CodeDebugAdapterSummary,
+  type CodeDebugAttachResult,
+  type CodeDebugAttachTarget,
   type CodeDebugConfiguration,
   type CodeDebugConfigurationDigest,
   type CodeDebugRefusalReason,
@@ -76,7 +79,7 @@ const MAX_SHOWN_ENVIRONMENT_NAMES_LENGTH = 384;
 const STALE_MESSAGE =
   "This thread no longer holds the authority a debug session needs. Continue without it and say so.";
 const INVALID_INPUT_MESSAGE =
-  "Give an operation and only its own arguments: start takes a configuration digest that configurations listed; breakpoints takes a path and its lines; scopes takes a frame id from stack; variables takes a reference from scopes; evaluate takes an expression.";
+  "Give an operation and only its own arguments: start takes a configuration digest that configurations listed; attach takes processId or loopback port (and optional adapterId); breakpoints takes a path and its lines; scopes takes a frame id from stack; variables takes a reference from scopes; evaluate takes an expression.";
 
 /**
  * Which sessions a person's answer covers. Held by the host for as long as
@@ -111,7 +114,7 @@ export interface CodeDebugAgentToolsOptions {
   ) => ExternalContentIngestionResult;
   readonly debug: Pick<
     CodeDebugService,
-    "offersSessions" | "configurations" | "start" | "session" | "threadSession"
+    "offersSessions" | "configurations" | "start" | "attach" | "session" | "threadSession"
   >;
   readonly approvals: CodeDebugAgentSessionApprovals;
   /** Asks the person in the thread. */
@@ -208,6 +211,7 @@ export function createCodeDebugAgentTools(
   const startable = async (): Promise<
     | {
         readonly status: "listed";
+        readonly adapters: ReadonlyArray<CodeDebugAdapterSummary>;
         readonly configurations: ReadonlyArray<Startable>;
         readonly session: CodeDebugRunningSession | undefined;
       }
@@ -240,6 +244,7 @@ export function createCodeDebugAgentTools(
     }
     return {
       status: "listed",
+      adapters: listing.adapters,
       configurations: [...found.values()].slice(0, MAX_CODE_DEBUG_AGENT_CONFIGURATIONS),
       session: listing.session,
     };
@@ -277,12 +282,13 @@ export function createCodeDebugAgentTools(
       return refusedCall("tool-authority-stale", STALE_MESSAGE);
     }
     // A listing runs nothing, so it has nothing to ask about; Plan still
-    // refuses it with every other operation. A start is never covered ahead
-    // of time. Anything else is covered once the person answered for the
-    // session that is running.
+    // refuses it with every other operation. A start or attach is never
+    // covered ahead of time. Anything else is covered once the person answered
+    // for the session that is running.
     approvalSatisfied =
       call.operation === "configurations" ||
       (call.operation !== "start" &&
+        call.operation !== "attach" &&
         running !== undefined &&
         options.approvals.covers(options.thread.id, running.sessionId)) ||
       (ended !== undefined && options.approvals.covers(options.thread.id, ended.sessionId));
@@ -324,16 +330,98 @@ export function createCodeDebugAgentTools(
         bytes += size;
       }
       const omitted = listed.configurations.length - shown.length;
+      const attachAdapters = listed.adapters
+        .filter((adapter) => (adapter.attachModes?.length ?? 0) > 0)
+        .map((adapter) => ({
+          adapterId: String(adapter.adapter),
+          name: adapter.displayName,
+          modes: adapter.attachModes ?? [],
+        }));
       return {
         result: {
           configurations: shown,
           ...(omitted > 0 ? { truncated: true, omitted } : {}),
+          ...(attachAdapters.length === 0 ? {} : { attachAdapters }),
           ...(listed.session === undefined
             ? {}
-            : { session: redactHostSecretsInValue({ name: listed.session.name }) }),
+            : {
+                session: redactHostSecretsInValue({
+                  name: listed.session.name,
+                  ...(listed.session.attached === true ? { attached: true } : {}),
+                }),
+              }),
         },
         isError: false,
       };
+    }
+
+    if (call.operation === "attach") {
+      // Attach runs unconfined outside the launch capsule, so below Full
+      // access it is refused (`full-access-required`), never asked with a card.
+      if (asks || current.executionPolicy !== "full-access") {
+        return serviceRefusal("full-access-required");
+      }
+      if (running !== undefined) {
+        return refusedCall(
+          "thread-has-session",
+          `This thread already runs the debug session "${running.name}". Stop it first.`,
+        );
+      }
+      let adapterId = call.adapterId;
+      if (adapterId === undefined) {
+        const listed = await startable();
+        if (listed.status === "refused") return serviceRefusal(listed.reason);
+        const mode = call.processId !== undefined ? "process" : "port";
+        const capable = listed.adapters.filter((candidate) =>
+          candidate.attachModes?.includes(mode),
+        );
+        if (capable.length === 0) {
+          return serviceRefusal(
+            listed.adapters.length === 0 ? "no-debug-adapter" : "attach-unsupported",
+          );
+        }
+        if (capable.length > 1) {
+          return refusedCall(
+            "adapter-ambiguous",
+            "More than one installed debug adapter supports attaching this way. Pass adapterId from configurations.",
+          );
+        }
+        adapterId = capable[0]?.adapter;
+        if (adapterId === undefined) return serviceRefusal("no-debug-adapter");
+      }
+      let target: CodeDebugAttachTarget;
+      if (call.processId !== undefined) {
+        target = { kind: "process", processId: call.processId };
+      } else if (call.port !== undefined) {
+        target = {
+          kind: "port",
+          port: call.port,
+          ...(call.host === undefined ? {} : { host: call.host }),
+        };
+      } else {
+        return refusedCall("invalid-tool-input", INVALID_INPUT_MESSAGE);
+      }
+      const attached = await options.debug.attach(caller, {
+        ...scope,
+        adapter: adapterId,
+        target,
+        breakpoints: (call.breakpoints ?? []).map(fileBreakpoints),
+      });
+      if (attached.status !== "attached") return notStarted(attached);
+      const state = await settled(attached.sessionId, {
+        sinceRevision: -1,
+        deadlineMs: SETTLE_AFTER_CONTROL_MS,
+        afterOutput: 0,
+        signal,
+      });
+      return sessionAnswer(state, {
+        attached: {
+          name: attached.name,
+          pid: attached.pid,
+          program: String(attached.program),
+          ...(attached.port === undefined ? {} : { port: attached.port }),
+        },
+      });
     }
 
     if (call.operation === "start") {
@@ -414,7 +502,10 @@ export function createCodeDebugAgentTools(
 
   const sessionOperation = async (
     sessionId: CodeDebugSessionId,
-    call: Exclude<CodeDebugToolArguments, { readonly operation: "configurations" | "start" }>,
+    call: Exclude<
+      CodeDebugToolArguments,
+      { readonly operation: "configurations" | "start" | "attach" }
+    >,
     signal: AbortSignal | undefined,
   ): Promise<ToolOutcome> => {
     switch (call.operation) {
@@ -678,7 +769,16 @@ function agentVariable(variable: CodeDebugVariable) {
 /** A session answer as the model reads it, cut to the tool's bounds. */
 function sessionAnswer(
   answer: CodeDebugSessionResult,
-  context: { readonly started?: string; readonly variablesStart?: number } = {},
+  context: {
+    readonly started?: string;
+    readonly attached?: {
+      readonly name: string;
+      readonly pid: number;
+      readonly program: string;
+      readonly port?: number;
+    };
+    readonly variablesStart?: number;
+  } = {},
 ): ToolOutcome {
   switch (answer.status) {
     case "state": {
@@ -699,6 +799,7 @@ function sessionAnswer(
       return {
         result: {
           ...(context.started === undefined ? {} : { started: context.started }),
+          ...(context.attached === undefined ? {} : { attached: context.attached }),
           session: state.status,
           ...(state.status === "stopped"
             ? {
@@ -849,7 +950,11 @@ function notApproved(answer: "denied" | "cancelled" | "expired"): ToolOutcome {
       );
 }
 
-function notStarted(answer: Exclude<CodeDebugStartResult, { status: "started" }>): ToolOutcome {
+function notStarted(
+  answer:
+    | Exclude<CodeDebugStartResult, { status: "started" }>
+    | Exclude<CodeDebugAttachResult, { status: "attached" }>,
+): ToolOutcome {
   if (answer.status === "refused") return serviceRefusal(answer.reason);
   if (answer.status === "busy") {
     return answer.reason === "thread-has-session"
@@ -884,6 +989,12 @@ const REFUSAL_MESSAGES: Readonly<Record<CodeDebugRefusalReason, string>> = {
   "configuration-invalid":
     "The configuration's program or folder is no longer a file or folder inside the checkout.",
   "confinement-unavailable": "This host cannot confine a debug session, so none runs.",
+  "full-access-required":
+    "Attaching to a running process runs unconfined and requires Full access on this thread.",
+  "attach-unsupported": "This debug adapter does not declare support for attaching this way.",
+  "target-not-found": "No running process or loopback listener matched that target.",
+  "target-prohibited":
+    "Octant refused to attach to that target: it must be a current-user process running a program inside this thread's checkout or extra folders, never Octant itself or a non-loopback address.",
   "no-session": "This thread runs no debug session. Start one with the start operation.",
 };
 
