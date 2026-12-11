@@ -451,6 +451,56 @@ describe("PlaywrightDownloadHold", () => {
       expect(hold.takeReports()).toEqual([]);
     });
 
+    it("waits for a hop still being judged, and holds the new tab's download it turns out to carry", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 500)).toBe(true);
+      // Judged to be a new tab's hop only now, after the action began to end.
+      hold.newTabNavigationStarted("target-1", report, page);
+      judged();
+      expect(await stillWaitingAfter(finishing, 100)).toBe(true);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      expect(hold.takeReports()).toMatchObject([{ state: "held", name: "report.pdf" }]);
+    });
+
+    it("stops waiting at the bound for a hop that is never judged, and does not wait for one judged already", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const stuck = new PlaywrightDownloadHold(undefined, 2_000);
+      stuck.begin();
+      stuck.hopBeingJudged();
+      const finishing = stuck.finish();
+      expect(await stillWaitingAfter(finishing, 1_999)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+
+      const hold = new PlaywrightDownloadHold(undefined, 60_000);
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      judged();
+      judged();
+      await hold.finish();
+    });
+
+    it("waits one bound in all for a hop judged late and the navigation it turns out to start", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold(undefined, 2_000);
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 1_500)).toBe(true);
+      // A new tab's hop after all, whose navigation never settles.
+      hold.newTabNavigationStarted("target-1", report, page);
+      judged();
+      expect(await stillWaitingAfter(finishing, 499)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+    });
+
     it("does not wait for a cancelled action, before or during the wait", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const cancelled = new AbortController();
