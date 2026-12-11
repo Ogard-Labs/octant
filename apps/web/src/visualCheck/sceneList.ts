@@ -98,7 +98,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
-  // A coordinator's pane header (Done when, Workers, Playbooks) over its Workers
+  // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },

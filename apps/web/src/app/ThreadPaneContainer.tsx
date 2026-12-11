@@ -20,8 +20,7 @@ import type {
   listEligibleImageProfiles,
 } from "@octant/domain";
 import {
-  CoordinatorDoneWhenButton,
-  CoordinatorPlaybooksButton,
+  CoordinatorMenu,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
 } from "../code/CoordinatorWorkersPanel";
@@ -285,6 +284,7 @@ export interface ThreadPaneContainerProps {
   readonly revealTurn?: RevealedThreadTurn;
   readonly serverUrl: string;
   readonly settings: NonNullable<ShellController["settings"]>;
+  readonly settingsOpen: boolean;
   readonly tabActivation: ShellController["tabActivation"];
   readonly threadStatsSummary: ReturnType<typeof useThreadTurnMetrics>;
   readonly welcomeGround?: boolean;
@@ -507,6 +507,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
+  const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
   const threadMenuItems = (surface: WorkspaceTab): ReactNode => {
     if (surface.kind === "work-thread") {
       const workThread = workNavigation.bootstrap?.threads.find(
@@ -598,12 +599,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       );
       return (
         <span className="coordinator-header-controls">
-          {thread?.coordinator === true ? (
-            <CoordinatorDoneWhenButton
-              count={thread.coordinatorDoneWhen?.items.length ?? 0}
-              onClick={() => actions.editCodeThreadCoordinatorBounds(thread.id)}
-            />
-          ) : null}
           <CoordinatorWorkersToggle
             coordinatorThreadId={row.threadId}
             needsYouCount={
@@ -611,9 +606,15 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             }
             workerCount={workers.length}
           />
-          <CoordinatorPlaybooksButton
-            coordinatorThreadId={row.threadId}
+          <CoordinatorMenu
+            key={row.threadId}
+            actions={coordinatorActions}
+            {...(thread?.coordinator === true
+              ? { doneWhenCount: thread.coordinatorDoneWhen?.items.length ?? 0 }
+              : {})}
+            onOpenModelRouting={openModelRouting}
             serverUrl={serverUrl}
+            thread={row}
             windowCapability={windowCapability}
           />
         </span>
@@ -1194,6 +1195,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             onCancel: cancelCoordinatorDraft,
                             choices: pendingDraftCoordinatorChoices,
                             onChoicesChange: setCoordinatorDraftChoices,
+                            modelRouting: {
+                              client: nativeHarnessClient,
+                              settingsOpen: props.settingsOpen,
+                              onOpenSettings: openModelRouting,
+                              onOpenProject: (project) =>
+                                void actions.openSelectedProject(project, "overview"),
+                            },
                           },
                         })}
                     {...(effectiveDraftProviderInstanceId === undefined

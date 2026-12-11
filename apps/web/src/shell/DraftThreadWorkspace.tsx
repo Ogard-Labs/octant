@@ -17,6 +17,7 @@ import {
 } from "../projects/coordinatorChoices";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import type { AutoReview } from "../code/autoReview";
 import {
   NewTaskDraftsContext,
@@ -53,6 +54,7 @@ import {
 } from "@octant/contracts/projects";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type {
   PermissionMode,
   PermissionPersistence,
@@ -81,10 +83,15 @@ import { CreateFromControl } from "../composer/CreateFromControl";
 import { useLinearIssuesCreateAvailable } from "../linear/linearIssuesReadAhead";
 import {
   draftThreadModePresentation,
+  effectiveWorkerRoleSlot,
   resolveCodeNewThreadWorkspace,
+  WORKER_ROLE_NAMES,
+  WORKER_ROLE_ORDER,
+  workerRolesConfigured,
   type CreateHostViewScope,
   type ModelPickerSelection,
   type PickerGroup,
+  type WorkerRoles,
 } from "@octant/domain";
 import { Folder, FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
@@ -98,6 +105,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { joinDefaultFolderDisplayPath } from "../settings/defaultFolderDisplay";
 import {
@@ -987,7 +995,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         <CoordinatorDraftSettings
           choices={props.coordinator.choices ?? {}}
           onChoicesChange={props.coordinator.onChoicesChange}
-        />
+        >
+          {props.coordinator.modelRouting === undefined ||
+          selectedProject?.type !== "code" ? null : (
+            <CoordinatorDraftRouting
+              key={selectedProject.id}
+              {...props.coordinator.modelRouting}
+              groups={props.providerGroups}
+              project={selectedProject}
+            />
+          )}
+        </CoordinatorDraftSettings>
       );
     const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
     const composer = (
@@ -1748,11 +1766,12 @@ function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft
 }
 
 /**
- * The New coordinator draft's settings as one line under the composer, with
+ * The New coordinator draft's settings under the composer, with
  * the defaults filled in, and Change… to edit them in the same dialog a
  * running coordinator's limits use, plus the workers' level.
  */
 function CoordinatorDraftSettings(props: {
+  readonly children: ReactNode;
   readonly choices: CoordinatorDraftChoices;
   readonly onChoicesChange: (choices: CoordinatorDraftChoices) => void;
 }) {
@@ -1768,11 +1787,14 @@ function CoordinatorDraftSettings(props: {
     ),
   ];
   return (
-    <div aria-label="Coordinator settings" className="coordinator-draft-settings" role="group">
-      <span className="oct-row-detail">{parts.join(" · ")}</span>
-      <OctantButton onClick={() => setOpen(true)} size="sm" type="button" variant="link">
-        Change…
-      </OctantButton>
+    <div aria-label="Coordinator settings" role="group">
+      <div className="coordinator-draft-settings">
+        <span className="oct-row-detail">{parts.join(" · ")}</span>
+        <OctantButton onClick={() => setOpen(true)} size="sm" type="button" variant="link">
+          Change…
+        </OctantButton>
+      </div>
+      {props.children}
       {open ? (
         <DockModuleBoundary onClose={() => setOpen(false)}>
           <Suspense fallback={null}>
@@ -1796,6 +1818,78 @@ function CoordinatorDraftSettings(props: {
   );
 }
 
+interface CoordinatorModelRouting {
+  readonly client: Pick<NativeHarnessClient, "routing" | "projectRoutingState">;
+  readonly settingsOpen: boolean;
+  readonly onOpenSettings: () => void;
+  readonly onOpenProject: (project: ProjectSummary) => void;
+}
+
+function CoordinatorDraftRouting(
+  props: CoordinatorModelRouting & {
+    readonly groups: ReadonlyArray<PickerGroup>;
+    readonly project: ProjectSummary;
+  },
+) {
+  const { client, settingsOpen, project } = props;
+  const [roles, setRoles] = useState<WorkerRoles | null>();
+  useEffect(() => {
+    // A Settings sheet leaves the draft mounted. Read again when it closes.
+    if (settingsOpen) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setRoles(undefined);
+    void Promise.all([client.routing(signal), client.projectRoutingState(project.id, signal)])
+      .then(([host, state]) => {
+        if (!signal.aborted)
+          setRoles({ host: host.configuration, project: state.override?.configuration });
+      })
+      .catch(() => {
+        if (!signal.aborted) setRoles(null);
+      });
+    return () => controller.abort();
+  }, [client, project.id, settingsOpen]);
+
+  // The host checks availability and chooses a model only when a worker starts.
+  const builder =
+    roles && workerRolesConfigured(roles)
+      ? effectiveWorkerRoleSlot(roles, "default")?.candidates[0]
+      : undefined;
+  const overrides = WORKER_ROLE_ORDER.filter((role) =>
+    roles?.project?.slots.some((slot) => String(slot.id) === role),
+  ).map((role) => WORKER_ROLE_NAMES[role]);
+  const source =
+    overrides.length === 0 ? "Settings" : `Project overrides Settings for ${overrides.join(", ")}`;
+  const summary =
+    roles === undefined
+      ? "Loading worker model routing…"
+      : roles === null
+        ? "Worker model routing is unavailable."
+        : builder === undefined
+          ? "Workers use the coordinator’s model by default."
+          : `Workers use model roles by task · Builder prefers ${modelDisplayName(props.groups, builder)} · ${source}`;
+  return (
+    <div className="coordinator-draft-settings">
+      <span aria-live="polite" className="oct-row-detail">
+        {summary}
+      </span>
+      <OctantButton onClick={props.onOpenSettings} size="sm" type="button" variant="link">
+        Edit model routing
+      </OctantButton>
+      {builder !== undefined && overrides.length > 0 ? (
+        <OctantButton
+          onClick={() => props.onOpenProject(project)}
+          size="sm"
+          type="button"
+          variant="link"
+        >
+          Project overview → Models
+        </OctantButton>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * What a person may set while creating a coordinator: the level fixed for
  * its workers, which the host accepts only while the thread is made a
@@ -1811,6 +1905,7 @@ export interface CoordinatorDraft {
   readonly projectId: ProjectId;
   readonly onCancel: () => void;
   readonly choices?: CoordinatorDraftChoices;
+  readonly modelRouting?: CoordinatorModelRouting;
   readonly onChoicesChange?: (choices: CoordinatorDraftChoices) => void;
 }
 

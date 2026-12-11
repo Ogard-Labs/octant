@@ -1,7 +1,19 @@
-import { BookOpen, ListChecks, Network } from "../ui/icons";
+import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
+import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
+  OctantMenuSeparator,
+  OctantMenuSwitchItem,
+  OctantMenuTrigger,
+} from "../ui/base/OctantMenu";
 import {
   COORDINATOR_WORKER_STATE_WORDS,
   type CoordinatorWorkerRow,
@@ -15,33 +27,6 @@ export interface CoordinatorWorkersSource {
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
   readonly onOpenWorker: (threadId: string) => void;
   readonly onOpenBeside?: ((threadId: string) => void) | undefined;
-}
-
-/**
- * The Done when button in a coordinator's pane header beside Workers. Shows
- * how many host-checked conditions are configured and opens the coordinator's
- * limits and done-when dialog to view, edit, or clear them.
- */
-export function CoordinatorDoneWhenButton(props: {
-  readonly count: number;
-  readonly onClick: () => void;
-}) {
-  return (
-    <OctantButton
-      className="coordinator-workers-toggle window-no-drag"
-      onClick={props.onClick}
-      onPointerDown={(event) => event.stopPropagation()}
-      size="sm"
-      type="button"
-      variant="ghost"
-    >
-      <ListChecks aria-hidden="true" size={16} />
-      Done when
-      {props.count === 0 ? null : (
-        <span className="coordinator-workers-toggle__count">{props.count}</span>
-      )}
-    </OctantButton>
-  );
 }
 
 /**
@@ -193,39 +178,73 @@ export function CoordinatorWorkersPanelSlot(props: {
 }
 
 /**
- * The Playbooks button in a coordinator's pane header beside Workers. The
- * dialog it opens, and the client and schemas behind it, load on first press.
+ * Keep Playbooks outside the popup so closing the menu leaves its lazy
+ * dialog mounted and the Coordinator trigger can take focus again.
  */
-export function CoordinatorPlaybooksButton(props: {
-  readonly coordinatorThreadId: string;
+export function CoordinatorMenu(props: {
+  readonly thread: ChatThreadNavigationItem;
+  readonly actions: ThreadCoordinatorActions;
+  readonly doneWhenCount?: number;
+  readonly onOpenModelRouting: () => void;
   readonly serverUrl: string;
   readonly windowCapability: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const { bounds, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
+  const threadId = props.thread.navigationId ?? props.thread.threadId;
   return (
     <>
-      <OctantButton
-        aria-expanded={open}
-        className="coordinator-workers-toggle window-no-drag"
-        onClick={() => setOpen(true)}
-        onPointerDown={(event) => event.stopPropagation()}
-        ref={button}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        <BookOpen aria-hidden="true" size={16} />
-        Playbooks
-      </OctantButton>
-      {open ? (
+      <OctantMenuRoot>
+        <OctantMenuTrigger
+          className="coordinator-workers-toggle window-no-drag"
+          onPointerDown={(event) => event.stopPropagation()}
+          ref={button}
+          render={<OctantButton size="sm" type="button" variant="ghost" />}
+        >
+          Coordinator
+          <ChevronDown aria-hidden="true" size={12} />
+        </OctantMenuTrigger>
+        <OctantMenuPortal>
+          <OctantMenuPositioner align="end">
+            <OctantMenuPopup
+              aria-label="Coordinator"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {bounds === undefined || props.doneWhenCount === undefined ? null : (
+                <OctantMenuItem onClick={() => bounds(threadId)}>
+                  Done when{props.doneWhenCount > 0 ? ` (${props.doneWhenCount})` : ""}
+                </OctantMenuItem>
+              )}
+              <OctantMenuItem onClick={() => setPlaybooksOpen(true)}>Playbooks</OctantMenuItem>
+              {bounds === undefined ? null : (
+                <OctantMenuItem onClick={() => bounds(threadId)}>
+                  Coordinator limits…
+                </OctantMenuItem>
+              )}
+              <OctantMenuItem onClick={props.onOpenModelRouting}>Model routing…</OctantMenuItem>
+              {messageWake === undefined ? null : (
+                <>
+                  <OctantMenuSeparator />
+                  <OctantMenuSwitchItem
+                    checked={props.thread.messageWake === true}
+                    label="Wake when a message arrives"
+                    onCheckedChange={(checked) => messageWake(threadId, checked)}
+                  />
+                </>
+              )}
+            </OctantMenuPopup>
+          </OctantMenuPositioner>
+        </OctantMenuPortal>
+      </OctantMenuRoot>
+      {playbooksOpen ? (
         <RetryOnLoadFailure onRetry={CoordinatorPlaybooksPanel.retry} what="Playbooks">
           <Suspense fallback={null}>
             <LoadedPart
               part={CoordinatorPlaybooksPanel}
               props={{
-                coordinatorThreadId: props.coordinatorThreadId,
-                onClose: () => setOpen(false),
+                coordinatorThreadId: props.thread.threadId,
+                onClose: () => setPlaybooksOpen(false),
                 restoreFocus: button,
                 serverUrl: props.serverUrl,
                 windowCapability: props.windowCapability,

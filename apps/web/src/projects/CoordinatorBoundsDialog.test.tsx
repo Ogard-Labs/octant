@@ -3,7 +3,6 @@ import type { CodeThreadId } from "@octant/contracts";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CoordinatorDoneWhenButton } from "../code/CoordinatorWorkersPanel";
 import { CoordinatorBoundsDialog } from "./CoordinatorBoundsDialog";
 
 const WORKER_ID = "10000000-0000-4000-8000-000000000042" as CodeThreadId;
@@ -112,15 +111,6 @@ describe("a running coordinator's limits", () => {
     expect(screen.getByText("No done-when condition set.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(onSaveDoneWhen).toHaveBeenLastCalledWith({}, undefined);
-  });
-
-  it("renders the coordinator header Done when button with its active condition count", async () => {
-    const onClick = vi.fn();
-    render(<CoordinatorDoneWhenButton count={2} onClick={onClick} />);
-    const button = screen.getByRole("button", { name: /Done when/ });
-    expect(button).toHaveTextContent("Done when2");
-    await userEvent.setup().click(button);
-    expect(onClick).toHaveBeenCalledOnce();
   });
 
   it("caps done-when items at 16 while keeping item controls and Save reachable", () => {
