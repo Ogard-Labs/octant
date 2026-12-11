@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../markdown/Markdown";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { ChevronLeft, ChevronRight, ExternalLink, Image, X } from "../ui/icons";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -557,6 +558,7 @@ export function PullRequestImageGalleryProvider(props: {
   readonly images: ReadonlyArray<PullRequestImageRef>;
   readonly children: ReactNode;
 }) {
+  const linkActions = useContext(MarkdownLinkActionsContext);
   const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined);
   const openImage = (target: PullRequestImageRef) => {
     const index = props.images.findIndex((candidate) => candidate.src === target.src);
@@ -631,15 +633,26 @@ export function PullRequestImageGalleryProvider(props: {
                     </OctantIconButton>
                   </>
                 ) : null}
-                <a
-                  aria-label="Open image in browser"
-                  className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                  href={active.src}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  <ExternalLink aria-hidden="true" size={16} />
-                </a>
+                {linkActions !== undefined ? (
+                  <OctantIconButton
+                    label="Open image in browser"
+                    onClick={() => linkActions.openExternal(active.src)}
+                    size="icon-sm"
+                    variant="ghost"
+                  >
+                    <ExternalLink aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                ) : (
+                  <a
+                    aria-label="Open image in browser"
+                    className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                    href={active.src}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    <ExternalLink aria-hidden="true" size={16} />
+                  </a>
+                )}
                 <OctantIconButton
                   label="Close image preview"
                   onClick={() => setActiveIndex(undefined)}

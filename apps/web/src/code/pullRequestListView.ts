@@ -298,8 +298,10 @@ export interface PullRequestCategoryGroup {
 /**
  * Splits a flat pull-request list into scannable collapsible sections when the
  * person has pinned rows or a signed-in GitHub login differentiates reviews and
- * authored pull requests from everything else. Preserves the incoming sort
- * order inside each section.
+ * authored pull requests from everything else. Stacked pull requests are
+ * categorized as an atomic unit (keeping layers together, bottom first) using
+ * the highest-priority section among their layers (`pinned` > `needs-review` >
+ * `authored` > `other`).
  */
 export function groupPullRequestsByCategory(
   rows: ReadonlyArray<CodeProjectPullRequestRow>,
@@ -307,31 +309,48 @@ export function groupPullRequestsByCategory(
     readonly pinnedKeys: ReadonlySet<string>;
     readonly keyOf: (row: CodeProjectPullRequestRow) => string;
     readonly viewerLogin?: string;
+    readonly stacks?: ReadonlyArray<ReadonlyArray<CodeProjectPullRequestRow>>;
   },
 ): ReadonlyArray<PullRequestCategoryGroup> {
   const viewer = options.viewerLogin?.trim() ?? "";
+  const stackOf = new Map(
+    (options.stacks ?? []).flatMap((stack) => stack.map((row) => [row, stack] as const)),
+  );
+  const shown = new Set(rows);
+  const placed = new Set<CodeProjectPullRequestRow>();
+  const units: Array<ReadonlyArray<CodeProjectPullRequestRow>> = [];
+  for (const row of rows) {
+    if (placed.has(row)) continue;
+    const layers = (stackOf.get(row) ?? [row]).filter((layer) => shown.has(layer));
+    for (const layer of layers) placed.add(layer);
+    if (layers.length > 0) units.push(layers);
+  }
+
   const pinned: CodeProjectPullRequestRow[] = [];
   const needsReview: CodeProjectPullRequestRow[] = [];
   const authored: CodeProjectPullRequestRow[] = [];
   const other: CodeProjectPullRequestRow[] = [];
-  for (const row of rows) {
-    if (options.pinnedKeys.has(options.keyOf(row))) {
-      pinned.push(row);
+  for (const unit of units) {
+    if (unit.some((row) => options.pinnedKeys.has(options.keyOf(row)))) {
+      pinned.push(...unit);
       continue;
     }
     if (viewer.length > 0) {
-      const requested = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewer));
-      const isAuthor = sameLogin(row.author, viewer);
-      if (requested || (isAuthor && row.review === "changes-requested")) {
-        needsReview.push(row);
+      const wantsReview = unit.some((row) => {
+        const requested = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewer));
+        const isAuthor = sameLogin(row.author, viewer);
+        return requested || (isAuthor && row.review === "changes-requested");
+      });
+      if (wantsReview) {
+        needsReview.push(...unit);
         continue;
       }
-      if (isAuthor) {
-        authored.push(row);
+      if (unit.some((row) => sameLogin(row.author, viewer))) {
+        authored.push(...unit);
         continue;
       }
     }
-    other.push(row);
+    other.push(...unit);
   }
   const groups: PullRequestCategoryGroup[] = [];
   if (pinned.length > 0) groups.push({ id: "pinned", title: "Pinned", rows: pinned });

@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import {
   PullRequestImageGalleryProvider,
   PullRequestMarkdown,
@@ -87,10 +88,13 @@ describe("pull request markdown formatting", () => {
       { src: "https://example.com/after.png", alt: "After shot" },
     ]);
 
+    const openExternal = vi.fn();
     const { container } = render(
-      <PullRequestImageGalleryProvider images={images}>
-        <PullRequestMarkdown body={body} />
-      </PullRequestImageGalleryProvider>,
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <PullRequestImageGalleryProvider images={images}>
+          <PullRequestMarkdown body={body} />
+        </PullRequestImageGalleryProvider>
+      </MarkdownLinkActionsContext.Provider>,
     );
     // Privacy rule: no remote <img> is fetched until the person explicitly opens the lightbox.
     expect(container.querySelector("img")).toBeNull();
@@ -102,6 +106,9 @@ describe("pull request markdown formatting", () => {
       "https://example.com/before.png",
     );
     expect(dialog).toHaveTextContent("1 / 2");
+
+    await user.click(within(dialog).getByRole("button", { name: "Open image in browser" }));
+    expect(openExternal).toHaveBeenCalledWith("https://example.com/before.png");
 
     await user.keyboard("{ArrowRight}");
     expect(within(dialog).getByRole("img", { name: "After shot" })).toHaveAttribute(

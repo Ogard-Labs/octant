@@ -541,27 +541,42 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   const showGroups = grouped && !dock;
   const groups = showGroups ? groupPullRequestsByRepository(visibleRows) : [];
-  // Keep every matching pinned row visible at the top even when it falls past
-  // the initial page slice, while paginating the remaining unpinned rows.
+  // Keep every matching pinned row (and its full stack, bottom first) visible
+  // at the top even when it falls past the initial page slice, while paginating
+  // the remaining unpinned units without splitting any stack mid-layer.
   const { pagedRows, hasMoreRows } = useMemo(() => {
-    if (showGroups || dock || pinnedKeys.size === 0) {
+    if (showGroups || dock) {
       return {
         pagedRows: visibleRows.slice(0, shown),
         hasMoreRows: visibleRows.length > shown,
       };
     }
+    const stackOf = new Map(stacks.flatMap((stack) => stack.map((row) => [row, stack] as const)));
+    const visibleSet = new Set(visibleRows);
+    const placed = new Set<CodeProjectPullRequestRow>();
     const pinnedRows: Array<CodeProjectPullRequestRow> = [];
-    const unpinnedRows: Array<CodeProjectPullRequestRow> = [];
+    const unpinnedUnits: Array<ReadonlyArray<CodeProjectPullRequestRow>> = [];
     for (const row of visibleRows) {
-      if (pinnedKeys.has(projectPullRequestKey(row))) pinnedRows.push(row);
-      else unpinnedRows.push(row);
+      if (placed.has(row)) continue;
+      const unit = (stackOf.get(row) ?? [row]).filter((layer) => visibleSet.has(layer));
+      for (const layer of unit) placed.add(layer);
+      if (unit.some((layer) => pinnedKeys.has(projectPullRequestKey(layer)))) {
+        pinnedRows.push(...unit);
+      } else {
+        unpinnedUnits.push(unit);
+      }
     }
-    const visibleUnpinned = unpinnedRows.slice(0, shown);
+    const visibleUnpinned: Array<CodeProjectPullRequestRow> = [];
+    let unpinnedTotal = 0;
+    for (const unit of unpinnedUnits) {
+      unpinnedTotal += unit.length;
+      if (visibleUnpinned.length < shown) visibleUnpinned.push(...unit);
+    }
     return {
       pagedRows: [...pinnedRows, ...visibleUnpinned],
-      hasMoreRows: unpinnedRows.length > visibleUnpinned.length,
+      hasMoreRows: unpinnedTotal > visibleUnpinned.length,
     };
-  }, [dock, pinnedKeys, showGroups, shown, visibleRows]);
+  }, [dock, pinnedKeys, showGroups, shown, stacks, visibleRows]);
   const categoryGroups = useMemo(
     () =>
       showGroups || dock
@@ -569,9 +584,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         : groupPullRequestsByCategory(pagedRows, {
             pinnedKeys,
             keyOf: projectPullRequestKey,
+            stacks,
             ...(props.viewerLogin === undefined ? {} : { viewerLogin: props.viewerLogin }),
           }),
-    [dock, pagedRows, pinnedKeys, props.viewerLogin, showGroups],
+    [dock, pagedRows, pinnedKeys, props.viewerLogin, showGroups, stacks],
   );
   const showCategoryGroups =
     !showGroups &&

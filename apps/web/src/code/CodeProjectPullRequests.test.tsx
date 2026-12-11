@@ -2041,6 +2041,114 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.getByRole("button", { name: "Show more" })).toBeVisible();
   });
 
+  it("keeps stacked pull request layers together bottom-first across review categories and pinning", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const snapshot = view({
+      rows: [
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 31,
+          title: "Stack base layer",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          baseBranch: "main",
+          headBranch: "stack/base",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 32,
+          title: "Stack top layer",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          reviewRequestedFrom: ["henrik"],
+          baseBranch: "stack/base",
+          headBranch: "stack/top",
+          updatedAt: "2026-08-22T09:00:00.000Z",
+          checks: "passing",
+          review: "pending",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 33,
+          title: "Unrelated open PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "someone-else",
+          baseBranch: "main",
+          headBranch: "feature/solo",
+          updatedAt: "2026-08-22T08:00:00.000Z",
+          checks: "passing",
+          review: "none",
+          linkedThreads: [],
+        },
+      ],
+    });
+
+    const { container } = render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Stack base layer");
+    // The review request on the upper layer moves the whole stack together into
+    // Needs your review, keeping base (31) before top (32) with connecting join.
+    const reviewGroup = screen.getByText("Needs your review").closest("details");
+    expect(reviewGroup).not.toBeNull();
+    if (reviewGroup !== null) {
+      const titles = [...reviewGroup.querySelectorAll(".work-list__title")].map(
+        (node) => node.textContent,
+      );
+      expect(titles).toEqual(["Stack base layer", "Stack top layer"]);
+      expect(
+        [...reviewGroup.querySelectorAll("[data-stack-join]")].map((node) =>
+          node.getAttribute("data-stack-join"),
+        ),
+      ).toEqual(["next", "previous"]);
+    }
+
+    // Pinning the upper layer moves the entire stack together into Pinned,
+    // still ordered bottom first with connecting stack lines intact.
+    await user.click(screen.getByRole("button", { name: "Pin pull request #32" }));
+    const pinnedGroup = screen.getByText("Pinned").closest("details");
+    expect(pinnedGroup).not.toBeNull();
+    if (pinnedGroup !== null) {
+      const titles = [...pinnedGroup.querySelectorAll(".work-list__title")].map(
+        (node) => node.textContent,
+      );
+      expect(titles).toEqual(["Stack base layer", "Stack top layer"]);
+      expect(
+        [...pinnedGroup.querySelectorAll("[data-stack-join]")].map((node) =>
+          node.getAttribute("data-stack-join"),
+        ),
+      ).toEqual(["next", "previous"]);
+    }
+    expect(container.querySelectorAll(".work-list__stack")).toHaveLength(2);
+  });
+
   it("scrolls a long dock list inside the dock instead of letting the dock clip it", () => {
     // The dock's body clips (overflow: hidden) and the tool is the dock's full
     // height, so the list root has to be the bounded scroller: without a
