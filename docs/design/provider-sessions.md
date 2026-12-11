@@ -928,7 +928,7 @@ the composer and sends nothing until the person does.
 Mistral Vibe outside its verified release reports no usage: the capability is
 declared `unsupported`, so its turns are recorded as unreported and no cache
 figure is invented. Every other ACP agent reads ACP's standard usage from its
-prompt reply ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+prompt reply ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
 Oh My Pi declares usage and tool activity `unsupported` for a different
 reason: its driver runs no turns, so no RPC event of its is read. Its RPC is
 Pi's, whose completed assistant messages carry usage, so turn execution, when
@@ -968,7 +968,7 @@ that session's earlier conversation once, bounded, under its own
 record only: no turn, handoff, or usage read folds it, so it is never sent
 back to the provider, which already holds it, and is never billed; replay and
 thread search read it, and a thread purge erases it
-([Imported history](provider-runtimes.md#imported-history)). Codex restates the model and its
+([Imported history](runtime-claude.md#imported-history)). Codex restates the model and its
 reasoning effort on each turn, and Claude resumes the SDK session under the new
 model. Another model on any other driver still fails closed. A change of
 provider instance starts a new session with a provider-switch handoff in Code
@@ -1122,7 +1122,7 @@ as the turn's `handoff`, and the transcript says what carried over and that
 the source's later replies (and, for text, its session, hidden reasoning and
 tool activity) did not. Codex from `0.143.0` forks and rewinds natively on a
 short-lived process of its own that closes before the copy is resumed
-([Provider runtimes: Codex](provider-runtimes.md#codex)), falling back
+([Provider runtimes: Codex](runtime-codex.md)), falling back
 to the text handoff on older releases, another folder or mode, a missing
 anchor, or a failed copy.
 

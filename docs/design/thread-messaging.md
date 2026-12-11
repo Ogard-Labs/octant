@@ -59,7 +59,7 @@ Project skills are off), labelled as the provider's, plus the thread's files in 
 and Code. Choosing an Octant row makes a structured selection chip that the
 host re-resolves at send; choosing a provider's row writes the runtime's own
 reference (`$name`, `@name`), which its driver resolves against its own listing
-at send ([Provider runtimes: Codex](provider-runtimes.md#codex)). Neither
+at send ([Provider runtimes: Codex](runtime-codex.md)). Neither
 installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
@@ -85,7 +85,7 @@ then do, so a command in Plan still cannot write and one in Chat still has no
 folder or shell. Kimi Code runs, in every mode, only a command its session
 listed, or its readiness check listed until the session lists any
 (`listedCommandsOnly`); no reviewed command inventory refuses a release. Codex lists only `/review`, which starts Codex's own review
-run ([Provider runtimes: Codex](provider-runtimes.md#codex)): its
+run ([Provider runtimes: Codex](runtime-codex.md)): its
 app-server (rust-v0.162.1) lists skills, which are invoked by `$name`, and no
 prompts, and its other slash commands are its terminal client's own. Side Chat is a Chat-mode sidecar about
 exactly one source thread: ordinary Chat with no inherited Work or Code

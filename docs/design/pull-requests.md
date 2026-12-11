@@ -476,7 +476,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   the branch that layer is now based on: it is not pointed back, because the
   layer below has landed and its old base would strand it. The review's Merge
   stack sends the heads and the branch its confirmation read and named
-  ([Workspace](workspace.md#pull-requests-and-issues)).
+  ([Workspace](workspace-presentation.md#pull-requests-and-issues)).
 - **Rebase a stack.** **Rebase stack** sits beside Merge stack on every layer
   of a stack's review (`POST /api/code/project-pull-requests/rebase-stack`).
   It reads every layer again and opens an inline confirmation naming each
@@ -993,7 +993,7 @@ third-party reviewer plugin could not take.
   head SHA (deduplicated across repeated pushes, refreshes, and restarts) after
   the linked Code thread's worker turn settles. The linked thread is the first
   one working on the pull request; a thread linked only because it read the
-  pull request ([Workspace](workspace.md#sidebar)) is
+  pull request ([Workspace](workspace-presentation.md#sidebar)) is
   passed over, and a pull request with only such threads gets no review. Executes as a host-scope
   (`ROUTINE_HOST_SCOPE_ID`), research-only, read-only review turn at Plan's
   read-only gate (`executionPolicy: "plan"`, zero tools, no child-run tool),

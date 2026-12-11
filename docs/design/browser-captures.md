@@ -5,7 +5,7 @@ screenshots and recordings taken in its Browser. Architecture owns the
 boundary: which screenshots are kept, where, for how many, and who may read them
 ([Architecture: persistence](../architecture.md#persistence)). Workspace owns
 the Browser pane
-([Workspace: tool lifecycles](workspace.md#tool-lifecycles)).
+([Workspace: tool lifecycles](workspace-tool-lifecycles.md)).
 
 ## What is kept
 

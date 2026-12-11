@@ -398,7 +398,7 @@ Octant sent inside the prompt is counted. Per runtime:
   an independent context reading and per-turn token deltas, as specified in
   [Provider runtimes](provider-runtimes.md#mistral-vibe-surface). Every
   other ACP agent reports ACP's standard usage: the prompt reply's tokens and
-  a `usage_update`'s context ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+  a `usage_update`'s context ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
   A runtime that reports no usage through the driver (Vibe on another
   release) has a context meter that says the runtime reports no usage (from
   integration `context.usage`) rather than that none has arrived yet. That holds in every mode: a Work or Chat thread is planned by
@@ -704,7 +704,7 @@ none, as for the other dimensions. Spend is the sum of the window's
 reconciled request records its cost from the provider runtime's own figure
 (`costUsd` on the normalized `usage` event) as `provider-recorded`: Claude Code
 (the measured turn increment in `total_cost_usd`, as specified in
-[Provider runtimes](provider-runtimes.md#claude-code)), OpenCode, Pi, and an OpenAI-compatible endpoint that reports
+[Provider runtimes](runtime-claude.md)), OpenCode, Pi, and an OpenAI-compatible endpoint that reports
 `usage.cost` (OpenRouter; a BYOK `cost` is only OpenRouter's fee and is not
 used). Without a provider figure, a model in the checked-in standard-rate price
 table (`packages/domain/src/localUsagePricing.ts`, the same table and rule the

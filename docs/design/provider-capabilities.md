@@ -125,7 +125,7 @@
     yet.
   - **ACP agents** report ACP's standard usage: the prompt reply's tokens,
     a `usage_update`'s context and a US-dollar cost's growth
-    ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+    ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
     Mistral Vibe reports from verified 3.0.3 on (a later release
     unverified), its cumulative counters becoming per-turn deltas with
     provider cost absent
