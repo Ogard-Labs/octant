@@ -140,7 +140,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         context={
           <>
             {props.command === undefined ? null : (
-              <AskWell label="The call it asks about" text={props.command} />
+              <AskWell copyable label="The call it asks about" text={props.command} />
             )}
             <label className="provider-approval__decline-reason" htmlFor={reasonFieldId}>
               <span>Why you decline, for the agent</span>
@@ -219,7 +219,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       }
       context={
         props.command === undefined ? undefined : (
-          <AskWell label="The call it asks about" text={props.command} />
+          <AskWell copyable label="The call it asks about" text={props.command} />
         )
       }
       {...(props.reason === undefined ? {} : { detail: props.reason })}

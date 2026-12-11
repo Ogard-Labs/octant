@@ -5374,11 +5374,11 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  /* Flat on the sheet, with the standard hairline and no shadow. The cards
-     that ask above it are drawn the same way (maintainer decision,
-     2026-12-08); the recipe there in components.css follows this one. */
-  box-shadow: none;
-  outline: 1px solid var(--oct-hairline);
+  /* Elevated calmly off the sheet with a crisp rim and quiet grounding drop.
+     The cards that ask above it wear the exact same surface (maintainer
+     decisions, 2026-12-08 and 2026-12-11); components.css mirrors this rule. */
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
 }
 /* Unified two-row layout: the prompt always owns the top row while controls
