@@ -264,8 +264,8 @@ export type ShellActions = {
   readonly openPullRequests: () => void;
   readonly openReview: () => void;
   readonly openReviewForThread: (threadId: string, request?: CodeReviewFileRequest) => void;
-  /** Opens a file a Code thread's reply cited in that thread's Files tool. */
-  readonly openCitedFileForThread: (threadId: string, file: CitedFile) => void;
+  /** Opens a file a thread's reply cited in that thread's Files tool. */
+  readonly openCitedFileForThread: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   readonly openRunningService: (
     service: RunningService,
     target: LocalServerOpenTarget,

@@ -14,6 +14,7 @@ import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { WorkThread } from "@octant/contracts/work-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { useChatController } from "../chat/useChatController";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
@@ -369,18 +370,20 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
         canvas.client !== props.clients.canvas ||
         canvas.card.scope.mode !== props.mode ? null : (
           <OctantDialog label={canvas.card.title} onClose={() => setCanvas(undefined)} open>
-            <CanvasWorkspaceTab
-              key={String(canvas.card.canvasId)}
-              client={canvas.client}
-              tab={{
-                kind: "canvas",
-                id: canvas.tabId,
-                mode: canvas.card.scope.mode,
-                title: canvas.card.title,
-                canvasId: canvas.card.canvasId,
-                projectId: canvas.card.scope.workspace.projectId,
-              }}
-            />
+            <HomePinningContext.Provider value={undefined}>
+              <CanvasWorkspaceTab
+                key={String(canvas.card.canvasId)}
+                client={canvas.client}
+                tab={{
+                  kind: "canvas",
+                  id: canvas.tabId,
+                  mode: canvas.card.scope.mode,
+                  title: canvas.card.title,
+                  canvasId: canvas.card.canvasId,
+                  projectId: canvas.card.scope.workspace.projectId,
+                }}
+              />
+            </HomePinningContext.Provider>
           </OctantDialog>
         )}
       </OctantDialogPresence>

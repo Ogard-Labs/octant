@@ -643,6 +643,7 @@ export class CanvasService {
     requestInput: unknown,
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
   ): CanvasDiagramLayoutReviseResult {
     let command: CanvasDiagramLayoutReviseCommand;
     try {
@@ -663,6 +664,7 @@ export class CanvasService {
       "Canvas layout revision is not authorized in this workspace.",
       (current) =>
         admitCanvasDiagramLayoutRevision(command, current, command.versionId, this.#clock()),
+      deviceActor === undefined ? undefined : { actor: deviceActor },
     );
   }
 
@@ -676,6 +678,7 @@ export class CanvasService {
     requestInput: unknown,
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
   ): CanvasDiagramLayoutReviseResult {
     let command: CanvasDeckProposeCommand;
     try {
@@ -693,6 +696,7 @@ export class CanvasService {
       project,
       "Canvas deck proposal is not authorized in this workspace.",
       (current) => admitCanvasDeckProposal(command, current, command.versionId, this.#clock()),
+      deviceActor === undefined ? undefined : { actor: deviceActor },
     );
   }
 
@@ -707,6 +711,7 @@ export class CanvasService {
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
     designSystem: CanvasDesignSystem | undefined,
+    deviceActor?: EventActor,
   ): CanvasDiagramLayoutReviseResult {
     let command: CanvasDesignSystemApplyCommand;
     try {
@@ -724,6 +729,7 @@ export class CanvasService {
       project,
       "Canvas design system switch is not authorized in this workspace.",
       (current) => admitCanvasDesignSystemApply(command, current, designSystem, this.#clock()),
+      deviceActor === undefined ? undefined : { actor: deviceActor },
     );
   }
 
@@ -736,6 +742,7 @@ export class CanvasService {
     requestInput: unknown,
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
   ): CanvasDiagramLayoutReviseResult {
     let command: CanvasPlanTaskReviseCommand;
     try {
@@ -753,6 +760,7 @@ export class CanvasService {
       project,
       "Canvas plan revision is not authorized in this workspace.",
       (current) => admitCanvasPlanTaskRevision(command, current, command.versionId, this.#clock()),
+      deviceActor === undefined ? undefined : { actor: deviceActor },
     );
   }
 
@@ -764,6 +772,7 @@ export class CanvasService {
     requestInput: unknown,
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
   ): CanvasDiagramLayoutReviseResult {
     let command: CanvasDocumentReviseCommand;
     try {
@@ -781,6 +790,7 @@ export class CanvasService {
       project,
       "Canvas document revision is not authorized in this workspace.",
       (current) => admitCanvasDocumentRevision(command, current, command.versionId, this.#clock()),
+      deviceActor === undefined ? undefined : { actor: deviceActor },
     );
   }
 
@@ -883,7 +893,7 @@ export class CanvasService {
     project: CanvasProjectRecord | undefined,
     unauthorizedMessage: string,
     admit: (current: CanvasVersion) => ReturnType<typeof admitCanvasPlanTaskRevision>,
-    options?: { readonly importedPage?: true },
+    options?: { readonly importedPage?: true; readonly actor?: EventActor },
   ): CanvasDiagramLayoutReviseResult {
     const canvasId = decodeCanvasId(command.canvasId);
     const entry = this.#projection.getById(canvasId);
@@ -936,6 +946,7 @@ export class CanvasService {
         next: nextVersion,
         occurredAt: nextVersion.createdAt,
         ...(options?.importedPage === true ? { importedPage: true } : {}),
+        ...(options?.actor === undefined ? {} : { actor: options.actor }),
       });
     } catch (error) {
       if (isUnreadableMark(error)) {

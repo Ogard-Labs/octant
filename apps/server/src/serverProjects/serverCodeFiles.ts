@@ -17,6 +17,7 @@ import { classifyPathContainment } from "@octant/domain";
 import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
 import type { CodeContentStore } from "../code/codeContentStore";
 import { deriveCodeFileId } from "../code/codeFileIdentity";
+import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import {
   MAX_EDITABLE_CODE_FILE_BYTES,
   type CodeFileMetadata,
@@ -166,7 +167,20 @@ export class ServerCodeFiles {
       return { status: "read-only", metadata: metadata(opened, undefined), reason: "too-large" };
     }
     const meta = metadata(opened, opened.bytes);
-    if (!isUtf8(opened.bytes)) return { status: "read-only", metadata: meta, reason: "binary" };
+    if (!isUtf8(opened.bytes)) {
+      const mediaType = sniffBinaryImageMediaType(opened.bytes, input.path);
+      if (mediaType !== undefined) {
+        const store = this.#options.content;
+        if (store === undefined) {
+          return {
+            status: "failed",
+            failure: { category: "unavailable", code: "content-unavailable" },
+          };
+        }
+        return { status: "image", metadata: meta, mediaType, content: store.put(opened.bytes) };
+      }
+      return { status: "read-only", metadata: meta, reason: "binary" };
+    }
     const store = this.#options.content;
     if (store === undefined) {
       return {

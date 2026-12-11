@@ -372,6 +372,88 @@ describe("extension inspection and lifecycle API service", () => {
     expect(JSON.stringify(result)).not.toContain("skills/review/SKILL.md");
   });
 
+  it("includes home-widget declarations in package inspection previews so the trust review can state each widget's read", async () => {
+    const entries: ReadonlyArray<ExtensionArchiveEntry> = [
+      {
+        path: "README.md",
+        kind: "file",
+        content: new TextEncoder().encode("# Ops Widgets\n"),
+      },
+    ];
+    const widgetManifest = {
+      manifestVersion: 1,
+      extensionId,
+      packageId,
+      slug: "ops-widgets",
+      displayName: "Ops Widgets",
+      version: "1.0.0",
+      digest: `sha256:${"0".repeat(64)}`,
+      source: { kind: "catalog", catalogId: "octant", entryId: "ops-widgets" },
+      provenance: {
+        canonicalUrl: "https://example.com/ops-widgets",
+        publisher: "Ops",
+        reviewed: false,
+      },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: { platforms: ["macos"], modes: ["code"], providerFamilies: [] },
+      declaredCapabilities: [],
+      components: [
+        {
+          id: "triage",
+          kind: "home-widget",
+          displayName: "Triage queue",
+          declaredCapabilities: [],
+          homeWidget: {
+            glyph: "request",
+            sizes: ["wide", "large"],
+            defaultSize: "wide",
+            read: "waiting-requests",
+            view: { piece: "list" },
+          },
+        },
+      ],
+    };
+    widgetManifest.digest = calculateExtensionPackageDigest(widgetManifest, entries);
+    const service = new ExtensionApiService({
+      lifecycle: lifecycle([]),
+      resolver: {
+        resolve: async () => ({
+          format: "zip",
+          archiveBytes: 256,
+          manifest: widgetManifest,
+          entries,
+          expectedDigest: widgetManifest.digest as never,
+          appVersion: "1.0.0",
+          platform: "darwin",
+        }),
+      },
+    });
+
+    const result = await service.execute({
+      kind: "inspect-package",
+      source: widgetManifest.source,
+      expectedDigest: widgetManifest.digest,
+    } as never);
+    if (result.kind === "extension-command-failed") throw new Error(JSON.stringify(result.failure));
+    expect(result).toMatchObject({
+      kind: "package-inspected",
+      preview: {
+        review: {
+          components: [
+            {
+              id: "triage",
+              kind: "home-widget",
+              displayName: "Triage queue",
+              homeWidget: {
+                read: "waiting-requests",
+              },
+            },
+          ],
+        },
+      },
+    });
+  });
+
   it("keeps raw entry paths private and installs only the exact inspected target", async () => {
     const captured: Array<InspectedExtensionPackage> = [];
     const resolved = resolvedPackage();

@@ -1,41 +1,78 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeCitedFileResult } from "@octant/contracts";
 import { useEffect, useMemo, useState } from "react";
+import {
+  RenderedFileModeToggle,
+  RenderedImagePreview,
+  RenderedTextFilePreview,
+  type FileViewMode,
+} from "../preview/RenderedFilePreview";
+import { previewableTextFileKind } from "../preview/renderedFileKind";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { MonacoEditorAdapter } from "./MonacoEditorAdapter";
 import { editorLanguageFor } from "./useCodeEditorFile";
 
 export type HostFileAnswer = Extract<
   CodeCitedFileResult,
-  { readonly status: "host-file" | "host-read-only" }
+  { readonly status: "host-file" | "host-image" | "host-read-only" }
 >;
 
 type LoadState =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly text: string }
+  | { readonly kind: "ready-text"; readonly text: string }
+  | { readonly kind: "ready-bytes"; readonly bytes: Uint8Array }
   | { readonly kind: "unavailable" };
 
 /**
- * A file a reply cited from outside the thread's checkout, shown read-only by
- * its full path. Nothing here edits, saves or hands the file to the agent:
- * the host opened it only for the person to read.
+ * A file a reply cited from outside a thread's bound folder (or from a Chat
+ * reply), shown read-only by its full path. Nothing here edits, saves or hands
+ * the file to the agent: the host opened it only for the person to read.
  */
 export function HostFileView(props: {
   readonly file: HostFileAnswer;
-  readonly client: Pick<CodeClient, "content">;
+  readonly client?: Pick<CodeClient, "content">;
+  readonly readContent?: (contentId: string) => Promise<Uint8Array>;
+  /** Quiet note at the end of the breadcrumb row. */
+  readonly locationNote?: string;
   readonly revealAt?: { readonly line: number; readonly column?: number };
 }) {
-  const { file, client } = props;
+  const { file, client, readContent } = props;
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
-  const contentId = file.status === "host-file" ? file.content.contentId : undefined;
+  const previewKind = file.status === "host-file" ? previewableTextFileKind(file.path) : undefined;
+  const [viewMode, setViewMode] = useState<FileViewMode>(() =>
+    previewKind !== undefined && props.revealAt === undefined ? "preview" : "source",
+  );
+  useEffect(() => {
+    if (props.revealAt !== undefined) setViewMode("source");
+  }, [props.revealAt]);
+
+  const contentId =
+    file.status === "host-file" || file.status === "host-image"
+      ? file.content.contentId
+      : undefined;
+  const isImage = file.status === "host-image";
   useEffect(() => {
     if (contentId === undefined) return;
+    const fetchContent =
+      readContent !== undefined
+        ? () => readContent(String(contentId))
+        : client !== undefined
+          ? () => client.content(contentId)
+          : undefined;
+    if (fetchContent === undefined) {
+      setLoad({ kind: "unavailable" });
+      return;
+    }
     let current = true;
     setLoad({ kind: "loading" });
-    client
-      .content(contentId)
+    fetchContent()
       .then((bytes) => {
-        if (current) setLoad({ kind: "ready", text: new TextDecoder().decode(bytes) });
+        if (!current) return;
+        if (isImage) {
+          setLoad({ kind: "ready-bytes", bytes });
+        } else {
+          setLoad({ kind: "ready-text", text: new TextDecoder().decode(bytes) });
+        }
       })
       .catch(() => {
         if (current) setLoad({ kind: "unavailable" });
@@ -43,7 +80,7 @@ export function HostFileView(props: {
     return () => {
       current = false;
     };
-  }, [client, contentId]);
+  }, [client, readContent, contentId, isImage]);
   const revealAt = props.revealAt;
   const reveal = useMemo(() => {
     if (revealAt === undefined) return undefined;
@@ -71,7 +108,12 @@ export function HostFileView(props: {
             </span>
           ))}
       </span>
-      <span className="code-editor-pane__crumb-note">Outside this checkout · read only</span>
+      <span className="code-editor-pane__crumb-note">
+        {props.locationNote ?? "Outside this checkout · read only"}
+      </span>
+      {previewKind === undefined ? null : (
+        <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
+      )}
     </nav>
   );
 
@@ -90,6 +132,27 @@ export function HostFileView(props: {
       </section>
     );
   }
+  if (file.status === "host-image") {
+    return (
+      <section aria-label={`Image ${file.path}`} className="code-editor-pane">
+        {crumbs}
+        {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
+        {load.kind === "unavailable" ? (
+          <OctantAlert tone="warning">
+            The image could not be loaded. Reconnect and open it again.
+          </OctantAlert>
+        ) : null}
+        {load.kind === "ready-bytes" ? (
+          <RenderedImagePreview
+            byteLength={file.content.byteLength}
+            bytes={load.bytes}
+            fileName={file.path}
+            mediaType={file.mediaType}
+          />
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section aria-label={`File ${file.path}`} className="code-editor-pane">
       {crumbs}
@@ -99,20 +162,24 @@ export function HostFileView(props: {
           The file's content is unavailable. Reconnect and open it again.
         </OctantAlert>
       ) : null}
-      {load.kind === "ready" ? (
-        <MonacoEditorAdapter
-          // "Editor for" is what the pane's stylesheet sizes the editor by.
-          ariaLabel={`Editor for ${file.path}, read only`}
-          language={editorLanguageFor(file.path)}
-          // The editor takes only Octant's own schemes; `octant-text` is the
-          // one for text no checkout owns, as a preview's source is.
-          modelUri={`octant-text:/host-file${encodeURI(file.path)}`}
-          onChange={ignoreEdit}
-          readOnly
-          {...(reveal === undefined ? {} : { reveal })}
-          toolbar={false}
-          value={load.text}
-        />
+      {load.kind === "ready-text" ? (
+        previewKind !== undefined && viewMode === "preview" ? (
+          <RenderedTextFilePreview fileName={file.path} kind={previewKind} text={load.text} />
+        ) : (
+          <MonacoEditorAdapter
+            // "Editor for" is what the pane's stylesheet sizes the editor by.
+            ariaLabel={`Editor for ${file.path}, read only`}
+            language={editorLanguageFor(file.path)}
+            // The editor takes only Octant's own schemes; `octant-text` is the
+            // one for text no checkout owns, as a preview's source is.
+            modelUri={`octant-text:/host-file${encodeURI(file.path)}`}
+            onChange={ignoreEdit}
+            readOnly
+            {...(reveal === undefined ? {} : { reveal })}
+            toolbar={false}
+            value={load.text}
+          />
+        )
       ) : null}
     </section>
   );

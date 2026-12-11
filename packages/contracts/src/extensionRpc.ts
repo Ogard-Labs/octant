@@ -16,6 +16,7 @@ import {
   ExtensionContentDigest,
   ExtensionDiagnostic,
   ExtensionEffectivePackageState,
+  ExtensionHomeWidgetDeclaration,
   ExtensionLanguageServerDeclaration,
   ExtensionDebugAdapterDeclaration,
   ExtensionLicense,
@@ -979,6 +980,7 @@ export const ExtensionPackageReviewComponent = Schema.Struct({
   instructions: Schema.optional(boundedText(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH)),
   languageServer: Schema.optional(ExtensionPackageReviewLanguageServer),
   debugAdapter: Schema.optional(ExtensionPackageReviewDebugAdapter),
+  homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
 });
 export type ExtensionPackageReviewComponent = typeof ExtensionPackageReviewComponent.Type;
 

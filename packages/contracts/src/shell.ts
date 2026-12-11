@@ -37,7 +37,7 @@ import {
   MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
 } from "./productFeedback";
 import { HomeActivityCustomization } from "./codeHomeActivity";
-import { HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
+import { HomeCustomWidgets, HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -399,6 +399,13 @@ export const HomeCardCustomization = Schema.Struct({
    * and is what Reset writes; `[]` is an empty board the person chose.
    */
   board: Schema.optional(Schema.NullOr(HomeBoardPlacements)),
+  /**
+   * Personal widgets created via "Make a widget" or pinned from a Canvas
+   * block ("Pin to Home"), listed in the gallery's Yours section. Absent on
+   * stores written before personal widgets shipped; absent in a replacement
+   * keeps what is stored so older clients do not drop saved widgets.
+   */
+  customWidgets: Schema.optional(HomeCustomWidgets),
 }).check(
   Schema.makeFilter(
     (customization) =>

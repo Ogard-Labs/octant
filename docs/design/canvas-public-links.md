@@ -79,8 +79,12 @@ moved into this repository for one-command deploys (see
   is refused. Both plain create and Import HTML from a device the host's own
   person paired resolve the request's named mode and Project and journal the
   device as actor while keeping the person as version author. Not built yet:
-  editing a Canvas in the paired browser and any of these controls on the
-  phone, which the server admits and the screens do not yet offer.
+  editing a Canvas in the paired browser. On the phone, a session paired
+  by the host's own person at Full can view, create/update (when the host's
+  self-hosted share service is configured), copy, and revoke public links from
+  the Canvas detail view (`apps/mobile/src/canvas/CanvasDetailView.tsx`), while
+  restricted, watching, and hub-introduced sessions see only read-only link
+  listing/copy and receive `403` on mutations.
   _Rationale:_ a paired device's window has no active Project, and the shell
   route that sets one is local-only, so the window rule left every paired
   thread with no Canvas cards (seen on a real pairing in November 2026).
