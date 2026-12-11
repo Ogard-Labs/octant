@@ -60,7 +60,7 @@ function renderForKind(
           </section>
         );
       }
-      return viewer.render({ chunks });
+      return viewer.render({ chunks, fileName: manifest.target.displayName });
     }
     case "unsupported":
     default:

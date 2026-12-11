@@ -220,7 +220,7 @@ describe("thread utility dock content", () => {
     expect(await screen.findByText("iOS Simulator is unavailable")).toBeVisible();
   });
 
-  it("explains that Files opens from a Code thread when the active thread is Chat", async () => {
+  it("renders the read-only cited files viewer when Files is open on a Chat thread", async () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
@@ -232,9 +232,10 @@ describe("thread utility dock content", () => {
     // The Files pane is lazy-loaded; a cold module transform can exceed the
     // query library's one-second default in the full renderer suite.
     expect(
-      await screen.findByText("Files is unavailable", undefined, { timeout: 5_000 }),
+      await screen.findByText("Click a file a reply mentions to read it here.", undefined, {
+        timeout: 5_000,
+      }),
     ).toBeVisible();
-    expect(screen.getByText("Files opens from a Code thread.")).toBeVisible();
   });
 
   it("lists the active Project's pull requests and hands a row to the shell", async () => {

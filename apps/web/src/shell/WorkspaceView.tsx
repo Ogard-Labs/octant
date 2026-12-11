@@ -215,6 +215,7 @@ import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-
 import { useWorkResearchController } from "../work/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
+import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkThread, SideChatSidecar } from "@octant/contracts";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -509,6 +510,7 @@ export interface WorkspaceViewProps {
   readonly goalClient?: GoalClient;
   readonly goalLoopClient?: GoalLoopClient;
   readonly planClient?: PlanClient;
+  readonly shipClient?: import("@octant/client-runtime/ship-client").ShipClient;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
@@ -533,7 +535,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
-  readonly onOpenCitedFile?: (threadId: CodeThreadId, file: CitedFile) => void;
+  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -895,7 +897,12 @@ export interface WorkspaceViewProps {
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
   readonly defaultFolder?: string;
+  readonly workScratchFolders?: boolean;
   readonly codeDefaultFolderThreads?: boolean;
+  readonly onRequestPromoteScratchProject?: (request: {
+    readonly projectId: ProjectId;
+    readonly threadTitle: string;
+  }) => void;
   readonly onEnsureDefaultProject?: (
     mode: "work" | "code",
   ) => Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined>;
@@ -1080,12 +1087,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     );
   const contextProjectId = props.workspace.contextByMode[props.mode].projectId ?? undefined;
   const contextProject = props.projects.find(
-    (project) => String(project.id) === String(contextProjectId),
+    (project) => String(project.id) === String(contextProjectId) && !isScratchProject(project),
   );
-  const projectNamesById = useMemo(
-    () => new Map(props.projects.map((project) => [String(project.id), project.name])),
-    [props.projects],
-  );
+  const projectNamesById = useMemo(() => listedProjectNames(props.projects), [props.projects]);
   // Test doubles hand the view a controller with no navigation at all; the
   // header then simply shows no facts rather than refusing to render.
   const codeNavigation = props.codeController.navigation ?? [];
@@ -1356,7 +1360,10 @@ function SurfaceLinkActionsProvider(props: {
     () =>
       onOpenCitedFile === undefined || terminalThreadId === undefined
         ? undefined
-        : { openCitedFile: (file: CitedFile) => onOpenCitedFile(terminalThreadId, file) },
+        : {
+            openCitedFile: (file: CitedFile) =>
+              onOpenCitedFile(String(terminalThreadId), file, "code"),
+          },
     [onOpenCitedFile, terminalThreadId],
   );
   return (
@@ -2140,7 +2147,8 @@ function renderCodeTab(
         {...(props.onOpenCitedFile === undefined
           ? {}
           : {
-              onOpenCitedFile: (file: CitedFile) => props.onOpenCitedFile?.(tab.threadId, file),
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "code"),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined
@@ -2266,6 +2274,7 @@ function renderCodeTab(
                 ? {}
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
+              {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
               {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
                 ? {}
                 : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
@@ -2548,9 +2557,14 @@ function renderNonCodeTab(
   // composer; Chat's own welcome (below) is the same column.
   if (tab.kind === "welcome" && (tab.mode === "code" || tab.mode === "work")) {
     const mode = tab.mode;
+    const contextProjectId = props.workspace.contextByMode[mode].projectId;
+    const contextProject =
+      contextProjectId === undefined
+        ? undefined
+        : props.projects.find((candidate) => String(candidate.id) === String(contextProjectId));
     const projectId =
       props.draftProjectSelection?.[mode] ??
-      props.workspace.contextByMode[mode].projectId ??
+      (isScratchProject(contextProject) ? undefined : contextProjectId) ??
       undefined;
     return renderNonCodeTab(
       {
@@ -2571,7 +2585,12 @@ function renderNonCodeTab(
     const pairedComputerStart =
       tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
     if (pairedComputerStart !== undefined) return pairedComputerStart;
-    const draftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
+    const rawDraftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
+    const draftProject =
+      rawDraftProjectId === undefined
+        ? undefined
+        : props.projects.find((candidate) => String(candidate.id) === String(rawDraftProjectId));
+    const draftProjectId = isScratchProject(draftProject) ? undefined : rawDraftProjectId;
     const draftScope = newThreadDraftScope(tab.mode);
     // The draft goes with its words: once the thread is created, nothing of
     // it waits in the window. A Code start that stays on the draft has
@@ -2771,6 +2790,9 @@ function renderNonCodeTab(
             ? {}
             : { onOpenCodeSettings: props.onOpenCodeSettings })}
           {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
+          {...(props.workScratchFolders === undefined
+            ? {}
+            : { workScratchFolders: props.workScratchFolders })}
           {...(props.codeDefaultFolderThreads === undefined
             ? {}
             : { codeDefaultFolderThreads: props.codeDefaultFolderThreads })}
@@ -2868,6 +2890,12 @@ function renderNonCodeTab(
         {...(props.onOpenCanvasReference === undefined
           ? {}
           : { onOpenCanvasReference: props.onOpenCanvasReference })}
+        {...(props.onOpenCitedFile === undefined
+          ? {}
+          : {
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "chat"),
+            })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : {
@@ -2934,6 +2962,9 @@ function renderNonCodeTab(
                 ? {}
                 : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
               projects={props.projects}
+              {...(props.onRequestPromoteScratchProject === undefined
+                ? {}
+                : { onTurnIntoProject: props.onRequestPromoteScratchProject })}
               tab={tab}
               threadClient={workThreadClient}
             >
@@ -3017,6 +3048,12 @@ function renderNonCodeTab(
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
+                    {...(props.onOpenCitedFile === undefined
+                      ? {}
+                      : {
+                          onOpenCitedFile: (file: CitedFile) =>
+                            props.onOpenCitedFile?.(String(tab.threadId), file, "work"),
+                        })}
                     {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
                     {...(props.projectServerUrl === undefined
                       ? {}
@@ -4003,6 +4040,7 @@ function ChatThreadWorkspace(props: {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly onCanvasReferencesObserved?: (
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
@@ -4132,6 +4170,9 @@ function ChatThreadWorkspace(props: {
             {...(props.onOpenCanvasReference === undefined
               ? {}
               : { onOpenCanvas: props.onOpenCanvasReference })}
+            {...(props.onOpenCitedFile === undefined
+              ? {}
+              : { onOpenCitedFile: props.onOpenCitedFile })}
             {...(props.onCanvasReferencesObserved === undefined
               ? {}
               : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}

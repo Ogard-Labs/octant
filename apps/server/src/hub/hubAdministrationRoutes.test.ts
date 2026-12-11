@@ -982,4 +982,76 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     const afterClear = spokeHost.spoke.status();
     expect(afterClear.membership === "member" ? afterClear.peerReadThreads : []).toEqual([]);
   });
+
+  it("reports hub new-member alerts in status and settles dismiss and remove from the hub window", async () => {
+    const network = new HubTestNetwork();
+    const { host: hubHost, handle: hubHandle } = await setup(undefined, network);
+    const spokeA = await startHubTestHost({
+      name: "Spoke A",
+      address: "100.101.102.131",
+      network,
+      cleanups,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Spoke B",
+      address: "100.101.102.132",
+      network,
+      cleanups,
+    });
+    await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable));
+
+    for (const spoke of [spokeA, spokeB]) {
+      const minted = hubHost.hub.mintJoinCode({ owner: false });
+      if (minted.status !== "minted") throw new Error(minted.status);
+      await spoke.spoke.startJoin({ code: minted.code });
+      const [pending] = hubHost.administration.listPendingPairings();
+      if (pending === undefined) throw new Error("expected pending pairing");
+      hubHost.administration.approvePairing({ ticketId: pending.ticketId });
+      const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
+      expect(finished.status).toBe("joined");
+    }
+
+    const readStatus = async () =>
+      (await (
+        await hubHandle(
+          new Request(`http://127.0.0.1${HUB_ADMINISTRATION_ROUTES.status}`, {
+            headers: {
+              "x-octant-desktop-secret": secret,
+              "x-octant-window-capability": capability,
+            },
+          }),
+        )
+      )?.json()) as {
+        readonly hub: {
+          readonly alerts: ReadonlyArray<{
+            readonly alertId: string;
+            readonly name: string;
+            readonly privateAddress?: string;
+          }>;
+        };
+      };
+
+    const initial = await readStatus();
+    expect(initial.hub.alerts).toMatchObject([
+      { name: "Spoke A", privateAddress: "100.101.102.131" },
+      { name: "Spoke B", privateAddress: "100.101.102.132" },
+    ]);
+
+    const dismissed = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.alertDismiss, { alertId: initial.hub.alerts[0]?.alertId }),
+    );
+    expect(dismissed?.status).toBe(200);
+    expect((await readStatus()).hub.alerts.map((alert) => alert.name)).toEqual(["Spoke B"]);
+
+    const removed = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.alertRemove, { alertId: initial.hub.alerts[1]?.alertId }),
+    );
+    expect(removed?.status).toBe(200);
+    expect((await readStatus()).hub.alerts).toEqual([]);
+    expect(
+      hubHost.hub
+        .status()
+        .roster?.roster.members.some((member) => String(member.memberId) === spokeB.hostId),
+    ).toBe(false);
+  });
 });

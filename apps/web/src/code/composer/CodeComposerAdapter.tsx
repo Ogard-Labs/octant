@@ -32,6 +32,8 @@ import {
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -517,6 +519,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     setPrompt(suggestion.prompt);
     textareaRef.current?.focus();
   };
+  const serverCodeProject = serverCodeProjectFor(useServerCodeProjects().projects, props.projectId);
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverCodeProject });
   const mentionListId = useId();
   const images = useWorkComposerImages();
   // A model that cannot read images may still take one when Sees images can
@@ -1685,6 +1689,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ...(serverRefusal !== undefined && props.errorMessage === undefined
                 ? [{ key: "server-refusal", tone: "warning" as const, text: serverRefusal }]
                 : []),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(placedGroup === undefined || placementKey === undefined
                 ? []
                 : placementOpen || !placementSeen.has(placementKey)

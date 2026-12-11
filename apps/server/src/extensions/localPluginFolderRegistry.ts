@@ -111,6 +111,7 @@ export class LocalPluginFolderRegistry {
     }));
     const packageInput: PluginPackageInput =
       loaded.format === "canvas-export-package" ||
+      loaded.format === "cloud-machine-package" ||
       loaded.format === "language-server-package" ||
       loaded.format === "outside-provider-driver" ||
       loaded.format === "debug-adapter-package"

@@ -2130,7 +2130,9 @@ fetch public addresses for it through the host's filtering proxy, which
 refuses loopback, private ranges, link-local addresses and the host's own
 listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
-the host's own person paired offers the switch; the phone does not yet.
+or phone the host's own person paired at Full offers the switch for Canvases
+holding a running design (`runsScript: true`); restricted, watching, and
+hub-introduced sessions never see it and receive `403`.
 
 **A connector app's page.** A connector app
 ([Connectors: connector apps](connectors.md#connector-apps)) is its own page
@@ -3189,8 +3191,11 @@ Executable exports use the portable `canvas-export/1` stdio protocol through a
 host-owned supervised worker; package modules never enter the server process.
 Each invocation gets a fresh process and private temporary directory. The OS
 profile denies ambient host data, direct network, child execution and fork.
-macOS uses the existing deny-default native process boundary; Linux and Windows
-remain host-prohibited until their corresponding boundary is implemented and
+macOS uses deny-default Seatbelt and Linux uses Bubblewrap with Landlock
+(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
+read-only package root, private temporary directory with `/tmp` remounted
+read-only, no network, no exec beyond the runtime, and no fork); Windows
+remains host-prohibited until its corresponding boundary is implemented and
 verified. A shared protocol is not evidence of platform confinement.
 
 The reference page-host example includes a local package document naming its
