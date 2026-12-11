@@ -5,11 +5,14 @@ import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
 export function CodeTurnReviewPreviewCard(props: {
   readonly preview: CodeTurnReviewPreview;
   readonly onReviewFile?: (path: string, capture: CodeTurnReviewCapture) => void;
+  readonly onUndo?: () => void;
+  readonly undoDisabled?: boolean;
   readonly reviewUnavailable?: string;
   readonly settled: boolean;
 }) {
   const capture = props.preview.capture;
   const finalMissing = props.settled && capture?.final !== true;
+  const firstFile = capture?.changedFiles.files[0];
   return (
     <section aria-label="Captured turn changes">
       {/* The host's notes about the checkout read as one quiet line under the
@@ -69,7 +72,14 @@ export function CodeTurnReviewPreviewCard(props: {
           comparison="captured-turn"
           {...(props.onReviewFile === undefined
             ? {}
-            : { onReviewFile: (path) => props.onReviewFile?.(path, capture) })}
+            : {
+                onReviewFile: (path) => props.onReviewFile?.(path, capture),
+                ...(firstFile === undefined
+                  ? {}
+                  : { onReviewAll: () => props.onReviewFile?.(firstFile.path, capture) }),
+              })}
+          {...(props.onUndo === undefined ? {} : { onUndo: props.onUndo })}
+          {...(props.undoDisabled === undefined ? {} : { undoDisabled: props.undoDisabled })}
           {...(props.reviewUnavailable === undefined
             ? {}
             : { reviewUnavailable: props.reviewUnavailable })}

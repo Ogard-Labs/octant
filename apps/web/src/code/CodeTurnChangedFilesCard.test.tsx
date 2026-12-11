@@ -128,4 +128,28 @@ describe("the files a Code turn changed", () => {
     await user.click(screen.getByRole("button", { name: "Review src/b.ts in repo-b" }));
     expect(onReviewFile).toHaveBeenCalledWith("src/b.ts", checkoutB);
   });
+
+  it("draws file-type icons for edited paths and wires Review and Undo actions in the header", async () => {
+    const user = userEvent.setup();
+    const onReviewAll = vi.fn();
+    const onUndo = vi.fn();
+    const { container } = render(
+      <CodeTurnChangedFilesCard
+        changedFiles={record(["src/app.ts", "styles/main.css", "README.md"])}
+        onReviewAll={onReviewAll}
+        onUndo={onUndo}
+      />,
+    );
+
+    const kinds = [...container.querySelectorAll(".code-turn-files__icon")].map((icon) =>
+      icon.getAttribute("data-file-kind"),
+    );
+    expect(kinds).toEqual(["typescript", "style", "document"]);
+    expect(container).not.toHaveTextContent(/Checkout-only observation/i);
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onUndo).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(onReviewAll).toHaveBeenCalledOnce();
+  });
 });

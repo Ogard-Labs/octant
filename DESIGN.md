@@ -673,9 +673,15 @@ under the fill).
   surface to opaque, the coat included.
 - **Forced colours** draw system colours and a 1px `CanvasText` edge on every
   float, card and chip.
-- **Terminal and editor.** The terminal draws its cells on the coat when glass
-  is on and repaints in place when the material, level or reduced transparency
-  changes.
+- **Terminal, Browser, and Device instrument wells.** On opaque dark surfaces,
+  embedded developer instruments (the Terminal well `--octant-terminal-well`,
+  Browser stage, and Device stage `--octant-instrument-well`) drop to an
+  obsidian `#080808` well beneath their pane header so tools read as recessed
+  precision instruments distinct from the reading canvas (light mode keeps the
+  workspace ground for Terminal and the soft inset surface for Browser and
+  Device stages). Under Glass the terminal draws its cells and frame on its
+  lifted plate (`color-mix` with 12% of the ink) and repaints in place when the
+  material, level or reduced transparency changes.
 
 ### Type
 

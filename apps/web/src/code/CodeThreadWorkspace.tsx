@@ -823,7 +823,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       if (cancel !== undefined) void cancel().catch(() => undefined);
     };
   }, [props.cancelApproval, props.updateApprovalAnchor, view?.thread.id, view?.thread.projectId]);
-  const [confirmingRestore, setConfirmingRestore] = useState<string>();
+  const [confirmingRestore, setConfirmingRestore] = useState<{
+    readonly messageId: string;
+    readonly anchorId: string;
+  }>();
   const [checkpointDraft, setCheckpointDraft] = useState<
     { readonly messageId: string; readonly kind: "mark" | "restore" } | undefined
   >();
@@ -2713,7 +2716,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 {...(revealKey === undefined ? {} : { revealKey })}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                 listClassName="code-thread-workspace__transcript thread-column"
-                {...(confirmingRestore === undefined ? {} : { pinnedKeys: [confirmingRestore] })}
+                {...(confirmingRestore === undefined
+                  ? {}
+                  : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
                     <ImportedTerminalHistory
@@ -2792,6 +2797,23 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.operationId === undefined
                       ? undefined
                       : checkpoints.byAnchor.get(String(message.operationId));
+                  const turnUserMessage =
+                    message.role === "assistant" && message.operationId !== undefined
+                      ? messages.find(
+                          (candidate) =>
+                            candidate.role === "user" &&
+                            candidate.operationId !== undefined &&
+                            String(candidate.operationId) === String(message.operationId),
+                        )
+                      : undefined;
+                  const canUndoTurnFiles =
+                    !readOnly &&
+                    !serverCheckout &&
+                    turnUserMessage !== undefined &&
+                    turnUserMessage.sourceThreadId === undefined &&
+                    turnUserMessage.checkpoint !== undefined &&
+                    restoresHere(turnUserMessage) &&
+                    mayRestore;
                   const gallery =
                     message.attachments === undefined &&
                     message.describedImages === undefined ? null : (
@@ -2990,7 +3012,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 void checkpoints.forget(markedCheckpoint);
                             } else if (value === "restore-files") {
                               setRestoreMessage(undefined);
-                              setConfirmingRestore(message.id);
+                              setConfirmingRestore({
+                                messageId: message.id,
+                                anchorId: message.id,
+                              });
                             } else if (value === "copy-markdown") {
                               void copyText(message.text);
                             } else if (value === "copy-references") {
@@ -3189,6 +3214,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               settled={
                                 message.status !== "incomplete" && message.status !== "waiting"
                               }
+                              {...(canUndoTurnFiles && turnUserMessage !== undefined
+                                ? {
+                                    onUndo: () => {
+                                      setRestoreMessage(undefined);
+                                      setConfirmingRestore({
+                                        messageId: turnUserMessage.id,
+                                        anchorId: message.id,
+                                      });
+                                    },
+                                    undoDisabled: restoring,
+                                  }
+                                : {})}
                               {...(props.onOpenReview !== undefined &&
                               message.operationId !== undefined &&
                               message.reviewPreview.capture?.checkoutId === view.checkout.id &&
@@ -3220,6 +3257,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ) : message.role === "assistant" && message.changedFiles !== undefined ? (
                             <CodeTurnChangedFilesCard
                               changedFiles={message.changedFiles}
+                              {...(canUndoTurnFiles && turnUserMessage !== undefined
+                                ? {
+                                    onUndo: () => {
+                                      setRestoreMessage(undefined);
+                                      setConfirmingRestore({
+                                        messageId: turnUserMessage.id,
+                                        anchorId: message.id,
+                                      });
+                                    },
+                                    undoDisabled: restoring,
+                                  }
+                                : {})}
                               {...(props.onOpenReview !== undefined &&
                               message.operationId !== undefined &&
                               message.checkoutId !== undefined &&
@@ -3245,6 +3294,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                         receiptOperationId: message.operationId,
                                       });
                                     },
+                                    ...(message.changedFiles.files[0] === undefined
+                                      ? {}
+                                      : {
+                                          onReviewAll: () => {
+                                            const firstFile = message.changedFiles?.files[0];
+                                            const targetCheckoutId =
+                                              firstFile?.checkoutId ?? message.checkoutId;
+                                            if (
+                                              firstFile === undefined ||
+                                              targetCheckoutId === undefined ||
+                                              message.operationId === undefined
+                                            )
+                                              return;
+                                            props.onOpenReview?.({
+                                              checkoutId: targetCheckoutId,
+                                              path: firstFile.path,
+                                              receiptOperationId: message.operationId,
+                                            });
+                                          },
+                                        }),
                                   }
                                 : {
                                     reviewUnavailable:
@@ -3257,6 +3326,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                             ? "This receipt belongs to an earlier checkout, so its files cannot be reviewed here."
                                             : "Review these files after this turn finishes.",
                                   })}
+                            />
+                          ) : null}
+                          {turnUserMessage !== undefined &&
+                          canUndoTurnFiles &&
+                          confirmingRestore?.anchorId === message.id &&
+                          confirmingRestore.messageId === turnUserMessage.id ? (
+                            <RestoreFilesConfirm
+                              onKeep={() => setConfirmingRestore(undefined)}
+                              onRestore={() => void restoreCheckpoint(turnUserMessage)}
+                              restoring={restoring}
                             />
                           ) : null}
                           {/* The receipt closes the turn it reports on, so it sits in
@@ -3326,7 +3405,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           restoresHere(message) &&
                           mayRestore &&
                           !readOnly &&
-                          confirmingRestore === message.id ? (
+                          confirmingRestore?.anchorId === message.id &&
+                          confirmingRestore.messageId === message.id ? (
                             <RestoreFilesConfirm
                               onKeep={() => setConfirmingRestore(undefined)}
                               onRestore={() => void restoreCheckpoint(message)}

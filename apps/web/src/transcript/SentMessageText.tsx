@@ -1,6 +1,7 @@
 import type { TrackerMention } from "@octant/contracts";
 import { lazyOr } from "../lib/lazyOr";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
+import { renderPromptTokens } from "./promptTokens";
 
 const LazySentMentionText = lazyOr<{
   readonly text: string;
@@ -12,16 +13,17 @@ const LazySentMentionText = lazyOr<{
   // look up the keys inside a mentioned item's title.
   ({ text, trackerMentions }) =>
     trackerMentions.length === 0 ? (
-      <TrackerReferenceText asParagraph text={text} />
+      <TrackerReferenceText asParagraph renderPlainText={renderPromptTokens} text={text} />
     ) : (
       <p className="tracker-reference-text">{text}</p>
     ),
 );
 
 /**
- * A person's message as they sent it, with its tracker tags and the threads,
- * pull requests and issues it mentioned shown as chips. A message that recorded
- * no mention is its own text.
+ * A person's message as they sent it, with its tracker tags, inline prompt
+ * tokens (`/command`, `$skill`, `@file`), and the threads, pull requests and
+ * issues it mentioned shown as chips. A message that recorded no mention keeps
+ * its own text verbatim.
  */
 export function SentMessageText(props: {
   readonly text: string;
@@ -31,7 +33,7 @@ export function SentMessageText(props: {
   const threadMentionIds = props.threadMentionIds ?? [];
   const trackerMentions = props.trackerMentions ?? [];
   return threadMentionIds.length === 0 && trackerMentions.length === 0 ? (
-    <TrackerReferenceText asParagraph text={props.text} />
+    <TrackerReferenceText asParagraph renderPlainText={renderPromptTokens} text={props.text} />
   ) : (
     <LazySentMentionText
       text={props.text}
