@@ -314,7 +314,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           color: colors.textSecondary,
         },
         button: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           paddingVertical: mobileSpacing.md,
           borderRadius: radii.sm,
           alignItems: "center",

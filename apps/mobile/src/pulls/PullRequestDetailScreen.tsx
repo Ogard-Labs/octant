@@ -992,7 +992,7 @@ export function PullRequestDetailScreen(props: {
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
         },
-        buttonPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
+        buttonPrimary: { backgroundColor: colors.send, borderColor: colors.send },
         buttonDanger: {
           backgroundColor: withAlpha(colors.danger, 0.12),
           borderColor: colors.danger,

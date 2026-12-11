@@ -119,7 +119,7 @@ export function HomeScreen(props: HomeScreenProps) {
           lineHeight: 21,
         },
         firstRunButton: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           minHeight: 50,
           alignItems: "center",
           justifyContent: "center",

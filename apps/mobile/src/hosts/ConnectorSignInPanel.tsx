@@ -335,7 +335,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
           marginTop: mobileSpacing.xs,
         },
         primaryButton: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.xs,
           borderRadius: radii.sm,

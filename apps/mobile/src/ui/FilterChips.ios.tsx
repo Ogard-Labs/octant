@@ -33,7 +33,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
                     ? buttonStyle(glass ? "glassProminent" : "borderedProminent")
                     : buttonStyle(glass ? "glass" : "bordered"),
                   buttonBorderShape("capsule"),
-                  ...(selected ? [tint(colors.accent)] : []),
+                  ...(selected ? [tint(colors.send)] : []),
                   accessibilityLabel(`${option.label}, ${option.count}`),
                   accessibilityIdentifier(`${props.testID}-${option.id}`),
                   ...(selected ? [accessibilityAddTraits(["isSelected"])] : []),

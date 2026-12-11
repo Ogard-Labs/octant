@@ -60,7 +60,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
       marginBottom: 10,
     },
     strong: { color: colors.textPrimary },
-    link: { color: colors.accentText, underline: false },
+    link: { color: colors.accent, underline: false },
     code: {
       fontFamily: fonts.mono,
       fontSize: typography.detail.fontSize,
@@ -100,8 +100,8 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     // Unchecked items take the list's colour above. The library's own checked
     // text is black, which a dark card hid.
     taskList: {
-      checkedColor: colors.accentText,
-      checkmarkColor: colors.accentTextForeground,
+      checkedColor: colors.accent,
+      checkmarkColor: colors.accentForeground,
       borderColor: colors.textTertiary,
       checkedTextColor: colors.textSecondary,
     },

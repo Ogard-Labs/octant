@@ -24,7 +24,7 @@ export function NewButton(props: { readonly disabled: boolean; readonly onPress:
           borderRadius: Platform.OS === "android" ? 16 : 28,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           elevation: 6,
           shadowColor: colors.shadow,
           shadowOpacity: 0.22,

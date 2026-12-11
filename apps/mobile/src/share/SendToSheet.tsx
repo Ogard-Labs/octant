@@ -248,7 +248,7 @@ export function SendToSheet(props: SendToSheetProps) {
           gap: 8,
           minHeight: 44,
           borderRadius: radii.pill,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           paddingHorizontal: space.md,
         },
         sendButtonDisabled: { opacity: 0.45 },

@@ -78,9 +78,10 @@ export type ThemeColors = {
   palettePurple: string;
   paletteGreen: string;
   paletteTeal: string;
+  /** Readable accent ink (`accent-text`): links, icons, active labels (>= 4.5:1 on grounds). */
   accent: string;
-  accentText: string;
-  accentTextForeground: string;
+  /** Ink drawn on top of `accent` when a small control fills with it (e.g. a task checkbox). */
+  accentForeground: string;
   accentMuted: string;
   danger: string;
   success: string;
@@ -194,9 +195,8 @@ export const lightColors: ThemeColors = {
   palettePurple: shared("palette-purple", "light"),
   paletteGreen: shared("palette-green", "light"),
   paletteTeal: shared("palette-teal", "light"),
-  accent: shared("accent", "light"),
-  accentText: shared("accent-text", "light"),
-  accentTextForeground: shared("accent-foreground", "light"),
+  accent: shared("accent-text", "light"),
+  accentForeground: shared("accent-foreground", "light"),
   accentMuted: shared("text-secondary", "light"),
   danger: shared("danger-text", "light"),
   success: shared("success-text", "light"),
@@ -279,9 +279,8 @@ export const darkColors: ThemeColors = {
   palettePurple: shared("palette-purple", "dark"),
   paletteGreen: shared("palette-green", "dark"),
   paletteTeal: shared("palette-teal", "dark"),
-  accent: shared("accent", "dark"),
-  accentText: shared("accent-text", "dark"),
-  accentTextForeground: shared("app-background", "dark"),
+  accent: shared("accent-text", "dark"),
+  accentForeground: shared("app-background", "dark"),
   accentMuted: shared("text-secondary", "dark"),
   danger: shared("danger-text", "dark"),
   success: shared("success-text", "dark"),

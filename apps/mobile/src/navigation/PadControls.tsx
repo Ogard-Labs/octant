@@ -114,7 +114,7 @@ export function PadControls(props: PadControlsProps) {
           height: 17,
           borderRadius: radii.pill,
           paddingHorizontal: 4,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           alignItems: "center",
           justifyContent: "center",
         },
