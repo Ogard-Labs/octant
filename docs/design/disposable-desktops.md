@@ -67,7 +67,9 @@ optional per-recipe filtered outbound network through the host's egress proxy
 (`hostLocalDesktopEgress.ts`) while keeping their isolated network namespace,
 macOS hosts transfer checkout files through `openConfinedPath`
 (`O_NOFOLLOW_ANY`), the Code composer exposes a per-send desktop destination
-picker (`ComposerDesktopDestination.tsx`), the recipe editor preserves
+picker (`ComposerDesktopDestination.tsx`), the paired browser and phone expose
+the monthly spend cap and Project desktop recipe settings for Full host-person
+paired devices, the recipe editor preserves
 existing network posture instead of overwriting it, the cloud smoke script
 configures hourly rate/cap and requires a kill marker for crash recovery (and
 covers `cua-aws`, `cua-gcp`, and `cua-modal`), and the Linux CI job installs
@@ -2727,8 +2729,9 @@ live smokes remain the evidence for what the recordings cannot show.
   Cua placement runs (`cua-aws`, `cua-gcp`, `cua-modal`), and a live
   image-capable model turn driving `octant_computer` against a disposable
   desktop. All automated tests for macOS `O_NOFOLLOW_ANY` artifact transfer,
-  host-local filtered egress, Code composer destination selection, and provable
-  smoke crash-recovery pass, and hosted Linux CI enforces
+  host-local filtered egress, Code composer destination selection, paired
+  browser and mobile spend-cap/recipe controls, and provable smoke
+  crash-recovery pass, and hosted Linux CI enforces
   `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
 
 ## Rationale

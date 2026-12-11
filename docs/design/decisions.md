@@ -4483,12 +4483,11 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 - Failures are named refusal values, never throws or hangs.
 - Teardown runs on a host-owned path that stays authorized after archive, recipe removal or plugin disable, and can only release, verify and list.
 - Any client that may open the thread may view and operate its desktop; the person's own input needs no approval and is journaled.
-- The Code composer lets a person pick the thread's ready desktop destination per send (preserving the single-lease headless default).
+- The Code composer lets a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
 
 Not built yet:
 
 - Work-mode leasing: only Code turns carry a desktop destination today.
-- The recipe editor on the phone: the Project route and paired browser support setting and removing recipes for a Full host-person paired device; the phone has no Project settings screen.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 
@@ -4525,7 +4524,6 @@ Desktop providers are plugin contributions through the `desktop-provider` seam: 
 
 Not built yet:
 
-- The spend cap in the paired browser and phone: the server admits it, the paired screens are a UI follow-up.
 - Live smokes of each driver (`e2b`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Disposable desktops: provider seam](disposable-desktops.md#provider-seam), [authority](disposable-desktops.md#authority) and [billed placements](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die).
