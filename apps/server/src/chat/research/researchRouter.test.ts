@@ -17,7 +17,6 @@ describe("ResearchRouter.resolve", () => {
   it("returns disabled and unavailable domain decisions unchanged", () => {
     const router = new ResearchRouter({
       webSearch: { search: vi.fn() },
-      providerNativeExecute: vi.fn(),
     });
 
     expect(router.resolve(input({ researchEnabled: false }))).toEqual({ kind: "disabled" });
@@ -40,7 +39,6 @@ describe("ResearchRouter.resolve", () => {
     }));
     const router = new ResearchRouter({
       webSearch: { search: searxngSearch },
-      providerNativeExecute: vi.fn(),
     });
 
     const resolved = router.resolve(input({ routing: "searxng" }));
@@ -93,7 +91,6 @@ describe("ResearchRouter.resolve", () => {
   it("never silently falls back when an explicit backend is unavailable", () => {
     const router = new ResearchRouter({
       webSearch: { search: vi.fn() },
-      providerNativeExecute: vi.fn(),
     });
 
     expect(

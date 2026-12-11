@@ -1,9 +1,6 @@
 import { TriangleAlert, CircleCheck, CirclePause } from "../ui/icons";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import {
-  isActiveAgentHierarchyStatus,
-  type AgentHierarchyInputEntry,
-} from "./buildAgentHierarchyModel";
+import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 
 /**
  * The four shapes a subagent's state takes on screen. Every one of them is
@@ -45,11 +42,6 @@ const ROLE_WORDS: Readonly<Record<string, string>> = {
 
 export function subagentRoleWord(role: string): string {
   return ROLE_WORDS[role] ?? role;
-}
-
-/** The model the host actually ran, when it reported a route. */
-export function subagentModel(entry: AgentHierarchyInputEntry): string | undefined {
-  return entry.route?.executionModelId;
 }
 
 /**

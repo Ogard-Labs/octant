@@ -4012,6 +4012,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   border-radius: var(--oct-radius-sm);
 }
 
+.composer-pool-control__fallback-cost {
+  display: grid;
+  gap: 4px;
+  padding: var(--oct-space-2) var(--oct-space-2) 0;
+  border-top: 1px solid var(--octant-border);
+}
+
 .composer-pool-control__disclosure {
   margin: 0;
   color: var(--octant-text-muted);

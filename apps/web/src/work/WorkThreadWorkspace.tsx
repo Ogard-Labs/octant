@@ -32,6 +32,7 @@ import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -1233,6 +1234,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverWorkProject,
+    autoWake: !readOnly,
+  });
   const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -4870,6 +4875,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: composerDraft.persistError,
                     },
                   ]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
               connectionLost ||
               (!readOnly && toolCatalogHandoffRequired)

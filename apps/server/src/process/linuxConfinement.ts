@@ -48,6 +48,13 @@ const HOST_SH_PATH = "/bin/sh";
 
 export interface BuildLinuxConfinementLaunchInput {
   readonly bwrapPath?: string;
+  /**
+   * Static `octant-sandbox-launch` helper mounted read-only at
+   * `/octant-exec-only` inside the capsule when `allowProcessExec` is `false`,
+   * enforcing kernel Landlock `LANDLOCK_ACCESS_FS_EXECUTE` admission for only
+   * the admitted runtime executable (and its ELF `PT_INTERP` loader).
+   */
+  readonly execOnlyHelperPath?: string;
   readonly processArch?: NodeJS.Architecture;
   /**
    * The JavaScript runtime that runs a `proxied` launch's forwarder inside the
@@ -488,10 +495,17 @@ export function buildBubblewrapLaunch(
   }
   // Shared host temp roots stay private tmpfs. Binding /tmp (or /var/tmp)
   // would let confined code read and write every other process's files there.
-  // `--remount-ro /` does not remount those writable binds.
-  addMount("tmpfs-rw", "", "/tmp");
+  // When `readOnlySharedTemporaryRoots` is set and `temporaryDirectory` is its
+  // own folder, `/tmp` and `/var/tmp` are remounted read-only after child binds
+  // so writes stay strictly inside `temporaryDirectory`.
+  // `--remount-ro /` does not remount writable child binds.
+  const readOnlySharedTemp =
+    input.readOnlySharedTemporaryRoots === true &&
+    !isSharedHostTemporaryRoot(input.temporaryDirectory);
+  const sharedTempMountKind = readOnlySharedTemp ? "tmpfs" : "tmpfs-rw";
+  addMount(sharedTempMountKind, "", "/tmp");
   if (existsSync("/var/tmp") || isSharedHostTemporaryRoot(input.temporaryDirectory)) {
-    addMount("tmpfs-rw", "", "/var/tmp");
+    addMount(sharedTempMountKind, "", "/var/tmp");
   }
   if (!isSharedHostTemporaryRoot(input.temporaryDirectory)) {
     tryBindWritable(input.temporaryDirectory);
@@ -533,6 +547,32 @@ export function buildBubblewrapLaunch(
   // seccomp program that blocks fork/clone (and execveat) after start.
   const denyProcessFork = input.allowProcessFork === false;
   const denyProcessExec = input.allowProcessExec === false;
+  let execOnlyInsideCapsule = false;
+  if (denyProcessExec && options.execOnlyHelperPath !== undefined) {
+    if (!isAbsolute(options.execOnlyHelperPath)) {
+      throw new ProcessConfinementError(
+        "invalid-configuration",
+        "Linux executable-restriction helper path must be absolute.",
+      );
+    }
+    try {
+      accessSync(options.execOnlyHelperPath, constants.X_OK);
+    } catch {
+      throw new ProcessConfinementError(
+        "incompatible",
+        "Linux executable restriction requires an executable octant-sandbox-launch helper.",
+      );
+    }
+    const execOnlySource = safeRealpathSync(options.execOnlyHelperPath);
+    if (execOnlySource === undefined) {
+      throw new ProcessConfinementError(
+        "incompatible",
+        "Linux executable restriction could not resolve the octant-sandbox-launch helper.",
+      );
+    }
+    addMount("ro-bind", execOnlySource, "/octant-exec-only");
+    execOnlyInsideCapsule = true;
+  }
   if (denyProcessFork || denyProcessExec) {
     for (const path of hostExecutableSearchPaths) {
       if (existsSync(path)) addMount("tmpfs", "", path);
@@ -604,8 +644,9 @@ export function buildBubblewrapLaunch(
     ...(input.writeBoundRoot !== false ? boundRoots : []),
     ...(isSharedHostTemporaryRoot(input.temporaryDirectory) ? [] : [input.temporaryDirectory]),
     ...(input.additionalWriteRoots ?? []),
-    "/tmp",
-    ...(existsSync("/var/tmp") || isSharedHostTemporaryRoot(input.temporaryDirectory)
+    ...(readOnlySharedTemp ? [] : ["/tmp"]),
+    ...(!readOnlySharedTemp &&
+    (existsSync("/var/tmp") || isSharedHostTemporaryRoot(input.temporaryDirectory))
       ? ["/var/tmp"]
       : []),
   ].map((path) => normalize(path));
@@ -639,6 +680,22 @@ export function buildBubblewrapLaunch(
     if (existing !== undefined && (existing.kind === "bind" || existing.kind === "tmpfs-rw")) {
       // A writable mount at the exact same path must win; do not overwrite it
       // with a denial.
+      return;
+    }
+
+    // An ancestor already overlaid with an empty read-only tmpfs hides this
+    // path completely unless a deeper bind re-exposes a descendant. Adding a
+    // nested cover there would create a spurious empty directory entry inside
+    // the already-empty hidden directory (e.g., `/etc/ssl/private` inside a
+    // denied `/etc/ssl`).
+    if (
+      kind === "read" &&
+      existing === undefined &&
+      mountExposing(normalized, mounts)?.kind === "tmpfs" &&
+      ![...mounts.keys()].some(
+        (candidate) => candidate !== normalized && isSameOrInside(candidate, normalized),
+      )
+    ) {
       return;
     }
 
@@ -772,7 +829,21 @@ export function buildBubblewrapLaunch(
   }
 
   args.push("--remount-ro", "/");
+  const unsetEnvArgs: string[] = [];
+  for (const name of input.unsetEnv ?? []) {
+    if (name.length === 0 || name.includes("=")) {
+      throw new ProcessConfinementError(
+        "invalid-configuration",
+        `Linux confinement unsetEnv variable "${name}" must be a valid variable name.`,
+      );
+    }
+    unsetEnvArgs.push("--unsetenv", name);
+  }
+  args.push(...unsetEnvArgs);
   args.push("--chdir", input.boundRoot);
+  const execPrefix = execOnlyInsideCapsule
+    ? ["/octant-exec-only", "--exec-only", ...unsetEnvArgs, "--"]
+    : [];
   if (forwarder !== undefined && proxied?.endpoint.kind === "unix-socket") {
     // A packaged host's runtime is Electron, which runs a script only as Node.
     if (process.versions.electron !== undefined) {
@@ -829,6 +900,7 @@ export function buildBubblewrapLaunch(
         "--ro-bind",
         "/proc/sys",
         "/proc/sys",
+        ...unsetEnvArgs,
         "--chdir",
         input.boundRoot,
         "--seccomp",
@@ -836,9 +908,9 @@ export function buildBubblewrapLaunch(
         "--",
       );
     }
-    args.push(target.command);
+    args.push(...execPrefix, target.command);
   } else {
-    args.push("--", target.command);
+    args.push("--", ...execPrefix, target.command);
   }
   args.push(...target.args);
 

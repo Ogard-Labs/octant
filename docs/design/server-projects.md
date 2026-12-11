@@ -78,7 +78,9 @@ deadline, 2 KiB response bound and owned-process cleanup. Stop cancels the check
 changing the journey or inputs discards its result. Recheck is explicit and runs
 only this fixed read-only probe, never an earlier uncertain command.
 
-The probe requires the host's SSH agent and uses the existing connection encoder
+The probe uses the host's SSH agent for `ssh-agent` servers (or the credential
+broker's scoped `IdentityAgent` socket for `octant-key` servers when the broker
+is available) and uses the existing connection encoder
 with `ControlMaster=no`, `ControlPath=none` and `ControlPersist=no`, so a cached
 login cannot stand in for fresh identity/authentication. Strict host checking,
 BatchMode and forwarding refusals remain in force. A fixed POSIX `sh` probe reads
@@ -92,8 +94,10 @@ have separate remedies. Bounded OpenSSH error text selects advisory copy only;
 it is never returned, journaled, accepted as trust or used to edit known hosts.
 The person verifies an unknown fingerprint through their own SSH connection;
 changed identity requires independent administrator verification. A check never
-creates a key: the kept-key workflow is explicitly unavailable to this
-agent-backed probe and points to the existing key controls. Server-Project
+creates a key: when no kept-key signer is wired on this host, `octant-key`
+servers refuse with `kept-key-unsupported` and point to the existing key
+controls; when the broker holds no key for the server, the check refuses
+authentication without falling back to the person's SSH agent. Server-Project
 runtime checks report Octant Harness support versus the native-provider refusal;
 they do not claim a provider binary is installed or run a provider request.
 
@@ -165,7 +169,14 @@ checks never change registry/configuration or journal state.
 
 - Octant connects with this host's own `ssh`, as the registered user, to the
   registered alias, so the person's SSH config, known hosts, and SSH agent
-  decide how the server is reached and how the login is signed.
+  decide how the server is reached and how the login is signed. A server
+  registered with `octant-key` (including a cloud machine whose per-machine key
+  Octant minted) signs in instead through a short-lived scoped `IdentityAgent`
+  socket backed by the credential broker (`IdentitiesOnly=no`,
+  `IdentityFile=none`), never writing a raw private key to disk or environment
+  and never falling back to the person's SSH agent; when no kept-key signer is
+  wired on the host, binding and setup checks fail closed with
+  `kept-key-unsupported`.
 - **Keys stay with the host.** Octant names no key file, reads no key, writes
   no SSH config, and forwards no agent to the server. Each connection runs
   with `BatchMode=yes` (no password or passphrase prompt),
@@ -1109,13 +1120,20 @@ service stays out of scope
   known hosts to decide, as for any registered server. This is the one file
   Octant writes for SSH; it holds only public keys the person's own
   provider reported.
-- **A suspended machine refuses by name.** While a machine's last reported
-  state is `suspended`, a turn in its Project is refused before it launches,
-  and every call, terminal and preview stream to its server is refused
-  before ssh starts, with "This
-  machine is suspended; resume it first in Settings › Permissions ›
-  Servers." instead of failing as an unreachable server. The Project's row
-  in Settings › Permissions › Servers says so and offers Resume there.
+- **A suspended machine wakes when opened, and refuses calls until awake.**
+  While a machine's last reported state is `suspended`, a turn in its Project
+  is refused before it launches, and every call, terminal and preview stream
+  to its server is refused before ssh starts, with "This machine is suspended;
+  resume it first in Settings › Permissions › Servers." instead of failing as
+  an unreachable server. Opening that server Project (a new draft or an
+  existing Code or Work thread) at a local window or a person-paired device
+  sends `wake-cloud-machine-for-project` once per observed suspension, shows a
+  live waking notice above the composer (with Check status while the provider
+  finishes resuming, or Try again on refusal), and refreshes the catalog once
+  awake; concurrent opens of the same Project share one provider call, and
+  agents, routines, and restricted devices are refused `needs-person`. The
+  Project's row in Settings › Permissions › Servers also says so and offers
+  Resume there.
 - **Reported cost only.** A target may report the provider's own hourly
   cost (`costPerHour`: the amount as the provider wrote it, an ISO 4217
   currency, and the provider record it came from), with creation or any
@@ -1157,11 +1175,27 @@ cannot stand in for the person's answer.
   agent turn, suspend/resume, destroy) stays separate from the recorded-API
   unit tests.
 
+- **Out-of-process confinement for third-party packages (macOS and Linux).** A
+  stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
+  declaring `cloudMachineTarget: { targetId, hosts }` and one non-executable
+  ESM entry module) never loads into the server process. On macOS (Seatbelt)
+  and Linux (Bubblewrap + Landlock + process-deny seccomp), each act runs in
+  one finite worker under the deny-default profile (`networkEgress: "none"`,
+  `allowProcessExec: false`, `allowProcessFork: false`, read-only package
+  folder, private scratch folder, clean environment with no secrets or broker
+  coordinates). Its `CloudMachineHttpsPort` travels over bounded JSON-lines
+  stdio (`cloud-machine-worker/1`) to the host's `CloudMachineHttpsPort`, which
+  enforces the manifest's declared hosts and attaches the single-act credential
+  handle on the host side. Disabling, untrusting, or uninstalling the plugin
+  kills any running worker immediately, and worker crashes/timeouts throw so
+  creation is recorded `creation-uncertain`. Windows keeps stored third-party
+  `cloud-machine-target` packages `host-prohibited` until it has an equivalent
+  confined launch class.
+
 **Not built yet** (next slice):
 
-- A launch class that confines third-party stored packages needing a cloud
-  provider's network.
-- Waking a suspended machine when the person opens its Project.
+- Out-of-process launch confinement for third-party `cloud-machine-target`
+  packages on Windows (macOS Seatbelt and Linux Bubblewrap workers are built).
 
 ## Person-operated dev-server previews
 
