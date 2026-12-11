@@ -1,6 +1,7 @@
 import type { MultiModelPoolCandidate } from "@octant/contracts/multi-model-pool";
 import { decodeMultiModelRouteDecisionReceipt } from "@octant/contracts/multi-model-pool";
 import { describe, expect, it } from "vitest";
+import { estimateModelCostRank } from "./localUsagePricing";
 import {
   resolveMultiModelRoute,
   type MultiModelCandidateRuntimeFacts,
@@ -272,6 +273,103 @@ describe("resolveMultiModelRoute", () => {
 
     expect(result.eligibility[0]?.costRank).toBeUndefined();
     expect(result.eligibility[1]?.costRank).toBe(1);
+  });
+
+  it("permits equal- or lower-cost priced fallback and blocks pricier or unpriced fallback until opted in", () => {
+    const primary = candidate("10000000-0000-4000-8000-000000000001", "gpt-5.4");
+    const cheaper = candidate("20000000-0000-4000-8000-000000000002", "gpt-5.4-mini");
+    const pricier = candidate("20000000-0000-4000-8000-000000000002", "gpt-5.4-pro");
+    const unpriced = candidate("30000000-0000-4000-8000-000000000003", "custom-local-model");
+    const rankOf = (target: MultiModelPoolCandidate) => {
+      const costRank = estimateModelCostRank(String(target.modelId));
+      return costRank === undefined ? {} : { costRank };
+    };
+    const withoutRank = (
+      target: MultiModelPoolCandidate,
+      override: Partial<MultiModelCandidateRuntimeFacts> = {},
+    ): MultiModelCandidateRuntimeFacts => {
+      const { costRank: _defaultRank, ...base } = facts(target, override);
+      return { ...base, ...rankOf(target) };
+    };
+
+    const cheaperFallback = resolveMultiModelRoute({
+      ...input({ requestedCandidate: primary }),
+      request: {
+        pool: {
+          candidates: [primary, cheaper],
+          mixedVendorEnabled: true,
+          fallbackAllowed: true,
+          higherCostFallbackAllowed: false,
+        },
+        requestedCandidate: primary,
+        requiredCapabilities: ["tool-calling"],
+      },
+      parentCandidate: primary,
+      runtimeFacts: [withoutRank(primary, { readiness: "unavailable" }), withoutRank(cheaper)],
+    });
+    expect(cheaperFallback.kind).toBe("selected");
+    if (cheaperFallback.kind === "selected") {
+      expect(cheaperFallback.selectionKind).toBe("fallback");
+      expect(cheaperFallback.selectedCandidate).toEqual(cheaper);
+    }
+    expect(() => decodeMultiModelRouteDecisionReceipt(cheaperFallback)).not.toThrow();
+
+    const blockedPricier = resolveMultiModelRoute({
+      ...input({ requestedCandidate: primary }),
+      request: {
+        pool: {
+          candidates: [primary, pricier],
+          mixedVendorEnabled: true,
+          fallbackAllowed: true,
+          higherCostFallbackAllowed: false,
+        },
+        requestedCandidate: primary,
+        requiredCapabilities: ["tool-calling"],
+      },
+      parentCandidate: primary,
+      runtimeFacts: [withoutRank(primary, { readiness: "unavailable" }), withoutRank(pricier)],
+    });
+    expect(blockedPricier.kind).toBe("waiting");
+    expect(blockedPricier.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+
+    const blockedUnpriced = resolveMultiModelRoute({
+      ...input({ requestedCandidate: primary }),
+      request: {
+        pool: {
+          candidates: [primary, unpriced],
+          mixedVendorEnabled: true,
+          fallbackAllowed: true,
+          higherCostFallbackAllowed: false,
+        },
+        requestedCandidate: primary,
+        requiredCapabilities: ["tool-calling"],
+      },
+      parentCandidate: primary,
+      runtimeFacts: [withoutRank(primary, { readiness: "unavailable" }), withoutRank(unpriced)],
+    });
+    expect(blockedUnpriced.kind).toBe("waiting");
+    expect(blockedUnpriced.eligibility[1]?.reasons).toContain("cost-not-comparable");
+
+    const optedInUnpriced = resolveMultiModelRoute({
+      ...input({ requestedCandidate: primary }),
+      request: {
+        pool: {
+          candidates: [primary, unpriced],
+          mixedVendorEnabled: true,
+          fallbackAllowed: true,
+          higherCostFallbackAllowed: true,
+        },
+        requestedCandidate: primary,
+        requiredCapabilities: ["tool-calling"],
+      },
+      parentCandidate: primary,
+      runtimeFacts: [withoutRank(primary, { readiness: "unavailable" }), withoutRank(unpriced)],
+    });
+    expect(optedInUnpriced.kind).toBe("selected");
+    if (optedInUnpriced.kind === "selected") {
+      expect(optedInUnpriced.selectionKind).toBe("fallback");
+      expect(optedInUnpriced.selectedCandidate).toEqual(unpriced);
+    }
   });
 });
 

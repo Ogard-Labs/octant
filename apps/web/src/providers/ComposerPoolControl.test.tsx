@@ -280,4 +280,55 @@ describe("ComposerPoolControl", () => {
     expect(screen.queryByRole("searchbox", { name: "Search models" })).toBeNull();
     expect(onApply).not.toHaveBeenCalled();
   });
+
+  it("defaults higher-cost fallback off and persists the user's opt-in across reopens", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn(async () => true);
+    const { rerender } = render(<ComposerPoolControl model={readyModel()} onApply={onApply} />);
+
+    await user.click(screen.getByRole("button", { name: "Use multiple models" }));
+    const higherCost = await screen.findByRole("checkbox", {
+      name: "Allow higher-cost fallback",
+    });
+    expect(higherCost).not.toBeChecked();
+    expect(higherCost).toHaveAccessibleDescription(/pricier or unpriced models/i);
+
+    await user.click(screen.getByRole("checkbox", { name: "OpenAI gateway — GPT 5.2 Mini" }));
+    await user.click(higherCost);
+    expect(higherCost).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Apply pool" }));
+
+    const persistedPool = {
+      candidates: [candidate("gpt-5.2"), candidate("gpt-5.2-mini")],
+      mixedVendorEnabled: true,
+      fallbackAllowed: true,
+      higherCostFallbackAllowed: true,
+    } satisfies MultiModelPool;
+    expect(onApply).toHaveBeenCalledWith(persistedPool);
+
+    rerender(<ComposerPoolControl model={readyModel()} onApply={onApply} pool={persistedPool} />);
+    await user.click(screen.getByRole("button", { name: "Use multiple models" }));
+    const reopenedToggle = await screen.findByRole("checkbox", {
+      name: "Allow higher-cost fallback",
+    });
+    expect(reopenedToggle).toBeChecked();
+
+    // Toggling off and dismissing with Escape discards the unsaved draft.
+    await user.click(reopenedToggle);
+    expect(reopenedToggle).not.toBeChecked();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Use multiple models" }));
+    const resetToggle = await screen.findByRole("checkbox", {
+      name: "Allow higher-cost fallback",
+    });
+    expect(resetToggle).toBeChecked();
+
+    await user.click(resetToggle);
+    await user.click(screen.getByRole("button", { name: "Apply pool" }));
+    expect(onApply).toHaveBeenLastCalledWith({
+      ...persistedPool,
+      higherCostFallbackAllowed: false,
+    } satisfies MultiModelPool);
+  });
 });

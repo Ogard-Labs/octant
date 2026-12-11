@@ -504,3 +504,56 @@ export function resolveLocalUsageCost(
       }
     : { kind: "unpriced", estimate };
 }
+
+function lookupTablePricing(provider: PricingProvider, modelId: string): ModelPricing | undefined {
+  const table = pricingTable(provider);
+  if (table === undefined) return undefined;
+  const resolvedId =
+    provider === "anthropic" ? (ANTHROPIC_SNAPSHOT_ALIASES.get(modelId) ?? modelId) : modelId;
+  return table.get(resolvedId);
+}
+
+function resolveModelPricing(
+  modelId: string,
+  provider?: PricingProvider,
+): ModelPricing | undefined {
+  const trimmed = modelId.trim();
+  if (trimmed.length === 0) return undefined;
+  const slash = trimmed.indexOf("/");
+  if (slash !== -1) {
+    const prefix = trimmed.slice(0, slash);
+    const bareModelId = trimmed.slice(slash + 1);
+    if (prefix !== "openai" && prefix !== "anthropic") return undefined;
+    if (provider !== undefined && provider !== prefix) return undefined;
+    return lookupTablePricing(prefix, bareModelId);
+  }
+  if (provider !== undefined) return lookupTablePricing(provider, trimmed);
+  return lookupTablePricing("openai", trimmed) ?? lookupTablePricing("anthropic", trimmed);
+}
+
+/**
+ * Deterministic comparable integer cost rank for models in the checked-in
+ * standard API pricing tables, used by multi-model pool routing to verify
+ * fallback does not silently escalate spend.
+ *
+ * Computed from the short-context standard rates as the US-cent cost of a
+ * fixed 3:1 input-to-output reference mix (3M uncached input tokens + 1M
+ * output tokens), so a larger integer always means a higher blended API price
+ * and every checked-in rate yields an exact non-negative safe integer
+ * (`MultiModelCandidateEligibility.costRank`).
+ *
+ * Returns `undefined` when the model has no known standard rate (including
+ * custom, local, variant-tagged, or unlisted snapshots) so callers with
+ * `higherCostFallbackAllowed: false` fail closed as `cost-not-comparable`.
+ */
+export function estimateModelCostRank(
+  modelId: string,
+  provider?: PricingProvider,
+): number | undefined {
+  const pricing = resolveModelPricing(modelId, provider);
+  if (pricing === undefined) return undefined;
+  const blendedCents = Math.round(
+    (3 * pricing.short.inputPerMillion + pricing.short.outputPerMillion) * 100,
+  );
+  return Number.isSafeInteger(blendedCents) && blendedCents >= 0 ? blendedCents : undefined;
+}
