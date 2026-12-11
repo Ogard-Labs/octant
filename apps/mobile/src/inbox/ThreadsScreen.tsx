@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import {
+  RESTRICTED_REMOTE_SESSION,
   searchMobileTranscripts,
   type MobileInboxRow,
   type MobileTranscriptHit,
 } from "@octant/client-runtime";
+import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
 import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
@@ -31,7 +33,9 @@ import {
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 
 export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   readonly id: MobileThreadFilter["mode"];
@@ -62,8 +66,11 @@ export function ThreadsScreen(props: {
   readonly selectedKey?: string | undefined;
 }) {
   const embedded = props.embeddedInSidebar === true;
-  const { transports, hosts, inboxHostFilter, setInboxHostFilter } = useMobileSession();
-  const { rows, loading, refresh, projects, projectName } = useMobileThreads();
+  const { environment, health, transports, hosts, inboxHostFilter, setInboxHostFilter } =
+    useMobileSession();
+  const { rows, loading, refresh, projects, projectFor, projectName, isScratchProject } =
+    useMobileThreads();
+  const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
   const keptScroll = useKeptScroll(livePlaceListState.threads);
@@ -115,9 +122,40 @@ export function ThreadsScreen(props: {
     }).filter((row) => wanted.length === 0 || row.title.toLowerCase().includes(wanted));
   }, [heldProject, inboxHostFilter, props.mode, query, rows]);
   const groups = useMemo(
-    () => arrangeMobileThreads({ rows: shown, arrangement: props.arrangement, projectName }),
-    [projectName, props.arrangement, shown],
+    () =>
+      arrangeMobileThreads({
+        rows: shown,
+        arrangement: props.arrangement,
+        projectName,
+        isScratchProject,
+      }),
+    [isScratchProject, projectName, props.arrangement, shown],
   );
+  const selectedProject =
+    heldProject === "all" ? undefined : projectFor(heldProject.hostId, heldProject.projectId);
+  const selectedProjectTransport =
+    heldProject === "all"
+      ? undefined
+      : transports.find((entry) => entry.hostId === heldProject.hostId);
+  const selectedProjectHealth =
+    heldProject === "all"
+      ? "idle"
+      : (health.find((entry) => entry.hostId === heldProject.hostId)?.kind ?? "idle");
+  const selectedProjectStale =
+    !presentStaleHostSecurity(selectedProjectHealth).allowProductMutations;
+  const selectedProjectStanding = useRemoteSessionStanding(
+    selectedProjectTransport,
+    environment.kind === "mock" && environment.offlineDemo,
+  );
+  const canRunSelectedProjectActions =
+    selectedProject !== undefined &&
+    selectedProjectTransport !== undefined &&
+    selectedProject.actions !== undefined &&
+    selectedProject.actions.length > 0 &&
+    selectedProjectStanding !== RESTRICTED_REMOTE_SESSION &&
+    selectedProjectStanding.actsAsHostPerson &&
+    selectedProjectStanding.accessLevel !== "read-only" &&
+    !selectedProjectStale;
   const threadHits = useMemo(() => searchHitsBesideList(messageHits, shown), [messageHits, shown]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
@@ -257,6 +295,19 @@ export function ThreadsScreen(props: {
             />
           ) : null}
         </ScrollView>
+        {canRunSelectedProjectActions && selectedProject !== undefined ? (
+          <ListSection testID="mobile-project-view-actions" title={MOBILE_COPY.projectActionsTitle}>
+            <ListRow
+              accessory="chevron"
+              detail={(selectedProject.actions ?? []).map((action) => action.name).join(" · ")}
+              icon="play-outline"
+              label={MOBILE_COPY.projectActionsTitle}
+              last
+              onPress={() => setActionsOpen(true)}
+              testID="mobile-project-view-actions-open"
+            />
+          </ListSection>
+        ) : null}
         {loading && rows.length === 0 ? <SkeletonRows /> : null}
         {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
           <EmptyPlace
@@ -342,6 +393,21 @@ export function ThreadsScreen(props: {
         </View>
       </ScrollView>
       <ThreadUndo />
+      {canRunSelectedProjectActions &&
+      selectedProject !== undefined &&
+      selectedProjectTransport !== undefined ? (
+        <ProjectActionsSheet
+          actsAsHostPerson={selectedProjectStanding.actsAsHostPerson}
+          initialActions={selectedProject.actions}
+          onClose={() => setActionsOpen(false)}
+          projectId={selectedProject.projectId}
+          projectName={selectedProject.name}
+          stale={selectedProjectStale}
+          transport={selectedProjectTransport}
+          visible={actionsOpen}
+          watchingOnly={false}
+        />
+      ) : null}
     </ScreenBody>
   );
 }

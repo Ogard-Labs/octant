@@ -79,8 +79,12 @@ moved into this repository for one-command deploys (see
   is refused. Not built yet: a plain create from a paired device, because the
   `create` route still resolves only a window's active Project
   (`resolveCreateContext`; Import HTML names its Project and is admitted);
-  and editing a Canvas in the paired browser and any of these controls on the
-  phone, which the server admits and the screens do not yet offer.
+  and editing a Canvas in the paired browser. On the phone, a session paired
+  by the host's own person at Full can view, create/update (when the host's
+  self-hosted share service is configured), copy, and revoke public links from
+  the Canvas detail view (`apps/mobile/src/canvas/CanvasDetailView.tsx`), while
+  restricted, watching, and hub-introduced sessions see only read-only link
+  listing/copy and receive `403` on mutations.
   _Rationale:_ a paired device's window has no active Project, and the shell
   route that sets one is local-only, so the window rule left every paired
   thread with no Canvas cards (seen on a real pairing in November 2026).

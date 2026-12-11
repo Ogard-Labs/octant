@@ -161,6 +161,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
     placementTransport,
     placementLabel,
     placementHealth,
+    standing,
     placementAccessReason,
     placementDisabledReason,
     refreshPlacement,

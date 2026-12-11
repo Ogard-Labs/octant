@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { space, typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -18,6 +19,8 @@ export function ThreadRowActionsSheet(props: {
   readonly transport: MobileRemoteTransport | undefined;
   readonly onClose: () => void;
   readonly onChanged: () => void;
+  /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
+  readonly onPromoteScratch?: (() => void) | undefined;
 }) {
   const { colors } = useTheme();
   const [message, setMessage] = useState<string | undefined>();
@@ -96,8 +99,22 @@ export function ThreadRowActionsSheet(props: {
         </ListSection>
         <ListSection>
           {rest.map((offer, index) => (
-            <Fragment key={index}>{offered(offer, index === rest.length - 1)}</Fragment>
+            <Fragment key={index}>
+              {offered(offer, index === rest.length - 1 && props.onPromoteScratch === undefined)}
+            </Fragment>
           ))}
+          {props.onPromoteScratch === undefined ? null : (
+            <ListRow
+              icon="folder-outline"
+              label={MOBILE_COPY.promoteScratchAction}
+              last
+              onPress={() => {
+                setVisible(false);
+                props.onPromoteScratch?.();
+              }}
+              testID="mobile-thread-action-promote-scratch"
+            />
+          )}
         </ListSection>
       </View>
     </BottomSheet>

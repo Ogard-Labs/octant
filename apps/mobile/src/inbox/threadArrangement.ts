@@ -74,17 +74,20 @@ function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThre
 
 /**
  * Projects: one group per Project, the most recently active Project first, and
- * No Project (a Chat with no folder) last. A Project the phone has no name for
- * is still its own group rather than merged with another.
+ * No Project (a Chat with no folder, or a Work thread on a scratch folder)
+ * last. A Project the phone has no name for is still its own group rather than
+ * merged with another.
  */
 function byProject(
   rows: ReadonlyArray<MobileInboxRow>,
   projectName: (row: MobileInboxRow) => string | undefined,
+  isScratchProject?: (row: MobileInboxRow) => boolean,
 ): ReadonlyArray<MobileThreadGroup> {
   const groups = new Map<string, { label: string; rows: MobileInboxRow[] }>();
   for (const row of rows) {
-    const key = row.projectId === undefined ? "" : `${row.hostId}:${row.projectId}`;
-    const label = row.projectId === undefined ? NO_PROJECT : (projectName(row) ?? "Project");
+    const noProject = row.projectId === undefined || isScratchProject?.(row) === true;
+    const key = noProject ? "" : `${row.hostId}:${row.projectId}`;
+    const label = noProject ? NO_PROJECT : (projectName(row) ?? "Project");
     const group = groups.get(key);
     if (group === undefined) groups.set(key, { label, rows: [row] });
     else group.rows.push(row);
@@ -161,6 +164,7 @@ export function arrangeMobileThreads(input: {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly arrangement: MobileThreadArrangement;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
+  readonly isScratchProject?: (row: MobileInboxRow) => boolean;
   readonly now?: Date;
 }): ReadonlyArray<MobileThreadGroup> {
   const now = input.now ?? new Date();
@@ -173,7 +177,7 @@ export function arrangeMobileThreads(input: {
   const listed = active.filter((row) => !working.includes(row));
   const arranged =
     input.arrangement === "projects"
-      ? byProject(listed, input.projectName)
+      ? byProject(listed, input.projectName, input.isScratchProject)
       : input.arrangement === "activity"
         ? byActivity(listed, now)
         : byStatus(listed);

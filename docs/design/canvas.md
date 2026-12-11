@@ -2130,7 +2130,9 @@ fetch public addresses for it through the host's filtering proxy, which
 refuses loopback, private ranges, link-local addresses and the host's own
 listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
-the host's own person paired offers the switch; the phone does not yet.
+or phone the host's own person paired at Full offers the switch for Canvases
+holding a running design (`runsScript: true`); restricted, watching, and
+hub-introduced sessions never see it and receive `403`.
 
 **A connector app's page.** A connector app
 ([Connectors: connector apps](connectors.md#connector-apps)) is its own page

@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  AppState,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, AppState, Image, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   sendMobileProjectBrowser,
@@ -26,6 +18,7 @@ import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
 import { KeyboardPage } from "../ui/KeyboardRoom";
+import { ToolButton } from "../ui/ToolButton";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { projectPageAddress } from "./projectToolsPresentation";
 import { TerminalScreen, type TerminalSnapshot } from "../terminal/terminalScreen";
@@ -567,44 +560,7 @@ export function ProjectPageSheet(props: ProjectPageSheetProps) {
   );
 }
 
-export function ToolButton(props: {
-  readonly label: string;
-  readonly onPress: () => void;
-  readonly primary?: boolean;
-  readonly disabled?: boolean;
-  readonly accessibilityLabel?: string;
-  readonly testID: string;
-}) {
-  const { colors } = useTheme();
-  const disabled = props.disabled === true;
-  return (
-    <Pressable
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={6}
-      onPress={props.onPress}
-      style={[
-        styles.button,
-        props.primary === true
-          ? { backgroundColor: colors.send }
-          : { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth },
-        disabled ? { opacity: 0.5 } : null,
-      ]}
-      testID={props.testID}
-    >
-      <Text
-        style={[
-          mobileTypography.section,
-          { color: props.primary === true ? colors.sendLabel : colors.textPrimary },
-        ]}
-      >
-        {props.label}
-      </Text>
-    </Pressable>
-  );
-}
+export { ToolButton };
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: mobileSpacing.md, gap: mobileSpacing.sm },
@@ -622,14 +578,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
-  },
-  button: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: mobileSpacing.md,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.pill,
   },
   page: { gap: mobileSpacing.xs },
   picture: {

@@ -1082,6 +1082,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               ? null
               : String(context.activeContext.projectId),
         };
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
         if (route === "design-system-apply") {
           // The host reads the chosen file itself, under the Canvas's own
           // Project, so a window names a location and never hands over tokens.
@@ -1114,6 +1116,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 authorization,
                 context.project,
                 designSystem,
+                deviceActor,
               ),
             ),
             200,
@@ -1122,19 +1125,31 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         }
         const result =
           route === "document-revise"
-            ? dependencies.canvasService.reviseDocument(body.value, authorization, context.project)
+            ? dependencies.canvasService.reviseDocument(
+                body.value,
+                authorization,
+                context.project,
+                deviceActor,
+              )
             : route === "plan-revise"
               ? dependencies.canvasService.revisePlanTask(
                   body.value,
                   authorization,
                   context.project,
+                  deviceActor,
                 )
               : route === "deck-propose"
-                ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
+                ? dependencies.canvasService.proposeDeck(
+                    body.value,
+                    authorization,
+                    context.project,
+                    deviceActor,
+                  )
                 : dependencies.canvasService.reviseDiagramLayout(
                     body.value,
                     authorization,
                     context.project,
+                    deviceActor,
                   );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
       }
@@ -2386,7 +2401,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             "That Canvas is not available in this workspace.",
           );
         }
-        access.set(command.canvasId, command.allowed);
+        access.set(command.canvasId, command.allowed, eventActorForPrincipal(principal));
         return jsonResponse(
           decodeCanvasNetworkAccessResult({
             kind: "canvas-network-access",

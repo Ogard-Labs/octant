@@ -57,7 +57,7 @@ describe("mobile Code creation", () => {
         codeProject,
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
       ] as never),
-    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant" }]);
+    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1 }]);
   });
 
   it("carries a stored new-thread workspace habit with the listed Project", () => {
@@ -68,6 +68,7 @@ describe("mobile Code creation", () => {
         projectId,
         name: "Octant",
         root: "/repos/octant",
+        version: 1,
         newThreadWorkspace: "managed-worktree",
       },
     ]);
@@ -86,6 +87,7 @@ describe("mobile Code creation", () => {
         projectId,
         name: "Octant",
         root: "/repos/octant",
+        version: 1,
         connectedRepository: "octocat/octant",
       },
     ]);
@@ -431,7 +433,7 @@ describe("mobile Code creation", () => {
     };
 
     await expect(fetchMobileCodeProjects(transport)).resolves.toEqual([
-      { projectId, name: "Octant", root: "/repos/octant" },
+      { projectId, name: "Octant", root: "/repos/octant", version: 1 },
     ]);
     await expect(
       createMobileCodeFromPrompt({

@@ -3,12 +3,13 @@ import {
   type MobileInboxRow,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
-import { DEVICE_ACCESS_LEVELS } from "@octant/contracts";
+import { DEVICE_ACCESS_LEVELS, type ProjectOrigin } from "@octant/contracts";
 
 export interface KeptProject {
   readonly hostId: string;
   readonly projectId: string;
   readonly name: string;
+  readonly origin?: ProjectOrigin;
 }
 
 /**
@@ -33,7 +34,11 @@ interface KeptHost {
   readonly fingerprint: string;
   readonly keyId: string;
   readonly rows: ReadonlyArray<MobileInboxRow>;
-  readonly projects: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
+  readonly projects: ReadonlyArray<{
+    readonly projectId: string;
+    readonly name: string;
+    readonly origin?: ProjectOrigin;
+  }>;
   readonly standing?: RemoteSessionStanding;
 }
 
@@ -69,7 +74,11 @@ export function keptThreadsText(
         .map(lasting),
       projects: read.projects
         .filter((project) => project.hostId === hostId)
-        .map(({ projectId, name }) => ({ projectId, name })),
+        .map(({ projectId, name, origin }) => ({
+          projectId,
+          name,
+          ...(origin === undefined ? {} : { origin }),
+        })),
       ...(standing === undefined ? {} : { standing }),
     };
     if (kept.rows.length > 0 || kept.projects.length > 0 || standing !== undefined)
@@ -93,10 +102,18 @@ function isRow(value: unknown, hostId: string): value is MobileInboxRow {
   );
 }
 
+function isProjectOrigin(value: unknown): value is ProjectOrigin {
+  return value === "default-folder" || value === "scratch";
+}
+
 function isProject(value: unknown): value is KeptHost["projects"][number] {
   if (typeof value !== "object" || value === null) return false;
   const project = value as Record<string, unknown>;
-  return isText(project.projectId) && isText(project.name);
+  return (
+    isText(project.projectId) &&
+    isText(project.name) &&
+    (project.origin === undefined || isProjectOrigin(project.origin))
+  );
 }
 
 function asStanding(value: unknown): RemoteSessionStanding | undefined {
@@ -143,10 +160,11 @@ export function restoreKeptThreads(
       rows.push(...host.rows.filter((row) => isRow(row, hostId)).slice(0, KEPT_ROWS));
     if (Array.isArray(host.projects))
       projects.push(
-        ...host.projects.filter(isProject).map(({ projectId, name }) => ({
+        ...host.projects.filter(isProject).map(({ projectId, name, origin }) => ({
           hostId,
           projectId,
           name,
+          ...(origin === undefined ? {} : { origin }),
         })),
       );
   }

@@ -1,0 +1,422 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import { ThemeProvider } from "../../design-system/theme";
+import { MobileThreadsProvider } from "./MobileThreadsContext";
+import { NewThreadProvider, NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
+import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
+import { arrangeMobileThreads } from "./threadArrangement";
+import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
+
+const {
+  listInbox,
+  workProjects,
+  createScratch,
+  createWork,
+  promoteScratch,
+  fetchProjectSummary,
+  models,
+} = vi.hoisted(() => ({
+  listInbox: vi.fn(),
+  workProjects: vi.fn(),
+  createScratch: vi.fn(),
+  createWork: vi.fn(),
+  promoteScratch: vi.fn(),
+  fetchProjectSummary: vi.fn(),
+  models: {
+    options: [
+      {
+        id: "10000000-0000-4000-8000-000000000001::gpt-5",
+        providerInstanceId: "10000000-0000-4000-8000-000000000001",
+        modelId: "gpt-5",
+        label: "GPT-5",
+        driverKind: "openai",
+      },
+    ],
+  },
+}));
+
+vi.mock("../outbox/OutboxContext", () => ({
+  OutboxProvider: (props: { readonly children: unknown }) => props.children,
+  useOutbox: () => ({ waitingFor: () => [] }),
+}));
+vi.mock("@octant/client-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@octant/client-runtime")>()),
+  listAllHostsMobileInbox: listInbox,
+  fetchMobileWorkProjects: workProjects,
+  fetchMobileCodeProjects: async () => [],
+  createMobileScratchProject: createScratch,
+  createMobileWorkFromPrompt: createWork,
+  promoteMobileScratchProject: promoteScratch,
+  fetchMobileProjectSummary: fetchProjectSummary,
+}));
+vi.mock("react-native", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+}));
+vi.mock("expo-blur", () => ({ BlurView: () => null }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+  ...(await import("../../design-system/GlassChip")),
+  ...(await import("../../design-system/GlassSurface")),
+}));
+vi.mock("../session/usePlacementHostModels", () => ({
+  usePlacementHostModels: () => models,
+}));
+vi.mock("../voice/useVoiceDictation", () => ({ useVoiceDictation: () => undefined }));
+vi.mock("./thread/pickAttachment", () => ({
+  pickAttachment: async () => ({ status: "canceled" }),
+  pasteClipboardImage: async () => ({ status: "empty" }),
+  discardPickedCopy: () => undefined,
+}));
+
+const hostId = "11111111-1111-4111-8111-111111111111";
+const scratchProjectId = "20000000-0000-4000-8000-000000000010";
+const regularProjectId = "20000000-0000-4000-8000-000000000011";
+const sessionStanding = vi.hoisted(() => ({
+  value: {
+    deviceId: "33333333-3333-4333-8333-333333333333",
+    deviceLabel: "Phone",
+    origin: "https://mac.example.test",
+    credentialGeneration: 1,
+    createdAt: "2026-11-23T00:00:00.000Z",
+    expiresAt: "2026-12-23T00:00:00.000Z",
+    lastSeenAt: "2026-11-23T07:00:00.000Z",
+    state: "active",
+    actsAsHostPerson: true,
+    accessLevel: "full" as "full" | "approve-and-steer" | "read-only",
+  },
+}));
+const hostTransport: MobileRemoteTransport = {
+  hostId,
+  authenticatedFetch: vi.fn(async () => Response.json(sessionStanding.value)),
+};
+const mockHosts = [{ hostId, label: "Mac", hostKeyFingerprint: "fp", keyId: "k" }];
+const mockHealth = [{ hostId, label: "Mac", kind: "ready" }];
+const mockSession = {
+  environment: { kind: "live" },
+  hosts: mockHosts,
+  hostsLoaded: true,
+  health: mockHealth,
+  placementHostId: hostId,
+  inboxHostFilter: "all",
+  setInboxHostFilter: vi.fn(),
+  setPlacementHostId: vi.fn(),
+  refreshHosts: vi.fn(),
+  transport: hostTransport,
+  transports: [hostTransport],
+  transportForHost: () => hostTransport,
+};
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => mockSession,
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  while (roots.length > 0) {
+    const root = roots.pop();
+    act(() => {
+      root?.unmount();
+    });
+  }
+  document.body.replaceChildren();
+  vi.clearAllMocks();
+  sessionStanding.value = {
+    ...sessionStanding.value,
+    actsAsHostPerson: true,
+    accessLevel: "full",
+  };
+});
+
+function Probe(props: { readonly onPage: (page: ReturnType<typeof useNewThreadPage>) => void }) {
+  props.onPage(useNewThreadPage());
+  return null;
+}
+
+async function mount(children: ReactNode) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () => {
+    root.render(
+      createElement(SafeAreaProvider, {
+        initialMetrics: {
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 47, right: 0, bottom: 34, left: 0 },
+        },
+        children: createElement(ThemeProvider, {
+          preference: "light",
+          surfaceStyle: "flat",
+          children,
+        }),
+      }),
+    );
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return { root, container };
+}
+
+describe("phone No project scratch folder start and Turn into project", () => {
+  it("hides scratch Projects from the Work picker and starts a No project thread via create-scratch-project for a host-person session", async () => {
+    listInbox.mockResolvedValue({ rows: [], failures: [] });
+    workProjects.mockResolvedValue([
+      {
+        projectId: scratchProjectId,
+        name: "Old scratch",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        origin: "scratch",
+        version: 1,
+      },
+      {
+        projectId: regularProjectId,
+        name: "Atlas",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000002",
+        version: 1,
+      },
+    ]);
+    createScratch.mockResolvedValue({
+      status: "created",
+      project: {
+        projectId: "20000000-0000-4000-8000-000000000099",
+        name: "Plan trip",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+        origin: "scratch",
+        version: 1,
+      },
+    });
+    const createdRow: MobileInboxRow = {
+      hostId,
+      mode: "work",
+      threadId: "40000000-0000-4000-8000-000000000099",
+      title: "Plan trip",
+      status: "active",
+      freshness: "2026-11-24T12:00:00.000Z",
+      projectId: "20000000-0000-4000-8000-000000000099",
+    };
+    createWork.mockResolvedValue(createdRow);
+    const opened = vi.fn();
+    let latestPage: ReturnType<typeof useNewThreadPage> | undefined;
+
+    await mount(
+      createElement(MobileThreadsProvider, {
+        children: createElement(NewThreadProvider, {
+          onOpenPage: () => undefined,
+          onOpenThread: opened,
+          children: createElement(Probe, {
+            onPage: (page) => {
+              latestPage = page;
+            },
+          }),
+        }),
+      }),
+    );
+
+    await act(async () => {
+      latestPage?.onSelectMode("work");
+    });
+    expect(latestPage?.projects).toEqual([
+      { id: NO_PROJECT_OPTION_ID, label: "No project" },
+      { id: regularProjectId, label: "Atlas" },
+    ]);
+
+    await act(async () => {
+      latestPage?.onSelectProject(NO_PROJECT_OPTION_ID);
+      latestPage?.onChangePrompt("Plan trip");
+    });
+    await act(async () => {
+      latestPage?.onSubmit();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(createScratch).toHaveBeenCalledWith(hostTransport, { title: "Plan trip" });
+    expect(createWork).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "20000000-0000-4000-8000-000000000099",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+        prompt: "Plan trip",
+      }),
+    );
+    expect(opened).toHaveBeenCalledWith(createdRow);
+  });
+
+  it("omits No project in Work mode for restricted or non-host-person sessions", async () => {
+    sessionStanding.value = {
+      ...sessionStanding.value,
+      actsAsHostPerson: false,
+      accessLevel: "approve-and-steer",
+    };
+    listInbox.mockResolvedValue({ rows: [], failures: [] });
+    workProjects.mockResolvedValue([
+      {
+        projectId: regularProjectId,
+        name: "Atlas",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000002",
+        version: 1,
+      },
+    ]);
+    let latestPage: ReturnType<typeof useNewThreadPage> | undefined;
+
+    await mount(
+      createElement(MobileThreadsProvider, {
+        children: createElement(NewThreadProvider, {
+          onOpenPage: () => undefined,
+          onOpenThread: () => undefined,
+          children: createElement(Probe, {
+            onPage: (page) => {
+              latestPage = page;
+            },
+          }),
+        }),
+      }),
+    );
+    await act(async () => {
+      latestPage?.onSelectMode("work");
+    });
+
+    expect(latestPage?.projects).toEqual([{ id: regularProjectId, label: "Atlas" }]);
+    expect(createScratch).not.toHaveBeenCalled();
+  });
+
+  it("groups scratch-Project Work threads under No Project alongside Chat threads", () => {
+    const scratchRow: MobileInboxRow = {
+      hostId,
+      mode: "work",
+      threadId: "t-scratch",
+      title: "Quick draft",
+      status: "active",
+      freshness: "2026-11-24T11:00:00.000Z",
+      projectId: scratchProjectId,
+    };
+    const regularRow: MobileInboxRow = {
+      hostId,
+      mode: "work",
+      threadId: "t-atlas",
+      title: "Roadmap",
+      status: "active",
+      freshness: "2026-11-24T10:00:00.000Z",
+      projectId: regularProjectId,
+    };
+    const chatRow: MobileInboxRow = {
+      hostId,
+      mode: "chat",
+      threadId: "t-chat",
+      title: "Question",
+      status: "active",
+      freshness: "2026-11-24T09:00:00.000Z",
+    };
+
+    const groups = arrangeMobileThreads({
+      rows: [scratchRow, regularRow, chatRow],
+      arrangement: "projects",
+      projectName: (row) => (row.projectId === regularProjectId ? "Atlas" : undefined),
+      isScratchProject: (row) => row.projectId === scratchProjectId,
+      now: new Date("2026-11-24T12:00:00.000Z"),
+    });
+    expect(groups.map((group) => [group.label, group.rows.map((row) => row.threadId)])).toEqual([
+      ["Atlas", ["t-atlas"]],
+      ["No Project", ["t-scratch", "t-chat"]],
+    ]);
+  });
+
+  it("offers Turn into project in thread row actions and promotes the scratch folder with optional Git initialization", async () => {
+    const scratchRow: MobileInboxRow = {
+      hostId,
+      mode: "work",
+      threadId: "t-scratch",
+      title: "Plan trip",
+      status: "active",
+      freshness: "2026-11-24T11:00:00.000Z",
+      projectId: scratchProjectId,
+    };
+    const onPromote = vi.fn();
+    await mount(
+      createElement(ThreadRowActionsSheet, {
+        row: scratchRow,
+        transport: hostTransport,
+        onClose: () => undefined,
+        onChanged: () => undefined,
+        onPromoteScratch: onPromote,
+      }),
+    );
+    const rowAction = document.querySelector(
+      '[data-testid="mobile-thread-action-promote-scratch"]',
+    );
+    expect(rowAction).toBeInstanceOf(HTMLElement);
+    await act(async () => {
+      (rowAction as HTMLElement).click();
+    });
+    expect(onPromote).toHaveBeenCalledOnce();
+
+    fetchProjectSummary.mockResolvedValue({ version: 2 });
+    promoteScratch.mockResolvedValue({
+      status: "promoted",
+      project: {
+        projectId: scratchProjectId,
+        name: "Summer trip",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 3,
+      },
+    });
+    const onPromoted = vi.fn();
+    const onClose = vi.fn();
+    await mount(
+      createElement(PromoteScratchProjectSheet, {
+        visible: true,
+        onClose,
+        transport: hostTransport,
+        projectId: scratchProjectId,
+        initialName: "Plan trip",
+        expectedVersion: 1,
+        onPromoted,
+      }),
+    );
+    const nameField = document.querySelector(
+      '[data-testid="mobile-promote-scratch-name"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nameField), "value")?.set?.call(
+        nameField,
+        "Summer trip",
+      );
+      nameField.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const gitSwitch = document.querySelector(
+      '[data-testid="mobile-promote-scratch-git"]',
+    ) as HTMLElement;
+    const gitInput = gitSwitch.querySelector("input");
+    await act(async () => {
+      (gitInput instanceof HTMLElement ? gitInput : gitSwitch).click();
+    });
+    const submit = document.querySelector(
+      '[data-testid="mobile-promote-scratch-submit"]',
+    ) as HTMLElement;
+    await act(async () => {
+      submit.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(promoteScratch).toHaveBeenCalledWith(hostTransport, {
+      projectId: scratchProjectId,
+      expectedVersion: 2,
+      name: "Summer trip",
+      initializeGit: true,
+    });
+    expect(onPromoted).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});

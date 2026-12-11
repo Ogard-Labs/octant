@@ -84,7 +84,7 @@ export class CanvasNetworkAccessService {
    * answered under a switch the person has turned off. The caller has decided
    * that a person at a local window is asking.
    */
-  set(canvasId: CanvasId, allowed: boolean): void {
+  set(canvasId: CanvasId, allowed: boolean, actor?: EventActor): void {
     const current = this.#switch(canvasId);
     if (current.allowed === allowed) return;
     if (!allowed) this.#revoke(canvasId);
@@ -100,7 +100,7 @@ export class CanvasNetworkAccessService {
           eventName: CANVAS_NETWORK_ACCESS_CHANGED,
           eventVersion: 1,
           correlationId: this.#dependencies.uuid(),
-          actor: this.#dependencies.actor,
+          actor: actor ?? this.#dependencies.actor,
           occurredAt: this.#dependencies.clock(),
           payload: { canvasId, allowed },
         },
