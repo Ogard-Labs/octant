@@ -32,50 +32,115 @@ export interface ReviewFindingCallout {
 }
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+const BLANK_LINE = /^[ \t]*$/;
+const INDENTED_CODE_LINE = /^(?: {4}|\t)/;
+const LIST_ITEM_START = /^ {0,3}(?:[-*+]|\d+[.)])(?:\s|$)/;
 
 /**
- * Splits raw GitHub markdown into fenced code blocks and prose runs so HTML
- * preprocessing (comment stripping, `<br>` normalization, `<details>` parsing)
- * never mutates code samples inside fenced blocks.
+ * Splits raw GitHub markdown into code blocks (fenced blocks and
+ * blank-line-separated 4-space/tab indented code blocks) and prose runs so
+ * HTML preprocessing (comment stripping, `<br>` normalization, `<details>`
+ * parsing, image extraction) never mutates code samples.
  */
-function splitByFences(
+function splitByCodeBlocks(
   raw: string,
-): ReadonlyArray<{ readonly fenced: boolean; readonly text: string }> {
+): ReadonlyArray<{ readonly codeBlock: boolean; readonly text: string }> {
   const lines = raw.split(/\r?\n/);
-  const parts: Array<{ readonly fenced: boolean; readonly text: string }> = [];
+  const parts: Array<{ readonly codeBlock: boolean; readonly text: string }> = [];
   let buffer: string[] = [];
   let fence: string | undefined;
+  let inIndentedCode = false;
+  let pendingBlanks: string[] = [];
+  let sawBlankOrStart = true;
+  let inList = false;
 
-  const flush = (fenced: boolean) => {
+  const flush = (codeBlock: boolean) => {
     if (buffer.length === 0) return;
-    parts.push({ fenced, text: buffer.join("\n") });
+    parts.push({ codeBlock, text: buffer.join("\n") });
     buffer = [];
   };
 
   for (const line of lines) {
-    const opener = FENCE_OPEN.exec(line)?.[1];
-    if (fence === undefined) {
-      if (opener !== undefined) {
-        flush(false);
-        fence = opener;
-        buffer.push(line);
-      } else {
-        buffer.push(line);
-      }
-    } else {
+    if (fence !== undefined) {
       buffer.push(line);
+      const closer = FENCE_OPEN.exec(line)?.[1];
       if (
-        opener !== undefined &&
-        opener[0] === fence[0] &&
-        opener.length >= fence.length &&
-        line.trim() === opener
+        closer !== undefined &&
+        closer[0] === fence[0] &&
+        closer.length >= fence.length &&
+        line.trim() === closer
       ) {
         flush(true);
         fence = undefined;
+        sawBlankOrStart = true;
+        inList = false;
       }
+      continue;
     }
+
+    if (inIndentedCode) {
+      if (BLANK_LINE.test(line)) {
+        pendingBlanks.push(line);
+        continue;
+      }
+      if (INDENTED_CODE_LINE.test(line)) {
+        buffer.push(...pendingBlanks, line);
+        pendingBlanks = [];
+        continue;
+      }
+      flush(true);
+      inIndentedCode = false;
+      if (pendingBlanks.length > 0) {
+        buffer.push(...pendingBlanks);
+        pendingBlanks = [];
+        sawBlankOrStart = true;
+      } else {
+        sawBlankOrStart = false;
+      }
+      inList = false;
+    }
+
+    const opener = FENCE_OPEN.exec(line)?.[1];
+    if (opener !== undefined) {
+      flush(false);
+      fence = opener;
+      buffer.push(line);
+      sawBlankOrStart = false;
+      inList = false;
+      continue;
+    }
+
+    if (BLANK_LINE.test(line)) {
+      buffer.push(line);
+      sawBlankOrStart = true;
+      continue;
+    }
+
+    if (sawBlankOrStart && !inList && INDENTED_CODE_LINE.test(line)) {
+      flush(false);
+      inIndentedCode = true;
+      buffer.push(line);
+      sawBlankOrStart = false;
+      continue;
+    }
+
+    buffer.push(line);
+    if (LIST_ITEM_START.test(line)) {
+      inList = true;
+    } else if (!/^(?: {2,}|\t)/.test(line)) {
+      inList = false;
+    }
+    sawBlankOrStart = false;
   }
-  flush(fence !== undefined);
+
+  if (inIndentedCode) {
+    flush(true);
+    if (pendingBlanks.length > 0) {
+      parts.push({ codeBlock: false, text: pendingBlanks.join("\n") });
+    }
+  } else {
+    flush(fence !== undefined);
+  }
   return parts;
 }
 
@@ -191,19 +256,25 @@ function stripProseHtmlComments(block: string): string {
   }
 }
 
-/** Strips HTML comments and normalizes `<br>` tags outside fenced and inline code. */
+function trimBlankLines(text: string): string {
+  if (/^[ \t\r\n]*$/.test(text)) return "";
+  return text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+}
+
+/** Strips HTML comments and normalizes `<br>` tags outside code blocks and inline code. */
 export function cleanPullRequestMarkdownProse(raw: string): string {
-  return splitByFences(raw)
-    .map((part) => {
-      if (part.fenced) return part.text;
-      const withoutComments = stripProseHtmlComments(part.text);
-      const normalized = splitInlineCode(withoutComments)
-        .map((chunk) => (chunk.code ? chunk.text : chunk.text.replace(/<br\s*\/?>/gi, "  \n")))
-        .join("");
-      return normalized.replace(/\n{3,}/g, "\n\n");
-    })
-    .join("\n")
-    .trim();
+  return trimBlankLines(
+    splitByCodeBlocks(raw)
+      .map((part) => {
+        if (part.codeBlock) return part.text;
+        const withoutComments = stripProseHtmlComments(part.text);
+        const normalized = splitInlineCode(withoutComments)
+          .map((chunk) => (chunk.code ? chunk.text : chunk.text.replace(/<br\s*\/?>/gi, "  \n")))
+          .join("");
+        return normalized.replace(/\n{3,}/g, "\n\n");
+      })
+      .join("\n"),
+  );
 }
 
 function stripInlineHtmlTags(input: string): string {
@@ -223,8 +294,8 @@ const LINK_DEFINITION_TITLE_LINE_RE = /^ {0,3}(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/
  */
 function extractLinkReferenceDefinitions(cleaned: string): string {
   const definitions: string[] = [];
-  for (const part of splitByFences(cleaned)) {
-    if (part.fenced) continue;
+  for (const part of splitByCodeBlocks(cleaned)) {
+    if (part.codeBlock) continue;
     const proseOnly = splitInlineCode(part.text)
       .map((chunk) => (chunk.code ? "" : chunk.text))
       .join("");
@@ -286,9 +357,9 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
     return `${sentinelPrefix}${String(index)}@@`;
   };
 
-  const masked = splitByFences(cleaned)
+  const masked = splitByCodeBlocks(cleaned)
     .map((part) => {
-      if (part.fenced) return maskCode(part.text);
+      if (part.codeBlock) return maskCode(part.text);
       return splitInlineCode(part.text)
         .map((chunk) => (chunk.code ? maskCode(chunk.text) : chunk.text))
         .join("");
@@ -308,12 +379,12 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
     const rest = masked.slice(cursor);
     const openMatch = DETAILS_OPEN_RE.exec(rest);
     if (openMatch === null) {
-      const trailing = unmask(rest).trim();
+      const trailing = trimBlankLines(unmask(rest));
       if (trailing.length > 0) segments.push({ kind: "markdown", body: trailing });
       break;
     }
 
-    const before = unmask(rest.slice(0, openMatch.index)).trim();
+    const before = trimBlankLines(unmask(rest.slice(0, openMatch.index)));
     if (before.length > 0) segments.push({ kind: "markdown", body: before });
 
     const openAttrs = openMatch[1] ?? "";
@@ -345,7 +416,7 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
 
     if (closeStart < 0) {
       // Unclosed `<details>`: render the remainder as plain markdown rather than dropping text.
-      const fallback = unmask(masked.slice(cursor + openMatch.index)).trim();
+      const fallback = trimBlankLines(unmask(masked.slice(cursor + openMatch.index)));
       if (fallback.length > 0) segments.push({ kind: "markdown", body: fallback });
       break;
     }
@@ -356,11 +427,13 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
       summaryMatch === null
         ? "Details"
         : unmask(stripInlineHtmlTags(summaryMatch[1] ?? "")) || "Details";
-    const disclosureBody = unmask(
-      summaryMatch === null
-        ? maskedInner
-        : `${maskedInner.slice(0, summaryMatch.index)}${maskedInner.slice(summaryMatch.index + summaryMatch[0].length)}`,
-    ).trim();
+    const disclosureBody = trimBlankLines(
+      unmask(
+        summaryMatch === null
+          ? maskedInner
+          : `${maskedInner.slice(0, summaryMatch.index)}${maskedInner.slice(summaryMatch.index + summaryMatch[0].length)}`,
+      ),
+    );
 
     segments.push({
       kind: "disclosure",
@@ -454,8 +527,8 @@ export function extractPullRequestImages(raw: string): ReadonlyArray<PullRequest
       alt: cleanedAlt.length > 0 ? cleanedAlt : `Screenshot ${String(images.length + 1)}`,
     });
   };
-  for (const part of splitByFences(raw)) {
-    if (part.fenced) continue;
+  for (const part of splitByCodeBlocks(raw)) {
+    if (part.codeBlock) continue;
     const stripped = stripProseHtmlComments(part.text);
     for (const chunk of splitInlineCode(stripped)) {
       if (chunk.code) continue;

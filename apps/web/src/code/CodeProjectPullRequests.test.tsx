@@ -1982,6 +1982,65 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("Pinned")).toBeNull();
   });
 
+  it("keeps a persisted pinned pull request visible in Pinned even when it falls past the first page", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const rows = Array.from({ length: 55 }, (_, index) => {
+      const number = index + 1;
+      const day = String(Math.max(1, 28 - Math.floor(index / 2))).padStart(2, "0");
+      const hour = String(23 - (index % 24)).padStart(2, "0");
+      return {
+        projectId: projectA,
+        projectName: "Octant",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number,
+        title: `Pull request ${String(number)}`,
+        draft: false,
+        state: "open" as const,
+        mergeability: "mergeable" as const,
+        author: "someone-else",
+        baseBranch: "main",
+        headBranch: `feature/pr-${String(number)}`,
+        updatedAt: `2026-08-${day}T${hour}:00:00.000Z`,
+        checks: "passing" as const,
+        review: "none" as const,
+        linkedThreads: [],
+      };
+    });
+    const snapshot = view({ rows });
+
+    const first = render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+    await screen.findByText("Pull request 1");
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    await user.click(screen.getByRole("button", { name: "Pin pull request #55" }));
+    first.unmount();
+
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Pull request 55");
+    expect(screen.getByText("Pinned")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpin pull request #55" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Show more" })).toBeVisible();
+  });
+
   it("scrolls a long dock list inside the dock instead of letting the dock clip it", () => {
     // The dock's body clips (overflow: hidden) and the tool is the dock's full
     // height, so the list root has to be the bounded scroller: without a

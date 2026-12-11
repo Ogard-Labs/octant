@@ -541,7 +541,27 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   const showGroups = grouped && !dock;
   const groups = showGroups ? groupPullRequestsByRepository(visibleRows) : [];
-  const pagedRows = visibleRows.slice(0, shown);
+  // Keep every matching pinned row visible at the top even when it falls past
+  // the initial page slice, while paginating the remaining unpinned rows.
+  const { pagedRows, hasMoreRows } = useMemo(() => {
+    if (showGroups || dock || pinnedKeys.size === 0) {
+      return {
+        pagedRows: visibleRows.slice(0, shown),
+        hasMoreRows: visibleRows.length > shown,
+      };
+    }
+    const pinnedRows: Array<CodeProjectPullRequestRow> = [];
+    const unpinnedRows: Array<CodeProjectPullRequestRow> = [];
+    for (const row of visibleRows) {
+      if (pinnedKeys.has(projectPullRequestKey(row))) pinnedRows.push(row);
+      else unpinnedRows.push(row);
+    }
+    const visibleUnpinned = unpinnedRows.slice(0, shown);
+    return {
+      pagedRows: [...pinnedRows, ...visibleUnpinned],
+      hasMoreRows: unpinnedRows.length > visibleUnpinned.length,
+    };
+  }, [dock, pinnedKeys, showGroups, shown, visibleRows]);
   const categoryGroups = useMemo(
     () =>
       showGroups || dock
@@ -959,7 +979,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   </OctantCollapsible>
                 ))}
               </div>
-              {visibleRows.length <= shown ? null : (
+              {!hasMoreRows ? null : (
                 <OctantButton
                   variant="bare"
                   className="pr-page__more"
@@ -982,7 +1002,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 selectedRowKey={selectedKey}
                 stackPlaces={stackPlaces}
               />
-              {visibleRows.length <= shown ? null : (
+              {!hasMoreRows ? null : (
                 <OctantButton
                   variant="bare"
                   className="pr-page__more"

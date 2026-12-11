@@ -156,4 +156,35 @@ describe("pull request markdown formatting", () => {
     const innerLink = screen.getByRole("link", { name: "build output" });
     expect(innerLink).toHaveAttribute("href", "https://example.com/build");
   });
+
+  it("preserves indented code blocks during HTML preprocessing and disclosure parsing", () => {
+    const raw = [
+      "HTML example:",
+      "",
+      "    <!-- keep indented comment -->",
+      "    <details><summary>Literal HTML example</summary>",
+      "    line one<br/>line two",
+      "    </details>",
+      "    ![ignored indented](https://example.com/indented.png)",
+      "",
+      "After example.",
+    ].join("\n");
+
+    const cleaned = cleanPullRequestMarkdownProse(raw);
+    expect(cleaned).toContain("    <!-- keep indented comment -->");
+    expect(cleaned).toContain("    line one<br/>line two");
+    expect(extractPullRequestImages(raw)).toEqual([]);
+
+    const segments = parsePullRequestMarkdown(raw);
+    expect(segments).toEqual([{ kind: "markdown", body: cleaned }]);
+
+    const { container } = render(<PullRequestMarkdown body={raw} />);
+    expect(container.querySelector("details")).toBeNull();
+    expect(container.querySelector("pre")).toHaveTextContent("Literal HTML example");
+
+    const leadingBlock = "    <details><summary>At start</summary>body</details>";
+    expect(parsePullRequestMarkdown(leadingBlock)).toEqual([
+      { kind: "markdown", body: leadingBlock },
+    ]);
+  });
 });
