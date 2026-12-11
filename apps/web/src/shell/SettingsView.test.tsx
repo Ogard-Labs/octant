@@ -1901,7 +1901,7 @@ describe("SettingsView", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent);
     navigateTo("Appearance");
-    expect(headings()).toEqual(["Colour scheme", "Window", "Accessibility"]);
+    expect(headings()).toEqual(["Colour scheme", "Window", "Fonts", "Accessibility"]);
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });

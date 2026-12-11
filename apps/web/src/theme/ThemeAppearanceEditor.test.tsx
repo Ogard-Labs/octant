@@ -29,7 +29,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Colour scheme", "Accessibility", "Import or export theme"]],
+  ["look", ["Colour scheme", "Fonts", "Accessibility", "Import or export theme"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -262,6 +262,42 @@ describe("ThemeAppearanceEditor", () => {
       "open",
     );
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
+  });
+
+  it("exposes UI font and Code font pickers directly on Appearance and patches typography immediately", async () => {
+    const applyPatch = vi.fn(async () => true);
+    const user = userEvent.setup();
+    render(<ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />);
+
+    const uiPicker = screen.getByRole("combobox", { name: "UI font" });
+    await user.click(uiPicker);
+    await user.clear(uiPicker);
+    await user.type(uiPicker, "Inter");
+    await user.click(await screen.findByRole("option", { name: /^Inter(?! Variable)/ }));
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        ui: {
+          ...DEFAULT_THEME_SETTINGS.typography.ui,
+          family: "Inter, system-ui, sans-serif",
+        },
+      },
+    });
+
+    const codePicker = screen.getByRole("combobox", { name: "Code font" });
+    await user.click(codePicker);
+    await user.clear(codePicker);
+    await user.type(codePicker, "JetBrains");
+    await user.click(await screen.findByRole("option", { name: /JetBrains Mono/ }));
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        editor: {
+          ...DEFAULT_THEME_SETTINGS.typography.editor,
+          family: "'JetBrains Mono', ui-monospace, monospace",
+        },
+      },
+    });
   });
 
   it("offers the Octant appearance pack while that plugin is effective", async () => {

@@ -46,7 +46,9 @@ by one vertical hairline from a centered 760px reading column without an inset
 outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
 illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
 active selection, full-fill Accent and custom seed swatches with hex readouts
-and one-click Reset, and a one-click Start-screen backdrop toggle; Sidebar's
+and one-click Reset, quick-access **UI font** and **Code font** pickers under
+**Fonts** (live-synced with Settings › Text), and a one-click Start-screen
+backdrop toggle; Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
 The rail names each group of pages with a quiet label and
@@ -73,7 +75,8 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, accessibility, and theme import and export;
+scheme, the window's glass, UI and code font pickers, accessibility, and theme
+import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
@@ -331,8 +334,9 @@ placement and by its confirm control, not by heading colour. Labels and
 descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
 is a plain right-aligned field with its unit inside it (the arrow keys step it;
-there is no minus and plus). A switch is on in the primary ink, never the
-accent: colour stays on status dots. A preset choice leads with a small swatch
+there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
+Cobalt blue by default under Colour style; neutral primary ink under Mono and
+Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before the
 sheet closes. An error or a scan finding under a provider's name is its own 12px
 line in the name's column. A row's "more" (a custom font stack, network details, what an update

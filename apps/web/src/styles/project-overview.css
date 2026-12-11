@@ -759,12 +759,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg-2);
 }
 
-/* A switch is a plain on or off, so on is the page's ink, not the accent. */
-.project-overview[data-project-type] .octant-switch[data-slot="switch"][data-checked] {
-  border-color: var(--oct-fg);
-  background: var(--oct-fg);
-}
-
 /* ---- two columns -------------------------------------------------------- */
 
 /* Wide enough, the Repository card floats in the right-hand column and

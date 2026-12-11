@@ -409,6 +409,42 @@ export function ThemeAppearanceEditor(props: {
           </SettingsSection>
           {props.afterScheme}
           <SettingsSection
+            className="settings-theme-editor__fonts"
+            id="settings-appearance-fonts"
+            title="Fonts"
+          >
+            <div className="setgroup">
+              <SettingRow
+                description="Face used across menus, headings, and reading prose."
+                focused={focusedSetting === "appearance.typography.ui.family"}
+                label="UI font"
+                scope="app"
+                settingId="appearance.typography.ui.family"
+              >
+                <FontFamilyPicker
+                  label="UI font"
+                  onChange={(family) => setTypography("ui", { family })}
+                  surface="ui"
+                  value={draft.typography.ui.family}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Monospace face used in diffs, code blocks, and editors."
+                focused={focusedSetting === "appearance.typography.editor.family"}
+                label="Code font"
+                scope="app"
+                settingId="appearance.typography.editor.family"
+              >
+                <FontFamilyPicker
+                  label="Code font"
+                  onChange={(family) => setTypography("editor", { family })}
+                  surface="editor"
+                  value={draft.typography.editor.family}
+                />
+              </SettingRow>
+            </div>
+          </SettingsSection>
+          <SettingsSection
             className="settings-theme-editor__accessibility"
             id="settings-accessibility"
             title="Accessibility"
