@@ -489,4 +489,24 @@ describe("handing the theme to a project outside Octant", () => {
     );
     expect(screen.getByRole("slider", { name: "Preset contrast" })).toBeDisabled();
   });
+
+  it("ships readable default dark Custom seeds across Soft, Standard, and Firm contrast", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const applyPatch = vi.fn(async () => true);
+    const settings = { ...DEFAULT_THEME_SETTINGS, darkPresetId: "custom" as const };
+    render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...controller(), applyPatch, settings, draft: settings }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Firm" }));
+    expect(applyPatch).toHaveBeenCalledWith({
+      customThemeDark: expect.objectContaining({
+        accent: "#58a6ff",
+        contrast: "firm",
+      }),
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

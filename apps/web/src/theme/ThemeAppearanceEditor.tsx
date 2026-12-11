@@ -516,7 +516,9 @@ const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>>
   dark: {
     ground: decodeThemeHexColor("#121214"),
     ink: decodeThemeHexColor("#f5f5f7"),
-    accent: decodeThemeHexColor("#1f6feb"),
+    // Custom uses the accent seed for both `accent` and `accent-text`, so the
+    // default dark Cobalt seed uses the >= 4.5:1 readable dark accent-text blue.
+    accent: decodeThemeHexColor("#58a6ff"),
     contrast: "standard",
   },
 };
