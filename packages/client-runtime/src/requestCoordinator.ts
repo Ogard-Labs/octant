@@ -130,7 +130,7 @@ export function createRequestCoordinator(
       return fetchObserved(input, init);
     }
     const priority = isBackgroundRead(url) ? "background" : "foreground";
-    const key = readKey(method, input, init);
+    const key = readKey(method, url, input, init);
     const signal = requestSignal(input, init);
     if (signal?.aborted === true) throw abortError();
     let shared = inflight.get(key);
@@ -196,13 +196,18 @@ function requestUrl(input: RequestInfo | URL): URL {
   return new URL(input instanceof Request ? input.url : String(input));
 }
 
-function readKey(method: string, input: RequestInfo | URL, init: RequestInit | undefined): string {
+function readKey(
+  method: string,
+  url: URL,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): string {
   const headers = new Headers(input instanceof Request ? input.headers : undefined);
   if (init?.headers !== undefined) {
     for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
   }
-  return `${method}\n${requestUrl(input).toString()}\n${[...headers]
-    .sort(([left], [right]) => left.localeCompare(right))
+  return `${method}\n${url.toString()}\n${[...headers]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([name, value]) => `${name}:${value}`)
     .join("\n")}\n${typeof init?.body === "string" ? init.body : ""}`;
 }
@@ -254,8 +259,14 @@ function isBinaryDownloadRead(url: URL): boolean {
   return (
     url.pathname === "/api/video/clip" ||
     url.pathname === "/api/work/attachments/file" ||
+    url.pathname === "/api/work/attachments/picture" ||
     url.pathname === "/api/diagnostics/export" ||
+    url.pathname === "/api/canvas/map-tile" ||
     url.pathname.startsWith("/api/chat/attachments/") ||
+    url.pathname.startsWith("/api/code/attachments") ||
+    url.pathname.startsWith("/api/code/content/") ||
+    url.pathname.startsWith("/api/zen/backgrounds/") ||
+    (url.pathname.startsWith("/api/code/threads/") && url.pathname.includes("/evidence/")) ||
     (url.pathname.startsWith("/api/image/jobs/") && url.pathname.includes("/artifacts/"))
   );
 }

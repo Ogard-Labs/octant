@@ -1,11 +1,40 @@
-import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BrowserWindow, session, type DesktopCapturerSource } from "electron";
+import { BrowserWindow, session, type DesktopCapturerSource, type Session } from "electron";
 
 const GRAB_TIMEOUT_MS = 15_000;
+/**
+ * Single reusable in-memory partition (no "persist:" prefix). Electron retains
+ * every unique partition's `Session` for the lifetime of the process, so reusing
+ * one serialized partition avoids leaking Chromium `Session`s and source refs.
+ */
+const CAPTURE_PARTITION = "octant-window-capture";
+
+let captureQueue: Promise<void> = Promise.resolve();
+let activeCaptureSource: DesktopCapturerSource | undefined;
+let configuredCaptureSession: Session | undefined;
+
+function captureSession(): Session {
+  const capture = session.fromPartition(CAPTURE_PARTITION);
+  if (configuredCaptureSession !== capture) {
+    // Only what a display stream asks for; everything else is refused. Since
+    // Electron 45 the stream's request arrives as `display-capture` (it was
+    // `media` before, and a `media`-only grant refused the capture), while the
+    // page's own checks still ask for `media`.
+    capture.setPermissionCheckHandler((_contents, permission) => permission === "media");
+    capture.setPermissionRequestHandler((_contents, permission, callback) =>
+      callback(permission === "display-capture"),
+    );
+    capture.setDisplayMediaRequestHandler((_request, callback) => {
+      if (activeCaptureSource === undefined) callback({});
+      else callback({ video: activeCaptureSource });
+    });
+    configuredCaptureSession = capture;
+  }
+  return capture;
+}
 
 // Runs inside the hidden page. `getDisplayMedia` is answered by the main
 // process with the one chosen window (see below), so the stream, and the
@@ -41,24 +70,24 @@ const GRAB_FRAME = `(async () => {
  * soon as the frame is drawn. Returns PNG bytes, or undefined when the window
  * could not be read.
  */
-export async function grabWindowFrame(
+export function grabWindowFrame(source: DesktopCapturerSource): Promise<Uint8Array | undefined> {
+  const run = captureQueue.then(() => grabWindowFrameExclusive(source));
+  captureQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function grabWindowFrameExclusive(
   source: DesktopCapturerSource,
 ): Promise<Uint8Array | undefined> {
   const directory = await mkdtemp(join(tmpdir(), "octant-window-capture-"));
   // A file page is a secure context, which getDisplayMedia needs; a data URL is not.
   const page = join(directory, "capture.html");
   await writeFile(page, "<!doctype html><meta charset=utf-8><title>Octant window capture</title>");
-  // No "persist:" prefix: the session lives in memory and is gone with the window.
-  const capture = session.fromPartition(`octant-window-capture-${randomUUID()}`);
-  // Only what a display stream asks for; everything else is refused. Since
-  // Electron 45 the stream's request arrives as `display-capture` (it was
-  // `media` before, and a `media`-only grant refused the capture), while the
-  // page's own checks still ask for `media`.
-  capture.setPermissionCheckHandler((_contents, permission) => permission === "media");
-  capture.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(permission === "display-capture"),
-  );
-  capture.setDisplayMediaRequestHandler((_request, callback) => callback({ video: source }));
+  const capture = captureSession();
+  activeCaptureSource = source;
   const window = new BrowserWindow({
     show: false,
     width: 1,
@@ -89,6 +118,7 @@ export async function grabWindowFrame(
   } catch {
     return undefined;
   } finally {
+    activeCaptureSource = undefined;
     if (timer !== undefined) clearTimeout(timer);
     if (!window.isDestroyed()) window.destroy();
     await capture.clearStorageData().catch(() => undefined);
