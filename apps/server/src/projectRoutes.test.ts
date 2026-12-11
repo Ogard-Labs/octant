@@ -4,6 +4,8 @@ import {
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
@@ -1086,6 +1088,93 @@ describe("Project memory proposal routes", () => {
         )
       )?.status,
     ).toBe(400);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("admits a host-person-paired Full device with device actor attribution and refuses restricted, guest, and agent-grant principals", async () => {
+    const list = vi.fn(() => []);
+    const decide = vi.fn(async () => ({ kind: "project-memory-proposal-declined" }));
+    const { route } = routeFixtureWithClock({}, undefined, {}, { list, decide });
+    const deviceScope = decodeWindowId(pairedDeviceId);
+
+    const makeRemote = (
+      path: string,
+      principal: ReturnType<typeof createRemoteDevicePrincipal>,
+      body?: unknown,
+    ) => {
+      const req = new Request(`http://127.0.0.1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        ...(body === undefined
+          ? {}
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return req;
+    };
+
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(pairedDeviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-000000000799"),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-000000000798"),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    });
+    const listed = await route(makeRemote("/api/projects/memory/proposals", fullPrincipal));
+    expect(listed?.status).toBe(200);
+    expect(list).toHaveBeenCalledWith(deviceScope);
+
+    const decided = await route(
+      makeRemote("/api/projects/memory/proposals/decide", fullPrincipal, {
+        proposalId,
+        decision: "confirm",
+      }),
+    );
+    expect(decided?.status).toBe(200);
+    expect(decide).toHaveBeenCalledWith(
+      deviceScope,
+      { proposalId, decision: "confirm" },
+      { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+    );
+
+    const refusedPrincipals = [
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        accessLevel: "read-only",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        accessLevel: "approve-and-steer",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        admittedBy: "hub-roster",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        origin: AGENT_ACCESS_ORIGIN,
+      }),
+    ];
+    list.mockClear();
+    decide.mockClear();
+    for (const principal of refusedPrincipals) {
+      expect((await route(makeRemote("/api/projects/memory/proposals", principal)))?.status).toBe(
+        403,
+      );
+      expect(
+        (
+          await route(
+            makeRemote("/api/projects/memory/proposals/decide", principal, {
+              proposalId,
+              decision: "confirm",
+            }),
+          )
+        )?.status,
+      ).toBe(403);
+    }
+    expect(list).not.toHaveBeenCalled();
     expect(decide).not.toHaveBeenCalled();
   });
 });

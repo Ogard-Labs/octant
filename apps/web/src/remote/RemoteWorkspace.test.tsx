@@ -18,6 +18,7 @@ import {
 } from "@octant/contracts/content-provenance";
 import {
   decodeCodeThread,
+  decodeProjectMemoryProposal,
   decodeProjectTerminalResult,
   decodeProviderInstance,
   decodeProviderObservedState,
@@ -27,6 +28,7 @@ import {
   decodeWorkThreadTranscriptWindow,
   type CodeBootstrap,
 } from "@octant/contracts";
+import { decodeCommandCredentialResult } from "@octant/contracts/command-credentials";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -1565,6 +1567,196 @@ describe("RemoteWorkspace", () => {
       expect(readToolCallRecords).not.toHaveBeenCalled();
       view.unmount();
     }
+  });
+
+  it("wires Project memory confirmation cards, one-use credential cards, and saved-command run approvals in a host-person paired Code thread and hides them when restricted", async () => {
+    const user = userEvent.setup();
+    const { clients, coordinator } = coordinatorFixture();
+    const proposalId = "70000000-0000-4000-8000-000000000501";
+    const credentialId = "70000000-0000-4000-8000-000000000502";
+    const commandRequestId = "70000000-0000-4000-8000-000000000503";
+    const bindingId = "70000000-0000-4000-8000-000000000504";
+
+    let memoryDecided = false;
+    const memoryProposal = decodeProjectMemoryProposal({
+      proposalId,
+      projectId: coordinator.projectId,
+      mode: "code",
+      threadId: coordinator.id,
+      change: {
+        kind: "create",
+        memoryKind: "decision",
+        content: "Prefer Bun workspaces.",
+      },
+      expectedVersion: 1,
+      requestedAt: now,
+    });
+    const listMemoryProposals = vi.fn(async () => (memoryDecided ? [] : [memoryProposal]));
+    const decideMemoryProposal = vi.fn(async () => {
+      memoryDecided = true;
+      return { kind: "project-memory-proposal-declined" as const };
+    });
+
+    let credentialSettled = false;
+    const credentialFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        credentialSettled = true;
+        return Response.json({ status: "accepted" });
+      }
+      return Response.json({
+        requests: [
+          {
+            id: credentialId,
+            threadId: String(coordinator.id),
+            label: "Linear API key",
+            reason: "Verify Linear access",
+            consumer: "Linear",
+            destination: "https://api.linear.app",
+            actionLabel: "Check access",
+            state: credentialSettled ? ("used" as const) : ("pending" as const),
+          },
+        ],
+      });
+    });
+
+    const commandView = decodeCommandCredentialResult({
+      kind: "command-credential-view",
+      bindings: [],
+      requests: [
+        {
+          requestId: commandRequestId,
+          binding: {
+            kind: "command-credential-binding",
+            bindingId,
+            revision: 1,
+            definition: {
+              label: "Deploy check",
+              projectId: coordinator.projectId,
+              executable: "/usr/bin/client",
+              args: ["status"],
+              directory: "",
+              accountId: "a".repeat(26),
+              environment: [
+                {
+                  name: "API_TOKEN",
+                  vaultId: "v".repeat(26),
+                  itemId: "i".repeat(26),
+                  fieldId: "credential",
+                },
+              ],
+              timeoutMs: 1000,
+            },
+            executableDigest: "a".repeat(64),
+            credentialExecutable: "/usr/local/bin/op",
+            credentialExecutableDigest: "b".repeat(64),
+            credentialVersion: "2.33.0",
+          },
+          threadId: coordinator.id,
+          expiresAt: "2026-12-12T00:00:00.000Z",
+          executionPolicy: "approval-gated",
+          state: "pending",
+        },
+      ],
+      receipts: [],
+    });
+    const commandReceipt = decodeCommandCredentialResult({
+      kind: "command-credential-receipt",
+      requestId: commandRequestId,
+      status: "exited",
+      effect: "completed",
+      exitCode: 0,
+      output: "",
+      truncated: false,
+    });
+    const commandRead = vi.fn(async () => commandView);
+    const commandExecute = vi.fn(async () => commandReceipt);
+
+    const pairedProject: ProjectClient = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+      listMemoryProposals,
+      decideMemoryProposal,
+    };
+
+    const pairedClients = {
+      ...clients,
+      project: pairedProject,
+      credentialRequests: { baseUrl: "http://127.0.0.1", fetch: credentialFetch },
+      commandCredentials: { read: commandRead, execute: commandExecute },
+    };
+
+    // Restricted device receives none of the host-person cards and never polls them.
+    const restricted = render(
+      <RemoteCodeSurface
+        actsAsHostPerson={false}
+        clients={pairedClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        hostName="Studio"
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+    await screen.findByTestId("watching-thread-bar");
+    expect(listMemoryProposals).not.toHaveBeenCalled();
+    expect(credentialFetch).not.toHaveBeenCalled();
+    expect(commandRead).not.toHaveBeenCalled();
+    restricted.unmount();
+
+    // Host-person Full paired browser renders and submits all three cards.
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={pairedClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        hostName="Studio"
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    const credentialForm = await screen.findByRole("form", { name: "Linear API key" });
+    await user.type(within(credentialForm).getByLabelText("Linear API key"), "paired-secret");
+    await user.click(within(credentialForm).getByRole("button", { name: "Check access" }));
+    await waitFor(() =>
+      expect(credentialFetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true),
+    );
+
+    await waitFor(() => expect(listMemoryProposals).toHaveBeenCalled());
+    // PendingRequests shows one ask at a time: after submitting the credential card,
+    // the Project memory confirmation card advances into view.
+    expect(await screen.findByText("Prefer Bun workspaces.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save to memory" }));
+    await waitFor(() =>
+      expect(decideMemoryProposal).toHaveBeenCalledWith({
+        proposalId,
+        decision: "confirm",
+      }),
+    );
+
+    await waitFor(() => expect(commandRead).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: /Thread details|Thread info|Info/i }));
+    await user.click(screen.getByText(/Credential commands/i));
+    const approveRun = await screen.findByRole("button", { name: "Approve one run" });
+    await user.click(approveRun);
+    await waitFor(() =>
+      expect(commandExecute).toHaveBeenCalledWith({
+        kind: "approve",
+        requestId: commandRequestId,
+      }),
+    );
   });
 
   describe("outside-content taint mark and Review/Clear dialog", () => {

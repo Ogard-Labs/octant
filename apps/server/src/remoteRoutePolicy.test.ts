@@ -1101,13 +1101,42 @@ describe("remote route policy", () => {
         authenticatedRoutes: [
           {
             id: "secret-store-link",
-            match: { kind: "exact", path: "/api/secret-stores" },
+            match: { kind: "exact", path: "/api/secret-stores/commands" },
             surface: "authenticated-product",
             methods: ["GET", "POST"],
           },
         ],
       }),
     ).toThrow("local-only");
+    expect(() =>
+      createRemoteRoutePolicy({
+        origin,
+        authenticatedRoutes: [
+          {
+            id: "secret-store-settings",
+            match: { kind: "exact", path: "/api/secret-stores/settings" },
+            surface: "authenticated-product",
+            methods: ["GET"],
+          },
+        ],
+      }),
+    ).toThrow("local-only");
+    for (const path of ["/api/credential-requests", "/api/secret-stores/command-bindings"]) {
+      expect(inspect(path, "GET")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "GET" }))).toBe(
+        undefined,
+      );
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
   });
 
   it("forwards folder browse and choice for the product dispatch, which admits only the host's own person", () => {

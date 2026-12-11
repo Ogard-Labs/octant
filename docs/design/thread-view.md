@@ -2171,6 +2171,10 @@ While the host cannot be reached no card is offered, rather than a stale one, an
 the end of the conversation says the status is unavailable and Octant is
 reconnecting.
 The card is not an administrator-password dialog and is not a saved sign-in.
+Paired browsers (and desktop paired-computer views) reuse this Sign-in card for
+a host-person-paired Full session, and the phone app shows the same card with
+biometric confirmation before submitting; restricted, read-only, and guest
+sessions are never offered it.
 
 ### Secret cards
 

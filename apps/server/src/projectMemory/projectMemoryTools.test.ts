@@ -25,7 +25,8 @@ import { ProjectMemoryProposalService } from "./projectMemoryProposalService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const hostScope = decodeWindowId("00000000-0000-4000-8000-000000000902");
-const deviceScope = decodeWindowId("00000000-0000-4000-8000-000000000903");
+const pairedFullScope = decodeWindowId("00000000-0000-4000-8000-000000000903");
+const restrictedDeviceScope = decodeWindowId("00000000-0000-4000-8000-000000000904");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000910");
 const threadId = "00000000-0000-4000-8000-000000000920";
 const taintedThreadId = "00000000-0000-4000-8000-000000000921";
@@ -66,6 +67,8 @@ function accessFor(
   persistence: PersistenceService,
   projects: ProjectService,
   memoryAsks: boolean,
+  canConfirmScope: (scope: WindowId) => boolean = (scope) =>
+    String(scope) === String(windowId) || String(scope) === String(pairedFullScope),
 ): ProjectMemoryAccess {
   return createProjectMemoryAccess({
     projects,
@@ -74,7 +77,7 @@ function accessFor(
     agentsWriteWithoutAsking: (id: ProjectId) =>
       !memoryAsks && projectAgentsMayWriteMemory(persistence.readProject(id)),
     isHostScope: (scope: WindowId) => String(scope) === String(hostScope),
-    isPairedDeviceScope: (scope: WindowId) => String(scope) === String(deviceScope),
+    canConfirmScope,
     outsideContent: (id) => (id === taintedThreadId ? marked : undefined),
     uuid: uuidSequence(),
     now: () => Date.parse(now),
@@ -366,7 +369,7 @@ describe("octant_memory", () => {
 
   it("writes at Full access from a turn with nobody at a window, because no card is needed", async () => {
     await withProject(async ({ access, persistence }) => {
-      for (const scope of [hostScope, deviceScope]) {
+      for (const scope of [hostScope, restrictedDeviceScope]) {
         await expect(
           call(toolsFor(access, { windowId: scope, fullAccess: () => true }), {
             operation: "create",
@@ -472,9 +475,54 @@ describe("octant_memory", () => {
     });
   });
 
-  it("refuses writes from a turn with nobody at a window on this computer", async () => {
-    await withProject(async ({ access }) => {
-      for (const scope of [hostScope, deviceScope]) {
+  it("offers and confirms a Project memory card on a host-person-paired Full device with device actor attribution", async () => {
+    await withProject(async ({ access, persistence }) => {
+      const tools = toolsFor(access, { windowId: pairedFullScope });
+      const pending = call(tools, {
+        operation: "create",
+        memoryKind: "decision",
+        content: "Keep release notes short.",
+      });
+      await Promise.resolve();
+      const proposal = access.proposals.list(pairedFullScope)[0];
+      expect(proposal).toBeDefined();
+      if (proposal === undefined) throw new Error("Expected waiting proposal on paired device");
+      // Another scope cannot see or confirm this device's proposal.
+      expect(access.proposals.list(windowId)).toEqual([]);
+      const deviceActor = {
+        kind: "remote-device" as const,
+        actorId: String(pairedFullScope) as never,
+        deviceId: String(pairedFullScope) as never,
+      };
+      await expect(
+        access.proposals.decide(
+          pairedFullScope,
+          { proposalId: proposal.proposalId, decision: "confirm" },
+          deviceActor,
+        ),
+      ).resolves.toMatchObject({ kind: "project-memory-proposal-confirmed" });
+      await expect(pending).resolves.toMatchObject({ result: { status: "confirmed" } });
+      const entry = persistence.readProjectMemory(projectId).active[0];
+      expect(entry?.content).toBe("Keep release notes short.");
+      expect(entry?.author).toMatchObject({
+        kind: "remote-device",
+        deviceId: String(pairedFullScope),
+      });
+    });
+  });
+
+  it("refuses writes from a routine scope, a restricted or guest device, or a device revoked mid-turn", async () => {
+    let pairedCurrent = true;
+    await withProject(async ({ persistence, projects }) => {
+      const access = accessFor(
+        persistence,
+        projects,
+        true,
+        (scope) =>
+          String(scope) === String(windowId) ||
+          (pairedCurrent && String(scope) === String(pairedFullScope)),
+      );
+      for (const scope of [hostScope, restrictedDeviceScope]) {
         await expect(
           call(toolsFor(access, { windowId: scope }), {
             operation: "retract",
@@ -484,6 +532,16 @@ describe("octant_memory", () => {
         ).resolves.toMatchObject({ result: { reason: "nobody-to-confirm" } });
         expect(access.proposals.list(scope)).toEqual([]);
       }
+      const pairedTools = toolsFor(access, { windowId: pairedFullScope });
+      pairedCurrent = false;
+      await expect(
+        call(pairedTools, {
+          operation: "create",
+          memoryKind: "fact",
+          content: "After downgrade or revocation.",
+        }),
+      ).resolves.toMatchObject({ result: { reason: "nobody-to-confirm" } });
+      expect(access.proposals.list(pairedFullScope)).toEqual([]);
     });
   });
 

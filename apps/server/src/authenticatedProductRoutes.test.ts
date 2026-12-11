@@ -1276,6 +1276,62 @@ it("maps POST read-only preview routes to preview.open-authorized and leaves GET
   ).toBeUndefined();
 });
 
+it("keeps Project memory confirmation cards, one-use credential cards, and saved-command runs uncatalogued for restricted and guest devices", async () => {
+  const routes = [
+    ["GET", "/api/projects/memory/proposals"],
+    ["POST", "/api/projects/memory/proposals/decide"],
+    ["GET", "/api/credential-requests?threadId=00000000-0000-4000-8000-000000000020"],
+    ["POST", "/api/credential-requests"],
+    ["GET", "/api/secret-stores/command-bindings?projectId=00000000-0000-4000-8000-000000000021"],
+    ["POST", "/api/secret-stores/command-bindings"],
+  ] as const;
+
+  for (const [method, path] of routes) {
+    expect(classifyProductAction(new Request(`https://octant.example${path}`, { method }))).toBe(
+      undefined,
+    );
+  }
+
+  const dispatch = vi.fn(async () => Response.json({ ok: true }));
+  const product = createAuthenticatedProductDispatch({ dispatch });
+  const basePrincipal = {
+    kind: "remote-device" as const,
+    deviceId: "00000000-0000-4000-8000-000000000031" as never,
+    hostId: "00000000-0000-4000-8000-000000000032" as never,
+    sessionId: "00000000-0000-4000-8000-000000000033" as never,
+    credentialGeneration: 1,
+    origin: "https://octant.example",
+    protocolVersion: 1,
+    capabilityDigest: "digest",
+  };
+  const fullPerson = { ...basePrincipal, admittedBy: "host-person" as const };
+  const restrictedPrincipals = [
+    { ...basePrincipal, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+    {
+      ...basePrincipal,
+      admittedBy: "host-person" as const,
+      accessLevel: "approve-and-steer" as const,
+    },
+    { ...basePrincipal, admittedBy: "hub-roster" as const },
+  ];
+
+  for (const [method, path] of routes) {
+    const req = () =>
+      new Request(`https://octant.example${path}`, {
+        method,
+        ...(method === "POST"
+          ? { headers: { "content-type": "application/json" }, body: "{}" }
+          : {}),
+      });
+    const allowed = await product({ request: req(), principal: fullPerson });
+    expect(allowed?.status, `${method} ${path} full`).toBe(200);
+    for (const principal of restrictedPrincipals) {
+      const denied = await product({ request: req(), principal });
+      expect(denied?.status, `${method} ${path} restricted`).toBe(403);
+    }
+  }
+});
+
 it("refuses restricted, hub-introduced, and agent callers with 403 on Canvas mutations, tags, public links, design network, Project actions, and scratch commands while dispatching host-person devices", async () => {
   const routes: ReadonlyArray<readonly [string, string]> = [
     ["POST", "/api/projects/commands"],

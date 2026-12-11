@@ -5,6 +5,7 @@ import {
   decodeUtcTimestamp,
   decodeWorkThreadId,
   type CodeThread,
+  type WindowId,
   type WorkThread,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
@@ -88,6 +89,8 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<ProvidersWiring, "imageJobService" | "providerDataDirectory"> &
   Pick<WorkspaceWiring, "keptImageChoices" | "projectMemoryAccess"> & {
     readonly credentialRequests: CredentialRequests;
+    /** Whether a scope can answer a one-use credential card; defaults to live local windows. */
+    readonly credentialScopeCurrent?: (scopeId: WindowId) => boolean;
     readonly structuredOutputs?: StructuredOutputStore;
     readonly threadSecretFacts?: ThreadSecretTurnFacts;
     readonly agentRunLiveConversations?: Pick<AgentRunLiveConversationStore, "appendStatus">;
@@ -254,7 +257,9 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       operations: deps.credentialOperations,
       readParent: () => parentThread(host),
       windowCurrent: (windowId) =>
-        deps.windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
+        deps.credentialScopeCurrent !== undefined
+          ? deps.credentialScopeCurrent(windowId)
+          : deps.windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
       ...(secrets === undefined ? {} : { secrets, resources: childResources }),
       ...(credentialHost === undefined ? { allowCredentialTool: false } : {}),
     });
