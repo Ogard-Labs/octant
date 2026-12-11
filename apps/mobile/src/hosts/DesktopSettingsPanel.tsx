@@ -535,8 +535,9 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
     setRecipeBusy(true);
     setRecipeError(undefined);
     setRecipeNotice(undefined);
+    const acceptsKey = providerTakesKey(provider);
     const keyChange: DesktopRecipeKeyChange | undefined =
-      nextRecipe === null
+      nextRecipe === null || !acceptsKey
         ? undefined
         : removeKey
           ? { action: "remove" }
@@ -688,15 +689,17 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                         key={id}
                         accessibilityRole="button"
                         accessibilityState={{ selected: chosen }}
-                        onPress={() =>
+                        onPress={() => {
+                          setKeyInput("");
+                          setRemoveKey(false);
                           setDraft((current) => ({
                             ...current,
                             providerId: id,
                             placementId: defaultPlacementOf(entry),
                             machineId: "",
                             machineName: "",
-                          }))
-                        }
+                          }));
+                        }}
                         style={[styles.chip, chosen ? styles.chipSelected : null]}
                         testID={`mobile-desktop-provider-${id}`}
                       >

@@ -292,4 +292,43 @@ describe("DesktopSettingsPanel", () => {
       container.querySelector('[data-testid="mobile-desktop-network-error"]')?.textContent,
     ).toContain("does not allow outbound network");
   });
+
+  it("clears and omits an entered API key when switching to a keyless provider before saving", async () => {
+    const { transport, requests } = createTransport({ initialCap: 5_000 });
+    const container = await mount({ transport, actsAsHostPerson: true });
+
+    await act(async () => {
+      setInputValue(
+        container.querySelector('[data-testid="mobile-desktop-recipe-key"]') as HTMLInputElement,
+        "e2b_typed_before_switch",
+      );
+    });
+    await act(async () => {
+      (
+        container.querySelector('[data-testid="mobile-desktop-provider-cua-spaces"]') as HTMLElement
+      ).click();
+    });
+    await act(async () => {
+      (
+        container.querySelector('[data-testid="mobile-desktop-recipe-save"]') as HTMLElement
+      ).click();
+    });
+    await flush();
+
+    const saveCommand = requests.find((entry) => entry.path === "/api/projects/commands");
+    expect(saveCommand?.body).toEqual({
+      kind: "change-code-project-desktop-recipe",
+      projectId,
+      expectedVersion: 1,
+      recipe: {
+        providerId: "cua-spaces",
+        placementId: "this-computer",
+        screen: { width: 1280, height: 800 },
+        network: "none",
+        leaseMinutes: 30,
+        maximumLeaseMinutes: 240,
+        idleMinutes: 15,
+      },
+    });
+  });
 });
