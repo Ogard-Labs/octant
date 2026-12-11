@@ -1045,7 +1045,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 }
               />
             ) : null}
-            {props.project.type === "code" && props.onDesktopRecipeChange !== undefined ? (
+            {(props.project.type === "code" || props.project.type === "work") &&
+            props.onDesktopRecipeChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-desktop-recipe`}
                 label="Disposable desktop"

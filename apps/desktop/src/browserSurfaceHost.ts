@@ -648,6 +648,7 @@ interface OwnedSurface {
         highlight: {
           reading: boolean;
           shown: boolean;
+          domainsEnabled: boolean;
           attached: BrowserSurfaceViewPort["webContents"]["debugger"] | undefined;
         };
       }
@@ -713,6 +714,9 @@ interface OwnedSurface {
   /** When the owning window's card last asked for a picture, and whether one is being taken. */
   previewTakenAt: number;
   previewPending: boolean;
+  /** Serialized snapshot last sent to `lastPublishedWindow`, to drop redundant IPC updates. */
+  lastPublishedJson: string | undefined;
+  lastPublishedWindow: BrowserSurfaceShellWindowPort | undefined;
   /**
    * The person's embedded input in arrival order. It is separate from the
    * agent's action queue so the person's keys and releases never wait behind
@@ -1590,13 +1594,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       }
       agentDebuggers.add(client);
       selection.highlight.attached = client;
+      selection.highlight.domainsEnabled = false;
     }
     selection.highlight.reading = true;
     const armed = () => owned.pointSelection === selection && selection.state.status === "armed";
     void (async () => {
       try {
-        await client.sendCommand("DOM.enable");
-        await client.sendCommand("Overlay.enable");
+        if (!selection.highlight.domainsEnabled) {
+          await client.sendCommand("DOM.enable");
+          await client.sendCommand("Overlay.enable");
+          selection.highlight.domainsEnabled = true;
+        }
         const point = pagePointOf(view, x, y);
         const hit = await client.sendCommand("DOM.getNodeForLocation", {
           x: Math.floor(point.x),
@@ -1620,6 +1628,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         if (armed()) selection.highlight.shown = true;
         else void client.sendCommand("Overlay.hideHighlight").catch(() => undefined);
       } catch {
+        selection.highlight.domainsEnabled = false;
         /* The outline is a courtesy; picking still works without it. */
       } finally {
         selection.highlight.reading = false;
@@ -1635,7 +1644,14 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
 
   const publish = (contextId: string, owned: OwnedSurface): void => {
     if (owned.shellWindow === undefined || owned.shellWindow.isDestroyed()) return;
-    owned.shellWindow.webContents.send(stateChannel, readState(contextId, owned));
+    const state = readState(contextId, owned);
+    const serialized = JSON.stringify(state);
+    if (owned.lastPublishedWindow === owned.shellWindow && owned.lastPublishedJson === serialized) {
+      return;
+    }
+    owned.lastPublishedWindow = owned.shellWindow;
+    owned.lastPublishedJson = serialized;
+    owned.shellWindow.webContents.send(stateChannel, state);
   };
 
   /**
@@ -2470,17 +2486,20 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         }
       }
       // An action in flight keeps the surface until it ends; its end hands it back.
+      const selectionChanged =
+        priorSelection !== owned.pointSelection ||
+        owned.pointSelection?.state.status === "selected";
       if (owned.control === "agent") {
-        if (
-          priorSelection !== owned.pointSelection ||
-          owned.pointSelection?.state.status === "selected"
-        ) {
+        if (selectionChanged) {
           publish(contextId, owned);
         }
         return;
       }
+      const controlChanged = owned.control !== "user";
       owned.control = "user";
-      publish(contextId, owned);
+      if (controlChanged || selectionChanged) {
+        publish(contextId, owned);
+      }
     };
     view.webContents.on("before-input-event", gateUserInput);
     // App shortcuts belong to the window, not the page: with the page focused
@@ -3140,7 +3159,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           documentRevision: tab.documentRevision,
           expiresAt: Date.now() + 60_000,
           personInputs: undefined,
-          highlight: { reading: false, shown: false, attached: undefined },
+          highlight: { reading: false, shown: false, domainsEnabled: false, attached: undefined },
           shellWindow: owned.shellWindow,
           viewportBounds: { width: owned.lastBounds.width, height: owned.lastBounds.height },
         };
@@ -3569,6 +3588,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         for (const tab of owned.tabs) owned.shellWindow.contentView.removeChildView(tab.view);
       }
       owned.shellWindow = shellWindow;
+      owned.lastPublishedJson = undefined;
+      owned.lastPublishedWindow = undefined;
       owned.lastBounds = normalizeBounds(bounds);
       shellWindow.contentView.addChildView(contentsView(owned));
       contentsView(owned).setBounds(owned.lastBounds);
@@ -5182,6 +5203,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       waking: undefined,
       previewTakenAt: 0,
       previewPending: false,
+      lastPublishedJson: undefined,
+      lastPublishedWindow: undefined,
     };
     openTabView(input.contextId, owned, firstTabId);
     surfaces.set(input.contextId, owned);

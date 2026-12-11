@@ -1413,6 +1413,15 @@ async function writeDesktopBridgeProjection(): Promise<void> {
 
 const BRIDGE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+async function readStoredDesktopBridgeSecretAsync(directory: string): Promise<string | undefined> {
+  try {
+    const secret = (await readFile(resolve(directory, "octant-bridge-secret"), "utf8")).trim();
+    return BRIDGE_SECRET_PATTERN.test(secret) ? secret : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function readStoredDesktopBridgeSecret(directory: string): string | undefined {
   try {
     const secret = readFileSync(resolve(directory, "octant-bridge-secret"), "utf8").trim();
@@ -2162,15 +2171,26 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     createDesktopBrowserCredentialFill({ stores: linkedStores, surface: () => browserSurfaceHost }),
     backend.webSearchCredentials,
     backend.threadSecretCredentials,
+    backend.cloudMachineCredentials,
   );
 }
 
 async function resolveExistingHostAttachment(startingChild?: ChildProcess) {
   if (desktopWindowsHost !== undefined)
     return await attachWindowsDesktopHost(desktopWindowsHost, startingChild);
+  // While our own spawned server child is still starting up, skip probing for
+  // a competing host on every poll tick; if another owner wins, our child exits
+  // and this check runs immediately on exit.
+  if (
+    startingChild !== undefined &&
+    startingChild.exitCode === null &&
+    startingChild.signalCode === null
+  ) {
+    return undefined;
+  }
   return await resolveStableHostAttachment({
     readReceipt: () => readHostInfoReceipt(desktopPosixHostPaths()),
-    readBridgeSecret: () => readStoredDesktopBridgeSecret(desktopDataDirectory),
+    readBridgeSecret: () => readStoredDesktopBridgeSecretAsync(desktopDataDirectory),
     probeReceipt: (receipt) =>
       probeHostInfoReceipt({
         receipt,
@@ -2301,11 +2321,16 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
     desktopWindowsHost?.startup.servicePolicy ??
       new ServicePolicyStore({ path: desktopPosixHostPaths().servicePolicyPath }),
   );
-  if (desktopWindowsHost === undefined) await prepareHostRuntimePaths(desktopPosixHostPaths());
   const root = repositoryRoot();
-  const portReservation = await reserveLoopbackPort(
-    resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort),
-  );
+  // Prepare runtime paths, reserve a collision-free loopback port, and clear
+  // the browser download hold folder concurrently before broker startup.
+  const [, portReservation, browserDownloadRoot] = await Promise.all([
+    desktopWindowsHost === undefined
+      ? prepareHostRuntimePaths(desktopPosixHostPaths())
+      : Promise.resolve(),
+    reserveLoopbackPort(resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort)),
+    prepareBrowserDownloadHoldRoot("desktop").catch(() => undefined),
+  ]);
   const serverUrl = resolveManagedServerUrl({
     needsServerStart: true,
     activeServerUrl: undefined,
@@ -2329,11 +2354,6 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
   });
   desktopHostLaunch = launch;
   try {
-    // Files held for the agent are cleared when the app starts; if the folder
-    // cannot be made private, an agent's downloads simply stay blocked.
-    const browserDownloadRoot = await prepareBrowserDownloadHoldRoot("desktop").catch(
-      () => undefined,
-    );
     browserSurfaceHost ??= createBrowserSurfaceHost({
       ...(browserDownloadRoot === undefined ? {} : { downloadRoot: browserDownloadRoot }),
       personDownloadsFolder: app.getPath("downloads"),
@@ -2482,14 +2502,15 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         : undefined;
     if (nextSimulatorHelpers !== undefined)
       launch.acquired({ simulatorHelpers: nextSimulatorHelpers });
-    // Start independent local HTTP brokers concurrently so cold launch pays
-    // the slowest broker rather than the sum of all four, waiting for all
-    // broker startups to settle before any rollback begins.
+    // Start all independent local HTTP brokers (including credentials) concurrently
+    // so cold launch pays the slowest broker rather than the sum of all five, waiting
+    // for all broker startups to settle before any rollback begins.
     const {
       browserBroker: nextBrowserRuntimeBroker,
       computerBroker: nextComputerBroker,
       simulatorBroker: nextDeviceBroker,
       avdBroker: nextServeAvdBroker,
+      credentialBroker: nextCredentialBroker,
     } = await startDesktopHostBrokers(launch, {
       startBrowserBroker: () => startBrowserRuntimeBroker(surfaceHost, profileStore, appIsQuitting),
       startComputerBroker: () => startComputerUseBroker(nextComputerService),
@@ -2498,10 +2519,12 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
           ? undefined
           : () => startSimulatorDeviceBroker(nextSimulatorHelpers),
       startAvdBroker: () => startServeAvdBroker(nextManagedToolService),
+      startCredentialBroker: startDesktopCredentialBroker,
     });
-    const { broker, server: child } = await startDesktopHostServer(launch, {
-      startBroker: startDesktopCredentialBroker,
-      startServer: (broker) => {
+    const { server: child } = await startDesktopHostServer(launch, {
+      startBroker: async () => undefined,
+      startServer: () => {
+        const broker = nextCredentialBroker;
         const sandboxScopePath = resolveDesktopNativeHelperPath(
           {
             packaged: app.isPackaged,
@@ -2599,7 +2622,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
     // pipe() honours backpressure while process.stderr is healthy and falls
     // back to tail-only draining if process.stderr closes with EPIPE.
     forwardStderrWithTail(child.stderr, process.stderr, serverStderr);
-    credentialBroker = broker;
+    credentialBroker = nextCredentialBroker;
     browserRuntimeBroker = nextBrowserRuntimeBroker;
     computerUseService = nextComputerService;
     managedToolService = nextManagedToolService;
@@ -2856,18 +2879,12 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       : { developmentUrl: process.env.OCTANT_WEB_URL }),
   });
   markHostInteraction("server", "renderer-preconnect-started");
-  if (host.ownership === "desktop-owned") {
-    await writeDesktopBridgeProjection();
-  }
-  ensureHostTray();
-  ensureKeepAwake();
-  ensureDesktopRemoteUpdate();
-  // Host admission already proved readiness. Menu-bar activity and fleet data
-  // may refresh beside native state and window authority preparation instead
-  // of adding another loopback round trip to first paint.
-  void refreshHostActivity().catch((error: unknown) => {
-    logQuitProblem(`Octant could not refresh host activity at launch: ${String(error)}`);
-  });
+  // Overlap bridge-secret disk projection with loading native window state and
+  // registering window authority; background pollers and tray start once the
+  // window reaches `ready-to-show` so startup never contends with first paint.
+  const bridgeProjectionReady =
+    host.ownership === "desktop-owned" ? writeDesktopBridgeProjection() : Promise.resolve();
+  void bridgeProjectionReady.catch(() => undefined);
 
   nativeStateStore = stateStore;
   const state = await loadedState;
@@ -2898,12 +2915,15 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   let rendererIdentity: string | undefined;
   await projectWindowLifecycle.open({
     register: async () => {
-      const authority = await createProjectWindowAuthority({
-        desktopBridgeSecret,
-        serverUrl,
-        windowId: state.windowId,
-        appQuitting: appIsQuitting,
-      });
+      const [authority] = await Promise.all([
+        createProjectWindowAuthority({
+          desktopBridgeSecret,
+          serverUrl,
+          windowId: state.windowId,
+          appQuitting: appIsQuitting,
+        }),
+        bridgeProjectionReady,
+      ]);
       rendererIdentity = authority.rendererIdentity;
       return authority;
     },
@@ -3137,6 +3157,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         markHostInteraction("native-window", "ready-to-show");
         if (state.maximized) window.maximize();
         window.show();
+        schedulePostShowBackgroundServices();
       });
       reportWindowFullScreen(window);
       reportWindowActive(window);
@@ -3744,8 +3765,8 @@ function ensureHostTray(): void {
   updateHostTray();
   if (hostStatusPoll === undefined) {
     // The tray is often the only visible surface, so it cannot stop probing
-    // when every window is closed. It can probe less often: 2 s while a window
-    // is visible, 10 s when the app is only in the menu bar.
+    // when every window is closed. Probe every 5 s while a window is visible,
+    // and every 15 s when the app is only in the menu bar.
     let idleTicks = 0;
     let probing = false;
     hostStatusPoll = setInterval(() => {
@@ -3754,14 +3775,14 @@ function ensureHostTray(): void {
         idleTicks = 0;
       } else {
         idleTicks += 1;
-        if (idleTicks % 5 !== 0) return;
+        if (idleTicks % 3 !== 0) return;
       }
       if (probing) return;
       probing = true;
       void refreshHostActivity().finally(() => {
         probing = false;
       });
-    }, 2_000);
+    }, 5_000);
     hostStatusPoll.unref?.();
   }
 }
@@ -6226,6 +6247,29 @@ function disposeDesktopRemoteUpdate(): void {
   controller?.dispose();
 }
 
+let deferredDesktopPeerOwnership: (() => void) | undefined;
+let postShowBackgroundServicesStarted = false;
+
+/**
+ * Starts non-critical background pollers, the menu-bar tray, and packaged peer
+ * ownership once the first window is visible (deferred off the cold-start path
+ * so native bundle validation and loopback polls never delay first paint).
+ */
+function schedulePostShowBackgroundServices(): void {
+  if (postShowBackgroundServicesStarted || preparingQuit || quitPrepared) return;
+  postShowBackgroundServicesStarted = true;
+  setImmediate(() => {
+    if (preparingQuit || quitPrepared) return;
+    ensureHostTray();
+    ensureKeepAwake();
+    ensureDesktopRemoteUpdate();
+    deferredDesktopPeerOwnership?.();
+    void refreshHostActivity().catch((error: unknown) => {
+      logQuitProblem(`Octant could not refresh host activity at launch: ${String(error)}`);
+    });
+  });
+}
+
 let keepHostAfterWindowClose = false;
 function rememberBackgroundHost(state: BackgroundHostState): BackgroundHostState {
   if (state.status === "available" && state.failure !== "background-service") {
@@ -6630,19 +6674,11 @@ function startDesktopInstance(): void {
             logQuitProblem(`Octant could not read its startup setting: ${String(error)}`);
           });
       }
-      if (withoutWindow) {
-        if (process.platform === "darwin") app.dock?.hide();
-        // The background service's host has no Nightly client to wait for: it
-        // runs until an explicit quit. Only a Nightly-owned launch arms the
-        // first-window grace that stops the host when no client arrives.
-        const waitForFirstNightlyWindow =
-          launch.backgroundService === true
-            ? () => {}
-            : desktopClientLifetime.firstNightlyWindowWait();
-        await startHostFromMenu();
-        waitForFirstNightlyWindow();
-      }
-      if (!preparingQuit && !quitPrepared && applicationIdentity.flavor === "stable") {
+      let peerOwnershipStarted = false;
+      const ensureDesktopPeerOwnership = async (): Promise<void> => {
+        if (peerOwnershipStarted || preparingQuit || quitPrepared) return;
+        if (applicationIdentity.flavor !== "stable") return;
+        peerOwnershipStarted = true;
         const linux = app.isPackaged && process.platform === "linux";
         if (linux) await prepareLinuxPeerEndpoint();
         const native = loadDesktopPeerStatus({
@@ -6687,12 +6723,35 @@ function startDesktopInstance(): void {
               },
             });
         }
+      };
+      deferredDesktopPeerOwnership = () => {
+        void ensureDesktopPeerOwnership().catch((error: unknown) => {
+          logQuitProblem(`Octant could not register desktop peer status: ${String(error)}`);
+        });
+      };
+      if (withoutWindow) {
+        if (process.platform === "darwin") app.dock?.hide();
+        // The background service's host has no Nightly client to wait for: it
+        // runs until an explicit quit. Only a Nightly-owned launch arms the
+        // first-window grace that stops the host when no client arrives.
+        const waitForFirstNightlyWindow =
+          launch.backgroundService === true
+            ? () => {}
+            : desktopClientLifetime.firstNightlyWindowWait();
+        await startHostFromMenu();
+        waitForFirstNightlyWindow();
+        await ensureDesktopPeerOwnership();
       }
       installApplicationMenu();
       // macOS can emit activate during the initial launch. Once the host is
       // ready, a Dock reopen is an explicit request for a window.
       app.on("activate", requestActiveWindow);
-      if (!withoutWindow || windowRequestedBeforeReady) await requestActiveWindow();
+      if (!withoutWindow || windowRequestedBeforeReady) {
+        await requestActiveWindow();
+        // Ensure peer ownership and background services still start even if
+        // `requestActiveWindow()` exited early without emitting `ready-to-show`.
+        schedulePostShowBackgroundServices();
+      }
     })
     .catch(handleFatalStartup);
 }

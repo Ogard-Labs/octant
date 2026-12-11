@@ -23,6 +23,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <string>
+#include <sys/eventfd.h>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -329,7 +330,7 @@ struct Server {
   std::mutex lock;
   std::atomic<bool> stopping = false, finished = true;
   bool status_enabled = false, windows_enabled = false;
-  int listen_fd = -1, lock_fd = -1;
+  int listen_fd = -1, lock_fd = -1, wake_fd = -1;
   std::string version;
   std::thread worker;
 #ifndef OCTANT_PEER_LINUX_TEST
@@ -447,6 +448,7 @@ void answer(const std::shared_ptr<Server> &owned, Connection &connection,
 }
 
 void serve(std::shared_ptr<Server> owned, int listener) {
+  const int wake_fd = owned->wake_fd;
   std::vector<Connection> connections;
   std::map<std::string, bool> peers;
   auto revoke = [&](const std::string &key) {
@@ -479,12 +481,23 @@ void serve(std::shared_ptr<Server> owned, int listener) {
     connections.erase(connections.begin() + static_cast<long>(index));
   };
   while (!owned->stopping) {
+    int poll_timeout_ms = wake_fd >= 0 ? -1 : 50;
+    const auto now = Clock::now();
     for (auto it = connections.begin(); it != connections.end();) {
       if (!it->validated && expired(it->first_request)) {
         close(it->fd);
         it = connections.erase(it);
-      } else
+      } else {
+        if (!it->validated) {
+          const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     it->first_request - now)
+                                     .count();
+          const int bounded = remaining <= 1 ? 1 : static_cast<int>(std::min<long long>(remaining, 60000));
+          if (poll_timeout_ms < 0 || bounded < poll_timeout_ms)
+            poll_timeout_ms = bounded;
+        }
         ++it;
+      }
     }
     std::vector<pollfd> watches;
     watches.push_back({listener, POLLIN, 0});
@@ -493,11 +506,22 @@ void serve(std::shared_ptr<Server> owned, int listener) {
       watches.push_back({connection.validated ? connection.peer.pidfd : -1,
                          POLLIN, 0});
     }
-    const int ready = poll(watches.data(), watches.size(), 100);
+    const size_t connection_watches_end = watches.size();
+    if (wake_fd >= 0)
+      watches.push_back({wake_fd, POLLIN, 0});
+    const int ready = poll(watches.data(), watches.size(), poll_timeout_ms);
     if (ready < 0 && errno != EINTR)
       break;
     if (ready <= 0)
       continue;
+    if (wake_fd >= 0 && (watches.back().revents & (POLLIN | POLLERR | POLLHUP))) {
+      uint64_t drained = 0;
+      if (read(wake_fd, &drained, sizeof(drained)) < 0) {
+        // Non-blocking eventfd drain; ignore EAGAIN/EINTR.
+      }
+      if (owned->stopping)
+        break;
+    }
     // Exited peers first: their leases end before any new request is read.
     std::vector<std::string> exited;
     for (size_t index = 0; index < connections.size(); ++index)
@@ -508,7 +532,7 @@ void serve(std::shared_ptr<Server> owned, int listener) {
       revoke(key);
     for (size_t index = 0; index < connections.size();) {
       const auto events = [&] {
-        for (size_t at = 1; at < watches.size(); at += 2)
+        for (size_t at = 1; at < connection_watches_end; at += 2)
           if (watches[at].fd == connections[index].fd)
             return watches[at].revents;
         return short(0);
@@ -631,8 +655,16 @@ Result ensure_server(const std::shared_ptr<Server> &owned) {
     close(lock_fd);
     return {};
   }
+  const int wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+  if (wake_fd < 0) {
+    close(listener);
+    unlink(socket_path.c_str());
+    close(lock_fd);
+    return {};
+  }
   owned->listen_fd = listener;
   owned->lock_fd = lock_fd;
+  owned->wake_fd = wake_fd;
   owned->version = version;
   owned->finished = false;
   try {
@@ -640,7 +672,9 @@ Result ensure_server(const std::shared_ptr<Server> &owned) {
   } catch (...) {
     owned->listen_fd = -1;
     owned->lock_fd = -1;
+    owned->wake_fd = -1;
     owned->finished = true;
+    close(wake_fd);
     close(listener);
     unlink(socket_path.c_str());
     close(lock_fd);
@@ -657,6 +691,12 @@ Result release_server(const std::shared_ptr<Server> &owned, Deadline deadline) {
     if (owned->status_enabled || owned->windows_enabled || owned->listen_fd < 0)
       return {"closed", {}, {}};
     owned->stopping = true;
+    if (owned->wake_fd >= 0) {
+      const uint64_t one = 1;
+      if (write(owned->wake_fd, &one, sizeof(one)) < 0) {
+        // Non-blocking wake signal; server will still observe owned->stopping.
+      }
+    }
     for (const auto &[id, pending] : owned->pending) {
       (void)id;
       pending->changed.notify_all();
@@ -676,6 +716,10 @@ Result release_server(const std::shared_ptr<Server> &owned, Deadline deadline) {
   owned->listen_fd = -1;
   close(owned->lock_fd);
   owned->lock_fd = -1;
+  if (owned->wake_fd >= 0) {
+    close(owned->wake_fd);
+    owned->wake_fd = -1;
+  }
   return {"closed", {}, {}};
 }
 
