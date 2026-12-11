@@ -342,7 +342,7 @@ describe("a thread started with No project", () => {
     });
   });
 
-  it("refuses an agent or routine asking for one, a paired device, and a host with no scratch folders", async () => {
+  it("refuses an agent, routine, unverified remote device, and a host with no scratch folders", async () => {
     const fixture = fixtureService({ scratchFolders: port() });
     // Agent tools ask the Project service with no actor at all.
     await expect(fixture.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject(
@@ -364,15 +364,19 @@ describe("a thread started with No project", () => {
     await expect(
       fixture.service.executeProject(ROUTINE_HOST_SCOPE_ID, create(scratchId), person),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    const deviceActor = eventActorForPrincipal({
+      kind: "remote-device",
+      deviceId: "00000000-0000-4000-8000-0000000000aa",
+    });
+    // A remote device actor without confirmed actsAsHostPerson fails closed.
     await expect(
-      fixture.service.executeProject(
-        windowId,
-        create(scratchId),
-        eventActorForPrincipal({
-          kind: "remote-device",
-          deviceId: "00000000-0000-4000-8000-0000000000aa",
-        }),
-      ),
+      fixture.service.executeProject(windowId, create(scratchId), deviceActor),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    // Even with actsAsHostPerson, a routine host scope stays refused.
+    await expect(
+      fixture.service.executeProject(ROUTINE_HOST_SCOPE_ID, create(scratchId), deviceActor, {
+        actsAsHostPerson: true,
+      }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     const without = fixtureService({});
     await expect(
@@ -380,6 +384,46 @@ describe("a thread started with No project", () => {
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
     expect(fixture.append).not.toHaveBeenCalled();
     expect(readdirSync(base)).toEqual([]);
+  });
+
+  it("admits scratch folder creation and promotion for a host-person paired device and records the device actor", async () => {
+    const fixture = fixtureService({ scratchFolders: port() });
+    const deviceActor = eventActorForPrincipal({
+      kind: "remote-device",
+      deviceId: "00000000-0000-4000-8000-0000000000aa",
+    });
+    const created = await fixture.service.executeProject(windowId, create(scratchId), deviceActor, {
+      actsAsHostPerson: true,
+    });
+    expect(created).toMatchObject({
+      kind: "scratch-project-created",
+      project: { id: scratchId, origin: "scratch", type: "work" },
+    });
+    if (created.kind !== "scratch-project-created") throw new Error("Expected a scratch Project");
+    expect(fixture.append.mock.calls.at(-1)?.[0].events[0]).toMatchObject({
+      eventName: "project.created@1",
+      actor: deviceActor,
+    });
+
+    const promoted = await fixture.service.executeProject(
+      windowId,
+      {
+        kind: "promote-scratch-project",
+        projectId: scratchId,
+        expectedVersion: created.project.version,
+        name: "Phone trip",
+      },
+      deviceActor,
+      { actsAsHostPerson: true },
+    );
+    expect(promoted).toMatchObject({
+      kind: "scratch-project-promoted",
+      project: { name: "Phone trip" },
+    });
+    expect(fixture.append.mock.calls.at(-1)?.[0].events[0]).toMatchObject({
+      eventName: "project.scratch-promoted@1",
+      actor: deviceActor,
+    });
   });
 
   it("turns into a Project in place: same folder, binding and binding history, the scratch mark gone", async () => {

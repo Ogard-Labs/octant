@@ -3,12 +3,15 @@ import { decodeWorkRequest } from "@octant/contracts";
 import {
   answerMobileWorkQuestion,
   dismissMobileWorkQuestion,
+  createMobileScratchProject,
   createMobileWorkFromPrompt,
   createMobileWorkThread,
+  fetchMobileProjectSummary,
   fetchMobileWorkProjects,
   listMobileWorkProjects,
   listMobileWorkRequests,
   loadMobileWorkThread,
+  promoteMobileScratchProject,
   resolveMobileWorkApproval,
   loadMobileWorkTranscript,
   sendMobileWorkTurn,
@@ -60,8 +63,147 @@ describe("mobile work create", () => {
         projectId,
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
       },
     ]);
+  });
+
+  it("carries scratch origin, saved actions, and developer tools flag on active Work projects", () => {
+    const action = {
+      id: "40000000-0000-4000-8000-000000000011",
+      name: "Build report",
+      command: "bun run report",
+      directory: ".",
+    };
+    expect(
+      listMobileWorkProjects([
+        {
+          ...workSummary,
+          origin: "scratch",
+          actions: [action],
+          developerTools: { enabled: true },
+        },
+      ] as never),
+    ).toEqual([
+      {
+        projectId,
+        name: "Atlas Work",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
+        origin: "scratch",
+        actions: [action],
+        developerToolsEnabled: true,
+      },
+    ]);
+  });
+
+  it("creates and promotes a scratch folder Work project and maps host refusals", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const bindingHistory = [
+      {
+        revisionId: "30000000-0000-4000-8000-000000000001",
+        revision: 1,
+        currentBinding: { canonicalRoot: "/tmp/atlas" },
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+        changedAt: now,
+      },
+    ];
+    const scratchSummary = { ...workSummary, origin: "scratch" as const, version: 1 };
+    const { bindingRevisionId: _ignored1, ...workProjectBase } = workSummary;
+    const scratchProject = {
+      ...workProjectBase,
+      origin: "scratch" as const,
+      version: 1,
+      bindingHistory,
+    };
+    const promotedProject = {
+      ...workProjectBase,
+      name: "Trip plan",
+      version: 2,
+      bindingHistory,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async ({ method, path, body }) => {
+        if (method === "GET" && path === "/api/projects/bootstrap") {
+          return Response.json({
+            active: [scratchSummary],
+            archived: [],
+            availability: [],
+            memory: [],
+          });
+        }
+        const parsed = JSON.parse(String(body ?? "{}")) as Record<string, unknown>;
+        sent.push(parsed);
+        if (parsed.kind === "create-scratch-project") {
+          return Response.json({
+            kind: "scratch-project-created",
+            project: scratchProject,
+            warning: "This thread's folder is inside a Git repository.",
+          });
+        }
+        return Response.json({ kind: "scratch-project-promoted", project: promotedProject });
+      }),
+    };
+
+    const created = await createMobileScratchProject(transport, {
+      title: "Plan trip",
+      projectId,
+    });
+    expect(created).toEqual({
+      status: "created",
+      project: {
+        projectId,
+        name: "Atlas Work",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
+        origin: "scratch",
+      },
+      warning: "This thread's folder is inside a Git repository.",
+    });
+
+    const summary = await fetchMobileProjectSummary(transport, projectId);
+    expect(summary?.version).toBe(1);
+
+    const promoted = await promoteMobileScratchProject(transport, {
+      projectId,
+      expectedVersion: 1,
+      name: "Trip plan",
+      initializeGit: true,
+    });
+    expect(promoted).toEqual({
+      status: "promoted",
+      project: {
+        projectId,
+        name: "Trip plan",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 2,
+      },
+    });
+    expect(sent[1]).toMatchObject({
+      kind: "promote-scratch-project",
+      projectId,
+      expectedVersion: 1,
+      name: "Trip plan",
+      initializeGit: true,
+    });
+
+    const refusedTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify({ category: "unauthorized", message: "Not allowed" }), {
+            status: 403,
+          }),
+      ),
+    };
+    expect(
+      await createMobileScratchProject(refusedTransport, { title: "Plan trip", projectId }),
+    ).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: "Not allowed",
+    });
   });
 
   it("fetches projects, creates a work thread on the host, and sends the prompt as its first turn", async () => {
@@ -123,6 +265,7 @@ describe("mobile work create", () => {
         projectId,
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
       },
     ]);
     const row = await createMobileWorkFromPrompt({

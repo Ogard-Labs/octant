@@ -49,10 +49,12 @@ export function listMobileThreadTools(input: {
   readonly mode: MobileInboxMode;
   readonly actsAsHostPerson: boolean;
   readonly projectId: string | undefined;
-}): ReadonlyArray<"terminal" | "page" | "import-html"> {
+  readonly hasSavedActions?: boolean;
+}): ReadonlyArray<"actions" | "terminal" | "page" | "import-html"> {
   if (!input.actsAsHostPerson) return [];
   if (input.mode === "chat") return ["import-html"];
-  return input.projectId === undefined ? [] : ["terminal", "page"];
+  if (input.projectId === undefined) return [];
+  return input.hasSavedActions === true ? ["actions", "terminal", "page"] : ["terminal", "page"];
 }
 
 /** `+42 −12`, the desktop's diffstat, with a true minus sign. */
