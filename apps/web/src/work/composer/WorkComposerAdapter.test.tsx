@@ -1,7 +1,7 @@
 import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -166,24 +166,31 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context at the start of the bottom row inside the composer's box", () => {
+  it("carries host and Project context in the integrated top strip inside the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
     const surface = container.querySelector(".thread-composer__surface");
+    const topContext = container.querySelector(".composer-top-context");
     const tray = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
 
     expect(frame).not.toBeNull();
     expect(tray).not.toBeNull();
-    if (frame === null || surface === null || tray === null || row === null) {
+    if (
+      frame === null ||
+      surface === null ||
+      topContext === null ||
+      tray === null ||
+      row === null
+    ) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The chips lead the bottom control row inside the box the person types in.
+    // Destination context sits in the integrated top strip above the prompt.
     expect(surface.contains(tray)).toBe(true);
-    expect(row.querySelector(".composer-row__leading")?.contains(tray)).toBe(true);
+    expect(topContext.contains(tray)).toBe(true);
     expect(
       tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_PRECEDING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(tray.textContent).toContain("No folder");
     expect(tray.querySelector(".host-selector--environment")).not.toBeNull();

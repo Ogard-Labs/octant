@@ -181,6 +181,7 @@ import {
   harnessAutoReviewEffective,
   hostProviderTurnRefusal,
   threadToolStepLimit,
+  workCoordinatorTurnAccess,
   workThreadAccessOf,
   workTurnCapabilityFacts,
   projectExtraFolderRoots,
@@ -716,6 +717,13 @@ export interface WorkTurnServiceDependencies {
   readonly octantInstructionBlocks?: (input: {
     readonly thread: WorkThread;
   }) => ReadonlyArray<OctantInstructionsBlock>;
+  /**
+   * Host-written roster and worker state notices for a designated Work
+   * coordinator's turn; absent for ordinary Work threads.
+   */
+  readonly coordinatorContext?: (threadId: string) => string | undefined;
+  /** Whether the thread is currently its Work Project's designated coordinator. */
+  readonly isCoordinatorThread?: (threadId: string) => boolean;
   readonly nativeHarness?: {
     readonly contextFor: (scope: NativeHarnessTurnScope) => ReadonlyArray<ProviderContextBlock>;
     /** The turn's record of tool calls about to take effect (toolEffects/toolEffectLedger.ts). */
@@ -946,6 +954,8 @@ export class WorkTurnService {
   readonly #personMemoryBlock: WorkTurnServiceDependencies["personMemoryBlock"];
   readonly #markTurnTyped: WorkTurnServiceDependencies["markTurnTyped"];
   readonly #octantInstructionBlocks: WorkTurnServiceDependencies["octantInstructionBlocks"];
+  readonly #coordinatorContext: WorkTurnServiceDependencies["coordinatorContext"];
+  readonly #isCoordinatorThread: WorkTurnServiceDependencies["isCoordinatorThread"];
   readonly #spendCeiling: WorkTurnServiceDependencies["spendCeiling"];
   readonly #spendReservations = new Map<
     string,
@@ -1041,6 +1051,8 @@ export class WorkTurnService {
     this.#personMemoryBlock = dependencies.personMemoryBlock;
     this.#markTurnTyped = dependencies.markTurnTyped;
     this.#octantInstructionBlocks = dependencies.octantInstructionBlocks;
+    this.#coordinatorContext = dependencies.coordinatorContext;
+    this.#isCoordinatorThread = dependencies.isCoordinatorThread;
     this.#spendCeiling = dependencies.spendCeiling;
     this.#onTurnRequested = dependencies.onTurnRequested;
     this.#onReportAdmitted = dependencies.onReportAdmitted;
@@ -1908,12 +1920,17 @@ export class WorkTurnService {
     // routine's level never overrides a Plan thread: its run is a Plan turn,
     // as a message the person queued there would be. It is journaled with the
     // turn and is what the provider session starts with.
-    const turnAccess =
+    const baseAccess =
       options?.runLevel !== undefined && thread?.access !== "plan"
         ? options.runLevel
         : options?.accessCeiling === undefined
           ? (thread?.access ?? DEFAULT_WORK_ACCESS)
           : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+    const turnStrict = this.#resolveStrict?.(String(command.threadId)) ?? true;
+    const turnAccess =
+      this.#isCoordinatorThread?.(String(command.threadId)) === true
+        ? workCoordinatorTurnAccess(baseAccess, turnStrict)
+        : baseAccess;
     // Judged at that level, not only the thread's stored one, before anything
     // is journaled or started: on a host without Octant's sandbox a turn below
     // Full access runs with the provider's own approvals, and only Strict and
@@ -2717,6 +2734,24 @@ export class WorkTurnService {
         ...octantInstructionsContributions(
           thread === undefined ? [] : (this.#octantInstructionBlocks?.({ thread }) ?? []),
         ),
+        ...(() => {
+          const roster =
+            thread === undefined || options?.runtimeTurn === true
+              ? undefined
+              : this.#coordinatorContext?.(String(command.threadId));
+          return roster === undefined
+            ? []
+            : [
+                {
+                  text: roster,
+                  sourceKind: "instruction" as const,
+                  referenceId: `work-coordinator-roster:${String(command.threadId)}`,
+                  category: "octant-policy" as const,
+                  posture: "required" as const,
+                  block: { kind: "turn-instructions" as const, text: roster },
+                },
+              ];
+        })(),
       ];
       const personMemoryFor = (startsFreshSession: boolean) =>
         personMemoryContributions(

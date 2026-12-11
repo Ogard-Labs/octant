@@ -907,6 +907,10 @@ export interface WorkThreadWorkspaceProps {
   readonly onThreadUpdated?: (thread: WorkThread) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
+  /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
+  readonly coordinatorWorkers?: ReactNode;
+  /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
+  readonly coordinatorAsks?: ReactNode;
   /** Opens a file cited in a reply in this thread's Files tool. */
   readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly draftStore?: ComposerThreadDraftStore;
@@ -4174,6 +4178,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       )}
                     </div>
                   )}
+                  {props.coordinatorWorkers}
                 </>
               }
             />
@@ -4366,6 +4371,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               threadKind="work-thread"
               turnActive={turnRunning}
             />
+            {readOnly ? null : props.coordinatorAsks}
           </PendingRequests>
           {readOnly ? (
             <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />

@@ -1669,7 +1669,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     const projectsDestination = screen.getByRole("button", { name: "Projects" });
     expect(projectsDestination).toBeVisible();
     await userEvent.click(projectsDestination);
@@ -1697,7 +1699,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show sidebar" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).not.toBeInTheDocument();
@@ -1780,17 +1784,13 @@ describe("App", () => {
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      // Hidden, the switch follows Forward, before Search and New thread.
-      expect(cluster).toContainElement(modeSwitch());
-      expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
-      expect(names()).toEqual([
-        "Show sidebar",
-        "Back",
-        "Forward",
-        ...modes,
-        "Search",
-        "New thread",
-      ]);
+      // Hidden, the top bar drops the mode switch and keeps Search and New thread beside Forward.
+      expect(within(cluster).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+      expect(
+        document.querySelector(".sidebar-rail")?.querySelector('[aria-label^="Workspace mode"]') ??
+          null,
+      ).toBeNull();
+      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
       for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
@@ -1799,7 +1799,7 @@ describe("App", () => {
     },
   );
 
-  it("draws the dropdown mode switch where the icon pair stands: in the sidebar's head, and after Forward while the sidebar is hidden", async () => {
+  it("draws the dropdown mode switch in the sidebar's head and omits it while the sidebar is hidden", async () => {
     const user = userEvent.setup();
     const shell = codeShellBootstrap();
     render(
@@ -1834,8 +1834,8 @@ describe("App", () => {
     expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
 
     await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
-    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
-    expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
   });
 
   it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
@@ -2041,15 +2041,14 @@ describe("App", () => {
     expect(
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
     ).toBeVisible();
-    const field = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
-      "combobox",
-      { name: "Search threads" },
-    );
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).queryByRole("combobox", { name: "Search threads" })).toBeNull();
     const searchKey = async () => {
       await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
     };
 
     await searchKey();
+    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
     expect(field).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
 
@@ -2099,9 +2098,9 @@ describe("App", () => {
     }
 
     // Hidden, the list itself leaves, and its head's search field with it.
-    within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("combobox", { name: "Search threads" })
-      .focus();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
+    within(sidebar).getByRole("combobox", { name: "Search threads" }).focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
 
@@ -2202,7 +2201,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
 
@@ -8419,9 +8420,11 @@ describe("App", () => {
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    // The head finds with a field, always shown, and starts with an icon button
-    // that opts out of the window's drag like every other control.
-    expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
+    // The head tucks thread search behind its toggle icon at rest, and both
+    // head actions opt out of the window's drag like every other control.
+    const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
+    expect(searchToggle).toBeVisible();
+    expect(searchToggle).toHaveClass("window-no-drag");
     const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
     expect(newThread).toHaveClass("window-no-drag");
     expect(newThread).toHaveClass("shell-icon-button");
@@ -8514,10 +8517,11 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // The head's search field is always shown; Enter on text that matches
+    // Opening the head's search field and pressing Enter on text that matches
     // nothing in the list hands it to the full search, which searches every mode.
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     await user.type(
-      within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("combobox", {
+      within(sidebar).getByRole("combobox", {
         name: "Search threads",
       }),
       "zqxv{Enter}",

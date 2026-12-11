@@ -25,6 +25,7 @@ import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import {
+  RemoteCodePullRequest,
   RemoteCodeReview,
   RemoteCodeSimulator,
   RemoteCodeTerminal,
@@ -52,6 +53,7 @@ import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import {
   canvasClientFor,
   externalContentClientFor,
+  toolCallRecordsClientFor,
   type ExternalContentClientSource,
   type RemoteProductClients,
   type RemoteProductPort,
@@ -75,6 +77,7 @@ import {
   type ReplyDetailSource,
   type ReplyDetailThread,
 } from "../transcript/replyDetail";
+import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -160,6 +163,14 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
     props.mode,
     props.actsAsHostPerson === true,
   );
+  const toolCallRecordsClient = useMemo(
+    () =>
+      toolCallRecordsClientFor(
+        props.clients,
+        props.actsAsHostPerson === true && props.readOnly !== true,
+      ),
+    [props.clients, props.actsAsHostPerson, props.readOnly],
+  );
   return (
     <VideoClientContext.Provider
       value={
@@ -171,9 +182,11 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
       <ConversationInputClientContext.Provider value={props.clients.conversationInputs}>
         <ReplyDetailSourceContext.Provider value={replyDetail}>
           <ReplyDetailContext.Provider value={replyDetail.reading.defaultLevel}>
-            <ComposerStashScopeContext.Provider value={props.stashScope}>
-              <RemoteModeSurface {...props} />
-            </ComposerStashScopeContext.Provider>
+            <ToolCallRecordsClientContext.Provider value={toolCallRecordsClient}>
+              <ComposerStashScopeContext.Provider value={props.stashScope}>
+                <RemoteModeSurface {...props} />
+              </ComposerStashScopeContext.Provider>
+            </ToolCallRecordsClientContext.Provider>
           </ReplyDetailContext.Provider>
         </ReplyDetailSourceContext.Provider>
       </ConversationInputClientContext.Provider>
@@ -369,7 +382,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           workThreadClient={props.clients.workThread}
         />
       ) : null}
-      {props.actsAsHostPerson === true && props.mode !== "chat" ? (
+      {props.actsAsHostPerson === true && props.readOnly !== true && props.mode !== "chat" ? (
         <RemoteProjectTools
           key={`tools-${props.mode}`}
           mode={props.mode}
@@ -1093,6 +1106,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 [
                   ["files", "Files", listingClient !== undefined],
                   ["review", "Review", true],
+                  ["pull-request", "Pull request", !threadReadOnly],
                   [
                     "simulator",
                     "Simulator",
@@ -1187,6 +1201,21 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   key={activeThread.id}
                   {...(listingClient === undefined ? {} : { listingClient })}
                   {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}
+                  {...(deviceApprovals.operation === undefined
+                    ? {}
+                    : { requestApproval: deviceApprovals.operation })}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "pull-request" && !threadReadOnly && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Pull request">
+                {deviceApprovals.prompt}
+                <RemoteCodePullRequest
+                  controller={controller}
+                  key={activeThread.id}
+                  {...(browserClient === undefined
+                    ? {}
+                    : { browserAutomationClient: browserClient })}
                   {...(deviceApprovals.operation === undefined
                     ? {}
                     : { requestApproval: deviceApprovals.operation })}

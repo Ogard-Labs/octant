@@ -1202,12 +1202,15 @@ export class CanvasService {
      * it: the agent tool stamps the one its thread's Project follows.
      */
     designSystem?: CanvasDesignSystem,
+    /** A device the host's own person paired, which the journal names; absent, the person here. */
+    deviceActor?: EventActor,
   ): CanvasCreateResult {
     return this.#open(requestInput, context, project, {
       ...(blocks === undefined ? {} : { blocks }),
       ...(authoredBy === undefined ? {} : { authoredBy }),
       ...(presentation === undefined ? {} : { presentation }),
       ...(designSystem === undefined ? {} : { designSystem }),
+      ...(deviceActor === undefined ? {} : { deviceActor }),
     });
   }
 

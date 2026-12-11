@@ -698,7 +698,7 @@ describe("Xterm runtime", () => {
       expect.objectContaining({
         minimumContrastRatio: 4.5,
         theme: expect.objectContaining({
-          background: "#1a1a1a",
+          background: "#080808",
           foreground: "#b8b8ba",
           black: "#151515",
           red: "#d95778",
@@ -807,14 +807,14 @@ describe("Xterm runtime", () => {
       output: "",
     });
     expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#1a1a1a" }) }),
+      expect.objectContaining({ theme: expect.objectContaining({ background: "#080808" }) }),
     );
 
     // The host answers after mount: the shell turns Glass with no theme change.
     shell.className = "shell shell--material-translucent";
     await Promise.resolve();
     expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2d2d", cursorAccent: "#2d2d2d" }),
+      theme: expect.objectContaining({ background: "#1d1d1d", cursorAccent: "#1d1d1d" }),
     });
 
     // The live colours are kept: a later material switch does not bring back
@@ -849,13 +849,13 @@ describe("Xterm runtime", () => {
       output: "",
     });
     expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#1a1a1a" }) }),
+      expect.objectContaining({ theme: expect.objectContaining({ background: "#080808" }) }),
     );
 
     shell.className = "shell shell--material-translucent";
     await Promise.resolve();
     expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2d2d", cursorAccent: "#2d2d2d" }),
+      theme: expect.objectContaining({ background: "#1d1d1d", cursorAccent: "#1d1d1d" }),
     });
     session.dispose();
     shell.remove();
@@ -876,13 +876,13 @@ describe("Xterm runtime", () => {
     });
     session.setColors?.(darkColors);
     expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2d2d" }),
+      theme: expect.objectContaining({ background: "#1d1d1d" }),
     });
 
     document.documentElement.dataset.octantReducedTransparency = "true";
     await Promise.resolve();
     expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#1a1a1a" }),
+      theme: expect.objectContaining({ background: "#080808" }),
     });
     session.dispose();
     delete document.documentElement.dataset.octantReducedTransparency;
@@ -899,7 +899,7 @@ describe("Xterm runtime", () => {
 
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#1a1a1a", foreground: "#b8b8ba" }),
+        theme: expect.objectContaining({ background: "#080808", foreground: "#b8b8ba" }),
       }),
     );
     session.dispose();

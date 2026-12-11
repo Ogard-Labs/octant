@@ -271,6 +271,8 @@ export interface ProviderSettingsViewProps {
   readonly onProviderOAuth?: (
     command: import("./ProviderOAuthSignIn").ProviderOAuthCommand,
   ) => Promise<import("./ProviderOAuthSignIn").ProviderOAuthCommandResult | undefined>;
+  /** Starts and polls device-code organization sign-in (Bedrock or opted-in Azure AI Foundry). */
+  readonly onProviderDeviceSignIn?: import("../shell/hostBridge").ProviderDeviceSignInBridge["providerDeviceSignIn"];
   readonly onSetEnabled: (instanceId: ProviderInstanceId, enabled: boolean) => Promise<boolean>;
   /** Turns delivering documents as Claude artifacts on or off for one Claude account. */
   readonly onSetClaudeArtifactDelivery?: (

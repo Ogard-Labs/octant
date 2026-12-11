@@ -740,5 +740,15 @@ describe("the side panel's stylesheet", () => {
     ).toMatch(/box-shadow:\s*inset 0 0 0 1px/);
     expect(ruleBody(dockStylesheet, ".side-panel-tab")).toBe("");
     expect(dockStylesheet).not.toMatch(/\.side-panel-tab\s*>\s*\.content-tab__select/);
+    // Bottom hairlines retract 1px from vertical pane seams so intersections never double-brighten.
+    expect(
+      dockStylesheet.match(
+        /\.side-panel-bar:has\(\+ \.right-utility-dock__content > \.dock-tiles\)::after\s*\{([^}]*)\}/,
+      )?.[1],
+    ).toMatch(/right:\s*1px;[\s\S]*left:\s*1px;/);
+    expect(ruleBody(dockStylesheet, ".dock-tile__bar::after")).toMatch(
+      /right:\s*1px;[\s\S]*left:\s*1px;/,
+    );
+    expect(ruleBody(sharedStylesheet, ".content-tab__glyph")).toMatch(/inline-grid/);
   });
 });

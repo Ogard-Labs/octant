@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { decodeVideoJob, decodeWindowId } from "@octant/contracts";
+import {
+  decodeThreadToolCallRecordsResult,
+  decodeVideoJob,
+  decodeWindowId,
+} from "@octant/contracts";
 import {
   decodeThreadExportBundle,
   decodeThreadVideoArchiveManifest,
@@ -99,7 +103,12 @@ describe("tool-call record route", () => {
   function recordSetup() {
     const windowAuthorityStore = new WindowAuthorityStore();
     windowAuthorityStore.register({ windowId: windowId as never, capability, now: nowMs });
-    const readToolCallRecords = vi.fn(async () => ({ kind: "records", records: [record] }));
+    const readToolCallRecords = vi.fn<ThreadExportService["readToolCallRecords"]>(async () =>
+      decodeThreadToolCallRecordsResult({
+        kind: "records",
+        records: [record],
+      }),
+    );
     const handler = createThreadExportRouteHandler({
       service: { readToolCallRecords } as unknown as ThreadExportService,
       windowAuthorityStore,
@@ -123,6 +132,31 @@ describe("tool-call record route", () => {
     const response = await handler(makeRequest("/api/threads/tool-call-records", { body }));
     expect(response?.status).toBe(401);
     expect(readToolCallRecords).not.toHaveBeenCalled();
+  });
+
+  it("treats a Full host-person paired device as local for tool-call records while keeping hub-introduced and narrowed devices remote", async () => {
+    const { handler, readToolCallRecords } = recordSetup();
+    const cases = [
+      { kind: "remote-device", admittedBy: "host-person" },
+      { kind: "remote-device", admittedBy: "hub-roster" },
+      { kind: "remote-device", admittedBy: "host-person", accessLevel: "read-only" },
+    ] as const;
+
+    for (const principal of cases) {
+      const request = makeRequest("/api/threads/tool-call-records", { body });
+      bindPrincipalRouteContext(request, {
+        principal: principal as never,
+        scopeId: windowId as never,
+      });
+      const response = await handler(request);
+      expect(response?.status).toBe(200);
+    }
+
+    expect(readToolCallRecords.mock.calls.map((call) => call[1])).toEqual([
+      "local-window",
+      "remote-device",
+      "remote-device",
+    ]);
   });
 });
 

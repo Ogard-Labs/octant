@@ -224,7 +224,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.appearance,
       keywords:
-        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency",
+        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency fonts ui font code font",
       settings: [
         {
           id: settingId("sidebar-material"),
@@ -293,6 +293,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Accent colour",
           scope: "app",
           keywords: "accent colour color highlight theme",
+        },
+        {
+          id: settingId("appearance.scheme.backdrop"),
+          label: "Start-screen backdrop",
+          scope: "app",
+          keywords: "start screen backdrop background plain welcome atmospheric",
         },
         {
           id: settingId("appearance.accessibility.reduced-motion"),

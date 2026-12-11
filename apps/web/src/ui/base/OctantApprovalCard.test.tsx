@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import { AskAnswer, AskStack, OctantApprovalCard } from "./OctantApprovalCard";
+import { describe, expect, it, vi } from "vitest";
+import { AskAnswer, AskStack, AskWell, OctantApprovalCard } from "./OctantApprovalCard";
 
 function Card(props: { readonly label: string; readonly kind?: "question" | "sign-in" }) {
   return (
@@ -133,5 +134,27 @@ describe("the card every ask is drawn on", () => {
     expect(screen.getByRole("group", { name: "Waiting on you" })).toContainElement(
       screen.getByRole("group", { name: "Only one" }),
     );
+  });
+
+  it("offers a quiet Copy button on copyable command wells and copies the full text", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    const { rerender } = render(<AskWell label="Why the agent asks" text="Needs write access." />);
+    expect(screen.queryByRole("button", { name: /^Copy / })).toBeNull();
+
+    rerender(
+      <AskWell
+        copyable
+        label="The call it asks about"
+        text="git push -u origin feature/ask-card-material-match"
+      />,
+    );
+    const copy = screen.getByRole("button", { name: "Copy the call it asks about" });
+    expect(copy).toHaveTextContent("Copy");
+    await user.click(copy);
+    expect(writeText).toHaveBeenCalledWith("git push -u origin feature/ask-card-material-match");
+    expect(copy).toHaveTextContent("Copied");
   });
 });

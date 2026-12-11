@@ -287,6 +287,7 @@ import "../styles/extension-library.css";
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
 export {
   RemoteHostAutomaticModels,
+  RemoteHostModelEndpoints,
   RemoteHostSyncAndMirror,
 } from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";

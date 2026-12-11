@@ -93,21 +93,31 @@
     links, export notices); Artifact library, tags, Claude page copy, mirror
     and synced routes; thread export with captures; Preview text editing; the
     Browser's profiles, extensions, flows, captures, downloads, Take over and
-    signed-in pages; provider OAuth, Cloud IAM, tooling and integration
-    sign-in; live tasks and session adoption; memory proposals; replica store
-    and membership (both still loopback-only routes); connector sign-in;
-    diagnostics export, journal growth and the support bundle. The paired
-    browser shows these to a person session only: Host settings ›
-    **Permissions** and › Diagnostics; Claude and Codex tool setup; a
-    Canvas's Allow network, public link review, export approval, comments and
-    design-system switch; a thread's outside-content mark and Review/Clear
-    dialog across Chat, Work and Code; a thread's Browser captures and prompts,
-    answered with no live pane; each Project's switches beside its default mode
-    (no default-branch push switch, as in a window). Work and Code's **Project
-    tools** lists a terminal, the Project's running terminals to pick up
-    (each with where it was opened) and the device's Private page (a profile
-    choice there is refused with the host's sentence); a Chat thread's Canvas tools
-    hold **Import HTML…** alone, since a device's plain create is not built.
+    signed-in pages; provider OAuth, organization device-code sign-in
+    (`/api/providers/device-sign-in/{begin,poll}`), Cloud IAM, tooling and
+    integration sign-in; live tasks and session adoption; memory proposals;
+    replica store and membership (`/api/replica-store/*`,
+    `/api/replica-membership/*`); structured Chat/Work tool-call records
+    (`/api/threads/tool-call-records`); connector sign-in; diagnostics export,
+    journal growth and the support bundle. The paired browser shows these to a
+    Full host-person session only (`actsAsHostPerson === true && !readOnly`):
+    Computer settings › **Sync** (replica store, replica membership, and
+    artifact mirror), **Providers** (agent runtimes plus model endpoints with
+    organization PKCE and device-code sign-in), **Permissions**, and
+    **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
+    public link review, export approval, comments and design-system switch; a
+    thread's outside-content mark and Review/Clear dialog across Chat, Work and
+    Code; a thread's Browser captures and prompts, answered with no live pane;
+    expandable structured tool-call records on Chat and Work tool rows (Code
+    threads already carry structured tool-activity rows); each Project's
+    switches beside its default mode (no default-branch push switch, as in a
+    window). Work and Code's **Project tools** lists a terminal, the Project's
+    running terminals to pick up (each with where it was opened), saved Project
+    terminal actions (for Code Projects and Work Projects with Developer tools
+    enabled, local and Server Projects, through the host-resolved review
+    dialog), and the device's Private page (a profile choice there is refused
+    with the host's sentence); a Chat thread's Canvas tools hold both Create
+    Canvas and **Import HTML…**.
     The phone offers the same Project tools in Views and panes (a
     **Terminal** that lists the Project's running terminals first when there
     are any, beside **New terminal**; a terminal keeps running when the sheet

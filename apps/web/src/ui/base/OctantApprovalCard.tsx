@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -186,12 +187,19 @@ export function AskCardError(props: {
  * approval gates, the script a page would run, the entry a proposal would
  * write. A long one shows its first three lines and offers the rest, so the
  * answers stay in reach; what the person says yes to is always one press from
- * being read whole.
+ * being read whole. Command and script wells set `copyable` to offer a quiet
+ * Copy control that copies the full text even while clamped.
  */
-export function AskWell(props: { readonly label: string; readonly text: string }) {
+export function AskWell(props: {
+  readonly label: string;
+  readonly text: string;
+  readonly copyable?: boolean | undefined;
+}) {
   const code = useRef<HTMLElement>(null);
   const [cut, setCut] = useState(false);
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useLayoutEffect(() => {
     const element = code.current;
     if (element === null || open) return;
@@ -202,6 +210,22 @@ export function AskWell(props: { readonly label: string; readonly text: string }
     observer.observe(element);
     return () => observer.disconnect();
   }, [props.text, open]);
+  useEffect(
+    () => () => {
+      if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+  async function copyFullText(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(props.text);
+      setCopied(true);
+      if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setCopied(false), 1_500);
+    } catch {
+      setCopied(false);
+    }
+  }
   return (
     // A group carries the name: a name on the code element itself is not one
     // assistive technology has to read.
@@ -212,6 +236,18 @@ export function AskWell(props: { readonly label: string; readonly text: string }
       role="group"
     >
       <code ref={code}>{props.text}</code>
+      {props.copyable === true ? (
+        <OctantButton
+          aria-label={`Copy ${props.label.toLowerCase()}`}
+          className="approval-row__well-copy"
+          onClick={() => void copyFullText()}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          {copied ? "Copied" : "Copy"}
+        </OctantButton>
+      ) : null}
       {cut || open ? (
         <OctantButton
           aria-expanded={open}

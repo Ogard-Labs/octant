@@ -331,7 +331,11 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
-        threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
+        threadsToolDefinition(
+          ["list", "read", "wait", "send", "acknowledge", "receipts", "start", "help"],
+          "project",
+          "work",
+        ),
         sideTaskDefinition(false, false),
         routineProposalDefinition,
         workRoutinesDefinition,

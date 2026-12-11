@@ -3,13 +3,19 @@ import {
   decodeDirectoryTenantId,
   decodeProviderInstance,
   decodeWindowId,
+  type EventActor,
   type ProviderInstance,
 } from "@octant/contracts";
-import { AZURE_FOUNDRY_DIRECTORY_SIGN_IN } from "@octant/domain";
+import { AMAZON_BEDROCK_CLOUD_IAM_SIGN_IN, AZURE_FOUNDRY_DIRECTORY_SIGN_IN } from "@octant/domain";
+import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { readCloudIamCredential } from "@octant/provider-sdk/cloud-iam";
 import { readDirectoryOAuthCredential } from "@octant/provider-sdk/directory-oauth";
 import { describe, expect, it } from "vitest";
+import { createRemoteDevicePrincipal } from "../../clientPrincipal";
+import { bindPrincipalRouteContext } from "../../principalRouteContext";
 import { WindowAuthorityStore } from "../../windowAuthorityStore";
 import type { ProviderCredentialStore } from "../credentialBrokerClient";
+import type { CloudIamBrokerPort } from "./cloudIamBroker";
 import type { HostOAuthBrokerPort } from "./hostOAuthBrokerClient";
 import { createHostOAuthService } from "./hostOAuthService";
 import { createProviderDeviceSignInRouteHandler } from "./providerDeviceSignInRoutes";
@@ -397,5 +403,346 @@ describe("host-local device-code sign-in", () => {
     expect(scene.calls).toEqual([
       { name: "begin", descriptor: expect.objectContaining({ flow: "authorization-code-pkce" }) },
     ]);
+  });
+});
+
+function bedrock(displayName = "Company Bedrock"): ProviderInstance {
+  return decodeProviderInstance({
+    id: instanceId,
+    displayName,
+    driverKind: "amazon-bedrock",
+    configuration: {
+      kind: "amazon-bedrock-converse-http",
+      authentication: "cloud-iam",
+      region: "us-east-1",
+      manualModelIds: ["anthropic.claude-sonnet-4-6-v1:0"],
+      cloudIam: {
+        startUrl: "https://d-9067abcdef.awsapps.com/start",
+        ssoRegion: "us-east-1",
+        accountId: "123456789012",
+        roleName: "BedrockDeveloper",
+      },
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-10-26T10:00:00.000Z",
+    updatedAt: "2026-10-26T10:00:00.000Z",
+  });
+}
+
+function remotePrincipal(
+  overrides: {
+    readonly admittedBy?: "host-person" | "hub-roster";
+    readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+  } = {},
+) {
+  return createRemoteDevicePrincipal({
+    hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
+    deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
+    credentialGeneration: 1,
+    origin: "https://octant.example",
+    protocolVersion: 1,
+    capabilityDigest: "b".repeat(64),
+    sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
+    ...overrides,
+  });
+}
+
+describe("paired-device organization device-code sign-in", () => {
+  function pairedFixture(options: { readonly instance?: ProviderInstance } = {}) {
+    const actors: Array<EventActor | undefined> = [];
+    let stored: string | undefined;
+    let personFinished = false;
+    const brokerCalls: Array<string> = [];
+    const credentials: ProviderCredentialStore = {
+      has: async () => stored !== undefined,
+      resolve: async () => {
+        if (stored === undefined) throw { category: "unauthenticated", message: "missing" };
+        return stored;
+      },
+      set: async (_id, value) => {
+        stored = value;
+      },
+      delete: async () => {
+        stored = undefined;
+      },
+    };
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+    const awaitingFoundry = {
+      kind: "awaiting-consent",
+      attemptId,
+      descriptorId: AZURE_FOUNDRY_DIRECTORY_SIGN_IN.descriptorId,
+      flow: "device-code",
+      verificationUri: "https://microsoft.com/devicelogin",
+      userCode: "PAIR-CODE",
+      expiresAt,
+    } as const;
+    const broker: HostOAuthBrokerPort = {
+      begin: async () => {
+        brokerCalls.push("directory-begin");
+        return awaitingFoundry;
+      },
+      status: async () =>
+        personFinished
+          ? {
+              kind: "signed-in",
+              attemptId,
+              descriptorId: AZURE_FOUNDRY_DIRECTORY_SIGN_IN.descriptorId,
+              credentialRef: GRANT,
+              accountLabel: "ada@contoso.example",
+            }
+          : awaitingFoundry,
+      refresh: async () => ({ kind: "refreshed" }),
+      access: async () => ({ kind: "unavailable" }),
+      revoke: async () => ({ kind: "not-revoked" }),
+      forget: async () => undefined,
+    };
+    const cloudBroker: CloudIamBrokerPort = {
+      begin: async () => {
+        brokerCalls.push("cloud-begin");
+        return {
+          kind: "awaiting-consent",
+          flow: "device-code",
+          attemptId,
+          verificationUri: "https://device.sso.us-east-1.amazonaws.com/",
+          userCode: "AWS-CODE",
+          expiresAt,
+        };
+      },
+      status: async () =>
+        personFinished
+          ? { kind: "signed-in", credentialRef: GRANT }
+          : {
+              kind: "awaiting-consent",
+              flow: "device-code",
+              attemptId,
+              verificationUri: "https://device.sso.us-east-1.amazonaws.com/",
+              userCode: "AWS-CODE",
+              expiresAt,
+            },
+      connect: async () => ({ kind: "refused", reason: "invalid" }),
+      sign: async () => ({ kind: "refused", reason: "invalid" }),
+      revoke: async () => ({ kind: "signed-out" }),
+    };
+    const service = createHostOAuthService({
+      journal: {
+        append: (_record, actor) => {
+          actors.push(actor);
+        },
+      },
+      broker,
+    });
+    const authority = new WindowAuthorityStore();
+    authority.register({ windowId, capability, now: Date.now() });
+    const instance = options.instance ?? foundry();
+    const handler = createProviderDeviceSignInRouteHandler({
+      desktopBridgeSecret: secret,
+      windowAuthorityStore: authority,
+      readProviderInstances: () => [instance],
+      signIn: {
+        service,
+        windowAuthorityStore: authority,
+        credentials,
+        readInstance: () => instance,
+      },
+      cloudIam: {
+        broker: cloudBroker,
+        terms: service,
+        journal: {
+          append: (_record, actor) => {
+            actors.push(actor);
+          },
+        },
+        credentials,
+        readInstance: () => instance,
+      },
+      sleep: () => new Promise((resolve) => setTimeout(resolve, 1)),
+      followIntervalMs: 1,
+    });
+    const sendPaired = async (
+      path: "begin" | "poll",
+      body: unknown,
+      principal?:
+        | ReturnType<typeof remotePrincipal>
+        | {
+            readonly kind: "local-window";
+            readonly windowId: string;
+            readonly capabilityGeneration: number;
+          },
+    ) => {
+      const request = new Request(`http://127.0.0.1/api/providers/device-sign-in/${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://127.0.0.1",
+        },
+        body: JSON.stringify(body),
+      });
+      if (principal !== undefined) {
+        bindPrincipalRouteContext(request, { principal, scopeId: windowId });
+      }
+      const response = await handler(request);
+      if (response === undefined) throw new Error("the route did not answer");
+      return {
+        status: response.status,
+        body: (await response.json()) as Record<string, unknown>,
+      };
+    };
+    return {
+      actors,
+      brokerCalls,
+      handler,
+      stored: () => stored,
+      finishOnAnotherDevice: () => {
+        personFinished = true;
+      },
+      sendPaired,
+    };
+  }
+
+  it("lets a Full host-person paired device run Azure AI Foundry device-code sign-in and journals the device actor", async () => {
+    const scene = pairedFixture({ instance: foundry() });
+    const fullPaired = remotePrincipal({ admittedBy: "host-person" });
+
+    const begun = await scene.sendPaired(
+      "begin",
+      { instance: instanceId, acknowledgeTerms: true },
+      fullPaired,
+    );
+    expect(begun).toEqual({
+      status: 200,
+      body: {
+        outcome: "awaiting-code",
+        instanceId,
+        displayName: "Contoso Foundry",
+        attemptId,
+        verificationUri: "https://microsoft.com/devicelogin",
+        userCode: "PAIR-CODE",
+        expiresAt: expect.any(String),
+        warning: AZURE_FOUNDRY_DIRECTORY_SIGN_IN.deviceCodeWarning,
+      },
+    });
+    scene.finishOnAnotherDevice();
+    await eventually(() => scene.stored() !== undefined);
+
+    const polled = await scene.sendPaired("poll", { instance: instanceId, attemptId }, fullPaired);
+    expect(polled).toEqual({
+      status: 200,
+      body: {
+        outcome: "signed-in",
+        instanceId,
+        displayName: "Contoso Foundry",
+        accountLabel: "ada@contoso.example",
+      },
+    });
+    expect(readDirectoryOAuthCredential(scene.stored() ?? "")?.credentialRef).toBe(GRANT);
+    expect(scene.actors.length).toBeGreaterThan(0);
+    expect(
+      scene.actors.every(
+        (actor) =>
+          actor?.kind === "remote-device" && actor.deviceId === String(fullPaired.deviceId),
+      ),
+    ).toBe(true);
+  });
+
+  it("lets a Full host-person paired device run Amazon Bedrock Cloud IAM sign-in and journals the device actor", async () => {
+    const scene = pairedFixture({ instance: bedrock() });
+    const fullPaired = remotePrincipal({ admittedBy: "host-person" });
+
+    const terms = await scene.sendPaired(
+      "begin",
+      { instance: instanceId, acknowledgeTerms: false },
+      fullPaired,
+    );
+    expect(terms).toEqual({
+      status: 200,
+      body: {
+        outcome: "terms-required",
+        instanceId,
+        displayName: "Company Bedrock",
+        termsSummary: AMAZON_BEDROCK_CLOUD_IAM_SIGN_IN.termsSummary,
+      },
+    });
+
+    const begun = await scene.sendPaired(
+      "begin",
+      { instance: instanceId, acknowledgeTerms: true },
+      fullPaired,
+    );
+    expect(begun).toEqual({
+      status: 200,
+      body: {
+        outcome: "awaiting-code",
+        instanceId,
+        displayName: "Company Bedrock",
+        attemptId,
+        verificationUri: "https://device.sso.us-east-1.amazonaws.com/",
+        userCode: "AWS-CODE",
+        expiresAt: expect.any(String),
+        warning: AMAZON_BEDROCK_CLOUD_IAM_SIGN_IN.deviceCodeWarning,
+      },
+    });
+    scene.finishOnAnotherDevice();
+    await eventually(() => scene.stored() !== undefined);
+
+    const polled = await scene.sendPaired("poll", { instance: instanceId, attemptId }, fullPaired);
+    expect(polled).toEqual({
+      status: 200,
+      body: {
+        outcome: "signed-in",
+        instanceId,
+        displayName: "Company Bedrock",
+        accountLabel: "BedrockDeveloper in account 123456789012",
+      },
+    });
+    expect(readCloudIamCredential(scene.stored() ?? "")?.credentialRef).toBe(GRANT);
+    expect(scene.actors.length).toBeGreaterThan(0);
+    expect(
+      scene.actors.every(
+        (actor) =>
+          actor?.kind === "remote-device" && actor.deviceId === String(fullPaired.deviceId),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses unauthenticated, restricted, read-only, approve-and-steer, hub-introduced, and local-window callers on the paired sign-in route", async () => {
+    const scene = pairedFixture({ instance: foundry() });
+
+    const unauthenticated = await scene.sendPaired("begin", {
+      instance: instanceId,
+      acknowledgeTerms: true,
+    });
+    expect(unauthenticated).toMatchObject({ status: 401, body: { category: "unauthorized" } });
+
+    const deniedPrincipals = [
+      remotePrincipal({}),
+      remotePrincipal({ admittedBy: "hub-roster" }),
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "read-only" }),
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      { kind: "local-window" as const, windowId: String(windowId), capabilityGeneration: 1 },
+    ];
+    for (const principal of deniedPrincipals) {
+      const response = await scene.sendPaired(
+        "begin",
+        { instance: instanceId, acknowledgeTerms: true },
+        principal,
+      );
+      expect(response).toMatchObject({ status: 403, body: { category: "forbidden" } });
+    }
+    expect(scene.brokerCalls).toEqual([]);
+
+    // The host-local desktop route still refuses a paired device without the bridge secret.
+    const desktopRequest = new Request("http://127.0.0.1/api/desktop/provider-sign-in/begin", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instance: instanceId, acknowledgeTerms: true }),
+    });
+    bindPrincipalRouteContext(desktopRequest, {
+      principal: remotePrincipal({ admittedBy: "host-person" }),
+      scopeId: windowId,
+    });
+    const desktopResponse = await scene.handler(desktopRequest);
+    expect(desktopResponse?.status).toBe(401);
   });
 });

@@ -45,6 +45,7 @@ import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
+import { PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS } from "./providers/oauth/providerDeviceSignInRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
@@ -172,6 +173,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/providers/commands",
   "/api/providers/thread-native-setup",
   "/api/providers/oauth",
+  ...PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS,
   ...PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS,
   // Reviewing what a thread read and clearing its outside-content mark.
   "/api/thread-external-content",

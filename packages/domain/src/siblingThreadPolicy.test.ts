@@ -359,12 +359,25 @@ describe("sibling thread policy", () => {
       ]);
     });
 
-    it("offers a Work turn messaging where the host carries messages into Work turns, and never board or start", () => {
+    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary Work turn", () => {
       const work = { ...code, mode: "work", posture: undefined, plannerThread: true } as const;
       expect(
         threadsToolOperations({
           ...work,
           coordinatorLevel: "full-access",
+          profileAllowsStart: true,
+        }),
+      ).toEqual(["help", "list", "read", "wait", "send", "acknowledge", "receipts", "start"]);
+      expect(
+        threadsToolOperations({
+          ...work,
+          coordinatorLevel: "plan",
+          profileAllowsStart: true,
+        }),
+      ).not.toContain("start");
+      expect(
+        threadsToolOperations({
+          ...work,
           profileAllowsStart: true,
         }),
       ).toEqual(["help", "list", "read", "wait", "send", "acknowledge", "receipts"]);

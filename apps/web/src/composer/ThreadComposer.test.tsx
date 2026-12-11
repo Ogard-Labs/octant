@@ -195,9 +195,14 @@ describe("ThreadComposer", () => {
         .getAllByRole("img")
         .map((pill) => pill.textContent),
     ).toEqual(["5h · 85% left", "Week · 43% left"]);
-    // Start context leads the bottom control bar inside the composer surface.
-    const leading = container.querySelector(".composer-row__leading");
-    expect(leading).toContainElement(container.querySelector(".composer-tray") as HTMLElement);
+    // Start context lives in the integrated top context strip inside the composer surface.
+    const topContext = container.querySelector(".composer-top-context");
+    expect(surface).toContainElement(topContext as HTMLElement);
+    expect(topContext).toContainElement(container.querySelector(".composer-tray") as HTMLElement);
+    expect(
+      topContext!.compareDocumentPosition(screen.getByRole("textbox", { name: "Message" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
   });
 
   it("keeps the Project's cell and the attach cell when the thread kind has neither", () => {

@@ -105,7 +105,8 @@ import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
-import { WorkThreadService } from "../work/workThreadService";
+import { WorkThreadService, WorkThreadServiceError } from "../work/workThreadService";
+import { WorkCoordinatorService } from "../work/workCoordinatorService";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
 import { WorkTurnService, wakeupTurnOutcome } from "../work/workTurnService";
 import { withWorkflowLifecycle } from "../work/workThreadWorkflowHook";
@@ -159,7 +160,10 @@ import {
 import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import type { WorkThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
-import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
+import {
+  workSiblingThreadSource,
+  workSiblingThreadState,
+} from "../siblingThreads/workSiblingThreadSource";
 import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
 import {
   formatPendingQuestionResponse,
@@ -195,6 +199,7 @@ import {
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
   permissionModeOfWorkAccess,
+  readsAsWorkCoordinator,
   workProjectNewThreadAccess,
   workThreadAccessOf,
 } from "@octant/domain";
@@ -411,6 +416,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
+    | "workCoordinatorProjection"
     | "workThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
@@ -534,6 +540,7 @@ export function wireWork(deps: WorkDependencies) {
     windowHoldsProject,
     threadWakeups,
     workArtifactProjection,
+    workCoordinatorProjection,
     workAttachments,
     workProjectStatusFiles,
     workProjectStatusReader,
@@ -754,6 +761,7 @@ export function wireWork(deps: WorkDependencies) {
         ? {}
         : { threadsWaitingSince: deps.threadsWaitingSince }),
       runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
+      coordinatorThreadIds: () => workCoordinatorProjection.designatedThreadIds(),
       runningTerminalCounts: () => {
         const counts = new Map<string, number>();
         const terminals = deps.codeOperationRuntime?.terminals;
@@ -1327,7 +1335,12 @@ export function wireWork(deps: WorkDependencies) {
       conversationInputTransfer,
       liveTurns,
       octantInstructionBlocks: ({ thread }) =>
-        octantInstructions.contextBlocks({ projectId: String(thread.projectId) }),
+        octantInstructions.contextBlocks({
+          projectId: String(thread.projectId),
+          orchestrates: isWorkCoordinatorThread(String(thread.id)),
+        }),
+      isCoordinatorThread: (threadId) => isWorkCoordinatorThread(threadId),
+      coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
         personMemoryAccess.markTurnTyped({ mode: "work", threadId, projectId, turnId }),
       personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
@@ -3217,6 +3230,7 @@ export function wireWork(deps: WorkDependencies) {
         ...(caller.helper === true ? { helper: true } : {}),
         service: siblingThreadsService,
         messaging: agentMessageService,
+        ...(caller.helper === true ? {} : { coordinator: workCoordinatorService }),
         source:
           deps.hostSiblingThreadsSlot === undefined
             ? fallbackWorkSource
@@ -3787,6 +3801,63 @@ export function wireWork(deps: WorkDependencies) {
       adoptNativeSession: (windowId, threadId, nativeSessionId, actor) =>
         workTurnService.adoptNativeSession(windowId, threadId, nativeSessionId, actor),
     });
+    const isWorkCoordinatorThread = (threadId: string): boolean => {
+      let thread: WorkThread | undefined;
+      try {
+        thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+      } catch {
+        return false;
+      }
+      if (thread === undefined) return false;
+      return readsAsWorkCoordinator({
+        thread: {
+          id: thread.id,
+          projectId: thread.projectId,
+          lifecycle: thread.lifecycle,
+          coordinatorThreadId: thread.coordinatorThreadId,
+        },
+        designation: workCoordinatorProjection.readDesignation(thread.projectId),
+      });
+    };
+    const startWorkHostTurn = async (
+      threadId: string,
+      prompt: string,
+    ): Promise<
+      | { readonly status: "started"; readonly turnId: string }
+      | { readonly status: "refused"; readonly message: string }
+    > => {
+      const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+      if (thread === undefined || thread.bindingRevisionId === undefined) {
+        return { status: "refused", message: "The Work thread is unavailable." };
+      }
+      const requestId = randomUUID();
+      // The host starts the turn as itself, as a routine's run is started;
+      // admission rechecks the thread, its Project and its authority, and
+      // the turn runs at the thread's own level.
+      const result = await workTurnService.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        kind: "start-work-thread-turn",
+        requestId: decodeWorkTurnRequestId(requestId),
+        threadId: thread.id,
+        turnId: decodeWorkTurnId(randomUUID()),
+        prompt,
+        authority: {
+          hostId: LOCAL_HOST_ID,
+          projectId: thread.projectId,
+          bindingRevisionId: thread.bindingRevisionId,
+          workingDirectory: thread.workingDirectory ?? ".",
+          ...(thread.workingFolderId === undefined
+            ? {}
+            : { workingFolderId: thread.workingFolderId }),
+          confinementPosture: "project-root-confined",
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      });
+      return result.kind === "accepted"
+        ? { status: "started", turnId: requestId }
+        : { status: "refused", message: "The turn was not admitted." };
+    };
+    const workCoordinatorCounts = createCoordinatorCountStore(persistence.connection);
     // A message wakes a Work thread whose switch is on, as it wakes a Code
     // thread, counted in the store Code's wakes use so a restart keeps the
     // hourly and round bounds.
@@ -3808,6 +3879,11 @@ export function wireWork(deps: WorkDependencies) {
               lifecycle: thread.lifecycle,
               messageWake: thread.messageWake === true,
               completed: thread.completedAt !== undefined,
+              access: thread.access,
+              ...(thread.coordinatorThreadId === undefined
+                ? {}
+                : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+              ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             };
       },
       turnActive: (threadId) => workTurnService.isTurnActive(decodeWorkThreadId(threadId)),
@@ -3815,42 +3891,79 @@ export function wireWork(deps: WorkDependencies) {
         const latest = workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
         return latest === undefined ? undefined : String(latest.requestId);
       },
-      startHostTurn: async (threadId, prompt) => {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined || thread.bindingRevisionId === undefined) {
-          return { status: "refused", message: "The Work thread is unavailable." };
-        }
-        const requestId = randomUUID();
-        // The host starts the turn as itself, as a routine's run is started;
-        // admission rechecks the thread, its Project and its authority, and
-        // the turn runs at the thread's own level.
-        const result = await workTurnService.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(requestId),
-          threadId: thread.id,
-          turnId: decodeWorkTurnId(randomUUID()),
-          prompt,
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: thread.workingDirectory ?? ".",
-            ...(thread.workingFolderId === undefined
-              ? {}
-              : { workingFolderId: thread.workingFolderId }),
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          },
-        });
-        return result.kind === "accepted"
-          ? { status: "started", turnId: requestId }
-          : { status: "refused", message: "The turn was not admitted." };
-      },
-      counts: createCoordinatorCountStore(persistence.connection),
+      startHostTurn: startWorkHostTurn,
+      counts: workCoordinatorCounts,
       now: () => Date.now(),
       onError: (message, error) => console.error(`[work-wake] ${message}`, error),
     });
+    const workCoordinatorService = new WorkCoordinatorService({
+      journal: persistence.journal,
+      projection: workCoordinatorProjection,
+      readProject: (projectId) => persistence.readProject(projectId),
+      readThread: (threadId) => workThreadProjection.read(threadId),
+      readThreads: () => workThreadProjection.list(),
+      readSettings: () => workThreadProjection.settings(),
+      canAccessProject: (windowId, projectId) =>
+        isPairedDeviceScope(windowId)
+          ? persistence.readProject(projectId)?.type === "work"
+          : windowHoldsProject(windowId, projectId, "work"),
+      providerKnown: (providerInstanceId) => {
+        try {
+          return (
+            persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)) !==
+            undefined
+          );
+        } catch {
+          return false;
+        }
+      },
+      isMarked: (threadId) =>
+        readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
+      isStrict: (threadId) => resolveThreadStrict(threadId),
+      threadState: (threadId) => {
+        const thread = workThreadProjection.read(threadId);
+        if (thread === undefined) return undefined;
+        return workSiblingThreadState(thread, {
+          activity: observeWorkThreadRuntime,
+          turnUpdates: (id) => workTurnProjection.listForThread(id),
+        }).state;
+      },
+      latestTurnId: (threadId) => {
+        const latest = workTurnProjection.latestForThread(threadId);
+        return latest === undefined ? undefined : String(latest.requestId);
+      },
+      resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
+      createThread: async (windowId, creation, executionContext) => {
+        try {
+          return await workThreadServiceWithWorkflows.execute(windowId, creation, executionContext);
+        } catch (error) {
+          if (error instanceof WorkThreadServiceError) {
+            return { kind: "creation-not-started", failure: error.failure };
+          }
+          throw error;
+        }
+      },
+      startHostTurn: (threadId, prompt) => startWorkHostTurn(String(threadId), prompt),
+      enableMessageWake: (threadId, actor) =>
+        workThreadService.enableMessageWakeForCoordinator(threadId, actor),
+      counts: workCoordinatorCounts,
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+      now: () => Date.now(),
+      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state }) =>
+        workMessageWake.wakeForWorkerNotice({
+          coordinatorThreadId: String(coordinatorThreadId),
+          workerThreadId: String(workerThreadId),
+          state,
+        }),
+    });
+    const workCoordinatorSweepTimer = setInterval(() => {
+      void workCoordinatorService.sweep().catch((error: unknown) => {
+        console.error("[work-coordinator] Sweep failed.", error);
+      });
+    }, 5_000);
+    workCoordinatorSweepTimer.unref();
+    yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(workCoordinatorSweepTimer)));
     const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) =>
       workMessageWake.onCommittedEvents(append.events),
     );
@@ -4004,6 +4117,7 @@ export function wireWork(deps: WorkDependencies) {
       workSessionRoutes,
       workThreadWakeupPort,
       workArtifactProjection,
+      workCoordinatorService,
       workThreadService,
       workThreadMentions,
       workThreadReads,

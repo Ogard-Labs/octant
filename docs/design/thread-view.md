@@ -259,7 +259,8 @@ time at the right of the buttons, a clock time today and the date and time
 older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
 moves nothing: the thread's last reply keeps it visible at rest, an older reply
-shows it on hover or keyboard focus, and touch and increased contrast always
+fades it up gently on hover or keyboard focus (with no motion under reduced
+motion), and touch and increased contrast always
 show it (the phone keeps it to the last reply; see [Message actions](#message-actions)). A reply still working has no row. A failed or interrupted reply shows
 its time (its last update, or its start when none is journaled yet). Fork also
 stays in a turn's "…" menu. The turn header above the reply keeps only the
@@ -288,11 +289,22 @@ sits below it. The find bar sits just below the top fade so it is never dimmed;
 the fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
 `bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
-above it than the reply before it. A reply (`turn-agent`) is bare prose at the
+above it than the reply before it. Unambiguous inline prompt tokens in a sent
+message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
+inline spans (`--oct-accent-tint` for commands and file mentions,
+`--oct-skill-tint` for skills; neutral fill under Mono) while keeping the
+journal text verbatim and leaving URLs, Unix paths, email addresses, and
+currency amounts as plain text. A reply (`turn-agent`) is bare prose at the
 transcript size, its paragraphs and list items on the 1.55 reading leading in
 whole pixels (22px at the default Medium size) and its table cells on a 20px
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
-produced is boxed. Over the application ground, the conversation supplies one quiet,
+produced is boxed, and expanded tool-call disclosures stay borderless along a
+left hairline guide rather than stacking grey boxes inside the transcript. In
+Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+file-type glyph beside each path (matching the Files explorer hues under Colour
+and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
+header actions (**Undo** when the turn's checkout checkpoint can be restored,
+confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
 continuous reading veil: the sheet colour at 94%, so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
