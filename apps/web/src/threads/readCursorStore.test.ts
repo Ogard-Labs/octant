@@ -222,6 +222,43 @@ describe("thread read cursors across windows", () => {
     expect(relaunched.getSnapshot().get("thread-2")).toBe(9);
   });
 
+  it("merges another subscribed default-storage window's write even before the storage event fires", () => {
+    const storage = memoryStorage();
+    const events = new EventTarget();
+    const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const originalAdd = Object.getOwnPropertyDescriptor(globalThis, "addEventListener");
+    const originalRemove = Object.getOwnPropertyDescriptor(globalThis, "removeEventListener");
+    Object.defineProperties(globalThis, {
+      localStorage: { configurable: true, value: storage },
+      addEventListener: { configurable: true, value: events.addEventListener.bind(events) },
+      removeEventListener: {
+        configurable: true,
+        value: events.removeEventListener.bind(events),
+      },
+    });
+
+    try {
+      const windowOne = createReadCursorStore<string>({ storageKey: "cursors" });
+      const windowTwo = createReadCursorStore<string>({ storageKey: "cursors" });
+      const unsubOne = windowOne.subscribe(() => undefined);
+      const unsubTwo = windowTwo.subscribe(() => undefined);
+
+      windowOne.mark("thread-1", 4);
+      // No `storage` event has reached windowTwo yet.
+      windowTwo.mark("thread-2", 9);
+
+      const relaunched = createReadCursorStore<string>({ storageKey: "cursors" });
+      expect(relaunched.getSnapshot().get("thread-1")).toBe(4);
+      expect(relaunched.getSnapshot().get("thread-2")).toBe(9);
+      unsubOne();
+      unsubTwo();
+    } finally {
+      restoreGlobalProperty("localStorage", originalStorage);
+      restoreGlobalProperty("addEventListener", originalAdd);
+      restoreGlobalProperty("removeEventListener", originalRemove);
+    }
+  });
+
   it("does not let an older deferred read overwrite another window's explicit unread mark", () => {
     vi.useFakeTimers();
     const storage = memoryStorage();

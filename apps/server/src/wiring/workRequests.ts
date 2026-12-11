@@ -457,7 +457,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       ...(await listWorkTurnDecisions(
         {
           projects: (id) => projectService.bootstrap(id),
-          threads: async (id) => await workThreadServiceWithWorkflows.navigation(id),
+          threads: async (id) =>
+            workThreadServiceWithWorkflows.listActiveThreads !== undefined
+              ? { threads: workThreadServiceWithWorkflows.listActiveThreads(id) }
+              : await workThreadServiceWithWorkflows.navigation(id),
           turns: (threadId) => workTurnProjection.listForThread(threadId),
         },
         windowId,
@@ -504,15 +507,29 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       pending: (windowId, reader, principal) =>
         pendingRequestService.list(windowId, reader, principal),
-      boundCodeWindows: () => windowsBoundToACodeProject(persistence.readWindowWorkspaces()),
+      readWindowWorkspaces: () => persistence.readWindowWorkspaces(),
+      boundCodeWindows: (workspaces) =>
+        windowsBoundToACodeProject(workspaces ?? persistence.readWindowWorkspaces()),
       codePending: async (windowId) => [
         ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
         ...(await codeTurnDecisions.listForWindow(windowId)),
       ],
-      boundProjectWindows: () => windowsBoundToAProject(persistence.readWindowWorkspaces()),
+      boundProjectWindows: (workspaces) =>
+        windowsBoundToAProject(workspaces ?? persistence.readWindowWorkspaces()),
       childPending: childPendingForWindow,
-      offerWindows: () =>
-        persistence.readWindowWorkspaces().map(({ workspace }) => workspace.windowId),
+      offerWindows: (workspaces) => {
+        const activeOfferWindows =
+          typeof serviceOffers.pendingWindowIds === "function"
+            ? serviceOffers.pendingWindowIds()
+            : undefined;
+        if (activeOfferWindows !== undefined && activeOfferWindows.size === 0) return [];
+        const all = (workspaces ?? persistence.readWindowWorkspaces()).map(
+          ({ workspace }) => workspace.windowId,
+        );
+        return activeOfferWindows === undefined
+          ? all
+          : all.filter((windowId) => activeOfferWindows.has(String(windowId)));
+      },
       offerPending: async (windowId) => {
         const offers = await serviceOffersForWindow(windowId);
         if (offers.length === 0) return [];
@@ -529,19 +546,27 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         );
       },
       chat: () =>
-        chatService
-          .navigation()
-          .threads.filter((thread) => thread.executing)
-          .map((thread) => ({
-            threadId: String(thread.id),
-            title: thread.title,
-            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-            ...(thread.turnStartedAt === undefined ? {} : { turnStartedAt: thread.turnStartedAt }),
-          })),
+        typeof chatService.runningThreads === "function"
+          ? chatService.runningThreads()
+          : chatService
+              .navigation()
+              .threads.filter((thread) => thread.executing)
+              .map((thread) => ({
+                threadId: String(thread.id),
+                title: thread.title,
+                ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+                ...(thread.turnStartedAt === undefined
+                  ? {}
+                  : { turnStartedAt: thread.turnStartedAt }),
+              })),
       work: async (windowId) =>
-        runningThreadsFromNavigation(await workThreadServiceWithWorkflows.navigation(windowId)),
+        workThreadServiceWithWorkflows.runningThreads !== undefined
+          ? await workThreadServiceWithWorkflows.runningThreads(windowId)
+          : runningThreadsFromNavigation(await workThreadServiceWithWorkflows.navigation(windowId)),
       code: async (windowId) =>
-        runningThreadsFromNavigation(await baseRouteCodeService.navigation(windowId)),
+        typeof baseRouteCodeService.runningThreads === "function"
+          ? await baseRouteCodeService.runningThreads(windowId)
+          : runningThreadsFromNavigation(await baseRouteCodeService.navigation(windowId)),
       projectName: (projectId) => persistence.readProject(projectId)?.name,
     }),
     windowAuthorityStore,

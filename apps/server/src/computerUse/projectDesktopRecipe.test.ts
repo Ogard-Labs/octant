@@ -83,6 +83,7 @@ function hostOver(persistence: PersistenceService, clock: { now: number }) {
       readProjectDesktopRecipe({
         owner,
         codeThreadProject: (id) => (id === threadId ? projectId : undefined),
+        workThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),
@@ -205,6 +206,62 @@ describe("a Code Project's stored desktop recipe", () => {
     });
   });
 
+  it("stores a Work Project desktop recipe across restart and ends running Work leases when archived", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-work-desktop-recipe-"));
+    directories.push(directory);
+    const clock = { now: START };
+    const workCaller = {
+      owner: { mode: "work" as const, threadId },
+      actor: person,
+      scopeId: String(windowId),
+    };
+
+    await runHost(directory, clock, async ({ leases, projects }) => {
+      await projects.executeProject(windowId, {
+        kind: "create-work-project",
+        projectId,
+        expectedVersion: 0,
+        name: "Work docs",
+        receiptId: "A".repeat(42) + "A",
+        hostId: "local",
+      });
+      await expect(
+        projects.executeProject(windowId, {
+          kind: "change-work-project-desktop-recipe",
+          projectId,
+          expectedVersion: 1,
+          recipe,
+        }),
+      ).resolves.toMatchObject({
+        kind: "work-project-desktop-recipe-changed",
+        project: { type: "work", desktopRecipe: recipe, version: 2 },
+      });
+    });
+
+    await runHost(directory, clock, async ({ leases, projects, backend }) => {
+      const acquired = await leases.acquire(workCaller);
+      expect(acquired).toMatchObject({
+        status: "acquired",
+        lease: { owner: { mode: "work", threadId }, state: "ready" },
+      });
+      expect(backend.desktops()).toHaveLength(1);
+
+      await projects.executeProject(windowId, {
+        kind: "change-project-lifecycle",
+        projectId,
+        expectedVersion: 2,
+        lifecycle: "archived",
+      });
+      await leases.sweep();
+      expect(backend.desktops()).toHaveLength(0);
+      await expect(leases.overview(workCaller)).resolves.toMatchObject({
+        status: "overview",
+        leases: [{ state: "released", endReason: "recipe-removed" }],
+        start: { status: "refused", reason: "no-provider-configured" },
+      });
+    });
+  });
+
   it("refuses a recipe naming a provider this host does not offer", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-desktop-recipe-"));
     directories.push(directory);
@@ -287,6 +344,7 @@ function cloudHostOver(
       readProjectDesktopRecipe({
         owner,
         codeThreadProject: (id) => (id === threadId ? projectId : undefined),
+        workThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),

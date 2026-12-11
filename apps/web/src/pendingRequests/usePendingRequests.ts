@@ -5,6 +5,22 @@ import type {
   WaitingAsk,
 } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { samePollingData } from "../polling/samePollingData";
+
+const EMPTY_WAITING_ASKS: ReadonlyArray<WaitingAsk> = [];
+const EMPTY_LOST_OFFER_MODES: ReadonlySet<WaitingAsk["mode"]> = new Set();
+
+function sameModeSet(
+  left: ReadonlySet<WaitingAsk["mode"]>,
+  right: ReadonlySet<WaitingAsk["mode"]>,
+): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const mode of left) {
+    if (!right.has(mode)) return false;
+  }
+  return true;
+}
 
 /**
  * What can change the list without a change-feed signal: the shell settings
@@ -61,6 +77,7 @@ export function usePendingRequests(
 ): { readonly read: PendingRequestRead; readonly refresh: () => void } {
   const [read, setRead] = useState<PendingRequestRead>({ status: "loading" });
   const [nudge, setNudge] = useState(0);
+  const explicitRefreshRef = useRef(false);
   const queue = useRef<ReadQueue | undefined>(undefined);
   const observed = useRef<{ run: string; modes: Set<WaitingAsk["mode"]> } | undefined>(undefined);
   const { feedRevision, settings, workspace } = freshness;
@@ -68,11 +85,14 @@ export function usePendingRequests(
     if (client === undefined) {
       observed.current = undefined;
       queue.current = undefined;
+      explicitRefreshRef.current = false;
       setRead({ status: "loading" });
       return;
     }
     const controller = new AbortController();
     queue.current = createReadQueue(client, controller.signal, (list) => {
+      const explicitRefresh = explicitRefreshRef.current;
+      explicitRefreshRef.current = false;
       const previous = observed.current;
       const run = list.offerHostRun;
       const lost =
@@ -88,13 +108,30 @@ export function usePendingRequests(
                 list.asks?.filter((ask) => ask.kind === "service-offer").map((ask) => ask.mode),
               ),
             };
-      setRead((current) => ({
-        status: "ready",
-        requests: list.requests,
-        asks: list.asks ?? [],
-        lostOfferModes: lost ?? (current.status === "ready" ? current.lostOfferModes : new Set()),
-        read: current.status === "ready" ? current.read + 1 : 1,
-      }));
+      const nextAsks = list.asks ?? EMPTY_WAITING_ASKS;
+      setRead((current) => {
+        const nextLost =
+          lost ?? (current.status === "ready" ? current.lostOfferModes : EMPTY_LOST_OFFER_MODES);
+        // Background feed notifications that return the exact same pending list
+        // leave state untouched so the shell does not re-render on quiet turns.
+        // Explicit refreshes always advance `read` so refused grace rows settle.
+        if (
+          !explicitRefresh &&
+          current.status === "ready" &&
+          samePollingData(current.requests, list.requests) &&
+          samePollingData(current.asks, nextAsks) &&
+          sameModeSet(current.lostOfferModes, nextLost)
+        ) {
+          return current;
+        }
+        return {
+          status: "ready",
+          requests: list.requests,
+          asks: nextAsks,
+          lostOfferModes: nextLost,
+          read: current.status === "ready" ? current.read + 1 : 1,
+        };
+      });
     });
     return () => {
       controller.abort();
@@ -104,7 +141,10 @@ export function usePendingRequests(
   useEffect(() => {
     queue.current?.request();
   }, [client, feedRevision, nudge, settings, workspace]);
-  const refresh = useCallback(() => setNudge((current) => current + 1), []);
+  const refresh = useCallback(() => {
+    explicitRefreshRef.current = true;
+    setNudge((current) => current + 1);
+  }, []);
   // Stable while nothing changed, so a surface lent this read re-renders only
   // when a read lands.
   return useMemo(() => ({ read, refresh }), [read, refresh]);

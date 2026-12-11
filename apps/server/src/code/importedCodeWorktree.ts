@@ -263,30 +263,40 @@ export function importedThreadContinuationMessage(
 export function createImportedCodeThreadProvenance(
   journal: Pick<Journal, "replayAggregate" | "replayAggregateType">,
 ): ImportedCodeThreadProvenance {
+  let importedAfterVersion = 0;
+  const importedThreadIds = new Set<string>();
+  const movedThreadIds = new Set<string>();
+
+  const syncImportedIds = (): void => {
+    for (;;) {
+      const page = journal.replayAggregate({
+        aggregateType: OCTANT_IMPORT_AGGREGATE_TYPE,
+        aggregateId: OCTANT_IMPORT_AGGREGATE_ID,
+        afterVersion: importedAfterVersion,
+        limit: 100,
+      });
+      for (const envelope of page) {
+        importedAfterVersion = envelope.aggregateVersion;
+        if (envelope.eventName !== OCTANT_IMPORT_RECORDED) continue;
+        try {
+          for (const id of decodeOctantImportRecorded(envelope.payload).codeThreadIds ?? []) {
+            importedThreadIds.add(id);
+          }
+        } catch {
+          // A record this host cannot read names no thread.
+        }
+      }
+      if (page.length < 100) break;
+    }
+  };
+
   return {
     awaitsOwnWorktree: (threadId) => {
-      let imported = false;
-      for (let afterVersion = 0; !imported;) {
-        const page = journal.replayAggregate({
-          aggregateType: OCTANT_IMPORT_AGGREGATE_TYPE,
-          aggregateId: OCTANT_IMPORT_AGGREGATE_ID,
-          afterVersion,
-          limit: 100,
-        });
-        for (const envelope of page) {
-          afterVersion = envelope.aggregateVersion;
-          if (envelope.eventName !== OCTANT_IMPORT_RECORDED) continue;
-          try {
-            if (decodeOctantImportRecorded(envelope.payload).codeThreadIds?.includes(threadId)) {
-              imported = true;
-            }
-          } catch {
-            // A record this host cannot read names no thread.
-          }
-        }
-        if (page.length < 100) break;
+      if (movedThreadIds.has(threadId)) return false;
+      if (!importedThreadIds.has(threadId)) {
+        syncImportedIds();
+        if (!importedThreadIds.has(threadId)) return false;
       }
-      if (!imported) return false;
       const moves = journal.replayAggregateType({
         aggregateType: "code-thread",
         eventName: CODE_THREAD_MOVED_TO_WORKTREE,
@@ -294,14 +304,16 @@ export function createImportedCodeThreadProvenance(
         afterSequence: 0,
         limit: 8,
       });
-      return !moves.some((envelope) => {
+      const moved = moves.some((envelope) => {
         try {
-          const moved = decodeCodeThreadMovedToWorktree(envelope.payload);
-          return String(moved.threadId) === threadId && moved.fromOctant !== undefined;
+          const record = decodeCodeThreadMovedToWorktree(envelope.payload);
+          return String(record.threadId) === threadId && record.fromOctant !== undefined;
         } catch {
           return false;
         }
       });
+      if (moved) movedThreadIds.add(threadId);
+      return !moved;
     },
   };
 }

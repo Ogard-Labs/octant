@@ -129,7 +129,10 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       return props.personPort !== undefined && props.codeClient !== undefined;
     }
     if (section.id === "desktop-recipes") {
-      return props.personPort !== undefined && props.projectClient.executeProject !== undefined;
+      return (
+        props.personPort !== undefined &&
+        (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined)
+      );
     }
     return section.surface !== undefined && props.reachable.has(section.surface);
   });
@@ -198,14 +201,18 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       ) : null}
       {open === "desktop-recipes" &&
       props.personPort !== undefined &&
-      props.projectClient.executeProject !== undefined ? (
+      (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined) ? (
         <Suspense fallback={null}>
           <LazyRemoteHostDesktopRecipes
             {...(props.desktopClient === undefined ? {} : { desktopClient: props.desktopClient })}
-            projectClient={{
-              bootstrap: props.projectClient.bootstrap,
-              executeProject: props.projectClient.executeProject,
-            }}
+            {...(props.projectClient.executeProject === undefined
+              ? {}
+              : {
+                  projectClient: {
+                    bootstrap: props.projectClient.bootstrap,
+                    executeProject: props.projectClient.executeProject,
+                  },
+                })}
           />
         </Suspense>
       ) : null}

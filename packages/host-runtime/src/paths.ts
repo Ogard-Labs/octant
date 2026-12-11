@@ -507,9 +507,9 @@ export async function prepareHostRuntimePaths(paths: HostRuntimePaths): Promise<
     paths.runtimeDirectory,
     resolve(paths.ownerReceiptPath, ".."),
   ]);
-  for (const directory of directories) {
-    await ensurePrivateDirectory(directory, paths.uid);
-  }
+  await Promise.all(
+    [...directories].map((directory) => ensurePrivateDirectory(directory, paths.uid)),
+  );
 }
 
 export function deriveHostRuntimeHostId(dataDirectory: string): string {

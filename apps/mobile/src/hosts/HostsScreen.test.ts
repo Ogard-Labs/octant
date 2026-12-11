@@ -91,6 +91,7 @@ vi.mock("../security/expoBiometricAuthenticator", () => ({
 vi.mock("../security/PrivacySecurityPanel", () => ({ PrivacySecurityPanel: none }));
 vi.mock("./AccessActivityPanel", () => ({ AccessActivityPanel: none }));
 vi.mock("./ConnectorSignInPanel", () => ({ ConnectorSignInPanel: none }));
+vi.mock("./DesktopSettingsPanel", () => ({ DesktopSettingsPanel: none }));
 vi.mock("./expoOwnerUnlockPorts", () => ({
   createExpoPhoneUnlockKey: () => ({
     ensure: async () => ({ publicKey: "pub", fingerprint: "fp" }),

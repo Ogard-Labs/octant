@@ -5,6 +5,7 @@ import { compareRemoteForwardListToClassifier } from "../remoteForwardListClassi
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import { createHostResourceRouteHandler } from "../hostResourceRoutes";
 import { createAgentRunRouteHandler } from "../agentRun/agentRunRoutes";
+import { createPrefixRouteDispatcher } from "./routeDispatch";
 import type { ServerStart } from "./serverShape";
 import type { ReplicaWiring } from "./replica";
 import type { AuthorityWiring } from "./authority";
@@ -335,137 +336,172 @@ export function wireRoutes(deps: RoutesDependencies) {
   // remote gateway. The remote dispatcher binds the verified principal and
   // gives this chain a loopback-shaped internal request; individual handlers
   // resolve the bound context through principalRouteContext before effects.
-  const dispatchProductRoutes = async (request: Request): Promise<Response | undefined> =>
-    (await pairedDeviceRoutes(request)) ??
-    (await nativeBrowserPresentationRoutes(request)) ??
-    (await hostResourceRoutes(request)) ??
-    (await conversationInputRoutes(request)) ??
-    (await replicaStoreSettingsRoutes(request)) ??
-    (await replicaMembershipRoutes(request)) ??
-    (await replicaSyncStatusRoutes(request)) ??
-    (await projectBindingRoutes(request)) ??
-    (await launchSessionRoutes(request)) ??
-    (await machineChangeRoutes(request)) ??
-    (await contextRoutes(request)) ??
-    (await projectRoutes(request)) ??
-    (await projectHookRoutes(request)) ??
-    (await agentRunRoutes(request)) ??
-    (await agentRunSettingsRoutes(request)) ??
-    (await nativeHarnessRoutingRoutes(request)) ??
-    (await shieldServerRoutes(request)) ??
-    (await serverProjectRoutes(request)) ??
-    (await nativeHarnessSessionRoutes(request)) ??
-    (await nativeHarnessEgressRoutes(request)) ??
-    (await safeNetworkRoutes(request)) ??
-    (await followUpSuggestionRoutes(request)) ??
-    (await sideTaskRoutes(request)) ??
-    (await finishedReceiptRoutes(request)) ??
-    (await githubRoutes(request)) ??
-    (await integrationRoutes(request)) ??
-    (await credentialRequestRoutes(request)) ??
-    (await threadSecretRoutes(request)) ??
-    (await pairedThreadSecretRoutes(request)) ??
-    (await githubCloneRoutes(request)) ??
-    (await agentProfileRoutes(request)) ??
-    (await folderBrowseRoutes(request)) ??
-    (await repositoryBootstrapRoutes(request)) ??
-    (await linkedThreadRoutes(request)) ??
-    (await codeOperationApprovalRoutes(request)) ??
-    (await codeCheckoutOpenRoutes(request)) ??
-    (await terminalPathTargetRoutes(request)) ??
-    (await codeExternalEditorRoutes(request)) ??
-    (await previewHandoffBridgeRoutes(request)) ??
-    (await codeRoutes(request)) ??
-    (await appleToolchainRoutes(request)) ??
-    (await androidToolchainRoutes(request)) ??
-    (await providerRoutes(request)) ??
-    (await providerOAuthRoutes(request)) ??
-    (await providerUsageLimitsRoutes(request)) ??
-    (await discoveryRoutes(request)) ??
-    (await chatRoutes(request)) ??
-    (await threadMessageQueueRoutes(request)) ??
-    (await threadWakeupRoutes(request)) ??
-    (await threadWaitsRoutes(request)) ??
-    (await workSessionRoutes(request)) ??
-    (await codeSessionRoutes(request)) ??
-    (await codePullRequestWaitRoutes(request)) ??
-    (await pullRequestReviewRoutes(request)) ??
-    (await threadCheckpointRoutes(request)) ??
-    (await scaffoldRoutes(request)) ??
-    (await workspacePresetRoutes(request)) ??
-    (await productFeedbackRoutes(request)) ??
-    (await threadSearchRoutes(request)) ??
-    (await workThreadRoutes(request)) ??
-    (await workTurnRoutes(request)) ??
-    (await workOverviewRoutes(request)) ??
-    (await designSystemRoutes(request)) ??
-    (await workMutationRoutes(request)) ??
-    (await workFileListingRoutes(request)) ??
-    (await previewRoutes(request)) ??
-    (await canvasRoutes(request)) ??
-    (await serviceOfferRoutes(request)) ??
-    (await imageRoutes(request)) ??
-    (await videoRoutes(request)) ??
-    (await providerCloudSessionRoutes(request)) ??
-    (await speechRoutes(request)) ??
-    (await replyDetailRoutes(request)) ??
-    (await artifactLibraryRoutes(request)) ??
-    (await artifactMirrorRoutes(request)) ??
-    (await syncedArtifactRoutes(request)) ??
-    (await automationRoutes(request)) ??
-    (await benchmarkRoutes(request)) ??
-    (await automationNotificationRoutes(request)) ??
-    (await workPromotionRoutes(request)) ??
-    (await workRequestRoutes(request)) ??
-    (await pendingRequestRoutes(request)) ??
-    (await fleetActivityRoutes(request)) ??
-    (await activeWorkRoutes(request)) ??
-    (await sidebarBackgroundRoutes(request)) ??
-    (await zenBackgroundRoutes(request)) ??
-    (await zenRoutes(request)) ??
-    (await navigatorAssistantRoutes(request)) ??
-    (await localServerRoutes(request)) ??
-    (await desktopPaneRoutes(request)) ??
-    (await remoteServerGrantLocalRoutes(request)) ??
-    (await threadMentionRoutes(request)) ??
-    (await threadNotesRoutes(request)) ??
-    (await fileMentionRoutes(request)) ??
-    (await spendCeilingRoutes(request)) ??
-    (await protectedFilesRoutes(request)) ??
-    (await sandboxRestrictionsRoutes(request)) ??
-    (await archivedWorktreeRoutes(request)) ??
-    (await diskCleanupRoutes(request)) ??
-    (await personMemoryRoutes(request)) ??
-    (await todoRoutes(request)) ??
-    (await octantInstructionsRoutes(request)) ??
-    (await usageDashboardRoutes(request)) ??
-    (await localUsageHistoryRoutes(request)) ??
-    (await terminalSessionRoutes(request)) ??
-    (await usageRoutes(request)) ??
-    (await diagnosticsExportRoutes(request)) ??
-    (await threadExportRoutes(request)) ??
-    (await threadHandOffRoutes(request)) ??
-    (await computerUseRoutes(request)) ??
-    (await extensionRoutes(request)) ??
-    (await providerToolingRoutes(request)) ??
-    (await browserAutomationRoutes(request)) ??
-    (await shellRoutes(request)) ??
-    (await shipRoutes(request)) ??
-    (await goalRoutes(request)) ??
-    (await goalLoopRoutes(request)) ??
-    (await planRoutes(request)) ??
-    (await playbookRoutes(request)) ??
-    (await workResearchRoutes(request)) ??
-    (await agentMessageRoutes(request)) ??
-    (await agentGrantRoutes(request)) ??
-    (await themeRoutes(request));
+  const dispatchProductRoutes = createPrefixRouteDispatcher([
+    {
+      segments: [
+        "providers",
+        "desktop",
+        "remote",
+        "host-control",
+        "thread-external-content",
+        "diagnostics",
+        "shield",
+        "new-device-alerts",
+        "access-activity",
+        "change-notices",
+        "thread-move-requests",
+      ],
+      handle: pairedDeviceRoutes,
+    },
+    { segments: ["browser"], handle: nativeBrowserPresentationRoutes },
+    { segments: ["host"], handle: hostResourceRoutes },
+    { segments: ["conversation-inputs"], handle: conversationInputRoutes },
+    { segments: ["replica-store"], handle: replicaStoreSettingsRoutes },
+    { segments: ["replica-membership", "replica-sync"], handle: replicaMembershipRoutes },
+    { segments: ["replica-membership", "replica-sync"], handle: replicaSyncStatusRoutes },
+    { segments: ["desktop"], handle: projectBindingRoutes },
+    { segments: ["desktop", "shell"], handle: launchSessionRoutes },
+    { segments: ["machine"], handle: machineChangeRoutes },
+    { segments: ["context"], handle: contextRoutes },
+    { segments: ["projects"], handle: projectRoutes },
+    { segments: ["threads"], handle: projectHookRoutes },
+    { segments: ["agent-runs"], handle: agentRunRoutes },
+    { segments: ["agent-run-settings"], handle: agentRunSettingsRoutes },
+    { segments: ["native-harness"], handle: nativeHarnessRoutingRoutes },
+    { segments: ["shield"], handle: shieldServerRoutes },
+    {
+      segments: [
+        "server-projects",
+        "server-project-forward",
+        "server-project-listeners",
+        "server-project-preview",
+        "host",
+        "cloud-machines",
+      ],
+      handle: serverProjectRoutes,
+    },
+    { segments: ["native-harness"], handle: nativeHarnessSessionRoutes },
+    { segments: ["native-harness"], handle: nativeHarnessEgressRoutes },
+    { segments: ["access"], handle: safeNetworkRoutes },
+    { segments: ["follow-up-suggestions"], handle: followUpSuggestionRoutes },
+    { segments: ["side-tasks"], handle: sideTaskRoutes },
+    { segments: ["finished-receipts"], handle: finishedReceiptRoutes },
+    { segments: ["github"], handle: githubRoutes },
+    { segments: ["integrations"], handle: integrationRoutes },
+    { segments: ["credential-requests"], handle: credentialRequestRoutes },
+    { segments: ["thread-secrets"], handle: threadSecretRoutes },
+    { segments: ["thread-secrets"], handle: pairedThreadSecretRoutes },
+    { segments: ["github"], handle: githubCloneRoutes },
+    { segments: ["agent-profiles"], handle: agentProfileRoutes },
+    { segments: ["folders"], handle: folderBrowseRoutes },
+    { segments: ["projects"], handle: repositoryBootstrapRoutes },
+    { segments: ["linked-threads"], handle: linkedThreadRoutes },
+    { segments: ["code", "desktop"], handle: codeOperationApprovalRoutes },
+    { segments: ["desktop"], handle: codeCheckoutOpenRoutes },
+    { segments: ["desktop"], handle: terminalPathTargetRoutes },
+    { segments: ["desktop"], handle: codeExternalEditorRoutes },
+    { segments: ["desktop"], handle: previewHandoffBridgeRoutes },
+    { segments: ["code"], handle: codeRoutes },
+    { segments: ["apple"], handle: appleToolchainRoutes },
+    { segments: ["android"], handle: androidToolchainRoutes },
+    { segments: ["providers"], handle: providerRoutes },
+    { segments: ["providers"], handle: providerOAuthRoutes },
+    { segments: ["provider-usage-limits"], handle: providerUsageLimitsRoutes },
+    { segments: ["providers"], handle: discoveryRoutes },
+    { segments: ["chat"], handle: chatRoutes },
+    { segments: ["thread-message-queue"], handle: threadMessageQueueRoutes },
+    { segments: ["thread-wakeups"], handle: threadWakeupRoutes },
+    { segments: ["thread-waits"], handle: threadWaitsRoutes },
+    {
+      segments: ["work-live-tasks", "work-native-sessions"],
+      handle: workSessionRoutes,
+    },
+    {
+      segments: ["code-live-tasks", "code-native-sessions"],
+      handle: codeSessionRoutes,
+    },
+    { segments: ["code-thread-waits"], handle: codePullRequestWaitRoutes },
+    { segments: ["code"], handle: pullRequestReviewRoutes },
+    { segments: ["checkpoints"], handle: threadCheckpointRoutes },
+    { segments: ["scaffolds"], handle: scaffoldRoutes },
+    { segments: ["workspace-presets"], handle: workspacePresetRoutes },
+    { segments: ["feedback"], handle: productFeedbackRoutes },
+    { segments: ["search"], handle: threadSearchRoutes },
+    { segments: ["work"], handle: workThreadRoutes },
+    { segments: ["work"], handle: workTurnRoutes },
+    { segments: ["work"], handle: workOverviewRoutes },
+    { segments: ["design-systems"], handle: designSystemRoutes },
+    { segments: ["work"], handle: workMutationRoutes },
+    { segments: ["work"], handle: workFileListingRoutes },
+    { segments: ["preview"], handle: previewRoutes },
+    { segments: ["canvas"], handle: canvasRoutes },
+    { segments: ["image", "offers"], handle: serviceOfferRoutes },
+    { segments: ["image"], handle: imageRoutes },
+    { segments: ["video"], handle: videoRoutes },
+    { segments: ["provider-cloud"], handle: providerCloudSessionRoutes },
+    { segments: ["speech"], handle: speechRoutes },
+    { segments: ["reply-detail"], handle: replyDetailRoutes },
+    { segments: ["artifacts"], handle: artifactLibraryRoutes },
+    { segments: ["artifacts"], handle: artifactMirrorRoutes },
+    { segments: ["artifacts"], handle: syncedArtifactRoutes },
+    { segments: ["automations"], handle: automationRoutes },
+    { segments: ["benchmarks"], handle: benchmarkRoutes },
+    { segments: ["automation-notifications"], handle: automationNotificationRoutes },
+    { segments: ["work"], handle: workPromotionRoutes },
+    { segments: ["work"], handle: workRequestRoutes },
+    { segments: ["pending-requests"], handle: pendingRequestRoutes },
+    { segments: ["fleet-activity"], handle: fleetActivityRoutes },
+    { segments: ["active-work"], handle: activeWorkRoutes },
+    { segments: ["theme"], handle: sidebarBackgroundRoutes },
+    { segments: ["zen"], handle: zenBackgroundRoutes },
+    { segments: ["zen"], handle: zenRoutes },
+    { segments: ["navigator-assistant"], handle: navigatorAssistantRoutes },
+    { segments: ["code"], handle: localServerRoutes },
+    { segments: ["code"], handle: desktopPaneRoutes },
+    { segments: ["server-proxy"], handle: remoteServerGrantLocalRoutes },
+    { segments: ["thread-mentions"], handle: threadMentionRoutes },
+    { segments: ["thread-notes"], handle: threadNotesRoutes },
+    { segments: ["file-mentions"], handle: fileMentionRoutes },
+    { segments: ["spend-ceilings"], handle: spendCeilingRoutes },
+    { segments: ["protected-files"], handle: protectedFilesRoutes },
+    { segments: ["sandbox-restrictions"], handle: sandboxRestrictionsRoutes },
+    { segments: ["code"], handle: archivedWorktreeRoutes },
+    { segments: ["apple", "code"], handle: diskCleanupRoutes },
+    { segments: ["person-memory"], handle: personMemoryRoutes },
+    { segments: ["todos"], handle: todoRoutes },
+    { segments: ["octant-instructions"], handle: octantInstructionsRoutes },
+    { segments: ["usage"], handle: usageDashboardRoutes },
+    { segments: ["usage"], handle: localUsageHistoryRoutes },
+    { segments: ["terminal-sessions"], handle: terminalSessionRoutes },
+    { segments: ["usage"], handle: usageRoutes },
+    { segments: ["diagnostics"], handle: diagnosticsExportRoutes },
+    { segments: ["threads"], handle: threadExportRoutes },
+    { segments: ["threads"], handle: threadHandOffRoutes },
+    { segments: ["computer-use"], handle: computerUseRoutes },
+    { segments: ["extensions"], handle: extensionRoutes },
+    {
+      segments: ["mcp-plan-read-only", "blocked-tools", "provider-tooling"],
+      handle: providerToolingRoutes,
+    },
+    { segments: ["browser"], handle: browserAutomationRoutes },
+    { segments: ["shell", "/"], handle: shellRoutes },
+    { segments: ["ship"], handle: shipRoutes },
+    { segments: ["goals"], handle: goalRoutes },
+    { segments: ["goal-loops"], handle: goalLoopRoutes },
+    { segments: ["plans"], handle: planRoutes },
+    { segments: ["playbooks"], handle: playbookRoutes },
+    { segments: ["work"], handle: workResearchRoutes },
+    { segments: ["agent-messages"], handle: agentMessageRoutes },
+    { segments: ["agent-grants"], handle: agentGrantRoutes },
+    { segments: ["theme"], handle: themeRoutes },
+  ]);
 
   const measureProductRoutes = async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const measurement = observedRpcLatency(url.pathname);
-    if (measurement === undefined) return dispatchProductRoutes(request);
+    if (measurement === undefined) return dispatchProductRoutes(request, url.pathname);
     const startedAt = performance.now();
-    const response = await dispatchProductRoutes(request);
+    const response = await dispatchProductRoutes(request, url.pathname);
     if (response === undefined) return undefined;
     // This measures time to produce the response; a streaming route that
     // promptly returns its stream is not considered slow. Round once so the

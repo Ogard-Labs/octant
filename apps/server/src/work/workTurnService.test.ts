@@ -7916,6 +7916,8 @@ function serviceFixture(
     readonly carryAgentMessages?: WorkTurnServiceDependencies["carryAgentMessages"];
     readonly confirmAgentMessagesDelivered?: WorkTurnServiceDependencies["confirmAgentMessagesDelivered"];
     readonly resolveAppManagedTools?: WorkTurnServiceDependencies["resolveAppManagedTools"];
+    readonly threadDesktopDestination?: WorkTurnServiceDependencies["threadDesktopDestination"];
+    readonly admitsComputerUseDestination?: WorkTurnServiceDependencies["admitsComputerUseDestination"];
     readonly spendCeiling?: WorkTurnServiceDependencies["spendCeiling"];
     readonly nativeHarness?: WorkTurnServiceDependencies["nativeHarness"];
     readonly octantInstructionBlocks?: WorkTurnServiceDependencies["octantInstructionBlocks"];
@@ -8112,6 +8114,12 @@ function serviceFixture(
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
+    ...(options.threadDesktopDestination === undefined
+      ? {}
+      : { threadDesktopDestination: options.threadDesktopDestination }),
+    ...(options.admitsComputerUseDestination === undefined
+      ? {}
+      : { admitsComputerUseDestination: options.admitsComputerUseDestination }),
     ...(options.contextHarness === undefined ? {} : { contextHarness: options.contextHarness }),
     persistence: persistence as never,
     threads: threads as never,
@@ -9119,5 +9127,69 @@ describe("Work Auto reviewer resolution and Strict outside-content withdrawal", 
         strict: false,
       }),
     ).toBe(true);
+  });
+
+  it("binds admitted Work desktop destinations, refuses stale or unadmitted explicit ones, and keeps implicit headless defaults safe in Plan", async () => {
+    const leaseA = "65000000-0000-4000-8000-0000000000a1";
+    const leaseEnded = "65000000-0000-4000-8000-0000000000a2";
+    const resolvedDestinations: Array<unknown> = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+      kind: "completed",
+      response: "Done",
+    }));
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      threadDesktopDestination: () => ({ kind: "desktop-lease", leaseId: leaseA as never }),
+      admitsComputerUseDestination: ({ destination, turnAccess }) =>
+        turnAccess !== "plan" && String(destination.leaseId) === leaseA,
+      resolveAppManagedTools: (input) => {
+        resolvedDestinations.push(input.computerUseDestination);
+        return undefined;
+      },
+    });
+
+    // Explicit admitted lease binds to resolveAppManagedTools.
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      computerUseDestination: { kind: "desktop-lease", leaseId: leaseA },
+    });
+    await fixture.waitForIdle();
+    expect(resolvedDestinations).toEqual([{ kind: "desktop-lease", leaseId: leaseA }]);
+
+    // Explicit ended or cross-thread lease is refused before starting a turn.
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: "55000000-0000-4000-8000-0000000000e2",
+        turnId: "55000000-0000-4000-8000-0000000000f2",
+        computerUseDestination: { kind: "desktop-lease", leaseId: leaseEnded },
+      }),
+    ).rejects.toThrow(/selected desktop is not this thread's running desktop/i);
+
+    // Implicit headless default binds automatically outside Plan, and proceeds without Computer in Plan.
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: "55000000-0000-4000-8000-0000000000e3",
+      turnId: "55000000-0000-4000-8000-0000000000f3",
+    });
+    await fixture.waitForIdle();
+    expect(resolvedDestinations.at(-1)).toEqual({ kind: "desktop-lease", leaseId: leaseA });
+
+    // In Plan mode, an implicit headless desktop does not block the turn (proceeds without Computer).
+    const planDestinations: Array<unknown> = [];
+    const planFixture = serviceFixture({
+      threadAccess: "plan",
+      turnRuntime: { run },
+      threadDesktopDestination: () => ({ kind: "desktop-lease", leaseId: leaseA as never }),
+      admitsComputerUseDestination: ({ destination, turnAccess }) =>
+        turnAccess !== "plan" && String(destination.leaseId) === leaseA,
+      resolveAppManagedTools: (input) => {
+        planDestinations.push(input.computerUseDestination);
+        return undefined;
+      },
+    });
+    await planFixture.service.startFirstTurn(ids.window, startCommand());
+    await planFixture.waitForIdle();
+    expect(planDestinations).toEqual([undefined]);
   });
 });

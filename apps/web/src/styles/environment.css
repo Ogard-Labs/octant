@@ -611,10 +611,12 @@ html[data-octant-increased-contrast="true"]
 
 .environment-move__bar > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--oct-fg);
   border-radius: inherit;
-  transition: width var(--oct-motion-base) var(--oct-ease-standard);
+  transform-origin: left center;
+  transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 
 html[data-octant-reduced-motion="true"] .environment-move__bar > span {
@@ -651,10 +653,12 @@ html[data-octant-reduced-motion="true"] .environment-move__bar > span {
 
 .thread-move-frozen__progress > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--oct-fg);
   border-radius: inherit;
-  transition: width var(--oct-motion-base) var(--oct-ease-standard);
+  transform-origin: left center;
+  transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 
 html[data-octant-reduced-motion="true"] .thread-move-frozen__progress > span {

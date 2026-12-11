@@ -73,13 +73,26 @@ export function macosSandboxScopeExecutable(): string | undefined {
   return undefined;
 }
 
+let cachedScopeAvailability: { readonly key: string; readonly available: boolean } | undefined;
+
 export function macosSandboxScopeAvailable(): boolean {
   if (process.platform !== "darwin") return false;
   const executable = macosSandboxScopeExecutable();
-  return (
-    executable !== undefined &&
-    spawnSync(executable, ["--check"], { timeout: 3000, stdio: "ignore" }).status === 0
-  );
+  if (executable === undefined) return false;
+  let key: string | undefined;
+  try {
+    const stats = statSync(executable);
+    key = `${executable}:${stats.dev}:${stats.ino}:${stats.mtimeMs}:${stats.size}`;
+  } catch {
+    return false;
+  }
+  if (cachedScopeAvailability !== undefined && cachedScopeAvailability.key === key) {
+    return cachedScopeAvailability.available;
+  }
+  const available =
+    spawnSync(executable, ["--check"], { timeout: 3000, stdio: "ignore" }).status === 0;
+  cachedScopeAvailability = { key, available };
+  return available;
 }
 
 export function prepareMacosSandboxScope(

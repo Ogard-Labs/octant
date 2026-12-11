@@ -3,7 +3,6 @@ import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CodeNavigation } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useCallback, useState } from "react";
-import { createRemoteProductClients } from "../remote/remoteProductClients";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { buildChatThreadNavigation } from "../shell/navigationModel";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
@@ -74,11 +73,24 @@ export function useRemoteTodoProjects(
       setThreadRows((current) =>
         current.filter((entry) => readyBridges.get(entry.hostId) === entry.bridge),
       );
+      if (ready.length === 0) return;
+      let createRemoteProductClients:
+        | (typeof import("../remote/remoteProductClients"))["createRemoteProductClients"]
+        | undefined;
+      try {
+        ({ createRemoteProductClients } = await import("../remote/remoteProductClients"));
+      } catch {
+        return;
+      }
+      if (signal.aborted) return;
+      const readyWithClients = ready.map((slot) => ({
+        ...slot,
+        clients: createRemoteProductClients(slot.bridge),
+      }));
       const [projectResults, navigationResults] = await Promise.all([
         Promise.allSettled(
-          ready.map(async (slot) => {
-            const clients = createRemoteProductClients(slot.bridge);
-            const view = await clients.project.bootstrap();
+          readyWithClients.map(async (slot) => {
+            const view = await slot.clients.project.bootstrap();
             return view.active
               .filter((project) => project.lifecycle === "active")
               .map((project) => ({
@@ -90,11 +102,10 @@ export function useRemoteTodoProjects(
           }),
         ),
         Promise.allSettled(
-          ready.map(async (slot) => {
-            const clients = createRemoteProductClients(slot.bridge);
+          readyWithClients.map(async (slot) => {
             const [chat, code, work] = await Promise.allSettled([
               Promise.resolve().then(async () => {
-                const navigation = await clients.chat.navigation();
+                const navigation = await slot.clients.chat.navigation();
                 return buildChatThreadNavigation(
                   navigation.threads.map((thread) => ({
                     ...(thread.executing === undefined ? {} : { executing: thread.executing }),
@@ -125,10 +136,10 @@ export function useRemoteTodoProjects(
                 );
               }),
               Promise.resolve().then(async () =>
-                codeTodoThreadRows(await clients.code.navigation()),
+                codeTodoThreadRows(await slot.clients.code.navigation()),
               ),
               Promise.resolve().then(async () => {
-                const navigation = await clients.workThread.navigation();
+                const navigation = await slot.clients.workThread.navigation();
                 return buildWorkThreadNavigation(navigation.threads, navigation.runtime);
               }),
             ]);

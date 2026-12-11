@@ -894,11 +894,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 onSelectRow={selectRow}
                 onBabysit={watchAction}
                 qualifyRepository={qualifyRepository}
-                rows={dock ? visibleRows : visibleRows.slice(0, shown)}
+                rows={visibleRows.slice(0, shown)}
                 selectedRowKey={selectedKey}
                 stackPlaces={stackPlaces}
               />
-              {dock || visibleRows.length <= shown ? null : (
+              {visibleRows.length <= shown ? null : (
                 <OctantButton
                   variant="bare"
                   className="pr-page__more"

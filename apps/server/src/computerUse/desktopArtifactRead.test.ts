@@ -75,11 +75,11 @@ function changingAfterFirstRead(change: () => void) {
   };
 }
 
-/** Only Linux names the file an open handle reached, so only there does a read succeed. */
-const namesOpenFiles = process.platform === "linux";
+/** Linux (`/proc/self/fd`) and macOS (`O_NOFOLLOW_ANY`) both prove where an open handle landed. */
+const verifiesOpenFiles = process.platform === "linux" || process.platform === "darwin";
 
 describe("desktop artifact read", () => {
-  it.runIf(namesOpenFiles)("refuses a file that grows while it is being read", async () => {
+  it.runIf(verifiesOpenFiles)("refuses a file that grows while it is being read", async () => {
     const { root, file } = checkoutWith("built app");
     await expect(
       readDesktopArtifact({
@@ -91,7 +91,7 @@ describe("desktop artifact read", () => {
     ).resolves.toEqual({ status: "refused", reason: "changed-while-read" });
   });
 
-  it.runIf(namesOpenFiles)("refuses a file that shrinks while it is being read", async () => {
+  it.runIf(verifiesOpenFiles)("refuses a file that shrinks while it is being read", async () => {
     const { root, file } = checkoutWith("built app");
     await expect(
       readDesktopArtifact({
@@ -103,7 +103,7 @@ describe("desktop artifact read", () => {
     ).resolves.toEqual({ status: "refused", reason: "changed-while-read" });
   });
 
-  it.runIf(namesOpenFiles)("reads an unchanged file whole and names its hash", async () => {
+  it.runIf(verifiesOpenFiles)("reads an unchanged file whole and names its hash", async () => {
     const { root } = checkoutWith("built app");
     await expect(
       readDesktopArtifact({
@@ -119,7 +119,7 @@ describe("desktop artifact read", () => {
     });
   });
 
-  it.runIf(namesOpenFiles)(
+  it.runIf(verifiesOpenFiles)(
     "refuses a file reached through an ancestor swapped for a link between the checks and the open",
     async () => {
       // An agent that can write the checkout flips one directory between a real
@@ -151,17 +151,22 @@ describe("desktop artifact read", () => {
         if (path === walked) toDirectory();
       };
 
-      await expect(
-        readDesktopArtifact({
-          root,
-          path: "dist/app/app.bin",
-          maximumBytes: 1_024,
-          openFile: async (path, flags) => {
-            toLink();
-            return openDesktopArtifactFile(path, flags);
-          },
-        }),
-      ).resolves.toEqual({ status: "refused", reason: "changed-while-read" });
+      const result = await readDesktopArtifact({
+        root,
+        path: "dist/app/app.bin",
+        maximumBytes: 1_024,
+        openFile: async (path, flags) => {
+          toLink();
+          return openDesktopArtifactFile(path, flags);
+        },
+      });
+      // On macOS, O_NOFOLLOW_ANY refuses the swapped ancestor link at open(2)
+      // with ELOOP (`path-symlink`); on Linux, /proc/self/fd catches the
+      // escaped target (`changed-while-read`). Neither reads a byte.
+      expect(result).toEqual({
+        status: "refused",
+        reason: process.platform === "darwin" ? "path-symlink" : "changed-while-read",
+      });
     },
   );
 
@@ -181,16 +186,35 @@ describe("desktop artifact read", () => {
   });
 
   it.runIf(process.platform === "darwin")(
-    "refuses a checkout file on macOS with the default file opener until a handle-path check exists",
+    "reads an ordinary checkout file intact on macOS through O_NOFOLLOW_ANY and refuses a symlink",
     async () => {
-      const { root } = checkoutWith("built app");
+      const { root } = checkoutWith("built mac app");
+      mkdirSync(join(root, "dist"));
+      writeFileSync(join(root, "dist", "demo"), "binary payload");
+      const outside = realpathSync(mkdtempSync(join(tmpdir(), "octant-desktop-outside-")));
+      directories.push(outside);
+      writeFileSync(join(outside, "secret"), "secret");
+      symlinkSync(join(outside, "secret"), join(root, "dist", "link"));
+
       await expect(
         readDesktopArtifact({
           root,
-          path: "app.bin",
+          path: "dist/demo",
           maximumBytes: 1_024,
         }),
-      ).resolves.toEqual({ status: "refused", reason: "path-unverifiable" });
+      ).resolves.toMatchObject({
+        status: "read",
+        artifact: { path: "dist/demo", name: "demo", size: 14 },
+        bytes: new TextEncoder().encode("binary payload"),
+      });
+
+      await expect(
+        readDesktopArtifact({
+          root,
+          path: "dist/link",
+          maximumBytes: 1_024,
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "path-symlink" });
     },
   );
 });

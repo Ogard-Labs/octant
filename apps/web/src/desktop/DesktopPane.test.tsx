@@ -534,4 +534,21 @@ describe("Desktop pane", () => {
       expect(kinds(requests).filter((kind) => kind === "open-view")).toHaveLength(opened + 1),
     );
   });
+
+  it("carries mode: 'work' on Work thread desktop requests and frames", async () => {
+    const { client, requests, frame } = fakeClient({ overview: overviewOf([lease()]) });
+    render(<DesktopPane client={client} mode="work" threadId={threadId} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show desktop" }));
+    await screen.findByRole("img", { name: "Desktop live screen" });
+    expect(requests.some((request) => request.kind === "overview" && request.mode === "work")).toBe(
+      true,
+    );
+    expect(
+      requests.some((request) => request.kind === "open-view" && request.mode === "work"),
+    ).toBe(true);
+    expect(frame).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId, mode: "work" }),
+      expect.any(AbortSignal),
+    );
+  });
 });

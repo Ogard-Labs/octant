@@ -10,6 +10,7 @@ import type { SidebarVibrancyMode, ThemeSettings, ThemeTypography } from "@octan
 import type { ResolvedSidebarMaterial } from "./hostBridge";
 import type { TranscriptTextSize, TranscriptWidth } from "@octant/contracts/shell";
 import { signalNativeSurfaceLayoutChange } from "../browser/useNativeBrowserSurface";
+import { useDocumentOverlayFlag } from "../ui/base/documentOverlayAttributes";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
@@ -191,9 +192,26 @@ function useClosingSidebarCopy(
     };
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(measure);
+    let frameId: number | undefined;
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        measure();
+      });
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
   }, [shell, collapsed, sliding]);
   useLayoutEffect(() => {
     const frame = shell.current;
@@ -223,17 +241,36 @@ function useWorkspaceWidthVariable(layer: RefObject<HTMLDivElement | null>, pres
   useLayoutEffect(() => {
     const node = layer.current;
     if (!present || node === null) return undefined;
+    let lastWidth = -1;
+    let frameId: number | undefined;
     const publish = () => {
       const width = node.clientWidth;
-      if (width <= 0) return;
+      if (width <= 0 || width === lastWidth) return;
+      lastWidth = width;
       node.style.setProperty("--octant-workspace-width", `${width}px`);
       signalNativeSurfaceLayoutChange();
     };
+    const schedulePublish = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        publish();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        publish();
+      });
+    };
     publish();
     if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(publish);
+    const observer = new ResizeObserver(schedulePublish);
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
   }, [layer, present]);
 }
 
@@ -249,6 +286,11 @@ function renderedSidebarWidth(frame: HTMLElement | null): number | undefined {
 export function ShellFrame(props: ShellFrameProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const workspaceLayerRef = useRef<HTMLDivElement | null>(null);
+  useDocumentOverlayFlag(
+    "octantAppBackdrop",
+    props.standaloneSurface === undefined &&
+      (props.backdrop !== undefined || props.welcomeGround !== undefined),
+  );
   useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
   const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);

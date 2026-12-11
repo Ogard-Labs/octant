@@ -55,12 +55,24 @@ export function useCompactionReceipts(
   return read !== undefined && read.key === key ? read.receipts : NONE;
 }
 
+const MAX_COMPACTION_SUBJECT_CACHE = 256;
+const compactionSubjectCache = new Map<string, ContextSubjectRef>();
+
 /** The compaction subject of one thread, for a transcript to show its own dividers. */
 export function threadCompactionSubject(
   aggregateType: "chat-thread" | "work-thread" | "code-thread",
   threadId: string,
 ): ContextSubjectRef {
-  return decodeContextSubjectRef({ aggregateType, aggregateId: threadId });
+  const key = `${aggregateType}:${threadId}`;
+  const cached = compactionSubjectCache.get(key);
+  if (cached !== undefined) return cached;
+  const decoded = decodeContextSubjectRef({ aggregateType, aggregateId: threadId });
+  if (compactionSubjectCache.size >= MAX_COMPACTION_SUBJECT_CACHE) {
+    const oldestKey = compactionSubjectCache.keys().next().value;
+    if (oldestKey !== undefined) compactionSubjectCache.delete(oldestKey);
+  }
+  compactionSubjectCache.set(key, decoded);
+  return decoded;
 }
 
 const NONE: ReadonlyArray<ContextCompactionReceipt> = [];

@@ -677,4 +677,161 @@ describe("machines in the person's cloud account", () => {
     // The most recent settled machines are the ones shown.
     expect(view.machines.at(-1)).toMatchObject({ name: "Box 39", lifecycle: "creation-refused" });
   });
+
+  it("stores a cloud credential only for a person, mints a per-machine octant-key on create, passes it on resume, and releases handles", async () => {
+    const journal = openJournal();
+    const storedSecrets = new Map<string, string>();
+    const mintedKeys = new Map<string, string>();
+    const deletedKeys: Array<string> = [];
+    const releasedHandles: Array<string> = [];
+    const seenKeys: Array<{ readonly act: string; readonly sshPublicKey: string | undefined }> = [];
+    let keySeq = 0;
+
+    const target: CloudMachineTarget = {
+      kind: "cloud-machine-target",
+      create: async (input) => {
+        seenKeys.push({ act: "create", sshPublicKey: input.sshPublicKey });
+        return {
+          status: "created",
+          machine: {
+            providerMachineId: "vm-keyed-1",
+            state: "running",
+            endpoint: { host: "keyed.machines.test", user: "user" },
+          },
+        };
+      },
+      describe: async () => ({
+        status: "accepted",
+        machine: { providerMachineId: "vm-keyed-1", state: "running" },
+      }),
+      suspend: async () => ({
+        status: "accepted",
+        machine: { providerMachineId: "vm-keyed-1", state: "suspended" },
+      }),
+      resume: async (input) => {
+        seenKeys.push({ act: "resume", sshPublicKey: input.sshPublicKey });
+        return {
+          status: "accepted",
+          machine: { providerMachineId: "vm-keyed-1", state: "running" },
+        };
+      },
+      destroy: async () => ({ status: "missing" }),
+    };
+
+    const servers = new ShieldServerStore({
+      journal,
+      personActor: person,
+      hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+    });
+    servers.load();
+    const projects = new ServerProjectStore({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      servers: () => servers.servers(),
+      connection: {
+        run: async (_server, input) => ({
+          status: "ran",
+          exitCode: 0,
+          output: Buffer.from(`${input.args?.[0] ?? ""}\n`),
+          truncated: false,
+          errorOutput: "",
+        }),
+      },
+    });
+    projects.load();
+    const machines = new CloudMachineService({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+      targets: () =>
+        offeredCloudMachineTargets([
+          {
+            targetId: "example.machines/keyed",
+            displayName: "Keyed cloud",
+            facts: { installed: true, trusted: true, enabled: true },
+            target,
+          },
+        ]),
+      credentialHandle: async ({ reference }) =>
+        storedSecrets.has(reference) ? { handleId: `h-${++keySeq}` } : undefined,
+      releaseCredentialHandle: (handle) => releasedHandles.push(handle.handleId),
+      storeCredential: async (secret) => {
+        const ref = randomUUID();
+        storedSecrets.set(ref, secret);
+        return ref;
+      },
+      sshKeys: {
+        ensure: async (serverId) => {
+          const line = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKeyFor${serverId.slice(0, 8)}`;
+          mintedKeys.set(serverId, line);
+          return line;
+        },
+        publicKey: async (serverId) => mintedKeys.get(serverId),
+        delete: async (serverId) => {
+          deletedKeys.push(serverId);
+          return mintedKeys.delete(serverId);
+        },
+      },
+      servers,
+      projects,
+    });
+    machines.load();
+
+    expect(
+      await machines.storeCredential({ credential: "secret-api-key", principal: "agent" }),
+    ).toMatchObject({ kind: "refused", reason: "needs-person" });
+
+    const stored = await machines.storeCredential({
+      credential: "secret-api-key",
+      principal: "local-window",
+    });
+    if (stored.kind !== "credential-stored") throw Error("Expected stored credential reference");
+    expect(JSON.stringify(stored)).not.toContain("secret-api-key");
+
+    const created = await machines.create({
+      targetId: "example.machines/keyed",
+      name: "Keyed box",
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+      credentialReference: String(stored.credentialReference),
+      folder: "/home/user",
+      principal: "local-window",
+    });
+    if (created.kind !== "changed" || created.machine === undefined)
+      throw Error("Expected created machine");
+    const machineId = String(created.machine.id);
+    const expectedKey = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKeyFor${machineId.slice(0, 8)}`;
+
+    expect(seenKeys).toEqual([{ act: "create", sshPublicKey: expectedKey }]);
+    expect(servers.servers()).toEqual([
+      expect.objectContaining({
+        serverId: created.machine.id,
+        alias: "keyed.machines.test",
+        user: "user",
+        signIn: "octant-key",
+      }),
+    ]);
+
+    await machines.suspend({ machineId, principal: "local-window" });
+    await machines.resume({ machineId, principal: "local-window" });
+    expect(seenKeys).toEqual([
+      { act: "create", sshPublicKey: expectedKey },
+      { act: "resume", sshPublicKey: expectedKey },
+    ]);
+
+    const ask = machines.requestDestroy({ machineId, principal: "local-window" });
+    if (ask.kind !== "confirm") throw Error("Expected confirmation");
+    await machines.destroy({
+      machineId,
+      confirmation: ask.confirmation,
+      principal: "local-window",
+    });
+    expect(deletedKeys).toEqual([machineId]);
+    expect(releasedHandles).toEqual(["h-1", "h-2", "h-3", "h-4"]);
+  });
 });

@@ -197,6 +197,7 @@ export function startSecretServiceCredentialBroker(
     undefined,
     makeStore({ namespace: "web-search-credential" }),
     makeStore({ namespace: "thread-secret-credential" }),
+    makeStore({ namespace: "cloud-machine-credential" }),
   );
 }
 

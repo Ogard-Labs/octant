@@ -57,6 +57,7 @@ const auxiliary = (value: typeof desktop) => [
   value.sshKeys,
   value.webSearchCredentials,
   value.threadSecretCredentials,
+  value.cloudMachineCredentials,
 ];
 const auxiliaryStores = auxiliary(desktop);
 const otherAuxiliary = auxiliary(await backend(randomUUID()));
@@ -255,7 +256,7 @@ try {
   oldVersion[4] = 1;
   const unknownPurpose = Buffer.from(frame);
   // The first number past the purposes both peers know.
-  unknownPurpose[83] = 10;
+  unknownPurpose[83] = 11;
   const wrongFamily = Buffer.from(frame);
   wrongFamily[6] = 2;
   requireValue(

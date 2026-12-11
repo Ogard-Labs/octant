@@ -18,6 +18,7 @@ export const HOST_MEMORY_LIMITS_AGGREGATE_ID = Schema.decodeUnknownSync(
 export class HostMemoryLimitsProjection implements Projection {
   readonly name = "host-memory-limits";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [HOST_MEMORY_LIMITS_AGGREGATE_TYPE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM host_memory_limits_projection;");

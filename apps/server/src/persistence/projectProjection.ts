@@ -43,6 +43,7 @@ import {
   decodeProjectExtraFolderAdded,
   decodeProjectExtraFolderRemoved,
   decodeCodeProjectDesktopRecipeChanged,
+  decodeWorkProjectDesktopRecipeChanged,
   type EventEnvelope,
   type MemoryEntry,
   type MemoryEntryId,
@@ -247,6 +248,8 @@ const projectDecoders = {
     decodeCodeProjectActionsChanged(payload).project,
   "project.code-desktop-recipe-changed@1": (payload: unknown) =>
     decodeCodeProjectDesktopRecipeChanged(payload).project,
+  "project.work-desktop-recipe-changed@1": (payload: unknown) =>
+    decodeWorkProjectDesktopRecipeChanged(payload).project,
 } as const;
 
 const memoryDecoders = {

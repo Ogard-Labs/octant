@@ -30,6 +30,7 @@
 
 .canvas-block {
   margin: 0 0 var(--oct-space-4);
+  contain: style;
 }
 
 .canvas-block__heading {
@@ -5387,6 +5388,12 @@
 
 html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-workspace-tab__agent-dot {
+    animation: none;
+  }
 }
 
 @keyframes octant-agent-editing-pulse {
