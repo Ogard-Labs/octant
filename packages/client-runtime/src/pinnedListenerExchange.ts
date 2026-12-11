@@ -506,7 +506,7 @@ function requireCrlf(bytes: Uint8Array): void {
  * cannot hold a stream body, so the body and its readers are served here.
  */
 class PinnedListenerResponse extends Response {
-  readonly #stream: ReadableStream<Uint8Array<ArrayBuffer>> | null;
+  #stream: ReadableStream<Uint8Array<ArrayBuffer>> | null;
 
   constructor(
     status: number,
@@ -557,7 +557,12 @@ class PinnedListenerResponse extends Response {
   }
 
   override clone(): Response {
-    throw new TypeError("A pinned listener response cannot be cloned.");
+    if (this.#stream === null) {
+      return new PinnedListenerResponse(this.status, new Headers(this.headers), null);
+    }
+    const [left, right] = this.#stream.tee();
+    this.#stream = left;
+    return new PinnedListenerResponse(this.status, new Headers(this.headers), right);
   }
 }
 

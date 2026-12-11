@@ -275,6 +275,30 @@ describe("createRequestCoordinator", () => {
     expect(response.body).not.toBeNull();
     closeStream();
   });
+
+  it("streams binary downloads directly without buffering the whole payload in RAM", async () => {
+    let closeClip!: () => void;
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              closeClip = () => controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "video/mp4" } },
+        ),
+    );
+    const coordinated = createRequestCoordinator({
+      fetch: fetch as typeof globalThis.fetch,
+    });
+
+    const response = await coordinated("http://127.0.0.1/api/video/clip?id=clip-1");
+    expect(response.status).toBe(200);
+    expect(response.body).not.toBeNull();
+    closeClip();
+  });
 });
 
 function deferred<T>() {

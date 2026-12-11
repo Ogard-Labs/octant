@@ -661,12 +661,12 @@ async function* parseConversationStream(
   if (response.body === null) return;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
   let buffer = "";
   let lastSequence = afterSequence;
-  let frameCount = 0;
   let first = true;
   const decodeLine = (line: string): AgentRunConversationStreamFrame => {
-    if (new TextEncoder().encode(line).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES) {
+    if (encoder.encode(line).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES) {
       throw new AgentRunClientFailure(
         "unavailable",
         "AgentRun conversation stream frame is too large.",
@@ -697,13 +697,6 @@ async function* parseConversationStream(
       lastSequence = entry.sequence;
     }
     first = false;
-    frameCount += 1;
-    if (frameCount > 256) {
-      throw new AgentRunClientFailure(
-        "unavailable",
-        "AgentRun conversation stream exceeded its frame budget.",
-      );
-    }
     return frame;
   };
   try {
@@ -719,9 +712,7 @@ async function* parseConversationStream(
         if (line.trim().length > 0) yield decodeLine(line);
         newlineIndex = buffer.indexOf("\n");
       }
-      if (
-        new TextEncoder().encode(buffer).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES
-      ) {
+      if (encoder.encode(buffer).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES) {
         throw new AgentRunClientFailure(
           "unavailable",
           "AgentRun conversation stream frame is too large.",

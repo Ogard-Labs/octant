@@ -175,11 +175,19 @@ function createListenerFetchOver(
       );
     }
     const socket = connection.socket;
+    if (request.signal.aborted) {
+      socket.destroy();
+      throw request.signal.reason;
+    }
     try {
       await remember(previous, connection.trust);
     } catch (error) {
       socket.destroy();
       throw error;
+    }
+    if (request.signal.aborted) {
+      socket.destroy();
+      throw request.signal.reason;
     }
     const headers: Record<string, string> = {};
     request.headers.forEach((value, name) => {
@@ -224,6 +232,7 @@ function createListenerFetchOver(
         },
       );
       outgoing.once("error", () => {
+        request.signal.removeEventListener("abort", abort);
         socket.destroy();
         reject(new TypeError("The listener connection failed."));
       });

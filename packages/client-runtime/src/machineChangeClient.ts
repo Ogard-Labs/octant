@@ -80,24 +80,33 @@ async function* parseFrames(
     cursor = frame.sequence;
     return frame;
   };
+  const encoder = new TextEncoder();
   try {
     for (;;) {
       if (signal.aborted) return;
       const next = await readChunk(reader, signal);
       if (next.done) break;
       buffer += decoder.decode(next.value, { stream: true });
-      if (new TextEncoder().encode(buffer).byteLength > 16 * 1024) {
-        throw new Error("Machine change stream frame is too large.");
-      }
       let newline = buffer.indexOf("\n");
       while (newline !== -1) {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
+        if (encoder.encode(line).byteLength > 16 * 1024) {
+          throw new Error("Machine change stream frame is too large.");
+        }
         if (line.trim() !== "") yield decodeLine(line);
         newline = buffer.indexOf("\n");
       }
+      if (encoder.encode(buffer).byteLength > 16 * 1024) {
+        throw new Error("Machine change stream frame is too large.");
+      }
     }
-    if (buffer.trim() !== "") yield decodeLine(buffer.trim());
+    if (buffer.trim() !== "") {
+      if (encoder.encode(buffer).byteLength > 16 * 1024) {
+        throw new Error("Machine change stream frame is too large.");
+      }
+      yield decodeLine(buffer.trim());
+    }
   } finally {
     await reader.cancel().catch(() => undefined);
     try {
