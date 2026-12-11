@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
+import { isOutsideDriverHostConfined } from "@octant/plugin-host/activation";
 import type { CloudMachineHttpsPort } from "@octant/plugin-api/cloud-machine-target";
 import {
   CLOUD_MACHINE_WORKER_MESSAGE_BYTES,
@@ -47,11 +48,12 @@ export type CloudMachineWorkerOutcome =
   | { readonly kind: "failed" };
 
 /**
- * Runs one finite confined cloud-machine act in an out-of-process macOS
- * Seatbelt worker with no direct network, exec, or fork. Provider calls pass
- * through the host's `CloudMachineHttpsPort`, which enforces declared hosts
- * and attaches credential values on the host side so secrets never reach the
- * worker process.
+ * Runs one finite confined cloud-machine act in an out-of-process worker
+ * (macOS Seatbelt or Linux Bubblewrap + process-deny seccomp) with no direct
+ * network, exec, or fork. Provider calls pass through the host's
+ * `CloudMachineHttpsPort`, which enforces declared hosts and attaches
+ * credential values on the host side so secrets never reach the worker
+ * process.
  */
 export async function runCloudMachineWorker(
   options: CloudMachineWorkerProcessOptions,
@@ -78,7 +80,7 @@ export async function runCloudMachineWorker(
   const runtime = options.runtime;
   const supervisor = options.supervisor;
   if (
-    options.platform !== "darwin" ||
+    !isOutsideDriverHostConfined(options.platform) ||
     supervisor === undefined ||
     runtime === undefined ||
     !input.current()

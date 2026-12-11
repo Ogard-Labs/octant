@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { OutsideProviderDriverReference, ProviderInstanceId } from "@octant/contracts";
@@ -211,7 +211,8 @@ export class OutsideDriverProcesses {
     this.#running.set(instanceKey, running);
 
     try {
-      const folder = await mkdtemp(join(this.#temporaryRoot, "octant-driver-"));
+      const temporaryRoot = await realpath(this.#temporaryRoot).catch(() => this.#temporaryRoot);
+      const folder = await mkdtemp(join(temporaryRoot, "octant-driver-"));
       // A stop during that await already ran the cleanup, before this folder
       // or any process existed; starting now would leave both with no owner.
       if (stopRequested) {

@@ -1,7 +1,11 @@
+import { chmod, mkdtemp, realpath, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { lookup } from "node:dns/promises";
 import { connect, isIP, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 
 /**
  * Whether a host name is covered by the allow-list. `*.example.com` covers the
@@ -49,14 +53,23 @@ export function isLocalNetworkAddress(address: string): boolean {
   );
 }
 
+export type HostAllowListProxyEndpoint =
+  | { readonly kind: "loopback"; readonly port: number }
+  | { readonly kind: "unix-socket"; readonly path: string };
+
 export interface HostAllowListProxy {
-  /** The loopback port a confined process may be granted. */
+  /**
+   * Loopback port the confined process passes to HTTPS_PROXY (direct host
+   * loopback on macOS, or the in-capsule forwarder port on Linux).
+   */
   readonly port: number;
+  readonly endpoint: HostAllowListProxyEndpoint;
   readonly stop: () => Promise<void>;
 }
 
 export interface HostAllowListProxyOptions {
   readonly allowedHosts: ReadonlyArray<string>;
+  readonly transport?: "loopback" | "unix-socket";
   /** Test seam; the host uses the system resolver. */
   readonly resolve?: (host: string) => Promise<string>;
   /** Test seam: a test tunnels to a loopback echo server, which the host never allows. */
@@ -65,12 +78,11 @@ export interface HostAllowListProxyOptions {
 }
 
 /**
- * A CONNECT-only proxy on the loopback interface that tunnels HTTPS to the
- * listed hosts and refuses everything else. The macOS sandbox cannot name a
- * host, so a connector's process is granted this one port and the host names
- * come from here. Only port 443 is tunnelled, and a name that resolves to this
- * computer or a local network is refused after resolution, so an allowed name
- * cannot be pointed at something inside the network.
+ * A CONNECT-only proxy on host loopback (macOS) or a private Unix socket
+ * (Linux Bubblewrap) that tunnels HTTPS to the listed hosts and refuses
+ * everything else. Only port 443 is tunnelled, and a name that resolves to
+ * this computer or a local network is refused after resolution, so an allowed
+ * name cannot be pointed at something inside the network.
  */
 export async function startHostAllowListProxy(
   options: HostAllowListProxyOptions,
@@ -134,6 +146,35 @@ export async function startHostAllowListProxy(
       () => refuse("502 Bad Gateway"),
     );
   });
+  let stopPromise: Promise<void> | undefined;
+  if (options.transport === "unix-socket") {
+    const socketDirectory = await mkdtemp(join(await realpath(tmpdir()), "octant-mcp-proxy-"));
+    await chmod(socketDirectory, 0o700);
+    const socketPath = join(socketDirectory, "proxy.sock");
+    try {
+      await new Promise<void>((resolveListen, reject) => {
+        server.once("error", reject);
+        server.listen(socketPath, () => resolveListen());
+      });
+      await chmod(socketPath, 0o600);
+    } catch (error) {
+      server.close();
+      await rm(socketDirectory, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    return {
+      port: LINUX_EGRESS_FORWARDER_PORT,
+      endpoint: { kind: "unix-socket", path: socketPath },
+      stop: () =>
+        (stopPromise ??= new Promise<void>((resolveStop) => {
+          stopped = true;
+          for (const socket of sockets) socket.destroy();
+          server.close(() => resolveStop());
+        }).finally(() =>
+          rm(socketDirectory, { recursive: true, force: true }).catch(() => undefined),
+        )),
+    };
+  }
   await new Promise<void>((resolveListen, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolveListen());
@@ -145,12 +186,13 @@ export async function startHostAllowListProxy(
   }
   return {
     port: address.port,
+    endpoint: { kind: "loopback", port: address.port },
     stop: () =>
-      new Promise<void>((resolveStop) => {
+      (stopPromise ??= new Promise<void>((resolveStop) => {
         stopped = true;
         for (const socket of sockets) socket.destroy();
         server.close(() => resolveStop());
-      }),
+      })),
   };
 }
 

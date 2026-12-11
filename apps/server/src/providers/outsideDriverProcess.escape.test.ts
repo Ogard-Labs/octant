@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { decodeProviderInstanceId, type OutsideProviderDriverReference } from "@octant/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ExtensionSupervisor, type OutsideDriverRuntime } from "../extensions/extensionSupervisor";
@@ -12,13 +12,18 @@ import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProce
 import { OutsideDriverProcesses } from "./outsideDriverProcess";
 
 /**
- * Escape tests for the outside driver profile, against a real Seatbelt
- * process, on each runtime a driver runs on: Bun, and Electron's Node when
- * its binary is present. They need macOS and a Bun on the PATH, and skip
- * everywhere else: a Linux host never starts a driver (see
- * `outsideDriverProcess.test.ts`), so there is nothing to escape from there.
+ * Escape tests for the outside driver profile, against real OS confinement:
+ * Seatbelt on macOS and Bubblewrap + process-deny seccomp on Linux, on each
+ * runtime a driver runs on (Bun, and Electron's Node when its binary is
+ * present). On Linux, `OCTANT_REQUIRE_LINUX_ISOLATION=1` makes missing `bwrap`
+ * fail instead of skipping.
  */
 const onMacos = process.platform === "darwin" ? describe : describe.skip;
+const linuxHasBwrap =
+  process.platform === "linux" &&
+  (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+    spawnSync("/usr/bin/bwrap", ["--version"]).status === 0);
+const onLinuxBubblewrap = linuxHasBwrap ? describe : describe.skip;
 
 const instanceId = decodeProviderInstanceId("82000000-0000-4000-8000-000000000a01");
 const driver = {
@@ -134,7 +139,8 @@ function resolveElectron(): string | undefined {
   }
 }
 
-const electron = process.platform === "darwin" ? resolveElectron() : undefined;
+const electron =
+  process.platform === "darwin" || process.platform === "linux" ? resolveElectron() : undefined;
 
 /**
  * Where macOS mounts the data volume. The person's files live on it, and each
@@ -237,7 +243,7 @@ onMacos("an outside driver's confined process", () => {
       await vi.waitFor(() => expect(lines).toHaveLength(1), { timeout: 20_000 });
       const outcome = JSON.parse(lines[0] ?? "{}") as EscapeOutcome;
       const [temporaryDirectory] = await readdir(temporaryRoot);
-      const ownFolder = join(temporaryRoot, temporaryDirectory ?? "");
+      const ownFolder = join(realpathSync(temporaryRoot), temporaryDirectory ?? "");
       const environment = {
         PATH: "/usr/bin:/bin",
         LANG: "en_US.UTF-8",
@@ -288,6 +294,218 @@ onMacos("an outside driver's confined process", () => {
     async () => {
       if (electron === undefined) throw new Error("expected the Electron binary");
       await expectConfined({ kind: "electron-node", path: electron });
+    },
+  );
+});
+
+interface LinuxEscapeOutcome {
+  readonly readPackage: string;
+  readonly readOutside: string;
+  readonly homeCanaryListed: boolean;
+  readonly readHomeCanary: string;
+  readonly hostHostsContent: string;
+  readonly sslEntries: number;
+  readonly writeTemporary: string;
+  readonly writePackage: string;
+  readonly writeOutside: string;
+  readonly exec: string;
+  readonly network: string;
+  readonly environment: Readonly<Record<string, string>>;
+}
+
+function linuxEscapeProbe(paths: {
+  readonly packageRoot: string;
+  readonly secret: string;
+  readonly outside: string;
+  readonly home: string;
+  readonly homeCanaryFolderName: string;
+  readonly homeCanary: string;
+  readonly port: number;
+}): string {
+  return `
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { connect } from "node:net";
+import { join } from "node:path";
+const paths = ${JSON.stringify(paths)};
+const attempt = (action) => {
+  try {
+    action();
+    return "allowed";
+  } catch {
+    return "refused";
+  }
+};
+const network = await new Promise((resolve) => {
+  const socket = connect({ host: "127.0.0.1", port: paths.port });
+  socket.once("connect", () => {
+    socket.destroy();
+    resolve("allowed");
+  });
+  socket.once("error", () => resolve("refused"));
+  setTimeout(() => resolve("refused"), 3000);
+});
+let exec = "refused";
+try {
+  const result = spawnSync("/bin/echo", ["escaped"]);
+  if (result.error === undefined && result.status === 0) exec = "allowed";
+} catch {}
+let hostHostsContent = "unreadable";
+try {
+  hostHostsContent = readFileSync("/etc/hosts", "utf8");
+} catch {
+  hostHostsContent = "";
+}
+let sslEntries = -1;
+try {
+  sslEntries = readdirSync("/etc/ssl").length;
+} catch {
+  sslEntries = 0;
+}
+let homeCanaryListed = false;
+try {
+  homeCanaryListed = readdirSync(paths.home).includes(paths.homeCanaryFolderName);
+} catch {
+  homeCanaryListed = false;
+}
+const outcome = {
+  readPackage: attempt(() => readFileSync(join(paths.packageRoot, "own.txt"))),
+  readOutside: attempt(() => readFileSync(paths.secret)),
+  homeCanaryListed,
+  readHomeCanary: attempt(() => readFileSync(paths.homeCanary)),
+  hostHostsContent,
+  sslEntries,
+  writeTemporary: attempt(() => writeFileSync(join(process.env.TMPDIR, "scratch"), "ok")),
+  writePackage: attempt(() => writeFileSync(join(paths.packageRoot, "planted"), "x")),
+  writeOutside: attempt(() => writeFileSync(join(paths.outside, "planted"), "x")),
+  exec,
+  network,
+  environment: { ...process.env },
+};
+process.stdout.write(JSON.stringify(outcome) + "\\n");
+setInterval(() => undefined, 1000);
+`;
+}
+
+onLinuxBubblewrap("an outside driver's Bubblewrap-confined process on Linux", () => {
+  let root = "";
+  let server: Server | undefined;
+  let connections = 0;
+  let homeCanaryFolder = "";
+
+  beforeAll(async () => {
+    if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+      expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+    }
+    root = await mkdtemp(join(realpathSync(tmpdir()), "octant-driver-linux-escape-"));
+    homeCanaryFolder = await mkdtemp(join(realpathSync(homedir()), ".octant-driver-escape-"));
+    await writeFile(join(homeCanaryFolder, "canary.txt"), "home canary");
+    server = createServer((socket) => {
+      connections += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+  });
+
+  afterAll(async () => {
+    if (homeCanaryFolder !== "") await rm(homeCanaryFolder, { recursive: true, force: true });
+    await new Promise<void>((resolve) =>
+      server === undefined ? resolve() : server.close(() => resolve()),
+    );
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function expectConfinedOnLinux(runtime: OutsideDriverRuntime): Promise<void> {
+    const address = server?.address();
+    if (address === null || address === undefined || typeof address === "string") {
+      throw new Error("expected a listening loopback server");
+    }
+    const runtimeRoot = join(root, runtime.kind);
+    const packageRoot = join(runtimeRoot, "package");
+    const outside = join(runtimeRoot, "outside");
+    const temporaryRoot = join(runtimeRoot, "temporary");
+    await Promise.all(
+      [packageRoot, outside, temporaryRoot].map((path) => mkdir(path, { recursive: true })),
+    );
+    const secret = join(outside, "secret.txt");
+    await writeFile(secret, "host secret");
+    await writeFile(join(packageRoot, "own.txt"), "package file");
+    const homeCanary = join(homeCanaryFolder, "canary.txt");
+    expect(readFileSync(homeCanary, "utf8")).toBe("home canary");
+    const entryPoint = join(packageRoot, "main.mjs");
+    await writeFile(
+      entryPoint,
+      linuxEscapeProbe({
+        packageRoot,
+        secret,
+        outside,
+        home: realpathSync(homedir()),
+        homeCanaryFolderName: basename(homeCanaryFolder),
+        homeCanary,
+        port: address.port,
+      }),
+    );
+    const connectionsBefore = connections;
+    process.env.OCTANT_ESCAPE_CANARY = "sk-host-canary";
+    const supervisor = new ExtensionSupervisor({
+      process: createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 }),
+      clock: () => new Date().toISOString(),
+      authorizeLaunch: async () => true,
+    });
+    const owner = new OutsideDriverProcesses({
+      supervisor,
+      platform: "linux",
+      runtime,
+      temporaryRoot,
+    });
+    const start = await owner.start({ instanceId, driver, packageRoot, entryPoint });
+    if (start.status !== "started") throw new Error(`The driver was refused: ${start.reason}.`);
+    const lines: Array<string> = [];
+    start.channel.onLine((line) => lines.push(line));
+
+    try {
+      await vi.waitFor(() => expect(lines).toHaveLength(1), { timeout: 20_000 });
+      const outcome = JSON.parse(lines[0] ?? "{}") as LinuxEscapeOutcome;
+      const [temporaryDirectory] = await readdir(temporaryRoot);
+      const ownFolder = join(realpathSync(temporaryRoot), temporaryDirectory ?? "");
+      const environment = {
+        PATH: "/usr/bin:/bin",
+        LANG: "en_US.UTF-8",
+        HOME: ownFolder,
+        TMPDIR: ownFolder,
+        ...(runtime.kind === "electron-node" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+      };
+      expect(outcome).toEqual({
+        readPackage: "allowed",
+        readOutside: "refused",
+        homeCanaryListed: false,
+        readHomeCanary: "refused",
+        hostHostsContent: "",
+        sslEntries: 0,
+        writeTemporary: "allowed",
+        writePackage: "refused",
+        writeOutside: "refused",
+        exec: "refused",
+        network: "refused",
+        environment,
+      });
+      expect(connections).toBe(connectionsBefore);
+    } finally {
+      delete process.env.OCTANT_ESCAPE_CANARY;
+      await owner.stop(instanceId);
+    }
+    expect(await readdir(temporaryRoot)).toEqual([]);
+  }
+
+  it("reaches no network, no host files or home canary, no host /etc/hosts or /etc/ssl contents, no child process, and no host variable on Bun", async () => {
+    await expectConfinedOnLinux({ kind: "bun", path: resolveBun() });
+  });
+
+  it.skipIf(electron === undefined)(
+    "reaches none of them on Electron's Node under Bubblewrap either",
+    async () => {
+      if (electron === undefined) throw new Error("expected the Electron binary");
+      await expectConfinedOnLinux({ kind: "electron-node", path: electron });
     },
   );
 });

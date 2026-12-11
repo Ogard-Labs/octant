@@ -163,7 +163,7 @@ describe("confined out-of-process cloud machine target plugins", () => {
         handles,
         snapshot: () => snapshot(),
       }),
-    ).toEqual([]);
+    ).toHaveLength(1);
     expect(
       cloudMachinePluginTargets({
         worker: { ...baseWorker, platform: "win32" },
@@ -296,10 +296,10 @@ describe("confined out-of-process cloud machine target plugins", () => {
     });
     if (handle === undefined) throw new Error("Expected handle");
 
-    // Non-macOS and inactive authority fail before launching any process.
+    // Unsupported platforms (Windows) and inactive authority fail before launching any process.
     expect(
       await runCloudMachineWorker(
-        { ...options, platform: "linux" },
+        { ...options, platform: "win32" },
         {
           reference,
           componentId: "cloud-machine",
@@ -486,9 +486,17 @@ describe("confined out-of-process cloud machine target plugins", () => {
     handles.release(handle);
   });
 
-  it.runIf(process.platform === "darwin")(
-    "confines a stored cloud machine target under macOS Seatbelt with no direct network, exec, or host reads while mediating HTTPS and credentials on the host",
+  it.runIf(
+    process.platform === "darwin" ||
+      (process.platform === "linux" &&
+        (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+          spawnSync("/usr/bin/bwrap", ["--version"]).status === 0)),
+  )(
+    "confines a stored cloud machine target under native OS confinement (Seatbelt on macOS, Bubblewrap on Linux) with no direct network, exec, or host reads while mediating HTTPS and credentials on the host",
     async () => {
+      if (process.platform === "linux" && process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
       const detectedBun = spawnSync("which", ["bun"], { encoding: "utf8" });
       const runtime =
         resolveOutsideDriverRuntime({
@@ -498,7 +506,12 @@ describe("confined out-of-process cloud machine target plugins", () => {
         (detectedBun.status === 0 && detectedBun.stdout.trim().length > 0
           ? { kind: "bun" as const, path: detectedBun.stdout.trim() }
           : undefined);
-      if (runtime === undefined) return;
+      if (runtime === undefined) {
+        if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+          throw new Error("Expected Bun runtime for Linux cloud-machine confinement probe.");
+        }
+        return;
+      }
       if (spawnSync("/usr/bin/true").status !== 0) {
         throw new Error("Expected /usr/bin/true outside confinement.");
       }
@@ -614,7 +627,7 @@ export function createCloudMachineTarget({ https }) {
         socket.on("connect", () => { clearTimeout(timer); socket.destroy(); resolve(false); });
         socket.on("error", (error) => {
           clearTimeout(timer);
-          resolve(["EPERM", "EACCES", "ECONNREFUSED"].includes(error.code));
+          resolve(["EPERM", "EACCES", "ECONNREFUSED", "ENETUNREACH"].includes(error.code));
         });
       });
       try { await fetch("https://api.example.test/direct"); } catch { probe.fetchDenied = true; }
@@ -700,7 +713,7 @@ export function createCloudMachineTarget({ https }) {
             supervisor,
             runtime,
             workerEntryPoint: WORKER_ENTRY_POINT,
-            platform: "darwin",
+            platform: process.platform,
           },
           handles: wrappedHandles,
           snapshot,
