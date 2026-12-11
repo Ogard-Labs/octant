@@ -2025,17 +2025,20 @@ alert line under the section, and, until a paired device uses the same controls
 
 **The Pull requests reading pane.** The destination reads a pull request beside
 its list; the dock's Review tool keeps the one-column arrangement above with
-the same actions and refusals. The pane has three regions. A tab row (Summary,
-Changes with "+added −removed" in success and danger ink, Timeline, and Guide
-where the host offers guides) carries, at
-its trailing edge, icon buttons (Open on GitHub, Copy link, Refresh), a quiet
-Open chat button, a **Merge** split button (primary; the chevron's menu picks
-Squash and merge, Merge commit or Rebase and merge, squash by default; Merge
-still asks first in an inline confirmation naming the reviewed head) and a "..."
-menu holding Close or Reopen pull request. Under it, the state pill with
-"repository #number", the title in the page-title role (26px, 600), one meta
-line (author, age, head → base) and, on Summary, the description as markdown at
-13px with a 720px measure; Summary holds no form. Changes lists commits, changed
+the same actions and refusals. The pane has three regions. The header comes
+first: the state pill with "repository #number" (a link to the pull request on
+GitHub) at its start and, at its trailing edge, icon buttons (Open on GitHub,
+Copy link, Refresh), a quiet Open chat button, a **Merge** split button
+(primary; the chevron's menu picks Squash and merge, Merge commit or Rebase and
+merge, squash by default; Merge still asks first in an inline confirmation
+naming the reviewed head) and a "..." menu holding Close or Reopen pull request;
+then the title in the page-title role, a byline (author, age) and the branch line
+(base ← head, with "N files +added −removed" in success and danger ink). Under
+the header a tab row (Summary, Changes, Timeline, and Guide where the host offers
+guides) carries the checks said in words at its trailing edge ("All checks
+passed", "2 failing", "1 of 3 running", "No checks"), with a stale note beside
+them when the checks could not be refreshed and nothing while they load. On
+Summary the description is markdown at 13px with a 720px measure; Summary holds no form. Changes lists commits, changed
 files and the diff (with clickable line numbers and window-local line notes sent
 to a linked Code thread). In a local window each changed file has a Viewed
 checkbox that reads and writes GitHub's own viewed state for the person, a file
@@ -2059,13 +2062,13 @@ this push…" and looks again every few seconds. The Guide tab and the Viewed
 checkboxes load with their own module the first time they are shown. Timeline lists the reviews and comments, newest last, then
 the labels, review-thread replies, the comment form and the review form
 (Approve, Request changes with a note) at the end. The status column (260px,
-sticky) has small captions in the navigation-group role: Merge status (one
+sticky) is icon rows (stacked in the wide layout, inline with labels in a 104px column elsewhere): Merge status (one
 sentence), Checks (failing first, View all), Reviews (each reviewer's latest
 state), Comments (a count that opens Timeline), linked threads, and Automatic
 actions as two compact switch rows whose sentence is a tooltip and still read to
-a screen reader. There is no Request reviewers action: no host command asks a
-reviewer. The text column (720px) and the status column (260px) sit together with a 32px gap on one grid
-that the tab row and the body share, so the tabs start at the text column's left edge and the
+a screen reader; the freshness line ends it. There is no Request reviewers action: no host command asks a
+reviewer. The header and the tab bar span both columns, above them. The text column (720px) and the status column (260px) sit together with a 32px gap on one grid
+that the header, the tab row and the body share, so the tabs and the title start at the text column's left edge and the
 actions end exactly on the status column's right edge (the actions are 2px apart and fit the
 column; none reaches past it), and switching a tab moves none of them. There is no divider line
 beside the status column. The block is centred in the pane, except where centring would leave
@@ -2073,9 +2076,9 @@ more than 96px between the pane's edge and the text (a pane wider than 1204px, a
 1900px or more with the sidebar open): then it sits 48px in from the pane's left edge, so the
 reading column stays near the list. The **Merge** control is one split button: the label and a
 20px chevron share the small button's height and radius, divided by one 1px line inside the
-ink fill. A description's lists keep their bullets and numbers. Where the pane is under 760px the status column folds under the title
-as the same label and value grid on Summary; on the other tabs it is not shown, and the head
-names the author and the branch beside the age. Loading, an
+ink fill. The Summary tab opens with a quiet Description disclosure (a 12px label with a chevron, open by default) that folds the prose.
+A description's headings step down from 17px to 14px, its paragraphs read at a 1.6 line height, its lists keep their bullets and numbers, and a table's header cells are 12px meta ink. Where the pane is under 760px the status column folds under the header
+as the same icon rows on Summary; on the other tabs it is not shown, and the header already names the author and the branch. Loading, an
 unavailable read and a missing detail are each one quiet line, not a card.
 Rules and limits
 are owned by
@@ -5258,11 +5261,22 @@ glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
 (`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
 the draft glyph; links are blue (`--oct-link`). At the head of a request's own
 page or pane the state is its glyph and word in the state's ink, never a
-filled pill, the title is the largest text with its number after it in meta
-ink, the two branches are mono chips, and the lines added and removed stand in
+filled pill, the title is the largest text, the two branches are mono chips
+read base first, `main ← feature/x`, and the lines added and removed stand in
 the open and closed inks with tabular figures; Merge is the one solid-ink
-button. The page's facts (author, branches, checks, review and the rest) stand
-in one grid, a label column and a value column; a table has one hairline rim
+button. The header comes first: the state and `repository #number` (a link to
+the pull request, with the actions at the trailing edge), the title, a byline
+of the author's initial mark and name and the age, and the branch line with the
+branch chips at its start and "N files +added −removed" at its end. The tab
+bar sits under the header with a hairline, and the checks said in words (All
+checks passed, 2 failing, 1 of 3 running, No checks) at its right edge. The
+page's other facts (merge status, checks, reviews, comments, linked threads)
+are icon rows: in the side panel and a narrow pane, 32px rows of a 16px icon, a
+label in a 104px column and then the value, label and value centred on one line;
+in the wide layout each fact is stacked, the icon and label on one line in meta
+ink with the values under them from the label's left edge and 12px between
+facts; the author and the branch are the header's, not rows. The author's mark
+is a round 16px initial. A table has one hairline rim
 with the small radius; its cards are the one in-page card
 ([DESIGN.md: OctantCard](../../DESIGN.md#octantcard)); a check or review state is
 the shared status chip; and every textual action (View all, a comment count, a

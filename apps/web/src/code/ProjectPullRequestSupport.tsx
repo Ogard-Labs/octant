@@ -410,6 +410,30 @@ export function formatUpdatedAt(value: string): string {
   return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
 }
 
+/**
+ * The one line the tab bar says about the checks. A failure wins over running
+ * checks, and running ones over a plain count, so the line names what a person
+ * would act on first.
+ */
+export function checksSummary(
+  checks: ReadonlyArray<{
+    readonly state: CodeProjectPullRequestDetailObserved["checks"][number]["state"];
+  }>,
+): { readonly text: string; readonly state: "success" | "failure" | "pending" | "unknown" } {
+  if (checks.length === 0) return { text: "No checks", state: "unknown" };
+  const failing = checks.filter((check) => check.state === "failure").length;
+  if (failing > 0) return { text: `${failing} failing`, state: "failure" };
+  const running = checks.filter((check) => check.state === "pending").length;
+  if (running > 0) {
+    return { text: `${running} of ${checks.length} running`, state: "pending" };
+  }
+  // GitHub's own rollup counts neutral and skipped checks as passed.
+  if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
+    return { text: "All checks passed", state: "success" };
+  }
+  return { text: `${checks.length} checks`, state: "unknown" };
+}
+
 export function safeGithubUrl(value: string): string | undefined {
   try {
     const url = new URL(value);
