@@ -13,7 +13,7 @@
  * A ref callback for the handle; returns the cleanup React runs on detach.
  */
 const WHOLE_PARTS =
-  ".workspace-pane__context, .environment-mark, .workspace-pane__pull-request, .workspace-pane__status";
+  ".workspace-pane__context, .environment-mark, .workspace-pane__pull-request, .workspace-pane__pull-request-checks, .workspace-pane__status";
 
 export function holdHandleMarksWhole(grip: HTMLElement | null): (() => void) | undefined {
   if (grip === null) return undefined;

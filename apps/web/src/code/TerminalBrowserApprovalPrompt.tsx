@@ -160,7 +160,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         }
         context={
           pending.script === undefined ? undefined : (
-            <AskWell label="The script it asks to run" text={pending.script.source} />
+            <AskWell copyable label="The script it asks to run" text={pending.script.source} />
           )
         }
         error={message}

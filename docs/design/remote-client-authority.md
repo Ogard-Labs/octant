@@ -116,8 +116,8 @@
     terminal actions (for Code Projects and Work Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review
     dialog), and the device's Private page (a profile choice there is refused
-    with the host's sentence); a Chat thread's Canvas tools
-    hold **Import HTML…** alone, since a device's plain create is not built.
+    with the host's sentence); a Chat thread's Canvas tools hold both Create
+    Canvas and **Import HTML…**.
     The phone offers the same Project tools in Views and panes (a
     **Terminal** that lists the Project's running terminals first when there
     are any, beside **New terminal**; a terminal keeps running when the sheet
