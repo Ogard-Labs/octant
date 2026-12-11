@@ -18,8 +18,10 @@
 }
 
 .thread-environment-dock {
-  /* A row is 32px: the 28px row actions stand in it with 2px to spare. */
-  --environment-row-h: 32px;
+  /* A row is the menu row's 28px, so the list reads at the pitch of the menus
+     it opens and a 28px row action fills its row (maintainer decision,
+     2026-12-10; the rows were 32px with 2px to spare round each action). */
+  --environment-row-h: var(--oct-menu-row-h);
   --environment-row-inset: var(--oct-space-3);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
@@ -379,13 +381,20 @@ button.environment-link:active {
   border-top: 1px solid var(--oct-border-faint);
 }
 
-/* A row that opens something draws no chevron and keeps no room for one: the
-   hover fill and the pointer say it opens. A chevron drawn only under the
-   pointer kept a 16px slot and a gap on every such row, so in a 1280 window
-   "Repository root", "Opened PR" and the token count ended at x 1230 while the
-   rows with nothing to open ended at 1254. */
+/* A row that opens a tool draws no chevron and keeps no room for one: the
+   hover fill and the pointer say it opens. A row that opens a menu ends in a
+   12px chevron, drawn at all times, never only under the pointer: that kept a
+   16px slot and a gap on every row, so in a 1280 window "Repository root",
+   "Opened PR" and the token count ended at x 1230 while the rows with nothing
+   to open ended at 1254. The chevron ends on the content edge, as a row's
+   action does. */
 .environment-row__action {
   margin-inline-start: auto;
+}
+
+.environment-row__menu-mark {
+  flex: none;
+  color: var(--oct-meta);
 }
 
 /* A group with nothing to open is a row of the list, not a button. It has no
@@ -574,22 +583,23 @@ html[data-octant-increased-contrast="true"]
   display: none;
 }
 
-/* Open in: one split button across the row under the computer. Its shape is
-   the shared split-button recipe's; this places it and its content. */
+/* Open in: a row of the list whose chevron, the one control that opens a
+   menu, ends on the content edge as a row's own chevron does. */
 .environment-open-in {
-  margin: var(--oct-space-1) 0;
-  padding: 0 var(--environment-row-inset);
-}
-
-.environment-open-in__action {
-  gap: var(--oct-space-2);
-  font-size: var(--oct-type-row-label);
-}
-
-.environment-open-in__label {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  align-items: center;
+}
+
+.environment-open-in > .environment-row {
+  width: auto;
+  flex: 1 1 auto;
+  padding-inline-end: 0;
+}
+
+.environment-open-in__menu {
+  margin-inline-end: calc(var(--environment-row-inset) - (var(--oct-rail-button-h) - 12px) / 2);
+  color: var(--oct-meta);
 }
 
 .environment-move__bar {

@@ -34,6 +34,8 @@ export const RENDERER_OVERLAY_SELECTOR = [
   // The stack stays mounted in the shell for lazy notice hosts, so match only
   // an active toast inside it rather than the empty stack itself.
   ".toast-stack .toast",
+  // The ⌘Q hint, a small message centred in the window.
+  ".quit-hint .toast",
   // Live Computer Use approval and Stop panel floating above the workspace.
   ".computer-use-activity",
   // Right Utility Dock tab overflow disclosure menu.
@@ -93,6 +95,20 @@ function overlaysAround(selector: string, mountElement: Element): ReadonlyArray<
         match.parentElement === hostPortal &&
         match.nextElementSibling === hostViewport
       ),
+  );
+}
+
+/**
+ * Whether the window has renderer chrome open that the desktop host must
+ * know of (it hides the native Code approval view and closes an extension
+ * popup). A lasting notice, one that stands for as long as a condition does
+ * (a lost connection), is left out: reported, it would hide the approval view
+ * for the whole outage. A native Browser page still leaves the window where
+ * such a notice stands over it, through `hasRendererOverlayOver`.
+ */
+export function hasReportableRendererOverlay(selector: string): boolean {
+  return [...document.querySelectorAll(selector)].some(
+    (overlay) => overlay.closest('[data-lasting="true"]') === null,
   );
 }
 
@@ -167,5 +183,5 @@ export function hasNonDockRendererOverlay(selector: string): boolean {
   if (dockPopup !== null) {
     return hasCoveringRendererOverlay(selector, dockPopup);
   }
-  return document.querySelector(selector) !== null;
+  return hasReportableRendererOverlay(selector);
 }

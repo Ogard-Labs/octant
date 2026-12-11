@@ -1,4 +1,5 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
+import { couldNotDo } from "../shell/windowNotice";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -150,7 +151,7 @@ export interface SidebarContainerProps {
     | "setProjectArchived"
     | "setProjectColor"
     | "setCodeThreadPin"
-    | "setThreadExportNotice"
+    | "setWindowNotice"
     | "snoozeChatThread"
     | "snoozeCodeThread"
     | "threadRestRow"
@@ -374,11 +375,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       const client = threadExportClient;
       if (client === undefined) return undefined;
       return (threadId, title) => {
-        actions.setThreadExportNotice(`Exporting ${title}…`);
+        actions.setWindowNotice({
+          title: "Exporting thread",
+          detail: `Exporting ${title}…`,
+        });
         void exportThreadBundle(client, { mode, threadId, title }).then((result) => {
-          if (typeof result === "string") actions.setThreadExportNotice(result);
+          if (typeof result === "string")
+            actions.setWindowNotice({ title: "Thread export", detail: result });
           else {
-            actions.setThreadExportNotice(undefined);
+            actions.setWindowNotice(undefined);
             setArchive(result);
           }
         });
@@ -390,9 +395,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       const client = threadHandOffClient;
       if (client === undefined) return undefined;
       return (threadId, title) => {
-        actions.setThreadExportNotice(`Writing the hand-off document for ${title}…`);
+        actions.setWindowNotice({
+          title: "Hand-off document",
+          detail: `Writing the hand-off document for ${title}…`,
+        });
         void handOffThread(client, { mode, threadId }).then((outcome) => {
-          actions.setThreadExportNotice(threadHandOffMessage(outcome));
+          actions.setWindowNotice({
+            title: "Hand-off document",
+            detail: threadHandOffMessage(outcome),
+            tone: outcome.kind === "handed-off" ? "success" : "warning",
+          });
           if (outcome.kind === "handed-off") {
             actions.noteHandedOffDocument(mode, threadId, outcome.canvasId);
           }
@@ -403,7 +415,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
     const noteChatThreadRest = (outcome: ChatThreadRestOutcome): void => {
-      if (outcome.status === "refused") actions.setThreadExportNotice(outcome.message);
+      if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
     };
     const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
       const client = personMemoryClient;
@@ -424,12 +436,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           }
           void client.change(command).then(
             (result) =>
-              actions.setThreadExportNotice(
+              actions.setWindowNotice(
                 result.kind === "person-memory"
-                  ? `${title} leaves no trace in memory. Undo it in Settings › Memory.`
-                  : result.message,
+                  ? {
+                      title: "Leaves no trace",
+                      detail: `${title} leaves no trace in memory. Undo it in Settings › Memory.`,
+                      tone: "success",
+                    }
+                  : couldNotDo(result.message),
               ),
-            () => actions.setThreadExportNotice("Memory could not be changed."),
+            () => actions.setWindowNotice(couldNotDo("Memory could not be changed.")),
           );
         },
       };
@@ -775,7 +791,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onClose={() => setArchive(undefined)}
         onDownload={() => {
           setArchive(undefined);
-          actions.setThreadExportNotice("Started the thread archive download.");
+          actions.setWindowNotice({
+            title: "Download started",
+            detail: "Started the thread archive download.",
+            tone: "success",
+          });
         }}
       />
       <ShellSidebar

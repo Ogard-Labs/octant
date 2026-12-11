@@ -1413,7 +1413,13 @@ editor), while a paired browser or remote session keeps the plain notice with no
 desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
-file is a 16px glyph by type (code, document, image, file) and its name.
+file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
+(`json`, `yaml`, `toml`, `xml`), style (`css`, `scss`), document (Markdown and
+text), image, shell, package (`package.json`, lock files, `Cargo.toml`,
+`go.mod`), Git (`.gitignore`, `.gitattributes`), other source, and a plain
+file. Under the Colour style each kind takes a hue from the palette roles,
+paired with its own glyph; under Mono and Increased contrast the glyphs keep
+the muted ink (maintainer decision, 2026-12-10; the tool stays named Files).
 Dotfolders, dotfiles and ignored folders (`node_modules`, `dist` and the like)
 are drawn in the muted ink. Rows ellipsise long names, mark the selected file
 with the full-row selected fill, take a hover fill on the others, and end a changed file's row with a small dot (warning for modified,
@@ -1794,10 +1800,10 @@ authority, native preflight and writer
 rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
 
 Thread utilities live in the side panel (the right dock) outside the split
-tree. Every open tool is a tab in the panel's one tab bar, and every Browser
-page and every Terminal session is a tab of its own;
-[Side panel tabs](#side-panel-tabs) owns the bar, its + menu, the split and
-the moves. Tiles in columns and rows (at most two columns of three) came
+tree. Every open tool is a tab in the panel's one tab bar: the Browser is one
+tab whose pages are a row under its address bar, and every Terminal session is
+a tab of its own; [Side panel tabs](#side-panel-tabs) owns the bar, the page
+row, its + menu, the split and the moves. Tiles in columns and rows (at most two columns of three) came
 before it: a tile's bar named its tool beside the tool's own row of pages,
 arranging lived on a context menu few people found, and three tiles in a
 column left each too short to use, so the panel shows one tool, or two side by
@@ -2105,12 +2111,13 @@ one: not in Chat, and not in a window 960px wide or narrower) on the left and
 the bottom panel's toggle (left) and **Hide side panel** (right) move to the
 trailing edge of the side panel's top bar, keeping both panel controls at the
 window's top-right corner while Environment stays anchored to the thread header
-(maintainer decision, 2026-12-06). Each is the shell's
+(maintainer decision, 2026-12-06). **Maximize panel** leads them there while a
+tool is open (see **Maximize** under [Right dock and bottom panel](#right-dock-and-bottom-panel)). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
 one `aria-controls` the panel. Each toggle draws one glyph whether its panel is
-shown or hidden, the family's 16px two-row layout for the bottom panel and its
+shown or hidden, the family's 16px bottom-panel outline for the bottom panel and its
 16px right panel for the side one; the pressed face and the name say which
-(maintainer decision, 2026-12-09). Hiding a panel closes nothing: it keeps its tabs,
+(maintainer decisions, 2026-12-09 and 2026-12-10). Hiding a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
 side panel's visibility is the window's, so it holds across threads, and
 `Mod+Shift+B` (`toggle-side-panel`, see
@@ -3532,24 +3539,25 @@ name, and an action returns only while the name is shown. A Project with no acti
 folds its name the same way. The side panel and the
 bottom panel are shown and hidden from the toggles at the end of the thread's
 header, and their tools open from the side panel's + and the bottom panel's
-Add tool. Every Browser page is a tab of its own in the side panel
-([Side panel tabs](#side-panel-tabs)), and closing a tab closes its page. A page opened from
-a new Browser tab (an address, a local server) stays that tab, and the tab
-takes the page's title. A Browser tab is named for its page's live title, as
+Add tool. Every Browser page is a tab of the page row under the Browser's
+address bar in the side panel ([Side panel tabs](#side-panel-tabs)), and closing
+a page's tab closes the page. A page opened from
+a new Browser page (an address, a local server) stays that page, and its tab
+takes the page's title. A Browser page is named for its live title, as
 the pane reports it, else the page's host, and reads "New tab" only while it
-has no page; the side panel's tab, the bottom panel's tab and a tab's close
+has no page; the page row's tab, the bottom panel's tab and a page's close
 label all use that one name, and the server's last
 read of the thread's pages names only a tab whose pane has not reported. The
 title is page-authored text: shown as plain text, trimmed, on one line, with
 control and bidirectional-control characters removed and capped at 200
 characters, and used for nothing but display. A name outlives its pane (a pane
 that has nothing to report never clears it) and goes when the tab leaves the
-thread's stored tabs. Every Browser page tab has one fixed width (160px, the
-label ellipsizing inside it), so a title arriving moves nothing (maintainer
-request, 2026-11-16). The host announces that page as it announces an
-agent's session; an announcement whose every session is already a tab of the
-dock's Browser opens nothing, where it used to open the thread's shared
-Browser tab and leave an empty "New tab" beside the page.
+thread's stored tabs. Every page tab of the page row has one fixed width (160px,
+the label ellipsizing inside it), so a title arriving moves nothing (maintainer
+request, 2026-11-16; the row, 2026-12-10). The host announces that page as it
+announces an agent's session; an announcement whose every session is already a
+page of the dock's Browser opens nothing, where it used to open the thread's
+shared Browser page and leave an empty "New tab" beside the page.
 The Browser's toolbar is one row of plain icon buttons, the address field and
 trailing icons, as the Browser toolbar rules above set out. The side panel's
 tools open from the + at the end of its tab bar ([Side panel tabs](#side-panel-tabs));
@@ -4285,6 +4293,22 @@ drawer.
 
 ### Right dock and bottom panel
 
+**Maximize.** The panel's bar ends with **Maximize panel**, before the two panel
+toggles, while a tool is open and the window is wide (maintainer decision,
+2026-12-10). Maximized, the side panel spans the thread's column too and covers
+the thread, the bottom panel and Environment's card; the sidebar stays. The
+thread keeps its width underneath, so nothing reflows when the panel is restored,
+and what is covered is hidden and inert, so the keyboard cannot reach it. The
+button then reads **Restore panel** (pressed) and restores it. Maximize is
+never stored and belongs to the thread it was asked on: **Hide side panel**,
+choosing another thread or a reader, closing the last tool, and the window
+becoming narrow each end it, as does **Show bottom panel**: a covered bottom
+panel's button offers to show it, restores the side panel and leaves the bottom
+panel in view. The next time the panel shows it stands beside
+the thread. The panel's resize handle is not drawn while it is maximized. The
+narrow window's sheet already fills the window and has no Maximize button. There
+is no shortcut for it.
+
 The right dock is the **side panel**: one tab bar over the tool in front, or
 over two tools side by side when the person splits it
 ([Side panel tabs](#side-panel-tabs)). Environment is not part of it: it is a
@@ -4337,9 +4361,12 @@ short text has the full reason as tooltip and description. "Changes" follows,
 with Commit or push and Create pull request as plain action rows only where they could do something (see "What the card shows at rest"). A section is a
 muted 12px sentence-case label over rows; a row is a 16px muted icon, a 13px
 label in body ink and an optional right-aligned detail in muted ink as plain
-text (no chip, no border), 32px tall, filled across its width by the pointer
-only, with no ring on click and no chevron on a row that opens something (the
-fill and the pointer say it opens). The label ellipsises first; the detail keeps its whole value. A
+text (no chip, no border), 28px tall (the menu row's height; 32px until
+2026-12-10), filled across its width by the pointer only, with no ring on
+click. A row that opens a menu (Branch, Delivers, and Open in's chevron) ends in a
+12px chevron in the meta ink on the content edge; a row that opens a tool draws
+none, as the fill and the pointer say it opens (maintainer decision,
+2026-12-10). The label ellipsises first; the detail keeps its whole value. A
 hairline sets sections apart and rows have none.
 
 A native Browser page gives way to the card: while the card overlaps the page's
@@ -4493,9 +4520,11 @@ point of having both regions. Only a tool the panel is already showing moves out
 of it, because one instance appears in one region at a time; Terminal
 immediately attaches or starts and preserves one server session when moved.
 
-Browser and Terminal are repeatable right-dock workspaces: choosing Terminal or Browser from the side panel's + creates a
-new tab identity, an isolated Browser context or Terminal session, and a stable
-numbered label when siblings are open. The first Browser page opened in a
+Browser and Terminal are repeatable right-dock workspaces: choosing Terminal
+from the side panel's + creates a new tab identity, an isolated Terminal
+session, and a stable numbered label when siblings are open; choosing Browser
+adds a page to the Browser, with an isolated Browser context, and opens the
+Browser when none is open. The first Browser page opened in a
 thread is the thread's shared page, the one the agent's Browser tool uses. A
 Browser page opened while that page is live opens a context of its own and
 says so to the host: an ordinary Open answers with the shared page, so a second
@@ -4551,17 +4580,21 @@ maintainer testing an app in the simulator beside the page it served had to
 choose between them; tiles in columns and rows answered that at the price of a
 bar for every tile, so the panel keeps one bar for everything open and splits
 in two only when the person asks (maintainer decision, 2026-12-05). Every open
-tool is a tab of its own: each Browser page a tab named for what it shows (see
-[Shell grid and thread header](#shell-grid-and-thread-header)), each Terminal session a
+tool is a tab of its own, but the Browser, which is one tab named "Browser"
+whatever its pages (see **The Browser's pages** below): each Terminal session a
 tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), each pull
 request opened beside the thread a tab of its own named `#N` (with the pull request
 glyph and the pull request's title as tooltip, leaving **Review** for local diff review;
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. A tab is the thread tab's recipe
-([Content tabs](#content-tabs)): the tool's icon, its name truncating with an
-ellipsis, and a close; the tab in front reads as a thread tab in front does.
+Code thread in view. A tab is the pane tab's recipe
+([Content tabs](#content-tabs)): 28px with the control corner, the tool's icon,
+its name truncating with an ellipsis, at a shared width of up to 196px that
+shrinks together to 112px before the bar scrolls, a faint wash at rest, the
+brightest wash with a hairline edge in front, and a close that shows on the tab
+in front, on hover and on focus (maintainer decision, 2026-12-10; the tabs were
+24px at the small text size and unlike the pane's own).
 The bar is the panel's top row, on the thread header's line and as tall, with
 no fill and no rule of its own, and it runs to the sheet's edge, where nothing
 stands any more. On a Mac its empty run moves the window, as the header's
@@ -4580,21 +4613,25 @@ cannot use now is listed disabled with its reason (on a new Code task,
 While the menu is open a single letter chooses one of the tools reached for
 most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
-tools have none, since a letter for every tool would collide. Choosing Browser
-or Terminal opens a tab of its own, even while the bottom panel holds one, which
-then steps aside with its tabs kept. Where neither panel holds that tool's own
-tab (the bottom panel holds it, shown or stepped aside, until its Hide), the new
-tab is the tool's own: the thread's Terminal, the shell that moves to the bottom
-panel and back, or the thread's Browser page, where an agent's Browser session
-lands. Otherwise it is a new page or a new shell of its own. Choosing any other
+tools have none, since a letter for every tool would collide. Choosing Terminal
+opens a tab of its own, even while the bottom panel holds one, which then steps
+aside with its tabs kept; choosing Browser adds a page to the Browser (opening
+it with one page when none is open), in front. Where neither panel holds that
+tool's own tab (the bottom panel holds it, shown or stepped aside, until its
+Hide), the new tab is the tool's own: the thread's Terminal, the shell that
+moves to the bottom panel and back, or the thread's Browser page, where an
+agent's Browser session lands, in front of the page row. Otherwise it is a new
+page or a new shell of its own. Choosing any other
 tool opens its tab, or brings it to the front where it is open. A new tab opens
 in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
 screen in a split), **Move to bottom panel**, **Move tab left**, **Move tab
-right**, and **Close <tab>**. A middle press or Delete on a tab closes it as its
-close does, and closing the tab that held the keyboard hands it to the tab now
+right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
+panel**, and its **Close Browser** closes every page at once, with no question,
+each page's context ending as a page's close always did. A middle press or Delete
+on a tab closes it as its close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would
 take with one line between two tabs and takes it on the drop. Closing a tab
 closes that tool as closing a tool always did: a page or a shell the + added
@@ -4619,6 +4656,20 @@ be running. Only the host's answer that it no longer has the shell counts as
 nothing left to stop. A shell a thread ran stays with the checkout it started
 in, so after a move it runs on until the host ends it. Every dock Terminal once
 showed that one shell, so a "new" Terminal was a second view of the first.
+
+**The Browser's pages.** The Browser is one tab of the bar, with the Browser's
+mark and its name, however many pages it holds; its pages stand under its address
+bar as a row of tabs, drawn only with two or more pages (maintainer decision,
+2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
+the bar). A page tab is 160px wide with the page's favicon (the globe when it
+has none), its title ellipsized and a close; the row ends in a + that opens a
+new page, and the arrow keys, Home and End move between pages, with Delete,
+Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
+shows the page that was in front when it last was, and a new page opens after
+the last page, in front. The same row stands in the narrow sheet. The bottom
+panel holds one page and has no row. The panel never shows two pages side by
+side (a stored split of two pages shows the front page alone); reordering pages
+within the row is not built.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and
@@ -4665,20 +4716,22 @@ gives way at its end so it ends 12px before the card; the rule reads the pane's 
 width, so a pane too narrow to keep a 360px column beside the card (under about
 710px) gives no room and the card lies over the column, as in a window 680px wide
 or less. Pinned it keeps its own column, unchanged, in a pane of 709px or more,
-and floats in a narrower one. Rows are 32px
+and floats in a narrower one. Rows are 28px
 and end on one content edge, inset from the card's trailing edge by the rows'
 inset as the leading glyphs are from the other: a row with no action runs its
 value to that edge, and a row with an action (a 28px ghost icon button with a
 16px glyph) ends the action's glyph on it and its value a gap before. A row that
-opens something draws no chevron and keeps no room for one: the hover fill and the
-pointer say it opens. Pin and Close end on it too.
+opens a tool draws no chevron and keeps no room for one: the hover fill and the
+pointer say it opens; a row that opens a menu ends in a 12px chevron on the
+same edge. Pin and Close end on it too.
 The list keeps 8px under its last row.
 
 1. **Where** (caption "Where"): names what the thread works in. In the desktop app a Code thread's
-   **Open in** follows the computer: one split button across the row, whose label opens the
-   checkout in the application last chosen from its chevron (else the first detected one in
-   Settings' order), and whose chevron lists every detected enabled application; choosing one
-   opens it and makes it the label's (maintainer request, 2026-12-07). With no application
+   **Open in** follows the computer as a row of the list, not a bordered split button: its
+   label opens the checkout in the application last chosen from its chevron (else the first
+   detected one in Settings' order), and a 28px chevron trigger ending on the content edge
+   lists every detected enabled application; choosing one opens it and makes it the row's
+   (maintainer request, 2026-12-07; as a row, 2026-12-10). With no application
    detected it is absent. The **Project row** shows the Project
    name and its home-relative folder in the mono face (with the gap after the name as its only
    separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog
@@ -5899,7 +5952,15 @@ browser's own command).
   the warning names open sessions without claiming they are executing turns.
   When this host is in a hub and another member can take one of its threads,
   the confirmation adds **Move threads first…**, which opens Prepare to shut
-  down (above) instead of quitting; Cancel stays the default.
+  down (above) instead of quitting; Cancel stays the default. The
+  confirmation is an in-app dialog centred in a window, not a
+  native sheet (maintainer request, 2026-12-10). The window asked is the
+  focused one, else the main one, else the first ready one, and only a visible,
+  un-minimised, enabled window is asked, and only while the app is active; otherwise, or when none
+  answers within 2 seconds or the window stops responding, the native dialog
+  with the same words and buttons appears instead. A window that closes, crashes
+  or reloads while the question is open counts as Cancel, and no native dialog
+  opens while an update restart or the system is quitting.
   Once the person confirms, quitting never waits on a person: a
   failed or stalled window-state save or host stop is logged rather than shown
   in an alert, and a fixed deadline ends the app (after force-stopping the
@@ -5910,7 +5971,9 @@ browser's own command).
   The switch is in Settings › General under Quitting, shown only in the Mac
   app; the app starts guarded and learns the choice when settings load. The
   first press quits nothing and shows a short "Press ⌘Q again to quit Octant"
-  toast in the focused window; the second enters the guarded shutdown above
+  message at the centre of the focused window (maintainer request, 2026-12-10):
+  small, not modal, no buttons, outside the notice stack, and gone after the
+  same 1.5 seconds; the second enters the guarded shutdown above
   unchanged, including its session confirmation. With no window open, the first
   press quits directly. Choosing Quit with the pointer skips the second-press
   guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a

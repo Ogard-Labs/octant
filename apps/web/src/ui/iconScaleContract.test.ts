@@ -116,6 +116,7 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
  */
 const FITTED_DRAWINGS = [
   "Key12Fitted",
+  "PanelBottom16Fitted",
   "Power16Fitted",
   "PullRequest24Fitted",
   "PullRequest24FittedFilled",

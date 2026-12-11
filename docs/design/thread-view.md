@@ -536,8 +536,9 @@ as a local window does; any other paired browser shows none).
 default, remappable in Settings › Keyboard shortcuts) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
-in a status toast ("Reply detail: Medium" over "This thread:" and the level's
-sentence). A thread is in front only while it is on screen: behind Settings,
+in a passing line in that thread, above its composer ("Reply detail: Medium.
+This thread:" and the level's sentence; maintainer request, 2026-12-10), not in
+the window's notice stack. A thread is in front only while it is on screen: behind Settings,
 Usage, Review, Zen, or any other page that covers the workspace, the chord does
 nothing and is left to the browser, and the palette offers only the default's
 commands. Mod+Alt+R is held by no other default, no desktop menu item, and no
@@ -2236,7 +2237,9 @@ apply to them unchanged. If first-turn startup fails after the task opens, the
 provisional prompt is withdrawn and its text returns to the composer with the
 refusal reason. Cross-Project
 notices appear once beside the active draft composer, with a separate-window
-action when available, as one of the composer's notice cards above the box. A note that stays until
+action when available, as one of the composer's notice cards above the box; with
+no composer in the active pane (a Browser or Canvas tab, or no pane) they are a
+notice in the window's notice stack, at the top centre (maintainer request, 2026-12-10). A note that stays until
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
 A notice card is a card above the composer, as wide as the box and 8px above
@@ -2299,6 +2302,18 @@ others for the Project files their launches hold until then, and Codex for
 `.codex/config.toml`, which refuses its Strict thread until allowed. The host's
 answer and the entries it reads are in
 [Architecture: Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts).
+
+## When the host is out of reach
+
+A lost connection to this computer's host is said once, by the window, in its
+notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
+drafts are kept.", with **Retry now**, which tries the host through every open
+pane (maintainer request, 2026-12-10). The thread panes dim and stay as
+interactive as they were; no pane repeats the sentence. When the host answers,
+the stack says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
+withdraws without that message, since the host has not answered. A thread on
+another computer, including one on a paired computer, says its own loss in its pane, as one notice above the transcript with **Retry
+now**; Chat, Code and Work each offer it (Work's restarts its transcript read).
 
 ## Turn menu panels
 

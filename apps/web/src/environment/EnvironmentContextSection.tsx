@@ -102,15 +102,14 @@ export function EnvironmentContextSection(props: { readonly children?: ReactNode
             </ul>
           )}
           {!compactable ? null : (
-            <div className="environment-context__actions">
-              <CompactSessionButton
-                offer={offer}
-                onRequest={() => {
-                  if (offer.kind === "available") setConfirming(offer.executor);
-                }}
-                starting={compaction.controller.starting}
-              />
-            </div>
+            <CompactSessionButton
+              offer={offer}
+              onRequest={() => {
+                if (offer.kind === "available") setConfirming(offer.executor);
+              }}
+              row
+              starting={compaction.controller.starting}
+            />
           )}
           {confirming === undefined || compaction === undefined ? null : (
             <CompactSessionConfirm

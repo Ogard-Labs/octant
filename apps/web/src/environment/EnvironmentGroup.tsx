@@ -1,4 +1,4 @@
-import type { IconComponent } from "../ui/icons";
+import { ChevronDown, type IconComponent } from "../ui/icons";
 import { useId, useState, type ReactNode, type Ref } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -15,9 +15,19 @@ export function EnvironmentTile(props: { readonly icon: IconComponent }) {
 }
 
 /**
+ * The 12px chevron that ends a row which opens a menu, on the content edge in
+ * the meta ink. A row that opens a tool stays bare: the fill says it opens, and
+ * the chevron says that what opens is a list of choices.
+ */
+export function EnvironmentMenuMark() {
+  return <ChevronDown aria-hidden="true" className="environment-row__menu-mark" size={12} />;
+}
+
+/**
  * One Environment row: a 16px glyph, the name, and a plain muted detail at the
- * trailing edge. With `onClick` it is a button that fills on hover, with no
- * chevron; without, it states a fact. The name gives way first when the
+ * trailing edge. With `onClick` it is a button that fills on hover, and a row
+ * that opens a tool draws no chevron; without `onClick` it states a fact. A row
+ * that opens a menu is its own trigger and ends in {@link EnvironmentMenuMark}. The name gives way first when the
  * line is short, the detail never. `title` carries what the line cannot hold.
  */
 export function EnvironmentRow(props: {

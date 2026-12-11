@@ -1,5 +1,13 @@
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { PaneDockToolsContext } from "./PaneDockTools";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -62,6 +70,9 @@ export interface RightUtilityDockProps {
 
 export function RightUtilityDock(props: RightUtilityDockProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  // Maximized, the panel covers the thread column and keeps no handle: there
+  // is nothing beside it to resize against.
+  const maximized = useContext(PaneDockToolsContext)?.sidePanelMaximized === true;
   const dock = useRef<HTMLElement>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState<number>();
   // What is drawn, not what is stored: the stylesheet clamps the stored width
@@ -212,10 +223,11 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       aria-label="Side panel"
       className="right-utility-dock"
       data-dock-card-only={cardOnly ? "true" : undefined}
+      data-maximized={maximized ? "true" : undefined}
       id="right-utility-dock"
       ref={dock}
     >
-      {cardOnly || columnFixed ? null : resizeHandle}
+      {cardOnly || columnFixed || maximized ? null : resizeHandle}
       {surface}
     </aside>
   );

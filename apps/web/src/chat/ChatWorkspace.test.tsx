@@ -1,4 +1,5 @@
 import { ThreadNotesProvider } from "../threadNotes/ThreadNotes";
+import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { decodeThreadNotesResult } from "@octant/contracts";
 import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import {
@@ -2590,8 +2591,58 @@ describe("ChatWorkspace", () => {
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("Can't reach this computer");
+    // With no window to say it (the remote browser client), the pane's own
+    // notice is the only one and is not dimmed.
+    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
     expect(screen.queryByText(/authoritative transcript/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Connection lost.")).not.toBeInTheDocument();
+  });
+
+  it("leaves a lost connection to this computer to the window, dims the pane, and keeps another computer's own notice", () => {
+    const report = vi.fn(() => () => undefined);
+    const lost = controllerFixture({ status: "disconnected" });
+    const { rerender } = render(
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
+        <ChatWorkspace controller={lost} providerSnapshot={providerSnapshot()} />
+      </WindowConnectionContext>,
+    );
+
+    expect(report).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("thread-connection-notice")).toBeNull();
+    expect(screen.getByRole("region", { name: "Chat workspace" })).toHaveAttribute(
+      "data-connection-lost",
+      "true",
+    );
+
+    rerender(
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
+        <ChatWorkspace
+          controller={lost}
+          hostId={"11111111-1111-4111-8111-111111111111" as never}
+          providerSnapshot={providerSnapshot()}
+        />
+      </WindowConnectionContext>,
+    );
+    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
+      "Can't reach this computer",
+    );
+    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
+  });
+
+  it("still says a failed command on a read-only thread, which has no composer to carry it", () => {
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({ errorMessage: "The thread could not be renamed." })}
+        providerSnapshot={providerSnapshot()}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByText("The thread could not be renamed.")).toBeVisible();
   });
 
   it("draws a thread that is still loading as its title alone, and a lost host with its sentence", () => {
@@ -4813,6 +4864,25 @@ describe("ChatWorkspace", () => {
     finishUpload();
     await Promise.resolve();
     expect(discard).toHaveBeenCalled();
+  });
+
+  it("says a failed command in the notice card above the composer, not at the top of the thread", async () => {
+    const { container } = render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: viewWithAttempt("completed"),
+          errorMessage: "The thread could not be renamed.",
+        })}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+
+    const card = (await screen.findByText("The thread could not be renamed.")).closest(
+      ".callout.composer-notice",
+    );
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(container.querySelector(".chat-workspace__error")).toBeNull();
   });
 
   it("offers Continue with updated tools as a single notice card above the composer without a top error banner", async () => {

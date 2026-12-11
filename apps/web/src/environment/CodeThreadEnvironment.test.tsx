@@ -763,6 +763,30 @@ describe("CodeThreadEnvironment", () => {
     });
   });
 
+  it("ends a row that opens a menu in a 12px chevron and leaves a row that opens a tool bare", async () => {
+    render(
+      <CodeThreadEnvironment
+        deliveryOutcome="opened-pr"
+        environmentOpen
+        onExecute={vi.fn(async () => ({ kind: "thread-updated" as const })) as never}
+        project={codeProject()}
+        projectClient={projectClient(readyObservation())}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+
+    const delivers = await screen.findByRole("button", { name: "Delivers, Opened PR" });
+    const mark = delivers.querySelector("svg.environment-row__menu-mark");
+    expect(mark).toHaveAttribute("width", "12");
+    expect(delivers.lastElementChild).toBe(mark);
+    // A row that opens another tool says so by its fill alone.
+    const changes = screen.queryByRole("button", { name: "View changes" });
+    expect(changes?.querySelector(".environment-row__menu-mark") ?? null).toBeNull();
+  });
+
   it("keeps keyboard focus on the Working folder row when applying re-reads the checkout", async () => {
     const user = userEvent.setup();
     const initial = readyObservation();

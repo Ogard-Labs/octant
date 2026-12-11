@@ -7,6 +7,7 @@
 import { makeIcon } from "./makeIcon";
 import {
   Key12Fitted,
+  PanelBottom16Fitted,
   Power16Fitted,
   PullRequest24Fitted,
   PullRequest24FittedFilled,
@@ -72,6 +73,7 @@ import {
   Bot24Filled,
 } from "@fluentui/react-icons/headless/svg/bot";
 import { Box16Regular } from "@fluentui/react-icons/headless/svg/box";
+import { Braces16Regular } from "@fluentui/react-icons/headless/svg/braces";
 import { Brain16Regular } from "@fluentui/react-icons/headless/svg/brain";
 import { Branch16Regular } from "@fluentui/react-icons/headless/svg/branch";
 import { BranchFork16Regular } from "@fluentui/react-icons/headless/svg/branch-fork";
@@ -144,6 +146,8 @@ import {
   Code24Filled,
 } from "@fluentui/react-icons/headless/svg/code";
 import { CodeBlock16Regular } from "@fluentui/react-icons/headless/svg/code-block";
+import { CodeJs16Regular } from "@fluentui/react-icons/headless/svg/code-js";
+import { CodeTs16Regular } from "@fluentui/react-icons/headless/svg/code-ts";
 import { Color16Regular } from "@fluentui/react-icons/headless/svg/color";
 import { Comment16Regular } from "@fluentui/react-icons/headless/svg/comment";
 import {
@@ -184,6 +188,7 @@ import {
 import { Document16Regular } from "@fluentui/react-icons/headless/svg/document";
 import { DocumentArrowDown16Regular } from "@fluentui/react-icons/headless/svg/document-arrow-down";
 import { DocumentCopy16Regular } from "@fluentui/react-icons/headless/svg/document-copy";
+import { DocumentCss16Regular } from "@fluentui/react-icons/headless/svg/document-css";
 import { DocumentMultiple16Regular } from "@fluentui/react-icons/headless/svg/document-multiple";
 import { DocumentSearch16Regular } from "@fluentui/react-icons/headless/svg/document-search";
 import { DocumentTable16Regular } from "@fluentui/react-icons/headless/svg/document-table";
@@ -369,6 +374,7 @@ import {
   TicketDiagonal24Filled,
 } from "@fluentui/react-icons/headless/svg/ticket-diagonal";
 import { Timer16Regular } from "@fluentui/react-icons/headless/svg/timer";
+import { Toolbox16Regular } from "@fluentui/react-icons/headless/svg/toolbox";
 import { VehicleTruckProfile16Regular } from "@fluentui/react-icons/headless/svg/vehicle-truck-profile";
 import { Video16Regular } from "@fluentui/react-icons/headless/svg/video";
 import { Warning12Regular, Warning16Regular } from "@fluentui/react-icons/headless/svg/warning";
@@ -437,6 +443,7 @@ export const Bot = /* @__PURE__ */ makeIcon(
   { 24: Bot24Filled },
 );
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: Box16Regular });
+export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: Braces16Regular });
 export const Brain = /* @__PURE__ */ makeIcon("brain", { 16: Brain16Regular });
 export const Briefcase = /* @__PURE__ */ makeIcon("briefcase", {
   16: Briefcase16Regular,
@@ -540,6 +547,8 @@ export const Code = /* @__PURE__ */ makeIcon(
   { 16: Code16Regular, 24: Code24Regular },
   { 24: Code24Filled },
 );
+export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: CodeJs16Regular });
+export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: CodeTs16Regular });
 export const Compass = /* @__PURE__ */ makeIcon(
   "compass",
   { 16: CompassNorthwest16Regular, 20: CompassNorthwest20Regular, 24: CompassNorthwest24Regular },
@@ -558,6 +567,12 @@ export const Database = /* @__PURE__ */ makeIcon("database", {
 export const Download = /* @__PURE__ */ makeIcon("download", {
   16: ArrowDownload16Regular,
 });
+// The Environment button in a thread's header and the side panel's Environment
+// tab: the toolbox of what the thread runs on. The tower (HostTower) stays the
+// computer (maintainer decision, 2026-12-10).
+export const EnvironmentCard = /* @__PURE__ */ makeIcon("environment-card", {
+  16: Toolbox16Regular,
+});
 export const Ellipsis = /* @__PURE__ */ makeIcon(
   "ellipsis",
   { 16: MoreHorizontal16Regular, 24: MoreHorizontal24Regular },
@@ -573,6 +588,9 @@ export const EyeOff = /* @__PURE__ */ makeIcon("eye-off", {
 });
 export const File = /* @__PURE__ */ makeIcon("file", {
   16: Document16Regular,
+});
+export const FileCss = /* @__PURE__ */ makeIcon("file-css", {
+  16: DocumentCss16Regular,
 });
 export const FileDown = /* @__PURE__ */ makeIcon("file-down", {
   16: DocumentArrowDown16Regular,
@@ -814,6 +832,11 @@ export const OutsideContent = /* @__PURE__ */ makeIcon("outside-content", {
 });
 export const Palette = /* @__PURE__ */ makeIcon("palette", {
   16: Color16Regular,
+});
+// The bottom-panel toggle, paired with PanelRight at 16: the family draws it
+// at 20 only, so the drawing is fitted to the box.
+export const PanelBottom = /* @__PURE__ */ makeIcon("panel-bottom", {
+  16: PanelBottom16Fitted,
 });
 export const PanelLeft = /* @__PURE__ */ makeIcon("panel-left", {
   16: PanelLeft16Regular,

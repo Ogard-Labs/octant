@@ -8838,9 +8838,8 @@ describe("App", () => {
 
     await showRightUtilityDock(user);
     let dock = await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     await openQuickDockTool(user, dock, "Browser");
-    expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true");
 
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -8854,7 +8853,7 @@ describe("App", () => {
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).not.toHaveAttribute("aria-current");
     // The second thread's side panel holds its own tabs, not the first's.
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "New tab" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull());
     await openQuickDockTool(user, dock, "Terminal");
     dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(toolTab("Terminal")).toHaveAttribute("aria-selected", "true");
@@ -8867,7 +8866,7 @@ describe("App", () => {
         screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
       ).toBeVisible(),
     );
-    await waitFor(() => expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -9719,17 +9718,16 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     expect(
       within(panelTabs())
         .getAllByRole("tab")
         .map(
           (tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}`,
         ),
-    ).toEqual(["Terminal", "New tab*"]);
+    ).toEqual(["Terminal", "Browser*"]);
   });
 
-  it("opens every Browser page as a tab of its own from the side panel's +", async () => {
+  it("opens a second Browser page from the + as a page of the one Browser tab", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9751,11 +9749,15 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Browser");
     await openFromPanelAdd(user, "Browser");
 
-    // A page that has loaded nothing is "New tab"; the new one is in front.
-    const tabs = within(panelTabs()).getAllByRole("tab", { name: "New tab" });
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toBeVisible();
-    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    // The bar keeps one Browser tab; its pages are the row under the address
+    // bar, a page that has loaded nothing is "New tab", and the new one is in front.
+    expect(within(panelTabs()).getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
+    const pages = within(
+      await screen.findByRole("tablist", { name: "Browser pages" }),
+    ).getAllByRole("tab", { name: "New tab" });
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toHaveAttribute("aria-selected", "false");
+    expect(pages[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("hides the side panel from the thread's header and shows it on the next press", async () => {
@@ -9797,6 +9799,197 @@ describe("App", () => {
     // The press unmounted the header's toggle; focus follows it to the bar.
     await waitFor(() => expect(expandedToggle).toHaveFocus());
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
+  });
+
+  it("maximizes the side panel over the thread and restores it from the same button, from Hide side panel, and when the last tool closes", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    const layer = () => document.querySelector<HTMLElement>(".workspace-layer");
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    // Nothing is open to maximize yet.
+    await screen.findByRole("complementary", { name: "Side panel" });
+    expect(screen.queryByRole("button", { name: "Maximize panel" })).toBeNull();
+
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    expect(layer()).toHaveAttribute("data-side-panel-maximized", "true");
+    expect(thread()).toHaveAttribute("inert");
+    const restore = screen.getByRole("button", { name: "Restore panel" });
+    expect(restore).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(restore);
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Hiding the panel ends it: shown again, the panel is beside the thread.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(paneHeaderButton("Hide side panel"));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+    );
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("button", { name: "Maximize panel" })).toBeVisible();
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Closing the last tool ends it too.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(within(panelTabs()).getByRole("button", { name: "Close Browser" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("restores the thread beside a maximized side panel when another thread is chosen", async () => {
+    const user = userEvent.setup();
+    const initial = codeShellBootstrap();
+    const firstPane = initial.workspace.layouts.code;
+    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
+    const secondThreadId = "30000000-0000-4000-8000-000000000913" as never;
+    const split = applyWorkspaceOperation(initial.workspace, {
+      kind: "split-pane",
+      mode: "code",
+      targetPaneId: firstPane.paneId,
+      surface: {
+        kind: "code-overview",
+        id: "00000000-0000-4000-8000-000000000914" as never,
+        threadId: secondThreadId,
+        mode: "code",
+        title: "Second thread",
+      },
+      splitNodeId: "00000000-0000-4000-8000-000000000915" as never,
+      newPaneNodeId: "00000000-0000-4000-8000-000000000916" as never,
+      newPaneId: secondPaneId,
+      orientation: "horizontal",
+      placement: "after",
+      ratio: 0.5 as never,
+    });
+    const workspace = applyWorkspaceOperation(split, {
+      kind: "open-surface",
+      mode: "code",
+      paneId: firstPane.paneId,
+      surface: firstPane.surface,
+    });
+    const workspaceWithContext = {
+      ...workspace,
+      contextByMode: {
+        ...workspace.contextByMode,
+        code: {
+          ...workspace.contextByMode.code,
+          projectId,
+          boundRoot: "/Users/example/Dev/Repos/octant",
+        },
+      },
+    } as typeof workspace;
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initial,
+          workspace: workspaceWithContext,
+          workspaceVersion: workspaceWithContext.version,
+        })}
+      />,
+    );
+    await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    const second = screen.getByRole("region", { name: "Workspace pane: Second thread" });
+    await showRightUtilityDock(user);
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    fireEvent.pointerDown(second);
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("restores a maximized side panel when the bottom panel is asked for", async () => {
+    window.localStorage.clear();
+    seedBottomPanelTerminal();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await screen.findByRole("region", { name: "Bottom panel" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    // The bottom panel is covered, so its button offers to show it, and does.
+    await user.click(paneHeaderButton("Show bottom panel"));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.getByRole("region", { name: "Bottom panel" })).toBeVisible();
+    expect(paneHeaderButton("Hide bottom panel")).toBeVisible();
+  });
+
+  it("restores the side panel when a tool moves to the bottom panel", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await openFromPanelAdd(user, "Review");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(await screen.findByRole("region", { name: "Bottom panel" })).toBeVisible();
   });
 
   it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
@@ -9896,7 +10089,7 @@ describe("App", () => {
         within(panelTabs())
           .getAllByRole("tab")
           .map((tab) => tab.textContent),
-      ).toEqual(["Files", "New tab", "Terminal", "Review"]),
+      ).toEqual(["Files", "Browser", "Terminal", "Review"]),
     );
     // The last one opened is in front, and it is the one shown.
     expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toHaveAttribute(
@@ -10826,7 +11019,7 @@ describe("App", () => {
     ).toBeVisible();
   });
 
-  it("reports no open renderer overlay after launch until a toast appears and clears it on dismiss", async () => {
+  it("reports no open renderer overlay after launch until the quit hint appears and clears it when the hint leaves", async () => {
     const user = userEvent.setup();
     let triggerQuitHint: (() => void) | undefined;
     const setRendererOverlayOpen = vi.fn(async (_open: boolean) => undefined);
@@ -10868,12 +11061,18 @@ describe("App", () => {
       triggerQuitHint?.();
     });
 
-    expect(await screen.findByText("Quit Octant?")).toBeVisible();
+    const hint = await screen.findByText("Press ⌘Q again to quit Octant");
+    expect(hint).toHaveAttribute("role", "status");
+    // The hint stands at the window's centre, outside the notice stack, with no button.
+    expect(hint.closest(".quit-hint")).not.toBeNull();
+    expect(hint.closest(".toast-stack")).toBeNull();
+    expect(within(hint).queryByRole("button")).toBeNull();
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).not.toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(true));
 
-    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
-    await waitFor(() => expect(screen.queryByText("Quit Octant?")).toBeNull());
+    await waitFor(() => expect(document.querySelector(".quit-hint")).toBeNull(), {
+      timeout: 4_000,
+    });
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
   });

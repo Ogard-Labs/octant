@@ -19,9 +19,7 @@ import {
 import type { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 import { matchLinkedModel } from "../providers/linkedModelSelection";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantToast } from "../ui/base/OctantToast";
-import { Info, X } from "../ui/icons";
 import type { CodeController } from "../code/useCodeController";
 import type { ShellActions } from "./shellActions";
 
@@ -537,60 +535,44 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         />
       ))}
       {held === undefined ? null : (
-        <div className="toast" role="status">
-          <Info aria-hidden="true" className="toast__icon" size={16} />
-          <div className="toast__content">
-            <strong className="toast-title">Prompt from a link</strong>
-            <p>
-              No Project here uses {repoLabel}.{" "}
-              {props.githubOn && held.repo.host === "github.com" ? (
-                <OctantButton
-                  className="toast__action"
-                  onClick={() =>
-                    latest.current.actions.openProjectCreate("code", { source: "github" })
-                  }
-                  type="button"
-                  variant="link"
-                >
-                  Clone
-                </OctantButton>
-              ) : null}{" "}
-              <OctantButton
-                className="toast__action"
-                onClick={() => {
-                  const { fill } = held;
-                  setHeld(undefined);
-                  // Never an empty draft: a pull request link without a
-                  // prompt still holds the pull request's address.
-                  const words =
-                    fill.prompt ??
-                    (fill.pullRequest === undefined
-                      ? undefined
-                      : pullRequestAddress(fill.pullRequest.repo, fill.pullRequest.number));
-                  openDraft({
-                    ...fill,
-                    prompt: words,
-                    pullRequest: undefined,
-                    projectId: undefined,
-                  });
-                }}
-                type="button"
-                variant="link"
-              >
-                Start without a Project
-              </OctantButton>
-            </p>
-          </div>
-          <OctantIconButton
-            className="toast__dismiss"
-            label="Dismiss notification"
-            onClick={() => setHeld(undefined)}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantIconButton>
-        </div>
+        <OctantToast
+          action={[
+            ...(props.githubOn && held.repo.host === "github.com"
+              ? [
+                  {
+                    label: "Clone",
+                    inPlace: true,
+                    onSelect: () =>
+                      latest.current.actions.openProjectCreate("code", { source: "github" }),
+                  },
+                ]
+              : []),
+            {
+              label: "Start without a Project",
+              inPlace: true,
+              onSelect: () => {
+                const { fill } = held;
+                setHeld(undefined);
+                // Never an empty draft: a pull request link without a
+                // prompt still holds the pull request's address.
+                const words =
+                  fill.prompt ??
+                  (fill.pullRequest === undefined
+                    ? undefined
+                    : pullRequestAddress(fill.pullRequest.repo, fill.pullRequest.number));
+                openDraft({
+                  ...fill,
+                  prompt: words,
+                  pullRequest: undefined,
+                  projectId: undefined,
+                });
+              },
+            },
+          ]}
+          detail={`No Project here uses ${repoLabel}.`}
+          onDismiss={() => setHeld(undefined)}
+          title="Prompt from a link"
+        />
       )}
       {switchOffer === undefined ? null : (
         <NewThreadProjectList

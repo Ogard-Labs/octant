@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { hasNonDockRendererOverlay, RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
+import {
+  hasNonDockRendererOverlay,
+  hasReportableRendererOverlay,
+  RENDERER_OVERLAY_SELECTOR,
+} from "./rendererOverlaySelector";
 
 /**
  * Tells the desktop host whenever renderer chrome that native views must not
@@ -16,7 +20,7 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     let nonDockOpen = false;
     let frame: number | undefined;
     const sync = () => {
-      const next = document.querySelector(RENDERER_OVERLAY_SELECTOR) !== null;
+      const next = hasReportableRendererOverlay(RENDERER_OVERLAY_SELECTOR);
       // While the narrow Right Utility Dock dialog is open, `next` is already
       // true so background Code approval views stay hidden, yet a Browser
       // surface inside the dock can still open a native extension popup.
@@ -42,7 +46,9 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     // `hidden` covers overlays that stay mounted while closed, such as the
     // thread info panel and kept-mounted Base UI popups; `data-sidebar-drawer-open`
     // covers the narrow-viewport sidebar drawer toggling over the workspace.
-    observer.observe(document.body, {
+    // The window question stands in an element of its own under <html>, outside
+    // body (WindowAskHost), so the whole document is watched, not body alone.
+    observer.observe(document.documentElement, {
       attributeFilter: ["hidden", "data-sidebar-drawer-open"],
       attributes: true,
       childList: true,

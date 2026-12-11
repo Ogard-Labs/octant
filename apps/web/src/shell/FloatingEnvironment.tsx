@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   setNativeSurfaceEnvironmentCard,
@@ -9,6 +9,7 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Pin, PinOff, X } from "../ui/icons";
 import { useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
+import { PaneDockToolsContext } from "./PaneDockTools";
 import { ENVIRONMENT_CARD_WIDTH, NARROW_PRIMARY_MIN } from "./rightUtilityDockModel";
 
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
@@ -179,9 +180,12 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   // A native Browser page cannot be covered by DOM, so it gives way while
   // Environment floats; when pinned inside the thread pane it takes grid space
   // instead of overlapping the Browser, and still signals layout changes.
+  // A maximized side panel hides the card; its rectangle must not clip a page
+  // that is still on screen.
+  const maximized = useContext(PaneDockToolsContext)?.sidePanelMaximized === true;
   useEffect(() => {
     if (card === null) return;
-    if (dockedInPane) {
+    if (dockedInPane || maximized) {
       setNativeSurfaceEnvironmentCard(undefined);
       signalNativeSurfaceLayoutChange();
       return () => {
@@ -198,7 +202,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       observer?.disconnect();
       setNativeSurfaceEnvironmentCard(undefined);
     };
-  }, [card, host, dockedInPane]);
+  }, [card, host, dockedInPane, maximized]);
 
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const controls = (

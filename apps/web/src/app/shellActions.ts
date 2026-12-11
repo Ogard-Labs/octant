@@ -19,6 +19,7 @@ import type {
 } from "@octant/contracts";
 import type { SavedComposerDraft } from "../composer/composerStashStore";
 import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
+import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
@@ -329,7 +330,7 @@ export type ShellActions = {
   readonly selectCodeThread: (threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;
   /** Takes a side panel tab to another place among the panel's tabs. */
-  readonly moveDockTab: (tabId: string, toIndex: number) => void;
+  readonly moveDockTab: (tabId: string, neighbourId: string, after: boolean) => void;
   /** Splits the side panel and shows the tab on the side not in front. */
   readonly showDockTabBeside: (tabId: string) => void;
   /** Shows one tab alone again; every tab stays open. */
@@ -431,7 +432,7 @@ export type ShellActions = {
   readonly setSelectedProjectPullRequest: Dispatch<
     SetStateAction<CodeProjectPullRequestDetailQuery | undefined>
   >;
-  readonly setThreadExportNotice: Dispatch<SetStateAction<string | undefined>>;
+  readonly setWindowNotice: (notice: WindowNotice | undefined) => void;
   readonly setUsageOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkComposerSelection: Dispatch<

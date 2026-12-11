@@ -202,6 +202,11 @@ never uses a standalone CuaDriver installation; it runs beside one, such as
 the driver Cua Spaces ships, on its own socket and profile. Plan refuses
 computer-use control.
 
+A session running for a thread the window is not showing is one card in the
+window's notice stack, at the window's top centre, with Approve, Deny, Stop and
+Open thread (maintainer request, 2026-12-10); it is not a panel of its own in a
+corner.
+
 A window lists, inspects, answers and stops the Computer use sessions its own
 turns started (`/api/computer-use/*`). A device the host's own person paired
 is that person, so it lists and stops every session on the host, whichever

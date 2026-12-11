@@ -3,6 +3,9 @@ import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
+import { HostConnectionNotice } from "../host/HostConnectionNotice";
+import { QuitHint } from "../shell/windowNotice";
+import { OctantToast } from "../ui/base/OctantToast";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeDiffPane } from "../code/CodeDiffPane";
@@ -138,6 +141,12 @@ interface ShellWindow {
    * headings, as the Sidebar setting does.
    */
   readonly sidebarRows?: "flat" | "headings";
+  /**
+   * What the window says over itself: its notice stack holding two notices, or
+   * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
+   * draws them, with nothing left to fire a timer.
+   */
+  readonly notices?: "stack" | "quit";
 }
 
 /*
@@ -339,6 +348,28 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "environment",
     projectAction: false,
     panelAsked: true,
+  },
+  {
+    // The window's one notice stack under the window row: an update that is
+    // ready and the lost connection to this computer with its Retry, over the
+    // thread with Environment's card open.
+    id: "shell-notices-stack",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    notices: "stack",
+  },
+  {
+    // The ⌘Q hint at the window's centre, over the same window.
+    id: "shell-notices-quit",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    notices: "quit",
   },
 ];
 
@@ -837,6 +868,19 @@ function ShellWindowScene(props: {
           />
         ) : null}
       </PaneDockToolsContext.Provider>
+      {props.window.notices === "stack" ? (
+        <div className="toast-stack">
+          <OctantToast
+            action={{ label: "View update", onSelect: noop }}
+            detail="Use Relaunch to update in Settings to install it."
+            onDismiss={noop}
+            title="Update downloaded"
+            tone="success"
+          />
+          <HostConnectionNotice lost onRetry={noop} recoveries={0} />
+        </div>
+      ) : null}
+      {props.window.notices === "quit" ? <QuitHint /> : null}
     </PlanUsageProvider>
   );
 }
@@ -890,7 +934,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
-        if (window.desktop) await drawn(".floating-environment .environment-open-in__action")();
+        if (window.desktop) await drawn(".floating-environment .environment-open-in__menu")();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();

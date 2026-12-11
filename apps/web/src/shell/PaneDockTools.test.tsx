@@ -1,7 +1,9 @@
 import { decodePaneId } from "@octant/contracts/shell";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
   PaneDockToolGroup,
@@ -81,6 +83,21 @@ describe("the thread's own controls at the end of its header", () => {
     // No row of tools: they open from the side panel's +.
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+  });
+
+  it("draws Environment as the toolbox and the bottom panel as its own outline, so the tower stays the computer", () => {
+    header();
+    const drawn = (name: string) => screen.getByRole("button", { name }).querySelector("svg");
+    const markup = (node: ReactElement) => {
+      const { container, unmount } = render(node);
+      const html = container.querySelector("svg")?.innerHTML;
+      unmount();
+      return html;
+    };
+    expect(drawn("Environment")?.innerHTML).toBe(markup(<EnvironmentCard size={16} />));
+    expect(drawn("Environment")?.innerHTML).not.toBe(markup(<HostTower size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).toBe(markup(<PanelBottom size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).not.toBe(markup(<Rows2 size={16} />));
   });
 
   it("moves bottom panel (left) and side panel (right) to the side panel bar while expanded, keeping Environment on the thread header", async () => {
@@ -192,6 +209,48 @@ describe("the thread's own controls at the end of its header", () => {
     expect(environment).toHaveAttribute("aria-description", "Available once the task starts");
     await userEvent.click(environment);
     expect(tools.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("the side panel's Maximize button", () => {
+  it("leads the bar's panel toggles and says Restore while the panel is maximized", async () => {
+    const user = userEvent.setup();
+    const onToggleSidePanelMaximized = vi.fn();
+    header({ sidePanelShown: true, onToggleSidePanelMaximized });
+    const bar = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+    if (bar === null) throw new Error("No panel toggles");
+    const names = within(bar)
+      .getAllByRole("button")
+      .map((each) => each.getAttribute("aria-label"));
+    expect(names).toEqual(["Maximize panel", "Show bottom panel", "Hide side panel"]);
+    expect(screen.getByRole("button", { name: "Maximize panel" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    expect(onToggleSidePanelMaximized).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a pressed Restore button while the panel is maximized", () => {
+    header({
+      sidePanelShown: true,
+      sidePanelMaximized: true,
+      onToggleSidePanelMaximized: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Restore panel" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers no Maximize in the narrow sheet", () => {
+    header({ sidePanelShown: true, narrow: true, onToggleSidePanelMaximized: vi.fn() });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
+  });
+
+  it("offers no Maximize while the panel has no tool to maximize", () => {
+    header({ sidePanelShown: true });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
   });
 });
 

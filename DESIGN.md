@@ -276,7 +276,8 @@ decisions, 2026-12-07 and 2026-12-08).
 **Palette roles.** Eight categorical hues (`--octant-palette-red`, `-orange`,
 `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`; read through
 `--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, chart
-marks and provider status. Every mark pairs its hue with a label, icon,
+marks, provider status and file kinds in the Files tree (each kind's hue beside
+its own glyph, under Colour alone; maintainer decision, 2026-12-10). Every mark pairs its hue with a label, icon,
 pattern or border style.
 
 **Mono and custom themes.** Settings › Appearance › Style chooses Colour (the
@@ -928,12 +929,14 @@ back that afternoon after the maintainer compared four candidates at real size
 and asked for bigger, heavier glyphs with the current place fully filled: the
 rail draws the family's 24px drawings in 36px faces, and the current place
 draws Filled (maintainer decision, 2026-12-09). The two panel toggles draw the
-family's nearest 16px drawings, the two-row layout for the bottom panel and the
+family's 16px drawings, a bottom-panel outline for the bottom panel and the
 right panel for the side one, in both states: the pressed face and the
 control's name say whether the panel is shown (maintainer decision,
 2026-12-09; until then they drew the panel's opening and closing edges at 20,
 the only size the family draws those at, heavier than the 16px glyphs beside
-them). A Canvas's Open to the side draws the same right panel at 16, as the
+them). The bottom panel's outline is the family's 20px drawing fitted to 16,
+so it pairs with the side panel's outline and replaces the two-row layout the
+bottom toggle drew from 2026-12-09 (maintainer decision, 2026-12-10). A Canvas's Open to the side draws the same right panel at 16, as the
 side panel's toggle does: the family draws its open-panel edge at 20 alone,
 and it was the last control still drawing 20 (maintainer decision,
 2026-12-09). A 20px-high control holds a 12px
@@ -948,12 +951,12 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Fitted drawings.** Four glyphs have no drawing in the family at a size a
+**Fitted drawings.** Five glyphs have no drawing in the family at a size a
 surface needs. There the family's nearest drawing is fitted to the box, in
 `ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the key at 12 for the sign-in card's kind mark (16 and up only), the
+only), the bottom-panel outline at 16 (20 only), the key at 12 for the sign-in card's kind mark (16 and up only), the
 power mark at 16 for a menu row (20 and up only), and the pull request at 24
-for the rail (16 and 20 only). The first three draw a line a little off their
+for the rail (16 and 20 only). The first four draw a line a little off their
 neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
 would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
 shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
@@ -974,8 +977,13 @@ exports register the same drawing:
   from one, and a Canvas's access to the network. It is never a remote
   computer, a public link or a language.
 - The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
-  or phone glyph is a kind of device or a viewport. A local server that is
+  or phone glyph is a kind of device or a viewport. The Environment button and
+  the Environment tab draw a toolbox (`EnvironmentCard`), the card of what the
+  thread runs with, so the tower stays the computer (maintainer decision,
+  2026-12-10). A local server that is
   listening draws the live mark (`Radio`), not the tower.
+- Maximize and restore the side panel: the diagonal arrows pointing out and in
+  (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
 - Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
   glyph.
 - A worktree the host made for a thread: a linked folder (`Worktree`), not a
@@ -1209,7 +1217,7 @@ failed, never painted.
 | `--oct-nav-row-h`               | 32px        | 28px    |
 | Settings row minimum            | 52px        | 44px    |
 | Dock card row                   | 44px        | 32px    |
-| Environment row                 | 32px        | 32px    |
+| Environment row                 | 28px        | 28px    |
 | `--oct-thread-gutter`           | 40px        | 32px    |
 | Composer prompt padding (block) | 12px        | 8px     |
 
@@ -1221,7 +1229,8 @@ or smaller interface is the interface size, not density.
 The window is one ground with one sheet on it (maintainer decision, 2026-12-02).
 The icon rail and the thread list stand on the ground; the stage (the thread,
 Environment, the dock and the bottom panel) is the sheet, and its columns'
-headers are its top row. No bar, fill or rule runs across the top of the window.
+headers are its top row. No bar, fill or rule runs across the top of the window. The
+[notice stack](#toasts-and-notices) floats under that row and is not a bar.
 Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
 [Workspace: Presentation](docs/design/workspace.md#presentation).
@@ -1412,8 +1421,8 @@ are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
 and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
-A panel toggle draws one glyph whether its panel is shown or hidden (two rows
-for the bottom panel, the right panel for the side one); its pressed face and
+A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
+outline for the bottom panel, the right panel for the side one); its pressed face and
 its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
@@ -1619,7 +1628,9 @@ through the slide.
 
 **Docks.** The side panel's panes and the bottom panel are panes on the
 sheet: flat, touching, one line between neighbours, no corner or gap of their
-own. The side panel's tab bar is the sheet's top row beside the thread's header,
+own. Maximized (**Maximize panel** at the end of its bar; maintainer decision,
+2026-12-10), the side panel spans the thread's column as well and covers the
+thread and the bottom panel, with no animation and no handle; the sidebar stays. The side panel's tab bar is the sheet's top row beside the thread's header,
 on its line and as tall, and its panes start under it; with no tool open the bar
 holds only its +. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
@@ -1655,9 +1666,11 @@ outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays 
 by Close, by its button at the end of the thread's header or by Escape while
 focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
-and a right-aligned muted plain-text detail (32px tall, filled only by the
-pointer; a row that opens something draws no chevron and keeps no room for one, as
-the hover fill and the pointer already say it opens), and a hairline between sections and none
+and a right-aligned muted plain-text detail (28px tall, the menu row's height,
+filled only by the pointer; a row that opens a menu ends in a 12px chevron in
+the meta ink on the content edge, and a row that opens a tool draws none, as the
+hover fill and the pointer already say it opens; maintainer decision,
+2026-12-10), and a hairline between sections and none
 between rows. Every row ends on one trailing edge, and a row's action is one
 style: a 28px ghost icon button whose glyph ends on that edge.
 The list keeps 8px under its last row.
@@ -2140,12 +2153,13 @@ is costly to render mounts only while open.
 
 - **Purpose.** A transient acknowledgement or a failure to notice.
 - **Anatomy.** `title`, `detail`, `tone` (neutral, success, warning, danger),
-  `action`, `onDismiss`.
+  `action` (one, or a few that stand in the sentence), `onDismiss`.
 - **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the float and
   `--octant-shadow-pop`; a 16px semantic mark; title 14/500 on a 24px line; detail 13px muted;
   Dismiss a 24px icon button with a 16px glyph. The stack (`.toast-stack`) is
-  fixed 56px under the window's top edge and 16px from the trailing edge, at most 380px
-  wide, at `--oct-z-toast`.
+  fixed under the window row, centred on the window (not on a pane), at most
+  420px wide, at `--oct-z-toast`. It is the window's one notice stack: nothing
+  else draws a toast, so no second stack covers it.
 - **States.** Long text wraps. Glass: dense float. A notice that only reports
   something done (`leavesAfterMs`) leaves by itself, ten seconds after the
   pointer and the keyboard are off it; one the person must read or act on
@@ -2477,6 +2491,12 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
 
+The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
+196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
+in front; maintainer decision, 2026-12-10). The Browser is one of those tabs;
+its pages are a 32px row of 160px page tabs under its address bar, drawn only
+with two or more pages, in the toolbar's inset with a hairline under it.
+
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a
 panel's own row): a 28px tab in the control radius with a leading mark (a
@@ -2492,8 +2512,8 @@ named for what its page shows (the title, else the host, "New tab" before a
 page loads). The × shows on the open tab, on hover and
 on focus by opacity alone, so a label never shifts. A tab with unsaved edits
 shows a dot in the × slot until it is hovered or focused. In a pane the tabs
-(the Browser's pages, a shell's sessions, Files' open files) stand in the pane
-bar in place of the tool's name; where no pane bar hosts them (the bottom
+(a shell's sessions, Files' open files) stand in the pane bar in place of the
+tool's name, and the Browser's pages stand in a row under its address bar; where no pane bar hosts them (the bottom
 panel) a panel's own tab row
 is the pane header's 32px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
 ground, with no tint, and its hairline drawn inside its last pixel row; it
@@ -2734,12 +2754,44 @@ sheets share `--oct-z-floating`; popups stand above them.
   in feature source fails `ui:check` unless recorded (the recipe owners,
   `OctantAlert`, `OctantToast`, `OctantApprovalCard`, `FieldError` and
   `OctantEmpty`, set the role themselves).
-- **Product notices** are `OctantToast`, stacked at the top trailing corner
-  under the window row (at the bottom they would cover the composer).
+- **Product notices** are `OctantToast`, in one stack at the top centre of the
+  window, under the window row (maintainer request, 2026-12-10). It floats
+  over the window; it is not a bar. At the bottom a notice covers the
+  composer, and in the trailing corner it covered Environment. The stack holds
+  what belongs to the app or the window and is not about one thread: an
+  update, a failed open, a link's prompt, a restart or an access change on the
+  host. A failure from a part that loads on first use and a failed Open in
+  also say so here, through the window's notice, each with its own title and
+  tone, never a shared heading.
+- **Host notices** (a failed host restart, a thread that could not be opened
+  from the menu bar) stay in that stack until the person dismisses them: they
+  are kept apart from the window's single notice slot, so the next notice never
+  replaces one before it is read, at most three are held, and a newer one
+  pushes the oldest out.
+- **Thread notices** go with their thread (maintainer request, 2026-12-10): what
+  happened in the thread the person is looking at (a link that opened outside
+  Octant, a terminal that could not be stopped, a failed command, the Reply
+  detail change) is a notice card or, when it passes by itself, the quiet line,
+  above that thread's composer, in the one tone set (neutral, warning, danger).
+  It uses the composer's notice recipe; the cards that ask are a separate,
+  locked family ([Cards above the composer](#cards-above-the-composer)).
+- **Questions about the whole app**, such as the quit confirmation, are an
+  `OctantConfirmDialog` centred in the window the person is using, never a
+  native sheet (maintainer request, 2026-12-10). The native dialog is only the
+  fallback when no window can show it
+  ([host lifecycle](docs/design/host-lifecycle.md)).
 - **Field errors** stay by their field; a warning to review stays inline.
-- **A lost host connection** is one `OctantAlert` above the transcript; other
-  surfaces dim rather than repeat it (wording in
-  [Thread view](docs/design/thread-view.md)).
+- **A lost connection to this computer's host** is one notice in the window's
+  stack ("Can't reach this computer", with **Retry now**), however many panes
+  are open (maintainer request, 2026-12-10); the thread panes dim and stay as
+  interactive as they were, and other surfaces dim rather than repeat it.
+  When the host answers it says "Reconnected" for a moment. Only a thread on
+  another computer says its own loss, as one `OctantAlert` in its pane, with
+  Retry in Chat, Code and Work alike; a pane drawn with no window around it (the remote
+  browser client) is not dimmed. A lost-connection notice stands as long as the
+  outage does, so it is left out of the window-wide overlay report to the desktop
+  host and hides a native Browser page only where it stands over it (wording in
+  [Thread view](docs/design/thread-view.md#when-the-host-is-out-of-reach)).
 - **Panel layout.** A dock tool is a column of blocks that never overlap at any
   width from 320px up. A block keeps its own height or scrolls inside itself (a
   pane's flex child with a set `min-height` shrinks below its content, so every
