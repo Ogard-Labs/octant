@@ -10,7 +10,7 @@ import { SettingRow, SettingsSection } from "./primitives";
 type Loaded =
   | { readonly status: "loading" }
   | { readonly status: "loaded"; readonly summary: DesktopSpendSummary }
-  /** The host answers only a person at a local window. */
+  /** The host answers only its own person, at a local window or a Full paired device. */
   | { readonly status: "local-only" }
   | { readonly status: "failed" };
 
@@ -24,8 +24,8 @@ function capCentsOf(typed: string): number | undefined {
 /**
  * Settings › Computer use › the monthly cap for disposable desktops that bill
  * the person. Billed desktops stay off until a cap is set; the host refuses
- * any lease whose estimate would pass it, and only a person at a local
- * window may read or change it.
+ * any lease whose estimate would pass it, and only the host's own person (at a
+ * local window or a Full paired device) may read or change it.
  */
 export function DesktopSpendCapSettings(props: {
   readonly client: Pick<DesktopPaneClient, "request">;

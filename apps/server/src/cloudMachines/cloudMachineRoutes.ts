@@ -24,11 +24,13 @@ export interface CloudMachineRouteDependencies {
   readonly service: Pick<
     CloudMachineService,
     | "view"
+    | "storeCredential"
     | "create"
     | "bindProject"
     | "refresh"
     | "suspend"
     | "resume"
+    | "wakeForProject"
     | "requestDestroy"
     | "destroy"
   >;
@@ -131,15 +133,20 @@ export function createCloudMachineRouteHandler(dependencies: CloudMachineRouteDe
             reason: change.reason,
             message: change.message ?? MESSAGES[change.reason],
           }
-        : change.kind === "confirm"
+        : change.kind === "credential-stored"
           ? {
-              kind: "cloud-machine-destroy-confirmation",
-              machineId: change.machineId,
-              name: change.name,
-              confirmation: change.confirmation,
-              expiresAt: change.expiresAt,
+              kind: "cloud-machine-credential-stored",
+              credentialReference: change.credentialReference,
             }
-          : { kind: "cloud-machines-updated", view: dependencies.service.view() };
+          : change.kind === "confirm"
+            ? {
+                kind: "cloud-machine-destroy-confirmation",
+                machineId: change.machineId,
+                name: change.name,
+                confirmation: change.confirmation,
+                expiresAt: change.expiresAt,
+              }
+            : { kind: "cloud-machines-updated", view: dependencies.service.view() };
     return json(result, result.kind === "cloud-machines-refused" ? 409 : 200, origin);
   };
 }
@@ -150,6 +157,8 @@ function run(
   principal: CloudMachinePrincipal,
 ): Promise<CloudMachinesChange> | CloudMachinesChange {
   switch (command.kind) {
+    case "store-cloud-machine-credential":
+      return service.storeCredential({ credential: command.credential, principal });
     case "create-cloud-machine":
       return service.create({
         targetId: command.targetId,
@@ -168,6 +177,8 @@ function run(
       return service.suspend({ machineId: String(command.machineId), principal });
     case "resume-cloud-machine":
       return service.resume({ machineId: String(command.machineId), principal });
+    case "wake-cloud-machine-for-project":
+      return service.wakeForProject({ projectId: String(command.projectId), principal });
     case "request-cloud-machine-destroy":
       return service.requestDestroy({ machineId: String(command.machineId), principal });
     case "destroy-cloud-machine":

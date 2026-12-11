@@ -99,6 +99,22 @@ describe("keychainHelperSpec", () => {
     });
   });
 
+  it("sends a cloud machine key to its own namespace, named by the credential reference", () => {
+    const spec = keychainHelperSpec(
+      helperPath,
+      { operation: "resolve", providerInstanceId },
+      storeScope,
+      "cloud-machine-credential",
+    );
+    expect(JSON.parse(spec.stdin)).toEqual({
+      version: 1,
+      storeScope,
+      namespace: "cloud-machine-credential",
+      credentialRef: providerInstanceId,
+      operation: "resolve",
+    });
+  });
+
   it("passes set credentials through stdin and never process arguments", () => {
     const spec = keychainHelperSpec(
       helperPath,

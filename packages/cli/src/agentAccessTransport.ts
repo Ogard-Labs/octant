@@ -33,6 +33,7 @@ export type AgentListenerFetch = (input: {
 export function agentListenerFetch(target: AgentListenerTarget): AgentListenerFetch {
   const listenerFetch = createListenerFetch({
     origin: new URL(target.origin).origin,
+    keepAlive: true,
     trust: {
       current:
         target.pin === undefined ? { kind: "platform" } : { kind: "pinned", pin: target.pin },

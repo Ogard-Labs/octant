@@ -1,6 +1,7 @@
 import { MachineChangeFrame } from "@octant/contracts/machine-changes";
 import { decodeHostAnswer } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
+import { iterateNdjsonLines } from "./ndjsonStream";
 
 export interface MachineChangeClient {
   /**
@@ -63,14 +64,17 @@ async function* parseFrames(
     throw new Error("Machine change stream is unavailable.");
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let cursor = afterSequence;
-  const decodeLine = (line: string): MachineChangeFrame => {
+  const decodeFrame = decodeHostAnswer(MachineChangeFrame);
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: 16 * 1024,
+    onLineTooLarge: () => new Error("Machine change stream frame is too large."),
+  })) {
+    if (line.trim() === "") continue;
     let frame: MachineChangeFrame;
     try {
-      frame = decodeHostAnswer(MachineChangeFrame)(JSON.parse(line));
+      frame = decodeFrame(JSON.parse(line));
     } catch {
       throw new Error("Machine change stream frame is invalid.");
     }
@@ -78,70 +82,8 @@ async function* parseFrames(
       throw new Error("Machine change stream cursor regressed.");
     }
     cursor = frame.sequence;
-    return frame;
-  };
-  const encoder = new TextEncoder();
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readChunk(reader, signal);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline !== -1) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        if (encoder.encode(line).byteLength > 16 * 1024) {
-          throw new Error("Machine change stream frame is too large.");
-        }
-        if (line.trim() !== "") yield decodeLine(line);
-        newline = buffer.indexOf("\n");
-      }
-      if (encoder.encode(buffer).byteLength > 16 * 1024) {
-        throw new Error("Machine change stream frame is too large.");
-      }
-    }
-    if (buffer.trim() !== "") {
-      if (encoder.encode(buffer).byteLength > 16 * 1024) {
-        throw new Error("Machine change stream frame is too large.");
-      }
-      yield decodeLine(buffer.trim());
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    try {
-      reader.releaseLock();
-    } catch {
-      // Cancellation may already release the reader.
-    }
+    yield frame;
   }
-}
-
-async function readChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      signal.removeEventListener("abort", abort);
-      reader.cancel().then(() => resolve({ done: true, value: undefined as undefined }), reject);
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", abort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", abort);
-        reject(error);
-      },
-    );
-  });
 }
 
 // oxlint-disable-next-line require-yield -- the stream fails on first pull and never yields.

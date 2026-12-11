@@ -63,6 +63,10 @@ export type CloudMachineTargetId = typeof CloudMachineTargetId.Type;
 /** The credential broker's reference for the cloud account; never its value. */
 export const CloudCredentialReference = GuidString;
 export type CloudCredentialReference = typeof CloudCredentialReference.Type;
+export const decodeCloudCredentialReference = Schema.decodeUnknownSync(
+  CloudCredentialReference,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * What to create. Image, size and region are the provider's own names, which
@@ -296,6 +300,14 @@ export type CloudMachinesView = typeof CloudMachinesView.Type;
 
 export const CloudMachinesCommand = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("store-cloud-machine-credential"),
+    credential: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(12 * 1_024),
+      Schema.makeFilter((value) => value.trim().length > 0 && !value.includes("\u0000")),
+    ),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("create-cloud-machine"),
     targetId: CloudMachineTargetId,
     name: ServerProjectName,
@@ -319,6 +331,10 @@ export const CloudMachinesCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("resume-cloud-machine"),
     machineId: AggregateId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("wake-cloud-machine-for-project"),
+    projectId: ProjectId,
   }),
   Schema.Struct({
     kind: Schema.Literal("request-cloud-machine-destroy"),
@@ -355,6 +371,10 @@ export const CloudMachinesRefusalReason = Schema.Literals([
 export type CloudMachinesRefusalReason = typeof CloudMachinesRefusalReason.Type;
 
 export const CloudMachinesCommandResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("cloud-machine-credential-stored"),
+    credentialReference: CloudCredentialReference,
+  }),
   Schema.Struct({
     kind: Schema.Literal("cloud-machines-updated"),
     view: CloudMachinesView,

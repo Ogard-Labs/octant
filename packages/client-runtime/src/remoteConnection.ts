@@ -53,6 +53,9 @@ const SESSION_COOKIE_NAME = "__Secure-octant-remote-session";
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const CLIENT_PROTOCOL_RANGE = { min: 1, max: 1 } as const;
 const CLIENT_BROWSER_CAPABILITIES = ["webcrypto"] as const;
+const UTF8_ENCODER = new TextEncoder();
+/** SHA-256 of the empty byte sequence, lowercase hex. */
+const EMPTY_BODY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /**
  * Header names owned by the connection. Caller-supplied values for these are
@@ -151,6 +154,13 @@ export interface KnownDevice {
   readonly hostKeyFingerprint: string;
 }
 
+export interface VerifiedInitialHostHello {
+  readonly hello: HostHelloV1;
+  readonly clientNonce: string;
+  readonly origin: string;
+  readonly carriedByRelay?: boolean;
+}
+
 export interface RemoteConnectionConfig {
   /** Exact configured HTTPS origin. Never wildcarded or inferred. */
   readonly origin: string;
@@ -162,6 +172,12 @@ export interface RemoteConnectionConfig {
   readonly pairing?: PairingCredentials;
   /** Previously paired device identity for reconnect without re-pairing. */
   readonly knownDevice?: KnownDevice;
+  /**
+   * Optional already-proven host hello from a caller (such as `RemoteSessionBridge`)
+   * so the initial `connect()` reuses its fresh nonce instead of issuing a duplicate
+   * `/api/remote/hello` round-trip. Consumed once; reconnect/refresh always fetch anew.
+   */
+  readonly initialHello?: VerifiedInitialHostHello;
   /** Per-request timeout for handshake and renewal calls; defaults to 15 seconds. */
   readonly requestTimeoutMs?: number;
   readonly now?: () => number;
@@ -362,11 +378,35 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   // Each sign-in carries its own origin, so a proxy session or a refresh
   // never moves a live session's requests.
   let session: RemoteSessionFacts | undefined;
+  let sessionTiming: ParsedSessionTiming | undefined;
+  let sessionCsrfDigestPromise: Promise<string> | undefined;
+  let pendingInitialHello: VerifiedInitialHostHello | undefined = config.initialHello;
   let deviceIdentity: DeviceIdentity | undefined = config.knownDevice;
   let renewal: Promise<void> | undefined;
   let generation = 0;
   let activeAttempt: AbortController | undefined;
   const listeners = new Set<(state: RemoteConnectionState) => void>();
+
+  const setSession = (next: RemoteSessionFacts | undefined): void => {
+    session = next;
+    sessionTiming =
+      next === undefined
+        ? undefined
+        : {
+            idleExpiresAtMs: Date.parse(next.idleExpiresAt),
+            absoluteExpiresAtMs: Date.parse(next.absoluteExpiresAt),
+          };
+    sessionCsrfDigestPromise = undefined;
+  };
+
+  const csrfDigestForSession = (active: RemoteSessionFacts): Promise<string> => {
+    if (sessionCsrfDigestPromise === undefined || session !== active) {
+      const computed = cryptoSubtleDigest(UTF8_ENCODER.encode(active.csrfToken)).then(toHex);
+      if (session === active) sessionCsrfDigestPromise = computed;
+      return computed;
+    }
+    return sessionCsrfDigestPromise;
+  };
 
   const setState = (next: RemoteConnectionState): void => {
     state = next;
@@ -474,8 +514,9 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   const clearAuthority = (): void => {
-    session = undefined;
+    setSession(undefined);
     deviceIdentity = undefined;
+    pendingInitialHello = undefined;
   };
 
   /** Fetches a hello that must answer a nonce this call chose. */
@@ -500,10 +541,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     };
   };
 
-  const verifyHelloIdentity = async (
-    { hello, clientNonce, origin }: AnsweredHostHello,
-    known: DeviceIdentity | undefined,
-  ): Promise<void> => {
+  const verifyHelloOriginAndProtocol = (hello: HostHelloV1, origin: string): void => {
     if (hello.remoteOrigin !== origin) {
       throw new RemoteConnectionError(
         "incompatible",
@@ -517,6 +555,13 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     if (negotiation.kind === "rejected") {
       throw new RemoteConnectionError("incompatible", "Remote protocol versions are incompatible.");
     }
+  };
+
+  const verifyHelloIdentity = async (
+    { hello, clientNonce, origin }: AnsweredHostHello,
+    known: DeviceIdentity | undefined,
+  ): Promise<void> => {
+    verifyHelloOriginAndProtocol(hello, origin);
     await requireProvenHostHello(hello, known, now(), clientNonce);
   };
 
@@ -640,8 +685,11 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   /**
-   * Authenticate an already-known device: hello (verify identity) -> challenge
-   * -> hello (fresh nonce) -> negotiate -> prove possession -> session.
+   * Authenticate an already-known device: hello (verify identity + fresh nonce)
+   * -> challenge -> negotiate -> prove possession -> session.
+   *
+   * `/api/remote/auth/challenge` does not consume `hello.nonce`, so one verified
+   * hello supplies both the host's identity/origin and the nonce for `/negotiate`.
    */
   const authenticate = async (
     known: DeviceIdentity,
@@ -650,28 +698,29 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       readonly signal?: AbortSignal;
       readonly token?: number;
       readonly emitAuthenticating?: boolean;
+      readonly initialHello?: VerifiedInitialHostHello;
     },
   ): Promise<RemoteSessionFacts> => {
     const signal = options?.signal;
-    const origin = await atConnectionStage("identity", async () => {
-      const answered = await fetchHello(signal);
-      await verifyHelloIdentity(answered, known);
-      return answered.origin;
+    const answered = await atConnectionStage("identity", async () => {
+      if (options?.initialHello !== undefined) {
+        lastCarriedByRelay = options.initialHello.carriedByRelay === true;
+        verifyHelloOriginAndProtocol(options.initialHello.hello, options.initialHello.origin);
+        return options.initialHello;
+      }
+      const fetched = await fetchHello(signal);
+      if (options?.token !== undefined) assertCurrentAttempt(options.token);
+      await verifyHelloIdentity(fetched, known);
+      return fetched;
     });
+    const origin = answered.origin;
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     const challenge = await atConnectionStage("session", () =>
       requestChallenge(origin, known, signal),
     );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const helloForNegotiate = await atConnectionStage("identity", async () => {
-      const answered = await fetchHello(signal, origin);
-      if (options?.token !== undefined) assertCurrentAttempt(options.token);
-      await verifyHelloIdentity(answered, known);
-      return answered;
-    });
-    if (options?.token !== undefined) assertCurrentAttempt(options.token);
     const negotiated = await atConnectionStage("session", () =>
-      negotiate(origin, known, challenge, helloForNegotiate.hello.nonce, signal),
+      negotiate(origin, known, challenge, answered.hello.nonce, signal),
     );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     if (kind === "product" && options?.emitAuthenticating !== false) setState("authenticating");
@@ -793,13 +842,16 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
         assertCurrentAttempt(attempt.token);
         deviceIdentity = known;
       }
+      const initialHello = pendingInitialHello;
+      pendingInitialHello = undefined;
       const established = await authenticate(known, "product", {
         signal: attempt.signal,
         token: attempt.token,
         emitAuthenticating: true,
+        ...(initialHello === undefined ? {} : { initialHello }),
       });
       assertCurrentAttempt(attempt.token);
-      session = established;
+      setSession(established);
       setState("ready");
     } catch (error) {
       if (attempt.token !== generation) {
@@ -835,7 +887,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
         emitAuthenticating: true,
       });
       assertCurrentAttempt(attempt.token);
-      session = established;
+      setSession(established);
       setState("ready");
     } catch (error) {
       if (attempt.token !== generation) {
@@ -852,7 +904,8 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     activeAttempt?.abort(supersededAttemptError());
     activeAttempt = undefined;
     renewal = undefined;
-    session = undefined;
+    pendingInitialHello = undefined;
+    setSession(undefined);
     setState("stale");
   };
 
@@ -874,7 +927,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
         emitAuthenticating: !preserveReadyState,
       });
       assertCurrentAttempt(attempt.token);
-      session = established;
+      setSession(established);
       if (!preserveReadyState) setState("ready");
     } catch (error) {
       if (attempt.token !== generation) {
@@ -901,7 +954,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
    * request.
    */
   const renewIfSpent = async (): Promise<void> => {
-    if (session === undefined || !sessionNeedsRenewal(session, now())) return;
+    if (session === undefined || !sessionNeedsRenewal(session, sessionTiming, now())) return;
     if (renewal === undefined) {
       const currentRenewal = refresh().finally(() => {
         if (renewal === currentRenewal) renewal = undefined;
@@ -926,16 +979,26 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       throw new RemoteConnectionError("invalid", "Request path is invalid.");
     }
     const safe = SAFE_METHODS.has(method);
-    const bodyBytes =
-      input.body instanceof Uint8Array ? input.body : new TextEncoder().encode(input.body ?? "");
-    if (safe && bodyBytes.byteLength > 0) {
+    const hasBody =
+      input.body !== undefined &&
+      (input.body instanceof Uint8Array ? input.body.byteLength > 0 : input.body.length > 0);
+    if (safe && hasBody) {
       throw new RemoteConnectionError("invalid", "Safe methods cannot carry a body.");
     }
+    const bodyBytes = !hasBody
+      ? undefined
+      : input.body instanceof Uint8Array
+        ? input.body
+        : UTF8_ENCODER.encode(input.body);
+    const bodyDigest =
+      bodyBytes === undefined ? EMPTY_BODY_SHA256 : toHex(await cryptoSubtleDigest(bodyBytes));
+    const csrfDigest = safe ? undefined : await csrfDigestForSession(session);
     const signed = await signRemoteRequest({
       session,
       method,
       canonicalPathQuery: canonical,
-      bodyDigest: toHex(await cryptoSubtleDigest(bodyBytes)),
+      bodyDigest,
+      ...(csrfDigest === undefined ? {} : { csrfDigest }),
       sign: (payload) => config.deviceKey.sign(payload),
       now: now(),
     });
@@ -968,7 +1031,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     return fetch(new URL(canonical, session.origin).toString(), {
       method,
       headers,
-      body: safe ? null : bodyBytes.byteLength === 0 ? null : (bodyBytes as unknown as BodyInit),
+      body: safe || bodyBytes === undefined ? null : (bodyBytes as unknown as BodyInit),
       credentials: "include",
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
@@ -1017,13 +1080,16 @@ export async function signRemoteRequest(input: {
   readonly canonicalPathQuery: string;
   /** SHA-256 of the exact body bytes, lowercase hex; of the empty string when none. */
   readonly bodyDigest: string;
+  /** Optional precomputed SHA-256 hex digest of `session.csrfToken` for unsafe methods. */
+  readonly csrfDigest?: string;
   readonly sign: (payload: string) => Promise<string>;
   readonly now: number;
 }): Promise<{ readonly proofHeader: string }> {
   const safe = SAFE_METHODS.has(input.method);
   const csrfDigest = safe
     ? undefined
-    : toHex(await cryptoSubtleDigest(new TextEncoder().encode(input.session.csrfToken)));
+    : (input.csrfDigest ??
+      toHex(await cryptoSubtleDigest(UTF8_ENCODER.encode(input.session.csrfToken))));
   const timestamp = new Date(input.now).toISOString();
   const nonce = toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
   const proofPayload = buildRemoteRequestProofPayload({
@@ -1047,19 +1113,28 @@ export async function signRemoteRequest(input: {
     nonce,
     signature,
   };
-  return { proofHeader: toBase64Url(new TextEncoder().encode(JSON.stringify(proof))) };
+  return { proofHeader: toBase64Url(UTF8_ENCODER.encode(JSON.stringify(proof))) };
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+interface ParsedSessionTiming {
+  readonly idleExpiresAtMs: number;
+  readonly absoluteExpiresAtMs: number;
+}
 
 /**
  * Whether this session must be replaced before it is used again: either window
  * it was issued with has closed, or it has been alive long enough that the
  * proof policy wants it rotated.
  */
-function sessionNeedsRenewal(session: RemoteSessionFacts, nowMs: number): boolean {
-  const idleExpiresAt = Date.parse(session.idleExpiresAt);
-  const absoluteExpiresAt = Date.parse(session.absoluteExpiresAt);
+function sessionNeedsRenewal(
+  session: RemoteSessionFacts,
+  timing: ParsedSessionTiming | undefined,
+  nowMs: number,
+): boolean {
+  const idleExpiresAt = timing?.idleExpiresAtMs ?? Date.parse(session.idleExpiresAt);
+  const absoluteExpiresAt = timing?.absoluteExpiresAtMs ?? Date.parse(session.absoluteExpiresAt);
   if (Number.isFinite(idleExpiresAt) && idleExpiresAt <= nowMs) return true;
   if (Number.isFinite(absoluteExpiresAt) && absoluteExpiresAt <= nowMs) return true;
   return shouldRotateSession(session.issuedAt, nowMs);

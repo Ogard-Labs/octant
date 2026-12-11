@@ -136,6 +136,18 @@ export function makeThreadSecretCredentialBrokerClient(
   return makeBrokerCredentialClient(options, "/v1/thread-secret-credentials/", "secretId");
 }
 
+/**
+ * Cloud machine targets' API keys, through the broker's own routes for them,
+ * keyed by the cloud credential reference. They sit apart from every other
+ * credential, so a provider, desktop driver or search key with the same UUID
+ * can never read, replace or delete one.
+ */
+export function makeCloudMachineCredentialBrokerClient(
+  options: CredentialBrokerClientOptions,
+): ProviderCredentialStore {
+  return makeBrokerCredentialClient(options, "/v1/cloud-machine-credentials/", "credentialRef");
+}
+
 function makeBrokerCredentialClient(
   options: CredentialBrokerClientOptions,
   routePrefix:
@@ -147,7 +159,8 @@ function makeBrokerCredentialClient(
     | "/v1/desktop-provider-credentials/"
     | "/v1/push-platform-credentials/"
     | "/v1/web-search-credentials/"
-    | "/v1/thread-secret-credentials/",
+    | "/v1/thread-secret-credentials/"
+    | "/v1/cloud-machine-credentials/",
   field: "providerInstanceId" | "instanceId" | "credentialRef" | "secretId",
 ): ProviderCredentialStore {
   const fetch = options.fetch ?? globalThis.fetch;
