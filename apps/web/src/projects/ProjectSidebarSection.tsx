@@ -2351,12 +2351,14 @@ function CodeProjectViewChip(props: {
         aria-pressed={props.selected}
         className="code-project-views__inline-button"
         onClick={() => props.onSelect(props.view.id)}
-        size="icon"
         title={props.view.name}
         type="button"
         variant="bare"
       >
         <CodeProjectViewGlyph color={props.view.color} icon={props.view.icon} />
+        <span className="code-project-views__inline-label">
+          {props.view.id === ALL_CODE_PROJECTS_VIEW_ID ? "All" : props.view.name}
+        </span>
       </OctantButton>
     </OctantContextMenu>
   );
@@ -2414,9 +2416,13 @@ function ProjectViewFilterMenu(props: {
           ref={triggerRef}
           aria-label={triggerLabel}
           className="code-project-views__filter window-no-drag"
+          data-active-filters={activeCount > 0 ? "true" : undefined}
           title={triggerLabel}
         >
           <Filter aria-hidden="true" size={16} />
+          {activeCount > 0 ? (
+            <span aria-hidden="true" className="code-project-views__filter-dot" />
+          ) : null}
         </OctantMenuTrigger>
         {/* The items load when the menu first opens, not with the sidebar. */}
         {wanted ? (

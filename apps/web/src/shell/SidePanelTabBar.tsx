@@ -8,7 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { GitPullRequest, Plus, X } from "../ui/icons";
+import { GitPullRequest, GripVertical, Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
@@ -364,7 +364,14 @@ function SidePanelTab(props: {
           type="button"
           variant="ghost"
         >
-          {entry.icon}
+          {props.draggable ? (
+            <i aria-hidden="true" className="content-tab__glyph">
+              <span className="content-tab__icon">{entry.icon}</span>
+              <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
+            </i>
+          ) : (
+            entry.icon
+          )}
           <span className="content-tab__label">{entry.label}</span>
           {entry.busy === undefined ? null : (
             <span aria-label={entry.busy} className="content-tab__busy" role="img" />

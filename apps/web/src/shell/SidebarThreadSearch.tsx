@@ -112,11 +112,16 @@ function opensField(event: KeyboardEvent<HTMLInputElement>): boolean {
 export function SidebarSearchField(props: {
   readonly search: SidebarThreadSearchModel;
   readonly cursor: SidebarSearchCursor;
+  /** Focus and select the field when explicitly opened via toggle or shortcut. */
+  readonly autoFocus?: boolean;
+  /** Monotonic counter from explicit focus actions (toggle click or shortcut). */
+  readonly focusTick?: number;
+  /** Notifies the parent once a pending auto-focus request has been consumed. */
+  readonly onAutoFocusConsumed?: () => void;
   /**
    * Whether the person is using the search: a press on it, the thread-search
-   * key, or typing, Enter, Space or Down in it. Focus that arrives by Tab
-   * alone does not count, and Tab carries on to New thread beside it; leaving
-   * the field, or the field going away, ends it.
+   * key, or typing, Enter, Space or Down in it. Leaving the field, or the
+   * field going away, ends it.
    */
   readonly onOpenChange?: (open: boolean) => void;
 }) {
@@ -132,6 +137,27 @@ export function SidebarSearchField(props: {
   const keys = searching && search.results !== undefined ? optionKeys(search.results) : [];
   const activeIndex = cursor.activeKey === undefined ? -1 : keys.indexOf(cursor.activeKey);
   const activeKey = activeIndex < 0 ? undefined : keys[activeIndex];
+
+  const onAutoFocusConsumed = useRef(props.onAutoFocusConsumed);
+  onAutoFocusConsumed.current = props.onAutoFocusConsumed;
+
+  useEffect(() => {
+    if (props.autoFocus !== true) return;
+    onOpenChange.current?.(true);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+    onAutoFocusConsumed.current?.();
+  }, [props.autoFocus, props.focusTick]);
+
+  const handledFocusTick = useRef(props.focusTick);
+  useEffect(() => {
+    if (props.focusTick === undefined || props.focusTick === handledFocusTick.current) return;
+    handledFocusTick.current = props.focusTick;
+    if (props.autoFocus === true) return;
+    onOpenChange.current?.(true);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [props.autoFocus, props.focusTick]);
 
   // A request made before this field was drawn is not a request to it: the
   // sidebar redraws on a mode change and must not take the keyboard then.
@@ -169,7 +195,10 @@ export function SidebarSearchField(props: {
       event.preventDefault();
       event.stopPropagation();
       if (search.query !== "") search.onQueryChange("");
-      else event.currentTarget.blur();
+      else {
+        event.currentTarget.blur();
+        props.onOpenChange?.(false);
+      }
       return;
     }
     if (event.key === "Enter") {

@@ -460,13 +460,12 @@ describe("the public-block visual language", () => {
       expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
       return source.slice(at, source.indexOf("}", at));
     };
-    // The page starts under the window's row, on every host, and runs to the
-    // window's right and bottom edges.
+    // The page runs flush to the top edge with no 34px top bar slab.
     const hidden = body(frame, ".shell.shell--sidebar-collapsed.shell-frame");
-    expect(hidden).toContain("--octant-panel-gap-top: var(--oct-window-row-h);");
+    expect(hidden).toContain("--octant-panel-gap-top: 0px;");
     expect(hidden).toContain("--octant-panel-gap: 0px;");
     // The opaque window takes the pane's colour, over every rule that makes it
-    // opaque, and the ground the bars and badges mix from is left alone.
+    // opaque (including sidebar-only transparency, since no sidebar is shown).
     const opaque = body(
       frame,
       'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--sidebar-collapsed.shell-frame',
@@ -474,7 +473,7 @@ describe("the public-block visual language", () => {
     expect(opaque).toContain("--octant-window-surface: var(--octant-panel-opaque);");
     expect(opaque).toContain("--octant-rail-ground: var(--octant-panel-opaque);");
     expect(frame).toContain(
-      "html .shell.shell--sidebar-collapsed.shell-frame:not( .shell--material-translucent, .shell--sidebar-translucent ),",
+      "html .shell.shell--sidebar-collapsed.shell-frame:not(.shell--material-translucent),",
     );
     expect(shell).toMatch(
       /@media \(min-width: 681px\) and \(prefers-reduced-transparency: reduce\) \{ html \.shell\.shell--sidebar-collapsed\.shell-frame \{ --octant-window-surface: var\(--octant-panel-opaque\);/,
@@ -1874,19 +1873,11 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the window's controls or the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
-    // jsdom has no layout, so the rule is pinned in the CSS. The tray once
-    // shrank to 38px in a 220-236px sidebar and Code painted under its
-    // neighbour. The switch heads the list on its own row (2026-12-10), and
-    // stands among the window's own controls while the sidebar is hidden; it
-    // keeps its own width in both.
+  it("never lets the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-    expect(
-      rule("\\.window-controls > :is\\(\\.modeswitch, \\.mode-trigger, \\.mode-switcher__solo\\)"),
-    ).toMatch(/flex:\s*none/);
     expect(rule("\\.sidebar__head-mode > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
       /flex:\s*none/,
     );

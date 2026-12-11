@@ -880,7 +880,7 @@ token.
 | 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                         |
 | 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
 | 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 24px drawing                                                                                                                                                                                        |
+| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 20px drawing                                                                                                                                                                                        |
 | 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
@@ -916,8 +916,8 @@ the one exception.
 | ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                      |
 | 16   | `--oct-icon-md` | The default and every control but the rail's: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips |
-| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's); no control draws 20                                                        |
-| 24   | none            | The icon rail's controls alone, rendered 1:1 in a 36px face; the drawing carries its own width, so no token sizes it                                            |
+| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's) and the icon rail's controls rendered 1:1 in their 36px faces               |
+| 24   | none            | Reserved for larger standalone marks where registered                                                                                                           |
 
 Faces did not change with the glyphs: a header control is still a 28px face
 and only its drawing went from 20 to 16, so nothing got harder to press. The
@@ -1243,7 +1243,7 @@ the tokens in `octant.css`; what each region holds is in
 | `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
 | `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 52px                   | The icon rail                                                                                                       |
+| `--oct-rail-w`        | 48px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1343,28 +1343,23 @@ group named "Window controls") at the window's top-left corner. The shell owns
 it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
 ([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). While
-the sidebar is hidden, the mode switch, Search and New thread follow Forward
-in that order, because the list whose head offers them is away; the switch
-stands 8px after Forward and keeps its own width. The switch was in this row
-in both sidebar states from 2026-12-07, and for a day headed the rail as a
-tray stood on end; the maintainer asked for it back in the sidebar's head,
-where it stood before the rail (2026-12-10).
+the sidebar is hidden, Search and New thread follow Forward in that order,
+because the list whose head offers them is away; mode switching stays in the
+expanded sidebar header and command palette rather than floating in a collapsed
+top bar (maintainer request, 2026-12-11).
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
 moves through the window in reading order. Each control is 28px
 (`--oct-rail-button-h`) with the control corner, centred on y 18.
 
-| Host                                                            | Hide or Show sidebar | Back | Forward | Mode switch |
-| --------------------------------------------------------------- | -------------------- | ---- | ------- | ----------- |
-| A Mac window with its window buttons                            | x 80                 | 108  | 136     | 172         |
-| No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 52   | 80      | 116         |
+| Host                                                            | Hide or Show sidebar | Back | Forward |
+| --------------------------------------------------------------- | -------------------- | ---- | ------- |
+| A Mac window with its window buttons                            | x 80                 | 108  | 136     |
+| No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 56   | 84      |
 
-The Mode switch column holds only while the sidebar is hidden, when the cluster carries the switch. Search
-and New thread, while the sidebar is hidden, follow the last of these at the
-control's 28px pitch, so where they stand depends on whether the cluster holds
-the switch and on its presentation (two or three segments, or the dropdown's
-trigger).
+Search and New thread, while the sidebar is hidden, follow Forward at the
+control's 28px pitch.
 
 - On a Mac window the controls touch. The renderer keeps
   `--octant-native-traffic-light-leading-width` (80px) clear before them, which
@@ -1381,17 +1376,18 @@ x 110 over an open sidebar and at x 220 beside a hidden one (measured 2026-12-03
 A control pressed twice in a row has to stay under the pointer.
 
 **One surface under a hidden sidebar.** With the sidebar hidden there is no
-sheet: the window's row, the rail and the page are one surface, on every host.
-The page starts one window row down (`--oct-window-row-h`, 34px), so the window's
-controls stand above its headers, and runs to the window's right and bottom edges
-with no outline, no round corners and no inset. The ground takes the pane's own
-colour (`--octant-panel-opaque`), so the row and the rail read on the page's
-surface; under Glass the page lays no coat of its own over the window's, and a
-picture behind the page loses its corners too. The rail's divider is the one
-line. With only the sidebar see-through the rail keeps that transparency and the
-page stays opaque. No header keeps room for the controls, which read the row's
-own top (`--octant-window-row-top`), so the sidebar's state never moves them.
-The card is drawn or dropped as the slide starts, not half way through it.
+sheet and no top bar: the rail and the page share one unbroken surface all the
+way to the window's top edge, on every host (maintainer request, 2026-12-11).
+The stage runs flush to `top: 0` (`--octant-panel-gap-top: 0px`) and to the
+window's right and bottom edges with no outline, no round corners and no inset,
+and the leading pane's header keeps leading clearance past the floating top-left
+window controls. The ground takes the pane's own colour (`--octant-panel-opaque`)
+whenever the whole window is opaque — including when sidebar-only transparency
+is active — so the collapsed rail always sits on the exact same background as
+the workspace, parted only by the vertical rail hairline; under full-window
+Glass the page lays no coat of its own over the window's, and a backdrop spans
+from `(0, 0)` with no corners. The card is drawn or dropped as the slide starts,
+not half way through it.
 
 _Why._ From 2026-12-03 the sheet stayed at the window's top and stepped aside for
 the controls with a notch whose outline wrapped them; on the morning of
@@ -1445,27 +1441,23 @@ top-row header drags the window; a side panel tab there is dragged along its bar
 by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
-**Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
+**Icon rail.** `--oct-rail-w`, 48px, from y 34 to the window's bottom edge, with no
 fill and no outer line. One 1px hairline (`--oct-border-faint`) parts it from the list, or
 from the page while the list is hidden, from the top of the rail's first face (y 38) to 8px above
-the window's bottom edge, level with the foot of its last face (maintainer decisions, 2026-12-09
-and 2026-12-10; from 2026-12-07 it ran the window's whole height, through the window's controls,
-and on 2026-12-09 it started under the window row, at y 34, where it still met the window's buttons). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-the family's 24px glyphs rendered 1:1 in the meta ink (`--oct-meta`), as every icon at rest, 8px apart (the button's `rail` variant, which is its face), so the first face
-stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
-it on the same grid. The current face takes
-`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`). Resting in secondary and lifting to strong under the pointer, the rail read as a column of white glyphs (maintainer request, 2026-12-10).
-A control whose menu is open keeps the active face treatment. A count is a 14px badge
-tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
-neutral in every style: `--oct-fill-1` on the ground with the digits in the
-strong ink, as a count is in the list (maintainer decision, 2026-12-07). The
+the window's bottom edge, level with the foot of its last face. Its faces are 36px (`--oct-rail-face-h`) rounded squares (`--oct-radius-sm`, 8px) with
+the family's 20px glyphs rendered 1:1 in the meta ink (`--oct-meta`), 8px apart (the button's `rail` variant), so the first face
+stands at y 38, one destination is 44px from the next and every face has 6px lateral clearance inside the 48px rail (maintainer redesign, 2026-12-11). A divider is a 16px rule centred in an 8px box, which keeps every face under
+it on the same grid. The current face takes the borderless
+`--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
+A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
+tucked inside the face's top right (`top: 6px; right: 6px`) with a 2px ring of the ground round it, while the exact count stays in the hover tooltip and accessible name. The
 rail holds no mode switch: Home is its first face, and the switch stands in the
-list's head (maintainer decisions, 2026-12-09 and 2026-12-10). The foot is Navigator over a divider, then the person's
+list's head. The foot is Navigator over a divider, then the person's
 account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
 decision, 2026-12-07); a Usage button above the face, a rail button with the
-24px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+20px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
 card of every account with a reading; or neither. The ring is
 32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
 stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
@@ -1478,19 +1470,20 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them (maintainer decisions, 2026-12-10). The mode switch
-heads it, alone on its row at the list's start, as the sidebar's title: with
-the Dropdown style the mode's name at the large step (`--oct-text-lg`, 18px) in
-strong ink at 500 with its chevron after it, the name on the rows' text edge and
-its menu dropping from the name's start; the icon pair stands in the same place,
-its first glyph on the same edge. The next row finds and starts: the thread
-search, which is the row's field with its 16px glyph on the rows' text edge and
-"Search threads" ("Search" off the Mac, whose longer key hint needs the room) in
-the meta ink, then New thread; a sidebar with no rail beside it keeps Home before
-New thread, because the start screen has no row of its own. The last says
-what the list shows: the Project scope with its chevron, which takes the room
-left and truncates its name, then the view-and-filter control the list hands up
-into the row, 4px apart; it takes no room while the list hands it nothing. The
+the thread rows under them. The top row pairs the mode switch on the left with
+compact icon actions on the right (the collapsible Search threads toggle, Home
+when no rail stands beside it, and New thread): with the Dropdown style the
+mode's name reads in strong ink with its chevron after it, the name on the
+rows' text edge and its menu dropping from the name's start; the icon pair
+stands in the same place, its first glyph on the same edge. Clicking the Search
+toggle or pressing `thread-search` expands the inline search row directly
+underneath ("Search threads", or "Search" off the Mac whose longer key hint
+needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
+it holds text, and the key hint while empty; leaving or pressing Escape on an
+empty field collapses the search row back into the header icon. The scope row
+says what the list shows: the Project scope with its chevron or borderless view
+pills, and the view-and-filter control the list hands up into the row, 4px
+apart; it takes no room while the list hands it nothing. The
 switch keeps its own width (80px with Work, Code and Orchestrator, 54px with two
 of them). Every icon-only control in the head is a 28px face
 with a 16px drawing. Each row is a navigation row, 32px (28px compact): the

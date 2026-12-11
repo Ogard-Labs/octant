@@ -1853,4 +1853,52 @@ describe("SplitWorkspace in a window showing several Projects", () => {
     expect(within(other).queryByText("Lead notes")).toBeNull();
     expect(document.querySelectorAll('[data-mixed-projects="true"]')).toHaveLength(2);
   });
+
+  it("marks only the true top-left pane across nested splits", () => {
+    const thirdPaneId = decodePaneId("00000000-0000-4000-8000-000000000632");
+    const nestedLayout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: "00000000-0000-4000-8000-000000000630",
+      orientation: "horizontal",
+      ratio: 0.6,
+      first: {
+        kind: "split",
+        nodeId: splitNodeId,
+        orientation: "horizontal",
+        ratio: 0.5,
+        first: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000611",
+          paneId: String(firstPaneId),
+          surface: chatTab(0),
+        },
+        second: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000621",
+          paneId: String(secondPaneId),
+          surface: chatTab(1),
+        },
+      },
+      second: {
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000631",
+        paneId: String(thirdPaneId),
+        surface: chatTab(2),
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={nestedLayout}
+        mode="chat"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const markedPanes = document.querySelectorAll('.workspace-pane[data-top-left-pane="true"]');
+    expect(markedPanes).toHaveLength(1);
+    expect(markedPanes[0]).toHaveAttribute("data-workspace-pane-id", String(firstPaneId));
+    expect(
+      document.querySelector(`[data-workspace-pane-id="${String(thirdPaneId)}"]`),
+    ).not.toHaveAttribute("data-top-left-pane");
+  });
 });
