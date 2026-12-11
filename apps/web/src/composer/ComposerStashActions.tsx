@@ -1,5 +1,5 @@
 import { chordFromEvent, isShadowedKeybinding, sameChord } from "@octant/domain";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -48,6 +48,7 @@ function BoundComposerStashActions(
   props: ComposerStashControlsProps & Pick<ComposerStashScope, "reconcilePurges">,
 ) {
   const { binding, surface } = props;
+  const stashTitleId = useId();
   const stash = useComposerStash(binding, props.reconcilePurges);
   const hasContent = hasComposerStashContent(binding.draft);
   const { keybindings } = useKeybindings();
@@ -182,8 +183,10 @@ function BoundComposerStashActions(
         </OctantConfirmDialog>
       ) : null}
       {stash.entries === undefined ? null : (
-        <OctantDialog label="Saved drafts" onClose={stash.close} open>
-          <h2 className="oct-title">Saved drafts</h2>
+        <OctantDialog label="Saved drafts" labelledBy={stashTitleId} onClose={stash.close} open>
+          <h2 className="octant-dialog__title" id={stashTitleId}>
+            Saved drafts
+          </h2>
           {stash.notice?.tone === "warning" ? (
             <OctantAlert tone="warning" layout="row">
               {stash.notice.text}
@@ -244,9 +247,11 @@ function BoundComposerStashActions(
               })}
             </ul>
           )}
-          <OctantButton type="button" variant="secondary" onClick={stash.close}>
-            Close
-          </OctantButton>
+          <div className="octant-dialog__actions">
+            <OctantButton type="button" variant="outline" onClick={stash.close}>
+              Close
+            </OctantButton>
+          </div>
         </OctantDialog>
       )}
     </>

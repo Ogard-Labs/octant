@@ -4427,7 +4427,8 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 
 .code-project-planner__review h2 {
   margin: 0;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 

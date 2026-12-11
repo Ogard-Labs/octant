@@ -73,8 +73,8 @@
 
 .thread-stats-detail__title {
   margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 

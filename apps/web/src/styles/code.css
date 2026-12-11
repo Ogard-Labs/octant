@@ -1404,11 +1404,12 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* The small dialogs a row opens: a title, one line of what it is for, the
    fields, and Done at the trailing edge. */
 .code-where-dialog {
-  width: min(380px, calc(100vw - 32px));
+  --octant-dialog-width: 380px;
 }
 
 .code-where-dialog__title {
   margin: 0;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }

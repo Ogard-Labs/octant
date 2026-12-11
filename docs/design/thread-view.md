@@ -778,24 +778,27 @@ Text like that can carry instructions aimed at the agent. Click to review."
 (maintainer decision, 2026-12-09: exact over reassuring, so it promises no
 ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
-"Outside content in this thread": a neutral badge with the same glyph beside
-the title and a lead that says what the mark does and does not do ("Content
-Octant didn't write can try to steer the agent, for example into running a
-command, pushing code or sending data somewhere. Below Full access, Octant's
-own tools ask before an action that can't be undone. Turn on Strict to have
-the provider's own requests come to you instead of its reviewer."). Each
-sentence is a host rule: the taint gate asks for Octant's irreversible tools
-([Thread data](thread-data.md#untrusted-content-taint)), and only under Strict
-is the provider's own reviewer withdrawn on a marked thread
+"Outside content in this thread": a flush-left title with a full-width lead
+underneath that says what the mark does and does
+not do ("Content Octant didn't write can try to steer the agent, for example
+into running a command, pushing code or sending data somewhere. Below Full
+access, Octant's own tools ask before an action that can't be undone. Turn on
+Strict to have the provider's own requests come to you instead of its
+reviewer."). Each sentence is a host rule: the taint gate asks for Octant's
+irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
+only under Strict is the provider's own reviewer withdrawn on a marked thread
 ([Approvals](approvals.md#guardrail-levels-and-strict)); a provider's tool
 that runs without asking is never gated, so the lead does not say the
-provider's tools all ask. Below it come structured source cards
-naming each source with its own glyph (the globe only for the web, a terminal
-for command output, a ticket for issues, and the outside-content glyph for a
-source with none), its recorded timestamps and a read-count pill (`1 read`,
-`2 reads`), a concise secondary caveat that clearing confirms review without
-undoing what the model read and that new outside content marks the thread
-again, and a footer band with an outlined way out and solid **Clear mark**.
+provider's tools all ask. Below it comes one grouped source list headed "Read
+in this thread" with hairline dividers between rows, naming each source with
+its own glyph (the globe only for the web, a terminal for command output, a
+ticket for issues, and the outside-content glyph for a source with none), a
+quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
+title line, and recorded timestamps full-width underneath; a concise secondary
+caveat that clearing confirms review without undoing what the model read and
+that new outside content marks the thread again; and the standard 28px dialog
+action row directly on the dialog surface (no footer band) with an outlined way
+out and solid **Clear mark**.
 The way out reads **Keep asking** while the mark has effect and **Cancel** at
 Full access, where nothing asks. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card

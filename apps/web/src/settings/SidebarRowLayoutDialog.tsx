@@ -1380,7 +1380,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         {copyFromOther}
         <div className="sidebar-row-layout-dialog__footer-actions">
           {reset}
-          <OctantButton onClick={props.onClose} size="sm" type="button" variant="solid">
+          <OctantButton onClick={props.onClose} type="button" variant="solid">
             Done
           </OctantButton>
         </div>
