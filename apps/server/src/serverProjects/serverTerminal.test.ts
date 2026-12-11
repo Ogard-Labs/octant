@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TerminalService } from "../code/terminalService";
 import { ServerConnection } from "./serverConnection";
-import { serverTerminalLogin } from "./serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  serverTerminalLogin,
+  startServerTerminal,
+} from "./serverTerminal";
 import {
   canRunThrowawaySshd,
   startThrowawaySshd,
@@ -22,6 +26,66 @@ describe("a terminal on a server the host refuses now", () => {
       serverTerminalLogin(connection, { alias: "m-1.machines.test", user: "octant" }, "/w"),
     ).toEqual({ kind: "refused", message: "This machine is suspended; resume it first." });
     expect(loginCommand).not.toHaveBeenCalled();
+  });
+
+  it("prepares a kept-key terminal login, passes its IdentityAgent to the PTY, and closes the key agent on exit", async () => {
+    let exitListener: ((event: { readonly exitCode: number }) => void) | undefined;
+    const spawned: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> = [];
+    const close = vi.fn(async () => undefined);
+    const handle = await startServerTerminal(
+      {
+        command: "ssh",
+        args: ["-o", "IdentityAgent=none"],
+        environment: {},
+        prepare: async () => ({
+          command: "ssh",
+          args: ["-o", "IdentityAgent=/tmp/octant-ssh-key-1/agent", "--", "box"],
+          environment: {},
+          close,
+        }),
+      },
+      { columns: 80, rows: 24 },
+      (command, args) => {
+        spawned.push({ command, args });
+        return {
+          pid: 999999,
+          write: () => undefined,
+          resize: () => undefined,
+          pause: () => undefined,
+          resume: () => undefined,
+          onData: () => ({ dispose: () => undefined }),
+          onExit: (listener) => {
+            exitListener = listener;
+            return { dispose: () => undefined };
+          },
+        };
+      },
+    );
+    expect(spawned).toEqual([
+      { command: "ssh", args: ["-o", "IdentityAgent=/tmp/octant-ssh-key-1/agent", "--", "box"] },
+    ]);
+    expect(close).not.toHaveBeenCalled();
+    exitListener?.({ exitCode: 0 });
+    await handle.close();
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const spawnRefused = vi.fn();
+    await expect(
+      startServerTerminal(
+        {
+          command: "ssh",
+          args: [],
+          environment: {},
+          prepare: async () => ({
+            kind: "refused",
+            message: "Octant holds no key for box.",
+          }),
+        },
+        { columns: 80, rows: 24 },
+        spawnRefused,
+      ),
+    ).rejects.toThrow(ServerTerminalRefusalError);
+    expect(spawnRefused).not.toHaveBeenCalled();
   });
 });
 

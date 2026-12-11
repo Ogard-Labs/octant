@@ -11,7 +11,9 @@ import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import type { ServerPortForwardCloseReason } from "@octant/contracts/server-projects";
 import { admittedDeviceAuthorityKind } from "@octant/domain/remote-access-policy";
 import type { RelayUpstreamStream } from "../remote/remoteServerProxyRelay";
+import type { KeptKeyAgentLease } from "../shield/keptKeyServerConnection";
 import {
+  keptKeyOptions,
   pinnedHostKeyOptions,
   SERVER_CONNECTION_OPTIONS,
   serverSshEnvironment,
@@ -97,6 +99,8 @@ interface Preview {
   readonly listener: Server | undefined;
   readonly grantId: RemoteServerGrantId | undefined;
   readonly device: PreviewDeviceOwnership | undefined;
+  readonly identityAgent: string | undefined;
+  readonly closeAgent: (() => Promise<void>) | undefined;
   readonly streams: Map<Duplex, ChildProcessWithoutNullStreams>;
   /**
    * Accepted sockets whose SSH child already exited while their reply still
@@ -145,6 +149,8 @@ export interface ServerPreviewOptions {
   readonly configFile?: string;
   /** Why no stream may go to a server now, such as its machine being suspended. */
   readonly refuses?: (server: ServerAddress) => string | undefined;
+  /** Opens a scoped kept-key agent for an `octant-key` server, or returns `person-agent` for `ssh-agent` servers. */
+  readonly openKeptKeyAgent?: (server: ServerAddress) => Promise<KeptKeyAgentLease>;
   /** The known hosts file holding a server's pinned keys, when the host pinned any. */
   readonly pinnedKnownHosts?: (server: ServerAddress) => string | undefined;
   /** How long a device-owned preview stays open with no poll or relayed traffic; 60s by default. */
@@ -162,12 +168,14 @@ export function serverPreviewSshArguments(
   port: number,
   configFile?: string,
   pinnedKnownHosts?: string,
+  identityAgent?: string,
 ): ReadonlyArray<string> {
   return [
     ...(configFile === undefined ? [] : ["-F", configFile]),
     ...[
       ...SERVER_CONNECTION_OPTIONS,
       ...pinnedHostKeyOptions(pinnedKnownHosts),
+      ...keptKeyOptions(identityAgent),
       "ControlMaster=no",
       "ControlPath=none",
       "ExitOnForwardFailure=yes",
@@ -265,6 +273,7 @@ export class ServerPreviewTunnels {
           preview.remotePort,
           this.#options.configFile,
           this.#options.pinnedKnownHosts?.(preview.server),
+          preview.identityAgent,
         ),
       ],
       {
@@ -528,6 +537,19 @@ export class ServerPreviewTunnels {
     // Checked here, after any old cleanup, so a start and a reconnect both
     // refuse a suspended machine before they listen.
     if (this.#options.refuses?.(input.server) !== undefined) return refused("machine-suspended");
+    let keptKey: KeptKeyAgentLease | undefined;
+    try {
+      keptKey = await this.#options.openKeptKeyAgent?.(input.server);
+    } catch {
+      return refused("kept-key-unavailable");
+    }
+    if (keptKey?.kind === "missing-key") return refused("kept-key-unavailable");
+    const identityAgent = keptKey?.kind === "kept-key" ? keptKey.socket : undefined;
+    const closeAgent = keptKey?.kind === "kept-key" ? keptKey.close : undefined;
+    if (!this.#openingCurrent(input)) {
+      await closeAgent?.().catch(() => undefined);
+      return refused("authority-or-record-unavailable");
+    }
     if (input.relayed !== undefined) {
       const grantId =
         input.relayed.grantId ??
@@ -543,6 +565,8 @@ export class ServerPreviewTunnels {
         listener: undefined,
         grantId,
         device: input.relayed.device,
+        identityAgent,
+        closeAgent,
         streams: new Map(),
         flushing: new Set(),
         expiresAt: this.#options.now() + 60 * 60 * 1_000,
@@ -560,6 +584,7 @@ export class ServerPreviewTunnels {
           },
         )
       ) {
+        await closeAgent?.().catch(() => undefined);
         return refused("authority-or-record-unavailable");
       }
       this.#previews.set(key, preview);
@@ -580,7 +605,10 @@ export class ServerPreviewTunnels {
       listener = listen();
       port = await listenOnLoopback(listener, 0);
     }
-    if (port === undefined) return refused("port-unavailable");
+    if (port === undefined) {
+      await closeAgent?.().catch(() => undefined);
+      return refused("port-unavailable");
+    }
     const bound = listener;
     const preview: Preview = {
       kind: input.kind,
@@ -593,6 +621,8 @@ export class ServerPreviewTunnels {
       listener: bound,
       grantId: undefined,
       device: undefined,
+      identityAgent,
+      closeAgent,
       streams: new Map(),
       flushing: new Set(),
       expiresAt: this.#options.now() + 60 * 60 * 1_000,
@@ -601,6 +631,7 @@ export class ServerPreviewTunnels {
     };
     if (!this.#openingCurrent(input) || !this.#recordOpened(preview)) {
       await new Promise<void>((resolve) => bound.close(() => resolve()));
+      await closeAgent?.().catch(() => undefined);
       return refused("authority-or-record-unavailable");
     }
     this.#previews.set(key, preview);
@@ -678,6 +709,7 @@ export class ServerPreviewTunnels {
           preview.remotePort,
           this.#options.configFile,
           this.#options.pinnedKnownHosts?.(preview.server),
+          preview.identityAgent,
         ),
       ],
       {
@@ -805,6 +837,7 @@ export class ServerPreviewTunnels {
         : new Promise<void>((resolve) => preview.listener?.close(() => resolve())),
       ...exits,
     ]);
+    await preview.closeAgent?.().catch(() => undefined);
   }
 }
 
