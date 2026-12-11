@@ -72,14 +72,22 @@ export async function openKeptKeyAgentForServer(options: {
   readonly keys: Pick<ServerSshKeys, "publicKey" | "signLogin"> | undefined;
   /** A short folder for the socket: a socket path must stay under 104 bytes. */
   readonly socketParent?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
 }): Promise<KeptKeyAgentLease> {
   const registered = findKeptKeyServer(options.servers, options.server);
   if (registered === undefined) return { kind: "person-agent" };
   if (options.keys === undefined) {
     return { kind: "missing-key", message: missingKeyMessage(options.server) };
   }
+  if (options.signal?.aborted) {
+    return { kind: "missing-key", message: missingKeyMessage(options.server) };
+  }
   const folder = await mkdtemp(join(options.socketParent ?? "/tmp", "octant-ssh-key-"));
   try {
+    if (options.signal?.aborted) {
+      await rm(folder, { recursive: true, force: true });
+      return { kind: "missing-key", message: missingKeyMessage(options.server) };
+    }
     const socket = join(folder, "agent");
     const agent = await openKeyAgent(
       socket,
@@ -110,6 +118,86 @@ export async function openKeptKeyAgentForServer(options: {
     await rm(folder, { recursive: true, force: true });
     throw error;
   }
+}
+
+type BoundedKeptKeyLease =
+  | {
+      readonly kind: "lease";
+      readonly lease: KeptKeyAgentLease;
+      readonly remainingTimeoutMs: number;
+    }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "timed-out" };
+
+async function openBoundedKeptKeyLease(options: {
+  readonly server: ServerAddress;
+  readonly servers: () => ReadonlyArray<KeptKeyRegisteredServer>;
+  readonly keys: Pick<ServerSshKeys, "publicKey" | "signLogin"> | undefined;
+  readonly socketParent?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly timeoutMs: number;
+}): Promise<BoundedKeptKeyLease> {
+  if (options.signal?.aborted) return { kind: "cancelled" };
+  const startedAt = Date.now();
+  let settled = false;
+  const prepAbort = new AbortController();
+  const leasePromise = openKeptKeyAgentForServer({
+    server: options.server,
+    servers: options.servers,
+    keys: options.keys,
+    socketParent: options.socketParent,
+    signal: prepAbort.signal,
+  });
+  // If cancellation or a deadline settles before broker preparation finishes,
+  // close any late-arriving agent socket and absorb late rejections.
+  void leasePromise.then(
+    (lease) => {
+      if (settled && lease.kind === "kept-key") void lease.close().catch(() => undefined);
+    },
+    () => undefined,
+  );
+
+  return await new Promise<BoundedKeptKeyLease>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
+    };
+    const finish = (outcome: BoundedKeptKeyLease) => {
+      if (settled) return;
+      settled = true;
+      if (outcome.kind !== "lease") prepAbort.abort();
+      cleanup();
+      resolve(outcome);
+    };
+    const onAbort = () => finish({ kind: "cancelled" });
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (Number.isFinite(options.timeoutMs)) {
+      timer = setTimeout(() => finish({ kind: "timed-out" }), Math.max(0, options.timeoutMs));
+      timer.unref();
+    }
+    leasePromise.then(
+      (lease) => {
+        if (settled) return;
+        const elapsed = Date.now() - startedAt;
+        if (Number.isFinite(options.timeoutMs) && elapsed >= options.timeoutMs) {
+          if (lease.kind === "kept-key") void lease.close().catch(() => undefined);
+          finish({ kind: "timed-out" });
+          return;
+        }
+        const remainingTimeoutMs = Number.isFinite(options.timeoutMs)
+          ? Math.max(1, options.timeoutMs - elapsed)
+          : options.timeoutMs;
+        finish({ kind: "lease", lease, remainingTimeoutMs });
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      },
+    );
+  });
 }
 
 export function keptKeyServerConnection(options: {
@@ -150,18 +238,36 @@ export function keptKeyServerConnection(options: {
         return { status: "unreachable", message: refusal, notStarted: true };
       }
     }
-    const lease = await openKeptKeyAgentForServer({
+    if (findKeptKeyServer(options.servers, server) === undefined) {
+      return options.connection.run(server, input);
+    }
+    const prepared = await openBoundedKeptKeyLease({
       server,
       servers: options.servers,
       keys: options.keys,
       socketParent: options.socketParent,
+      signal: input.signal,
+      timeoutMs: input.timeoutMs,
     });
-    if (lease.kind === "person-agent") return options.connection.run(server, input);
+    if (prepared.kind === "cancelled") {
+      return { status: "cancelled", output: Buffer.alloc(0), truncated: false };
+    }
+    if (prepared.kind === "timed-out") {
+      return { status: "timed-out", output: Buffer.alloc(0), truncated: false };
+    }
+    const { lease, remainingTimeoutMs } = prepared;
+    if (lease.kind === "person-agent") {
+      return options.connection.run(server, { ...input, timeoutMs: remainingTimeoutMs });
+    }
     if (lease.kind === "missing-key") {
       return { status: "unreachable", message: lease.message, notStarted: true };
     }
     try {
-      return await options.connection.run(server, { ...input, identityAgent: lease.socket });
+      return await options.connection.run(server, {
+        ...input,
+        timeoutMs: remainingTimeoutMs,
+        identityAgent: lease.socket,
+      });
     } finally {
       await lease.close();
     }
@@ -257,6 +363,16 @@ function openKeptKeyStream(options: {
   let abortedBeforeStart = false;
   let inner: Extract<ServerStream, { readonly status: "open" }> | undefined;
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearReleaseTimerIfDrained = () => {
+    if ((stdout.writableEnded || stdout.destroyed) && (stderr.writableEnded || stderr.destroyed)) {
+      clearTimeout(releaseTimer);
+      releaseTimer = undefined;
+    }
+  };
+  stdout.once("finish", clearReleaseTimerIfDrained);
+  stdout.once("close", clearReleaseTimerIfDrained);
+  stderr.once("finish", clearReleaseTimerIfDrained);
+  stderr.once("close", clearReleaseTimerIfDrained);
   let stopInner = () => {
     if (stdin.readableLength === 0) abortedBeforeStart = true;
     stdin.end();
@@ -266,10 +382,15 @@ function openKeptKeyStream(options: {
     stopped = true;
     stopInner();
     releaseTimer = setTimeout(() => {
+      if (inner !== undefined) {
+        inner.stdout.unpipe(stdout);
+        inner.stderr.unpipe(stderr);
+      }
       stdout.destroy();
       stderr.destroy();
     }, STREAM_RELEASE_GRACE_MS);
     releaseTimer.unref();
+    clearReleaseTimerIfDrained();
   };
   const exited = (async (): Promise<{ readonly exitCode: number | null }> => {
     let lease: Extract<KeptKeyAgentLease, { readonly kind: "kept-key" }> | undefined;
@@ -309,6 +430,19 @@ function openKeptKeyStream(options: {
       stdin.pipe(stream.stdin);
       stream.stdout.pipe(stdout);
       stream.stderr.pipe(stderr);
+      // Preserve the pipes after child exit so buffered bytes drain cleanly to
+      // backpressured consumers; end the outer stream only if the inner stream
+      // closes abruptly without emitting `end`.
+      stream.stdout.once("close", () => {
+        if (!stream.stdout.readableEnded && !stdout.writableEnded && !stdout.destroyed) {
+          stdout.end();
+        }
+      });
+      stream.stderr.once("close", () => {
+        if (!stream.stderr.readableEnded && !stderr.writableEnded && !stderr.destroyed) {
+          stderr.end();
+        }
+      });
       if (stopped) {
         if (stdin.readableEnded) stream.stop();
         else stdin.once("end", () => stream.stop());
@@ -319,14 +453,15 @@ function openKeptKeyStream(options: {
       stderr.end();
       return { exitCode: null };
     } finally {
-      clearTimeout(releaseTimer);
       stdin.unpipe();
-      if (inner !== undefined) {
-        inner.stdout.unpipe(stdout);
-        inner.stderr.unpipe(stderr);
+      if (inner === undefined) {
+        clearTimeout(releaseTimer);
+        releaseTimer = undefined;
+        if (!stdout.writableEnded && !stdout.destroyed) stdout.end();
+        if (!stderr.writableEnded && !stderr.destroyed) stderr.end();
+      } else {
+        clearReleaseTimerIfDrained();
       }
-      if (!stdout.writableEnded && !stdout.destroyed) stdout.end();
-      if (!stderr.writableEnded && !stderr.destroyed) stderr.end();
       await lease?.close();
     }
   })();

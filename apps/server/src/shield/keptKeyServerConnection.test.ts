@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -171,4 +172,143 @@ describe("kept-key server connection", () => {
     const refusedLogin = brokerless.loginCommand({ alias: "devbox", user: "me" }, "exec sh -l");
     expect(await refusedLogin.prepare?.()).toMatchObject({ kind: "refused" });
   });
+
+  it("drains buffered stream stdout completely when the consumer is backpressured past child exit", async () => {
+    const payload = Buffer.alloc(196_608, 0x61);
+    const raw: FullServerConnection = {
+      run: vi.fn(async () => ran),
+      openStream: vi.fn((): ServerStream => {
+        const stdin = new PassThrough();
+        const stdout = new PassThrough();
+        const stderr = new PassThrough();
+        // Emit a large burst and exit immediately while the outer consumer has
+        // not started reading yet (backpressured across Transform/PassThrough).
+        stdout.end(payload);
+        stderr.end();
+        return {
+          status: "open",
+          stdin,
+          stdout,
+          stderr,
+          pid: undefined,
+          stop: () => undefined,
+          exited: Promise.resolve({ exitCode: 0 }),
+        };
+      }),
+      loginCommand: vi.fn(() => ({ command: "ssh", args: [], environment: {} })),
+      pinnedKnownHostsFile: vi.fn(() => undefined),
+      refusal: vi.fn(() => undefined),
+      subscribeConnected: vi.fn(() => () => undefined),
+    };
+
+    const connection = keptKeyServerConnection({
+      connection: raw,
+      servers: () => servers,
+      keys,
+    });
+
+    const stream = connection.openStream({ alias: "devbox", user: "me" }, { script: "exec cat" });
+    expect(stream.status).toBe("open");
+    if (stream.status !== "open") return;
+
+    expect(await stream.exited).toEqual({ exitCode: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const received = await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      stream.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+      stream.stdout.once("end", () => resolve(Buffer.concat(chunks)));
+      stream.stdout.once("error", reject);
+    });
+    expect(received.byteLength).toBe(payload.byteLength);
+    expect(received.equals(payload)).toBe(true);
+  });
+
+  it("honors caller cancellation and timeout deadlines during kept-key preparation and cleans up late leases", async () => {
+    // Keep socketParent short so the Unix domain socket path stays under 104 bytes on macOS.
+    const socketParent = mkdtempSync(join("/tmp", "octant-kks-"));
+    try {
+      let notifyPublicKeyStarted: (() => void) | undefined;
+      const publicKeyStarted = new Promise<void>((resolve) => {
+        notifyPublicKeyStarted = resolve;
+      });
+      let releasePublicKey: ((value: string) => void) | undefined;
+      const stalledKeys = {
+        publicKey: vi.fn(
+          () =>
+            new Promise<string>((resolve) => {
+              releasePublicKey = resolve;
+              notifyPublicKeyStarted?.();
+            }),
+        ),
+        signLogin: vi.fn(async () => undefined),
+      };
+      const run = vi.fn(async () => ran);
+      const connection = keptKeyServerConnection({
+        connection: { run },
+        servers: () => servers,
+        keys: stalledKeys,
+        socketParent,
+      });
+
+      // Cancellation while waiting on the credential broker settles immediately.
+      const abortController = new AbortController();
+      const cancelledCall = connection.run(
+        { alias: "devbox", user: "me" },
+        { ...call, timeoutMs: 10_000, signal: abortController.signal },
+      );
+      await publicKeyStarted;
+      abortController.abort();
+      expect(await cancelledCall).toEqual({
+        status: "cancelled",
+        output: Buffer.alloc(0),
+        truncated: false,
+      });
+      expect(run).not.toHaveBeenCalled();
+
+      // A late broker response after cancellation must close and remove the agent socket directory.
+      releasePublicKey?.("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== octant");
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(readdirSync(socketParent)).toEqual([]);
+
+      // Timeout while waiting on the credential broker settles with timed-out and cleans up late leases.
+      let notifyTimedOutStarted: (() => void) | undefined;
+      const timedOutStarted = new Promise<void>((resolve) => {
+        notifyTimedOutStarted = resolve;
+      });
+      let releaseTimedOutKey: ((value: string) => void) | undefined;
+      const timedOutKeys = {
+        publicKey: vi.fn(
+          () =>
+            new Promise<string>((resolve) => {
+              releaseTimedOutKey = resolve;
+              notifyTimedOutStarted?.();
+            }),
+        ),
+        signLogin: vi.fn(async () => undefined),
+      };
+      const timedOutConnection = keptKeyServerConnection({
+        connection: { run },
+        servers: () => servers,
+        keys: timedOutKeys,
+        socketParent,
+      });
+      const timedOutCall = timedOutConnection.run(
+        { alias: "devbox", user: "me" },
+        { ...call, timeoutMs: 40 },
+      );
+      await timedOutStarted;
+      expect(await timedOutCall).toEqual({
+        status: "timed-out",
+        output: Buffer.alloc(0),
+        truncated: false,
+      });
+      expect(run).not.toHaveBeenCalled();
+      releaseTimedOutKey?.("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== octant");
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(readdirSync(socketParent)).toEqual([]);
+    } finally {
+      rmSync(socketParent, { recursive: true, force: true });
+    }
+  }, 3_000);
 });
