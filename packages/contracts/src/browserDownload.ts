@@ -104,3 +104,41 @@ export const decodeBrowserDownloadRefused = Schema.decodeUnknownSync(
   BrowserDownloadRefused,
   STRICT_DECODE_OPTIONS,
 );
+
+/** The most journaled download receipts returned for one thread at a time. */
+export const MAX_BROWSER_DOWNLOAD_HISTORY_ENTRIES = 50;
+
+/** Reads the thread's journaled agent download receipts (saved or refused). */
+export const BrowserDownloadsCommand = Schema.Struct({
+  threadId: BrowserThreadId,
+});
+export type BrowserDownloadsCommand = typeof BrowserDownloadsCommand.Type;
+export const decodeBrowserDownloadsCommand = Schema.decodeUnknownSync(
+  BrowserDownloadsCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** One journaled download outcome shown in the Browser pane, without bytes. */
+export const BrowserDownloadEntry = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("saved"),
+    ...BrowserDownloadSaved.fields,
+    destination: Schema.optional(BrowserDownloadDestinationReceipt),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("refused"),
+    ...BrowserDownloadRefused.fields,
+  }),
+]);
+export type BrowserDownloadEntry = typeof BrowserDownloadEntry.Type;
+
+export const BrowserDownloadsResponse = Schema.Struct({
+  downloads: Schema.Array(BrowserDownloadEntry).check(
+    Schema.isMaxLength(MAX_BROWSER_DOWNLOAD_HISTORY_ENTRIES),
+  ),
+});
+export type BrowserDownloadsResponse = typeof BrowserDownloadsResponse.Type;
+export const decodeBrowserDownloadsResponse = Schema.decodeUnknownSync(
+  BrowserDownloadsResponse,
+  STRICT_DECODE_OPTIONS,
+);

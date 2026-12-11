@@ -4,6 +4,11 @@ import {
   type BrowserDownloadPermissionsCommand,
 } from "@octant/contracts/browser-download-permissions";
 import {
+  BrowserDownloadsResponse,
+  decodeBrowserDownloadsCommand,
+  type BrowserDownloadsCommand,
+} from "@octant/contracts/browser-download";
+import {
   BrowserUploadPermissionsResult,
   decodeBrowserUploadPermissionsCommand,
   type BrowserUploadPermissionsCommand,
@@ -180,6 +185,11 @@ export interface BrowserAutomationClient {
   ): Promise<BrowserCapturesResponse>;
   /** The agent's recorded Browser steps for the thread, oldest first. */
   listSteps?(input: BrowserStepsCommand, signal?: AbortSignal): Promise<BrowserStepsResponse>;
+  /** The thread's journaled agent download receipts (saved or refused), newest first. */
+  listDownloads?(
+    input: BrowserDownloadsCommand,
+    signal?: AbortSignal,
+  ): Promise<BrowserDownloadsResponse>;
   readCapture?(
     input: BrowserCaptureImageCommand,
     signal?: AbortSignal,
@@ -413,6 +423,14 @@ export function createBrowserAutomationClient(
         "/api/browser/steps",
         decodeBrowserStepsCommand(input),
         decodeHostAnswer(BrowserStepsResponse),
+        signal,
+      ),
+    listDownloads: (input, signal) =>
+      post(
+        options,
+        "/api/browser/downloads",
+        decodeBrowserDownloadsCommand(input),
+        decodeHostAnswer(BrowserDownloadsResponse),
         signal,
       ),
     readCapture: (input, signal) =>

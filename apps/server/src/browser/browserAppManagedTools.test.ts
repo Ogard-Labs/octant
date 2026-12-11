@@ -1085,6 +1085,7 @@ describe("octant_browser profile argument", () => {
     options: {
       readonly defaultProfile?: BrowserProfileChoice;
       readonly paired?: boolean;
+      readonly restrictedDevice?: boolean;
       readonly remembered?: (origin: string, profile: unknown) => boolean;
       readonly unattended?: boolean;
       readonly profileCaller?: "terminal-grant";
@@ -1174,6 +1175,9 @@ describe("octant_browser profile argument", () => {
           browserTransferRemembered((options.rememberedTransfers ?? []) as never, transfer),
         isUnattendedScope: () => options.unattended === true,
         isPairedDevice: () => options.paired === true,
+        ...(options.restrictedDevice === undefined
+          ? {}
+          : { isRestrictedDevice: () => options.restrictedDevice === true }),
       } as never,
       ...(options.profileCaller === undefined ? {} : { profileCaller: options.profileCaller }),
       uuid: () => "80000000-0000-4000-8000-000000000001",
@@ -1686,6 +1690,37 @@ describe("octant_browser profile argument", () => {
     });
     expect(request).not.toHaveBeenCalled();
     expect(saveDownload).not.toHaveBeenCalled();
+  });
+
+  it("holds and saves downloads for a Full person-paired device turn while refusing restricted devices", async () => {
+    const fullDevice = fixture({
+      fullAccess: true,
+      paired: true,
+      restrictedDevice: false,
+      uploadRoot: "/workspace",
+      inspect: openPage(),
+      modelBindings: boundPage(),
+    });
+
+    const saved = await fullDevice.run({ operation: "download-save", downloadId: "d1" });
+    expect(saved.isError).toBe(false);
+    expect(fullDevice.saveDownload).toHaveBeenCalledOnce();
+    await fullDevice.run({ operation: "click", ref: "e1" });
+    expect(fullDevice.act).toHaveBeenCalledWith(expect.objectContaining({ holdDownloads: true }));
+
+    const restricted = fixture({
+      fullAccess: true,
+      paired: true,
+      restrictedDevice: true,
+      uploadRoot: "/workspace",
+      inspect: openPage(),
+      modelBindings: boundPage(),
+    });
+    expect(await restricted.run({ operation: "download-save", downloadId: "d1" })).toEqual({
+      result: { error: "download-needs-this-computer" },
+      isError: true,
+    });
+    expect(restricted.saveDownload).not.toHaveBeenCalled();
   });
 
   const everySiteContext = () => {

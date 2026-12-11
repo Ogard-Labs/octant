@@ -23,9 +23,10 @@ it exactly that one tool family, as that thread, and nothing wider.
 
 - **Off by default, switched on per terminal.** A thread terminal starts with a
   grant only when the start command says `browserGrant: "on"`. Only the person
-  can ask, at a local window or a paired device (maintainer decision,
-  2026-11-12; server policy admits a person-paired device and refuses
-  hub-introduced devices; paired UI follow-up remains): any other caller (a routine, an agent) is refused `not-local-window` and
+  can ask, at a local window or a Full person-paired device (maintainer decision,
+  2026-11-12; server policy admits a local window or Full person-paired device,
+  journaling the device as actor, and refuses restricted, read-only,
+  hub-introduced, and agent-grant sessions): any other caller (a routine, an agent) is refused `not-local-window` and
   **no terminal is started**, so a shell never
   looks as if it has what it lacks. A running shell cannot be given the variables,
   so the grant applies to a terminal session started with it on.
@@ -225,10 +226,14 @@ the app can point a CLI at `octant mcp`.
 - **Switch off** sends `revoke-terminal-browser-grant` and leaves the shell
   running. The notice that follows says a CLI that used the Browser stops at its
   next call and has to be started again after the Browser is switched back on.
-- **A paired device has no switch yet.** Not built yet: the paired-device
-  client renders no thread terminal. The host admits a start with a grant from
-  a device the host's own person paired at Full, as from a window, and refuses
-  every other device's (`not-local-window`) before any terminal starts.
+- **A Full person-paired browser.** In a paired browser acting as the host's
+  own person (Full, not read-only), a Code thread's **Terminal** tool mounts
+  the same terminal pane with **Let this terminal use the Browser…** and
+  **Switch off**, backed by the host's live grant state and journaled under the
+  device actor. Restricted, read-only, hub-introduced, and agent-grant sessions
+  are offered no Terminal tool and are refused both `start-terminal` with
+  `browserGrant: "on"` (`not-local-window`, before any terminal starts) and
+  `revoke-terminal-browser-grant` (`403`).
 - **The approval card.** The Code thread lists the host's Browser approvals
   for that thread (mode `code`) and shows the first as a Permission card in the
   stack above its composer, labelled **Browser request from a terminal**: it
@@ -332,8 +337,10 @@ approval card's wording and scope.
   terminal with a Browser grant, so a provider CLI they type there can drive
   that thread's Browser and nothing else. It is off by default, asked for per
   terminal, and honored only from the person, at a local window or a paired
-  device: a routine or an agent is refused and no terminal starts (maintainer
-  decision, 2026-11-12; not built yet: today a paired device is refused too). Only an active Code thread has
+  device: a routine, an agent, or a restricted, read-only, or hub-introduced
+  device is refused and no terminal starts (maintainer decision, 2026-11-12;
+  built for local windows and Full person-paired browsers, journaled under the
+  calling actor). Only an active Code thread has
   one; Work has no thread terminal, and the Project terminal cannot ask. The host mints a
   grant bound to one host run, thread, terminal session, and window, holds it in
   memory only, and starts the terminal with two variables through its brokered
