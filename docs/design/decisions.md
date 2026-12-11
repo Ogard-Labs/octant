@@ -50,8 +50,8 @@ The table counts decisions. A decision can cover several features, and one missi
 | [Remote access, hubs, mobile and Nightly](#remote-access-hubs-mobile-and-nightly)           | 28        | 13      | 15           | 0                   |
 | [Design system, workspace and Start screen](#design-system-workspace-and-start-screen)      | 43        | 37      | 6            | 0                   |
 | [Canvas](#canvas)                                                                           | 14        | 8       | 6            | 0                   |
-| [Disposable desktops and bots](#disposable-desktops-and-bots)                               | 5         | 1       | 4            | 0                   |
-| **All areas**                                                                               | **339**   | **236** | **101**      | **2**               |
+| [Disposable desktops and bots](#disposable-desktops-and-bots)                               | 5         | 3       | 2            | 0                   |
+| **All areas**                                                                               | **339**   | **238** | **99**       | **2**               |
 
 ## Principles, guardrails and release
 
@@ -1195,7 +1195,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- A cloud machine target plugin, a per-machine key and wake-on-open: not written yet ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Wake-on-open for suspended cloud machines and an out-of-process launch class for third-party cloud machine packages: not written yet; the bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, and per-machine `octant-key` sign-in are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
@@ -4447,30 +4447,21 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 - Failures are named refusal values, never throws or hangs.
 - Teardown runs on a host-owned path that stays authorized after archive, recipe removal or plugin disable, and can only release, verify and list.
 - Any client that may open the thread may view and operate its desktop; the person's own input needs no approval and is journaled.
+- Code and Work composers let a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
 
-Not built yet:
-
-- Work-mode leasing: only Code turns carry a desktop destination today.
-- The recipe editor on the phone: the Project route and paired browser support setting and removing recipes for a Full host-person paired device; the phone has no Project settings screen.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
+Status: Built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 
 ### Desktop isolation and transfer
 
-A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
+A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative or Work-folder-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
 
-- A host-local desktop runs in a dedicated Linux sandbox with its own network namespace and no host loopback (maintainer request, 2026-11-12). A cloud desktop's key never enters the desktop.
+- A host-local desktop runs in a dedicated Linux sandbox with its own network namespace and no host loopback (maintainer request, 2026-11-12). Optional per-recipe outbound network routes through a per-lease filtered egress proxy that refuses loopback, private, link-local, and host addresses; offline remains the default. A cloud desktop's key never enters the desktop.
 - Nothing is copied back except screenshots and recordings, as host-held evidence.
-- Plan refuses transfers. A transfer to a cloud desktop asks unless "Confirm each billed desktop" is off (maintainer request, 2026-11-12).
+- Plan refuses transfers. A transfer to a cloud desktop asks unless "Confirm each billed desktop" is off (maintainer request, 2026-11-12). macOS artifact transfers verify confinement with `O_NOFOLLOW_ANY` (`openConfinedPath`).
 - A transfer to a desktop on this machine is unasked at Full access and outside Strict (maintainer decision, 2026-12-07), and under Strict asks once per thread below Full access (maintainer decision, 2026-11-13). Under Strict that answer, and Remember for this Project, are withdrawn once the thread reads outside content (maintainer decision, 2026-11-22). Remember never covers a cloud desktop.
 - A dev-server preview is one person-granted port into a ready host-local lease, expiring with it and never restored after restart.
 
-Not built yet:
-
-- Network for a host-local desktop through the filtered egress proxy: not built, so today a host-local desktop never has network and a recipe that asks for it is refused. Only a cloud recipe without a placement may allow network.
-- Artifact transfer on macOS: reads refuse `path-unverifiable` until a macOS handle-path check is built, while screen and input ship first (maintainer decision, 2026-11-28).
-
-Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: isolation](disposable-desktops.md#isolation), [artifact transfer](disposable-desktops.md#artifact-transfer) and [lease-bound dev-server preview](disposable-desktops.md#lease-bound-dev-server-preview).
+Status: Built. Since: 2026-10-26. Detail: [Disposable desktops: isolation](disposable-desktops.md#isolation), [artifact transfer](disposable-desktops.md#artifact-transfer) and [lease-bound dev-server preview](disposable-desktops.md#lease-bound-dev-server-preview).
 
 ### Desktop lifecycle and teardown
 
@@ -4493,8 +4484,7 @@ Desktop providers are plugin contributions through the `desktop-provider` seam: 
 
 Not built yet:
 
-- The spend cap in the paired browser and phone: the server admits it, the paired screens are a UI follow-up.
-- Live smokes of each driver: owed.
+- Live smokes of each driver (`e2b`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Disposable desktops: provider seam](disposable-desktops.md#provider-seam), [authority](disposable-desktops.md#authority) and [billed placements](disposable-desktops-cua.md#expiry-and-teardown-when-the-daemons-host-may-die).
 

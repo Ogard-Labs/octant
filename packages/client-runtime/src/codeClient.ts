@@ -134,6 +134,7 @@ import {
 } from "@octant/contracts/code-home-activity";
 import { CodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
 import { bindFetchPort } from "./bindFetchPort";
+import { iterateNdjsonLines } from "./ndjsonStream";
 import {
   sendWithOwnerUnlock,
   type OwnerMergeUnlock,
@@ -1545,58 +1546,21 @@ async function* parseNdjsonFrames(
   const response = await responsePromise;
   if (!response.ok) await rejectFailure(response);
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let bufferByteLength = 0;
   let lastSequence = afterSequence;
   let frameCount = 0;
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      const decodedChunk = decoder.decode(next.value, { stream: true });
-      buffer += decodedChunk;
-      bufferByteLength += utf8ByteLength(decodedChunk);
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        bufferByteLength -= utf8ByteLength(line) + 1;
-        if (line.length > 0) {
-          const frame = decodeReplayLine(line, threadId, lastSequence);
-          if (frame.sequence !== lastSequence + 1) {
-            throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
-          }
-          if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-          lastSequence = frame.sequence;
-          yield frame;
-        }
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (bufferByteLength > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+    onLineTooLarge: malformedResponse,
+  })) {
+    if (line.length === 0) continue;
+    const frame = decodeReplayLine(line, threadId, lastSequence);
+    if (frame.sequence !== lastSequence + 1) {
+      throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
     }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) {
-      const frame = decodeReplayLine(trailing, threadId, lastSequence);
-      if (frame.sequence !== lastSequence + 1) {
-        throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
-      }
-      if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-      yield frame;
-    }
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
+    if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
+    lastSequence = frame.sequence;
+    yield frame;
   }
 }
 
@@ -1628,17 +1592,18 @@ async function* parseOperationNdjsonFrames(
     await response.body.cancel().catch(() => undefined);
     throw error;
   }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let bufferByteLength = 0;
+  const decodeFrame = decodeHostAnswer(events.CodeOperationStreamFrame);
   let cursor = afterCursor;
   let frameCount = 0;
-  const decodeLine = (line: string) => {
-    if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+    onLineTooLarge: malformedResponse,
+  })) {
+    if (line.length === 0) continue;
     let frame: CodeOperationStreamFrame;
     try {
-      frame = decodeHostAnswer(events.CodeOperationStreamFrame)(JSON.parse(line));
+      frame = decodeFrame(JSON.parse(line));
     } catch {
       throw malformedResponse();
     }
@@ -1654,39 +1619,7 @@ async function* parseOperationNdjsonFrames(
     }
     cursor = frame.cursor;
     if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-    return frame;
-  };
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      const decodedChunk = decoder.decode(next.value, { stream: true });
-      buffer += decodedChunk;
-      bufferByteLength += utf8ByteLength(decodedChunk);
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        bufferByteLength -= utf8ByteLength(line) + 1;
-        if (line.length > 0) yield decodeLine(line);
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (bufferByteLength > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
-    }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) yield decodeLine(trailing);
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
+    yield frame;
   }
 }
 
@@ -1701,61 +1634,36 @@ async function* parseTerminalLiveFrames(
     throw malformedResponse();
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const decodeFrame = decodeHostAnswer(CodeTerminalLiveFrame);
   let lastCharacters = -1;
-  const decodeLine = (line: string): CodeTerminalLiveFrame => {
-    if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
-    let frame: CodeTerminalLiveFrame;
-    try {
-      frame = decodeHostAnswer(CodeTerminalLiveFrame)(JSON.parse(line));
-    } catch {
-      throw malformedResponse();
-    }
-    // A frame for another shell, or one that moves the offset backwards without
-    // replacing, would corrupt what the window holds; end the stream instead.
-    if (
-      String(frame.terminalId) !== String(terminalId) ||
-      (!frame.replace && frame.characters < lastCharacters)
-    ) {
-      throw malformedResponse();
-    }
-    lastCharacters = frame.characters;
-    return frame;
-  };
   try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.length > 0) yield decodeLine(line);
-        newlineIndex = buffer.indexOf("\n");
+    for await (const line of iterateNdjsonLines(response.body, {
+      signal,
+      maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+      onLineTooLarge: malformedResponse,
+    })) {
+      if (line.length === 0) continue;
+      let frame: CodeTerminalLiveFrame;
+      try {
+        frame = decodeFrame(JSON.parse(line));
+      } catch {
+        throw malformedResponse();
       }
-      if (utf8ByteLength(buffer) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+      // A frame for another shell, or one that moves the offset backwards without
+      // replacing, would corrupt what the window holds; end the stream instead.
+      if (
+        String(frame.terminalId) !== String(terminalId) ||
+        (!frame.replace && frame.characters < lastCharacters)
+      ) {
+        throw malformedResponse();
+      }
+      lastCharacters = frame.characters;
+      yield frame;
     }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) yield decodeLine(trailing);
   } catch (error) {
     // A connection that drops mid-stream is an ordinary end of a live stream;
     // the caller resumes from the last offset it was given.
     if (error instanceof CodeClientFailure) throw error;
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
   }
 }
 
@@ -1772,7 +1680,6 @@ function decodeReplayLine(
   threadId: CodeThreadId,
   lastSequence: number,
 ): CodeEventFrame {
-  if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
   let frame: CodeEventFrame;
   try {
     frame = decodeHostAnswer(CodeEventFrame)(JSON.parse(line));
@@ -1783,36 +1690,6 @@ function decodeReplayLine(
     throw malformedResponse();
   }
   return frame;
-}
-
-async function readStreamChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-    const onAbort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reader.cancel().then(
-        () => resolve({ done: true, value: undefined as undefined }),
-        (error) => reject(error),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 async function request<T>(
@@ -1986,10 +1863,6 @@ function rejectedOperationReplay(error: Error): AsyncIterable<CodeOperationStrea
       return { next: () => Promise.reject(error) };
     },
   };
-}
-
-function utf8ByteLength(value: string): number {
-  return utf8Encoder.encode(value).byteLength;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

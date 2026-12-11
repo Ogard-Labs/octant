@@ -580,25 +580,40 @@ export async function waitForStorageReady(
 ): Promise<LocalHostProbe | undefined> {
   if (options.hostInfoPath === undefined) return pollStorageReady(options);
   const receipt = basename(options.hostInfoPath);
-  const published = new AbortController();
+  let wakeSleep: (() => void) | undefined;
+  let pendingNotice = false;
   let watcher: FSWatcher;
   try {
     watcher = watch(dirname(options.hostInfoPath), { persistent: false }, (_event, name) => {
-      if (name === receipt) published.abort();
+      if (name === receipt || name === null) {
+        if (wakeSleep !== undefined) {
+          const wake = wakeSleep;
+          wakeSleep = undefined;
+          wake();
+        } else {
+          pendingNotice = true;
+        }
+      }
     });
   } catch {
     return pollStorageReady(options);
   }
   watcher.on("error", () => watcher.close());
-  // Publication wakes one ordinary health probe; the file grants no admission.
-  let consumed = false;
+  // Publication wakes an ordinary health probe without consuming the watcher,
+  // so atomic rename/update events continue waking immediately.
   const sleep = async (ms: number) => {
-    if (consumed) return delay(ms);
+    if (pendingNotice) {
+      pendingNotice = false;
+      return;
+    }
+    const controller = new AbortController();
+    wakeSleep = () => controller.abort();
     try {
-      await delay(ms, undefined, { signal: published.signal });
+      await delay(ms, undefined, { signal: controller.signal });
     } catch (error) {
-      if (!published.signal.aborted) throw error;
-      consumed = true;
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      wakeSleep = undefined;
     }
   };
   try {

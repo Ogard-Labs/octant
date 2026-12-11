@@ -35,7 +35,9 @@ import {
   makeProcessConfinementLive,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
+import type { ToolEgressProxyOptions } from "../harness/nativeHarnessEgressProxy";
 import { createDesktopPreviewBridge } from "./desktopPreviewBridge";
+import { startHostLocalDesktopEgress } from "./hostLocalDesktopEgress";
 
 /**
  * The host's confined launch port for host-local desktops.
@@ -72,6 +74,12 @@ export interface HostLocalDesktopLaunchOptions {
   readonly searchPath?: ReadonlyArray<string>;
   /** How long each termination signal may take before the next. */
   readonly stopTimeoutMs?: number;
+  /** Optional overrides for the filtered egress proxy (used by deterministic tests). */
+  readonly egress?: {
+    readonly resolveAll?: ToolEgressProxyOptions["resolveAll"];
+    readonly connect?: ToolEgressProxyOptions["connect"];
+    readonly hostAddresses?: () => ReadonlySet<string>;
+  };
 }
 
 /** Directories every desktop capsule binds read-only, so a program found here runs inside. */
@@ -101,6 +109,7 @@ export function createHostLocalDesktopLaunch(
   };
   const desktops = join(options.directory, "desktops");
   const running = new Map<string, RunningDesktop>();
+  const egressClosers = new Map<string, () => Promise<void>>();
   const previews = new Map<string, () => Promise<void>>();
   const preparingPreviews = new Set<string>();
 
@@ -171,6 +180,9 @@ export function createHostLocalDesktopLaunch(
 
     const home = join(directory, "home");
     const inbox = join(directory, "inbox");
+    const allowNetwork = request.network === "allow";
+    let closeEgress: (() => Promise<void>) | undefined;
+    let egressEnv: Readonly<Record<string, string>> = {};
     let prepared;
     try {
       mkdirSync(desktops, { recursive: true, mode: 0o700 });
@@ -178,29 +190,66 @@ export function createHostLocalDesktopLaunch(
       mkdirSync(home, { mode: 0o700 });
       mkdirSync(inbox, { mode: 0o700 });
       writeFileSync(tagFile(request.leaseId), String(request.hostTag), { mode: 0o600 });
+      let networkEgress: Parameters<ProcessConfinementPort["prepare"]>[0]["networkEgress"] = "none";
+      if (allowNetwork) {
+        const startedEgress = await startHostLocalDesktopEgress({
+          parentDirectory: directory,
+          leaseId: request.leaseId,
+          ...(options.egress?.resolveAll === undefined
+            ? {}
+            : { resolveAll: options.egress.resolveAll }),
+          ...(options.egress?.connect === undefined ? {} : { connect: options.egress.connect }),
+          ...(options.egress?.hostAddresses === undefined
+            ? {}
+            : { hostAddresses: options.egress.hostAddresses }),
+        });
+        if (startedEgress.status !== "listening") {
+          removeLeaseDirectory(directory);
+          return { status: "failed", reason: "egress-unavailable" };
+        }
+        closeEgress = startedEgress.close;
+        egressEnv = startedEgress.env;
+        networkEgress = { kind: "proxied", endpoint: startedEgress.endpoint };
+      }
       prepared = confinement.prepare({
         executable,
         args: request.args,
         boundRoot: home,
         temporaryDirectory: "/tmp",
-        networkEgress: "none",
+        networkEgress,
         readRoots: [inbox],
         interpreterSearchPath: searchPath.join(":"),
       });
     } catch {
+      await closeEgress?.();
       removeLeaseDirectory(directory);
       return { status: "failed", reason: "confinement-unavailable" };
+    }
+
+    if (closeEgress !== undefined) {
+      egressClosers.set(String(request.leaseId), closeEgress);
     }
 
     const child = spawn(prepared.command, [...prepared.args], {
       detached: true,
       stdio: ["pipe", "pipe", "ignore"],
-      env: { PATH: searchPath.join(":"), HOME: home, TMPDIR: "/tmp", LANG: "C.UTF-8" },
+      env: {
+        PATH: searchPath.join(":"),
+        HOME: home,
+        TMPDIR: "/tmp",
+        LANG: "C.UTF-8",
+        ...egressEnv,
+      },
     });
     let hasExited = false;
     const exited = new Promise<void>((resolve) => {
       const done = () => {
         hasExited = true;
+        const closer = egressClosers.get(String(request.leaseId));
+        if (closer !== undefined) {
+          egressClosers.delete(String(request.leaseId));
+          void closer();
+        }
         resolve();
       };
       child.once("exit", done);
@@ -218,6 +267,9 @@ export function createHostLocalDesktopLaunch(
     });
     const pid = child.pid;
     if (pid === undefined) {
+      const closer = egressClosers.get(String(request.leaseId));
+      egressClosers.delete(String(request.leaseId));
+      await closer?.();
       removeLeaseDirectory(directory);
       return { status: "failed", reason: "launch-failed" };
     }
@@ -268,6 +320,9 @@ export function createHostLocalDesktopLaunch(
   const stop: DesktopLaunchPort["stop"] = async (leaseId): Promise<DesktopReleaseResult> => {
     try {
       await previews.get(String(leaseId))?.();
+      const closeEgress = egressClosers.get(String(leaseId));
+      egressClosers.delete(String(leaseId));
+      await closeEgress?.();
       const live = running.get(String(leaseId));
       const recorded = await receiptsFor(leaseId);
       const targets =

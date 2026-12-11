@@ -27,14 +27,20 @@ server ([Architecture: security and authority](../architecture.md#security-and-a
 on 2026-10-27, billed cloud placements behind a monthly spend cap (C5) accepted
 on 2026-10-28, and macOS Cua loading + plain "Get Cua Spaces" Settings link
 approved on 2026-11-28. The lease contract, `desktop-provider` seam and
-conformance suite, host lease service, host-local Linux provider, artifact
-transfer, agent `octant_computer` lease binding, Desktop pane, Code Project
-recipe storage and key entry, HTTPS port and E2B driver, local-daemon port,
-recipe placements, and Cua driver (this computer, other computer, and AWS/GCP/Modal
-cloud placements behind the monthly spend cap) are built; E2B and Cua are
-offered for leasing ahead of maintainer live smokes (asked 2026-10-31).
-Real-provider agent smoke, E2B live smoke, and Cua local/other-machine/billed
-live smokes remain maintainer gates.
+conformance suite, host lease service, host-local Linux provider (with optional
+per-recipe filtered outbound egress via `hostLocalDesktopEgress.ts` and hosted
+Linux CI enforcing `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`), artifact transfer
+(including macOS `openConfinedPath` / `O_NOFOLLOW_ANY`), agent
+`octant_computer` lease binding, Desktop pane, Code and Work composer per-send
+destination picker (`ComposerDesktopDestination.tsx`), Work-mode leasing,
+Project recipe storage and key entry (preserving existing network posture),
+paired browser and mobile spend-cap and Project recipe controls for Full
+host-person paired devices, HTTPS port and E2B driver, local-daemon port,
+recipe placements, Cua driver (this computer, other computer, and AWS/GCP/Modal
+cloud placements behind the monthly spend cap), and cloud smoke crash-recovery
+checks are built; E2B and Cua are offered for leasing ahead of maintainer live
+smokes (asked 2026-10-31). Real-provider agent smoke, E2B live smoke, and Cua
+local/other-machine/billed live smokes remain maintainer gates.
 
 **Name.** The product calls it a _disposable desktop_. "Computer" already names
 the Mac computer-use destination and the paired-host Computers card, and a
@@ -592,8 +598,13 @@ alternatives considered and the reason for the choice follow it.
 5. **Host-local network.** A desktop retains its isolated network namespace.
    A host-local desktop gets network through a filtered egress proxy that
    refuses loopback, private, and host addresses, never by sharing the host's
-   namespace (maintainer request, 2026-11-12). Not built yet: today host-local
-   network is refused. The later accepted
+   namespace (maintainer request, 2026-11-12). Built in
+   `hostLocalDesktopEgress.ts` and `hostLocalDesktopLaunch.ts`: offline
+   (`network: "none"`) remains the default, and `network: "allow"` attaches a
+   per-lease host egress proxy over a Unix socket (`NO_PROXY` keeps the
+   capsule's own private loopback intact for explicit dev-server previews while
+   refusing host loopback, private ranges, and host interface addresses). The
+   later accepted
    [lease-bound preview](#lease-bound-dev-server-preview) is one explicitly
    approved local HTTP/WebSocket port through a private authenticated bridge,
    not a recipe network grant or access to other host ports.
