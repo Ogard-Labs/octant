@@ -18,18 +18,19 @@ import type {
 
 /**
  * Whether a recipe on these terms may give its desktop network. A host-local
- * desktop gets network only by sharing the host's namespace, which reaches
- * the Octant server. No placement offers network yet: every placement offered
- * is a VM whose user networking can reach the loopback of the machine it runs
- * on, which on this computer holds the Octant server and on another of the
- * person's machines holds their own services there. So only a provider with
- * no placements, running off this computer, may allow it.
+ * Linux desktop gets outbound network through a filtered egress proxy that
+ * refuses loopback, private, and host addresses while keeping its own network
+ * namespace. No placement offers network yet: every placement offered is a VM
+ * whose user networking can reach the loopback of the machine it runs on,
+ * which on this computer holds the Octant server and on another of the
+ * person's machines holds their own services there. So any provider with no
+ * placements may allow network, and any placement still refuses it.
  */
 export function desktopNetworkAllowed(input: {
   readonly locality: DesktopProviderLocality;
   readonly placed: boolean;
 }): boolean {
-  return input.locality === "cloud" && !input.placed;
+  return !input.placed;
 }
 
 /**

@@ -937,6 +937,64 @@ describe("startCredentialBroker", () => {
     }
   });
 
+  it("keeps cloud machine credentials isolated in their own namespace", async () => {
+    const credentialRef = randomUUID();
+    const providerKeys = memoryStore();
+    const desktopKeys = memoryStore();
+    const cloudMachineKeys = memoryStore();
+    const broker = await startCredentialBroker(
+      providerKeys,
+      undefined,
+      undefined,
+      memoryStore(),
+      memoryStore(),
+      memoryStore(),
+      memoryStore(),
+      desktopKeys,
+      memoryStore(),
+      undefined,
+      memoryStore(),
+      undefined,
+      memoryStore(),
+      memoryStore(),
+      cloudMachineKeys,
+    );
+    try {
+      const call = async (path: string, body: Record<string, string>, token = broker.token) =>
+        broker.fetchForTest(brokerRequest(broker.url, token, path, { body: JSON.stringify(body) }));
+      expect(
+        (
+          await call("/v1/cloud-machine-credentials/set", {
+            credentialRef,
+            credential: "cloud-key",
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await (await call("/v1/cloud-machine-credentials/has", { credentialRef })).json(),
+      ).toEqual({ present: true });
+      expect(
+        await (await call("/v1/cloud-machine-credentials/resolve", { credentialRef })).json(),
+      ).toEqual({ credential: "cloud-key" });
+      // Provider and desktop-provider namespaces cannot read the same UUID.
+      expect(
+        (await call("/v1/credentials/resolve", { providerInstanceId: credentialRef })).status,
+      ).toBe(404);
+      expect(
+        (await call("/v1/desktop-provider-credentials/resolve", { credentialRef })).status,
+      ).toBe(404);
+      expect(
+        (await call("/v1/cloud-machine-credentials/resolve", { credentialRef }, "wrong")).status,
+      ).toBe(401);
+      expect(
+        await (await call("/v1/cloud-machine-credentials/delete", { credentialRef })).json(),
+      ).toEqual({ deleted: true });
+      expect(await cloudMachineKeys.has(credentialRef)).toBe(false);
+    } finally {
+      await broker.close();
+    }
+  });
+
   it("gives out an SSH key's public line and signs only its logins, never the key", async () => {
     const serverId = randomUUID();
     const sshKeys = memoryStore();

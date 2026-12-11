@@ -45,6 +45,12 @@ describe("decodeHostAnswer", () => {
     ).toThrow(/Expected string/);
   });
 
+  it("reuses one compiled decoder per schema instead of recompiling on every decode", () => {
+    expect(decodeHostAnswer(Folder)).toBe(decodeHostAnswer(Folder));
+    expect(decodeHostAnswer(CodeRuntimeWork)).toBe(decodeHostAnswer(CodeRuntimeWork));
+    expect(decodeHostAnswer(Folder)).not.toBe(decodeHostAnswer(CodeRuntimeWork));
+  });
+
   it("keeps the evidence reference of Code runtime work", () => {
     const work = {
       id: "88000000-0000-4000-8000-000000000001",

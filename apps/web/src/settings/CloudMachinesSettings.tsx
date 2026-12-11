@@ -94,6 +94,7 @@ export function CloudMachinesSettings(props: {
   const [image, setImage] = useState("");
   const [size, setSize] = useState("");
   const [region, setRegion] = useState("");
+  const [apiKey, setApiKey] = useState("");
   const [credentialReference, setCredentialReference] = useState("");
   const [setupScript, setSetupScript] = useState("");
 
@@ -131,10 +132,13 @@ export function CloudMachinesSettings(props: {
         });
         return true;
       }
-      report(result.message);
-      // A refused act may still have recorded what the provider said.
-      void load();
-      return false;
+      if (result.kind === "cloud-machines-refused") {
+        report(result.message);
+        // A refused act may still have recorded what the provider said.
+        void load();
+        return false;
+      }
+      return true;
     } catch {
       report("The cloud machine change could not be sent to this computer.");
       return false;
@@ -157,18 +161,46 @@ export function CloudMachinesSettings(props: {
     image.trim() !== "" &&
     size.trim() !== "" &&
     region.trim() !== "" &&
-    credentialReference.trim() !== "";
+    (apiKey.trim() !== "" || credentialReference.trim() !== "");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createMachine() {
     if (!ready || chosenTarget === undefined) return;
-    void send(
+    let reference = credentialReference.trim();
+    if (apiKey.trim() !== "") {
+      setCreateProblem(undefined);
+      setBusy(true);
+      let stored;
+      try {
+        stored = await client.cloudMachinesCommand({
+          kind: "store-cloud-machine-credential",
+          credential: apiKey.trim(),
+        });
+      } catch {
+        setCreateProblem("The cloud account API key could not be stored on this computer.");
+        setBusy(false);
+        return;
+      }
+      if (stored.kind !== "cloud-machine-credential-stored") {
+        setCreateProblem(
+          stored.kind === "cloud-machines-refused"
+            ? stored.message
+            : "The cloud account API key could not be stored.",
+        );
+        setBusy(false);
+        return;
+      }
+      reference = String(stored.credentialReference);
+      setApiKey("");
+      setCredentialReference(reference);
+      setBusy(false);
+    }
+    const created = await send(
       {
         kind: "create-cloud-machine",
         targetId: chosenTarget.targetId,
         name: name.trim(),
         folder: folder.trim(),
-        credentialReference: credentialReference.trim(),
+        credentialReference: reference,
         recipe: {
           image: image.trim(),
           size: size.trim(),
@@ -178,12 +210,16 @@ export function CloudMachinesSettings(props: {
         ...(mode === "work" ? { mode: "work" as const } : {}),
       },
       setCreateProblem,
-    ).then((created) => {
-      if (!created) return;
-      setName("");
-      setFolder("");
-      setSetupScript("");
-    });
+    );
+    if (!created) return;
+    setName("");
+    setFolder("");
+    setSetupScript("");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void createMachine();
   }
 
   return (
@@ -434,11 +470,24 @@ export function CloudMachinesSettings(props: {
               />
             </div>
             <div className="host-settings__field">
+              <label htmlFor={`${fieldId}-api-key`}>Cloud account API key</label>
+              <OctantInput
+                autoComplete="off"
+                id={`${fieldId}-api-key`}
+                onChange={(event) => setApiKey(event.currentTarget.value)}
+                placeholder="Paste a new API key, or leave blank to reuse a saved reference below"
+                spellCheck={false}
+                type="password"
+                value={apiKey}
+              />
+            </div>
+            <div className="host-settings__field">
               <label htmlFor={`${fieldId}-credential`}>Cloud account credential reference</label>
               <OctantInput
                 autoComplete="off"
                 id={`${fieldId}-credential`}
                 onChange={(event) => setCredentialReference(event.currentTarget.value)}
+                placeholder="Filled automatically after you save an API key"
                 spellCheck={false}
                 type="text"
                 value={credentialReference}

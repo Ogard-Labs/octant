@@ -26,6 +26,7 @@ const PUSH_PLATFORM_CREDENTIAL_SERVICE = "push-platform-credentials.v1";
 const SSH_KEY_CREDENTIAL_SERVICE = "ssh-keys.v1";
 const WEB_SEARCH_CREDENTIAL_SERVICE = "web-search-credentials.v1";
 const THREAD_SECRET_CREDENTIAL_SERVICE = "thread-secret-credentials.v1";
+const CLOUD_MACHINE_CREDENTIAL_SERVICE = "cloud-machine-credentials.v1";
 
 const ARTIFACT_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relative: string }> = [
   { name: "Apple toolchain artifacts", relative: "artifacts" },
@@ -179,6 +180,7 @@ export function desktopCredentialStore(
       SSH_KEY_CREDENTIAL_SERVICE,
       WEB_SEARCH_CREDENTIAL_SERVICE,
       THREAD_SECRET_CREDENTIAL_SERVICE,
+      CLOUD_MACHINE_CREDENTIAL_SERVICE,
     ].map((service) => ({ service: `${prefix}${service}` })),
   };
 }

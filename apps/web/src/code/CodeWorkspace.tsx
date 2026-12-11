@@ -2,6 +2,7 @@ import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { appendComposerQuote, TERMINAL_QUOTE_SOURCE } from "../composer/composerQuote";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
@@ -216,6 +217,7 @@ export interface CodeWorkspaceProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
@@ -337,6 +339,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         {...(props.browserAutomationClient === undefined
           ? {}
           : { browserAutomationClient: props.browserAutomationClient })}
+        {...(props.desktopPaneClient === undefined
+          ? {}
+          : { desktopPaneClient: props.desktopPaneClient })}
         {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}

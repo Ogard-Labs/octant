@@ -10,6 +10,7 @@ import { probeLocalHost, type LocalHostProbe } from "./localHostProbe";
 
 export const DESKTOP_HOST_UPDATE_ROUTE = "/api/desktop/host-update";
 export const DESKTOP_REMOTE_UPDATE_POLL_MS = 2_000;
+export const DESKTOP_REMOTE_UPDATE_IDLE_POLL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 
 export interface DesktopRemoteUpdateHostSnapshot {
@@ -39,6 +40,7 @@ export interface DesktopRemoteUpdateControllerOptions {
   readonly updater: DesktopAppUpdaterPort;
   readonly readWorkInFlight: () => Promise<UpdateWorkInFlight>;
   readonly pollIntervalMs?: number;
+  readonly idlePollIntervalMs?: number;
 }
 
 function mapAppRefusalReason(refusal: string | undefined): HostUpdateFailureReason {
@@ -161,7 +163,10 @@ export async function postDesktopHostUpdateReport(options: {
 export class DesktopRemoteUpdateController {
   readonly #options: DesktopRemoteUpdateControllerOptions;
   readonly #pollIntervalMs: number;
-  #pollTimer: ReturnType<typeof setInterval> | undefined;
+  readonly #idlePollIntervalMs: number;
+  #pollTimer: ReturnType<typeof setTimeout> | undefined;
+  #started = false;
+  #lastHadPending = false;
   #inFlight: Promise<void> | undefined;
   #disposed = false;
   /** Tracks requests whose `download()` has already been initiated to avoid double downloads. */
@@ -170,22 +175,22 @@ export class DesktopRemoteUpdateController {
   constructor(options: DesktopRemoteUpdateControllerOptions) {
     this.#options = options;
     this.#pollIntervalMs = options.pollIntervalMs ?? DESKTOP_REMOTE_UPDATE_POLL_MS;
+    this.#idlePollIntervalMs = options.idlePollIntervalMs ?? DESKTOP_REMOTE_UPDATE_IDLE_POLL_MS;
   }
 
   start(): void {
-    if (this.#disposed || this.#pollTimer !== undefined) return;
-    this.#pollTimer = setInterval(() => {
-      if (this.#inFlight === undefined) void this.pollNow();
-    }, this.#pollIntervalMs);
-    this.#pollTimer.unref?.();
+    if (this.#disposed || this.#started) return;
+    this.#started = true;
     void this.pollNow();
   }
 
   pollNow(): Promise<void> {
     if (this.#disposed) return Promise.resolve();
     if (this.#inFlight !== undefined) return this.#inFlight;
+    this.#clearPollTimer();
     const run = this.#tick().finally(() => {
       if (this.#inFlight === run) this.#inFlight = undefined;
+      this.#scheduleNextPoll();
     });
     this.#inFlight = run;
     return run;
@@ -193,20 +198,41 @@ export class DesktopRemoteUpdateController {
 
   hostStopped(): void {
     this.#downloadStartedForRequestId = undefined;
+    this.#lastHadPending = false;
   }
 
   dispose(): void {
     this.#disposed = true;
+    this.#started = false;
+    this.#lastHadPending = false;
     this.#downloadStartedForRequestId = undefined;
+    this.#clearPollTimer();
+  }
+
+  #clearPollTimer(): void {
     if (this.#pollTimer !== undefined) {
-      clearInterval(this.#pollTimer);
+      clearTimeout(this.#pollTimer);
       this.#pollTimer = undefined;
     }
+  }
+
+  #scheduleNextPoll(): void {
+    if (this.#disposed || !this.#started || this.#pollTimer !== undefined) return;
+    const delayMs =
+      this.#lastHadPending || this.#downloadStartedForRequestId !== undefined
+        ? this.#pollIntervalMs
+        : this.#idlePollIntervalMs;
+    this.#pollTimer = setTimeout(() => {
+      this.#pollTimer = undefined;
+      if (this.#inFlight === undefined) void this.pollNow();
+    }, delayMs);
+    this.#pollTimer.unref?.();
   }
 
   async #tick(): Promise<void> {
     const response = await this.#options.readPending().catch(() => undefined);
     const pending = response?.pending ?? null;
+    this.#lastHadPending = pending !== null;
     if (pending === null || this.#disposed) return;
 
     const currentVersion = String(this.#options.updater.state().currentVersion);
