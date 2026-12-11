@@ -1,45 +1,100 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { decodeCodeProjectReport } from "@octant/contracts/code";
-import { projectConversationCodes, projectId } from "../App.test-fixtures";
+import { decodeCodeProjectReport, decodeCodeThreadId } from "@octant/contracts/code";
+import { otherProjectId, projectConversationCodes, projectId } from "../App.test-fixtures";
 import { CodeProjectWork } from "./CodeProjectWork";
 
-describe("the Project report", () => {
-  it("keeps a decision outstanding after reading and shows the same result once after the answer", async () => {
-    const client = await projectConversationCodes();
-    const { threads } = await client.bootstrap();
-    const worker = threads.find((thread) => thread.coordinatorThreadId !== undefined);
-    if (worker?.coordinatorThreadId === undefined) throw new Error("Expected a Project worker.");
-    const onRead = vi.fn();
-    const row = {
+async function projectReportFixture() {
+  const client = await projectConversationCodes();
+  const { threads } = await client.bootstrap();
+  const worker = threads.find((thread) => thread.coordinatorThreadId !== undefined);
+  if (worker?.coordinatorThreadId === undefined) throw new Error("Expected a Project worker.");
+  return {
+    worker: {
       threadId: worker.id,
       projectId,
       title: worker.title,
       lifecycle: worker.lifecycle,
       providerInstanceId: worker.providerInstanceId,
       executionPolicy: worker.executionPolicy,
-      coordinatorThreadId: worker.coordinatorThreadId,
-    };
-    const props = {
+    },
+    props: {
       projectId,
       conversationId: worker.coordinatorThreadId,
       client,
       reportSequence: 2,
       reportCount: 1,
-      onRead,
+      onRead: vi.fn(),
       onOpen: vi.fn(),
       onOpenBeside: vi.fn(),
-    };
+    },
+  };
+}
+
+describe("the Project report", () => {
+  it("introduces the Project coordinator before it has workers or reports", async () => {
+    const { props } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [],
+    });
+    render(<CodeProjectWork {...props} reportSequence={0} reportCount={0} threads={[]} />);
+    expect(await screen.findByText(/Project coordinator answers questions here/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Project report" })).toBeNull();
+  });
+
+  it("keeps a decision outstanding after reading and shows the same result once after the answer", async () => {
+    const { props, worker } = await projectReportFixture();
+    const row = { ...worker, coordinatorThreadId: props.conversationId };
     const view = render(<CodeProjectWork {...props} threads={[{ ...row, awaitingInput: true }]} />);
     const summary = "Retry coverage now includes interrupted downloads.";
     expect(await screen.findByText(summary)).toBeVisible();
-    await waitFor(() => expect(onRead).toHaveBeenCalledWith(worker.coordinatorThreadId, 2));
+    const report = within(screen.getByRole("article"));
+    expect(report.getByText("Coordinated here in the Project conversation")).toBeVisible();
+    expect(report.queryByRole("button", { name: /Open coordinator/ })).toBeNull();
+    await waitFor(() => expect(props.onRead).toHaveBeenCalledWith(props.conversationId, 2));
     expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
     view.rerender(<CodeProjectWork {...props} threads={[row]} />);
-    expect(client.execute).toHaveBeenCalledTimes(1);
+    expect(props.client.execute).toHaveBeenCalledTimes(1);
     expect(screen.getAllByText(summary)).toHaveLength(1);
     expect(screen.getByText(/Needs you \(0\)/)).toBeVisible();
   });
+
+  it("opens the report's own coordinator while it still coordinates this Project", async () => {
+    const { props, worker } = await projectReportFixture();
+    const owner = {
+      ...worker,
+      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000893"),
+      title: "Release planning",
+    };
+    const row = { ...worker, coordinatorThreadId: owner.threadId };
+    const active = { ...owner, coordinator: true as const };
+    const other = {
+      ...active,
+      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000894"),
+      title: "Dependency audit",
+    };
+    const view = render(<CodeProjectWork {...props} threads={[other, row, active]} />);
+    const report = within(await screen.findByRole("article"));
+    fireEvent.click(report.getByRole("button", { name: "Open coordinator Release planning" }));
+    expect(props.onOpen).toHaveBeenCalledExactlyOnceWith(owner.threadId, owner.title);
+    expect(props.onOpenBeside).not.toHaveBeenCalled();
+
+    view.rerender(<CodeProjectWork {...props} threads={[other, row, owner]} />);
+    expect(report.getByText("Former coordinator · Release planning")).toBeVisible();
+    expect(report.queryByRole("button", { name: /Open coordinator/ })).toBeNull();
+    view.rerender(
+      <CodeProjectWork {...props} threads={[row, { ...active, projectId: otherProjectId }]} />,
+    );
+    expect(report.getByText("Coordinator unavailable")).toBeVisible();
+    expect(report.queryByText(/Release planning/)).toBeNull();
+    view.rerender(<CodeProjectWork {...props} threads={[]} />);
+    expect(report.getByText("Coordinator unavailable")).toBeVisible();
+    fireEvent.click(report.getByRole("button", { name: worker.title }));
+    expect(props.onOpen).toHaveBeenLastCalledWith(worker.threadId, worker.title);
+    expect(props.client.execute).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps earlier pages open across a rewind and marks only the newest report as read", async () => {
     const client = await projectConversationCodes();
     const { threads } = await client.bootstrap();

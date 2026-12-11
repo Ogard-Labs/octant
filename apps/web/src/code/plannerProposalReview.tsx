@@ -85,7 +85,7 @@ export function usePlannerState(props: {
           ? previous
           : {
               ...previous,
-              failure: "Reconnect and refresh planner state before making a decision.",
+              failure: "Reconnect and refresh proposals before making a decision.",
             },
       );
       return;
@@ -118,7 +118,7 @@ export function usePlannerState(props: {
             failure:
               error instanceof Error
                 ? error.message
-                : "Planner state is unavailable. Refresh before making a decision.",
+                : "Proposals are unavailable. Refresh before making a decision.",
           }));
       }
       if (!disposed) timer = setTimeout(() => void read(), 5_000);
@@ -134,7 +134,7 @@ export function usePlannerState(props: {
     setState((previous) =>
       previous === undefined
         ? previous
-        : { ...previous, failure: "Checking current planner state…" },
+        : { ...previous, failure: "Checking the designation and proposals…" },
     );
 
   return {
@@ -156,8 +156,8 @@ export function usePlannerState(props: {
         const result = await plannerReply(action());
         setNotice(
           result.status === "refused"
-            ? (result.message ?? "The planner decision was refused.")
-            : "Planner decision recorded.",
+            ? (result.message ?? "The decision was refused.")
+            : "Decision recorded.",
         );
       } catch {
         setNotice(
@@ -258,7 +258,7 @@ export function PlannerProposalReviewDialog(
   );
   return (
     <OctantDialog
-      label="Approve planner proposal"
+      label="Approve coordinator proposal"
       open
       onClose={() => {
         if (!planner.busy && !props.creating) props.onClose();

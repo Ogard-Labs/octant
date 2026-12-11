@@ -668,7 +668,7 @@ describe("ProjectOverview", () => {
       const place = useContext(ProjectSettingRowSlotContext);
       return place === undefined || place === null
         ? null
-        : createPortal(<p>Planner and workers</p>, place);
+        : createPortal(<p>Coordinator and workers</p>, place);
     }
     render(
       <ProjectOverview
@@ -695,7 +695,7 @@ describe("ProjectOverview", () => {
     );
 
     const group = await screen.findByRole("region", { name: "Access and limits" });
-    expect(within(group).getByText("Planner and workers")).toBeVisible();
+    expect(within(group).getByText("Coordinator and workers")).toBeVisible();
   });
 
   it("shows a Code Project's threads once: the sessions list owns the page", () => {

@@ -5,12 +5,12 @@ import { COORDINATOR_STARTING_OPTIONS } from "./CodeSettingsView";
 import type { CodeController } from "./useCodeController";
 
 const STARTING_RULE =
-  "Whether this Project's coordinators start each worker themselves or propose it for you to approve.";
+  "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
 
 type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
 
 /**
- * A Code Project's own Starting workers choice, beside its planner
+ * A Code Project's own Starting workers choice, beside its board survey
  * (docs/design/coordinator-threads.md#the-start-setting). Use Settings removes
  * the Project's entry, so the Settings choice applies again; any other value
  * wins over Settings. The whole override map is sent because the host replaces
@@ -19,7 +19,7 @@ type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
 export function CodeProjectCoordinatorStarting(props: {
   readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
   readonly projectId: ProjectId;
-  /** Under the Project page's Planner and workers row, a level 4. */
+  /** Under the Project page's Coordinator and workers row, a level 4. */
   readonly headingLevel?: 4;
 }) {
   const Heading = props.headingLevel === 4 ? "h4" : "h2";
@@ -79,7 +79,7 @@ export function CodeProjectCoordinatorStarting(props: {
           "This choice could not be saved."
         ) : (
           <>
-            Start each worker, or ask first.
+            Choose whether coordinators ask before starting workers.
             <span className="sr-only"> {STARTING_RULE}</span>
           </>
         )}

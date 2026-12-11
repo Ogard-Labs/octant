@@ -123,11 +123,36 @@ export function CodeProjectWork(props: {
       document.removeEventListener("visibilitychange", recordReading);
     };
   }, [conversationId, newestReport, onRead]);
-  const workers = props.threads.filter(
-    (thread) => thread.projectId === projectId && thread.coordinatorThreadId !== undefined,
+  const projectThreads = props.threads.filter(
+    (thread) => thread.projectId === projectId && thread.lifecycle !== "archived",
   );
+  const byId = new Map(projectThreads.map((thread) => [thread.threadId, thread]));
+  const workers = projectThreads.filter((thread) => thread.coordinatorThreadId !== undefined);
   const needsYou = workers.filter((worker) => worker.awaitingInput === true).length;
   const working = workers.filter((worker) => worker.executing === true).length;
+  function coordinatorFor(workerId: CodeThreadId, place: "roster" | "report") {
+    const ownerId = byId.get(workerId)?.coordinatorThreadId;
+    if (ownerId === conversationId)
+      return place === "report"
+        ? "Coordinated here in the Project conversation"
+        : "Project conversation";
+    const owner = ownerId === undefined ? undefined : byId.get(ownerId);
+    if (owner === undefined) return "Coordinator unavailable";
+    if (owner.coordinator !== true) return `Former coordinator · ${owner.title}`;
+    if (place === "roster") return owner.title;
+    return (
+      <OctantButton
+        variant="ghost"
+        size="sm"
+        className="max-w-full"
+        aria-label={`Open coordinator ${owner.title}`}
+        title={owner.title}
+        onClick={() => props.onOpen(owner.threadId, owner.title)}
+      >
+        <span className="truncate">Coordinator · {owner.title}</span>
+      </OctantButton>
+    );
+  }
   const links = (id: CodeThreadId, title: string) => (
     <>
       <OctantButton variant="ghost" size="sm" onClick={() => props.onOpen(id, title)}>
@@ -143,9 +168,12 @@ export function CodeProjectWork(props: {
       </OctantButton>
     </>
   );
-  if (workers.length === 0 && reports.length === 0 && failure === undefined) return null;
   return (
     <section className="project-work thread-column" aria-label="Project work">
+      <p className="oct-row-detail">
+        The Project coordinator answers questions here, delegates work and gathers reports from
+        across the Project.
+      </p>
       {workers.length > 0 && (
         <details>
           <summary>
@@ -158,10 +186,7 @@ export function CodeProjectWork(props: {
                 {links(worker.threadId, worker.title)}
                 <span>
                   {COORDINATOR_WORKER_STATE_WORDS[coordinatorWorkerState(worker)]} ·{" "}
-                  {worker.coordinatorThreadId === props.conversationId
-                    ? "Project conversation"
-                    : (props.threads.find((owner) => owner.threadId === worker.coordinatorThreadId)
-                        ?.title ?? "Former coordinator")}
+                  {coordinatorFor(worker.threadId, "roster")}
                 </span>
               </li>
             ))}
@@ -173,7 +198,12 @@ export function CodeProjectWork(props: {
           <h3>Project report</h3>
           {reports.map((report, index) => (
             <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
-              <header>{links(report.workerId, report.title)}</header>
+              <header>
+                {links(report.workerId, report.title)}
+                <span className="oct-meta min-w-0 max-w-full">
+                  {coordinatorFor(report.workerId, "report")}
+                </span>
+              </header>
               <span className="project-work__outcome">
                 {
                   {
