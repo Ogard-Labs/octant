@@ -1,4 +1,4 @@
-import { contrastRatio, parseHexColor, type RgbChannels } from "./color";
+import { contrastRatio, parseHexColor, relativeLuminance, type RgbChannels } from "./color";
 
 export type ContrastLevel = "normal-text" | "large-text" | "ui" | "non-text";
 
@@ -61,7 +61,8 @@ const PRESET_CONTRAST_ROLES: ReadonlyArray<PresetContrastRoleSpec> = [
  * Smoothly adjusts border strength, control separation, and quiet text
  * legibility across any built-in preset from a 0–100 slider (50 is an exact
  * identity no-op). Softening below 50 never lets readable text roles dip
- * beneath their WCAG contrast floor against the workspace surface.
+ * beneath their WCAG contrast floor against the workspace, opaque sidebar, or
+ * mixed sidebar row surfaces.
  */
 export function applyPresetContrast(
   tokens: Readonly<Record<string, string>>,
@@ -74,6 +75,26 @@ export function applyPresetContrast(
   const ink = tokens["text-strong"] ?? tokens["text-primary"];
   if (ground === undefined || ink === undefined) return out;
 
+  const isLight = relativeLuminance(parseHexColor(ground)) > relativeLuminance(parseHexColor(ink));
+  const sidebar = tokens["sidebar"];
+  const sidebarGround =
+    sidebar === undefined
+      ? undefined
+      : isLight
+        ? mixHex(sidebar, ink, 0.03)
+        : mixHex(sidebar, ground, 0.35);
+  const floorGroundsFor = (role: string): ReadonlyArray<string> => {
+    const grounds: string[] = [ground];
+    if (sidebar !== undefined) grounds.push(sidebar);
+    if (sidebarGround !== undefined) {
+      grounds.push(sidebarGround);
+      if (role === "text-secondary") {
+        grounds.push(mixHex(sidebarGround, ink, 0.07));
+      }
+    }
+    return grounds;
+  };
+
   const delta = (clamped - 50) / 50;
   for (const spec of PRESET_CONTRAST_ROLES) {
     const base = tokens[spec.role];
@@ -84,20 +105,29 @@ export function applyPresetContrast(
     }
     const maxSoften = spec.soften * -delta;
     const candidate = mixHex(base, ground, maxSoften);
-    if (spec.floor === undefined || meetsContrast(candidate, ground, spec.floor)) {
+    if (spec.floor === undefined) {
       out[spec.role] = candidate;
       continue;
     }
-    // Preserve WCAG legibility floor by backing off softening via binary search.
-    if (!meetsContrast(base, ground, spec.floor)) {
+    const floor = spec.floor;
+    const floorGrounds = floorGroundsFor(spec.role);
+    const passesAll = (color: string) =>
+      floorGrounds.every((surface) => meetsContrast(color, surface, floor));
+    if (passesAll(candidate)) {
+      out[spec.role] = candidate;
+      continue;
+    }
+    // Preserve WCAG legibility floor across workspace and sidebar surfaces by
+    // backing off softening via binary search.
+    if (!passesAll(base)) {
       out[spec.role] = base;
       continue;
     }
     let low = 0;
     let high = maxSoften;
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       const mid = (low + high) / 2;
-      if (meetsContrast(mixHex(base, ground, mid), ground, spec.floor)) low = mid;
+      if (passesAll(mixHex(base, ground, mid))) low = mid;
       else high = mid;
     }
     out[spec.role] = mixHex(base, ground, low);

@@ -313,6 +313,12 @@ describe("theme fallback policy", () => {
         expect(
           meetsContrast(soft["text-muted"] ?? "", soft["workspace"] ?? "", "normal-text"),
         ).toBe(true);
+        expect(meetsContrast(soft["text-muted"] ?? "", soft["sidebar"] ?? "", "normal-text")).toBe(
+          true,
+        );
+        expect(
+          meetsContrast(soft["text-secondary"] ?? "", soft["sidebar"] ?? "", "normal-text"),
+        ).toBe(true);
       }
     });
 
