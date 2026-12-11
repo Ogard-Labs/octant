@@ -562,5 +562,99 @@ describe("ProjectDesktopRecipeSection", () => {
       expect(screen.getByLabelText("Cloud desktops API key")).toBeDisabled();
       expect(screen.getByRole("button", { name: "Set recipe" })).toBeDisabled();
     });
+
+    it("preserves an existing cloud recipe's network setting when editing unrelated fields and lets a person toggle network", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn(async () => true);
+      const networkAllowed = decodeDesktopRecipe({
+        ...savedRecipe,
+        credentialRef: "80000000-0000-4000-8000-0000000000c1",
+        hourlyCostUsdCents: 125,
+        network: "allow",
+      });
+      render(
+        <ProjectDesktopRecipeSection
+          client={keyClient({ key: "saved", store: "available" })}
+          onChange={onChange}
+          project={project(networkAllowed)}
+        />,
+      );
+
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Desktop network access" })).toHaveTextContent(
+          "Allowed",
+        ),
+      );
+      await user.click(screen.getByRole("combobox", { name: "How long a desktop may sit unused" }));
+      await user.click(await screen.findByRole("option", { name: "30 minutes" }));
+      await user.click(screen.getByRole("button", { name: "Save recipe" }));
+
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...networkAllowed,
+        idleMinutes: 30,
+        network: "allow",
+      });
+
+      await user.click(screen.getByRole("combobox", { name: "Desktop network access" }));
+      await user.click(await screen.findByRole("option", { name: "None (offline)" }));
+      await user.click(screen.getByRole("button", { name: "Save recipe" }));
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...networkAllowed,
+        idleMinutes: 30,
+        network: "none",
+      });
+    });
+
+    it("requires an explicit network change instead of silently turning off network when switching to an incompatible provider", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn(async () => true);
+      const networkAllowed = decodeDesktopRecipe({
+        ...savedRecipe,
+        credentialRef: "80000000-0000-4000-8000-0000000000c1",
+        hourlyCostUsdCents: 125,
+        network: "allow",
+      });
+      const request = vi.fn<DesktopPaneClient["request"]>(async (asked) =>
+        decodeDesktopPaneAnswer(
+          asked.kind === "recipe-key"
+            ? { status: "recipe-key", key: "saved", store: "available" }
+            : { status: "recipe-providers", providers: [cloud, spaces] },
+        ),
+      );
+      render(
+        <ProjectDesktopRecipeSection
+          client={{ request }}
+          onChange={onChange}
+          project={project(networkAllowed)}
+        />,
+      );
+
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Desktop provider" })).toHaveTextContent(
+          "Cloud desktops",
+        ),
+      );
+      await user.click(screen.getByRole("combobox", { name: "Desktop provider" }));
+      await user.click(await screen.findByRole("option", { name: "Spaces" }));
+
+      expect(
+        screen.getByText(/Spaces does not support network access\. Change Network to None/),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Save recipe" })).toBeDisabled();
+
+      await user.click(screen.getByRole("combobox", { name: "Desktop network access" }));
+      await user.click(await screen.findByRole("option", { name: "None (offline)" }));
+      expect(screen.getByRole("button", { name: "Save recipe" })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: "Save recipe" }));
+      expect(onChange).toHaveBeenCalledWith({
+        providerId: "spaces.example",
+        placementId: "this-machine",
+        screen: { width: 1280, height: 800 },
+        network: "none",
+        leaseMinutes: 30,
+        maximumLeaseMinutes: 240,
+        idleMinutes: 15,
+      });
+    });
   });
 });

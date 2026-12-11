@@ -705,19 +705,18 @@ describe("Project creation and lifecycle", () => {
       expect(removed.version).toBe(3);
     });
 
-    it("refuses a provider this host does not offer and network on a host-local desktop", () => {
+    it("refuses a provider this host does not offer, and allows filtered outbound network on a host-local desktop", () => {
       const project = makeProject(ids.code, "0/1", { type: "code" });
       expect(() => changeCodeProjectDesktopRecipe(project, recipe, [], updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
-      expect(() =>
-        changeCodeProjectDesktopRecipe(
-          project,
-          { ...recipe, network: "allow" },
-          [hostLocal],
-          updatedAt,
-        ),
-      ).toThrow(ProjectPolicyRejected);
+      const allowed = changeCodeProjectDesktopRecipe(
+        project,
+        { ...recipe, network: "allow" },
+        [hostLocal],
+        updatedAt,
+      );
+      expect(allowed.desktopRecipe?.network).toBe("allow");
     });
 
     it("refuses a recipe moving to a provider that needs setup, and lets one already on it be edited or removed", () => {

@@ -14,6 +14,7 @@ import {
   decodeCodeOperationId,
   decodeCodeRuntimeWork,
   decodeCodeThread,
+  decodeDesktopLeaseId,
   EventEnvelope,
   decodeMentionableThreadId,
   decodeProject,
@@ -540,6 +541,10 @@ describe("queued turn admission", () => {
         },
       ];
       const codeOperationId = decodeCodeOperationId("92000000-0000-4000-8000-000000000005");
+      const desktopDestination = {
+        kind: "desktop-lease" as const,
+        leaseId: decodeDesktopLeaseId("92000000-0000-4000-8000-000000000006"),
+      };
       const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
       if (inspection.status === "held") throw new Error("Expected an admitted scope.");
       expect(
@@ -554,6 +559,7 @@ describe("queued turn admission", () => {
             prompt: "Continue",
             threadMentionIds: [threadId],
             sideChatReturns,
+            ...(mode === "code" ? { computerUseDestination: desktopDestination } : {}),
             typedByPerson: true,
           },
           signal: new AbortController().signal,
@@ -600,6 +606,7 @@ describe("queued turn admission", () => {
             checkoutId,
             threadMentionIds: [threadId],
             sideChatReturns,
+            computerUseDestination: desktopDestination,
           }),
           expect.objectContaining({
             admissionCurrent: expect.any(Function),
