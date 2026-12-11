@@ -485,6 +485,7 @@ import {
 } from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
+  validateRemotePortForwardId,
   validateRemotePortForwardOpenRequest,
   pageAccessHeader,
   pageNavigation,
@@ -4983,6 +4984,13 @@ function installIpcHandlers(): void {
     const signer = event.sender;
     registerRemoteServerPageSigner(signer);
     return await remoteServerPages().openForward(signer.id, request);
+  });
+  ipcMain.handle(IPC_CHANNELS.remotePortForwardClose, (event, forwardId: unknown) => {
+    ownedTopLevelWindowContext(event);
+    return remoteServerPages().closeForward(
+      event.sender.id,
+      validateRemotePortForwardId(forwardId),
+    );
   });
   ipcMain.handle(IPC_CHANNELS.remoteServerPageForgetHost, async (event, hostId: unknown) => {
     ownedTopLevelWindowContext(event);

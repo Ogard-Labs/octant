@@ -39,6 +39,7 @@ function opened(grantId = GRANT_ID): Response {
 }
 
 interface Sent {
+  readonly method?: string;
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly body?: string;
@@ -52,6 +53,7 @@ function harness(answers: Array<Response | Error>, sessions: Array<RemoteSession
     hostName: "Studio Mac",
     fetch: async (input, init) => {
       sent.push({
+        ...(init?.method === undefined ? {} : { method: init.method }),
         url: String(input),
         headers: { ...(init?.headers as Record<string, string>) },
         ...(init?.body instanceof Uint8Array ? { body: new TextDecoder().decode(init.body) } : {}),
@@ -330,5 +332,55 @@ describe("signing a page's request", () => {
       reason: "not-the-person",
       message: "Only a device this computer's own person paired can forward one of its ports.",
     });
+  });
+
+  it("lists and stops active port forwards and stops signing once closed", async () => {
+    const forwardId = `rpf_${"12".repeat(32)}`;
+    const { client, sent } = harness(
+      [
+        Response.json({
+          kind: "remote-port-forwards-listed",
+          forwards: [{ forwardId, port: 4321, expiresAt: 3_600_000, connections: 0 }],
+        }),
+        Response.json({
+          kind: "remote-port-forward-closed",
+          forwardId,
+        }),
+      ],
+      [facts("session-1")],
+    );
+
+    const listed = await client.listForwards();
+    expect(listed).toEqual({
+      status: "listed",
+      forwards: [{ forwardId, port: 4321, expiresAt: 3_600_000, connections: 0 }],
+    });
+    expect(sent[0]).toMatchObject({ method: "GET", url: `${ORIGIN}/api/server-proxy/forwards` });
+
+    // Listed forwards are held by this session and can be signed until closed.
+    expect(
+      (
+        await client.signRelayRequest({
+          grantId: forwardId,
+          method: "GET",
+          pathQuery: `/api/server-proxy/${forwardId}`,
+          bodyDigest: DIGEST,
+        })
+      ).status,
+    ).toBe("signed");
+
+    expect(await client.closeForward(forwardId)).toEqual({ status: "closed", forwardId });
+    expect(sent[1]).toMatchObject({
+      method: "POST",
+      url: `${ORIGIN}/api/server-proxy/forwards/close`,
+    });
+    expect(
+      await client.signRelayRequest({
+        grantId: forwardId,
+        method: "GET",
+        pathQuery: `/api/server-proxy/${forwardId}`,
+        bodyDigest: DIGEST,
+      }),
+    ).toEqual({ status: "refused", reason: "grant-not-held" });
   });
 });

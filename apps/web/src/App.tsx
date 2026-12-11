@@ -3492,6 +3492,74 @@ function LaunchedShell(
             source,
             mode,
           );
+  const pairedComputerPortForwards = useMemo(() => {
+    const opener = remoteServerLiveOpener;
+    const registry = federation?.registry;
+    const deviceKeyStore = federation?.deviceKeyStore;
+    if (
+      opener === undefined ||
+      opener.openForward === undefined ||
+      opener.listForwards === undefined ||
+      opener.closeForward === undefined ||
+      registry === undefined ||
+      deviceKeyStore === undefined ||
+      pairedComputerCodeBridge === undefined ||
+      pairedComputerOrigin === undefined ||
+      pairedComputerName === undefined
+    ) {
+      return undefined;
+    }
+    const hostId = String(createHostId);
+    const hostName = pairedComputerName;
+    const origin = pairedComputerOrigin;
+    const bridge = pairedComputerCodeBridge;
+    const resolveHost = async () => {
+      const credential = (await registry.get(hostId))?.credential;
+      const connection = bridge.connection();
+      if (credential === undefined || connection === undefined) return undefined;
+      const deviceKey = createPairingDeviceKeyAdapter(deviceKeyStore, credential.keyId);
+      return {
+        hostId,
+        hostName,
+        origin,
+        credentialKeyId: credential.keyId,
+        issueSession: () => connection.issueServerProxySession(),
+        sign: (payload: string) => deviceKey.sign(payload),
+        ...(pairedComputerFetch === undefined || !isRemotePairingOrigin(origin)
+          ? {}
+          : { fetch: pairedComputerFetch }),
+      };
+    };
+    const unreachable = {
+      kind: "refused" as const,
+      message: `Can't reach ${hostName}. Check that it's on and on the same network.`,
+    };
+    const openForward = opener.openForward;
+    const listForwards = opener.listForwards;
+    const closeForward = opener.closeForward;
+    return {
+      open: async (target: number | RemoteServerGrantSource) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : openForward(host, target);
+      },
+      list: async () => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : listForwards(host);
+      },
+      close: async (forwardId: string) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : closeForward(host, forwardId);
+      },
+    };
+  }, [
+    remoteServerLiveOpener,
+    federation,
+    pairedComputerCodeBridge,
+    pairedComputerOrigin,
+    createHostId,
+    pairedComputerName,
+    pairedComputerFetch,
+  ]);
   const pairedComputersBridge = pairedComputersOf(props.hostBridge);
   const renderPairedComputerCodeStart =
     pairedComputerCodeBridge === undefined
@@ -3523,6 +3591,9 @@ function LaunchedShell(
                 {...(pairedComputerServerOpener === undefined
                   ? {}
                   : { openServer: pairedComputerServerOpener })}
+                {...(pairedComputerPortForwards === undefined
+                  ? {}
+                  : { portForwards: pairedComputerPortForwards })}
                 {...(pairedProject !== undefined &&
                 String(pairedProject.hostId) === String(createHostId)
                   ? { selectProjectRequest: pairedProject }

@@ -23,7 +23,12 @@ import {
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import type { FailedHostConnection } from "./hostConnectionFailure";
-import { remoteRevokeSelf, type RemoteRevokeSelfResult } from "./remoteDeviceSelfService";
+import {
+  remoteRevokeSelf,
+  remoteRotateDeviceKey,
+  type RemoteRevokeSelfResult,
+  type RemoteRotateDeviceKeyResult,
+} from "./remoteDeviceSelfService";
 
 /**
  * Per-host compatibility / auth / expiry / reconnect / revocation lifecycle
@@ -52,6 +57,7 @@ export type FederatedHostLifecycleReasonCode =
 
 export interface FederatedHostLifecycleActions {
   readonly canReconnect: boolean;
+  readonly canRotateKey?: boolean;
   readonly canRevoke: boolean;
   readonly canRemove: boolean;
 }
@@ -102,6 +108,15 @@ export interface HostFederationRevokeResult {
   readonly warning?: string;
 }
 
+export interface HostFederationRotateKeyResult {
+  readonly ok: boolean;
+  readonly hostId: HostId;
+  readonly newDeviceKeyFingerprint?: string;
+  readonly credentialGeneration?: number;
+  readonly warning?: string;
+  readonly reason?: string;
+}
+
 export interface HostFederationRemoveResult {
   readonly ok: boolean;
   readonly hostId: HostId;
@@ -120,6 +135,11 @@ export interface HostFederationLifecycleOptions {
    */
   readonly revokeSelf?: (bridge: RemoteSessionBridge) => Promise<RemoteRevokeSelfResult>;
   /**
+   * Injectable key rotation for tests. Production defaults to
+   * `remoteRotateDeviceKey` against the host's session bridge.
+   */
+  readonly rotateKey?: (bridge: RemoteSessionBridge) => Promise<RemoteRotateDeviceKeyResult>;
+  /**
    * Runs after a remote host's local record is gone, so whatever else this
    * device keeps for that host (such as pages of its servers opened in the
    * desktop) goes with it. `origin` is the host's registered origin, which the
@@ -134,6 +154,10 @@ export interface HostFederationRevokeOptions {
   readonly revokeSelf?: (bridge: RemoteSessionBridge) => Promise<RemoteRevokeSelfResult>;
 }
 
+export interface HostFederationRotateKeyOptions {
+  readonly rotateKey?: (bridge: RemoteSessionBridge) => Promise<RemoteRotateDeviceKeyResult>;
+}
+
 export interface HostFederationLifecycle {
   /** Rebuild snapshots from registry + transports. */
   readonly sync: () => Promise<void>;
@@ -146,6 +170,15 @@ export interface HostFederationLifecycle {
    * cursor metadata without touching other hosts.
    */
   readonly reconnect: (hostId: HostId | string) => Promise<HostFederationReconnectResult>;
+  /**
+   * Atomically rotate this client's device key for a ready remote host,
+   * update the persisted registry credential handle while keeping listener
+   * trust, and resume the connection with the new key.
+   */
+  readonly rotateKey?: (
+    hostId: HostId | string,
+    options?: HostFederationRotateKeyOptions,
+  ) => Promise<HostFederationRotateKeyResult>;
   /**
    * Host-side revoke-self (when possible) then clear only that host's local
    * credential, registry entry, transport, and cache.
@@ -272,7 +305,8 @@ function actionsFor(input: {
       input.state === "connecting" ||
       input.state === "unauthorized");
   const canRevoke = input.kind === "remote" && input.state === "ready";
-  return { canReconnect, canRevoke, canRemove };
+  const canRotateKey = input.kind === "remote" && input.state === "ready";
+  return { canReconnect, canRotateKey, canRevoke, canRemove };
 }
 
 function expiryFor(input: {
@@ -539,6 +573,80 @@ export function createHostFederationLifecycle(
         ok: true,
         hostId: id,
         ...(replayCursor !== undefined ? { replayCursor } : {}),
+      };
+    },
+
+    async rotateKey(hostId, rotateOptions) {
+      const id = decodeHostId(hostId);
+      if (id === LOCAL_HOST_ID) {
+        return {
+          ok: false,
+          hostId: id,
+          reason: "The local computer has no paired device key to rotate.",
+        };
+      }
+      const snapshot = snapshots.find((entry) => entry.hostId === id);
+      if (snapshot === undefined) {
+        return { ok: false, hostId: id, reason: `Unknown computer ${id}.` };
+      }
+      if (snapshot.state !== "ready") {
+        return {
+          ok: false,
+          hostId: id,
+          reason: "Reconnect before rotating this device's key.",
+        };
+      }
+      const slot = options.transports.get(id);
+      const bridge = slot?.bridge;
+      const registration = registrations.get(id) ?? (await options.registry.get(id));
+      if (bridge === undefined || registration?.credential === undefined) {
+        return {
+          ok: false,
+          hostId: id,
+          reason: "No active connection is available to rotate this device's key.",
+        };
+      }
+      const rotate =
+        rotateOptions?.rotateKey ??
+        options.rotateKey ??
+        ((sessionBridge: RemoteSessionBridge) => remoteRotateDeviceKey({ bridge: sessionBridge }));
+      let rotated: RemoteRotateDeviceKeyResult;
+      try {
+        rotated = await rotate(bridge);
+      } catch (error) {
+        return {
+          ok: false,
+          hostId: id,
+          reason: error instanceof Error ? error.message : "Could not rotate this device's key.",
+        };
+      }
+      if (rotated.warning === undefined) {
+        const nextCredential = {
+          ...registration.credential,
+          ...(rotated.keyId === undefined ? {} : { keyId: rotated.keyId }),
+          credentialGeneration: rotated.credentialGeneration,
+        };
+        const updated = await options.registry.update(id, { credential: nextCredential });
+        registrations.set(id, updated);
+        await options.transports.syncEnabledHosts();
+        // When keyId did not change (for example in a test bridge), explicitly
+        // resume the same bridge so it re-authenticates with the new key.
+        const currentBridge = options.transports.get(id)?.bridge;
+        if (
+          currentBridge !== undefined &&
+          currentBridge.getState().kind === "idle" &&
+          updated.origin !== undefined
+        ) {
+          currentBridge.resume(updated.origin);
+        }
+      }
+      rebuildFromTransports();
+      return {
+        ok: true,
+        hostId: id,
+        newDeviceKeyFingerprint: rotated.newDeviceKeyFingerprint,
+        credentialGeneration: rotated.credentialGeneration,
+        ...(rotated.warning === undefined ? {} : { warning: rotated.warning }),
       };
     },
 

@@ -45,6 +45,24 @@ export type RemoteForwardOutcome =
   | { readonly kind: "forwarded"; readonly localPort: number }
   | { readonly kind: "refused"; readonly message: string };
 
+/** One active loopback port forward held by this device on another computer. */
+export interface ActivePortForward {
+  readonly forwardId: string;
+  readonly remotePort: number;
+  readonly localPort?: number;
+  readonly expiresAt: number;
+  readonly connections: number;
+  readonly threadId?: string;
+}
+
+export type RemoteForwardListOutcome =
+  | { readonly kind: "listed"; readonly forwards: ReadonlyArray<ActivePortForward> }
+  | { readonly kind: "refused"; readonly message: string };
+
+export type RemoteForwardCloseOutcome =
+  | { readonly kind: "closed"; readonly forwardId: string }
+  | { readonly kind: "refused"; readonly message: string };
+
 /**
  * Said beside a forwarded port. The forward listens on this computer's
  * loopback, which any process here can reach, not only the tool the person

@@ -95,6 +95,8 @@ export interface HostFederationStack {
   readonly cache: HostReadModelCache;
   /** Latest member refusals from this window's hub sync (e.g. `guest-not-confirmed`). */
   readonly hubWindowRefusals?: HubWindowRefusalsStore;
+  /** Optional loopback hub administration bridge, injected by desktop windows or tests. */
+  readonly hubAdministrationRequest?: OctantHostBridge["hubAdministrationRequest"];
 }
 
 export function useHostFederationLifecycle(

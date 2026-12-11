@@ -54,6 +54,17 @@ describe("hub administration controls", () => {
     expect(calls[0]?.init?.body).toBeUndefined();
   });
 
+  it("reads combined hub member usage with a GET and no body", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ members: [] }));
+    expect(await sendHubAdministrationOperation(controls, "usage", undefined)).toEqual({
+      status: 200,
+      body: { members: [] },
+    });
+    expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/usage");
+    expect(calls[0]?.init?.method).toBe("GET");
+    expect(calls[0]?.init?.body).toBeUndefined();
+  });
+
   it("sends the certificate choice to its fixed route and refuses a body that names anything else", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "enabled" }));
     await sendHubAdministrationOperation(controls, "certificate", {

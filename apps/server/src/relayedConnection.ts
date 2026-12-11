@@ -7,11 +7,20 @@
 // network or by QR, never from the internet.
 
 import { createServer as createHttpsServer, type Server } from "node:https";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import { STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
 import { Duplex } from "node:stream";
 import { RELAYED_ADMIN_REFUSED } from "@octant/contracts";
 import type { RequestTransportFacts } from "./server";
-import type { WebSocketPeer, WebSocketPeerEvents } from "./webSocketRelay";
+import {
+  WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
+  WebSocketEndpoint,
+  isWebSocketKey,
+  takeWebSocketUpgrade,
+  webSocketAcceptFor,
+  type WebSocketPeer,
+  type WebSocketPeerEvents,
+  type WebSocketTransportStream,
+} from "./webSocketRelay";
 
 /** Paths a relayed connection never reaches, whatever the method. */
 const REFUSED_PREFIXES = [
@@ -131,6 +140,7 @@ async function answer(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
   options: RelayedConnectionOptions,
+  isDraining: () => boolean,
 ): Promise<void> {
   const method = incoming.method ?? "GET";
   const path = incoming.url ?? "/";
@@ -173,6 +183,7 @@ async function answer(
   // Each cookie is its own header line; joined with commas they would break.
   const cookies = response.headers.getSetCookie();
   if (cookies.length > 0) headers["set-cookie"] = cookies;
+  if (isDraining()) headers.connection = "close";
   outgoing.writeHead(response.status, headers);
   if (response.body === null || method === "HEAD") {
     await response.body?.cancel().catch(() => undefined);
@@ -212,27 +223,310 @@ async function answer(
   }
 }
 
+/** Largest number of concurrent upgraded WebSockets inside a single relayed connection. */
+const MAX_RELAYED_WEBSOCKETS = 16;
+
+function safeMethodDeclaresBody(incoming: IncomingMessage): boolean {
+  const method = incoming.method ?? "GET";
+  if (method !== "GET" && method !== "HEAD") return false;
+  const contentLength = incoming.headers["content-length"];
+  const hasPositiveContentLength =
+    contentLength !== undefined && /^\d+$/.test(contentLength) && BigInt(contentLength) > 0n;
+  return hasPositiveContentLength || Boolean(incoming.headers["transfer-encoding"]);
+}
+
+function incomingHeaders(incoming: IncomingMessage): Headers {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers)) {
+    if (typeof value === "string") headers.set(name, value);
+    else if (Array.isArray(value)) {
+      for (const item of value) headers.append(name, item);
+    }
+  }
+  return headers;
+}
+
+async function writeRawUpgradeResponse(
+  socket: Duplex,
+  response: Response,
+  method: string,
+): Promise<void> {
+  if (socket.destroyed) {
+    await response.body?.cancel().catch(() => undefined);
+    return;
+  }
+  const lines = [`HTTP/1.1 ${response.status} ${STATUS_CODES[response.status] ?? ""}`];
+  response.headers.forEach((value, name) => {
+    if (name === "content-length" || name === "transfer-encoding" || name === "connection") return;
+    lines.push(`${name}: ${value}`);
+  });
+  for (const cookie of response.headers.getSetCookie()) {
+    lines.push(`set-cookie: ${cookie}`);
+  }
+  lines.push("connection: close");
+  socket.write(`${lines.join("\r\n")}\r\n\r\n`);
+  if (method === "HEAD" || response.body === null) {
+    await response.body?.cancel().catch(() => undefined);
+    socket.end();
+    return;
+  }
+  const reader = response.body.getReader();
+  const onClose = () => void reader.cancel().catch(() => undefined);
+  socket.once("close", onClose);
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done || socket.destroyed) break;
+      if (!socket.write(next.value)) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            socket.off("drain", done);
+            socket.off("close", done);
+            resolve();
+          };
+          socket.on("drain", done);
+          socket.on("close", done);
+        });
+      }
+    }
+  } catch {
+    // The peer closed mid-response; close the inner socket.
+  } finally {
+    socket.off("close", onClose);
+    socket.end();
+  }
+}
+
+function asWebSocketTransportStream(socket: Duplex): WebSocketTransportStream | undefined {
+  const candidate = socket as Duplex & Partial<WebSocketTransportStream>;
+  if (typeof candidate.setTimeout !== "function" || typeof candidate.setNoDelay !== "function") {
+    return undefined;
+  }
+  return candidate as WebSocketTransportStream;
+}
+
+interface ActiveRelayedWebSocket {
+  readonly closeFromOuter: () => void;
+}
+
+async function answerUpgrade(
+  incoming: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  options: RelayedConnectionOptions,
+  activeWebSockets: Set<ActiveRelayedWebSocket>,
+  outerAbort: AbortController,
+): Promise<void> {
+  socket.on("error", () => undefined);
+  const method = incoming.method ?? "GET";
+  const path = incoming.url ?? "/";
+  if (method !== "GET") {
+    await writeRawUpgradeResponse(
+      socket,
+      new Response("Upgrade needs a GET", { status: 400 }),
+      method,
+    );
+    return;
+  }
+  if (safeMethodDeclaresBody(incoming)) {
+    await writeRawUpgradeResponse(socket, refusal(413, "too-large"), method);
+    return;
+  }
+  const url = relayedRequestRefused(method, path) ? undefined : resolveTarget(path, options.origin);
+  if (url === undefined || relayedRequestRefused(method, `${url.pathname}${url.search}`)) {
+    await writeRawUpgradeResponse(socket, refusal(403, RELAYED_ADMIN_REFUSED), method);
+    return;
+  }
+  if (outerAbort.signal.aborted || activeWebSockets.size >= MAX_RELAYED_WEBSOCKETS) {
+    await writeRawUpgradeResponse(socket, refusal(503, "busy"), method);
+    return;
+  }
+  socket.pause();
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  socket.once("close", onAbort);
+  outerAbort.signal.addEventListener("abort", onAbort, { once: true });
+  let response: Response;
+  try {
+    response = await options.fetch(
+      new Request(url, {
+        method,
+        headers: incomingHeaders(incoming),
+        signal: controller.signal,
+      }),
+      options.facts,
+    );
+  } finally {
+    socket.off("close", onAbort);
+    outerAbort.signal.removeEventListener("abort", onAbort);
+  }
+  const acceptance = takeWebSocketUpgrade(response);
+  if (acceptance === undefined) {
+    await writeRawUpgradeResponse(socket, response, method);
+    return;
+  }
+  const key = incoming.headers["sec-websocket-key"];
+  const transport = asWebSocketTransportStream(socket);
+  if (outerAbort.signal.aborted || activeWebSockets.size >= MAX_RELAYED_WEBSOCKETS) {
+    acceptance.cancel();
+    await writeRawUpgradeResponse(socket, refusal(503, "busy"), method);
+    return;
+  }
+  if (
+    socket.destroyed ||
+    transport === undefined ||
+    incoming.headers.upgrade?.toLowerCase() !== "websocket" ||
+    !isWebSocketKey(key) ||
+    incoming.headers["sec-websocket-version"] !== "13"
+  ) {
+    acceptance.cancel();
+    await writeRawUpgradeResponse(
+      socket,
+      new Response("Bad WebSocket handshake", { status: 400 }),
+      method,
+    );
+    return;
+  }
+  const lines = [
+    "HTTP/1.1 101 Switching Protocols",
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    `Sec-WebSocket-Accept: ${webSocketAcceptFor(key)}`,
+    ...(acceptance.protocol === undefined
+      ? []
+      : [`Sec-WebSocket-Protocol: ${acceptance.protocol}`]),
+  ];
+  socket.write(`${lines.join("\r\n")}\r\n\r\n`);
+  const client = new WebSocketEndpoint(transport, "server", WEBSOCKET_RELAY_MAX_MESSAGE_BYTES);
+  const events = acceptance.open(client);
+  let closed = false;
+  const finish = (code: number, reason: string) => {
+    if (closed) return;
+    closed = true;
+    activeWebSockets.delete(entry);
+    events.closed(code, reason);
+  };
+  const entry: ActiveRelayedWebSocket = {
+    closeFromOuter: () => {
+      client.close(1001, "relay closed");
+      finish(1001, "relay closed");
+    },
+  };
+  activeWebSockets.add(entry);
+  client.start(
+    {
+      message: (message) => events.message(message),
+      closed: (code, reason) => finish(code, reason),
+    },
+    head,
+  );
+}
+
+const relayedDrainControllers = new WeakMap<Duplex, () => void>();
+
 /**
- * Serves HTTPS on one relayed byte stream until it ends. A WebSocket upgrade
- * inside the relay is not served: the request is answered 501 and the
- * connection closed.
+ * Drains one relayed connection after any in-flight HTTP response finishes
+ * writing (such as a device key-rotation receipt), refuses any further
+ * requests or upgrades on it, and closes already-open WebSockets at once.
+ * Returns `false` when `socket` is not backed by `serveRelayedConnection`.
+ */
+export function drainRelayedConnection(socket: Duplex): boolean {
+  const drain = relayedDrainControllers.get(socket);
+  if (drain === undefined) return false;
+  drain();
+  return true;
+}
+
+const RELAY_DRAIN_DEADLINE_MS = 2_000;
+const RELAY_POST_FINISH_DESTROY_MS = 250;
+
+/**
+ * Serves HTTPS and upgraded WebSockets on one relayed byte stream until it
+ * ends. Every request and upgrade passes through the same refusal and remote
+ * boundary checks as the private listener, and closing the outer relay tunnel
+ * tears down every inner WebSocket immediately.
  */
 export function serveRelayedConnection(options: RelayedConnectionOptions): Server {
+  const activeWebSockets = new Set<ActiveRelayedWebSocket>();
+  const outerAbort = new AbortController();
+  let draining = false;
+  let inFlightResponses = 0;
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  const finishDrainSoon = () => {
+    if (options.socket.destroyed) return;
+    options.socket.end();
+    if (drainTimer !== undefined) clearTimeout(drainTimer);
+    drainTimer = setTimeout(() => {
+      if (!options.socket.destroyed) options.socket.destroy();
+    }, RELAY_POST_FINISH_DESTROY_MS);
+    drainTimer.unref?.();
+  };
+  const startDrain = () => {
+    if (draining) return;
+    draining = true;
+    for (const entry of Array.from(activeWebSockets)) entry.closeFromOuter();
+    activeWebSockets.clear();
+    if (inFlightResponses === 0) {
+      if (!options.socket.destroyed) options.socket.destroy();
+      return;
+    }
+    drainTimer = setTimeout(() => {
+      if (!options.socket.destroyed) options.socket.destroy();
+    }, RELAY_DRAIN_DEADLINE_MS);
+    drainTimer.unref?.();
+  };
+  relayedDrainControllers.set(options.socket, startDrain);
   const server = createHttpsServer(
     { cert: options.tls.cert, key: options.tls.key, minVersion: "TLSv1.3" },
     (incoming, outgoing) => {
-      void answer(incoming, outgoing, options).catch(() => {
-        if (!outgoing.headersSent) outgoing.writeHead(500);
+      if (draining) {
+        incoming.resume();
+        if (!outgoing.headersSent) outgoing.writeHead(503, { connection: "close" });
         outgoing.end();
+        if (!options.socket.destroyed) options.socket.destroy();
+        return;
+      }
+      inFlightResponses += 1;
+      let accounted = false;
+      const done = () => {
+        if (accounted) return;
+        accounted = true;
+        inFlightResponses = Math.max(0, inFlightResponses - 1);
+        if (draining && inFlightResponses === 0) {
+          setImmediate(finishDrainSoon);
+        }
+      };
+      outgoing.once("finish", done);
+      outgoing.once("close", done);
+      void answer(incoming, outgoing, options, () => draining).catch(() => {
+        if (!outgoing.headersSent) outgoing.writeHead(500, { connection: "close" });
+        outgoing.end();
+        done();
       });
     },
   );
-  server.on("upgrade", (_incoming, socket: Duplex) => {
-    socket.end("HTTP/1.1 501 Not Implemented\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+  server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (draining) {
+      socket.destroy();
+      return;
+    }
+    void answerUpgrade(incoming, socket, head, options, activeWebSockets, outerAbort).catch(() => {
+      socket.destroy();
+    });
   });
   server.on("tlsClientError", () => options.socket.destroy());
   options.socket.on("error", () => undefined);
-  options.socket.once("close", () => server.close());
+  options.socket.once("close", () => {
+    relayedDrainControllers.delete(options.socket);
+    if (drainTimer !== undefined) {
+      clearTimeout(drainTimer);
+      drainTimer = undefined;
+    }
+    outerAbort.abort();
+    for (const entry of Array.from(activeWebSockets)) entry.closeFromOuter();
+    activeWebSockets.clear();
+    server.close();
+  });
   server.emit("connection", options.socket);
   return server;
 }
