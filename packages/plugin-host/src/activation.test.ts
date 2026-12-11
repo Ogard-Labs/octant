@@ -8,6 +8,7 @@ import {
   outsideDriverHostLaunch,
   listOutsideImageDriverChoices,
   resolveOutsideDriverActivation,
+  resolveStoredCloudMachineTargetActivation,
   outsideImageDriverModels,
   outsideVideoDriverModels,
   resolveOutsideDriverRebind,
@@ -80,6 +81,10 @@ describe("effective extension activation", () => {
     ["chat", "home-widget", [], true],
     ["work", "home-widget", [], true],
     ["code", "home-widget", [], true],
+    // Cloud machines are host-level person acts, never offered to threads.
+    ["chat", "cloud-machine-target", ["network"], false],
+    ["work", "cloud-machine-target", ["network"], false],
+    ["code", "cloud-machine-target", ["network"], false],
   ] as const)(
     "maps %s %s mode safety from component kind and capabilities",
     (mode, kind, declaredCapabilities, expected) => {
@@ -98,6 +103,9 @@ describe("effective extension activation", () => {
     ["darwin", "canvas-export-target", true],
     ["linux", "canvas-export-target", false],
     ["win32", "canvas-export-target", false],
+    ["darwin", "cloud-machine-target", true],
+    ["linux", "cloud-machine-target", false],
+    ["win32", "cloud-machine-target", false],
     ["darwin", "provider-driver", true],
     ["linux", "provider-driver", true],
     ["win32", "provider-driver", false],
@@ -643,5 +651,86 @@ describe("outside video drivers as choices in the video tools", () => {
       kind: "blocked",
       reason: "superseded",
     });
+  });
+});
+
+describe("stored cloud machine target activation", () => {
+  const pkg = (overrides: Partial<ExtensionActivationState> = {}) =>
+    Schema.decodeUnknownSync(ExtensionPackageState)({
+      extensionId: "40000000-0000-4000-8000-000000000001",
+      packageId: "40000000-0000-4000-8000-000000000002",
+      slug: "example-cloud",
+      displayName: "Example Cloud",
+      version: "1.0.0",
+      digest: `sha256:${"a".repeat(64)}`,
+      source: { kind: "local-folder", sourceRef: "example-cloud" },
+      provenance: { publisher: "Example" },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos", "linux", "windows"],
+        modes: ["work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["network", "credentials"],
+      lifecycleState: "installed",
+      stateVersion: 1,
+      updatedAt: "2026-12-11T00:00:00.000Z",
+      activation: { ...effective, ...overrides },
+      components: [
+        {
+          component: {
+            id: "cloud-machine",
+            kind: "cloud-machine-target",
+            displayName: "Example Cloud",
+            declaredCapabilities: ["network", "credentials"],
+            entryPoint: "entry:cloud-machine",
+            cloudMachineTarget: {
+              targetId: "example.cloud/machines",
+              hosts: ["api.example.test"],
+            },
+          },
+          activation: { ...effective, ...overrides },
+          effectiveState: { kind: "effective" },
+        },
+      ],
+      diagnostics: [],
+    });
+
+  it("admits a stored cloud machine target only on macOS where it is confined, and requires install, trust, and enablement", () => {
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "effective" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "linux",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "win32",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg({ trusted: false }),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "untrusted" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg({ pluginDesired: false }),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "plugin-disabled" });
   });
 });

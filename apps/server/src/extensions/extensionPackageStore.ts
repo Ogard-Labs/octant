@@ -71,6 +71,7 @@ export class ExtensionPackageStore {
   readonly #metadata: string;
   readonly #pluginData: string;
   readonly #canvasExportWorkerEntryPoint: string | undefined;
+  readonly #cloudMachineWorkerEntryPoint: string | undefined;
   readonly #outsideDriverRuntime: OutsideDriverRuntime | undefined;
 
   constructor(options: {
@@ -82,9 +83,11 @@ export class ExtensionPackageStore {
      */
     readonly outsideDriverRuntime?: OutsideDriverRuntime;
     readonly canvasExportWorkerEntryPoint?: string;
+    readonly cloudMachineWorkerEntryPoint?: string;
   }) {
     this.#uuid = options.uuid;
     this.#canvasExportWorkerEntryPoint = options.canvasExportWorkerEntryPoint;
+    this.#cloudMachineWorkerEntryPoint = options.cloudMachineWorkerEntryPoint;
     this.#outsideDriverRuntime = options.outsideDriverRuntime;
     this.#root = join(options.dataDirectory, "extensions");
     this.#staging = join(this.#root, "staging");
@@ -286,7 +289,7 @@ export class ExtensionPackageStore {
   async verifiedModuleEntry(
     target: ExtensionVersionReference,
     componentId: string,
-    kind: "provider-driver" | "canvas-export-target",
+    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target",
   ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
     try {
       validateTarget(target);
@@ -416,6 +419,28 @@ export class ExtensionPackageStore {
           input.args[1] === expectedEntryPoint &&
           input.cwd === contentRoot &&
           input.sandbox?.kind === "canvas-export" &&
+          input.sandbox.runtime === runtime.kind &&
+          input.sandbox.packageRoot === contentRoot &&
+          input.sandbox.workerEntryPoint === worker
+        );
+      }
+      if (component?.kind === "cloud-machine-target") {
+        const runtime = this.#outsideDriverRuntime;
+        const worker = this.#cloudMachineWorkerEntryPoint;
+        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined) {
+          return false;
+        }
+        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
+        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
+        return (
+          entry?.executable === false &&
+          input.entryPoint === expectedEntryPoint &&
+          input.command === runtime.path &&
+          input.args?.length === 2 &&
+          input.args[0] === worker &&
+          input.args[1] === expectedEntryPoint &&
+          input.cwd === contentRoot &&
+          input.sandbox?.kind === "cloud-machine" &&
           input.sandbox.runtime === runtime.kind &&
           input.sandbox.packageRoot === contentRoot &&
           input.sandbox.workerEntryPoint === worker

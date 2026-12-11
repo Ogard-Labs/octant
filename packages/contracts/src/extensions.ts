@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasExportContribution } from "./canvasExportContribution";
+import { CloudMachineTargetId } from "./cloudMachines";
 import { CodeToolContribution } from "./codeToolContribution";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
@@ -545,6 +546,36 @@ export const ExtensionCanvasExportDeclaration = Schema.Struct({
 });
 export type ExtensionCanvasExportDeclaration = typeof ExtensionCanvasExportDeclaration.Type;
 
+const CLOUD_MACHINE_HOST_PATTERN =
+  /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Exact HTTPS hostname or `*.domain` pattern a stored cloud machine target may
+ * call through the host's HTTPS port. No scheme, port, credentials, IP literal,
+ * or single-label wildcard is admitted.
+ */
+export const ExtensionCloudMachineHostPattern = Schema.String.check(
+  Schema.isMaxLength(253),
+  Schema.isPattern(CLOUD_MACHINE_HOST_PATTERN),
+  Schema.makeFilter((value) => {
+    const domain = value.startsWith("*.") ? value.slice(2) : value;
+    return domain.includes(".") && !/^\d+(?:\.\d+)+$/.test(domain);
+  }),
+);
+export type ExtensionCloudMachineHostPattern = typeof ExtensionCloudMachineHostPattern.Type;
+
+/** Explicit target id and HTTPS host scope for a stored cloud machine target package. */
+export const ExtensionCloudMachineTargetDeclaration = Schema.Struct({
+  targetId: CloudMachineTargetId,
+  hosts: Schema.Array(ExtensionCloudMachineHostPattern).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(16),
+    Schema.makeFilter((values) => new Set(values).size === values.length),
+  ),
+});
+export type ExtensionCloudMachineTargetDeclaration =
+  typeof ExtensionCloudMachineTargetDeclaration.Type;
+
 const ExtensionThemeColor = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/));
 const ExtensionThemeRole = /^[a-z][a-z0-9-]{0,63}$/;
 /**
@@ -775,6 +806,8 @@ export const ExtensionComponent = Schema.Struct({
   debugAdapter: Schema.optional(ExtensionDebugAdapterDeclaration),
   /** Present exactly for a Canvas export target. */
   canvasExport: Schema.optional(ExtensionCanvasExportDeclaration),
+  /** Present for a stored cloud machine target package; omitted on bundled first-party switches. */
+  cloudMachineTarget: Schema.optional(ExtensionCloudMachineTargetDeclaration),
   /** A data-only Code capability, with no executable module. */
   codeTool: Schema.optional(CodeToolContribution),
   /** Present exactly when `kind` is `theme`: colours as data, never code. */
@@ -960,6 +993,20 @@ export const ExtensionPackageManifest = Schema.Struct({
         if (component.entryPoint === undefined && component.configurationReference === undefined) {
           return false;
         }
+      } else if (component.kind === "cloud-machine-target") {
+        const stored = manifest.source.kind !== "bundled";
+        if (
+          stored &&
+          (component.entryPoint === undefined || component.cloudMachineTarget === undefined)
+        ) {
+          return false;
+        }
+        if (
+          !stored &&
+          (component.entryPoint !== undefined || component.cloudMachineTarget !== undefined)
+        ) {
+          return false;
+        }
       } else if (executable !== (component.entryPoint !== undefined)) {
         return false;
       }
@@ -984,6 +1031,9 @@ export const ExtensionPackageManifest = Schema.Struct({
       }
       if ((component.kind === "canvas-export-target") !== (component.canvasExport !== undefined))
         return false;
+      if (component.kind !== "cloud-machine-target" && component.cloudMachineTarget !== undefined) {
+        return false;
+      }
       if ((component.kind === "code-tool") !== (component.codeTool !== undefined)) return false;
       if ((component.kind === "theme") !== (component.theme !== undefined)) return false;
       if (component.kind === "theme" && component.declaredCapabilities.length > 0) return false;

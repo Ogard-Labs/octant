@@ -37,6 +37,7 @@ import type {
   ExtensionProcessStartInput,
   OutsideDriverProcessSandbox,
   CanvasExportProcessSandbox,
+  CloudMachineProcessSandbox,
 } from "./extensionSupervisor";
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 2_000;
@@ -121,7 +122,9 @@ async function startProcess(
       cwd: input.cwd,
       detached: process.platform !== "win32",
       env:
-        input.sandbox?.kind === "outside-driver" || input.sandbox?.kind === "canvas-export"
+        input.sandbox?.kind === "outside-driver" ||
+        input.sandbox?.kind === "canvas-export" ||
+        input.sandbox?.kind === "cloud-machine"
           ? outsideDriverEnvironment(input.sandbox)
           : { PATH: SAFE_PATH, ...input.env },
       shell: false,
@@ -304,7 +307,11 @@ async function prepareProcessLaunch(
   if (input.sandbox === undefined) {
     return { command: input.command, args: [...input.args] };
   }
-  if (input.sandbox.kind === "outside-driver" || input.sandbox.kind === "canvas-export") {
+  if (
+    input.sandbox.kind === "outside-driver" ||
+    input.sandbox.kind === "canvas-export" ||
+    input.sandbox.kind === "cloud-machine"
+  ) {
     return await prepareOutsideDriverLaunch(
       input,
       input.sandbox,
@@ -442,7 +449,7 @@ const OUTSIDE_DRIVER_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
  * fuses, and no flag, since the entry is the command line's one argument.
  */
 function outsideDriverEnvironment(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
     PATH: SAFE_PATH,
@@ -495,7 +502,7 @@ function outsideDriverRuntimeReadRoots(
  * driver process owner makes exactly such a folder for every start.
  */
 async function assertOwnTemporaryFolder(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   homeDirectory: string | undefined,
 ): Promise<void> {
   const folder = sandbox.temporaryDirectory;
@@ -535,7 +542,7 @@ function isInsideOrEqual(path: string, root: string): boolean {
  */
 async function prepareOutsideDriverLaunch(
   input: ExtensionProcessStartInput,
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
   homeDirectory: string | undefined,
@@ -552,13 +559,19 @@ async function prepareOutsideDriverLaunch(
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
   let args = input.args;
-  if (sandbox.kind === "canvas-export") {
-    if (args[0] !== sandbox.workerEntryPoint)
-      throw new Error("Canvas export bootstrap does not match its launch.");
+  if (sandbox.kind === "canvas-export" || sandbox.kind === "cloud-machine") {
+    if (args[0] !== sandbox.workerEntryPoint) {
+      throw new Error("Worker bootstrap does not match its launch.");
+    }
     // Bun enumerates the entry's directory before loading it. Stage only the
     // trusted bootstrap in the already-private scratch folder; never grant a
     // read of the host checkout to satisfy module discovery.
-    const stagedWorker = join(sandbox.temporaryDirectory, "canvas-export-bootstrap.mjs");
+    const stagedWorker = join(
+      sandbox.temporaryDirectory,
+      sandbox.kind === "canvas-export"
+        ? "canvas-export-bootstrap.mjs"
+        : "cloud-machine-bootstrap.mjs",
+    );
     await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
     await chmod(stagedWorker, 0o400);
     args = [stagedWorker, ...args.slice(1)];
