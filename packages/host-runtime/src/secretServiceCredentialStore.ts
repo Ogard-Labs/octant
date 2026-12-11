@@ -59,6 +59,12 @@ export const SECRET_SERVICE_WEB_SEARCH_CREDENTIAL_ATTRIBUTE = "octant.web-search
  */
 export const SECRET_SERVICE_THREAD_SECRET_CREDENTIAL_ATTRIBUTE =
   "octant.thread-secret-credentials.v1";
+/**
+ * The API keys a person gives a cloud machine target plugin, keyed by the cloud
+ * credential reference. A person may replace one.
+ */
+export const SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE =
+  "octant.cloud-machine-credentials.v1";
 const NAMESPACES = {
   provider: { attribute: SECRET_SERVICE_ATTRIBUTE, label: "Octant provider credential" },
   "replica-device-key": {
@@ -96,6 +102,10 @@ const NAMESPACES = {
   "thread-secret-credential": {
     attribute: SECRET_SERVICE_THREAD_SECRET_CREDENTIAL_ATTRIBUTE,
     label: "Octant thread secret",
+  },
+  "cloud-machine-credential": {
+    attribute: SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE,
+    label: "Octant cloud machine key",
   },
 } as const;
 export type SecretServiceNamespace = keyof typeof NAMESPACES;

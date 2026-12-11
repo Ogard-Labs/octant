@@ -57,7 +57,10 @@ import { Schema } from "effect";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ResearchRouter } from "../chat/research/researchRouter";
 import { WebSearchSettingsService } from "../webSearch/webSearchSettingsService";
-import { makeWebSearchCredentialBrokerClient } from "../providers/credentialBrokerClient";
+import {
+  makeCloudMachineCredentialBrokerClient,
+  makeWebSearchCredentialBrokerClient,
+} from "../providers/credentialBrokerClient";
 import { ThreadWorkService } from "../chat/threadWorkService";
 import {
   codeTurnAutoApproveReader,
@@ -145,6 +148,7 @@ import {
 } from "../serverProjects/serverResources";
 import { createServerProjectRouteHandler } from "../serverProjects/serverProjectRoutes";
 import { CloudMachineService } from "../cloudMachines/cloudMachineService";
+import { createCloudMachineCredentialHandles } from "../cloudMachines/cloudMachineHttpsPort";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
@@ -387,9 +391,22 @@ export function wireHarness(deps: HarnessDependencies) {
   });
   // Machines in the person's own cloud account, each bound as a server
   // Project. Targets arrive only from cloud machine target plugins the person
-  // installed, trusted and enabled; no such plugin ships and no stored package
-  // may run one yet, so the list is empty and nothing is created. Octant runs
-  // no machines of its own to fall back to.
+  // installed, trusted and enabled; Octant runs no machines of its own to fall
+  // back to.
+  const cloudMachineCredentials =
+    options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+      ? undefined
+      : makeCloudMachineCredentialBrokerClient({
+          url: options.credentialBrokerUrl,
+          token: options.credentialBrokerToken,
+        });
+  const cloudMachineHandles =
+    cloudMachineCredentials === undefined
+      ? undefined
+      : createCloudMachineCredentialHandles({
+          store: cloudMachineCredentials,
+          uuid: randomUUID,
+        });
   const cloudMachines = new CloudMachineService({
     journal: persistence.journal,
     personActor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -397,7 +414,20 @@ export function wireHarness(deps: HarnessDependencies) {
     clock: () => new Date().toISOString(),
     now: Date.now,
     targets: () => [],
-    credentialHandle: async () => undefined,
+    credentialHandle: async (input) => cloudMachineHandles?.issue(input),
+    ...(cloudMachineHandles === undefined
+      ? {}
+      : { releaseCredentialHandle: (handle) => cloudMachineHandles.release(handle) }),
+    ...(cloudMachineCredentials === undefined
+      ? {}
+      : {
+          storeCredential: async (credential) => {
+            const reference = randomUUID();
+            await cloudMachineCredentials.set(reference, credential);
+            return reference;
+          },
+        }),
+    ...(serverSshKeys === undefined ? {} : { sshKeys: serverSshKeys }),
     servers: shieldServerStore,
     projects: serverProjectStore,
   });
