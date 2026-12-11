@@ -82,8 +82,8 @@ function presetName(title: string): string {
 }
 
 /** Every stored dial travels with every kind, so a switch between a
- * built-in, a photo, and none never loses one. */
-function carry(background: AppBackground) {
+ * built-in, a photo, and none never loses one or leaks kind-specific IDs. */
+export function carryAppBackgroundTuning(background: AppBackground) {
   return {
     patternEnabled: background.patternEnabled,
     patternOpacity: background.patternOpacity,
@@ -110,6 +110,8 @@ function carry(background: AppBackground) {
       : { characterPattern: background.characterPattern }),
   };
 }
+
+const carry = carryAppBackgroundTuning;
 
 /** Ready-made sets for the character field; the first is what it draws by default. */
 const STARTER_SETS = [

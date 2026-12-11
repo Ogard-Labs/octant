@@ -11,7 +11,10 @@ import {
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { THEME_PRESETS } from "@octant/theme";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import {
+  carryAppBackgroundTuning,
+  type BackgroundImageLibrary,
+} from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -385,7 +388,7 @@ export function ThemeAppearanceEditor(props: {
                     if (selected === "plain" && !backdropPlain) {
                       void theme.applyPatch({
                         appBackground: {
-                          ...draft.appBackground,
+                          ...carryAppBackgroundTuning(draft.appBackground),
                           kind: "none",
                         },
                       });

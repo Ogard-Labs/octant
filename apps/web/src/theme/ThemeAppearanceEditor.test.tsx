@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  DEFAULT_THEME_SETTINGS,
+  decodeAppBackground,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { PluginThemesContext } from "./pluginThemes";
@@ -514,5 +518,91 @@ describe("handing the theme to a project outside Octant", () => {
       ":root { --octant-workspace: #1e1e1e; }",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("not-a-role");
+  });
+
+  it("strips photo and preset identifiers when switching Start-screen backdrop to Plain", async () => {
+    const user = userEvent.setup();
+    const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
+    const photoBackground = decodeAppBackground({
+      kind: "photo",
+      backgroundId: "00000000-0000-4000-8000-000000000401",
+      scope: "everywhere",
+      coversSidebar: true,
+    });
+    const builtinBackground = decodeAppBackground({
+      kind: "builtin",
+      presetId: "soft-glow",
+      scope: "welcome",
+    });
+    const picturePixelsBackground = decodeAppBackground({
+      kind: "pixels",
+      scene: "picture",
+      backgroundId: "00000000-0000-4000-8000-000000000402",
+      scope: "welcome",
+    });
+
+    const { rerender } = render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromPhoto = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromPhoto).toBeDefined();
+    expect(decodeAppBackground(fromPhoto)).toMatchObject({
+      kind: "none",
+      scope: "everywhere",
+      coversSidebar: true,
+    });
+    expect(fromPhoto).not.toHaveProperty("backgroundId");
+
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromBuiltin = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromBuiltin).toBeDefined();
+    expect(decodeAppBackground(fromBuiltin)).toMatchObject({
+      kind: "none",
+      scope: "welcome",
+    });
+    expect(fromBuiltin).not.toHaveProperty("presetId");
+
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromPixels = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromPixels).toBeDefined();
+    expect(decodeAppBackground(fromPixels)).toMatchObject({
+      kind: "none",
+      scope: "welcome",
+    });
+    expect(fromPixels).not.toHaveProperty("backgroundId");
   });
 });
