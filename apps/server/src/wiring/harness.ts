@@ -147,6 +147,15 @@ import {
   type ServerResourceRead,
 } from "../serverProjects/serverResources";
 import { createServerProjectRouteHandler } from "../serverProjects/serverProjectRoutes";
+import { BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID } from "@octant/plugin-host/first-party-plugins";
+import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
+import {
+  BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+  BOAT_CLOUD_MACHINE_HOSTS,
+  BOAT_CLOUD_MACHINE_TARGET_ID,
+  createBoatCloudMachineTarget,
+} from "../plugins/boatCloudMachine/boatCloudMachineTarget";
+import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { CloudMachineService } from "../cloudMachines/cloudMachineService";
 import { createCloudMachineCredentialHandles } from "../cloudMachines/cloudMachineHttpsPort";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
@@ -199,6 +208,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     ProvidersWiring,
     | "configuredDriverOptions"
     | "effectiveSkills"
+    | "extensionApiService"
     | "nativeHarnessLeadFallback"
     | "nativeHarnessProviderSearchGrants"
     | "nativeHarnessTranscripts"
@@ -258,6 +268,7 @@ export function wireHarness(deps: HarnessDependencies) {
     configuredDriverOptions,
     contextHarness,
     contributeChildTools,
+    extensionApiService,
     externalContentIngestionStore,
     goalService,
     nativeHarnessApprovals,
@@ -407,13 +418,41 @@ export function wireHarness(deps: HarnessDependencies) {
           store: cloudMachineCredentials,
           uuid: randomUUID,
         });
+  const boatCloudMachineTarget =
+    cloudMachineHandles === undefined
+      ? undefined
+      : createBoatCloudMachineTarget({
+          https: cloudMachineHandles.createPort({
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            hosts: () => BOAT_CLOUD_MACHINE_HOSTS,
+          }),
+          idempotencyKey: randomUUID,
+        });
   const cloudMachines = new CloudMachineService({
     journal: persistence.journal,
     personActor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     now: Date.now,
-    targets: () => [],
+    targets: () =>
+      boatCloudMachineTarget === undefined
+        ? []
+        : offeredCloudMachineTargets([
+            {
+              targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+              displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+              facts: {
+                installed: true,
+                trusted: true,
+                enabled: isFirstPartyIntegrationEffective(
+                  extensionApiService.snapshot(),
+                  BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+                  { missingRow: "effective" },
+                ),
+              },
+              target: boatCloudMachineTarget,
+            },
+          ]),
     credentialHandle: async (input) => cloudMachineHandles?.issue(input),
     ...(cloudMachineHandles === undefined
       ? {}

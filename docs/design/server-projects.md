@@ -1138,10 +1138,29 @@ lists the machine. Destroy's confirmation is host-issued and bound to one
 machine, rather than a flag in the request, so a replayed or forged request
 cannot stand in for the person's answer.
 
+- **Bundled Boat.dev target (`octant.boat/cloud-machine`).** Octant ships a
+  switchable first-party `cloud-machine-target` plugin for Boat.dev
+  (`boat-cloud-machine` in Settings › Extensions, on by default on macOS,
+  Linux, and Windows when the credential broker is available, withheld
+  immediately when switched off). It creates a Boat.dev Ubuntu cloud computer
+  with `snapshots: true` (sizes `small`, `default`, `large`, `xlarge`; stock
+  `ubuntu-24.04`/`default` or a saved snapshot `snapshot:<name>` / `bsh_...`;
+  region `auto`/`default`; optional `setupScript`; automatic fallback from
+  `ttlSeconds: null` to `7200` on 7-day trial accounts), waits for `ready`,
+  authorizes the machine's `octant-key` via `POST /sandboxes/{id}/sshkey`
+  (re-authorizing on resume), pins Boat's API-reported SSH host key, and
+  deletes with `X-Ascii-Confirm-Delete` plus deletion-operation polling. Because
+  Boat's API does not report an hourly rate per sandbox, `costPerHour` stays
+  absent. Once bound as a Code or Work Server Project (typically `/home/user`),
+  Octant Harness, Codex, or Claude Code runs directly on the Boat VM over the
+  pinned `octant-key` SSH connection. Live account verification (create, run an
+  agent turn, suspend/resume, destroy) stays separate from the recorded-API
+  unit tests.
+
 **Not built yet** (next slice):
 
-- The first real target plugin for one cloud provider, and a launch class that
-  confines third-party stored packages needing a cloud provider's network.
+- A launch class that confines third-party stored packages needing a cloud
+  provider's network.
 - Waking a suspended machine when the person opens its Project.
 
 ## Person-operated dev-server previews
