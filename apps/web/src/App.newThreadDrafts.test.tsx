@@ -1,8 +1,23 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatClientFailure } from "@octant/client-runtime/chat-client";
+import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
 import { applyWorkspaceOperation } from "@octant/domain";
-import { decodeProjectId, type ProjectBootstrap } from "@octant/contracts/projects";
+import {
+  decodeWorkThread,
+  decodeWorkThreadId,
+  type AggregateVersion,
+  type WorkThread,
+} from "@octant/contracts";
+import {
+  decodeBindingRevisionId,
+  decodeProjectId,
+  type ProjectBootstrap,
+  type ProjectCommand,
+  type ProjectCommandResult,
+  type ProjectId,
+  type WorkProject,
+} from "@octant/contracts/projects";
 import type { ShellBootstrap } from "@octant/contracts/shell";
 import { decodeWindowId } from "@octant/contracts/shell";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,15 +28,20 @@ import {
   chats,
   client,
   codes,
+  contextClient,
   credentialHostOperations,
+  hostClient,
   projectBootstrap,
   projectId,
   projectWindowCapability,
   projects,
   providers,
+  providersWithToolModel,
   windowId,
+  workProjectId,
   workProjects,
   workShellBootstrap,
+  workThreadId,
 } from "./App.test-fixtures";
 import type { ComposerStashDraft, ComposerStashLocation } from "./composer/composerStashDraft";
 import type { OctantHostBridge } from "./shell/hostBridge";
@@ -1116,5 +1136,466 @@ describe("a prompt link and an open draft", () => {
 
     expect(card).not.toBeInTheDocument();
     expect(composer).toHaveValue("My own draft");
+  });
+});
+
+describe("Work scratch folders and Turn into project", () => {
+  const defaultWorkProjectId = decodeProjectId("00000000-0000-4000-8000-000000000841");
+  const scratchProjectId = decodeProjectId("00000000-0000-4000-8000-000000000842");
+  const scratchBindingRevisionId = decodeBindingRevisionId("30000000-0000-4000-8000-000000000842");
+  const existingDefaultThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000843");
+  const scratchThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000844");
+
+  function workUnboundShellBootstrap(): ShellBootstrap {
+    const value = bootstrap();
+    return {
+      ...value,
+      workspace: applyWorkspaceOperation(value.workspace, {
+        kind: "set-active-mode",
+        mode: "work",
+      }),
+    };
+  }
+
+  function workProjectSummary(
+    overrides: Partial<Extract<ProjectBootstrap["active"][number], { readonly type: "work" }>>,
+  ): Extract<ProjectBootstrap["active"][number], { readonly type: "work" }> {
+    return {
+      id: workProjectId,
+      type: "work",
+      name: "Strategy Docs",
+      lifecycle: "active",
+      pinned: true,
+      rank: "0/1" as ProjectBootstrap["active"][number]["rank"],
+      version: 1 as AggregateVersion,
+      createdAt: "2026-07-26T09:00:00.000Z" as ProjectBootstrap["active"][number]["createdAt"],
+      updatedAt: "2026-07-26T09:00:00.000Z" as ProjectBootstrap["active"][number]["updatedAt"],
+      binding: { canonicalRoot: "/Users/example/Documents/strategy-docs" },
+      bindingRevisionId: decodeBindingRevisionId("30000000-0000-4000-8000-000000000001"),
+      ...overrides,
+    };
+  }
+
+  function makeWorkThread(
+    id: ReturnType<typeof decodeWorkThreadId>,
+    boundProjectId: ProjectId,
+    title: string,
+  ): WorkThread {
+    return decodeWorkThread({
+      id,
+      projectId: boundProjectId,
+      title,
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001",
+      modelId: "gpt-5",
+      bindingRevisionId: scratchBindingRevisionId,
+      workingDirectory: ".",
+      version: 1,
+      createdAt: "2026-07-26T09:45:00.000Z",
+      updatedAt: "2026-07-26T09:45:00.000Z",
+    });
+  }
+
+  function makeWorkClients(initialThreads: ReadonlyArray<WorkThread> = []) {
+    const threads = [...initialThreads];
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [...threads] })),
+      navigation: vi.fn(async () => ({
+        threads: threads.map((thread) => ({
+          threadId: thread.id,
+          projectId: thread.projectId,
+          title: thread.title,
+          lifecycle: thread.lifecycle,
+          updatedAt: thread.updatedAt,
+          unread: false,
+        })),
+        runtime: [],
+      })),
+      execute: vi.fn(
+        async (command: {
+          readonly kind: string;
+          readonly projectId?: ProjectId;
+          readonly title?: string;
+        }) => {
+          if (command.kind === "create-work-thread" && command.projectId !== undefined) {
+            const created = makeWorkThread(
+              workThreadId,
+              command.projectId,
+              command.title ?? "Untitled",
+            );
+            threads.push(created);
+            return { kind: "thread-created" as const, thread: created };
+          }
+          throw new Error(`Unhandled work thread command ${command.kind}`);
+        },
+      ),
+      queryBoard: vi.fn(async () => ({ cards: [] })),
+      searchTranscript: vi.fn(async () => ({ hits: [], truncated: false })),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi.fn(async () => ({ kind: "accepted", turn: { status: "accepted" } })),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+    return { workThreadClient, workTurnClient };
+  }
+
+  it("starts a Work thread with No project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "work");
+    const activeProjects: ProjectBootstrap["active"][number][] = [workProjectSummary({})];
+    const scratchWarning = "Scratch root sits inside a Git repository; Work will ignore Git here.";
+    const createScratchProject = vi.fn(
+      async (input: {
+        readonly projectId: ProjectId;
+        readonly title: string;
+      }): Promise<{ readonly project: WorkProject; readonly warning: string }> => {
+        const scratchSummary = workProjectSummary({
+          id: input.projectId,
+          name: input.title,
+          origin: "scratch",
+          rank: "0/2" as ProjectBootstrap["active"][number]["rank"],
+          binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-plan-offsite" },
+          bindingRevisionId: scratchBindingRevisionId,
+        });
+        activeProjects.push(scratchSummary);
+        return {
+          project: {
+            id: input.projectId,
+            type: "work",
+            name: input.title,
+            origin: "scratch",
+            lifecycle: "active",
+            pinned: false,
+            rank: scratchSummary.rank,
+            version: 1 as AggregateVersion,
+            createdAt: scratchSummary.createdAt,
+            updatedAt: scratchSummary.updatedAt,
+            binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-plan-offsite" },
+            bindingHistory: [
+              {
+                revisionId: scratchBindingRevisionId,
+                revision: 1,
+                currentBinding: {
+                  canonicalRoot: "/Users/example/Octant/Work/2026-12-11-plan-offsite",
+                },
+                actor: {
+                  kind: "local-user",
+                  actorId: "00000000-0000-4000-8000-000000000812" as never,
+                },
+                changedAt: scratchSummary.createdAt,
+              },
+            ],
+          },
+          warning: scratchWarning,
+        };
+      },
+    );
+    const baseProjects = workProjects();
+    const projectClient: ProjectClient = {
+      ...baseProjects,
+      bootstrap: vi.fn(async () => ({
+        active: [...activeProjects],
+        archived: [],
+        availability: activeProjects.map((project) => ({
+          projectId: project.id,
+          observedAt: project.updatedAt,
+          status: "available" as const,
+        })),
+        memory: [],
+      })),
+      createScratchProject,
+    };
+    const { workThreadClient, workTurnClient } = makeWorkClients();
+
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectClient}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workUnboundShellBootstrap())}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    // Open New thread list and pick No project.
+    await pressCompose(user, "New thread");
+    const projectDialog = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(projectDialog).getByRole("option", { name: /No project/i }));
+
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Plan offsite agenda");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+
+    await waitFor(() => expect(createScratchProject).toHaveBeenCalledOnce());
+    const scratchArg = createScratchProject.mock.calls[0]?.[0];
+    expect(scratchArg?.title).toBe("Plan offsite agenda");
+    expect(projectClient.executeProject).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ensure-default-project" }),
+    );
+    expect(workThreadClient.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "create-work-thread",
+        projectId: scratchArg?.projectId,
+        bindingRevisionId: scratchBindingRevisionId,
+        title: "Plan offsite agenda",
+      }),
+    );
+
+    // Non-blocking warning surfaces in the opened thread notice without blocking start.
+    expect(await screen.findByText(scratchWarning)).toBeVisible();
+
+    // The scratch Project stays hidden from New thread's Project picker.
+    await pressCompose(user, "New thread");
+    const nextDialog = await screen.findByRole("dialog", { name: "Start a thread in" });
+    expect(within(nextDialog).getByRole("option", { name: /Strategy Docs/ })).toBeVisible();
+    expect(within(nextDialog).queryByRole("option", { name: /Plan offsite agenda/ })).toBeNull();
+  });
+
+  it("groups scratch-Project threads under No Project, keeps default-folder Projects intact, promotes via Turn into project with Git, and surfaces promotion refusals without mutating state", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "work");
+    const defaultFolderProject = workProjectSummary({
+      id: defaultWorkProjectId,
+      name: "Work",
+      origin: "default-folder",
+      rank: "0/1" as ProjectBootstrap["active"][number]["rank"],
+      binding: { canonicalRoot: "/Users/example/Octant/Work" },
+    });
+    const scratchSummary = workProjectSummary({
+      id: scratchProjectId,
+      name: "Draft Q3 launch brief",
+      origin: "scratch",
+      pinned: false,
+      rank: "0/2" as ProjectBootstrap["active"][number]["rank"],
+      binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-draft-q3-launch-brief" },
+      bindingRevisionId: scratchBindingRevisionId,
+    });
+    const activeProjects: ProjectBootstrap["active"][number][] = [
+      defaultFolderProject,
+      scratchSummary,
+    ];
+    let shouldRefusePromote = true;
+    const executedCommands: ProjectCommand[] = [];
+    const promoteScratchProject = vi.fn(
+      async (input: {
+        readonly projectId: ProjectId;
+        readonly expectedVersion: AggregateVersion;
+        readonly name: string;
+        readonly initializeGit?: true;
+      }): Promise<WorkProject> => {
+        if (shouldRefusePromote) {
+          throw new ProjectClientFailure({
+            category: "invalid",
+            message: "git init failed: directory is read-only.",
+          });
+        }
+        const index = activeProjects.findIndex(
+          (candidate) => String(candidate.id) === String(input.projectId),
+        );
+        const promotedSummary = workProjectSummary({
+          id: input.projectId,
+          name: input.name,
+          version: 2 as AggregateVersion,
+          rank: "0/2" as ProjectBootstrap["active"][number]["rank"],
+          binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-draft-q3-launch-brief" },
+          bindingRevisionId: scratchBindingRevisionId,
+        });
+        if (index >= 0) activeProjects[index] = promotedSummary;
+        return {
+          id: input.projectId,
+          type: "work",
+          name: input.name,
+          lifecycle: "active",
+          pinned: false,
+          rank: promotedSummary.rank,
+          version: 2 as AggregateVersion,
+          createdAt: promotedSummary.createdAt,
+          updatedAt: promotedSummary.updatedAt,
+          binding: promotedSummary.binding,
+          bindingHistory: [
+            {
+              revisionId: scratchBindingRevisionId,
+              revision: 1,
+              currentBinding: promotedSummary.binding,
+              actor: {
+                kind: "local-user",
+                actorId: "00000000-0000-4000-8000-000000000812" as never,
+              },
+              changedAt: promotedSummary.createdAt,
+            },
+          ],
+        };
+      },
+    );
+    const baseProjects = workProjects();
+    const projectClient: ProjectClient = {
+      ...baseProjects,
+      bootstrap: vi.fn(async () => ({
+        active: [...activeProjects],
+        archived: [],
+        availability: activeProjects.map((project) => ({
+          projectId: project.id,
+          observedAt: project.updatedAt,
+          status: "available" as const,
+        })),
+        memory: [],
+      })),
+      executeProject: vi.fn(async (command: ProjectCommand): Promise<ProjectCommandResult> => {
+        executedCommands.push(command);
+        if (command.kind === "change-work-project-developer-tools") {
+          const index = activeProjects.findIndex(
+            (candidate) => String(candidate.id) === String(command.projectId),
+          );
+          const current = index >= 0 ? activeProjects[index] : undefined;
+          if (current?.type === "work") {
+            const developerTools = {
+              enabled: command.enabled,
+              changedBy: {
+                kind: "local-user" as const,
+                actorId: "00000000-0000-4000-8000-000000000812" as never,
+              },
+              changedAt: current.updatedAt,
+            };
+            activeProjects[index] = {
+              ...current,
+              version: 3 as AggregateVersion,
+              developerTools,
+            };
+            return {
+              kind: "work-project-developer-tools-changed",
+              project: {
+                id: current.id,
+                type: "work",
+                name: current.name,
+                lifecycle: "active",
+                pinned: current.pinned,
+                rank: current.rank,
+                version: 3 as AggregateVersion,
+                createdAt: current.createdAt,
+                updatedAt: current.updatedAt,
+                developerTools,
+                binding: current.binding,
+                bindingHistory: [
+                  {
+                    revisionId: scratchBindingRevisionId,
+                    revision: 1,
+                    currentBinding: current.binding,
+                    actor: {
+                      kind: "local-user",
+                      actorId: "00000000-0000-4000-8000-000000000812" as never,
+                    },
+                    changedAt: current.createdAt,
+                  },
+                ],
+              },
+            };
+          }
+        }
+        return baseProjects.executeProject(command);
+      }),
+      promoteScratchProject,
+    };
+    const { workThreadClient, workTurnClient } = makeWorkClients([
+      makeWorkThread(existingDefaultThreadId, defaultWorkProjectId, "Existing default thread"),
+      makeWorkThread(scratchThreadId, scratchProjectId, "Draft Q3 launch brief"),
+    ]);
+
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectClient}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workUnboundShellBootstrap())}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    // Existing default-folder Work Project stays intact; scratch thread groups under No Project.
+    const sidebar = await screen.findByRole("complementary");
+    expect(await within(sidebar).findByRole("button", { name: /Collapse Work/ })).toBeVisible();
+    const defaultThreadButton = within(sidebar).getByRole("button", {
+      name: /^Existing default thread/,
+    });
+    expect(defaultThreadButton).toBeVisible();
+    expect(within(sidebar).getByRole("button", { name: /Collapse No Project/ })).toBeVisible();
+    const scratchThreadButton = within(sidebar).getByRole("button", {
+      name: /^Draft Q3 launch brief/,
+    });
+    expect(scratchThreadButton).toBeVisible();
+
+    // Ordinary Work Project thread does not offer Turn into project.
+    const defaultRow = defaultThreadButton.closest(".sidebar-navigation__thread-row");
+    if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread row");
+    await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Turn into project…" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    // Scratch thread offers Turn into project.
+    const scratchRow = scratchThreadButton.closest(".sidebar-navigation__thread-row");
+    if (!(scratchRow instanceof HTMLElement)) throw new Error("Expected scratch thread row");
+    await user.click(within(scratchRow).getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Turn into project…" }));
+    await act(() => vi.dynamicImportSettled());
+
+    const dialog = await screen.findByRole("dialog", { name: "Turn into project" });
+    const nameInput = within(dialog).getByLabelText("Project name");
+    expect(nameInput).toHaveValue("Draft Q3 launch brief");
+    const gitCheckbox = within(dialog).getByRole("checkbox", { name: "Initialise Git" });
+    expect(gitCheckbox).not.toBeChecked();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "Q3 Launch");
+    await user.click(gitCheckbox);
+    await user.click(within(dialog).getByRole("button", { name: "Turn into project" }));
+
+    // Refusal is surfaced inline without closing the dialog or mutating sidebar grouping.
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "git init failed: directory is read-only.",
+    );
+    expect(within(sidebar).queryByRole("button", { name: /Collapse Q3 Launch/ })).toBeNull();
+
+    // Retry succeeds: promotes the scratch Project, enables Developer tools at the promoted version,
+    // and moves the thread into the new named Work Project out of No Project.
+    shouldRefusePromote = false;
+    await user.click(within(dialog).getByRole("button", { name: "Turn into project" }));
+
+    await waitFor(() =>
+      expect(promoteScratchProject).toHaveBeenLastCalledWith({
+        projectId: scratchProjectId,
+        expectedVersion: 1,
+        name: "Q3 Launch",
+        initializeGit: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(executedCommands).toContainEqual({
+        kind: "change-work-project-developer-tools",
+        projectId: scratchProjectId,
+        expectedVersion: 2,
+        enabled: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Turn into project" })).toBeNull(),
+    );
+    expect(
+      await within(sidebar).findByRole("button", { name: /Collapse Q3 Launch/ }),
+    ).toBeVisible();
+    expect(within(sidebar).queryByRole("button", { name: /Collapse No Project/ })).toBeNull();
+    expect(within(sidebar).getByRole("button", { name: /^Draft Q3 launch brief/ })).toBeVisible();
   });
 });

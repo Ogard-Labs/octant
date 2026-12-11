@@ -107,6 +107,7 @@ import {
   type ComposerProjectGithubSource,
   type ComposerProjectEntry,
 } from "../projects/ComposerProjectSelector";
+import { isScratchProject } from "../projects/scratchProject";
 import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -252,6 +253,11 @@ export interface DraftThreadWorkspaceProps {
    * under it. Both present is what puts the "No Project" row in the menu.
    */
   readonly defaultFolder?: string;
+  /**
+   * Whether Work starts a No project thread in its own scratch folder on send
+   * rather than provisioning the shared default Work Project up front.
+   */
+  readonly workScratchFolders?: boolean;
   /**
    * Whether Code may start a thread without a Project. Work always may; Code
    * has its own switch beside the Git requirement, because the default folder
@@ -607,6 +613,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           (props.mode === "chat" || props.mode === "code" || props.mode === "work") &&
           project.type === props.mode &&
           project.lifecycle === "active" &&
+          !isScratchProject(project) &&
           props.availabilityByProject?.get(project.id)?.status !== "unavailable",
       ),
     [props.availabilityByProject, props.mode, props.projects],
@@ -638,8 +645,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             selectedProjectLabel ??
             "Selected Project",
         };
+  const scratchFolderEntry: ComposerProjectEntry | undefined =
+    props.mode === "work" && props.workScratchFolders === true
+      ? { kind: "scratch-folder" }
+      : undefined;
   const defaultFolderEntry =
-    props.defaultFolder !== undefined && props.onEnsureDefaultProject !== undefined
+    scratchFolderEntry === undefined &&
+    props.defaultFolder !== undefined &&
+    props.onEnsureDefaultProject !== undefined
       ? ({
           kind: "default-folder" as const,
           rootPath: joinDefaultFolderDisplayPath(
@@ -667,6 +680,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     ...(props.mode === "chat"
       ? [{ kind: "unfiled" as const }]
       : [
+          ...(scratchFolderEntry === undefined ? [] : [scratchFolderEntry]),
           ...(defaultFolderEntry === undefined ? [] : [defaultFolderEntry]),
           { kind: "add-folder" as const },
         ]),
@@ -875,7 +889,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             if (entry.kind === "saved-project" || entry.kind === "server-project") {
               selectProject(entry.projectId);
               setSelectedProjectLabel(entry.displayName);
-            } else if (entry.kind === "unfiled") {
+            } else if (entry.kind === "unfiled" || entry.kind === "scratch-folder") {
               selectUnfiled();
             } else if (
               entry.kind === "default-folder" &&
@@ -1123,6 +1137,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     return (
       <WelcomeProjectPickerContext.Provider value={openProjectList}>
         <WorkComposerAdapter
+          {...(props.workScratchFolders === true ? { allowNoProject: true } : {})}
           {...(promptRequest === undefined ? {} : { promptRequest })}
           {...(footNode === null ? {} : { foot: footNode })}
           {...hostSelectorBinding}

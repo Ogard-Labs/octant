@@ -24,7 +24,7 @@ export interface ActiveWorkProject {
 export function activeWorkProject(project: ProjectSummary | undefined): {
   readonly project?: ActiveWorkProject;
 } {
-  if (project === undefined) return {};
+  if (project === undefined || (project.type === "work" && project.origin === "scratch")) return {};
   return {
     project: {
       id: String(project.id),

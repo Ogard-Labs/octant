@@ -14,6 +14,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { Folder } from "../ui/icons";
 import { ProjectIcon } from "./ProjectIcon";
+import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "./scratchProject";
 
 export type MoveThreadOutcome =
   | { readonly status: "ok" }
@@ -105,6 +106,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
     (project) =>
       project.type === props.mode &&
       project.lifecycle === "active" &&
+      !isScratchProject(project) &&
       String(project.id) !== props.currentProjectId,
   );
 
@@ -239,7 +241,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         <p>
           {current === undefined
             ? `There is no other ${kind.project} to move this ${kind.noun} into.`
-            : `This thread belongs to “${current.name}”. There is no other ${kind.project} to move this ${kind.noun} into.`}
+            : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. There is no other ${kind.project} to move this ${kind.noun} into.`}
         </p>
       ) : (
         <ul aria-label={`${kind.project}s`} className="move-thread__list">

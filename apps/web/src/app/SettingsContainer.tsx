@@ -9,6 +9,7 @@ import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { useProjectController } from "../projects/useProjectController";
+import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import type { useDiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import { UsageWorkspace } from "../shell/deferredSurfaces";
@@ -215,7 +216,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     const names = new Map<string, string>();
     for (const instance of providerController.instances)
       names.set(`provider/${instance.id}`, instance.displayName);
-    for (const project of allProjects) names.set(`project/${project.id}`, project.name);
+    for (const project of allProjects) {
+      names.set(
+        `project/${project.id}`,
+        isScratchProject(project) ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
+      );
+    }
     for (const thread of chatThreads ?? []) names.set(`chat-thread/${thread.id}`, thread.title);
     for (const thread of workThreads ?? []) names.set(`work-thread/${thread.id}`, thread.title);
     for (const thread of codeThreads ?? []) names.set(`code-thread/${thread.id}`, thread.title);
@@ -353,7 +359,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...allProjects
-          .filter((project) => project.type !== "chat")
+          .filter((project) => project.type !== "chat" && !isScratchProject(project))
           .map((project) => ({
             id: String(project.id),
             label: `Project · ${project.name}`,

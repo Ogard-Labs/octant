@@ -358,6 +358,161 @@ describe("ProjectClient", () => {
       results: [{ folderId, status: "created", projectId, name: "widget" }],
     });
   });
+
+  it("creates a scratch project and preserves any non-blocking warning from the host", async () => {
+    const scratchProject = {
+      id: projectId,
+      type: "work" as const,
+      name: "Plan the trip",
+      origin: "scratch" as const,
+      binding: {
+        canonicalRoot: "/Users/example/.octant/scratch/2026-12-11-plan-the-trip-00000000",
+      },
+      bindingHistory: [
+        {
+          revisionId: "00000000-0000-4000-8000-000000000811",
+          revision: 1,
+          currentBinding: {
+            canonicalRoot: "/Users/example/.octant/scratch/2026-12-11-plan-the-trip-00000000",
+          },
+          actor: {
+            kind: "local-user" as const,
+            actorId: "00000000-0000-4000-8000-000000000001",
+          },
+          changedAt: "2026-12-11T10:00:00.000Z",
+        },
+      ],
+      lifecycle: "active" as const,
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: "2026-12-11T10:00:00.000Z",
+      updatedAt: "2026-12-11T10:00:00.000Z",
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      expect(body).toEqual({
+        kind: "create-scratch-project",
+        projectId,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Plan the trip",
+      });
+      return Response.json({
+        kind: "scratch-project-created",
+        project: scratchProject,
+        warning: "This thread's folder is inside a Git repository on this computer.",
+      });
+    });
+    const client = createProjectClient({
+      baseUrl: "http://127.0.0.1:13773",
+      fetch,
+      windowCapability: capability,
+    });
+
+    const created = await client.createScratchProject?.({
+      projectId,
+      hostId: "local" as never,
+      title: "Plan the trip",
+    });
+
+    expect(created).toMatchObject({
+      project: { id: projectId, type: "work", origin: "scratch", name: "Plan the trip" },
+      warning: "This thread's folder is inside a Git repository on this computer.",
+    });
+  });
+
+  it("promotes a scratch project with optional git initialization and surfaces host refusals", async () => {
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const promotedProject = {
+      id: projectId,
+      type: "work" as const,
+      name: "Trip",
+      binding: {
+        canonicalRoot: "/Users/example/.octant/scratch/2026-12-11-plan-the-trip-00000000",
+      },
+      bindingHistory: [
+        {
+          revisionId: "00000000-0000-4000-8000-000000000811",
+          revision: 1,
+          currentBinding: {
+            canonicalRoot: "/Users/example/.octant/scratch/2026-12-11-plan-the-trip-00000000",
+          },
+          actor: {
+            kind: "local-user" as const,
+            actorId: "00000000-0000-4000-8000-000000000001",
+          },
+          changedAt: "2026-12-11T10:00:00.000Z",
+        },
+      ],
+      lifecycle: "active" as const,
+      pinned: false,
+      rank: "0/1",
+      version: 2,
+      createdAt: "2026-12-11T10:00:00.000Z",
+      updatedAt: "2026-12-11T10:05:00.000Z",
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      sentBodies.push(body);
+      if (body.name === "Refused") {
+        return Response.json(
+          { category: "unavailable", message: "git init failed in the folder." },
+          { status: 503 },
+        );
+      }
+      return Response.json({
+        kind: "scratch-project-promoted",
+        project: promotedProject,
+      });
+    });
+    const client = createProjectClient({
+      baseUrl: "http://127.0.0.1:13773",
+      fetch,
+      windowCapability: capability,
+    });
+
+    const plain = await client.promoteScratchProject?.({
+      projectId,
+      expectedVersion: 1 as never,
+      name: "Trip",
+      initializeGit: false,
+    });
+    expect(plain?.origin).toBeUndefined();
+    expect(plain?.name).toBe("Trip");
+    expect(sentBodies[0]).toEqual({
+      kind: "promote-scratch-project",
+      projectId,
+      expectedVersion: 1,
+      name: "Trip",
+    });
+
+    await client.promoteScratchProject?.({
+      projectId,
+      expectedVersion: 1 as never,
+      name: "Trip",
+      initializeGit: true,
+    });
+    expect(sentBodies[1]).toEqual({
+      kind: "promote-scratch-project",
+      projectId,
+      expectedVersion: 1,
+      name: "Trip",
+      initializeGit: true,
+    });
+
+    await expect(
+      client.promoteScratchProject?.({
+        projectId,
+        expectedVersion: 1 as never,
+        name: "Refused",
+        initializeGit: true,
+      }),
+    ).rejects.toMatchObject({
+      category: "unavailable",
+      message: "git init failed in the folder.",
+    });
+  });
 });
 
 function memoryEntry() {

@@ -10,6 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectTile } from "./ProjectTile";
+import { isScratchProject } from "./scratchProject";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
 type ProjectModeFilter = "all" | ProjectSummary["type"];
@@ -41,6 +42,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
   const visibleProjects = props.projects.filter(
     (project) =>
+      !isScratchProject(project) &&
       (mode === "all" || project.type === mode) &&
       (deferredQuery === "" || project.name.toLocaleLowerCase().includes(deferredQuery)),
   );

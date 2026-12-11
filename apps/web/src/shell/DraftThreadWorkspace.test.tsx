@@ -1101,6 +1101,55 @@ describe("DraftThreadWorkspace", () => {
     expect(row.textContent ?? "").not.toContain("//Work");
   });
 
+  it("hides scratch Projects from the Work Project selector and submits No Project without calling ensure-default-project", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const onEnsureDefaultProject = vi.fn();
+    const scratchProjectId = "00000000-0000-4000-8000-000000000199" as ProjectId;
+    const baseWorkProject = projects.find((candidate) => candidate.type === "work");
+    if (baseWorkProject === undefined) throw new Error("Expected a Work project fixture.");
+    const scratchProject: ProjectSummary = {
+      ...baseWorkProject,
+      id: scratchProjectId,
+      name: "Hidden Scratch Thread",
+      origin: "scratch",
+      binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-hidden-scratch-thread" },
+    };
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        defaultFolder="/Users/example/Octant"
+        mode="work"
+        onCreateThread={onCreateThread}
+        onEnsureDefaultProject={onEnsureDefaultProject}
+        projects={[...projects, scratchProject]}
+        workScratchFolders
+      />,
+    );
+
+    const selector = screen.getByRole("button", { name: "Project: No Project" });
+    await user.click(selector);
+    expect(screen.getByRole("option", { name: /Knowledge/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /Hidden Scratch Thread/ })).toBeNull();
+    const noProjectOption = screen.getByRole("option", { name: /No Project/ });
+    expect(noProjectOption).toHaveTextContent("Start in a new folder for this thread");
+    await user.click(noProjectOption);
+    expect(onEnsureDefaultProject).not.toHaveBeenCalled();
+
+    await user.type(
+      screen.getByRole("textbox", { name: "First message" }),
+      "Prepare notes for Monday",
+    );
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).toHaveBeenCalledWith(
+      "Prepare notes for Monday",
+      undefined,
+      undefined,
+      [],
+      [],
+    );
+  });
+
   /**
    * The Code Project habit is only worth storing if the surface a user
    * actually reaches consumes it. These pin the reachable draft composer to

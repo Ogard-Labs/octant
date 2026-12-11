@@ -89,6 +89,19 @@ export function mergeThreadRowActions(
           canMoveToProject: (id: string) => pick(id).onMoveToProject !== undefined,
         }
       : {}),
+    ...(either("onTurnIntoProject")
+      ? {
+          onTurnIntoProject: (id: string, title: string, projectId: string | undefined) =>
+            pick(id).onTurnIntoProject?.(id, title, projectId),
+          canTurnIntoProject: (id: string, projectId: string | undefined) => {
+            const chosen = pick(id);
+            return (
+              chosen.onTurnIntoProject !== undefined &&
+              chosen.canTurnIntoProject?.(id, projectId) !== false
+            );
+          },
+        }
+      : {}),
     ...(either("onSetRestartContinuation")
       ? {
           onSetRestartContinuation: (id: string, continueAfterRestart: boolean) =>

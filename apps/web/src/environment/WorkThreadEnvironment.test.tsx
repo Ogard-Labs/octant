@@ -320,4 +320,32 @@ describe("WorkThreadEnvironment", () => {
 
     expect(screen.getByTitle("/Users/example/Dev/Research")).toHaveTextContent("~/Dev/Research");
   });
+
+  it("displays No Project and offers Turn into project for a scratch-folder thread", async () => {
+    const user = userEvent.setup();
+    const onTurnIntoProject = vi.fn();
+    const scratchProject: ProjectSummary = {
+      ...workProject(),
+      origin: "scratch",
+      name: "Research brief",
+      binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-research-brief" },
+    } as ProjectSummary;
+
+    render(
+      <WorkThreadEnvironment
+        environmentOpen
+        onTurnIntoProject={onTurnIntoProject}
+        projects={[scratchProject]}
+        tab={workTab()}
+        threadClient={threadClient()}
+      >
+        <div />
+      </WorkThreadEnvironment>,
+    );
+    await openEnvironment();
+
+    expect(screen.getByText(/No Project · 2026-12-11-research-brief/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Turn into project/ }));
+    expect(onTurnIntoProject).toHaveBeenCalledOnce();
+  });
 });
