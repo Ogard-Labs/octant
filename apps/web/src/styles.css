@@ -1525,6 +1525,12 @@ strong {
   flex: 0 0 auto;
 }
 
+.workspace-pane__pull-request-checks {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
 .workspace-pane__close {
   flex: 0 0 auto;
   margin-inline-start: auto;
