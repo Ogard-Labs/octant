@@ -17,7 +17,13 @@ afterEach(async () => {
 });
 function fixture(
   now: () => number = () => Date.now(),
-  extra: { readonly refuses?: () => string | undefined; readonly sshPath?: string } = {},
+  extra: {
+    readonly refuses?: () => string | undefined;
+    readonly sshPath?: string;
+    readonly openKeptKeyAgent?: ConstructorParameters<
+      typeof ServerPreviewTunnels
+    >[0]["openKeptKeyAgent"];
+  } = {},
 ) {
   let current = true;
   const closedOwners = new Set<string>();
@@ -38,6 +44,7 @@ function fixture(
     now,
     ...(extra.refuses === undefined ? {} : { refuses: extra.refuses }),
     ...(extra.sshPath === undefined ? {} : { sshPath: extra.sshPath }),
+    ...(extra.openKeptKeyAgent === undefined ? {} : { openKeptKeyAgent: extra.openKeptKeyAgent }),
   });
   owned.push(tunnels);
   return {
@@ -65,6 +72,43 @@ describe("owned server previews", () => {
     ])
       expect(args).toContain(option);
     expect(args.slice(-6)).toEqual(["-W", "127.0.0.1:5173", "-l", "deploy", "--", "web"]);
+    const keyedArgs = serverPreviewSshArguments(
+      server,
+      5173,
+      undefined,
+      undefined,
+      "/tmp/octant-ssh-key-1/agent",
+    );
+    expect(keyedArgs).toContain("IdentityAgent=/tmp/octant-ssh-key-1/agent");
+    expect(keyedArgs).toContain("IdentitiesOnly=no");
+    expect(keyedArgs).toContain("IdentityFile=none");
+  });
+  it("opens and closes a scoped kept-key agent for an octant-key preview and refuses when no key is available", async () => {
+    const refused = fixture(undefined, {
+      openKeptKeyAgent: async () => ({
+        kind: "missing-key",
+        message: "Octant holds no key for web.",
+      }),
+    });
+    expect(await refused.tunnels.start("project", "window", 5173, 0)).toEqual({
+      kind: "refused",
+      reason: "kept-key-unavailable",
+    });
+    expect(refused.records).toEqual([]);
+
+    const close = vi.fn(async () => undefined);
+    const keyed = fixture(undefined, {
+      openKeptKeyAgent: async () => ({
+        kind: "kept-key",
+        socket: "/tmp/octant-ssh-key-preview/agent",
+        close,
+      }),
+    });
+    const opened = await keyed.tunnels.start("project", "window", 5173, 0);
+    expect(opened.kind).toBe("tunnel");
+    expect(close).not.toHaveBeenCalled();
+    await keyed.tunnels.stop("project", "window");
+    expect(close).toHaveBeenCalledTimes(1);
   });
   it("refuses an unavailable Project before listening or recording", async () => {
     const { tunnels, records, revoke } = fixture();

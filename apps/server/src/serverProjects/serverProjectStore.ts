@@ -121,6 +121,12 @@ export interface ServerProjectStoreOptions {
   /** The person's registered servers, read when they are needed. */
   readonly servers: () => ReadonlyArray<ShieldServer>;
   readonly connection: Pick<ServerConnection, "run">;
+  /**
+   * Whether the wired connection signs `octant-key` servers through Octant's
+   * credential broker. Absent or false fails closed with `kept-key-unsupported`
+   * so an `octant-key` server never falls back to the person's SSH agent.
+   */
+  readonly supportsKeptKey?: boolean;
 }
 
 export class ServerProjectStore {
@@ -239,7 +245,7 @@ export class ServerProjectStore {
       .servers()
       .find((candidate) => String(candidate.serverId) === input.serverId);
     if (server === undefined) return refused("server-not-registered");
-    if (server.signIn === "octant-key") {
+    if (server.signIn === "octant-key" && this.#options.supportsKeptKey !== true) {
       return refused("kept-key-unsupported", KEPT_KEY_UNSUPPORTED_MESSAGE);
     }
     const call = await this.#options.connection.run(
@@ -282,8 +288,14 @@ export class ServerProjectStore {
     if (currentServer === undefined) {
       return refused("server-not-registered");
     }
-    if (currentServer.signIn === "octant-key") {
+    if (currentServer.signIn === "octant-key" && this.#options.supportsKeptKey !== true) {
       return refused("kept-key-unsupported", KEPT_KEY_UNSUPPORTED_MESSAGE);
+    }
+    if ((currentServer.signIn ?? "ssh-agent") !== (server.signIn ?? "ssh-agent")) {
+      return refused(
+        "server-unreachable",
+        "The server's sign-in method changed during the folder check. Try binding again.",
+      );
     }
     const project: ServerProject = {
       id: decodeProjectId(this.#options.uuid()),

@@ -337,7 +337,11 @@ export class TerminalService {
       throw new Error("Terminal authority changed before launch.");
     const process =
       request.server !== undefined
-        ? startServerTerminal(request.server, { columns: request.columns, rows: request.rows })
+        ? await startServerTerminal(request.server, {
+            columns: request.columns,
+            rows: request.rows,
+            admit: request.admit,
+          })
         : this.#options.port.start({
             ...(request.sandboxPolicy === undefined
               ? {}

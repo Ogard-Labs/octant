@@ -163,7 +163,7 @@ import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
 import { resolveRuntimeProject } from "./runtimeNetwork";
-import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
+import { openKeptKeyAgentForServer } from "../shield/keptKeyServerConnection";
 import { RuntimeRemoteCommands } from "../shield/runtimeRemoteCommands";
 import { readRunbookFile, ShieldServerStore } from "../shield/shieldServerStore";
 import { discoverLocalSshSetup, resolvePersonSshAgent } from "../shield/sshHostDiscovery";
@@ -224,6 +224,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "serverConnection"
     | "serverProjectStore"
     | "serverRegistry"
+    | "serverSshKeys"
     | "shieldHolder"
     | "nativeHarnessApprovals"
     | "nativeHarnessQuestions"
@@ -261,6 +262,7 @@ export function wireHarness(deps: HarnessDependencies) {
     serverConnection,
     serverProjectStore,
     serverRegistry,
+    serverSshKeys,
     codeBoardEventStore,
     codeEvidence,
     codeParentActiveTurn,
@@ -309,14 +311,6 @@ export function wireHarness(deps: HarnessDependencies) {
       persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       mode,
     );
-  // The keys Octant keeps for servers that sign in with one, in the broker.
-  const serverSshKeys =
-    options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-      ? undefined
-      : makeServerSshKeysBrokerClient({
-          url: options.credentialBrokerUrl,
-          token: options.credentialBrokerToken,
-        });
 
   // Octant Shield's server registry: SSH to these servers is judged by their
   // profiles, and every remote command a harness shell runs is recorded.
@@ -361,6 +355,7 @@ export function wireHarness(deps: HarnessDependencies) {
     address: (projectId) => {
       const project = serverProjectStore.project(projectId);
       const address = serverProjectStore.addressOf(projectId);
+      const registered = serverProjectStore.serverOf(projectId);
       if (project === undefined || address.kind !== "address") return undefined;
       return {
         server: address.server,
@@ -369,12 +364,19 @@ export function wireHarness(deps: HarnessDependencies) {
           project.folder,
           project.boundAt,
           address.server,
+          registered?.signIn ?? "ssh-agent",
         ]),
       };
     },
     ownerCurrent: (owner) =>
       windowAuthorityStore.listWindowIds().some((id) => String(id) === owner),
     agentSocket: sshAgentSocket,
+    openKeptKeyAgent: (server) =>
+      openKeptKeyAgentForServer({
+        server,
+        servers: () => shieldServerStore.servers(),
+        keys: serverSshKeys,
+      }),
     pinnedKnownHosts: (server) => serverConnection.pinnedKnownHostsFile(server),
     refuses: (server) => serverConnection.refusal(server),
     record: (record, principal) => serverProjectStore.recordPreview(record, principal),
@@ -513,6 +515,7 @@ export function wireHarness(deps: HarnessDependencies) {
       servers: () => shieldServerStore.servers(),
       agentAvailable: () => sshAgentSocket() !== undefined,
       connection: serverConnection,
+      supportsKeptKey: serverSshKeys !== undefined,
     }),
   });
   const serverProjectRoutes = async (request: Request) =>
