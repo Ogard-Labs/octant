@@ -296,6 +296,8 @@ export const HubSideState = Schema.Struct({
   joinTickets: Schema.Array(HubJoinTicketRecord),
   /** The hub's own owner list. A roster's owner mark never adds to it. */
   owners: Schema.optional(Schema.Array(HostOwnerRecord)),
+  /** New spokes or standbys added to this hub, which the hub's windows and connected devices can read and settle. */
+  alerts: Schema.optional(Schema.Array(NewMemberAlert)),
   /** Accept moved threads, which is on unless a window on the hub turned it off. */
   acceptMovedThreads: Schema.optional(Schema.Literal(false)),
   /** Other computers' agents may start and steer threads here, unless a window on the hub turned it off. */

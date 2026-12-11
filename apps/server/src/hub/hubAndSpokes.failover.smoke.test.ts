@@ -372,6 +372,9 @@ describe("a hub that stops and comes back", () => {
     const newcomerLink = newcomer.state.load().link;
     expect(String(newcomerLink?.hubMemberId)).toBe(hub.hostId);
     expect(newcomerLink?.hubSignedRoster?.signedBy.kind).toBe("hub");
+    const standbyAfterJoin = standby.spoke.status();
+    if (standbyAfterJoin.membership !== "member") throw new Error("Standby is not a member.");
+    expect(standbyAfterJoin.alerts.map((alert) => alert.name)).toContain("Desk");
     await vi.waitFor(() => expect(names(roster(member))).toContain("Desk"));
 
     // The standby removes the laptop; the laptop learns of it from the roster.
@@ -390,6 +393,8 @@ describe("a hub that stops and comes back", () => {
     expect(merged.roster.standbyOrder.map(String)).toEqual([standby.hostId]);
     expect(hub.hub.memberKey(newcomer.hostId)).toBeDefined();
     expect(hub.hub.memberKey(member.hostId)).toBeUndefined();
+    expect(hub.hub.status().alerts.map((alert) => alert.name)).toContain("Desk");
+    expect(hub.hub.status().alerts.map((alert) => alert.name)).not.toContain("Laptop");
 
     // The standby stepped down and holds the hub's roster again.
     expect(standby.failover.standingIn()).toBe(false);

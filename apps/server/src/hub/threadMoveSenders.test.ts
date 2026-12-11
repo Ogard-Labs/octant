@@ -36,7 +36,7 @@ const spoke: Parameters<typeof createThreadMoveSenders>[0]["spoke"] = {
 
 const hubWith = (enabled: boolean): Parameters<typeof createThreadMoveSenders>[0]["hub"] => ({
   // A hub role with no signed roster yet knows no member to verify a request against.
-  status: () => ({ enabled }),
+  status: () => ({ enabled, alerts: [] }),
   memberKey: () => undefined,
   hubMemberId: () => String(selfId),
   acceptsMovedThreads: () => false,

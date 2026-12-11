@@ -1240,6 +1240,63 @@ describe("HubSettingsSection new members", () => {
 
     expect(await screen.findByText("That alert is already gone.")).toBeVisible();
   });
+
+  it("shows new-member alerts in the hub window with address, role, Remove, and Dismiss", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: {
+        status: 200,
+        body: {
+          hub: {
+            enabled: true,
+            roster: {
+              roster: {
+                members: [
+                  { memberId: "m-hub", name: "Mac mini", role: "hub", owner: false },
+                  { memberId: "m-spoke", name: "Laptop", role: "spoke", owner: false },
+                ],
+                standbyOrder: [],
+              },
+            },
+            alerts: [
+              {
+                alertId: ALERT,
+                memberId: "m-spoke",
+                name: "Laptop",
+                role: "spoke",
+                identityKeyFingerprint: "3".repeat(64),
+                privateAddress: "100.101.102.104",
+              },
+            ],
+            owners: [],
+            ownerCandidates: [],
+          },
+          spoke: { membership: "none" },
+        },
+      },
+      "alert-dismiss": { status: 200, body: { status: "dismissed", alertId: ALERT } },
+      "alert-remove": { status: 200, body: { status: "removed", alertId: ALERT } },
+    });
+
+    const alerts = await screen.findByRole("list", { name: "New member alerts" });
+    expect(within(alerts).getByText("Laptop joined the hub")).toBeVisible();
+    expect(within(alerts).getByText(/100\.101\.102\.104 · spoke/)).toBeVisible();
+
+    await user.click(
+      within(alerts).getByRole("button", { name: "Dismiss the alert about Laptop" }),
+    );
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "alert-dismiss")?.body).toEqual({
+        alertId: ALERT,
+      }),
+    );
+    await user.click(within(alerts).getByRole("button", { name: "Remove Laptop from this hub" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "alert-remove")?.body).toEqual({
+        alertId: ALERT,
+      }),
+    );
+  });
 });
 
 describe("HubSettingsSection failover", () => {

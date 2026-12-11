@@ -146,6 +146,9 @@ const HUB_ONLY: ReadonlySet<string> = new Set([
 ]);
 const EITHER: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.challenge,
+  HUB_OWNER_ROUTES.alerts,
+  HUB_OWNER_ROUTES.alertDismiss,
+  HUB_OWNER_ROUTES.alertRemove,
   HUB_OWNER_ROUTES.approvalRead,
   HUB_OWNER_ROUTES.approvalAnswer,
   HUB_OWNER_ROUTES.session,
@@ -543,6 +546,10 @@ export function createHubOwnerRouteHandler(
           : refused(429, issued.kind);
       }
       case HUB_OWNER_ROUTES.alerts: {
+        const hubStatus = options.hub.status();
+        if (hubStatus.enabled) {
+          return Response.json({ alerts: hubStatus.alerts }, { headers: NO_STORE });
+        }
         const status = options.spoke.status();
         return status.membership === "none"
           ? refused(403, "not-a-spoke")
@@ -552,14 +559,22 @@ export function createHubOwnerRouteHandler(
         return options.spoke.status().membership === "none"
           ? refused(403, "not-a-spoke")
           : Response.json({ members: options.spoke.heldMembers() }, { headers: NO_STORE });
-      case HUB_OWNER_ROUTES.alertDismiss:
+      case HUB_OWNER_ROUTES.alertDismiss: {
+        const alertId = String(decodeOwnerAlertRequest(json()).alertId);
         return outcome(
-          options.spoke.dismissAlert(String(decodeOwnerAlertRequest(json()).alertId), principal),
+          options.hub.status().enabled
+            ? options.hub.dismissAlert(alertId, principal)
+            : options.spoke.dismissAlert(alertId, principal),
         );
-      case HUB_OWNER_ROUTES.alertRemove:
+      }
+      case HUB_OWNER_ROUTES.alertRemove: {
+        const alertId = String(decodeOwnerAlertRequest(json()).alertId);
         return outcome(
-          options.spoke.removeFromAlert(String(decodeOwnerAlertRequest(json()).alertId), principal),
+          options.hub.status().enabled
+            ? await options.hub.removeFromAlert(alertId, principal)
+            : options.spoke.removeFromAlert(alertId, principal),
         );
+      }
       case HUB_OWNER_ROUTES.grant:
         return outcome(options.spoke.setGrant(decodeHubGrant(json()), principal));
       case HUB_OWNER_ROUTES.leave: {

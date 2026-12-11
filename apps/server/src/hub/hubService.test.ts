@@ -305,4 +305,92 @@ describe("admitting a member that asks to join", () => {
       await hub.hub.removeMember({ memberId: "44444444-4444-4444-8444-444444444444" }, window),
     ).toEqual({ status: "refused", kind: "not-a-member" });
   });
+
+  it("raises a new-member alert on the hub when a spoke joins, updates its role for a standby, and lets the hub dismiss or remove it", async () => {
+    const { network, hub, member } = await startHub();
+    const spare = await startHubTestHost({
+      name: "Studio",
+      address: "100.101.102.105",
+      network,
+      cleanups,
+    });
+    hub.hub.enable(window);
+
+    const joinHost = async (joining: HubTestHost) => {
+      const minted = hub.hub.mintJoinCode({ owner: false });
+      if (minted.status !== "minted") throw new Error(minted.status);
+      await joining.spoke.startJoin({ code: minted.code });
+      const [pending] = hub.administration.listPendingPairings();
+      if (pending === undefined) throw new Error("No pending pairing request.");
+      const approved = hub.administration.approvePairing({ ticketId: pending.ticketId });
+      // Mirror wiring/remote.ts raising a direct-pairing alert at approval time.
+      hub.pairedDeviceAlerts.raise({
+        deviceId: String(approved.device.deviceId),
+        name: approved.device.deviceLabel,
+        deviceKeyFingerprint: approved.device.deviceKeyFingerprint,
+      });
+      const joined = await joining.spoke.finishJoin(window);
+      expect(joined.status).toBe("joined");
+    };
+
+    await joinHost(member);
+    await joinHost(spare);
+
+    // Naming a spoke as standby updates its unsettled alert's role to standby-hub.
+    spare.spoke.setGrant(
+      { items: ["roster", "introduce", "owners", "standby"], actProjects: [] },
+      window,
+    );
+    const spareEntry = hub.hub
+      .status()
+      .roster?.roster.members.find((entry) => String(entry.memberId) === spare.hostId);
+    if (spareEntry === undefined) throw new Error("Expected spare on roster.");
+    const ordered = await hub.hub.setStandbyOrder([spareEntry.memberId], window);
+    expect(ordered.status).toBe("ordered");
+
+    const hubStatus = hub.hub.status();
+    expect(hubStatus.alerts).toHaveLength(2);
+    expect(hubStatus.alerts[0]).toMatchObject({
+      memberId: member.hostId,
+      name: "Laptop",
+      role: "spoke",
+      privateAddress: "100.101.102.104",
+      identityKeyFingerprint: publicKeyFingerprint(member.hostPublicKey),
+    });
+    expect(hubStatus.alerts[1]).toMatchObject({
+      memberId: spare.hostId,
+      name: "Studio",
+      role: "standby-hub",
+      privateAddress: "100.101.102.105",
+      identityKeyFingerprint: publicKeyFingerprint(spare.hostPublicKey),
+    });
+    // Joining the hub replaces the preliminary paired-device alerts so the hub sees one alert per computer.
+    expect(hub.pairedDeviceAlerts.list()).toEqual([]);
+
+    // Dismissing clears the alert while keeping the member on the roster.
+    const standbyAlertId = String(hubStatus.alerts[1]?.alertId);
+    expect(hub.hub.dismissAlert(standbyAlertId, window)).toEqual({
+      status: "dismissed",
+      alertId: standbyAlertId,
+    });
+    expect(hub.hub.status().alerts.map((entry) => entry.name)).toEqual(["Laptop"]);
+    expect(
+      hub.hub
+        .status()
+        .roster?.roster.members.some((entry) => String(entry.memberId) === spare.hostId),
+    ).toBe(true);
+
+    // Removing from the alert removes the member from the hub roster and clears the alert.
+    const spokeAlertId = String(hubStatus.alerts[0]?.alertId);
+    expect(await hub.hub.removeFromAlert(spokeAlertId, window)).toEqual({
+      status: "removed",
+      alertId: spokeAlertId,
+    });
+    expect(hub.hub.status().alerts).toEqual([]);
+    expect(
+      hub.hub
+        .status()
+        .roster?.roster.members.some((entry) => String(entry.memberId) === member.hostId),
+    ).toBe(false);
+  });
 });
