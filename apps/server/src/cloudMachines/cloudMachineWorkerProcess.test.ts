@@ -19,7 +19,10 @@ import {
   type ExtensionProcessStartInput,
 } from "../extensions/extensionSupervisor";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
-import { inspectExtensionPackage } from "../extensions/packageInspector";
+import {
+  inspectExtensionPackage,
+  isExtensionCompatibilityCompatible,
+} from "../extensions/packageInspector";
 import { resolveOutsideDriverRuntime } from "../providers/outsideDriverProcess";
 import { createCloudMachineCredentialHandles } from "./cloudMachineHttpsPort";
 import { cloudMachinePluginTargets } from "./cloudMachinePluginTargets";
@@ -189,6 +192,26 @@ describe("confined out-of-process cloud machine target plugins", () => {
         snapshot: () => snapshot(),
       }),
     ).toHaveLength(1);
+    expect(
+      cloudMachinePluginTargets({
+        worker: { ...baseWorker, platform: "darwin" },
+        handles,
+        snapshot: () => ({
+          ...snapshot(),
+          packages: [
+            {
+              ...packageStateFor(inspected.manifest),
+              compatibility: {
+                ...inspected.manifest.compatibility,
+                app: { minimum: "1.0.0" as never, maximumExclusive: "2.0.0" as never },
+              },
+            },
+          ],
+        }),
+        compatibility: (pkg) =>
+          isExtensionCompatibilityCompatible(pkg.compatibility, "2.0.0", "darwin"),
+      }),
+    ).toEqual([]);
   });
 
   it("mediates HTTPS calls through the host port, stops after each act, and fails closed on revocation or non-macOS hosts", async () => {
@@ -366,6 +389,100 @@ describe("confined out-of-process cloud machine target plugins", () => {
       }),
     ).toEqual({ kind: "failed" });
     expect(stopCount).toBe(2);
+
+    // Individual HTTPS cancellations abort only that host request and free its slot.
+    let abortedCount = 0;
+    const cancellingHttps = {
+      request: (req: { readonly url: string; readonly signal?: AbortSignal }) =>
+        new Promise<
+          | { readonly status: "cancelled" }
+          | {
+              readonly status: "answered";
+              readonly httpStatus: number;
+              readonly headers: Readonly<Record<string, string>>;
+              readonly body: Uint8Array;
+            }
+        >((resolve) => {
+          if (req.url.endsWith("/final")) {
+            resolve({
+              status: "answered",
+              httpStatus: 200,
+              headers: {},
+              body: new Uint8Array(0),
+            });
+            return;
+          }
+          req.signal?.addEventListener(
+            "abort",
+            () => {
+              abortedCount += 1;
+              resolve({ status: "cancelled" });
+            },
+            { once: true },
+          );
+        }),
+    };
+    let nextId = 1;
+    replyHandler = (line, send) => {
+      const msg = JSON.parse(line) as {
+        readonly kind?: string;
+        readonly act?: string;
+        readonly id?: number;
+      };
+      if (msg.act === "describe") {
+        // Send and immediately cancel 5 requests in sequence (exceeding MAX_CONCURRENT_HTTPS_REQUESTS=4).
+        send({
+          kind: "https-request",
+          id: nextId,
+          method: "GET",
+          url: `https://api.example.test/slow/${nextId}`,
+          maxResponseBytes: 1024,
+        });
+        send({ kind: "https-cancel", id: nextId });
+      } else if (msg.kind === "https-response") {
+        if (nextId < 5) {
+          nextId += 1;
+          send({
+            kind: "https-request",
+            id: nextId,
+            method: "GET",
+            url: `https://api.example.test/slow/${nextId}`,
+            maxResponseBytes: 1024,
+          });
+          send({ kind: "https-cancel", id: nextId });
+        } else if (nextId === 5) {
+          nextId += 1;
+          send({
+            kind: "https-request",
+            id: nextId,
+            method: "GET",
+            url: "https://api.example.test/final",
+            maxResponseBytes: 1024,
+          });
+        } else {
+          send({
+            kind: "act-result",
+            result: {
+              status: "accepted",
+              machine: { providerMachineId: "vm-1", state: "running" },
+            },
+          });
+        }
+      }
+    };
+    expect(
+      await runCloudMachineWorker(options, {
+        reference,
+        componentId: "cloud-machine",
+        current: () => true,
+        https: cancellingHttps,
+        request: { act: "describe", providerMachineId: "vm-1", credential: handle },
+      }),
+    ).toMatchObject({
+      kind: "act-result",
+      result: { status: "accepted", machine: { providerMachineId: "vm-1", state: "running" } },
+    });
+    expect(abortedCount).toBe(5);
     handles.release(handle);
   });
 

@@ -113,6 +113,12 @@ export const CloudMachineWorkerMessage = Schema.Union([
     ),
   }),
   Schema.Struct({
+    kind: Schema.Literal("https-cancel"),
+    id: Schema.Int.pipe(
+      Schema.check(Schema.isBetween({ minimum: 1, maximum: CLOUD_MACHINE_WORKER_MAX_HTTPS_CALLS })),
+    ),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("create-result"),
     result: CloudMachineWorkerCreateResult,
   }),

@@ -34,6 +34,7 @@ const https = {
     const onAbort = () => {
       if (!waiting.has(id)) return;
       waiting.delete(id);
+      send({ kind: "https-cancel", id });
       resolveCancelled();
     };
     let resolveCancelled = () => {};

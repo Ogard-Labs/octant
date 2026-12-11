@@ -133,6 +133,7 @@ export async function runCloudMachineWorker(
       let buffer = "";
       let totalBytes = 0;
       const seen = new Set<number>();
+      const requestControllers = new Map<number, AbortController>();
       const finish = (value: CloudMachineWorkerOutcome) => {
         if (finished) return;
         finished = true;
@@ -179,6 +180,10 @@ export async function runCloudMachineWorker(
             finish(failed);
             return;
           }
+          if (message.kind === "https-cancel") {
+            requestControllers.get(message.id)?.abort();
+            continue;
+          }
           if (message.kind !== "https-request") {
             finish(
               (request.act === "create" && message.kind === "create-result") ||
@@ -193,6 +198,14 @@ export async function runCloudMachineWorker(
             return;
           }
           seen.add(message.id);
+          const requestController = new AbortController();
+          const abortRequest = () => requestController.abort();
+          if (controller.signal.aborted) {
+            requestController.abort();
+          } else {
+            controller.signal.addEventListener("abort", abortRequest, { once: true });
+          }
+          requestControllers.set(message.id, requestController);
           const body =
             message.bodyBase64 === undefined
               ? undefined
@@ -205,7 +218,7 @@ export async function runCloudMachineWorker(
               ...(body === undefined ? {} : { body }),
               ...(message.credential === undefined ? {} : { credential: message.credential }),
               maxResponseBytes: message.maxResponseBytes,
-              signal: controller.signal,
+              signal: requestController.signal,
             })
             .then(
               (result): CloudMachineWorkerHttpsResponse => ({
@@ -230,7 +243,11 @@ export async function runCloudMachineWorker(
             .then((response) => {
               if (input.current()) send(response);
             })
-            .finally(() => requests.delete(call));
+            .finally(() => {
+              controller.signal.removeEventListener("abort", abortRequest);
+              requestControllers.delete(message.id);
+              requests.delete(call);
+            });
           requests.add(call);
         }
       });

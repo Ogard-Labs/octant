@@ -160,6 +160,7 @@ import { CloudMachineService } from "../cloudMachines/cloudMachineService";
 import { createCloudMachineCredentialHandles } from "../cloudMachines/cloudMachineHttpsPort";
 import { cloudMachinePluginTargets } from "../cloudMachines/cloudMachinePluginTargets";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
+import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
@@ -458,10 +459,17 @@ export function wireHarness(deps: HarnessDependencies) {
                 target: boatCloudMachineTarget,
               },
             ];
+      const appVersion = options.version ?? "0.0.0-dev";
       const plugins = cloudMachinePluginTargets({
         worker: cloudMachineWorkerOptions,
         handles: cloudMachineHandles,
         snapshot: () => extensionApiService.snapshot(),
+        compatibility: (packageState) =>
+          isExtensionCompatibilityCompatible(
+            packageState.compatibility,
+            appVersion,
+            cloudMachineWorkerOptions.platform,
+          ),
       });
       return offeredCloudMachineTargets([...bundled, ...plugins]);
     },
