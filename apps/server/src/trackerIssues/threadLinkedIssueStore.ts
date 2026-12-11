@@ -73,6 +73,10 @@ export class ThreadLinkedIssueStore {
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #actor: EventActorValue;
+  readonly #linkedCache = new Map<
+    string,
+    { readonly version: number; readonly linked: ReadonlyArray<ThreadLinkedIssue> }
+  >();
 
   constructor(options: {
     readonly journal: Pick<Journal, "append" | "replayAggregate">;
@@ -91,6 +95,17 @@ export class ThreadLinkedIssueStore {
 
   /** The thread's linked issues, oldest link first. */
   list(threadId: string): ReadonlyArray<ThreadLinkedIssue> {
+    const version = readAggregateVersion(
+      this.#connection,
+      THREAD_LINKED_ISSUES_AGGREGATE,
+      threadId,
+    );
+    if (version === 0) {
+      this.#linkedCache.delete(threadId);
+      return [];
+    }
+    const cached = this.#linkedCache.get(threadId);
+    if (cached !== undefined && cached.version === version) return cached.linked;
     const linked: ThreadLinkedIssue[] = [];
     for (const event of this.#events(THREAD_LINKED_ISSUES_AGGREGATE, threadId)) {
       if (event.eventName === THREAD_LINKED_ISSUE_EVENT_NAMES.linked) {
@@ -103,6 +118,11 @@ export class ThreadLinkedIssueStore {
         if (index >= 0) linked.splice(index, 1);
       }
     }
+    if (this.#linkedCache.size >= 1_024) {
+      const oldest = this.#linkedCache.keys().next().value;
+      if (oldest !== undefined) this.#linkedCache.delete(oldest);
+    }
+    this.#linkedCache.set(threadId, { version, linked });
     return linked;
   }
 

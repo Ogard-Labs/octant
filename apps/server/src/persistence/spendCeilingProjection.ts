@@ -22,6 +22,10 @@ import {
 export class SpendCeilingProjection implements Projection {
   readonly name = "spend-ceilings";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [
+    SPEND_CEILING_AGGREGATE_TYPE,
+    SPEND_TURN_AGGREGATE_TYPE,
+  ];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM spend_ceiling_projection; DELETE FROM spend_turn_projection;");

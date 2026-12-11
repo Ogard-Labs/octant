@@ -19,6 +19,7 @@ export const THREAD_NATIVE_SETUP_PROJECTION = "thread-native-setup";
 export class ThreadNativeSetupProjection implements Projection {
   readonly name = THREAD_NATIVE_SETUP_PROJECTION;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [THREAD_NATIVE_SETUP_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM thread_native_setup_projection;");

@@ -183,4 +183,46 @@ describe("withWorkflowLifecycle", () => {
     });
     await expect(wrapped.navigation(windowId)).resolves.toEqual({ threads: [], runtime: [] });
   });
+
+  it("preserves the class receiver when forwarding optional listActiveThreads and runningThreads", async () => {
+    class InstanceWorkThreads implements WorkThreadRouteService {
+      readonly #seen: Array<WindowId> = [];
+
+      async bootstrap(): Promise<WorkThreadBootstrap> {
+        return { threads: [], runtime: [] } as WorkThreadBootstrap;
+      }
+
+      async navigation(): Promise<WorkThreadNavigation> {
+        return { threads: [], runtime: [] } as WorkThreadNavigation;
+      }
+
+      listActiveThreads(id: WindowId) {
+        this.#seen.push(id);
+        return [];
+      }
+
+      async runningThreads(id: WindowId) {
+        this.#seen.push(id);
+        return [];
+      }
+
+      async execute(): Promise<WorkThreadCommandResult> {
+        return { kind: "invalid", message: "n/a" } as unknown as WorkThreadCommandResult;
+      }
+
+      seenCount(): number {
+        return this.#seen.length;
+      }
+    }
+
+    const instance = new InstanceWorkThreads();
+    const wrapped = withWorkflowLifecycle({
+      threads: instance,
+      workflows: { recordThreadLifecycle: vi.fn() },
+    });
+
+    expect(wrapped.listActiveThreads?.(windowId)).toEqual([]);
+    await expect(wrapped.runningThreads?.(windowId)).resolves.toEqual([]);
+    expect(instance.seenCount()).toBe(2);
+  });
 });

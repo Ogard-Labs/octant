@@ -411,12 +411,7 @@ function rawCapacity(
     .get(reservationId) as ContextCapacityProjectionRow | undefined;
 }
 
-export function readContextManifest(
-  connection: SqliteConnection,
-  manifestId: ContextManifestId,
-): ContextManifest | undefined {
-  const row = rawManifest(connection, decodeContextManifestId(manifestId));
-  if (row === undefined) return undefined;
+function decodeManifestRow(row: ContextManifestProjectionRow): ContextManifest {
   assertContextProjectionSchema(row.schema_version);
   const manifest = decodeProjection(() => decodeContextManifest(JSON.parse(row.manifest_json)));
   assertProjection(
@@ -430,28 +425,35 @@ export function readContextManifest(
   return manifest;
 }
 
+export function readContextManifest(
+  connection: SqliteConnection,
+  manifestId: ContextManifestId,
+): ContextManifest | undefined {
+  const row = rawManifest(connection, decodeContextManifestId(manifestId));
+  return row === undefined ? undefined : decodeManifestRow(row);
+}
+
 export function readCurrentContextOverrides(
   connection: SqliteConnection,
   manifestId: ContextManifestId,
+  existingManifest?: ContextManifest,
 ): ContextTurnOverrides | undefined {
-  const row = rawOverrides(connection, decodeContextManifestId(manifestId));
-  if (row === undefined) return readContextManifest(connection, manifestId)?.overrides;
+  const decodedId = decodeContextManifestId(manifestId);
+  const row = rawOverrides(connection, decodedId);
+  if (row === undefined) {
+    return (existingManifest ?? readContextManifest(connection, decodedId))?.overrides;
+  }
   assertContextProjectionSchema(row.schema_version);
   const overrides = decodeProjection(() =>
     decodeContextTurnOverrides(JSON.parse(row.overrides_json)),
   );
-  const manifest = readContextManifest(connection, manifestId);
+  const manifest = existingManifest ?? readContextManifest(connection, decodedId);
   assertProjection(manifest !== undefined);
   decodeProjection(() => decodeContextManifest({ ...manifest, overrides }));
   return overrides;
 }
 
-export function readContextPlan(
-  connection: SqliteConnection,
-  planId: ContextPlanId,
-): ContextPlan | undefined {
-  const row = rawPlan(connection, decodeContextPlanId(planId));
-  if (row === undefined) return undefined;
+function decodePlanRow(row: ContextPlanProjectionRow): ContextPlan {
   assertContextProjectionSchema(row.schema_version);
   const plan = decodeProjection(() => decodeContextPlan(JSON.parse(row.plan_json)));
   assertProjection(
@@ -464,12 +466,15 @@ export function readContextPlan(
   return plan;
 }
 
-export function readContextSummary(
+export function readContextPlan(
   connection: SqliteConnection,
-  summaryId: ContextSummaryId,
-): ContextSummary | undefined {
-  const row = rawSummary(connection, decodeContextSummaryId(summaryId));
-  if (row === undefined) return undefined;
+  planId: ContextPlanId,
+): ContextPlan | undefined {
+  const row = rawPlan(connection, decodeContextPlanId(planId));
+  return row === undefined ? undefined : decodePlanRow(row);
+}
+
+function decodeSummaryRow(row: ContextSummaryProjectionRow): ContextSummary {
   assertContextProjectionSchema(row.schema_version);
   const summary = decodeProjection(() => decodeContextSummary(JSON.parse(row.summary_json)));
   assertProjection(
@@ -479,6 +484,14 @@ export function readContextSummary(
       summary.createdAt === row.created_at,
   );
   return summary;
+}
+
+export function readContextSummary(
+  connection: SqliteConnection,
+  summaryId: ContextSummaryId,
+): ContextSummary | undefined {
+  const row = rawSummary(connection, decodeContextSummaryId(summaryId));
+  return row === undefined ? undefined : decodeSummaryRow(row);
 }
 
 /**
@@ -584,12 +597,7 @@ export function purgeContextCompactions(
   });
 }
 
-export function readContextUsage(
-  connection: SqliteConnection,
-  reconciliationId: UsageReconciliationId,
-): UsageReconciliation | undefined {
-  const row = rawUsage(connection, decodeUsageReconciliationId(reconciliationId));
-  if (row === undefined) return undefined;
+function decodeUsageRow(row: ContextUsageProjectionRow): UsageReconciliation {
   assertContextProjectionSchema(row.schema_version);
   const reconciliation = decodeProjection(() =>
     decodeUsageReconciliation(JSON.parse(row.reconciliation_json)),
@@ -603,6 +611,14 @@ export function readContextUsage(
       reconciliation.observedAt === row.observed_at,
   );
   return reconciliation;
+}
+
+export function readContextUsage(
+  connection: SqliteConnection,
+  reconciliationId: UsageReconciliationId,
+): UsageReconciliation | undefined {
+  const row = rawUsage(connection, decodeUsageReconciliationId(reconciliationId));
+  return row === undefined ? undefined : decodeUsageRow(row);
 }
 
 function decodeCapacityRow(row: ContextCapacityProjectionRow): CapacityReservation {
@@ -670,15 +686,21 @@ export function readContextSubjectProjection(
     )
     .get(subject.aggregateType, subject.aggregateId) as ContextManifestProjectionRow | undefined;
   if (manifestRow === undefined) return undefined;
-  const persistedManifest = readContextManifest(connection, manifestRow.manifest_id as never);
-  assertProjection(persistedManifest !== undefined);
-  const currentOverrides = readCurrentContextOverrides(connection, persistedManifest.id);
-  const manifest = decodeProjection(() =>
-    decodeContextManifest({
-      ...persistedManifest,
-      overrides: currentOverrides ?? persistedManifest.overrides,
-    }),
+  const persistedManifest = decodeManifestRow(manifestRow);
+  const currentOverrides = readCurrentContextOverrides(
+    connection,
+    persistedManifest.id,
+    persistedManifest,
   );
+  const manifest =
+    currentOverrides === undefined || currentOverrides === persistedManifest.overrides
+      ? persistedManifest
+      : decodeProjection(() =>
+          decodeContextManifest({
+            ...persistedManifest,
+            overrides: currentOverrides,
+          }),
+        );
   const planRow = connection
     .prepare(
       `SELECT * FROM context_plan_projection
@@ -686,8 +708,7 @@ export function readContextSubjectProjection(
     )
     .get(manifest.id) as ContextPlanProjectionRow | undefined;
   assertProjection(planRow !== undefined);
-  const plan = readContextPlan(connection, planRow.plan_id as never);
-  assertProjection(plan !== undefined);
+  const plan = decodePlanRow(planRow);
 
   // A compaction's own request is priced against the plan it compacted, but it
   // measures the summary request, not what the thread's window holds.
@@ -702,17 +723,17 @@ export function readContextSubjectProjection(
     .get(subject.aggregateType, subject.aggregateId, CONTEXT_COMPACTION_REQUEST_SHAPE) as
     | ContextUsageProjectionRow
     | undefined;
-  const latestUsage =
-    usageRow === undefined
-      ? undefined
-      : readContextUsage(connection, usageRow.reconciliation_id as never);
+  const latestUsage = usageRow === undefined ? undefined : decodeUsageRow(usageRow);
   let latestSent: { readonly manifest: ContextManifest; readonly plan: ContextPlan } | undefined;
   if (latestUsage !== undefined) {
     const usagePlanId = latestUsage.planId;
     assertProjection(usagePlanId !== undefined);
-    const sentPlan = readContextPlan(connection, usagePlanId);
+    const sentPlan = usagePlanId === plan.id ? plan : readContextPlan(connection, usagePlanId);
     assertProjection(sentPlan !== undefined);
-    const sentManifestPersisted = readContextManifest(connection, sentPlan.manifestId);
+    const sentManifestPersisted =
+      sentPlan.manifestId === persistedManifest.id
+        ? persistedManifest
+        : readContextManifest(connection, sentPlan.manifestId);
     assertProjection(sentManifestPersisted !== undefined);
     latestSent = { manifest: sentManifestPersisted, plan: sentPlan };
   }
@@ -740,8 +761,8 @@ export function readContextSubjectProjection(
       manifest.modelId,
     ) as ReadonlyArray<ContextSummaryProjectionRow>;
   const relevantSummaryRows = summaryRows.flatMap((row) => {
-    const summary = readContextSummary(connection, row.summary_id as never);
-    return summary !== undefined && summary.sourceEntryIds.some((entryId) => entryIds.has(entryId))
+    const summary = decodeSummaryRow(row);
+    return summary.sourceEntryIds.some((entryId) => entryIds.has(entryId))
       ? [{ row, summary }]
       : [];
   });

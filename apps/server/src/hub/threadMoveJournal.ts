@@ -125,7 +125,7 @@ export function createThreadMoveJournal(
   // a new id here, so its own arrival and any adoption are all there is.
   const selectArrival = options.connection.prepare(
     `SELECT event_name, event_version, payload_json FROM event_journal
-     WHERE aggregate_type = ? AND event_name IN (?, ?)
+     WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name IN (?, ?)
        AND json_extract(payload_json, '$.thread.threadId') = ?
      ORDER BY global_sequence DESC LIMIT 1`,
   );
