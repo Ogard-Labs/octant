@@ -8,14 +8,17 @@ import type { ServerProjectEntry } from "@octant/contracts/server-projects";
 import { useEffect, useMemo, useState } from "react";
 import { useProjectController } from "../projects/useProjectController";
 import { StartQuickTools, StartQuickToolsContext } from "../shell/StartQuickTools";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { RemoteServerProjectVitals } from "./RemoteThreadTools";
 
 export interface RemoteProjectToolsProps {
   readonly mode: "work" | "code";
   readonly projectClient: ProjectClient;
   readonly projectTerminalClient: ProjectTerminalClient;
   readonly projectBrowserClient: ProjectBrowserClient;
-  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read">;
+  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read"> &
+    Partial<Pick<ServerProjectsClient, "resources">>;
 }
 
 /**
@@ -59,7 +62,10 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     return [...local, ...onServer];
   }, [projects.projects, props.mode, serverProjects]);
   const [chosen, setChosen] = useState<ProjectId>();
+  const [vitalsOpen, setVitalsOpen] = useState(false);
   const projectId = choices.find((project) => project.id === chosen)?.id ?? choices[0]?.id;
+  const selectedServerProject = serverProjects.find((project) => project.id === projectId);
+  const serverResources = props.serverProjectsClient?.resources;
   const services = useMemo(
     () => ({
       hostId: LOCAL_HOST_ID,
@@ -95,6 +101,28 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
           />
         </StartQuickToolsContext.Provider>
       )}
+      {selectedServerProject !== undefined && serverResources !== undefined ? (
+        <div className="flex flex-col gap-2">
+          <div>
+            <OctantButton
+              aria-expanded={vitalsOpen}
+              aria-pressed={vitalsOpen}
+              onClick={() => setVitalsOpen((open) => !open)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Vitals
+            </OctantButton>
+          </div>
+          {vitalsOpen ? (
+            <RemoteServerProjectVitals
+              projectId={selectedServerProject.id}
+              resources={serverResources}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

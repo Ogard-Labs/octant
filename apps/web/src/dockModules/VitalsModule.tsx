@@ -1,7 +1,10 @@
 import "../styles/vitals.css";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import { useEffect, useMemo, useState } from "react";
-import { createHostResourceClient } from "@octant/client-runtime/host-resource-client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createHostResourceClient,
+  type HostResourceRead,
+} from "@octant/client-runtime/host-resource-client";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { appendVitalsSample, formatBytes, formatRate, sparklinePoints } from "../shell/vitalsModel";
@@ -24,43 +27,33 @@ type VitalsState =
   | { readonly status: "unsupported" }
   | { readonly status: "unavailable"; readonly history: ReadonlyArray<HostResourceSnapshot> };
 
-export default function VitalsModule(props: Props) {
-  const { serverUrl, windowCapability } = props;
-  // A thread in a server Project works on that server, so its load is read
-  // over the Project's SSH connection; any other thread reads this host.
-  const serverProjects = useServerCodeProjects();
-  const serverProjectId = [...serverProjects.projects, ...serverProjects.workProjects].find(
-    (project) =>
-      props.subject.projectId !== undefined &&
-      String(project.projectId) === String(props.subject.projectId),
-  )?.projectId;
-  // While the catalog is not an answer, a thread's Project may be on a server
-  // that is not yet known to be one; reading this host then would show the
-  // wrong machine, so nothing is read until the catalog says.
-  const catalogUnknown =
-    serverProjectId === undefined &&
-    props.subject.projectId !== undefined &&
-    (serverProjects.catalog ?? "ready") !== "ready";
+export interface VitalsPanelProps {
+  /** Reads one load snapshot for the target machine. */
+  readonly read: (signal: AbortSignal) => Promise<HostResourceRead>;
+  /** Identifies the target machine: changing it drops prior samples so histories never mix. */
+  readonly targetKey: string;
+  /** False when the enclosing panel already provides a Vitals landmark heading. */
+  readonly labelled?: boolean;
+  readonly waitingTitle?: string;
+  readonly refusedMessage?: string;
+  readonly unavailableMessage?: string;
+}
+
+/**
+ * Shared live Vitals surface used by both the desktop utility dock and the
+ * paired browser's server Project vitals view. Polls only while mounted and
+ * visible, never overlaps reads, drops figures on failure, and stops polling
+ * when the host says the target platform does not report load.
+ */
+export function VitalsPanel(props: VitalsPanelProps) {
+  const { targetKey } = props;
+  const readRef = useRef(props.read);
+  readRef.current = props.read;
   const [state, setState] = useState<VitalsState>({ status: "waiting", history: [] });
 
   useEffect(() => {
-    if (serverUrl === undefined || catalogUnknown) return undefined;
     // A new target starts a new history: samples of one machine never join another's.
     setState({ status: "waiting", history: [] });
-    const client =
-      serverProjectId === undefined
-        ? createHostResourceClient({
-            baseUrl: serverUrl,
-            fetch: globalThis.fetch,
-            path: HOST_RESOURCES_DETAIL_PATH,
-            ...(windowCapability === undefined ? {} : { windowCapability }),
-          })
-        : createHostResourceClient({
-            baseUrl: serverUrl,
-            fetch: globalThis.fetch,
-            path: `${SERVER_RESOURCES_PATH}?projectId=${encodeURIComponent(String(serverProjectId))}`,
-            ...(windowCapability === undefined ? {} : { windowCapability }),
-          });
     let stopped = false;
     let inflight: AbortController | undefined;
     const read = async () => {
@@ -70,7 +63,12 @@ export default function VitalsModule(props: Props) {
       const controller = new AbortController();
       inflight = controller;
       const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
-      const result = await client.read(controller.signal);
+      let result: HostResourceRead;
+      try {
+        result = await readRef.current(controller.signal);
+      } catch {
+        result = { status: "unavailable" };
+      }
       clearTimeout(timer);
       inflight = undefined;
       if (stopped) return;
@@ -92,10 +90,68 @@ export default function VitalsModule(props: Props) {
       stopRefresh();
       inflight?.abort();
     };
+  }, [targetKey]);
+
+  if (state.status === "unsupported") {
+    return unavailable("Vitals", "This server does not report load. Vitals needs a Linux server.");
+  }
+  if (state.status === "refused") {
+    return unavailable(
+      "Vitals",
+      props.refusedMessage ?? "This window may not read this computer's load.",
+    );
+  }
+  if (state.status === "unavailable") {
+    return unavailable(
+      "Vitals",
+      props.unavailableMessage ?? "This computer did not report its load. Trying again.",
+    );
+  }
+  return (
+    <VitalsView
+      history={state.history}
+      labelled={props.labelled !== false}
+      waitingTitle={props.waitingTitle ?? "Reading this computer"}
+    />
+  );
+}
+
+export default function VitalsModule(props: Props) {
+  const { serverUrl, windowCapability } = props;
+  // A thread in a server Project works on that server, so its load is read
+  // over the Project's SSH connection; any other thread reads this host.
+  const serverProjects = useServerCodeProjects();
+  const serverProjectId = [...serverProjects.projects, ...serverProjects.workProjects].find(
+    (project) =>
+      props.subject.projectId !== undefined &&
+      String(project.projectId) === String(props.subject.projectId),
+  )?.projectId;
+  // While the catalog is not an answer, a thread's Project may be on a server
+  // that is not yet known to be one; reading this host then would show the
+  // wrong machine, so nothing is read until the catalog says.
+  const catalogUnknown =
+    serverProjectId === undefined &&
+    props.subject.projectId !== undefined &&
+    (serverProjects.catalog ?? "ready") !== "ready";
+  const client = useMemo(() => {
+    if (serverUrl === undefined || catalogUnknown) return undefined;
+    return serverProjectId === undefined
+      ? createHostResourceClient({
+          baseUrl: serverUrl,
+          fetch: globalThis.fetch,
+          path: HOST_RESOURCES_DETAIL_PATH,
+          ...(windowCapability === undefined ? {} : { windowCapability }),
+        })
+      : createHostResourceClient({
+          baseUrl: serverUrl,
+          fetch: globalThis.fetch,
+          path: `${SERVER_RESOURCES_PATH}?projectId=${encodeURIComponent(String(serverProjectId))}`,
+          ...(windowCapability === undefined ? {} : { windowCapability }),
+        });
   }, [catalogUnknown, serverProjectId, serverUrl, windowCapability]);
 
   if (serverUrl === undefined) return unavailable("Vitals", "No computer is connected.");
-  if (catalogUnknown) {
+  if (catalogUnknown || client === undefined) {
     return serverProjects.catalog === "failed"
       ? unavailable(
           "Vitals",
@@ -103,19 +159,18 @@ export default function VitalsModule(props: Props) {
         )
       : loading("Vitals");
   }
-  if (state.status === "unsupported") {
-    return unavailable("Vitals", "This server does not report load. Vitals needs a Linux server.");
-  }
-  if (state.status === "refused") {
-    return unavailable("Vitals", "This window may not read this computer's load.");
-  }
-  if (state.status === "unavailable") {
-    return unavailable("Vitals", "This computer did not report its load. Trying again.");
-  }
-  return <VitalsView history={state.history} />;
+  const targetKey =
+    serverProjectId === undefined
+      ? `host:${serverUrl}:${windowCapability ?? ""}`
+      : `server:${serverUrl}:${windowCapability ?? ""}:${String(serverProjectId)}`;
+  return <VitalsPanel read={(signal) => client.read(signal)} targetKey={targetKey} />;
 }
 
-function VitalsView(props: { readonly history: ReadonlyArray<HostResourceSnapshot> }) {
+function VitalsView(props: {
+  readonly history: ReadonlyArray<HostResourceSnapshot>;
+  readonly labelled: boolean;
+  readonly waitingTitle: string;
+}) {
   const latest = props.history[props.history.length - 1];
   const series = useMemo(() => {
     // A sample without the reading adds no point, so a missing reading is never
@@ -136,15 +191,19 @@ function VitalsView(props: { readonly history: ReadonlyArray<HostResourceSnapsho
     };
   }, [props.history]);
   if (latest === undefined) {
-    return (
+    return props.labelled ? (
       <section aria-label="Vitals" className="vitals" data-state="waiting">
-        <OctantEmpty state="loading" title="Reading this computer" />
+        <OctantEmpty state="loading" title={props.waitingTitle} />
       </section>
+    ) : (
+      <div className="vitals" data-state="waiting">
+        <OctantEmpty state="loading" title={props.waitingTitle} />
+      </div>
     );
   }
   const peak = (values: ReadonlyArray<number>) => Math.max(1, ...values);
-  return (
-    <section aria-label="Vitals" className="vitals">
+  const rows = (
+    <>
       <VitalsTile
         label={`CPU · ${latest.cores} cores`}
         max={100}
@@ -203,7 +262,14 @@ function VitalsView(props: { readonly history: ReadonlyArray<HostResourceSnapsho
           </div>
         </div>
       )}
+    </>
+  );
+  return props.labelled ? (
+    <section aria-label="Vitals" className="vitals">
+      {rows}
     </section>
+  ) : (
+    <div className="vitals">{rows}</div>
   );
 }
 

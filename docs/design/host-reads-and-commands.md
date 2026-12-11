@@ -327,8 +327,8 @@ also linked to it ([Linked issues](#linked-issues)).
 
 `POST /api/terminal-sessions/list` (`{ projectId }`) and
 `POST /api/terminal-sessions/history` (`{ threadId }`) answer a local window or
-a paired device (maintainer decision, 2026-11-12; not built yet: today they are
-local-window only).
+a device the host's own person paired at Full (maintainer decision, 2026-11-12)
+and refuse every other device session.
 The list reads `projects/<folder>` under `CLAUDE_CONFIG_DIR` (default
 `~/.claude`) and the newest day folders of `sessions` under `CODEX_HOME`
 (default `~/.codex`), the head and tail of each file only, and keeps a session
@@ -339,8 +339,9 @@ refused. The scan is bounded to 400 candidate files per provider and at most
 64 additional managed scopes; it never accepts a client-supplied source path.
 Codex titles come from its `session_index.jsonl` when it names the session.
 
-A create command's `terminalSession` is refused when it comes from a paired
-device or arrives together with an issue context (one outside source per
+A create command's `terminalSession` is refused when it comes from a restricted,
+read-only, or hub-introduced device session (any principal that does not act as
+the host's person) or arrives together with an issue context (one outside source per
 thread), and is otherwise read by
 `apps/server/src/terminalSessions/terminalSessionImports.ts`: the thread is
 marked under the source label `terminal-session` in the creation's journal
