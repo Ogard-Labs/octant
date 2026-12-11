@@ -38,8 +38,16 @@ export function createPairingDeviceKeyAdapter(
       return loadPublicKey(keyPair.publicKey);
     },
     async current(): Promise<DevicePublicKey | undefined> {
-      const keyPair = await loadKeyPair();
-      if (keyPair === undefined) return undefined;
+      // Reconnect checks storage directly instead of trusting the in-memory
+      // cache so cleared browser storage fails closed with lost-key rather
+      // than reauthenticating with a stale CryptoKey handle.
+      const keyPair = await store.get(deviceKeyId);
+      if (keyPair === undefined) {
+        cachedKeyPair = undefined;
+        cachedPublicKey = undefined;
+        return undefined;
+      }
+      cachedKeyPair = keyPair;
       return loadPublicKey(keyPair.publicKey);
     },
     async sign(payload: string): Promise<string> {

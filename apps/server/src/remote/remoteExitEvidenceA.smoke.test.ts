@@ -18,11 +18,11 @@
 //
 // Evidence rows are recorded with exact heads; every row carries redacted
 // evidence (identities hashed, no device keys / ticket proofs / session
-// secrets / tokens / cookies). Deterministically untestable rows — reload/
-// reboot device-credential rehydration (not implemented yet), Tailscale-cert
-// endpoint parity, packaged-native approval, and two-live-process rows — are
-// recorded as NAMED SKIPS with exact reproduction commands, never as
-// failures.
+// secrets / tokens / cookies). Deterministically untestable rows — browser/OS
+// restart rehydration on a persistent profile (this smoke uses ephemeral
+// Playwright contexts), Tailscale-cert endpoint parity, packaged-native
+// approval, and two-live-process rows — are recorded as NAMED SKIPS with
+// exact reproduction commands, never as failures.
 //
 // Fails with a non-zero explanatory exit if no private interface, openssl,
 // bun, Chromium executable, or macOS security trust-store tool is available.
@@ -130,6 +130,7 @@ interface EvidenceDriverHandle {
     | { status: "failed"; category: string }
   >;
   connect(): Promise<RedactedDriverState>;
+  resume(): Promise<RedactedDriverState>;
   state(): Promise<RedactedDriverState>;
   runChatSurface(): Promise<DriverOperationResult>;
   runChatMutation(): Promise<DriverOperationResult>;
@@ -1428,9 +1429,11 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
           expect(storage.deviceKeyRecords).toBe(0);
 
           // The client can no longer prove possession: reconnect must fail
-          // closed and must NOT return to ready.
+          // closed and must NOT return to ready, and resume must land idle.
           const denied = await pageA.evaluate(() => globalThis.__evidenceA.reconnect());
           expect(denied.kind).not.toBe("ready");
+          const resumedAfterLoss = await pageA.evaluate(() => globalThis.__evidenceA.resume());
+          expect(resumedAfterLoss.kind).toBe("idle");
 
           // Recovery happens on a fresh isolated profile (the honest
           // browser-equivalent of storage loss): pair, approve, ready.
@@ -1465,37 +1468,97 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
         },
       );
 
-      // ── S1/S2: named skips (reload/reboot rehydration not implemented) ──
-      {
-        // Probe current behavior (never a pass/fail gate): the device key
-        // survives a page reload (IndexedDB is origin-scoped), but no
-        // auto-rehydration exists — the client must be paired again. This
-        // is the known credential-rehydration gap, recorded as a named skip.
-        try {
+      // ── S1: reload rehydration (real browser-reload resume assertion) ─
+      await recordRow(
+        "S1",
+        "reload rehydration: page reload must rehydrate the device credential automatically",
+        async () => {
           expect(gateway.facts().state).toBe("ready");
+
+          // E16 cleared profile A's IndexedDB storage, so pair profile A first
+          // to establish a persisted device registration before reloading.
+          const reloadTicket = await host.ticket();
+          await pageA.evaluate(
+            ({ ticketId, ticketProof }) =>
+              globalThis.__evidenceA.pair({
+                ticketId,
+                ticketProof,
+                deviceLabel: "Profile-A-Safari",
+              }),
+            { ticketId: reloadTicket.ticketId, ticketProof: reloadTicket.ticketProof },
+          );
+          const approvedBeforeReload = await host.approve(reloadTicket.ticketId);
+          const pollBeforeReload = await pageA.evaluate(() =>
+            globalThis.__evidenceA.pollApproval(),
+          );
+          expect(pollBeforeReload.status).toBe("approved");
+          const connectedBeforeReload = await pageA.evaluate(() =>
+            globalThis.__evidenceA.connect(),
+          );
+          expect(connectedBeforeReload.kind).toBe("ready");
+
+          const deviceCountBeforeReload = lifecycle.listDevices().length;
+          const sessionsBeforeReload = (
+            connection
+              .prepare("SELECT COUNT(*) AS count FROM remote_session_store WHERE device_id = ?")
+              .get(approvedBeforeReload.deviceId) as { count: number }
+          ).count;
+
+          // Reload the page with no pairing fragment; all in-memory JS state
+          // (bridge, connection, approval) is discarded and only origin-scoped
+          // IndexedDB storage survives.
           await pageA.reload({ waitUntil: "domcontentloaded" });
           const initAfterReload = await pageA.evaluate(() => globalThis.__evidenceA.init());
-          void initAfterReload;
+          expect(initAfterReload.ok).toBe(true);
+          expect(initAfterReload.hadFragment).toBe(false);
+          expect(initAfterReload.deviceKeyStorage).toBe("indexeddb");
+          expect(initAfterReload.originDigest).toBe(sha256Hex(origin));
+
           const storageAfterReload = await pageA.evaluate(() =>
             globalThis.__evidenceA.storageState(),
           );
-          skipRow(
-            "S1",
-            "reload rehydration: page reload must rehydrate the device credential automatically",
-            `SKIP (reload/reboot device-credential rehydration is not implemented yet). Probe: device key survives reload (records ${storageAfterReload.deviceKeyRecords}), but the client exposes no persisted session and requires a fresh pair; current behavior matches the known rehydration gap.`,
+          expect(storageAfterReload.deviceKeyRecords).toBeGreaterThanOrEqual(1);
+
+          // Production rehydration path (`bridge.resume(origin)`): reaches
+          // ready and authenticates a fresh session without re-pairing.
+          const resumed = await pageA.evaluate(() => globalThis.__evidenceA.resume());
+          expect(resumed).toEqual({
+            kind: "ready",
+            hostIdDigest: sha256Hex(hostId),
+            displayName: "This Mac",
+          });
+
+          expect(lifecycle.listPendingClaims()).toHaveLength(0);
+          expect(lifecycle.listDevices()).toHaveLength(deviceCountBeforeReload);
+          const sessionsAfterReload = (
+            connection
+              .prepare("SELECT COUNT(*) AS count FROM remote_session_store WHERE device_id = ?")
+              .get(approvedBeforeReload.deviceId) as { count: number }
+          ).count;
+          expect(sessionsAfterReload).toBeGreaterThan(sessionsBeforeReload);
+
+          // Authenticated reads succeed on the rehydrated session and identify
+          // the same paired device.
+          const surfaceAfterReload = await pageA.evaluate(() =>
+            globalThis.__evidenceA.runChatSurface(),
           );
-        } catch (error) {
-          skipRow(
-            "S1",
-            "reload rehydration: page reload must rehydrate the device credential automatically",
-            `SKIP (device-credential rehydration not implemented). Probe could not run: ${describeError(error)}`,
-          );
-        }
-      }
+          expect(surfaceAfterReload).toEqual({ ok: true });
+          const ownAfterReload = await pageA.evaluate(() => globalThis.__evidenceA.ownDevice());
+          expect(ownAfterReload).toEqual({
+            ok: true,
+            deviceIdDigest: sha256Hex(approvedBeforeReload.deviceId),
+            originDigest: sha256Hex(origin),
+            credentialGeneration: 1,
+            state: "active",
+          });
+        },
+      );
+
+      // ── S2: persistent-profile restart (named skip; ephemeral contexts) ─
       skipRow(
         "S2",
         "reboot rehydration: reopening the browser profile must rehydrate the device credential",
-        "SKIP (device-credential rehydration not implemented). Exact command on the maintainer's machine: launch Chromium with a persistent profile at the evidence page, pair, close Chromium, relaunch the same profile, and observe pairing entry required (no auto-reconnect). Requires persisted device credentials that resume across reload and reboot.",
+        "SKIP (ephemeral Playwright browser context — page-reload rehydration is verified in S1, but this smoke uses ephemeral contexts and does not reopen a persistent Chromium profile across browser or OS restart). Exact command on the maintainer's machine: launch Chromium with a persistent `--user-data-dir` profile at the remote origin, pair, close Chromium (or reboot), relaunch the same profile, and verify it automatically rehydrates to ready without re-pairing.",
       );
 
       // ── S3: Tailscale endpoint parity ────────────────────────────────

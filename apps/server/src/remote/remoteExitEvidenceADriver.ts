@@ -100,6 +100,7 @@ export interface EvidenceADriver {
     | { status: "failed"; category: string }
   >;
   connect(): Promise<RedactedDriverState>;
+  resume(): Promise<RedactedDriverState>;
   state(): Promise<RedactedDriverState>;
   runChatSurface(): Promise<DriverOperationResult>;
   runChatMutation(): Promise<DriverOperationResult>;
@@ -265,15 +266,20 @@ window.__evidenceA = {
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
     const fragmentCleared = window.location.hash === "";
     baseUrl = window.location.origin;
+    ticket = undefined;
+    claim = undefined;
+    approval = undefined;
+    const deviceKeyStore = createDefaultDeviceKeyStore();
     pairingClient = createRemotePairingClient({
       baseUrl,
       fetch: globalThis.fetch,
       webBuildVersion: WEB_BUILD_VERSION,
-      deviceKeyStore: createDefaultDeviceKeyStore(),
+      deviceKeyStore,
     });
     bridge = createRemoteSessionBridge({
       fetch: globalThis.fetch,
       webBuildVersion: WEB_BUILD_VERSION,
+      deviceKeyStore,
     });
     return {
       ok: true,
@@ -345,6 +351,32 @@ window.__evidenceA = {
       30_000,
       "connect",
     );
+    return redactState();
+  },
+
+  async resume() {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        unsubscribe();
+        reject(
+          new Error(`Timed out waiting for bridge state (resume); state=${bridge.getState().kind}`),
+        );
+      }, 30_000);
+      const unsubscribe = bridge.subscribe((next) => {
+        if (
+          next.kind === "idle" ||
+          next.kind === "ready" ||
+          next.kind === "incompatible" ||
+          next.kind === "unauthorized" ||
+          next.kind === "unavailable"
+        ) {
+          clearTimeout(timeout);
+          unsubscribe();
+          resolve();
+        }
+      });
+      bridge.resume(baseUrl);
+    });
     return redactState();
   },
 
@@ -556,6 +588,7 @@ window.__evidenceA = {
     const databases = await indexedDB.databases();
     for (const database of databases) {
       const name = database.name ?? "";
+      if (name.length === 0) continue;
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const outcome = await new Promise<"deleted" | "blocked" | "error">((resolve) => {
           const request = indexedDB.deleteDatabase(name);
@@ -573,15 +606,32 @@ window.__evidenceA = {
   async storageState() {
     let deviceKeyRecords = 0;
     try {
+      const databases = await indexedDB.databases();
+      if (!databases.some((database) => database.name === DEVICE_KEY_DB_NAME)) {
+        return { deviceKeyRecords: 0 };
+      }
       deviceKeyRecords = await new Promise<number>((resolve) => {
-        const request = indexedDB.open(DEVICE_KEY_DB_NAME, 1);
+        const request = indexedDB.open(DEVICE_KEY_DB_NAME);
         request.onsuccess = () => {
           const db = request.result;
+          if (!db.objectStoreNames.contains("keys")) {
+            db.close();
+            resolve(0);
+            return;
+          }
           try {
             const countRequest = db.transaction("keys", "readonly").objectStore("keys").count();
-            countRequest.onsuccess = () => resolve(countRequest.result);
-            countRequest.onerror = () => resolve(0);
+            countRequest.onsuccess = () => {
+              const count = countRequest.result;
+              db.close();
+              resolve(count);
+            };
+            countRequest.onerror = () => {
+              db.close();
+              resolve(0);
+            };
           } catch {
+            db.close();
             resolve(0);
           }
         };
