@@ -675,7 +675,7 @@ export class CloudMachineService {
     let result: CloudMachineActResult;
     try {
       const sshPublicKey =
-        act === "resume" && this.#options.sshKeys !== undefined
+        (act === "resume" || act === "describe") && this.#options.sshKeys !== undefined
           ? await this.#options.sshKeys.publicKey(String(machine.id))
           : undefined;
       result = await target[act]({

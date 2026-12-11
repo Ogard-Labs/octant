@@ -83,8 +83,10 @@ export interface CloudMachineActInput {
   readonly credential: CloudCredentialHandle;
   /**
    * The machine's Octant-kept OpenSSH public key line, when the host made one
-   * for this machine. A provider that boots a fresh instance on resume may
-   * install this key again so Octant's existing `octant-key` login still works.
+   * for this machine. Passed on `resume` and `describe` so a provider that
+   * boots a fresh instance on resume (including one that finishes booting
+   * asynchronously after `resume` returns) can install this key again before
+   * reporting the machine running.
    */
   readonly sshPublicKey?: string;
 }
