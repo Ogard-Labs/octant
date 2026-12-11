@@ -215,11 +215,13 @@ that is not yet effective for the thread is refused and never reaches the model.
   app, whose app bundle is then the runtime's install) and takes a stricter
   profile from the shared confinement builder (no network, no exec but its
   runtime, no fork, a read-only package, one temporary folder, of the system
-  only what a runtime reads to start, and a fixed environment). Linux has no
-  extension-process confinement, so a driver the person installed, trusted
-  and enabled runs there without one, with the same fixed environment, and
-  its provider row says so (maintainer decision, 2026-11-16); on any other
-  host its component is `host-prohibited`
+  only what a runtime reads to start, and a fixed environment). Confined MCP
+  servers and Canvas export workers run inside macOS Seatbelt, Linux Bubblewrap,
+  and Windows AppContainer confinement (maintainer decision, 2026-12-11). An
+  outside provider driver the person installed, trusted, and enabled runs on
+  Linux with the same fixed environment and its provider row says so
+  (maintainer decision, 2026-11-16); on any other host without provider-driver
+  confinement its component is `host-prohibited`
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`

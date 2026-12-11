@@ -58,11 +58,10 @@ behind its own approval and confinement rules.
   definition in an unopened file.
 - **External editor.** `apps/server/src/codeExternalEditorRoutes.ts` hands one
   file to the person's editor after `isCodeExternalEditorTargetCurrent` checks
-  the thread, checkout and file reference. A paired device may ask for it too,
-  and the editor opens on the host computer (maintainer decision, 2026-11-12).
-  Not built yet: today a paired device cannot do this
-  (`code.open-external-editor` is local-host only in
-  `packages/domain/src/remoteAccessPolicy.ts`).
+  the thread, checkout and file reference. Opening an external editor on the
+  host is intentionally local-host only (`code.open-external-editor` in
+  `packages/domain/src/remoteAccessPolicy.ts`; maintainer decision,
+  2026-12-11).
 - **Confined children.** Terminals (`apps/server/src/code/terminalProcessPort.ts`),
   repository tests (`repositoryTestProcessPort.ts`), Git, and provider version
   reads launch through `ProcessConfinementPort`

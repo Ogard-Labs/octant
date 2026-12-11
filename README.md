@@ -296,7 +296,7 @@ import apps; provider-specific payloads stop at adapters.
 - [Current design and maintenance](docs/design/README.md)
 - [Workspace behavior](docs/design/workspace.md)
 - [Visual design system](DESIGN.md)
-- [Decisions and requirements](docs/design/decisions.md)
+- [Roadmap](docs/roadmap.md)
 - [Documentation build and VPS handoff](docs/docs-deployment.md)
 - [User guide](https://octant.sh/docs/) ([source in octant-site](https://github.com/Ogard-Labs/octant-site/tree/main/docs); update through linked companion PRs)
 - [Contributing](CONTRIBUTING.md)

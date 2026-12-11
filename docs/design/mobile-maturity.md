@@ -80,12 +80,15 @@ These rules hold for every phase and are not reopened by any slice:
   anything but a plain yes as restricted. On a host that knows it only through
   the hub's roster, local-host-required actions stay unavailable, except what
   an owner device may do through a host's owner routes under
-  [Hub and spokes: Owner devices](hub-and-spokes.md#owner-devices). Not built
-  yet: the phone has controls only for the modes, the tool approvals, Browser
-  prompts and Work requests, access activity with its change notices, and the
-  Project tools and HTML import in the table below; the rest of what the host
-  now accepts from it (packages, providers and keys, managing paired devices,
-  host controls, starting a thread at a chosen mode) has no phone screen.
+  [Hub and spokes: Owner devices](hub-and-spokes.md#owner-devices).
+- **Companion-focused scope (maintainer decision, 2026-12-11).** Mobile is a
+  first-class companion focused on everyday work on the go: threads across
+  modes, diffs and pull-request review, Canvas viewing and controls, approvals
+  and Browser prompts, Browser and Simulator observation/control, the quick
+  terminal sheet, saved Project actions, and No-project scratch threads. Host
+  administration — packages and extensions, providers and API keys, artifact
+  replica rings, Octant Shield routing, and listener controls — intentionally
+  lives on desktop and paired browser rather than on the phone.
 - A notification is awareness, never authority. It carries no action that
   approves, denies, sends, or mutates; opening it lands on the thread, where the
   ordinary authenticated session and biometric gate apply.

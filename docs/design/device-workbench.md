@@ -431,11 +431,10 @@ line cut at 2,048 characters. With crashes asked for, the app's log keeps 250
 lines or 16 KiB, and the Android crash buffer 200 lines or 16 KiB; any cut marks
 the result `truncated`.
 
-**iOS describe UI and tap by element** are not built. Finding an element on a
-Simulator needs the native device helper to read the accessibility tree, which
-can only be built and verified on a Mac, so the helper still refuses a tap by
-`target` ("cannot find an element by name yet") and `octant_apple` offers no
-`describe-ui`; its help says both are Android-only for now.
+**iOS describe UI and tap by element (built).** `octant_apple` supports
+`describe-ui` and tap by `target` on macOS Simulators through the bundled
+native accessibility helper, returning the same bounded structured element tree
+and target resolution rules as `octant_android`.
 
 ## Managed device tools
 

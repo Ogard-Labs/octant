@@ -645,14 +645,14 @@ the addendum left a choice open.
 ## Agent debug tool rules
 
 - **Tool.** One app-managed tool, `octant_debug`, with a closed `operation`:
-  `configurations`, `start`, `breakpoints`, `continue`, `step-over`,
+  `configurations`, `start`, `attach`, `breakpoints`, `continue`, `step-over`,
   `step-in`, `step-out`, `pause`, `state`, `threads`, `stack`, `scopes`,
   `variables`, `evaluate`, and `stop`. Its input is decoded against a strict
   schema, at most 16 KiB; an unknown operation or argument is refused before
-  anything is read or asked. It offers no `attach` yet
-  ([Attach to a running process](#attach-to-a-running-process)), no source
-  fetch, no memory view, and no exception-filter change. It acts on the
-  thread's one session and never names a session id.
+  anything is read or asked. `attach` follows
+  [Attach to a running process](#attach-to-a-running-process); the tool offers
+  no source fetch, no memory view, and no exception-filter change. It acts on
+  the thread's one session and never names a session id.
 - **Where it is offered.** On a Code turn whose provider carries Octant's
   tools, outside Plan, on a macOS or Linux host where at least one
   `debug-adapter` is effective in Code, and where the thread's profile does
@@ -746,8 +746,8 @@ the addendum left a choice open.
 
 ## Attach to a running process
 
-Decided (maintainer decision, 2026-11-13) and not built yet: today the tool
-offers no `attach`, and the rules below are the design.
+Built (maintainer decision, 2026-11-13): `octant_debug` supports `attach`
+under the rules below.
 
 - **Operation.** `attach` takes a process id, or a loopback port for an
   adapter whose package declares that it attaches by port. The adapter's

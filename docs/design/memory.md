@@ -36,7 +36,7 @@ Octant never forces the feature on; that lease is a process of its own, like
 the one that runs Codex's subagents. It applies to Work and Code sessions
 outside Plan, and to Claude Code in Plan and Chat. Plan and Chat may write
 nothing a later session would load, and the runtime's memory folder is exactly
-that ([Plan launch writes](decisions.md#plan-launch-writes-and-sign-in)),
+that ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)),
 so there a provider's memory loads only read-only: Claude Code's, which only
 its file tools write, loads with its writes refused, and Codex's, which Codex
 writes in the background, stays off at every setting

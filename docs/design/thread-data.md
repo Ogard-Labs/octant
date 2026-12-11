@@ -164,9 +164,9 @@
   - On replay a clear deletes the thread's ingestion rows and zeroes its taint
     row, and the projection ignores an event at or below the last one it
     applied for that thread. A journal without the event replays unchanged.
-  - The surface is two places for the thread a local window or, not built yet,
-    a paired device has open, drawn only while the thread is marked (a
-    maintainer's choice, 2026-11-14). In the thread's Environment panel, of
+  - The surface is two places for the thread a local window or paired browser
+    has open, drawn only while the thread is marked (a maintainer's choice,
+    2026-11-14). In the thread's Environment panel, of
     every kind that has one, an "Outside content · read N times" row with a
     Review action; its outside-content glyph takes the strong ink only while
     the mark has effect, that is below Full access. In the composer's bottom
@@ -310,10 +310,9 @@
   Chat thread owns outside every Project names no Project), a
   non-secret settings summary, usage export rows, and retention windows
   with purge tombstones. That call is a host-control read on the loopback
-  route chain. A paired device takes the export as a local window does
-  (maintainer decision, 2026-11-12; not built yet: today a paired device is
-  refused and the remote forward list does not carry the path); a hub, a
-  peer host, and an agent grant are refused. The same forbidden-key walk
+  route chain and intentionally stays local-host only (maintainer decision,
+  2026-12-11): bulk unbounded host export is not forwarded over the remote
+  listener, and paired devices, hubs, peer hosts, and agent grants are refused. The same forbidden-key walk
   runs over the assembled cut. Large stores are read and written in bounded
   pages, so a transcript, usage row, or tombstone table is not loaded all
   at once; each page is walked before it is written. The cut names what it
@@ -769,8 +768,8 @@ an agent ran and got back (maintainer request, 2026-11-12).
   them. Claude reports its own tools this way (a file edit or write keeps the
   path alone, not what was written, and a tool disabled in Plan reports
   nothing); Octant's own tools reach Claude as `mcp__octant__` calls and are
-  left to the host's record. Not built yet: Codex, ACP, OpenCode and Pi send
-  no `tool-call-content`, so their own tools keep no record.
+  left to the host's record. Upstream limit: Codex, ACP, OpenCode, and Pi send
+  no `tool-call-content`, so their own built-in tools keep no payload record.
 - **Secrets.** Runtime events pass the shared driver boundary's redaction and
   the store redacts again before it writes, so a known key format or a value
   the credential broker issued is kept only as the redaction mark. A call
@@ -798,11 +797,9 @@ an agent ran and got back (maintainer request, 2026-11-12).
   already kept.
 - **Reading.** The tool row opens to show the call's input and output, read
   from the host when the row is opened (`POST /api/threads/tool-call-records`,
-  which checks the caller may read the thread). A local window or a paired
-  device reads and exports them (maintainer decision, 2026-11-12). Not built
-  yet: today only a local window may read or export them; a paired device is
-  refused and its export leaves them out, because what a tool was given and
-  returned is wider than the step a transcript shows it. An Octant Harness
+  which checks the caller may read the thread). A local window or a person-paired
+  browser reads and exports them (maintainer decisions, 2026-11-12 and
+  2026-12-11); restricted devices and agent grants remain refused. An Octant Harness
   turn's runtime announces no tool call of its own, so the host gives each of
   its calls a row when it takes the request: started while the tool runs,
   then completed or failed, keyed by the request id its record is kept under,

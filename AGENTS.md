@@ -34,15 +34,16 @@ with the implementation in the same PR. Proceed without asking again merely
 because the previous design differs. Ask only when a consequential choice is
 unresolved or an action exceeds the authorized scope; continue independent work.
 
-[Decisions and requirements](docs/design/decisions.md) lists every current
-decision with its requirements, status, and owning specification. The former
-ADR archive lives in `docs/legacy/` as history only: it has no authority, and
-current documents do not cite it. When current documents disagree, use the
-topic owner identified by the design index and reconcile stale summaries in the
-same change. When a specification omits a consequential rule, inspect the
-relevant implementation, tests, and history, preserve existing authority and
-data-integrity boundaries, and record the resolved rule in its owner and in
-Decisions and requirements. Routine implementation choices need no new design
+[Architecture](docs/architecture.md) owns system boundaries, principles, and
+major product decisions; the topic specifications indexed in
+[docs/design/README.md](docs/design/README.md) own implementation detail for
+each area. The former ADR archive lives in `docs/legacy/` as history only: it
+has no authority, and current documents do not cite it. When current documents
+disagree, use the topic owner identified by the design index and reconcile
+stale summaries in the same change. When a specification omits a consequential
+rule, inspect the relevant implementation, tests, and history, preserve
+existing authority and data-integrity boundaries, and record the resolved rule
+in its owning specification. Routine implementation choices need no new design
 approval.
 
 ## Start With The Smallest Relevant Context
@@ -56,7 +57,7 @@ approval.
 
 | Change area                                                | Current source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding or changing a design rule, decisions, direction    | [Design index](docs/design/README.md), [Decisions and requirements](docs/design/decisions.md), [Architecture](docs/architecture.md), and [Roadmap](docs/roadmap.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Finding or changing a design rule, architecture, direction | [Architecture](docs/architecture.md), [Design index](docs/design/README.md), and [Roadmap](docs/roadmap.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Visual system, shell, workspace UI, Settings, Start screen | [Design system](DESIGN.md), [Design tokens](docs/design/design-tokens.md), [Application ground](docs/design/application-ground.md), [Workspace](docs/design/workspace.md), [Workspace presentation](docs/design/workspace-presentation.md), [Workspace tool lifecycles](docs/design/workspace-tool-lifecycles.md), [Mixed-Project panes](docs/design/mixed-project-panes.md), [Start screen](docs/design/start-screen.md), [Thread view](docs/design/thread-view.md), [Settings](docs/design/settings.md), [To-dos](docs/design/todos.md), and [Host reads and commands](docs/design/host-reads-and-commands.md)                                                                                                                                                                                                                                                                                |
 | Modes, Projects, checkouts, PRs, orchestration, routines   | [Architecture: modes](docs/architecture.md#modes-chat-work-and-code), [Thread lifecycle](docs/design/thread-lifecycle.md), [Code checkouts and worktrees](docs/design/code-worktrees.md), [Pull requests](docs/design/pull-requests.md), [Language services](docs/design/language-services.md), [Code debugger](docs/design/debugger.md), [Server Projects](docs/design/server-projects.md), [Managed agent runs](docs/design/agent-runs.md), [Coordinator threads](docs/design/coordinator-threads.md), [Thread messaging](docs/design/thread-messaging.md), [Routines](docs/design/routines.md), and [Bots](docs/design/bots.md)                                                                                                                                                                                                                                                              |
 | Journal, thread data, memory, Canvas, replica sync         | [Journal and replay](docs/design/journal-and-replay.md), [Thread data](docs/design/thread-data.md), [Memory](docs/design/memory.md), [Canvas](docs/design/canvas.md), [Canvas visuals](docs/design/canvas-visuals.md), [Project design systems](docs/design/design-systems.md), [Canvas public links](docs/design/canvas-public-links.md), and [Artifact replica sync](docs/design/artifact-replica-sync.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -67,15 +68,14 @@ approval.
 | Host lifecycle, multi-host, remote, mobile, release        | [Process topology](docs/architecture.md#process-topology), [Current Release Boundary](docs/architecture.md#current-release-boundary), [Desktop and host lifecycle](docs/design/host-lifecycle.md), [Host protocol](docs/design/host-protocol.md), [Remote client authority](docs/design/remote-client-authority.md), [Remote server access](docs/design/remote-server-access.md), [Hub and spokes](docs/design/hub-and-spokes.md), [Agent access](docs/design/agent-access.md), [Mobile maturity](docs/design/mobile-maturity.md), [Release engineering](docs/design/release-engineering.md), [Octant Nightly](docs/design/nightly-app.md), and [Windows desktop and CLI](docs/design/windows-platform.md)                                                                                                                                                                                      |
 
 Edit the owning specification in place when approved behavior changes, and
-update the decision's entry in Decisions and requirements in the same PR. Do not
-write decision records: the archive in `docs/legacy/decisions/` is closed and
-`bun run decisions:check` refuses a new one. The same check reads
-Decisions and requirements and refuses a status outside Built, Partly built,
-and Designed, not built, or a Summary table whose counts differ from the
-entries. Keep each register bullet within 1,000 characters and link to the owning
-specification for longer detail. When a consequential tradeoff needs
-its reasons, rejected alternatives, or measurements preserved, write them as a
-short rationale beside the rule in the owning specification.
+update `docs/architecture.md` in the same PR when a system boundary or major
+architectural decision changes. Do not write decision records and do not
+recreate a separate decisions register: the archive in `docs/legacy/decisions/`
+is closed, and `bun run decisions:check` refuses a new record, any active
+citation of the archive, and recreating `docs/design/decisions.md`. When a
+consequential tradeoff needs its reasons, rejected alternatives, or
+measurements preserved, write them as a short rationale beside the rule in the
+owning specification. Planned and unstarted work lives in Linear.
 
 ## Implementation Discipline
 
@@ -426,10 +426,9 @@ satisfy it. Ordinary issues do not acquire a blanket human-signoff gate.
   outside this monorepo. Update affected guide pages in a companion PR and link
   both PRs in their descriptions; record why no guide update is needed otherwise.
   Keep internal product specifications here and do not recreate `apps/docs`.
-  Reconcile conflicting summaries; link to
-  the owner rather than duplicating its rules, and update the decision's entry
-  in Decisions and requirements. Leave `docs/legacy/` unchanged; a
-  specification change never needs a new or superseding record.
+  Reconcile conflicting summaries and link to the owning specification rather
+  than duplicating its rules. Leave `docs/legacy/` unchanged; a specification
+  change never needs a new or superseding record.
 - Ready for review requires: acceptance criteria mapped to evidence, relevant
   checks run, current documentation, a pushed named branch, a non-draft standalone
   or bottom PR to `main` (or a child PR with its parent stack link), and no

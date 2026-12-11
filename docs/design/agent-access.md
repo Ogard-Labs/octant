@@ -8,9 +8,9 @@ Owner: maintainer · Started: 2026-11-11
 Build status: all six slices are built: grants, the endpoint, the bridge,
 direct keys, visibility (Settings › Remote access › Agent access, "Started
 by" on threads and in Needs you, push labels, and the paired-device view and
-revoke), with each turn an agent sent named for it, and local MCP clients. The built rules are in
-[Architecture: Security and authority](../architecture.md#security-and-authority)
-and [Decisions and requirements](decisions.md).
+revoke), with each turn an agent sent named for it, and local MCP clients. The built rules live here, in
+[Architecture: Security and authority](../architecture.md#security-and-authority),
+and in [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
 
 An agent running on another machine can start and follow work in Octant: a bot
 on a home server, a coding CLI on a second laptop, a script on a build box. It

@@ -1,36 +1,32 @@
 # Current design
 
-`docs/design/decisions.md` (first row below) is the one list of every current
-product and architecture decision: the rule, its requirements, whether it is
-built, and the specification section that owns its detail. Start there, then
-read the owner below for the area you are changing. The precedence and
-authorization rules for contributors live in
-[AGENTS.md](../../AGENTS.md#mission-and-precedence); product rules live in the
-specifications below.
+[Architecture](../architecture.md) owns system boundaries, product principles,
+hard lines, what is built today, and major product and architecture decisions.
+Each topic specification indexed below owns the implementation detail of one
+area and links back to the architecture section that states its boundary.
+Planned, unfinished, and unstarted work is tracked in Linear rather than in a
+separate decisions register. The precedence and authorization rules for
+contributors live in [AGENTS.md](../../AGENTS.md#mission-and-precedence);
+product rules live in the specifications below.
 
-Architecture owns system and authority boundaries; each topic specification
-below owns the implementation detail of one area and links back to the
-architecture section that states its boundary. Workspace owns navigation and
-interaction behavior. `DESIGN.md` owns the foundations, the shared component
-specifications, and the patterns several screens share; what one screen shows
-lives in that screen's topic file. A summary elsewhere links to that owner; it
-does not establish a competing rule. Host reads and commands is a lookup of
-route, command, and wire names, not a behavior owner. Decisions and requirements
-lists each decision once and links to its owner; where the owner states more
-detail, the owner's detail applies. User guides describe available behavior,
-while Linear tracks delivery progress.
+Workspace owns navigation and interaction behavior. `DESIGN.md` owns the
+foundations, the shared component specifications, and the patterns several
+screens share; what one screen shows lives in that screen's topic file. A
+summary elsewhere links to that owner; it does not establish a competing rule.
+Host reads and commands is a lookup of route, command, and wire names, not a
+behavior owner. User guides describe available behavior, while Linear tracks
+delivery progress.
 
 ## Specification index
 
-### Core architecture, register, and governance
+### Core architecture and governance
 
-| Area                       | Owner                                                        | Read when changing                                                                                 |
-| -------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| Decisions and requirements | [Decisions and requirements](decisions.md)                   | Finding any current decision, its requirements, its build status, or which specification owns it   |
-| System architecture        | [Architecture](../architecture.md)                           | Checking system boundaries, product principles, hard lines, and release scope                      |
-| Direction                  | [Roadmap](../roadmap.md)                                     | Checking which horizon an item sits in; it records direction, not rules                            |
-| Documentation deployment   | [Documentation build and VPS handoff](../docs-deployment.md) | Building or deploying user documentation on the maintainer-owned VPS                               |
-| History                    | [Legacy archive](../legacy/README.md)                        | Reading how an earlier choice was reached; nothing there has authority or is cited by current docs |
+| Area                     | Owner                                                        | Read when changing                                                                                         |
+| ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| System architecture      | [Architecture](../architecture.md)                           | Checking what is built and why, system boundaries, product principles, hard lines, and release scope       |
+| Direction                | [Roadmap](../roadmap.md)                                     | Checking current direction, planned tracks in Linear, and explicit non-goals; records direction, not rules |
+| Documentation deployment | [Documentation build and VPS handoff](../docs-deployment.md) | Building or deploying user documentation on the maintainer-owned VPS                                       |
+| History                  | [Legacy archive](../legacy/README.md)                        | Reading how an earlier choice was reached; nothing there has authority or is cited by current docs         |
 
 ### Visual system, shell, and workspace UI
 
@@ -154,25 +150,23 @@ while Linear tracks delivery progress.
 
 ## Changing the design
 
-1. Read the decision's entry in Decisions and requirements, its owner, and the
-   touched implementation. Identify the requested outcome, existing constraints,
-   and observable acceptance criteria.
+1. Read the relevant section of [Architecture](../architecture.md), the owning
+   topic specification, and the touched implementation. Identify the requested
+   outcome, existing constraints, and observable acceptance criteria.
 2. Apply the maintainer's request. A clear request to change the design authorizes
    its corresponding specification update. Resolve routine implementation choices
    within the approved scope.
-3. Edit the owning specification in place in the same PR as the implementation.
-   Before implementation starts, draft and discuss the proposed rule in the
-   Linear issue that owns the outcome; do not open a spec-only PR.
-   State the effective rule and the reason for a consequential tradeoff. Update
-   conflicting summaries or replace them with links to the owner.
-4. Update the decision's entry in Decisions and requirements in that same PR:
-   add an entry for a new decision, change the rule or requirements for a changed
-   one, move its status when a slice lands, and remove an entry the change
-   retires.
-5. Update affected user-guide pages in a companion PR in
+3. Edit the owning specification in place in the same PR as the implementation,
+   and update [Architecture](../architecture.md) when a system boundary or
+   major product decision changes. Before implementation starts, draft and
+   discuss the proposed rule in the Linear issue that owns the outcome; do not
+   open a spec-only PR. State the effective rule and the reason for a
+   consequential tradeoff. Update conflicting summaries or replace them with
+   links to the owner.
+4. Update affected user-guide pages in a companion PR in
    [octant-site](https://github.com/Ogard-Labs/octant-site/tree/main/docs). Link
    both PRs in their descriptions, or explain why a guide update is unnecessary.
-6. Verify the changed behavior with focused tests, boundary checks, or rendered
+5. Verify the changed behavior with focused tests, boundary checks, or rendered
    inspection as appropriate. Cite the evidence and any remaining gaps in the PR.
 
 Ask about a consequential ambiguity or an action outside the authorized scope.
@@ -182,10 +176,9 @@ Preserve those boundaries unless the maintainer explicitly authorizes a change.
 
 Examples:
 
-- Changing the default interface face updates DESIGN.md, its entry in
-  Decisions and requirements, preference behavior, and relevant tests together.
-- Changing where files open updates Workspace, its entry, and the
-  opening/navigation tests.
+- Changing the default interface face updates `DESIGN.md`, preference behavior,
+  and relevant tests together.
+- Changing where files open updates Workspace and the opening/navigation tests.
 - Changing a credential boundary requires explicit scope, an updated architecture
   rule, and permission-negative verification. Its reasons and rejected
   alternatives go in a short rationale beside that rule, not in a new record.
@@ -200,52 +193,41 @@ behavior clearly. Organize it by the questions a contributor needs answered:
 - **Rationale:** reasons and tradeoffs that are not obvious from the rule.
 - **Verification:** relevant behavior tests, source entry points, and manual checks.
 
-Add a row for it to the appropriate domain table above and entries for its
-decisions to Decisions and requirements.
+Add a row for it to the appropriate domain table above.
 
-Approved design and implementation coverage are separate facts. Label an
-approved but unfinished design explicitly ("allowed; not built yet", "designed,
-not built"), state what is missing, and track its execution in Linear. New
-unapproved ideas stay in planning until the maintainer chooses them; they do not
-become constraints on unrelated work.
+Keep topic specifications focused on current built behavior, invariants, and
+rationale; track planned, unfinished, and unstarted work in Linear rather than
+accumulating status checklists in prose. New unapproved ideas stay in Linear
+planning until the maintainer chooses them; they do not become constraints on
+unrelated work.
 
-Git and the PR preserve routine change history. Do not write decision records:
-the former archive is in `docs/legacy/decisions/`, closed, and has no authority.
-When a durable tradeoff needs its alternatives or measurements preserved
-(journal authority, plugin trust, a measured confinement grant, update signing),
-write a short **Rationale** paragraph beside the rule in its owning
-specification. `bun run decisions:check` refuses a new record, a current
-document that cites the archive, and a register whose entries and Summary
-disagree: every entry has exactly one `Status:` line beginning `Built.`,
-`Partly built.` or `Designed, not built.`, each Summary row's counts equal the
-entries under its heading, the total row equals their sums, and each row links
-to an existing area heading.
-
-Keep Decisions and requirements a register:
-
-- An entry is the rule, its status, and its link to the owner. It is not a
-  build log: what landed when stays in Git and the pull request.
-- Measurements and pixel values live in the owning specification, not in the
-  register.
-- A requirement marked "Here only" is moved into its owner the next time that
-  owner is edited.
+Git and the PR preserve routine change history. Do not write decision records
+and do not recreate `docs/design/decisions.md`: the former archive in
+`docs/legacy/decisions/` is closed and has no authority. When a durable
+tradeoff needs its alternatives or measurements preserved (journal authority,
+plugin trust, a measured confinement grant, update signing), write a short
+**Rationale** paragraph beside the rule in its owning specification.
+`bun run decisions:check` refuses a new record in `docs/legacy/decisions/`,
+any active document that cites the archive, and recreating
+`docs/design/decisions.md`.
 
 ## Missing rules
 
 When a task exposes a rule missing from a current specification, inspect the
 relevant code and tests. Preserve authority and data-integrity constraints,
-resolve the rule under the current request, and add it to the owner and to
-Decisions and requirements in that same change. Escalate only a consequential
-choice the evidence and request do not settle.
+resolve the rule under the current request, and record the rule in its owning
+specification in that same change. Escalate only a consequential choice the
+evidence and request do not settle.
 
 ## Verification and completion
 
-A design change is ready for review when the current specification and its entry
-in Decisions and requirements state the resulting behavior, the implementation
-and useful verification agree, conflicting summaries are reconciled, and the PR
-records any missing evidence. Documentation hygiene checks establish valid
-references and preserved history; they do not prove that code follows the
-design. No new test is required for prose alone.
+A design change is ready for review when the owning specification (and
+[Architecture](../architecture.md) when a boundary changes) states the
+resulting behavior, the implementation and useful verification agree,
+conflicting summaries are reconciled, and the PR records any missing evidence.
+Documentation hygiene checks establish valid references and preserved history;
+they do not prove that code follows the design. No new test is required for
+prose alone.
 
 Use the [verification and stopping policy](../../AGENTS.md#testing-and-verification)
 to bound checks and the [issue closeout policy](../../AGENTS.md#issue-closeout) to

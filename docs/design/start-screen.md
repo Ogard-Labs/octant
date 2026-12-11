@@ -861,9 +861,9 @@ Octant's own widgets are one bundled package of the same components, decoded
 by the same schema. Installation, trust and enablement stay separate steps,
 and a widget gains no authority and no read of its own; the contract is in
 [Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
-A widget a person makes ("Make a widget", or "Pin to Home" from a Canvas
-block) and the gallery's **Yours** section are decided and not built yet
-([Decisions and requirements: Home board](decisions.md#home-board)).
+A widget a person makes (**Make a widget**, or **Pin to Home** from a Canvas
+block) and the gallery's **Yours** section are built under the same read-only
+Home rules ([Workspace: New thread and Home](workspace.md#new-thread-and-home)).
 
 ## Needs you across surfaces
 

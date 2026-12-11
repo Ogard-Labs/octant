@@ -538,28 +538,23 @@ already running when the mark lands finishes normally.
 
 ## Delivery and cloud-account scope
 
-**Delivery (publishing to a user-owned target) is dormant.** The ship service
-and its journaled events exist, but the host wires no target source, no
-artifact observer that saw a build produced, and no issuer of the per-act
-approval bound to the exact target, revision, and build (the host's workspace
-wiring, `apps/server/src/wiring/workspace.ts`, passes an empty target list,
-`observedArtifact` and `approval` that return nothing, and a publish path that
-fails). A ship integration never receives a secret: it names a credential
-reference, and the host hands it a bounded, purpose-scoped handle at use. The renderer shows Delivery only when a thread has an
-enabled target (`hasActionableDelivery`), so it stays absent. It stays absent
-until all three exist; a standing grant never substitutes for the per-act
-approval.
+**Delivery (`git-branch` ship target, built).** The ship service wires the
+`git-branch` delivery target for Code threads alongside its journaled events,
+observed revision/artifact check, and explicit per-act confirmation bound to
+the target and revision. A ship integration never receives a raw secret: it
+names a credential reference, and the host hands it a bounded, purpose-scoped
+handle at use. Additional non-Git delivery targets remain absent until wired
+with their own artifact observer and per-act approval; a standing grant never
+substitutes for per-act confirmation.
 
-**Machines in the person's own cloud account** (maintainer decision,
-2026-11-14; partly built). A delivery target may also be a machine Octant
-creates in the person's own cloud account, through a credential reference the
-credential broker holds. It appears as a
-[Server Project](server-projects.md#machines-in-the-persons-cloud-account)
-and can be suspended and resumed by the person. A cloud machine target plugin
-does the provider work; every act is the person's, server-enforced and
-journaled, and destroying asks once. Built: the seam and the host lifecycle;
-no target plugin ships. Octant operates no hosted machines of its own; an
-Octant-operated hosted service stays out of scope
+**Machines in the person's own cloud account (built).** A cloud machine target
+plugin creates and manages Ubuntu cloud computers in the person's own cloud
+account through a credential reference the credential broker holds, exposing
+them as [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)
+with suspend, resume, wake-on-open, and confirmed destroy. Boat.dev ships as a
+bundled switchable first-party plugin (`octant.boat/cloud-machine`); every act
+is the person's, server-enforced and journaled. Octant operates no hosted
+machines of its own; an Octant-operated hosted service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
 ## Work fork

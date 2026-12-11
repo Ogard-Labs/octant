@@ -93,10 +93,9 @@ unanswered request until the person answers it.
   arrives** switch. The planner's `board` read and board offers keep working;
   since the board leaves coordinators out, that read no longer lists the
   planner's own card.
-- **Code only.** A Work thread may message a sibling (maintainer request,
-  2026-11-12), a Work turn carries the messages left for it, and a message
-  wakes an idle Work thread whose **Wake when a message arrives** switch is
-  on, under the same bounds as Code (maintainer decision, 2026-11-13;
+- **Work and Code coordinators.** Both Work and Code threads support the
+  coordinator role, worker starts, state notices, sibling messaging, and
+  message wakes under each mode's own Project/checkout authority (built;
   [Architecture: modes](../architecture.md#modes-chat-work-and-code)). That
   removes what kept a Work coordinator from hearing back while idle. The
   role itself (`start`, the roster, Strict's read-only gate, state notices) is

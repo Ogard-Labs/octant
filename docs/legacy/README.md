@@ -1,9 +1,9 @@
 # Legacy documents
 
 History only. Nothing in this folder is a rule, and nothing here constrains
-current work. Current decisions and their requirements are listed in
-[Decisions and requirements](../design/decisions.md), and each entry links to
-the specification that owns its detail.
+current work. Current product and architecture decisions live in
+[Architecture](../architecture.md) and the owning topic specifications indexed
+in [docs/design/README.md](../design/README.md).
 
 | Path                                                   | What it was                                                                                                                                                                                                     |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

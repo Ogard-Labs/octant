@@ -3,8 +3,9 @@
 History only. These records have no authority: they explain how earlier
 choices were reached, and nothing in them constrains current work. Every
 decision still in force is stated in
-[Decisions and requirements](../../design/decisions.md) and its owning
-specification; where a record and a specification differ, the specification is
+[Architecture](../../architecture.md) and its owning topic specification
+indexed in [docs/design/README.md](../../design/README.md); where a record and
+a specification differ, the specification is
 the rule. Current documents do not cite these records, and
 `bun run decisions:check` refuses a citation.
 
@@ -191,7 +192,8 @@ describe the record's history, not today's approval or implementation coverage.
 No records are added after 0164, here or at the old `docs/decisions/` path.
 Write a new or changed rule in its owning current specification, with a short
 rationale beside it when its tradeoff, rejected alternatives, or measurements
-need preserving, and update its entry in Decisions and requirements. Git and
+need preserving (and update `docs/architecture.md` if a system boundary
+changes). Git and
 the PR keep the rest of the history.
 
 Records keep their wording. Their `Proposed`, `Accepted`, `Superseded`, and
