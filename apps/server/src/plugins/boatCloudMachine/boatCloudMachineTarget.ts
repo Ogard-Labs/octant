@@ -207,6 +207,36 @@ export function createBoatCloudMachineTarget(
     }
   }
 
+  async function tryAuthorizeSshKey(
+    sandboxId: string,
+    sshPublicKey: string,
+    handle: CloudCredentialHandle,
+    deadline: number,
+  ): Promise<"configured" | "pending"> {
+    for (;;) {
+      const answer = await api({
+        method: "POST",
+        path: `/sandboxes/${encodeURIComponent(sandboxId)}/sshkey`,
+        handle,
+        body: { key: sshPublicKey },
+      });
+      if (answer.httpStatus === 200) return "configured";
+      const code = errorCode(answer.body);
+      const retryable =
+        (answer.httpStatus === 409 && code !== undefined && TRANSIENT_SSHKEY_CODES.has(code)) ||
+        answer.httpStatus === 503;
+      if (!retryable) {
+        throw new Error(
+          errorDetail(answer.body) ??
+            `Boat.dev could not configure the SSH key (HTTP ${answer.httpStatus}).`,
+        );
+      }
+      const remaining = deadline - now();
+      if (remaining <= 0) return "pending";
+      await sleep(Math.min(pollIntervalMs, remaining));
+    }
+  }
+
   return {
     kind: CLOUD_MACHINE_TARGET_CONTRIBUTION_KIND,
     hosts: BOAT_CLOUD_MACHINE_HOSTS,
@@ -291,7 +321,11 @@ export function createBoatCloudMachineTarget(
       };
     },
 
-    describe: async ({ providerMachineId, credential }): Promise<CloudMachineActResult> => {
+    describe: async ({
+      providerMachineId,
+      credential,
+      sshPublicKey,
+    }): Promise<CloudMachineActResult> => {
       const answer = await api({
         method: "GET",
         path: `/sandboxes/${encodeURIComponent(providerMachineId)}`,
@@ -302,11 +336,23 @@ export function createBoatCloudMachineTarget(
         const sandbox = sandboxRecord(answer.body);
         const rawState = stringField(sandbox?.state);
         if (rawState === "cancelled") return { status: "missing" };
+        let state = mapBoatState(rawState);
+        // Complete any deferred SSH key installation after an asynchronous
+        // resume (including across a host restart) before reporting running.
+        if (state === "running" && sshPublicKey !== undefined && sshPublicKey.trim() !== "") {
+          const sshReady = await tryAuthorizeSshKey(
+            providerMachineId,
+            sshPublicKey,
+            credential,
+            now(),
+          );
+          if (sshReady === "pending") state = "resuming";
+        }
         return {
           status: "accepted",
           machine: {
             providerMachineId,
-            state: mapBoatState(rawState),
+            state,
           },
         };
       }
@@ -359,14 +405,26 @@ export function createBoatCloudMachineTarget(
         const deadline = now() + resumeTimeoutMs;
         const waited = await waitForRunning(providerMachineId, credential, deadline);
         if (waited.status === "running") {
-          await configureSshKey(providerMachineId, sshPublicKey, credential, deadline);
+          const sshReady = await tryAuthorizeSshKey(
+            providerMachineId,
+            sshPublicKey,
+            credential,
+            deadline,
+          );
           return {
             status: "accepted",
-            machine: { providerMachineId, state: "running" },
+            machine: {
+              providerMachineId,
+              state: sshReady === "configured" ? "running" : "resuming",
+            },
           };
         }
         if (waited.status === "cancelled") return { status: "missing" };
         if (waited.status === "error") throw new Error(waited.detail);
+        return {
+          status: "accepted",
+          machine: { providerMachineId, state: "resuming" },
+        };
       }
 
       const sandbox = sandboxRecord(answer.body);

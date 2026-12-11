@@ -354,6 +354,99 @@ describe("Boat.dev cloud machine target", () => {
     });
   });
 
+  it("completes SSH key re-authorization on a later describe after resume times out while still booting", async () => {
+    let phase: "booting" | "securing" | "ready" = "booting";
+    const sshKeyCalls: Array<string> = [];
+    const { https } = recordedHttps((req) => {
+      if (req.method === "POST" && req.path === "/sandboxes/bx_23456789/resume") {
+        return {
+          status: 202,
+          body: {
+            ok: true,
+            status: "resuming",
+            sandbox: { id: "bx_23456789", state: "provisioning" },
+          },
+        };
+      }
+      if (req.method === "GET" && req.path === "/sandboxes/bx_23456789") {
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            sandbox: {
+              id: "bx_23456789",
+              state: phase === "booting" ? "provisioning" : "ready",
+            },
+          },
+        };
+      }
+      if (req.method === "POST" && req.path === "/sandboxes/bx_23456789/sshkey") {
+        sshKeyCalls.push(String((req.body as { key?: string })?.key));
+        if (phase === "securing") {
+          return {
+            status: 409,
+            body: { ok: false, code: "sandbox_securing", message: "Still securing." },
+          };
+        }
+        return {
+          status: 200,
+          body: { ok: true, machineIp: "203.0.113.42", sshUser: "user", hostKey: HOST_KEY },
+        };
+      }
+      return { status: 404 };
+    });
+
+    let clock = 0;
+    const target = createBoatCloudMachineTarget({
+      https,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      resumeTimeoutMs: 100,
+      pollIntervalMs: 50,
+    });
+
+    expect(
+      await target.resume({
+        providerMachineId: "bx_23456789",
+        credential: HANDLE,
+        sshPublicKey: SSH_PUB,
+      }),
+    ).toEqual({
+      status: "accepted",
+      machine: { providerMachineId: "bx_23456789", state: "resuming" },
+    });
+    expect(sshKeyCalls).toEqual([]);
+
+    // Sandbox reports ready, but SSH setup still answers sandbox_securing -> keep state resuming.
+    phase = "securing";
+    expect(
+      await target.describe({
+        providerMachineId: "bx_23456789",
+        credential: HANDLE,
+        sshPublicKey: SSH_PUB,
+      }),
+    ).toEqual({
+      status: "accepted",
+      machine: { providerMachineId: "bx_23456789", state: "resuming" },
+    });
+
+    // Once SSH authorization succeeds, describe completes it and reports running.
+    phase = "ready";
+    expect(
+      await target.describe({
+        providerMachineId: "bx_23456789",
+        credential: HANDLE,
+        sshPublicKey: SSH_PUB,
+      }),
+    ).toEqual({
+      status: "accepted",
+      machine: { providerMachineId: "bx_23456789", state: "running" },
+    });
+    expect(sshKeyCalls).toEqual([SSH_PUB, SSH_PUB]);
+  });
+
   it("throws on transport failure so CloudMachineService records creation-uncertain instead of assuming nothing was billed", async () => {
     const { https } = recordedHttps(() => "fail");
     const target = createBoatCloudMachineTarget({ https });
