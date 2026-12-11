@@ -1918,24 +1918,18 @@ function safeCheckDetailsUrl(entry: Record<string, unknown>): string | undefined
   }
 }
 
-function decodeCheckRuns(value: unknown): ReadonlyArray<PullRequestCheckItem> | undefined {
-  const decoded = decodeChecks(value);
-  if (decoded.length === 0) return undefined;
-  const sorted = [...decoded].sort((left, right) => {
-    const byState = CHECK_RUN_PRIORITY[left.state] - CHECK_RUN_PRIORITY[right.state];
-    return byState !== 0 ? byState : left.name.localeCompare(right.name);
-  });
-  return sorted.slice(0, MAX_PULL_REQUEST_CHECK_RUNS);
-}
-
-function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
+function decodeAllChecks(value: unknown): Array<{
+  name: string;
+  state: GhPullRequestReviewDetail["checks"][number]["state"];
+  detailsUrl?: string;
+}> {
   if (!Array.isArray(value)) return [];
   const checks: Array<{
     name: string;
     state: GhPullRequestReviewDetail["checks"][number]["state"];
     detailsUrl?: string;
   }> = [];
-  for (const entry of value.slice(0, MAX_PR_REVIEW_ITEMS)) {
+  for (const entry of value) {
     if (!isRecord(entry)) continue;
     const rawName = typeof entry.name === "string" ? entry.name : entry.context;
     const name = clampBytes(rawName, 512).trim();
@@ -1948,6 +1942,26 @@ function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
     });
   }
   return checks;
+}
+
+function compareChecksByPriority(
+  left: Pick<PullRequestCheckItem, "name" | "state">,
+  right: Pick<PullRequestCheckItem, "name" | "state">,
+): number {
+  const byState = CHECK_RUN_PRIORITY[left.state] - CHECK_RUN_PRIORITY[right.state];
+  return byState !== 0 ? byState : left.name.localeCompare(right.name);
+}
+
+function decodeCheckRuns(value: unknown): ReadonlyArray<PullRequestCheckItem> | undefined {
+  const decoded = decodeAllChecks(value);
+  if (decoded.length === 0) return undefined;
+  return decoded.sort(compareChecksByPriority).slice(0, MAX_PULL_REQUEST_CHECK_RUNS);
+}
+
+function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
+  const decoded = decodeAllChecks(value);
+  if (decoded.length <= MAX_PR_REVIEW_ITEMS) return decoded;
+  return decoded.sort(compareChecksByPriority).slice(0, MAX_PR_REVIEW_ITEMS);
 }
 
 interface GhReactionNodeExtra {

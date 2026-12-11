@@ -1202,6 +1202,55 @@ describe("GhPullRequestPort active list", () => {
     ]);
   });
 
+  it("retains failing and running checks that appear after more than 500 passing runs", async () => {
+    const passing = Array.from({ length: 505 }, (_, index) => ({
+      name: `pass-${String(index).padStart(3, "0")}`,
+      conclusion: "SUCCESS",
+      status: "COMPLETED",
+    }));
+    const { port } = fixture([
+      {
+        exitCode: 0,
+        stdout: JSON.stringify([
+          {
+            ...activeRow,
+            statusCheckRollup: [
+              ...passing,
+              {
+                name: "late-failure",
+                conclusion: "FAILURE",
+                status: "COMPLETED",
+                detailsUrl: "https://github.com/octant/octant/actions/runs/99/job/1",
+              },
+              {
+                name: "late-running",
+                conclusion: null,
+                status: "IN_PROGRESS",
+              },
+            ],
+          },
+        ]),
+      },
+    ]);
+    const result = await port.listActive(
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
+      new AbortController().signal,
+    );
+    if (result.status !== "ok") throw new Error("expected an ok list");
+    const row = result.rows[0];
+    expect(row?.checks).toBe("failing");
+    expect(row?.checkCounts).toEqual({ passed: 505, total: 507 });
+    expect(row?.checkRuns).toHaveLength(100);
+    expect(row?.checkRuns?.slice(0, 2)).toEqual([
+      {
+        name: "late-failure",
+        state: "failure",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/99/job/1",
+      },
+      { name: "late-running", state: "pending" },
+    ]);
+  });
+
   it("marks a pull request in the merge queue as queued, ahead of auto-merge, with one read-only query", async () => {
     const { command, port } = fixture([
       {
