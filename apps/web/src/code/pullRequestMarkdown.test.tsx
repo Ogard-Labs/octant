@@ -110,4 +110,50 @@ describe("pull request markdown formatting", () => {
     );
     expect(dialog).toHaveTextContent("2 / 2");
   });
+
+  it("preserves inline code examples while stripping nested HTML comments in prose", () => {
+    const raw = [
+      "<!-- template note mentioning `foo` -->",
+      "Before <!<!-- inner -->-- outer -->after",
+      "Use `<br>` and `<!-- marker -->` and ``<details><summary>Lit</summary>body</details>``.",
+      'Inline image example: `![ignored](https://example.com/inline.png)` and `<img src="https://example.com/inline-tag.png" />`.',
+    ].join("\n");
+
+    const cleaned = cleanPullRequestMarkdownProse(raw);
+    expect(cleaned).not.toContain("template note");
+    expect(cleaned).not.toContain("inner");
+    expect(cleaned).not.toContain("outer");
+    expect(cleaned).toContain("Before after");
+    expect(cleaned).toContain("Use `<br>` and `<!-- marker -->`");
+    expect(cleaned).toContain("``<details><summary>Lit</summary>body</details>``");
+
+    const segments = parsePullRequestMarkdown(raw);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toEqual({ kind: "markdown", body: cleaned });
+    expect(extractPullRequestImages(raw)).toEqual([]);
+  });
+
+  it("preserves reference-style link definitions across <details> disclosure segments", async () => {
+    const user = userEvent.setup();
+    const raw = [
+      "See [CI logs][ci] before the disclosure.",
+      "",
+      "<details>",
+      "<summary><strong>Fix</strong> `<br>` handling</summary>",
+      "",
+      "Check [build output][ci] inside the disclosure.",
+      "</details>",
+      "",
+      "[ci]: https://example.com/build",
+    ].join("\n");
+
+    render(<PullRequestMarkdown body={raw} className="pr-detail__prose" />);
+    const outerLink = screen.getByRole("link", { name: "CI logs" });
+    expect(outerLink).toHaveAttribute("href", "https://example.com/build");
+
+    const summary = screen.getByText("Fix `<br>` handling");
+    await user.click(summary);
+    const innerLink = screen.getByRole("link", { name: "build output" });
+    expect(innerLink).toHaveAttribute("href", "https://example.com/build");
+  });
 });

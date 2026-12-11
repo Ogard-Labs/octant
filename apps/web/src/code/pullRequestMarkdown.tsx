@@ -79,15 +79,128 @@ function splitByFences(
   return parts;
 }
 
-/** Strips HTML comments and normalizes `<br>` tags outside fenced code blocks. */
+/**
+ * Finds the exclusive end offset of a CommonMark inline code span starting at
+ * `start` (which must point to a backtick), or `-1` if no matching backtick run
+ * closes it before a blank line.
+ */
+function findInlineCodeSpanEnd(text: string, start: number): number {
+  let tickEnd = start + 1;
+  while (tickEnd < text.length && text[tickEnd] === "`") tickEnd += 1;
+  const tickLen = tickEnd - start;
+  let scan = tickEnd;
+  while (scan < text.length) {
+    if (text[scan] === "\n" && text[scan + 1] === "\n") return -1;
+    if (text[scan] !== "`") {
+      scan += 1;
+      continue;
+    }
+    let runEnd = scan + 1;
+    while (runEnd < text.length && text[runEnd] === "`") runEnd += 1;
+    if (runEnd - scan === tickLen) return runEnd;
+    scan = runEnd;
+  }
+  return -1;
+}
+
+/**
+ * Splits a non-fenced markdown block into inline code spans and plain prose
+ * runs so HTML preprocessing never mutates or reinterprets backtick-quoted
+ * examples like `` `<br>` ``, `` `<!-- marker -->` ``, or `` `<details>` ``.
+ */
+function splitInlineCode(
+  prose: string,
+): ReadonlyArray<{ readonly code: boolean; readonly text: string }> {
+  const parts: Array<{ readonly code: boolean; readonly text: string }> = [];
+  let cursor = 0;
+  let plainStart = 0;
+  const pushPlain = (end: number) => {
+    if (end > plainStart) parts.push({ code: false, text: prose.slice(plainStart, end) });
+  };
+
+  while (cursor < prose.length) {
+    const ch = prose[cursor];
+    if (ch === "\\") {
+      cursor += 2;
+      continue;
+    }
+    if (ch !== "`") {
+      cursor += 1;
+      continue;
+    }
+    const spanEnd = findInlineCodeSpanEnd(prose, cursor);
+    if (spanEnd >= 0) {
+      pushPlain(cursor);
+      parts.push({ code: true, text: prose.slice(cursor, spanEnd) });
+      cursor = spanEnd;
+      plainStart = spanEnd;
+    } else {
+      let runEnd = cursor + 1;
+      while (runEnd < prose.length && prose[runEnd] === "`") runEnd += 1;
+      cursor = runEnd;
+    }
+  }
+
+  pushPlain(prose.length);
+  return parts;
+}
+
+/**
+ * Removes HTML comments (`<!-- ... -->`) outside inline code spans until a
+ * fixed point so nested or reconstructed comment openers (such as `<!<!--->`)
+ * never survive preprocessing while inline code examples stay intact.
+ */
+function stripProseHtmlComments(block: string): string {
+  let text = block;
+  for (;;) {
+    let changed = false;
+    let out = "";
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "\\") {
+        out += text.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (text[i] === "`") {
+        const spanEnd = findInlineCodeSpanEnd(text, i);
+        if (spanEnd >= 0) {
+          out += text.slice(i, spanEnd);
+          i = spanEnd;
+          continue;
+        }
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") runEnd += 1;
+        out += text.slice(i, runEnd);
+        i = runEnd;
+        continue;
+      }
+      if (text.startsWith("<!--", i)) {
+        const closeIndex = text.indexOf("-->", i + 4);
+        if (closeIndex >= 0) {
+          i = closeIndex + 3;
+          changed = true;
+          continue;
+        }
+      }
+      out += text[i];
+      i += 1;
+    }
+    if (!changed) return out;
+    text = out;
+  }
+}
+
+/** Strips HTML comments and normalizes `<br>` tags outside fenced and inline code. */
 export function cleanPullRequestMarkdownProse(raw: string): string {
   return splitByFences(raw)
     .map((part) => {
       if (part.fenced) return part.text;
-      return part.text
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<br\s*\/?>/gi, "  \n")
-        .replace(/\n{3,}/g, "\n\n");
+      const withoutComments = stripProseHtmlComments(part.text);
+      const normalized = splitInlineCode(withoutComments)
+        .map((chunk) => (chunk.code ? chunk.text : chunk.text.replace(/<br\s*\/?>/gi, "  \n")))
+        .join("");
+      return normalized.replace(/\n{3,}/g, "\n\n");
     })
     .join("\n")
     .trim();
@@ -100,6 +213,52 @@ function stripInlineHtmlTags(input: string): string {
     .trim();
 }
 
+const LINK_DEFINITION_START_RE = /^ {0,3}\[(?!\^)[^\]]+\]:(.*)$/;
+const LINK_DEFINITION_TITLE_LINE_RE = /^ {0,3}(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/;
+
+/**
+ * Extracts Markdown link reference definitions (`[label]: url "title"`) outside
+ * fenced code blocks so reference-style links keep resolving even when a
+ * `<details>` disclosure splits a document into multiple `<Markdown>` mounts.
+ */
+function extractLinkReferenceDefinitions(cleaned: string): string {
+  const definitions: string[] = [];
+  for (const part of splitByFences(cleaned)) {
+    if (part.fenced) continue;
+    const proseOnly = splitInlineCode(part.text)
+      .map((chunk) => (chunk.code ? "" : chunk.text))
+      .join("");
+    const lines = proseOnly.split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i] ?? "";
+      const match = LINK_DEFINITION_START_RE.exec(line);
+      if (match === null) continue;
+      const entry = [line];
+      const remainder = (match[1] ?? "").trim();
+      if (remainder.length === 0 && i + 1 < lines.length) {
+        const destinationLine = lines[i + 1] ?? "";
+        if (destinationLine.trim().length > 0) {
+          entry.push(destinationLine);
+          i += 1;
+        }
+      }
+      if (i + 1 < lines.length && LINK_DEFINITION_TITLE_LINE_RE.test(lines[i + 1] ?? "")) {
+        entry.push(lines[i + 1] ?? "");
+        i += 1;
+      }
+      definitions.push(entry.join("\n"));
+    }
+  }
+  return definitions.join("\n");
+}
+
+function withReferenceDefinitions(body: string, definitions: string | undefined): string {
+  if (definitions === undefined || definitions.length === 0 || body.trim().length === 0) {
+    return body;
+  }
+  return `${body}\n\n${definitions}`;
+}
+
 const DETAILS_OPEN_RE = /<details\b([^>]*)>/i;
 const DETAILS_CLOSE_RE = /<\/details>/i;
 const SUMMARY_RE = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
@@ -107,28 +266,39 @@ const SUMMARY_RE = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 /**
  * Parses GitHub-flavored PR markdown into prose segments and top-level
  * `<details><summary>...</summary>...</details>` disclosures. Fenced code
- * blocks are preserved verbatim; comments and `<br>` tags outside fences are
- * normalized so automated PR templates read cleanly.
+ * blocks and inline code spans are preserved verbatim; comments and `<br>` tags
+ * outside code are normalized so automated PR templates read cleanly.
  */
 export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequestMarkdownSegment> {
   const cleaned = cleanPullRequestMarkdownProse(raw);
   if (cleaned.length === 0) return [];
 
-  // Mask fenced blocks with unique sentinels so `<details>` matching only sees prose.
-  const fencedBlocks: string[] = [];
+  // Mask fenced blocks and inline code spans with collision-free sentinels so
+  // `<details>` / `<summary>` matching only inspects prose.
+  let sentinelPrefix = "@@OCTANT_CODE_";
+  while (cleaned.includes(sentinelPrefix)) sentinelPrefix += "_";
+  const sentinelPattern = new RegExp(`${sentinelPrefix}(\\d+)@@`, "g");
+
+  const codeSpans: string[] = [];
+  const maskCode = (code: string): string => {
+    const index = codeSpans.length;
+    codeSpans.push(code);
+    return `${sentinelPrefix}${String(index)}@@`;
+  };
+
   const masked = splitByFences(cleaned)
     .map((part) => {
-      if (!part.fenced) return part.text;
-      const index = fencedBlocks.length;
-      fencedBlocks.push(part.text);
-      return `@@OCTANT_FENCE_${String(index)}@@`;
+      if (part.fenced) return maskCode(part.text);
+      return splitInlineCode(part.text)
+        .map((chunk) => (chunk.code ? maskCode(chunk.text) : chunk.text))
+        .join("");
     })
     .join("\n");
 
   const unmask = (text: string): string =>
-    text.replace(/@@OCTANT_FENCE_(\d+)@@/g, (_match, rawIndex: string) => {
+    text.replace(sentinelPattern, (_match, rawIndex: string) => {
       const index = Number(rawIndex);
-      return fencedBlocks[index] ?? "";
+      return codeSpans[index] ?? "";
     });
 
   const segments: Array<PullRequestMarkdownSegment> = [];
@@ -180,14 +350,17 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
       break;
     }
 
-    const inner = unmask(masked.slice(bodyStart, closeStart));
-    const summaryMatch = SUMMARY_RE.exec(inner);
+    const maskedInner = masked.slice(bodyStart, closeStart);
+    const summaryMatch = SUMMARY_RE.exec(maskedInner);
     const summary =
-      summaryMatch === null ? "Details" : stripInlineHtmlTags(summaryMatch[1] ?? "") || "Details";
-    const disclosureBody =
       summaryMatch === null
-        ? inner.trim()
-        : `${inner.slice(0, summaryMatch.index)}${inner.slice(summaryMatch.index + summaryMatch[0].length)}`.trim();
+        ? "Details"
+        : unmask(stripInlineHtmlTags(summaryMatch[1] ?? "")) || "Details";
+    const disclosureBody = unmask(
+      summaryMatch === null
+        ? maskedInner
+        : `${maskedInner.slice(0, summaryMatch.index)}${maskedInner.slice(summaryMatch.index + summaryMatch[0].length)}`,
+    ).trim();
 
     segments.push({
       kind: "disclosure",
@@ -283,22 +456,25 @@ export function extractPullRequestImages(raw: string): ReadonlyArray<PullRequest
   };
   for (const part of splitByFences(raw)) {
     if (part.fenced) continue;
-    const stripped = part.text.replace(/<!--[\s\S]*?-->/g, "");
-    MARKDOWN_IMAGE_RE.lastIndex = 0;
-    for (
-      let match = MARKDOWN_IMAGE_RE.exec(stripped);
-      match !== null;
-      match = MARKDOWN_IMAGE_RE.exec(stripped)
-    ) {
-      push(match[2], match[1]);
-    }
-    HTML_IMAGE_RE.lastIndex = 0;
-    for (
-      let match = HTML_IMAGE_RE.exec(stripped);
-      match !== null;
-      match = HTML_IMAGE_RE.exec(stripped)
-    ) {
-      push(extractHtmlAttribute(match[0], "src"), extractHtmlAttribute(match[0], "alt"));
+    const stripped = stripProseHtmlComments(part.text);
+    for (const chunk of splitInlineCode(stripped)) {
+      if (chunk.code) continue;
+      MARKDOWN_IMAGE_RE.lastIndex = 0;
+      for (
+        let match = MARKDOWN_IMAGE_RE.exec(chunk.text);
+        match !== null;
+        match = MARKDOWN_IMAGE_RE.exec(chunk.text)
+      ) {
+        push(match[2], match[1]);
+      }
+      HTML_IMAGE_RE.lastIndex = 0;
+      for (
+        let match = HTML_IMAGE_RE.exec(chunk.text);
+        match !== null;
+        match = HTML_IMAGE_RE.exec(chunk.text)
+      ) {
+        push(extractHtmlAttribute(match[0], "src"), extractHtmlAttribute(match[0], "alt"));
+      }
     }
   }
   return images;
@@ -416,12 +592,23 @@ export function PullRequestImageGalleryProvider(props: {
   );
 }
 
-export function PullRequestMarkdown(props: { readonly body: string; readonly className?: string }) {
+export function PullRequestMarkdown(props: {
+  readonly body: string;
+  readonly className?: string;
+  readonly inheritedReferenceDefs?: string;
+}) {
   const segments = parsePullRequestMarkdown(props.body);
   const images = extractPullRequestImages(props.body);
   const openLightbox = useContext(PullRequestImageLightboxContext);
   const [localImage, setLocalImage] = useState<PullRequestImageRef | undefined>(undefined);
   if (segments.length === 0 && images.length === 0) return null;
+  const hasDisclosure = segments.some((segment) => segment.kind === "disclosure");
+  const ownDefinitions = hasDisclosure
+    ? extractLinkReferenceDefinitions(cleanPullRequestMarkdownProse(props.body))
+    : "";
+  const combinedDefinitions = [ownDefinitions, props.inheritedReferenceDefs ?? ""]
+    .filter((entry) => entry.length > 0)
+    .join("\n");
   const imageStrip =
     images.length === 0 ? null : (
       <div aria-label="Pull request screenshots" className="pr-md__images" role="group">
@@ -481,7 +668,7 @@ export function PullRequestMarkdown(props: { readonly body: string; readonly cla
   if (segments.length === 1 && segments[0]?.kind === "markdown" && imageStrip === null) {
     return (
       <Markdown
-        body={segments[0].body}
+        body={withReferenceDefinitions(segments[0].body, props.inheritedReferenceDefs)}
         {...(props.className === undefined ? {} : { className: props.className })}
         skipHtml
       />
@@ -491,11 +678,16 @@ export function PullRequestMarkdown(props: { readonly body: string; readonly cla
     <div className={props.className ? `pr-md ${props.className}` : "pr-md"}>
       {segments.map((segment, index) =>
         segment.kind === "markdown" ? (
-          <Markdown body={segment.body} key={`md-${String(index)}`} skipHtml />
+          <Markdown
+            body={withReferenceDefinitions(segment.body, combinedDefinitions)}
+            key={`md-${String(index)}`}
+            skipHtml
+          />
         ) : (
           <PullRequestDisclosure
             body={segment.body}
             defaultOpen={segment.defaultOpen}
+            inheritedReferenceDefs={combinedDefinitions}
             key={`disc-${String(index)}`}
             summary={segment.summary}
           />
@@ -510,6 +702,7 @@ function PullRequestDisclosure(props: {
   readonly summary: string;
   readonly body: string;
   readonly defaultOpen: boolean;
+  readonly inheritedReferenceDefs?: string;
 }) {
   const [open, setOpen] = useState(props.defaultOpen);
   return (
@@ -524,7 +717,12 @@ function PullRequestDisclosure(props: {
     >
       {props.body.length === 0 ? null : (
         <div className="pr-md__disclosure-body">
-          <PullRequestMarkdown body={props.body} />
+          <PullRequestMarkdown
+            body={props.body}
+            {...(props.inheritedReferenceDefs === undefined
+              ? {}
+              : { inheritedReferenceDefs: props.inheritedReferenceDefs })}
+          />
         </div>
       )}
     </OctantCollapsible>
