@@ -18,6 +18,7 @@ import {
   ProjectActionRunDialog,
   type ProjectActionTarget,
 } from "../projects/ProjectActionRunDialog";
+import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type {
   ServerProject,
@@ -79,6 +80,7 @@ export const SERVER_PROJECTS_INTRO =
  */
 export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
   const { client, servers: serversClient } = props;
+  const { refresh: refreshServerProjectsContext } = useServerCodeProjects();
   const fieldId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ServerProjectsView | undefined>(undefined);
@@ -169,6 +171,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
             ? current
             : undefined,
         );
+        refreshServerProjectsContext();
         return true;
       }
       reportProblem(result.message);
@@ -203,6 +206,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       setBusy(false);
       setCloudRevision((revision) => revision + 1);
       void load();
+      refreshServerProjectsContext();
     }
   }
 
@@ -464,7 +468,10 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       {cloudClient === undefined ? null : (
         <CloudMachinesSettings
           client={cloudClient}
-          onChanged={() => void load()}
+          onChanged={() => {
+            void load();
+            refreshServerProjectsContext();
+          }}
           revision={cloudRevision}
         />
       )}

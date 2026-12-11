@@ -40,6 +40,10 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
+import {
+  ServerCodeProjectsContext,
+  useServerCodeProjectsSource,
+} from "../projects/serverProjectEntries";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -279,6 +283,14 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       props.mode,
     ],
   );
+  const serverProjectsClient = useMemo(() => {
+    if (props.actsAsHostPerson !== true || props.clients.serverProjects === undefined) {
+      return undefined;
+    }
+    if (props.connected && props.readOnly !== true) return props.clients.serverProjects;
+    return { read: props.clients.serverProjects.read };
+  }, [props.actsAsHostPerson, props.clients.serverProjects, props.connected, props.readOnly]);
+  const serverCodeProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
   const [canvas, setCanvas] = useState<{
     readonly card: CanvasThreadReferenceCard;
     readonly client: RemoteProductClients["canvas"];
@@ -357,7 +369,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       break;
   }
   return (
-    <>
+    <ServerCodeProjectsContext.Provider value={serverCodeProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
         <HostProviderAccountsContext value={providerController.instances}>
           {surface}
@@ -380,9 +392,6 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           projectBrowserClient={props.clients.projectBrowser}
           projectClient={props.clients.project}
           projectTerminalClient={props.clients.projectTerminal}
-          {...(props.clients.serverProjects === undefined
-            ? {}
-            : { serverProjectsClient: props.clients.serverProjects })}
         />
       ) : null}
       <OctantDialogPresence>
@@ -407,7 +416,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           </OctantDialog>
         )}
       </OctantDialogPresence>
-    </>
+    </ServerCodeProjectsContext.Provider>
   );
 }
 

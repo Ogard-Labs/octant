@@ -15,25 +15,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLOUD_MACHINES_AGGREGATE,
   CLOUD_MACHINES_EVENT_NAMES,
+  CLOUD_MACHINES_EVENT_NAMES_V2,
   CloudMachinesView,
   MAX_SETTLED_CLOUD_MACHINES_SHOWN,
 } from "@octant/contracts/cloud-machines";
+import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { ServerProject } from "@octant/contracts/server-projects";
 import { Schema } from "effect";
 import {
   CredentialStoreFailure,
   startCredentialBroker,
   type CredentialStore,
 } from "@octant/host-runtime";
-import type {
-  CloudMachineHttpsPort,
-  CloudMachineTarget,
+import {
+  cloudMachineHostDeclared,
+  type CloudMachineHttpsPort,
+  type CloudMachineTarget,
 } from "@octant/plugin-api/cloud-machine-target";
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
-import { decodeEventActor, decodeWindowId } from "@octant/contracts";
+import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
+import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { TerminalService } from "../code/terminalService";
 import { Journal } from "../persistence/journal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import {
+  BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+  BOAT_CLOUD_MACHINE_HOSTS,
   BOAT_CLOUD_MACHINE_TARGET_ID,
   createBoatCloudMachineTarget,
 } from "../plugins/boatCloudMachine/boatCloudMachineTarget";
@@ -1395,9 +1402,31 @@ describe("machines in the person's cloud account", () => {
         principal: "local-window",
       }),
     ).toEqual({ kind: "refused", reason: "machine-not-found" });
+
+    // Opening the Project while an explicit Settings resume is already in flight joins it instead of failing machine-busy.
+    await machines.suspend({ machineId, principal: "local-window" });
+    let settingsResumeStarted = () => {};
+    const settingsResumeReached = new Promise<void>((resolve) => {
+      settingsResumeStarted = resolve;
+    });
+    resumeStarted = settingsResumeStarted;
+    const settingsResume = machines.resume({ machineId, principal: "local-window" });
+    await settingsResumeReached;
+    const wakeDuringSettingsResume = machines.wakeForProject({
+      projectId,
+      principal: "local-window",
+    });
+    releaseResume?.();
+    const [settingsResult, joinedWakeResult] = await Promise.all([
+      settingsResume,
+      wakeDuringSettingsResume,
+    ]);
+    expect(resumeCalls).toBe(2);
+    expect(settingsResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(joinedWakeResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
   });
 
-  it("wakes a suspended Project through /api/cloud-machines for a local window and refuses restricted devices", async () => {
+  it("wakes a suspended Project through /api/cloud-machines for a local window and host-person-paired device, and refuses restricted or read-only devices", async () => {
     const journal = openJournal();
     const fake = fakeCloudMachineTarget();
     const { machines } = host(journal, fake.target);
@@ -1405,7 +1434,8 @@ describe("machines in the person's cloud account", () => {
     if (created.kind !== "changed" || created.machine?.projectId === undefined) {
       throw Error("Expected bound machine");
     }
-    await machines.suspend({ machineId: String(created.machine.id), principal: "local-window" });
+    const machineId = String(created.machine.id);
+    await machines.suspend({ machineId, principal: "local-window" });
     const windowId = decodeWindowId("00000000-0000-4000-8000-000000000936");
     const capability = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA";
     const windows = new WindowAuthorityStore();
@@ -1419,18 +1449,86 @@ describe("machines in the person's cloud account", () => {
       kind: "wake-cloud-machine-for-project",
       projectId: created.machine.projectId,
     });
+    const hostId = "00000000-0000-4000-8000-000000000937" as StableHostId;
+    const sessionId = "00000000-0000-4000-8000-000000000938" as RemoteSessionId;
 
-    const remote = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
-    bindPrincipalRouteContext(remote, {
-      principal: {
-        kind: "remote-device",
-        deviceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-      } as never,
+    // A hub-introduced guest device is refused 403 without touching the target.
+    const guest = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" as DeviceId,
+        credentialGeneration: 1,
+        origin: "https://guest.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId,
+      }),
       scopeId: windowId,
     });
-    expect((await route(remote))?.status).toBe(403);
+    expect((await route(guest))?.status).toBe(403);
+
+    // A read-only paired device is also refused 403.
+    const readOnlyDevice = new Request("http://127.0.0.1/api/cloud-machines", {
+      method: "POST",
+      body,
+    });
+    bindPrincipalRouteContext(readOnlyDevice, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" as DeviceId,
+        credentialGeneration: 1,
+        origin: "https://tablet.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId,
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      }),
+      scopeId: windowId,
+    });
+    expect((await route(readOnlyDevice))?.status).toBe(403);
     expect(machines.machineForProject(String(created.machine.projectId))?.state).toBe("suspended");
 
+    // A host-person-paired device wakes the machine and journals itself as the v2 actor.
+    const pairedDeviceId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc" as DeviceId;
+    const paired = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
+    bindPrincipalRouteContext(paired, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: pairedDeviceId,
+        credentialGeneration: 2,
+        origin: "https://phone.example",
+        protocolVersion: 1,
+        capabilityDigest: "c".repeat(64),
+        sessionId,
+        admittedBy: "host-person",
+      }),
+      scopeId: windowId,
+    });
+    const pairedResponse = await route(paired);
+    expect(pairedResponse?.status).toBe(200);
+    expect(await pairedResponse?.json()).toMatchObject({
+      kind: "cloud-machines-updated",
+      view: { machines: [{ state: "running" }] },
+    });
+    const replayed = journal.replayAggregateType({
+      aggregateType: CLOUD_MACHINES_AGGREGATE,
+      afterSequence: 0,
+      limit: 50,
+    });
+    expect(replayed.at(-1)).toMatchObject({
+      eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+      actor: { kind: "remote-device", actorId: pairedDeviceId },
+      payload: {
+        act: "resume",
+        state: "running",
+        principal: { kind: "person-paired-device", credentialGeneration: 2 },
+      },
+    });
+
+    // A local window can also wake a suspended machine over the route.
+    await machines.suspend({ machineId, principal: "local-window" });
     const local = await route(
       new Request("http://127.0.0.1/api/cloud-machines", {
         method: "POST",
@@ -1443,5 +1541,237 @@ describe("machines in the person's cloud account", () => {
       kind: "cloud-machines-updated",
       view: { machines: [{ state: "running" }] },
     });
+  });
+
+  it("wakes a suspended Boat.dev machine through suspended -> resuming -> running, re-authorizes octant-key, preserves the pinned host key, and releases every credential handle", async () => {
+    const journal = openJournal();
+    const hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatWakePinnedHostKey";
+    let sandboxState: "ready" | "archiving" | "archived" | "provisioning" = "ready";
+    let sshReady = true;
+    const sshKeyPosts: Array<string> = [];
+    const resumePosts: Array<string> = [];
+    const issuedHandles: Array<{ readonly id: string; readonly act: string }> = [];
+    const releasedHandles: Array<string> = [];
+    const mintedKeys = new Map<string, string>();
+    let clock = 0;
+
+    const https: CloudMachineHttpsPort = {
+      request: async (req) => {
+        if (!cloudMachineHostDeclared(req.url, BOAT_CLOUD_MACHINE_HOSTS)) {
+          return { status: "refused", reason: "host-not-declared" };
+        }
+        const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+        const parsed =
+          typeof req.body === "string" && req.body.length > 0 ? JSON.parse(req.body) : undefined;
+        const reply = (httpStatus: number, body: unknown) => ({
+          status: "answered" as const,
+          httpStatus,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(JSON.stringify(body)),
+        });
+        if (req.method === "POST" && path === "/sandboxes") {
+          sandboxState = "ready";
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: "ready" } });
+        }
+        if (req.method === "GET" && path === "/sandboxes/bx_wake_01") {
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: sandboxState } });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/stop") {
+          sandboxState = "archived";
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: "archived" } });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/resume") {
+          resumePosts.push(path);
+          sandboxState = "provisioning";
+          return reply(202, {
+            ok: true,
+            status: "resuming",
+            sandbox: { id: "bx_wake_01", state: "provisioning" },
+          });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/sshkey") {
+          const key = (parsed as { readonly key?: string } | undefined)?.key ?? "";
+          sshKeyPosts.push(key);
+          if (!sshReady) {
+            return reply(409, { ok: false, code: "sandbox_securing", message: "Still securing." });
+          }
+          return reply(200, {
+            ok: true,
+            machineIp: "203.0.113.55",
+            sshUser: "user",
+            hostKey: `${hostKey} root@boat`,
+          });
+        }
+        return reply(404, { ok: false });
+      },
+    };
+
+    const target = createBoatCloudMachineTarget({
+      https,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      idempotencyKey: () => "idem-boat-wake",
+      resumeTimeoutMs: 100,
+      pollIntervalMs: 50,
+    });
+
+    const servers = new ShieldServerStore({
+      journal,
+      personActor: person,
+      hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+      uuid: randomUUID,
+      clock: () => "2026-12-11T12:00:00.000Z",
+    });
+    servers.load();
+    const boundProjectId = decodeProjectId(randomUUID());
+    const decodeServerProject = Schema.decodeUnknownSync(ServerProject);
+    const projects = {
+      bind: async (input: {
+        readonly name: string;
+        readonly serverId: string;
+        readonly folder: string;
+        readonly mode?: "work" | undefined;
+      }) => ({
+        kind: "changed" as const,
+        project: decodeServerProject({
+          id: boundProjectId,
+          name: input.name,
+          serverId: input.serverId,
+          folder: input.folder,
+          ...(input.mode === undefined ? {} : { mode: input.mode }),
+          boundAt: "2026-12-11T12:00:00.000Z",
+        }),
+      }),
+    };
+
+    let handleSeq = 0;
+    const machines = new CloudMachineService({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-12-11T12:00:00.000Z",
+      now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+      targets: () =>
+        offeredCloudMachineTargets([
+          {
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+            facts: { installed: true, trusted: true, enabled: true },
+            target,
+          },
+        ]),
+      credentialHandle: async ({ act }) => {
+        const id = `boat-h-${++handleSeq}`;
+        issuedHandles.push({ id, act });
+        return { handleId: id };
+      },
+      releaseCredentialHandle: (handle) => releasedHandles.push(handle.handleId),
+      sshKeys: {
+        ensure: async (serverId) => {
+          const line = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatKey${serverId.slice(0, 8)}`;
+          mintedKeys.set(serverId, line);
+          return line;
+        },
+        publicKey: async (serverId) => mintedKeys.get(serverId),
+        delete: async (serverId) => mintedKeys.delete(serverId),
+      },
+      servers,
+      projects,
+    });
+    machines.load();
+
+    const created = await machines.create({
+      targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+      name: "Boat Box",
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+      credentialReference: CREDENTIAL_REFERENCE,
+      folder: "/home/user",
+      principal: "local-window",
+    });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected created and bound Boat.dev machine");
+    }
+    const machineId = String(created.machine.id);
+    const projectId = String(created.machine.projectId);
+    const expectedKey = mintedKeys.get(machineId);
+    expect(expectedKey).toBeDefined();
+    expect(machines.pinnedHostKeys({ alias: "203.0.113.55", user: "user" })).toEqual([hostKey]);
+
+    // Suspend -> suspended refusal active.
+    expect(await machines.suspend({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+      machine: { state: "suspended" },
+    });
+    expect(machines.suspendedRefusal({ alias: "203.0.113.55", user: "user" })).toBe(
+      CLOUD_MACHINE_SUSPENDED_MESSAGE,
+    );
+
+    // Non-person principals never acquire a credential handle or contact Boat.dev.
+    const handlesBeforeRefusal = issuedHandles.length;
+    expect(await machines.wakeForProject({ projectId, principal: "agent" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    expect(await machines.wakeForProject({ projectId, principal: "routine" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    expect(issuedHandles.length).toBe(handlesBeforeRefusal);
+
+    // First wake times out while Boat.dev is still booting -> journals suspended -> resuming.
+    const deviceActor = decodeEventActor({
+      kind: "remote-device",
+      actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      deviceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    });
+    const pairedPrincipal = {
+      kind: "person-paired-device" as const,
+      deviceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      credentialGeneration: 3,
+      actor: deviceActor,
+    };
+    const waking = await machines.wakeForProject({ projectId, principal: pairedPrincipal });
+    expect(waking).toMatchObject({ kind: "changed", machine: { state: "resuming" } });
+    expect(resumePosts).toHaveLength(1);
+
+    // Boat finishes booting and SSH key re-authorization succeeds on reconcile -> resuming -> running.
+    sandboxState = "ready";
+    sshReady = true;
+    const awake = await machines.wakeForProject({ projectId, principal: pairedPrincipal });
+    expect(awake).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(resumePosts).toHaveLength(1);
+    expect(sshKeyPosts).toEqual([expectedKey, expectedKey]);
+    expect(machines.suspendedRefusal({ alias: "203.0.113.55", user: "user" })).toBeUndefined();
+    expect(machines.pinnedHostKeys({ alias: "203.0.113.55", user: "user" })).toEqual([hostKey]);
+    expect(releasedHandles).toEqual(issuedHandles.map((handle) => handle.id));
+
+    const events = journal.replayAggregateType({
+      aggregateType: CLOUD_MACHINES_AGGREGATE,
+      afterSequence: 0,
+      limit: 50,
+    });
+    expect(events.slice(-2)).toMatchObject([
+      {
+        eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+        actor: deviceActor,
+        payload: {
+          act: "resume",
+          state: "resuming",
+          principal: { kind: "person-paired-device", credentialGeneration: 3 },
+        },
+      },
+      {
+        eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+        actor: deviceActor,
+        payload: {
+          act: "observe",
+          state: "running",
+          principal: { kind: "person-paired-device", credentialGeneration: 3 },
+        },
+      },
+    ]);
   });
 });

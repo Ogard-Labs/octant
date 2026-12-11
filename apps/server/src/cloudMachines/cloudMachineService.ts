@@ -503,6 +503,7 @@ export class CloudMachineService {
     if (ready.kind === "refused") return ready;
     const { target, providerMachineId } = ready;
     this.#busy.add(machineId);
+    let settled = false;
     const wake = (async (): Promise<CloudMachinesChange> => {
       try {
         let machine = ready.machine;
@@ -525,11 +526,12 @@ export class CloudMachineService {
         if (answer.kind === "refused") return answer;
         return this.#settle(machine, "resume", answer.result, admitted);
       } finally {
+        settled = true;
         this.#busy.delete(machineId);
         this.#waking.delete(machineId);
       }
     })();
-    this.#waking.set(machineId, wake);
+    if (!settled) this.#waking.set(machineId, wake);
     return wake;
   }
 
@@ -627,27 +629,34 @@ export class CloudMachineService {
     if (ready.kind === "refused") return ready;
     const { target, providerMachineId } = ready;
     this.#busy.add(input.machineId);
-    try {
-      let machine = ready.machine;
-      // A journaled in-between state is only what the provider said when it
-      // accepted the last act. Gating on it would refuse every act forever,
-      // so read where the machine stands first.
-      if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
-        const observed = await this.#observe(machine, target, providerMachineId, admitted);
-        if (observed.kind === "refused") return observed;
-        const current = this.#machines.get(input.machineId);
-        if (current?.lifecycle !== "created") return observed;
-        machine = current;
+    let settled = false;
+    const run = (async (): Promise<CloudMachinesChange> => {
+      try {
+        let machine = ready.machine;
+        // A journaled in-between state is only what the provider said when it
+        // accepted the last act. Gating on it would refuse every act forever,
+        // so read where the machine stands first.
+        if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
+          const observed = await this.#observe(machine, target, providerMachineId, admitted);
+          if (observed.kind === "refused") return observed;
+          const current = this.#machines.get(input.machineId);
+          if (current?.lifecycle !== "created") return observed;
+          machine = current;
+        }
+        if (act === "suspend" && machine.state !== "running") return refused("machine-not-running");
+        if (act === "resume" && machine.state !== "suspended")
+          return refused("machine-not-suspended");
+        const answer = await this.#ask(machine, target, providerMachineId, act);
+        if (answer.kind === "refused") return answer;
+        return this.#settle(machine, act, answer.result, admitted);
+      } finally {
+        settled = true;
+        this.#busy.delete(input.machineId);
+        if (act === "resume") this.#waking.delete(input.machineId);
       }
-      if (act === "suspend" && machine.state !== "running") return refused("machine-not-running");
-      if (act === "resume" && machine.state !== "suspended")
-        return refused("machine-not-suspended");
-      const answer = await this.#ask(machine, target, providerMachineId, act);
-      if (answer.kind === "refused") return answer;
-      return this.#settle(machine, act, answer.result, admitted);
-    } finally {
-      this.#busy.delete(input.machineId);
-    }
+    })();
+    if (act === "resume" && !settled) this.#waking.set(input.machineId, run);
+    return run;
   }
 
   async #observe(

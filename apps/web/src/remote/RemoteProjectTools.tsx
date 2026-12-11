@@ -4,8 +4,12 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectAction, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import type { ServerProjectEntry } from "@octant/contracts/server-projects";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  ServerCodeProjectsContext,
+  useServerCodeProjects,
+  useServerCodeProjectsSource,
+} from "../projects/serverProjectEntries";
 import { useProjectController } from "../projects/useProjectController";
 import { StartQuickTools, StartQuickToolsContext } from "../shell/StartQuickTools";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -22,7 +26,7 @@ export interface RemoteProjectToolsProps {
   readonly projectClient: ProjectClient;
   readonly projectTerminalClient: ProjectTerminalClient;
   readonly projectBrowserClient: ProjectBrowserClient;
-  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read">;
+  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand">;
   /** Read-only paired sessions never see or trigger Project tools or saved actions. */
   readonly readOnly?: boolean;
 }
@@ -40,24 +44,13 @@ export interface RemoteProjectToolsProps {
  */
 export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
-  const [serverProjects, setServerProjects] = useState<ReadonlyArray<ServerProjectEntry>>([]);
-  useEffect(() => {
-    const reader = props.serverProjectsClient;
-    if (reader === undefined || props.readOnly === true) {
-      setServerProjects([]);
-      return;
-    }
-    const abort = new AbortController();
-    void reader
-      .read(abort.signal)
-      .then((view) => {
-        if (!abort.signal.aborted) setServerProjects(view.projects);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setServerProjects([]);
-      });
-    return () => abort.abort();
-  }, [props.readOnly, props.serverProjectsClient]);
+  const contextServerProjects = useServerCodeProjects();
+  const standaloneServerProjects = useServerCodeProjectsSource(
+    props.readOnly === true ? undefined : props.serverProjectsClient,
+    undefined,
+  );
+  const serverProjects =
+    props.serverProjectsClient === undefined ? contextServerProjects : standaloneServerProjects;
   const choices = useMemo(() => {
     const local = projects.projects
       .filter(
@@ -72,18 +65,37 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
             ? (project.actions ?? [])
             : [],
       }));
-    const onServer = serverProjects
-      .filter((project) => (project.mode ?? "code") === props.mode)
-      .map((project) => ({
-        id: project.id,
-        label: `${project.name} (Server)`,
-        actions:
-          (project.mode ?? "code") === "code" || project.developerTools?.enabled === true
-            ? (project.actions ?? [])
-            : [],
-      }));
+    const onServer =
+      serverProjects.allProjects !== undefined
+        ? serverProjects.allProjects
+            .filter((project) => project.mode === props.mode)
+            .map((project) => ({
+              id: project.projectId,
+              label: `${project.name} (Server)`,
+              actions:
+                project.mode === "code" || project.developerToolsEnabled === true
+                  ? (project.actions ?? [])
+                  : [],
+            }))
+        : props.mode === "work"
+          ? serverProjects.workProjects.map((project) => ({
+              id: project.projectId,
+              label: `${project.name} (Server)`,
+              actions: project.developerToolsEnabled === true ? (project.actions ?? []) : [],
+            }))
+          : serverProjects.projects.map((project) => ({
+              id: project.projectId,
+              label: `${project.name} (Server)`,
+              actions: project.actions ?? [],
+            }));
     return [...local, ...onServer];
-  }, [projects.projects, props.mode, serverProjects]);
+  }, [
+    projects.projects,
+    props.mode,
+    serverProjects.allProjects,
+    serverProjects.projects,
+    serverProjects.workProjects,
+  ]);
   const [chosen, setChosen] = useState<ProjectId>();
   const selected = choices.find((project) => project.id === chosen) ?? choices[0];
   const projectId = selected?.id;
@@ -113,6 +125,17 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   );
   if (props.readOnly === true || choices.length === 0) return null;
 
+  const quickTools =
+    projectId === undefined ? null : (
+      <StartQuickToolsContext.Provider value={services}>
+        <StartQuickTools
+          key={String(projectId)}
+          note="A terminal keeps running when you close it here. Stop terminal ends it."
+          projectId={projectId}
+        />
+      </StartQuickToolsContext.Provider>
+    );
+
   return (
     <section aria-label="Project tools" className="remote-shell__device-panel">
       <h2 className="remote-shell__section-title">Project tools</h2>
@@ -128,14 +151,12 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
         options={choices.map((project) => ({ id: String(project.id), label: project.label }))}
         value={projectId === undefined ? "" : String(projectId)}
       />
-      {projectId === undefined ? null : (
-        <StartQuickToolsContext.Provider value={services}>
-          <StartQuickTools
-            key={String(projectId)}
-            note="A terminal keeps running when you close it here. Stop terminal ends it."
-            projectId={projectId}
-          />
-        </StartQuickToolsContext.Provider>
+      {props.serverProjectsClient === undefined ? (
+        quickTools
+      ) : (
+        <ServerCodeProjectsContext.Provider value={standaloneServerProjects}>
+          {quickTools}
+        </ServerCodeProjectsContext.Provider>
       )}
       {projectId === undefined || savedActions.length === 0 ? null : (
         <div aria-label="Saved actions" className="flex flex-wrap gap-1" role="group">

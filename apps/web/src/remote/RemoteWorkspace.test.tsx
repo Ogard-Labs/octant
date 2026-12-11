@@ -1389,6 +1389,121 @@ describe("RemoteWorkspace", () => {
     expect(typeof personCanvas.importHtml).toBe("function");
   });
 
+  it("wakes a suspended cloud-machine server Project when a host-person-paired browser opens its Code thread, and never auto-wakes in read-only mode", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const remoteCheckout = {
+      id: coordinator.checkoutId,
+      repositoryId: coordinator.repositoryId,
+      kind: "remote-root" as const,
+      availability: "available" as const,
+      head: { kind: "none" as const },
+      observedAt: now,
+    };
+    const code = {
+      ...clients.code,
+      bootstrap: vi.fn(async () => ({
+        ...(await clients.code.bootstrap()),
+        checkouts: [remoteCheckout],
+      })),
+      thread: vi.fn(async () => ({
+        thread: coordinator,
+        checkout: remoteCheckout,
+        lastSequence: 0,
+      })),
+    } as unknown as CodeClient;
+    let state: "suspended" | "running" = "suspended";
+    let resolveWake: (() => void) | undefined;
+    const cloudMachinesCommand = vi.fn(
+      async () =>
+        await new Promise<{ kind: "cloud-machines-updated"; view: { targets: []; machines: [] } }>(
+          (resolve) => {
+            resolveWake = () => {
+              state = "running";
+              resolve({ kind: "cloud-machines-updated", view: { targets: [], machines: [] } });
+            };
+          },
+        ),
+    );
+    const serverProjects = {
+      read: vi.fn(async () => ({
+        projects: [
+          {
+            id: coordinator.projectId,
+            serverId: "80000000-0000-4000-8000-000000000088" as never,
+            name: "Boat Box",
+            folder: "/home/user/repo",
+            boundAt: now as never,
+            cloudMachine: {
+              machineId: "80000000-0000-4000-8000-000000000095" as never,
+              targetId: "octant.boat/cloud-machine" as never,
+              state,
+              stateObservedAt: now as never,
+            },
+          },
+        ],
+      })),
+      cloudMachinesCommand,
+    } as unknown as NonNullable<RemoteProductClients["serverProjects"]>;
+    const project = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+    } as unknown as ProjectClient;
+
+    const projectTerminal = {
+      execute: vi.fn(async () => ({ kind: "project-shells-running" as const, shells: [] })),
+    } as unknown as ProjectTerminalClient;
+    const projectBrowser = unused<ProjectBrowserClient>("projectBrowser");
+
+    // Read-only paired view shows the suspended notice without sending a wake command.
+    const readOnlyView = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, code, project, projectTerminal, projectBrowser, serverProjects }}
+        connected
+        initialThread={{ mode: "code", threadId: String(coordinator.id) }}
+        mode="code"
+        readOnly
+      />,
+    );
+    expect(
+      (await screen.findAllByText("Boat Box is suspended. Resume it in Settings › Permissions."))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(cloudMachinesCommand).not.toHaveBeenCalled();
+    readOnlyView.unmount();
+
+    // Writable host-person-paired browser wakes the suspended cloud machine once on open and clears once running.
+    const personView = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{
+          ...clients,
+          code,
+          project,
+          projectTerminal,
+          projectBrowser,
+          serverProjects,
+        }}
+        connected
+        initialThread={{ mode: "code", threadId: String(coordinator.id) }}
+        mode="code"
+      />,
+    );
+    await waitFor(() =>
+      expect(cloudMachinesCommand).toHaveBeenCalledWith({
+        kind: "wake-cloud-machine-for-project",
+        projectId: coordinator.projectId,
+      }),
+    );
+    expect(cloudMachinesCommand).toHaveBeenCalledTimes(1);
+    expect((await screen.findAllByText("Waking Boat Box…")).length).toBeGreaterThan(0);
+
+    resolveWake?.();
+
+    await waitFor(() => expect(screen.queryByText("Waking Boat Box…")).toBeNull());
+    personView.unmount();
+  });
+
   it("reads expandable structured tool-call records for Full host-person Work threads and refuses reads when restricted or read-only", async () => {
     const user = userEvent.setup();
     const thread = hostCreatedThread();

@@ -1,9 +1,14 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import {
+  ServerCodeProjectsContext,
+  type ServerCodeProjects,
+} from "../projects/serverProjectEntries";
 import { StartQuickTools, StartQuickToolsContext } from "./StartQuickTools";
 
 // fish asks which terminal this is as it starts, and waits for the answer.
@@ -257,5 +262,68 @@ describe("StartQuickTools", () => {
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "start", folder: "/work/notes" }),
     );
+  });
+
+  it("wakes a suspended cloud-machine Project and enables Terminal once running", async () => {
+    const user = userEvent.setup();
+    const execute = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "list-running"
+        ? { kind: "project-shells-running", projectId, shells: [] }
+        : { kind: "project-terminal", terminal: { state: "running" } },
+    );
+    const services = {
+      hostId: LOCAL_HOST_ID,
+      projectTerminalClient: { execute } as never,
+      projectBrowserClient: { execute: vi.fn() } as never,
+    };
+    const wakeCloudMachine = vi.fn();
+    const serverCatalog = (state: "suspended" | "running"): ServerCodeProjects => ({
+      catalog: "ready",
+      projects: [
+        {
+          projectId,
+          name: "Boat Box",
+          location: "boat:/workspace",
+          serverName: "boat",
+          folder: "/workspace",
+          cloudMachine: {
+            machineId: "80000000-0000-4000-8000-000000000099" as never,
+            targetId: "octant.boat/cloud-machine",
+            state,
+            stateObservedAt: decodeUtcTimestamp("2026-12-11T12:00:00.000Z"),
+          },
+        },
+      ],
+      workProjects: [],
+      refresh: vi.fn(),
+      wakeCloudMachine,
+      cloudMachineWake: state === "suspended" ? { [String(projectId)]: { kind: "waking" } } : {},
+    });
+    const viewFor = (state: "suspended" | "running") => (
+      <ServerCodeProjectsContext.Provider value={serverCatalog(state)}>
+        <StartQuickToolsContext.Provider value={services}>
+          <StartQuickTools projectId={projectId} />
+        </StartQuickToolsContext.Provider>
+      </ServerCodeProjectsContext.Provider>
+    );
+
+    const { rerender } = render(viewFor("suspended"));
+    await waitFor(() =>
+      expect(wakeCloudMachine).toHaveBeenCalledWith(projectId, {
+        observedAt: "2026-12-11T12:00:00.000Z",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Waking…" })).toBeDisabled();
+    expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "start" }));
+
+    rerender(viewFor("running"));
+    const terminalButton = await screen.findByRole("button", { name: "Terminal" });
+    expect(terminalButton).toBeEnabled();
+    await user.click(terminalButton);
+
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start", projectId })),
+    );
+    expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
   });
 });
