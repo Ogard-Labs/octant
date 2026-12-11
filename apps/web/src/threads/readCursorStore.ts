@@ -162,7 +162,10 @@ export function createReadCursorStore<ThreadId>(options: {
     }
     if (storage === undefined || pending.length === 0) return;
     try {
-      let persisted = restore(storage, options.storageKey);
+      // When subscribed to browser `storage` events on default localStorage,
+      // `persistedState` already reflects cross-window updates without re-reading
+      // and JSON-parsing all 500 entries on every 250 ms flush.
+      let persisted = listening ? persistedState : restore(storage, options.storageKey);
       for (const change of pending) persisted = applyChange(persisted, change);
       storage.setItem(options.storageKey, encode(persisted));
       persistedState = persisted;

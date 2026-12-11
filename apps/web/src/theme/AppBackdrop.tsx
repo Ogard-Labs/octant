@@ -1,14 +1,15 @@
 import type { ResolvedAppBackground } from "@octant/domain";
+import { DEFAULT_CHARACTER_LEVEL, DEFAULT_CHARACTER_SET } from "@octant/domain/theme-policy";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { DEFAULT_ASCII_OPTIONS, runAsciiField, type AsciiFieldStop } from "./appBackdropAscii";
-import { runFlowingField } from "./appBackdropFlowing";
-import { runMovingPrint } from "./appBackdropPrint";
-import {
-  decodePhoto,
-  drawPrinted,
-  watchDisplayPixelRatio,
-  type DecodedPhoto,
-} from "./appBackdropPhoto";
+import type { AsciiFieldOptions, AsciiFieldStop } from "./appBackdropAscii";
+import type { DecodedPhoto } from "./appBackdropPhoto";
+
+const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
+  characterSet: DEFAULT_CHARACTER_SET,
+  density: DEFAULT_CHARACTER_LEVEL,
+  speed: DEFAULT_CHARACTER_LEVEL,
+  pattern: "cycle",
+};
 
 export type BackgroundImageFetcher = (backgroundId: string) => Promise<Blob>;
 
@@ -73,7 +74,10 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
             return response.blob();
           });
     read
-      .then(decodePhoto)
+      .then(async (blob) => {
+        const { decodePhoto } = await import("./appBackdropPhoto");
+        return decodePhoto(blob);
+      })
       .then((result) => {
         if (cancelled) {
           result.release();
@@ -95,29 +99,59 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   useEffect(() => {
     const canvas = photoCanvas.current;
     if (photo === null || canvas === null) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
     // A print set to Wave is drawn cell by cell so a click can move it; a
     // still print keeps the one-pass print below.
     if (resolved.backgroundAnimated && resolved.effect.kind !== "none") {
-      return runMovingPrint(
-        canvas,
-        { picture: { source: photo.source, size: photo.size } },
-        resolved.effect,
-        true,
-        wavesWithin,
-      );
+      void import("./appBackdropPrint")
+        .then(({ runMovingPrint }) => {
+          if (cancelled) return;
+          stop = runMovingPrint(
+            canvas,
+            { picture: { source: photo.source, size: photo.size } },
+            resolved.effect,
+            true,
+            wavesWithin,
+          );
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+        stop?.();
+      };
     }
-    const paint = () => {
-      const rect = canvas.getBoundingClientRect();
-      const viewport = { width: rect.width, height: rect.height };
-      drawPrinted(canvas, photo.source, photo.size, viewport, resolved.effect);
-    };
-    paint();
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(paint);
-    observer?.observe(canvas);
-    const stopPixelRatio = watchDisplayPixelRatio(paint);
+    void import("./appBackdropPhoto")
+      .then(({ drawPrinted, watchDisplayPixelRatio }) => {
+        if (cancelled) return;
+        const paint = () => {
+          const rect = canvas.getBoundingClientRect();
+          const viewport = { width: rect.width, height: rect.height };
+          drawPrinted(canvas, photo.source, photo.size, viewport, resolved.effect);
+        };
+        paint();
+        let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+        const schedulePaint = () => {
+          if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            resizeTimer = undefined;
+            paint();
+          }, 120);
+        };
+        const observer =
+          typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedulePaint);
+        observer?.observe(canvas);
+        const stopPixelRatio = watchDisplayPixelRatio(paint);
+        stop = () => {
+          if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+          observer?.disconnect();
+          stopPixelRatio();
+        };
+      })
+      .catch(() => undefined);
     return () => {
-      observer?.disconnect();
-      stopPixelRatio();
+      cancelled = true;
+      stop?.();
     };
   }, [
     photo,
@@ -131,10 +165,10 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   const characters = resolved.kind === "characters";
   // The field reads its set, density and speed each frame, so editing them
   // changes the running field instead of restarting it.
-  const characterOptions = useRef(DEFAULT_ASCII_OPTIONS);
+  const characterOptions = useRef<AsciiFieldOptions>(FALLBACK_ASCII_OPTIONS);
   characterOptions.current =
     resolved.characters === undefined
-      ? DEFAULT_ASCII_OPTIONS
+      ? FALLBACK_ASCII_OPTIONS
       : {
           characterSet: resolved.characters.characterSet,
           density: resolved.characters.density,
@@ -145,16 +179,24 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   useEffect(() => {
     const canvas = charactersCanvas.current;
     if (!characters || canvas === null) return;
-    const stop = runAsciiField(
-      canvas,
-      resolved.backgroundAnimated,
-      wavesWithin,
-      () => characterOptions.current,
-    );
-    asciiField.current = stop;
+    let cancelled = false;
+    let stop: AsciiFieldStop | undefined;
+    void import("./appBackdropAscii")
+      .then(({ runAsciiField }) => {
+        if (cancelled) return;
+        stop = runAsciiField(
+          canvas,
+          resolved.backgroundAnimated,
+          wavesWithin,
+          () => characterOptions.current,
+        );
+        asciiField.current = stop;
+      })
+      .catch(() => undefined);
     return () => {
+      cancelled = true;
       asciiField.current = undefined;
-      stop();
+      stop?.();
     };
   }, [characters, wavesWithin, resolved.backgroundAnimated]);
   // A still field draws one frame, so it draws that frame again in place when
@@ -181,13 +223,24 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
           ? undefined
           : { scene };
     if (printed === undefined) return;
-    return runMovingPrint(
-      canvas,
-      printed,
-      resolved.effect,
-      resolved.backgroundAnimated,
-      wavesWithin,
-    );
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void import("./appBackdropPrint")
+      .then(({ runMovingPrint }) => {
+        if (cancelled) return;
+        stop = runMovingPrint(
+          canvas,
+          printed,
+          resolved.effect,
+          resolved.backgroundAnimated,
+          wavesWithin,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, [
     pixels,
     scene,
@@ -204,7 +257,18 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     const canvas = flowingCanvas.current;
     const root = flowingRoot.current;
     if (!flowing || canvas === null || root === null) return;
-    return runFlowingField(canvas, root, resolved.backgroundAnimated);
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void import("./appBackdropFlowing")
+      .then(({ runFlowingField }) => {
+        if (cancelled) return;
+        stop = runFlowingField(canvas, root, resolved.backgroundAnimated);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, [flowing, resolved.backgroundAnimated]);
 
   if (!active) return null;

@@ -44,6 +44,25 @@ export function useHostFirstPartyPluginsEffective(
   );
 }
 
+const inFlightExtensionSnapshots = new WeakMap<ExtensionClient, Promise<ExtensionSnapshot>>();
+
+/**
+ * Coalesces simultaneous `client.snapshot()` reads from sibling shell hooks
+ * (first-party plugins, contributed themes, grounds/widgets, command skills)
+ * into a single in-flight RPC without caching stale results across updates.
+ */
+export function readSharedExtensionSnapshot(client: ExtensionClient): Promise<ExtensionSnapshot> {
+  const existing = inFlightExtensionSnapshots.get(client);
+  if (existing !== undefined) return existing;
+  const pending = client.snapshot().finally(() => {
+    if (inFlightExtensionSnapshots.get(client) === pending) {
+      inFlightExtensionSnapshots.delete(client);
+    }
+  });
+  inFlightExtensionSnapshots.set(client, pending);
+  return pending;
+}
+
 /**
  * One reading of the host's extension snapshot, kept current the same way for
  * every surface that derives something from it: read once, again on each
@@ -65,7 +84,7 @@ export function useHostExtensionSnapshotReading<T>(
     const load = async () => {
       if (!documentIsVisible()) return;
       try {
-        const next = read(await client.snapshot());
+        const next = read(await readSharedExtensionSnapshot(client));
         if (active) setValue((current) => settle(current, next));
       } catch {
         // Keep the last answer: an unreachable extension service is not a

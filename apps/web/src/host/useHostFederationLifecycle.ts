@@ -24,6 +24,7 @@ import {
   type HubWindowComputersSync,
 } from "@octant/client-runtime/hub-window-computers";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
 import { syncHubComputersInWindow, withHubComputerDismissals } from "./hubWindowComputers";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
@@ -229,14 +230,14 @@ export function useHostFederationLifecycle(
       void syncHubComputers();
       void learnRelays();
     });
-    const refresh = setInterval(() => {
+    const stopRefresh = scheduleVisibleInterval(() => {
       void syncHubComputers();
       void learnRelays();
     }, HUB_COMPUTERS_REFRESH_MS);
     const stopLearning = built.transports.subscribe(() => void learnRelays());
     return () => {
       cancelled = true;
-      clearInterval(refresh);
+      stopRefresh();
       stopLearning();
     };
   }, [built]);

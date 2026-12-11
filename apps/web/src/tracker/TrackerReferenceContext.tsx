@@ -85,12 +85,18 @@ export interface TrackerReferenceResolutionView {
   readonly byIdentity: ReadonlyMap<string, TrackerReferenceResolution>;
 }
 
+const EMPTY_SPANS: ReadonlyArray<TrackerReferenceSpan> = [];
+
 /**
  * Recognize tracker tags in `text` and resolve them through the provider
  * ports. Results are cached by identity so a transcript with the same tag
  * does not re-hit Linear/GitHub on every paint.
  */
-export function useTrackerReferenceResolutions(text: string): TrackerReferenceResolutionView {
+export function useTrackerReferenceResolutions(
+  text: string,
+  options?: { readonly computeSpans?: boolean },
+): TrackerReferenceResolutionView {
+  const computeSpans = options?.computeSpans !== false;
   const ports = useTrackerReferencePorts();
   // Spans for rendering must track `text` immediately so slice offsets stay
   // aligned while typing or streaming. Only settled debounced copies populate
@@ -98,8 +104,13 @@ export function useTrackerReferenceResolutions(text: string): TrackerReferenceRe
   const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
   const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
   const spans = useMemo(
-    () => (text === debouncedText ? resolveSpans : recognizeCached(text, false)),
-    [debouncedText, resolveSpans, text],
+    () =>
+      !computeSpans
+        ? EMPTY_SPANS
+        : text === debouncedText
+          ? resolveSpans
+          : recognizeCached(text, false),
+    [computeSpans, debouncedText, resolveSpans, text],
   );
   const cacheRef = useRef(new Map<string, TrackerReferenceResolution>());
   const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceResolution>());
