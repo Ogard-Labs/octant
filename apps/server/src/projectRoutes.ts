@@ -362,6 +362,23 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         }
         return response(await dependencies.service.memory(projectId), 200, origin);
       }
+      if (isMemoryProposals || isMemoryProposalDecision) {
+        const principal = readPrincipalRouteContext(request)?.principal;
+        if (
+          boundPrincipalIsAgent(request) ||
+          (principal !== undefined && !principalActsAsHostPerson(principal))
+        ) {
+          return response(
+            {
+              category: "unauthorized",
+              message:
+                "Project memory confirmation cards are available only from a window on this computer or a device its person paired at Full.",
+            },
+            403,
+            origin,
+          );
+        }
+      }
       if (isMemoryProposals) {
         return response(
           decodeProjectMemoryProposalList({

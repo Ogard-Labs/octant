@@ -184,6 +184,15 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/clone/cancel" },
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
+  // Project memory confirmation cards, one-use credential cards, and saved-command
+  // run approvals for a person-paired Full session; the remote host refuses any
+  // restricted, guest, or agent session and keeps binding save/remove local-only.
+  { method: "GET", path: "/api/projects/memory/proposals" },
+  { method: "POST", path: "/api/projects/memory/proposals/decide" },
+  { method: "GET", path: "/api/credential-requests" },
+  { method: "POST", path: "/api/credential-requests" },
+  { method: "GET", path: "/api/secret-stores/command-bindings" },
+  { method: "POST", path: "/api/secret-stores/command-bindings" },
   { method: "GET", path: "/api/providers/bootstrap" },
   // Provider CLI updates and version checks on person-paired computers; the
   // remote host refuses every restricted or hub-introduced device itself.

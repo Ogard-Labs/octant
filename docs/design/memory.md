@@ -98,9 +98,12 @@ authoritative.
   decision, 2026-11-13). Plan mode refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
-  paired device's turn is offered the card on that device, as a window's turn is
-  (maintainer decision, 2026-11-12; not built yet: today it is refused like a
-  host-started turn). Rationale: memory reaches every later turn in the Project,
+  host-person-paired Full device's turn is offered the card on that device
+  (paired browser, desktop paired-computer view, and phone app), as a window's
+  turn is, and confirmations record the paired device's `EventActor` (maintainer
+  decision, 2026-11-12); restricted, read-only, hub-introduced guest,
+  agent-grant, and revoked or expired devices fail closed. Rationale: memory
+  reaches every later turn in the Project,
   so below
   Full access an
   unreviewed write would be a lasting prompt-injection path. No answer is

@@ -32,7 +32,7 @@ describe("a child's Project memory", () => {
         readMemory: () => ({ active: [], history: [] }) as never,
         agentsWriteWithoutAsking: () => allowsUnasked,
         isHostScope: isRoutineHostScope,
-        isPairedDeviceScope: () => false,
+        canConfirmScope: () => true,
         outsideContent: () => undefined,
         uuid: () => crypto.randomUUID(),
         now: Date.now,

@@ -32,6 +32,24 @@ describe("local command binding transport", () => {
       windowCapability: "fixture",
       fetch: vi.fn(async () => Response.json({ ...view, value: "must-not-enter" })),
     });
-    expect(client.read()).rejects.toThrow();
+    await expect(client.read()).rejects.toThrow();
+  });
+
+  it("omits the window capability header when built for a paired remote product fetch", async () => {
+    const fetch = vi.fn(async () => Response.json(view));
+    const client = createCommandCredentialsClient({
+      baseUrl: "http://127.0.0.1",
+      windowCapability: "",
+      fetch,
+    });
+    expect(await client.read("project", undefined, "thread")).toEqual(view);
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1/api/secret-stores/command-bindings?projectId=project&threadId=thread",
+      expect.objectContaining({
+        cache: "no-store",
+        redirect: "error",
+        headers: {},
+      }),
+    );
   });
 });

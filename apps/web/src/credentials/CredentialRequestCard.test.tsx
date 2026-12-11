@@ -190,4 +190,44 @@ describe("a thread's credential requests", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders and submits one-use credential cards over a paired session port without a window capability header", async () => {
+    const user = userEvent.setup();
+    let settled = false;
+    const pairedFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        settled = true;
+        return Response.json({ status: "accepted" });
+      }
+      return Response.json({ requests: [settled ? { ...card, state: "used" as const } : card] });
+    });
+    const paired = { baseUrl: "http://127.0.0.1", fetch: pairedFetch };
+    render(
+      <>
+        <section aria-label="Conversation">
+          <CredentialRequestResults threadId="paired-thread" paired={paired} />
+        </section>
+        <AskStack>
+          <CredentialRequests threadId="paired-thread" paired={paired} />
+        </AskStack>
+      </>,
+    );
+
+    const stack = screen.getByRole("group", { name: "Waiting on you" });
+    const form = await within(stack).findByRole("form", { name: "Linear API token" });
+    const input = within(form).getByLabelText("Linear API token");
+    await user.type(input, "paired-browser-secret");
+    await user.click(within(form).getByRole("button", { name: "Check access" }));
+
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(await within(conversation).findByRole("status")).toHaveTextContent("Token not saved");
+    const postCall = pairedFetch.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(postCall?.[0]).toBe("http://127.0.0.1/api/credential-requests");
+    expect(new Headers(postCall?.[1]?.headers).has("x-octant-window-capability")).toBe(false);
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+      id: card.id,
+      action: "allow",
+      secret: "paired-browser-secret",
+    });
+  });
 });

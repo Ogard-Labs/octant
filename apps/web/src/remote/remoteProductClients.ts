@@ -104,6 +104,11 @@ import {
   type NewDeviceAlertsClient,
 } from "@octant/client-runtime/new-device-alerts-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
+import {
+  createCommandCredentialsClient,
+  type CommandCredentialsClient,
+} from "@octant/client-runtime/command-credentials-client";
 import { createBrowserHostRegistryStorage } from "../host/browserHostRegistryStorage";
 import { browserOwnerMergeUnlock, createBrowserGuestStore } from "../host/browserHubGuest";
 import { platformPasskeys } from "../host/ownerPasskey";
@@ -254,6 +259,10 @@ export interface RemoteProductClients {
    * session. The client is built where it is used, so a first load carries none.
    */
   readonly threadSecrets?: PairedThreadSecretsPort;
+  /** The session's port for one-use credential cards on this host. */
+  readonly credentialRequests?: PairedCredentialRequestsPort;
+  /** Saved-command credential runs on this host; save/remove remain local-window only. */
+  readonly commandCredentials?: CommandCredentialsClient;
 }
 
 // The Work and Code clients refuse a non-loopback base URL because the window
@@ -447,6 +456,8 @@ export function createRemoteProductClients(
     projectTerminal: createProjectTerminalClient(port),
     projectBrowser: createProjectBrowserClient(port),
     threadSecrets: port,
+    credentialRequests: port,
+    commandCredentials: createCommandCredentialsClient(port),
     // Listing what a server serves is a window-on-this-computer read the remote
     // gateway refuses, so a paired browser is not offered it.
     serverProjects: withoutServerListeners(serverProjects),

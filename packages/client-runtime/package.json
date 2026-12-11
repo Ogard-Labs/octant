@@ -112,6 +112,7 @@
     "./secret-stores-client": "./src/secretStoresClient.ts",
     "./thread-secrets-client": "./src/threadSecretsClient.ts",
     "./paired-thread-secrets-client": "./src/pairedThreadSecretsClient.ts",
+    "./paired-credential-requests-client": "./src/pairedCredentialRequestsClient.ts",
     "./replica-sync-status-client": "./src/replicaSyncStatusClient.ts",
     "./provider-client": "./src/providerClient.ts",
     "./paired-device-administration-client": "./src/pairedDeviceAdministrationClient.ts",
