@@ -4,9 +4,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget, PreviewTextReply } from "@octant/contracts/previews";
 import { createEditorDraftStore } from "../editor/editorDraftStore";
-import { Markdown } from "../markdown/Markdown";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { RenderedTextFilePreview } from "./RenderedFilePreview";
+import { previewableTextFileKind } from "./renderedFileKind";
 
 const Editor = lazy(() =>
   import("../code/MonacoEditorAdapter").then((module) => ({ default: module.MonacoEditorAdapter })),
@@ -57,8 +58,11 @@ export function PreviewTextEditor(props: {
     });
   }, [store]);
   const key = `${props.target.projectId}:${source?.fileKey ?? props.target.opaqueRef}`;
-  const markdown = /\.(md|markdown|mdx)$/i.test(props.target.displayName);
-  const language = markdown ? "markdown" : languageForName(props.target.displayName);
+  const previewKind =
+    previewableTextFileKind(props.target.displayName) ??
+    (/\.mdx$/i.test(props.target.displayName) ? "markdown" : undefined);
+  const language =
+    previewKind === "markdown" ? "markdown" : languageForName(props.target.displayName);
   const change = (text: string) => {
     setDraft(text);
     draftRef.current = text;
@@ -164,9 +168,9 @@ export function PreviewTextEditor(props: {
         >
           <OctantToggleGroupItem value="preview">Preview</OctantToggleGroupItem>
           <OctantToggleGroupItem value="source" disabled={busy}>
-            {markdown ? "Source" : "Edit"}
+            {previewKind !== undefined ? "Source" : "Edit"}
           </OctantToggleGroupItem>
-          {markdown && source !== undefined ? (
+          {previewKind !== undefined && source !== undefined ? (
             <OctantToggleGroupItem value="split">Split</OctantToggleGroupItem>
           ) : null}
         </OctantToggleGroup>
@@ -252,10 +256,12 @@ export function PreviewTextEditor(props: {
               />
             </Suspense>
           </div>
-          {view === "source" ? null : markdown ? (
-            <div className="preview-viewer">
-              <Markdown body={draft} />
-            </div>
+          {view === "source" ? null : previewKind !== undefined ? (
+            <RenderedTextFilePreview
+              fileName={props.target.displayName}
+              kind={previewKind}
+              text={draft}
+            />
           ) : (
             <pre className="preview-viewer">{draft}</pre>
           )}

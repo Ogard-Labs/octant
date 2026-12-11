@@ -2225,10 +2225,12 @@ describe("Code routes", () => {
 
   it("serves debugging to the host's own person, and refuses any other device session before reading its request", async () => {
     const session = vi.fn(async () => ({ status: "refused", reason: "no-session" }));
+    const attach = vi.fn(async () => ({ status: "refused", reason: "full-access-required" }));
     const debug = {
       configurations: vi.fn(),
       approve: vi.fn(),
       start: vi.fn(),
+      attach,
       session,
     };
     const route = routeFixture({}, undefined, undefined, [], undefined, debug);
@@ -2271,6 +2273,7 @@ describe("Code routes", () => {
       "/api/code/debug/configurations",
       "/api/code/debug/approvals",
       "/api/code/debug/start",
+      "/api/code/debug/attach",
       "/api/code/debug/session",
     ]) {
       const remoteDeviceId = "00000000-0000-4000-8000-000000000952";
@@ -2292,7 +2295,34 @@ describe("Code routes", () => {
     expect(debug.configurations).not.toHaveBeenCalled();
     expect(debug.approve).not.toHaveBeenCalled();
     expect(debug.start).not.toHaveBeenCalled();
+    expect(debug.attach).not.toHaveBeenCalled();
     expect(session).toHaveBeenCalledOnce();
+
+    // Local attach reaches the service and decodes its refusal/answer cleanly.
+    const attachRequest = {
+      threadId,
+      checkoutId,
+      adapter: "10000000-0000-4000-8000-000000000001/adapter",
+      target: { kind: "process", processId: 4242 },
+      breakpoints: [],
+    };
+    const attachAnswered = await route(post("/api/code/debug/attach", attachRequest));
+    expect(attachAnswered?.status).toBe(200);
+    await expect(attachAnswered?.json()).resolves.toEqual({
+      status: "refused",
+      reason: "full-access-required",
+    });
+    expect(attach).toHaveBeenCalledWith(
+      {
+        scopeId: windowId,
+        principal: "local-window",
+        actor: expect.objectContaining({ kind: "local-user" }),
+      },
+      attachRequest,
+    );
+    expect(
+      (await route(post("/api/code/debug/attach", { ...attachRequest, windowId })))?.status,
+    ).toBe(400);
 
     // A device the host's own person paired is that person: its request
     // reaches the service, judged as a local window's and named as the device's.

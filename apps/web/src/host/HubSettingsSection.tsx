@@ -25,6 +25,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  NewMemberAlertsList,
   NewMemberChecks,
   OwnerDevices,
   PairedMergeUnlockSwitch,
@@ -324,6 +325,8 @@ interface HubStatus {
   readonly pairedMergeUnlock: boolean;
   readonly ownerApprovalAnswerUnlock: boolean;
   readonly members: ReadonlyArray<Member>;
+  /** Unsettled alerts for spokes or standbys added to this hub. */
+  readonly alerts: ReadonlyArray<NewMemberAlertRow>;
   /** The hub's own owner list, and the roster members that list an unlock key but are not on it. */
   readonly owners: ReadonlyArray<OwnerRow>;
   readonly ownerCandidates: ReadonlyArray<OwnerCandidateRow>;
@@ -1251,7 +1254,9 @@ export function HubSettingsSection({
       setMessage(
         how === "dismiss"
           ? `Dismissed the alert about ${alert.name}.`
-          : `Removed ${alert.name} from this computer. Check the hub too.`,
+          : hubOn
+            ? `Removed ${alert.name} from this hub.`
+            : `Removed ${alert.name} from this computer. Check the hub too.`,
       );
     }
     await refresh();
@@ -1601,6 +1606,18 @@ export function HubSettingsSection({
               </ul>
             )}
           </div>
+        </SettingsSection>
+      )}
+
+      {!hubOn || status === undefined || status.alerts.length === 0 ? null : (
+        <SettingsSection title="New members">
+          <NewMemberAlertsList
+            alerts={status.alerts}
+            busy={busy}
+            onDismiss={(alert) => void settleAlert(alert, "dismiss")}
+            onRemove={(alert) => void settleAlert(alert, "remove")}
+            scope="hub"
+          />
         </SettingsSection>
       )}
 
@@ -2735,6 +2752,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       pairedMergeUnlock,
       ownerApprovalAnswerUnlock,
       members,
+      alerts: readAlerts(field(hub, "alerts")),
       owners: readOwners(field(hub, "owners")),
       ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
       standbyOrder,
@@ -2777,6 +2795,7 @@ function readStatus(body: unknown): HubStatus | undefined {
     pairedMergeUnlock,
     ownerApprovalAnswerUnlock,
     members,
+    alerts: readAlerts(field(hub, "alerts")),
     owners: readOwners(field(hub, "owners")),
     ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
     standbyOrder,

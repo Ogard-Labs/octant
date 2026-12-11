@@ -44,6 +44,7 @@ import {
   type PullRequestImageRef,
 } from "./pullRequestMarkdown";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 import { relativeTimeLabel } from "../lib/relativeTime";
@@ -207,7 +208,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
   const status = mergeStatusLine(detail);
   const checks = [...detail.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
-  const summary = checksSummary(checks);
+  const summary = checksSummary(checks, {
+    checkCounts: detail.checkCounts,
+    truncated: detail.checksTruncated,
+  });
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   // The latest word of each reviewer is what the pull request stands on.
   const reviewers = [...new Map(detail.reviews.map((review) => [review.author, review])).values()];
@@ -336,8 +340,30 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               </OctantTabsList>
               {props.loadingDetails === true && checks.length === 0 ? null : (
                 <div className="pr-detail__checks-summary">
-                  <PullRequestChecksDonut checks={checks} size={16} />
-                  <span>{summary.text}</span>
+                  {checks.length === 0 ? (
+                    <>
+                      <PullRequestChecksDonut checks={checks} size={16} />
+                      <span>{summary.text}</span>
+                    </>
+                  ) : (
+                    <PullRequestChecksPopover
+                      align="end"
+                      allChecksUrl={githubUrl === undefined ? undefined : `${githubUrl}/checks`}
+                      checkCounts={detail.checkCounts}
+                      checks={checks}
+                      side="bottom"
+                      stale={stale("checks")}
+                      truncated={detail.checksTruncated}
+                      trigger={
+                        <>
+                          <PullRequestChecksDonut checks={checks} size={16} />
+                          <span>{summary.text}</span>
+                        </>
+                      }
+                      triggerClassName="pr-detail__checks-trigger"
+                      triggerLabel={`Checks: ${summary.text}`}
+                    />
+                  )}
                   {stale("checks") ? <StaleTag section="checks" /> : null}
                 </div>
               )}
@@ -727,6 +753,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <CheckIcon state={check.state} />
                         <span className="pr-detail__name">{check.name}</span>
                         <span className="sr-only">{check.state}</span>
+                        <PullRequestCheckDetailsLink check={check} />
                       </li>
                     ))}
                   </ul>

@@ -390,9 +390,38 @@
   white-space: nowrap;
 }
 
+/* Overhang the trigger's trailing padding and border into the bar's right
+   gutter so the status words stay flush with the reading column's right edge. */
+.pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+  margin-inline-end: calc(-1 * (var(--oct-space-2) + 1px));
+}
+
 .pr-detail__checks-summary svg,
 .pr-checks-donut {
   flex: 0 0 auto;
+}
+
+.pr-detail__checks-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  height: 24px;
+  padding: 0 var(--oct-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.pr-detail__checks-trigger:hover,
+.pr-detail__checks-trigger:focus-visible,
+.pr-detail__checks-trigger[aria-expanded="true"] {
+  border-color: var(--oct-border-soft);
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
 }
 
 .pr-detail__checks-summary [data-tone="good"] {
@@ -1111,6 +1140,10 @@
   margin-block: 0;
 }
 
+.pr-detail__list .pr-checks-popover__details {
+  margin-inline-start: auto;
+}
+
 /* Switch rows: a name and its switch; the sentence is a tooltip and is still
    read to a screen reader. */
 .pr-detail__status .code-pr-review__section {
@@ -1377,6 +1410,10 @@
     flex-wrap: wrap;
     gap: var(--oct-space-1);
   }
+
+  .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+    margin-inline-end: 0;
+  }
 }
 
 /* ── Issue detail ──────────────────────────────────────────────────── */
@@ -1514,6 +1551,14 @@
   .pr-page__row-more {
     opacity: 1;
   }
+}
+
+.pr-page__row-checks {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--oct-space-2) var(--oct-space-2)
+    calc(var(--oct-space-2) + 16px + var(--oct-space-3));
 }
 
 .pr-page__watch-progress {

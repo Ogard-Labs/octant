@@ -1,4 +1,4 @@
-import { History } from "../ui/icons";
+import { History, X } from "../ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
@@ -114,6 +114,7 @@ export function CodeNativeSession<Id extends string>(props: {
   const [message, setMessage] = useState<string>();
   // Kept after a run empties the list, so its outcome stays readable.
   const [imported, setImported] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const activeThread = useRef(String(threadId));
   activeThread.current = String(threadId);
 
@@ -134,6 +135,7 @@ export function CodeNativeSession<Id extends string>(props: {
     setChosen(undefined);
     setMessage(undefined);
     setImported(false);
+    setDismissed(false);
     void refresh();
   }, [refresh, threadHasTurns]);
 
@@ -191,11 +193,19 @@ export function CodeNativeSession<Id extends string>(props: {
     importNativeSession !== undefined &&
     listed !== undefined &&
     (listed.sessions.length >= 2 || listed.more === true || imported);
-  if (threadHasTurns || listed === undefined || (listed.sessions.length === 0 && !imported))
+  if (
+    dismissed ||
+    threadHasTurns ||
+    listed === undefined ||
+    (listed.sessions.length === 0 && !imported)
+  )
     return null;
   const count = `${String(listed.sessions.length)}${listed.more === true ? "+" : ""}`;
   return (
-    <section aria-label="Sessions started outside Octant" className="code-native-session">
+    <section
+      aria-label="Sessions started outside Octant"
+      className="code-native-session code-native-session--notice"
+    >
       <div className="code-native-session__row">
         <History aria-hidden="true" size={16} className="code-native-session__icon" />
         <span className="code-native-session__label">
@@ -205,17 +215,29 @@ export function CodeNativeSession<Id extends string>(props: {
               ? "1 session in this folder was started outside Octant"
               : `${count} sessions in this folder were started outside Octant`}
         </span>
-        {listed.sessions.length === 0 ? null : (
+        <div className="code-native-session__bar-actions">
+          {listed.sessions.length === 0 ? null : (
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? "Hide" : "Continue one"}
+            </OctantButton>
+          )}
           <OctantButton
             type="button"
-            size="sm"
+            size="icon-xs"
             variant="ghost"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
+            aria-label="Dismiss outside sessions notice"
+            title="Dismiss"
+            onClick={() => setDismissed(true)}
           >
-            {open ? "Hide" : "Continue one"}
+            <X aria-hidden="true" size={12} />
           </OctantButton>
-        )}
+        </div>
       </div>
       {canImport ? (
         <CodeNativeSessionImport

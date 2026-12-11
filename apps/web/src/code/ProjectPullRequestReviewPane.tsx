@@ -42,6 +42,7 @@ import {
   type StackMergeResult,
 } from "./ProjectPullRequestStack";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
+import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import {
   ProjectPullRequestActions,
@@ -559,10 +560,13 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <ul className="code-pr-review__checks">
             {detail.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
-                <span>{check.name}</span>
-                <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
-                  {CHECK_STATE_LABELS[check.state]}
-                </OctantStatusChip>
+                <span className="code-pr-review__check-name">{check.name}</span>
+                <span className="code-pr-review__check-trailing">
+                  <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
+                    {CHECK_STATE_LABELS[check.state]}
+                  </OctantStatusChip>
+                  <PullRequestCheckDetailsLink check={check} />
+                </span>
               </li>
             ))}
           </ul>

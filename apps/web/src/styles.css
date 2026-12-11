@@ -51,6 +51,10 @@
   --octant-surface-selected: #2c2c2c;
   --octant-surface-raised: #232323;
   --octant-surface-inset: #111111;
+  /* Deeper obsidian surface for embedded developer instruments (Terminal,
+     Browser stage, Device stage) so tools stand apart from the reading canvas. */
+  --octant-instrument-well: #080808;
+  --octant-terminal-well: #080808;
   /* Derived roles the theme engine does not persist. A soft hairline is the
      border mixed toward the surface it sits on; a card is the workspace in
      light (white on the grey well) and the floating step in dark, where a
@@ -117,6 +121,11 @@
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
   --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
+  /* Elevated material shared by the composer and the ask cards stacked above
+     it (maintainer decision, 2026-12-11): a quiet specular top highlight and
+     soft grounding drop, cleared under increased contrast and forced colours. */
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
   /* A floating surface is frosted: the lifted fill at 66% over a blur of what
      is behind it. The blur also dims what is behind to under half. That is what
      lets the fill be this clear: a white page behind a dark menu lands the fill
@@ -227,6 +236,8 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-purple: #5b4bb0;
   --octant-palette-pink: #b3356e;
   --octant-surface-inset: #f2f2f1;
+  --octant-instrument-well: var(--octant-surface-inset);
+  --octant-terminal-well: var(--octant-workspace);
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
@@ -252,6 +263,8 @@ html[data-octant-theme-mode="light"] {
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
@@ -282,6 +295,16 @@ html[data-octant-host-vibrancy="active"]:not(
 html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
+}
+
+html[data-octant-increased-contrast="true"] {
+  --octant-shadow-card-float: none;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --octant-shadow-card-float: none;
+  }
 }
 
 /* Every Octant-owned scroll surface inherits one quiet, visible scrollbar.
@@ -1506,6 +1529,12 @@ strong {
    line; its press stops at the chip instead of starting a surface drag. */
 .workspace-pane__pull-request {
   flex: 0 0 auto;
+}
+
+.workspace-pane__pull-request-checks {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
 }
 
 .workspace-pane__close {
@@ -4012,6 +4041,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   border-radius: var(--oct-radius-sm);
 }
 
+.composer-pool-control__fallback-cost {
+  display: grid;
+  gap: 4px;
+  padding: var(--oct-space-2) var(--oct-space-2) 0;
+  border-top: 1px solid var(--octant-border);
+}
+
 .composer-pool-control__disclosure {
   margin: 0;
   color: var(--octant-text-muted);
@@ -4619,12 +4655,47 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Reorderable tabs swap their leading icon for a quiet drag grip in the same
+   16px slot on pointer hover without adding horizontal chrome or shifting text. */
+.content-tab__glyph {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  place-items: center;
+  font-style: normal;
+}
+.content-tab__icon,
+.content-tab__grip {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
+}
+.content-tab__grip {
+  opacity: 0;
+  color: var(--oct-meta);
+}
+@media (hover: hover) {
+  .content-tab[draggable="true"]:hover .content-tab__icon,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__icon {
+    opacity: 0;
+  }
+  .content-tab[draggable="true"]:hover .content-tab__grip,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__grip {
+    opacity: 1;
+  }
+}
 .content-tab[data-preview="true"] .content-tab__label {
   font-style: italic;
 }
 /* A panel's tab bar: a header of the sheet, on the pane's own ground with a
-   hairline under it, and tabs that scroll sideways without a scrollbar. */
+   bottom hairline retracted 1px from vertical seams so intersecting hairlines
+   never double-brighten, and tabs that scroll sideways without a scrollbar. */
 .panel-tabs {
+  position: relative;
   display: flex;
   height: var(--oct-pane-header-h);
   min-width: 0;
@@ -4636,7 +4707,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   background: transparent;
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+.panel-tabs::after {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  left: 1px;
+  height: 1px;
+  background: var(--octant-pane-line, var(--octant-border-soft));
+  content: "";
+  pointer-events: none;
 }
 .panel-tabs::-webkit-scrollbar {
   display: none;
@@ -4655,15 +4735,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 112px;
   max-width: 196px;
   height: 28px;
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
-  border-radius: var(--oct-radius-md);
+  color: var(--oct-meta);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
   /* The tab's own button spans the whole chip, with the × laid over its end,
      so the shared keyboard focus edge outlines the whole tab: on the label
      alone it boxed the title and left the × outside. */
   position: relative;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
-  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:has(> :first-child:active) {
   background: var(--oct-wash-pressed);
@@ -4671,13 +4753,15 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 /* Picked for side by side: a step between a plain tab and the open one. */
 .workspace-content-tabs .content-tab[data-selected="true"] {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs)
   .content-tab:has([role="tab"][aria-selected="true"]) {
-  background: color-mix(in oklab, var(--oct-fg) 11%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 9%, transparent);
+  color: var(--oct-fg-strong);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
   flex: 1 1 auto;

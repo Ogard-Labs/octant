@@ -15,7 +15,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { Schema } from "effect";
-import { RemotePortForward, RemoteServerGrant } from "@octant/contracts";
+import { decodeRemotePortForwardId, RemotePortForward, RemoteServerGrant } from "@octant/contracts";
 import {
   createRemoteServerForwarder,
   type RemoteServerForwarder,
@@ -107,6 +107,15 @@ export function validateRemotePortForwardOpenRequest(value: unknown): RemotePort
     throw invalidOpen();
   }
   return { hostId, listenerOrigin, forward };
+}
+
+/** Checks a forward identifier from a window before closing its local listener. */
+export function validateRemotePortForwardId(value: unknown): string {
+  try {
+    return String(decodeRemotePortForwardId(value));
+  } catch {
+    throw new Error("Octant rejected an invalid request to stop a port forward.");
+  }
 }
 
 function invalidOpen(): Error {
@@ -230,6 +239,8 @@ export interface RemoteServerPages {
     windowId: number,
     request: RemotePortForwardOpenRequest,
   ) => Promise<RemotePortForwardOpenOutcome>;
+  /** Stops one loopback forward listener owned by this window; returns true when closed. */
+  readonly closeForward: (windowId: number, forwardId: string) => boolean;
   /** A window's answer to a signing request; ignored unless that window was asked. */
   readonly answer: (windowId: number, requestId: unknown, signing: unknown) => void;
   /** The secret Octant's browser adds, for exactly this origin. */
@@ -501,6 +512,14 @@ export function createRemoteServerPages(ports: RemoteServerPagesPorts): RemoteSe
         close: listening.close,
       });
       return { kind: "listening", port: listening.port };
+    },
+    closeForward: (windowId, forwardId) => {
+      const listener = forwardListeners.get(forwardId);
+      if (listener === undefined || listener.windowId !== windowId) return false;
+      forwardListeners.delete(forwardId);
+      signerByGrant.delete(forwardId);
+      listener.close();
+      return true;
     },
     answer: (windowId, requestId, signing) => {
       if (typeof requestId !== "string") return;

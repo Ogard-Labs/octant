@@ -143,6 +143,7 @@ export interface ProjectServiceApi {
     authenticatedWindowId: WindowId,
     command: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ) => Promise<ProjectCommandResult>;
   readonly memory: (projectId: unknown) => Promise<ProjectMemoryView>;
   readonly executeMemory: (command: unknown, actor?: EventActor) => Promise<MemoryCommandResult>;
@@ -688,9 +689,10 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     try {
-      return await this.#executeProject(authenticatedWindowId, input, actor);
+      return await this.#executeProject(authenticatedWindowId, input, actor, options);
     } finally {
       this.#bootstrapMemo = undefined;
     }
@@ -700,6 +702,7 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     eventActor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     let command: ReturnType<typeof decodeProjectCommand>;
     try {
@@ -738,18 +741,22 @@ export class ProjectService implements ProjectServiceApi {
       // What the result says beside the Project.
       let resultFacts: Readonly<Record<string, unknown>> = {};
 
+      const scratchActorPermitted =
+        eventActor?.kind === "local-user" ||
+        (eventActor?.kind === "remote-device" && options?.actsAsHostPerson === true);
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
-        (isRoutineHostScope(authenticatedWindowId) || eventActor?.kind !== "local-user")
+        (isRoutineHostScope(authenticatedWindowId) || !scratchActorPermitted)
       ) {
         // A scratch folder is a new place on this computer that a thread gets
-        // file and shell tools in, so only the person at a window makes or
-        // promotes one; whether a paired device may is decided separately.
-        // Agent tools call this service with no actor, so an absent actor is
-        // refused too: the routes always name the person.
+        // file and shell tools in, so only the host's own person (a local
+        // window, or a device they paired at Full whose route confirmed
+        // actsAsHostPerson) may make or promote one. Routines, agent tools
+        // (no actor), and restricted or hub-introduced devices are refused.
         throw new ProjectServiceError({
           category: "unauthorized",
-          message: "A thread's own folder is made at a window on this computer.",
+          message:
+            "Only you can create or promote a thread's own folder, from a window on this computer or a device you paired.",
         });
       }
 

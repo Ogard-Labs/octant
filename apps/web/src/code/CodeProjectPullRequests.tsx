@@ -82,6 +82,11 @@ import {
   usePullRequestActions,
 } from "./PullRequestActionsMenu";
 import {
+  PullRequestCheckStatusIcon,
+  PullRequestChecksPopover,
+  describePullRequestChecks,
+} from "./PullRequestChecksPopover";
+import {
   NO_PULL_REQUEST_FILTERS,
   PULL_REQUEST_CHECKS_OPTIONS,
   PULL_REQUEST_INVOLVEMENT_OPTIONS,
@@ -91,7 +96,6 @@ import {
   activeFilterCount,
   activeFilterNames,
   babysitProgress,
-  blockingFact,
   filterByRepositories,
   filterPullRequests,
   groupPullRequestsByCategory,
@@ -1621,10 +1625,29 @@ function PullRequestRows(props: {
           repositoryName: row.repositoryName,
           number: row.number,
         };
+        const checkRuns =
+          row.state === "open" && row.checkRuns !== undefined && row.checkRuns.length > 0
+            ? row.checkRuns
+            : undefined;
+        const checkInfo =
+          checkRuns === undefined
+            ? undefined
+            : describePullRequestChecks(checkRuns, {
+                checkCounts: row.checkCounts,
+                truncated: row.checkRunsTruncated,
+              });
+        const attention = row.draft ? undefined : pullRequestAttention(row);
+        const checksAttention =
+          checkInfo !== undefined &&
+          (attention?.label === "Checks failing" || attention?.label === "Checks pending")
+            ? attention
+            : undefined;
+        const prAddress = pullRequestActions?.addressOf(identity);
         const hasEndControls =
           props.onBabysit !== undefined ||
           pullRequestActions !== undefined ||
           props.onTogglePin !== undefined;
+        const hasWatchRowLayout = hasEndControls || checkInfo !== undefined;
         const rowBody = (
           <>
             <PullRequestRow
@@ -1634,6 +1657,7 @@ function PullRequestRows(props: {
               rowKey={rowKey}
               selected={props.selectedRowKey === rowKey}
               stack={props.stackPlaces.get(row)}
+              suppressChecksAttention={checksAttention !== undefined}
             />
             {hasEndControls ? (
               <div className="pr-page__row-controls">
@@ -1668,11 +1692,36 @@ function PullRequestRows(props: {
                 )}
               </div>
             ) : null}
+            {checkRuns !== undefined && checkInfo !== undefined ? (
+              <div className="pr-page__row-checks">
+                <PullRequestChecksPopover
+                  align="start"
+                  allChecksUrl={prAddress === undefined ? undefined : `${prAddress}/checks`}
+                  checkCounts={row.checkCounts}
+                  checks={checkRuns}
+                  side="bottom"
+                  truncated={row.checkRunsTruncated}
+                  trigger={
+                    <>
+                      <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
+                      <span>{checkInfo.pillLabel}</span>
+                    </>
+                  }
+                  triggerClassName="pr-checks-trigger"
+                  triggerDataAttributes={
+                    checksAttention !== undefined
+                      ? { "data-tone": checkInfo.tone, "data-status": checksAttention.tone }
+                      : { "data-tone": checkInfo.tone }
+                  }
+                  triggerLabel={`Checks for pull request #${String(row.number)}: ${checkInfo.summary}`}
+                />
+              </div>
+            ) : null}
             {row.babysit && <p className="pr-page__watch-progress">{babysitProgress(row)}</p>}
           </>
         );
         const liProps = {
-          className: hasEndControls ? "pr-page__watch-row" : undefined,
+          className: hasWatchRowLayout ? "pr-page__watch-row" : undefined,
           "data-stack-join": stackJoin(stackItems, index),
         };
         if (pullRequestActions === undefined) {
@@ -1708,6 +1757,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   readonly selected: boolean;
   readonly stack: PullRequestStackPlace | undefined;
   readonly qualifyRepository: boolean;
+  readonly suppressChecksAttention?: boolean;
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
@@ -1765,7 +1815,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       }
       trailing={
         <>
-          {attention === undefined ? null : (
+          {attention === undefined || props.suppressChecksAttention === true ? null : (
             <span aria-hidden="true">
               <StatusChip label={attention.label} status={attention.tone} />
             </span>
@@ -1868,33 +1918,6 @@ function backgroundRefreshCopy(
     return "Auto-refresh is backing off after a failed observation.";
   }
   return undefined;
-}
-
-export function checksStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "warning" | "negative" | "neutral" {
-  if (blockingFact(row) !== "checks") return "neutral";
-  if (row.checks === "failing") return "negative";
-  if (row.checks === "pending") return "warning";
-  return "neutral";
-}
-
-export function reviewStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "warning" | "negative" | "neutral" {
-  if (blockingFact(row) !== "review") return "neutral";
-  if (row.review === "changes-requested") return "negative";
-  if (row.review === "pending") return "warning";
-  return "neutral";
-}
-
-export function mergeabilityStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "negative" | "neutral" {
-  if (row.mergeability === "conflicting") return "negative";
-  // Nothing blocks it, so this is the one row that may say so in colour.
-  if (row.mergeability === "mergeable" && blockingFact(row) === undefined) return "positive";
-  return "neutral";
 }
 
 export function truncationCopy(view: CodeProjectPullRequestView, dock: boolean): string {

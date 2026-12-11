@@ -28,10 +28,13 @@ import { relayUrlForPublicOrigin } from "@octant/domain";
 import { Schema } from "effect";
 import {
   WebSocketEndpoint,
+  acceptWebSocketUpgrade,
   isWebSocketKey,
   webSocketAcceptFor,
   type WebSocketLivenessOptions,
   type WebSocketMessage,
+  type WebSocketPeer,
+  type WebSocketPeerEvents,
 } from "../webSocketRelay";
 import { publicKeyFingerprint, verifySignature } from "./hubCrypto";
 import { hubPublicOrigin } from "./hubPublicOrigin";
@@ -44,9 +47,14 @@ export const RELAY_ADMISSION_MAX_MESSAGE_BYTES = 4 * 1024;
 export const RELAY_MAX_MESSAGE_BYTES = 1024 * 1024;
 const ADMISSION_TIMEOUT_MS = 10_000;
 
+/** One end of a carrying tunnel on the target host, remote or local. */
+export interface RelayTunnelEndpoint extends WebSocketPeer {
+  readonly start: (events: WebSocketPeerEvents, head: Uint8Array) => void;
+}
+
 /** The far end of one tunnel, on the host the device asked for, not yet reading. */
 export interface RelayTunnelEnd {
-  readonly endpoint: WebSocketEndpoint;
+  readonly endpoint: RelayTunnelEndpoint;
   readonly head: Buffer;
 }
 
@@ -54,6 +62,11 @@ export interface HubRelayServiceOptions {
   readonly state: HubStatePort;
   /** Whether this host serves the entrance as the acting hub. */
   readonly serving: () => boolean;
+  /**
+   * Whether this host is a standby standing in whose own person chose to serve
+   * the entrance; that choice covers the device relay, whatever its own switch says.
+   */
+  readonly standingIn?: () => boolean;
   readonly hubMemberId: () => string;
   /**
    * The member ids of the roster this host serves from. A host the roster no
@@ -113,7 +126,7 @@ export class HubRelayService {
   readonly #options: HubRelayServiceOptions;
   /** Every open device end: admitting or carrying. Closed together when the relay stops. */
   readonly #open = new Map<
-    WebSocketEndpoint,
+    WebSocketPeer,
     {
       readonly end: (code: number, reason: string) => void;
       /** Set once admitted: whose list let it through, so withdrawing that key ends it. */
@@ -137,13 +150,20 @@ export class HubRelayService {
   ): { readonly status: "changed"; readonly enabled: boolean } {
     this.#save({ ...this.#load(), enabled });
     this.#options.record({ change: "relay-switch-changed", actingPrincipal: principal });
-    if (!enabled) this.closeAll();
+    if (!enabled && !this.#enabled()) this.closeAll();
     return { status: "changed", enabled };
   }
 
-  /** Ends every relay at once: the switch went off, or remote access paused. */
+  /** Ends every relay at once: the switch went off, stand-in froze, or remote access paused. */
   closeAll(): void {
     for (const open of this.#open.values()) open.end(1001, "relay closed");
+  }
+
+  /** Drops every host's device keys and ends open tunnels: this host is no longer the hub or a named standby. */
+  forgetCopies(): void {
+    const held = this.#load();
+    if (held.hosts.length > 0) this.#save({ ...held, hosts: [] });
+    this.closeAll();
   }
 
   /**
@@ -154,7 +174,7 @@ export class HubRelayService {
    */
   sweep(): void {
     // A host the roster dropped is forgotten even while the relay is off, so
-    // turning it back on never finds its keys. Only the hub's own roster
+    // turning it back on never finds its keys. Only the acting host's roster
     // decides that: a former hub that joined another hub reads that hub's
     // roster, which does not list its own hosts, and their publishers would
     // not send keys again once its role is back.
@@ -165,7 +185,7 @@ export class HubRelayService {
       const kept = held.hosts.filter((host) => members.has(String(host.memberId)));
       if (kept.length !== held.hosts.length) this.#save({ ...held, hosts: kept });
     }
-    if (!this.#load().enabled || !this.#options.serving()) {
+    if (!this.#enabled() || !this.#options.serving()) {
       this.closeAll();
       return;
     }
@@ -216,8 +236,40 @@ export class HubRelayService {
 
   /** The entrance's relay route; absent while the switch is off or this host is not the acting hub. */
   handler(): ((request: IncomingMessage, socket: Duplex, head: Buffer) => void) | undefined {
-    if (!this.#load().enabled || !this.#options.serving()) return undefined;
+    if (!this.#enabled() || !this.#options.serving()) return undefined;
     return (request, socket, head) => this.#upgrade(request, socket, head);
+  }
+
+  /**
+   * Accepts a relay WebSocket forwarded by another member's public entrance.
+   * Enforces the same relay switch, serving role, tunnel cap, challenge
+   * admission, and revocation teardown as a direct `/relay/v1` upgrade.
+   */
+  acceptForwardedUpgrade():
+    | { readonly status: "accepted"; readonly response: Response }
+    | { readonly status: "refused"; readonly kind: "relay-off" | "busy" } {
+    if (!this.#enabled() || !this.#options.serving()) {
+      return { status: "refused", kind: "relay-off" };
+    }
+    const maxTunnels = this.#options.maxTunnels ?? PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS;
+    if (this.#tunnels >= maxTunnels || this.#open.size >= maxTunnels) {
+      return { status: "refused", kind: "busy" };
+    }
+    return {
+      status: "accepted",
+      response: acceptWebSocketUpgrade(
+        {
+          protocol: undefined,
+          open: (peer) => this.#attachPeer(peer, maxTunnels),
+          cancel: () => undefined,
+        },
+        { "cache-control": "no-store" },
+      ),
+    };
+  }
+
+  #enabled(): boolean {
+    return this.#load().enabled || this.#options.standingIn?.() === true;
   }
 
   #listed(targetMemberId: string, fingerprint: string): boolean {
@@ -266,10 +318,17 @@ export class HubRelayService {
       return;
     }
     const device = new WebSocketEndpoint(transport, "server", RELAY_ADMISSION_MAX_MESSAGE_BYTES);
+    const events = this.#attachPeer(device, maxTunnels);
+    device.start(events, head);
+  }
+
+  #attachPeer(device: WebSocketPeer, maxTunnels: number): WebSocketPeerEvents {
+    // Keep pre-admission frames tiny until the device proves it holds a listed key.
+    device.setMaxMessageBytes?.(RELAY_ADMISSION_MAX_MESSAGE_BYTES);
     const challenge = randomBytes(32).toString("base64url");
     const hubMemberId = this.#options.hubMemberId();
     let phase: "admitting" | "opening" | "carrying" | "ended" = "admitting";
-    let host: WebSocketEndpoint | undefined;
+    let host: RelayTunnelEndpoint | undefined;
     let counted = false;
     const end = (code: number, reason: string) => {
       if (phase === "ended") return;
@@ -288,69 +347,66 @@ export class HubRelayService {
       this.#options.admissionTimeoutMs ?? ADMISSION_TIMEOUT_MS,
     );
     timer.unref?.();
-    device.start(
-      {
-        message: (message) => {
-          if (phase === "carrying") {
-            if (!message.text) host?.send(message);
-            return;
-          }
-          if (phase !== "admitting") return;
-          phase = "opening";
-          void this.#admit(message, challenge, hubMemberId)
-            .then(async (admitted) => {
-              if (phase !== "opening") return;
-              if (admitted === undefined) {
-                end(RELAY_REFUSED_CLOSE_CODE, "refused");
-                return;
-              }
-              if (this.#tunnels >= maxTunnels) {
-                end(RELAY_UNAVAILABLE_CLOSE_CODE, "busy");
-                return;
-              }
-              this.#tunnels += 1;
-              counted = true;
-              open.carries = {
-                target: String(admitted.targetMemberId),
-                fingerprint: admitted.fingerprint,
-              };
-              const far = await this.#options
-                .openTunnel(String(admitted.targetMemberId), admitted.fingerprint)
-                .catch(() => undefined);
-              if (far === undefined || phase !== "opening") {
-                far?.endpoint.close(1000, "");
-                end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
-                return;
-              }
-              host = far.endpoint;
-              clearTimeout(timer);
-              device.setMaxMessageBytes(RELAY_MAX_MESSAGE_BYTES);
-              phase = "carrying";
-              far.endpoint.start(
-                {
-                  message: (inner: WebSocketMessage) => {
-                    if (!inner.text) device.send(inner);
-                  },
-                  closed: () => end(1000, ""),
-                },
-                far.head,
-              );
-              device.enableLiveness(this.#options.liveness);
-              far.endpoint.enableLiveness(this.#options.liveness);
-              device.send({ text: true, data: Buffer.from(RELAY_OPENED_MESSAGE) });
-            })
-            .catch(() => {
-              end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
-            });
-        },
-        closed: () => end(1000, ""),
-      },
-      head,
-    );
     device.send({
       text: true,
       data: Buffer.from(JSON.stringify({ challenge, hubMemberId })),
     });
+    return {
+      message: (message) => {
+        if (phase === "carrying") {
+          if (!message.text) host?.send(message);
+          return;
+        }
+        if (phase !== "admitting") return;
+        phase = "opening";
+        void this.#admit(message, challenge, hubMemberId)
+          .then(async (admitted) => {
+            if (phase !== "opening") return;
+            if (admitted === undefined) {
+              end(RELAY_REFUSED_CLOSE_CODE, "refused");
+              return;
+            }
+            if (this.#tunnels >= maxTunnels) {
+              end(RELAY_UNAVAILABLE_CLOSE_CODE, "busy");
+              return;
+            }
+            this.#tunnels += 1;
+            counted = true;
+            open.carries = {
+              target: String(admitted.targetMemberId),
+              fingerprint: admitted.fingerprint,
+            };
+            const far = await this.#options
+              .openTunnel(String(admitted.targetMemberId), admitted.fingerprint)
+              .catch(() => undefined);
+            if (far === undefined || phase !== "opening") {
+              far?.endpoint.close(1000, "");
+              end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
+              return;
+            }
+            host = far.endpoint;
+            clearTimeout(timer);
+            device.setMaxMessageBytes?.(RELAY_MAX_MESSAGE_BYTES);
+            phase = "carrying";
+            far.endpoint.start(
+              {
+                message: (inner: WebSocketMessage) => {
+                  if (!inner.text) device.send(inner);
+                },
+                closed: () => end(1000, ""),
+              },
+              far.head,
+            );
+            device.enableLiveness?.(this.#options.liveness);
+            far.endpoint.enableLiveness?.(this.#options.liveness);
+            device.send({ text: true, data: Buffer.from(RELAY_OPENED_MESSAGE) });
+          })
+          .catch(() => {
+            end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
+          });
+      },
+      closed: () => end(1000, ""),
+    };
   }
 
   /** The device's answer, if it names a host that listed this key and the key signed the challenge. */

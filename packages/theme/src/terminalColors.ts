@@ -58,6 +58,13 @@ export interface TerminalColorProjection {
 /** WCAG's enhanced (AAA) ratio for body text, the floor increased contrast asks for. */
 const INCREASED_CONTRAST_TEXT_RATIO = 7;
 
+/**
+ * Deeper obsidian well behind dark-mode embedded developer instruments
+ * (Terminal, Browser stage, Device stage), paired with `--octant-terminal-well`
+ * in the renderer stylesheet so terminal cells and padding stay one colour.
+ */
+const DARK_TERMINAL_WELL = "#080808";
+
 export function resolveTerminalColorProjection(
   resolved: Pick<ResolvedTheme, "mode" | "tokens">,
   options: { readonly increasedContrast?: boolean } = {},
@@ -69,7 +76,7 @@ export function resolveTerminalColorProjection(
   const muted = increased
     ? INCREASED_CONTRAST_TEXT[resolved.mode].mutedForeground
     : role("text-muted");
-  const ground = role("workspace");
+  const ground = resolved.mode === "dark" ? DARK_TERMINAL_WELL : role("workspace");
   // Resolved roles flip with the mode, but ANSI black must stay dark and
   // white light in either mode, so the pair maps to whichever of ink and
   // page is which under the resolved mode.

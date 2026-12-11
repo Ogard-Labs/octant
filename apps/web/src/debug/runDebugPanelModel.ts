@@ -1,12 +1,19 @@
 import {
   decodeCodeDebugConfiguration,
+  type CodeDebugAdapterAttachMode,
   type CodeDebugAdapterSummary,
+  type CodeDebugAttachResult,
+  type CodeDebugAttachTarget,
   type CodeDebugConfiguration,
   type CodeDebugImportUnmappableReason,
   type CodeDebugRefusalReason,
   type CodeDebugSessionEndReason,
   type CodeDebugStartResult,
 } from "@octant/contracts/code-debug";
+import {
+  decodeExtensionComponentQualifiedId,
+  type ExtensionComponentQualifiedId,
+} from "@octant/contracts/extensions";
 import { canonicalDebugConfigurationText } from "@octant/domain/debug-session-start-policy";
 
 /**
@@ -39,6 +46,14 @@ export function refusalText(reason: CodeDebugRefusalReason): string {
       return "The program or folder is missing, is not the right kind of file, or leads outside the checkout.";
     case "confinement-unavailable":
       return "This computer cannot confine the program, so nothing was started.";
+    case "full-access-required":
+      return "Attaching to a running process runs outside Octant's sandbox and requires Full access on this thread.";
+    case "attach-unsupported":
+      return "This debug adapter does not support attaching this way.";
+    case "target-not-found":
+      return "No running process or loopback listener matched.";
+    case "target-prohibited":
+      return "Octant refused to attach to that process. It must be your own process running a program inside this thread's checkout or extra folders, never Octant itself or a non-loopback address.";
     case "no-session":
       return "That debug session is no longer running.";
   }
@@ -70,10 +85,36 @@ export function startAnswerText(
   }
 }
 
-export function endReasonText(reason: CodeDebugSessionEndReason, exitCode?: number): string {
+export function attachAnswerText(
+  answer: Exclude<CodeDebugAttachResult, { readonly status: "attached" }>,
+): string {
+  switch (answer.status) {
+    case "refused":
+      return refusalText(answer.reason);
+    case "busy":
+      return answer.reason === "thread-has-session"
+        ? "This thread already has a debug session. Stop or detach it first."
+        : "This computer is already running as many debug sessions as it allows. Stop one first.";
+    case "failed":
+      switch (answer.reason) {
+        case "adapter-unverified":
+          return "The adapter no longer matches the one you reviewed, so it did not run.";
+        case "launch-failed":
+          return "Octant could not launch the attach adapter.";
+        case "adapter-refused":
+          return "The debug adapter could not attach to that process, or did not answer in time.";
+      }
+  }
+}
+
+export function endReasonText(
+  reason: CodeDebugSessionEndReason,
+  exitCode?: number,
+  attached?: boolean,
+): string {
   switch (reason) {
     case "stopped":
-      return "You stopped the session.";
+      return attached === true ? "You detached from the process." : "You stopped the session.";
     case "program-exited":
       return exitCode === undefined
         ? "The program exited."
@@ -241,4 +282,82 @@ export function sameConfiguration(
   right: CodeDebugConfiguration,
 ): boolean {
   return canonicalDebugConfigurationText(left) === canonicalDebugConfigurationText(right);
+}
+
+/** Form state for attaching to a running process by PID or loopback port. */
+export interface AttachDraft {
+  readonly adapter: string;
+  readonly mode: CodeDebugAdapterAttachMode;
+  readonly processId: string;
+  readonly host: "127.0.0.1" | "localhost" | "::1";
+  readonly port: string;
+}
+
+export function emptyAttachDraft(adapters: ReadonlyArray<CodeDebugAdapterSummary>): AttachDraft {
+  const first = adapters.find((adapter) => (adapter.attachModes?.length ?? 0) > 0);
+  const firstMode = first?.attachModes?.[0] ?? "process";
+  return {
+    adapter: first === undefined ? "" : String(first.adapter),
+    mode: firstMode,
+    processId: "",
+    host: "127.0.0.1",
+    port: "",
+  };
+}
+
+export type AttachDraftReading =
+  | {
+      readonly status: "ready";
+      readonly adapter: ExtensionComponentQualifiedId;
+      readonly target: CodeDebugAttachTarget;
+    }
+  | { readonly status: "invalid"; readonly message: string };
+
+export function readAttachDraft(
+  draft: AttachDraft,
+  adapters: ReadonlyArray<CodeDebugAdapterSummary>,
+): AttachDraftReading {
+  const chosen = adapters.find((candidate) => String(candidate.adapter) === draft.adapter);
+  if (chosen === undefined || (chosen.attachModes?.length ?? 0) === 0) {
+    return { status: "invalid", message: "Choose a debug adapter that supports attaching." };
+  }
+  let adapterId: ExtensionComponentQualifiedId;
+  try {
+    adapterId = decodeExtensionComponentQualifiedId(String(chosen.adapter));
+  } catch {
+    return { status: "invalid", message: "Choose a valid debug adapter." };
+  }
+  if (!chosen.attachModes?.includes(draft.mode)) {
+    return {
+      status: "invalid",
+      message:
+        draft.mode === "port"
+          ? "This debug adapter does not support attaching by loopback port."
+          : "This debug adapter does not support attaching by process ID.",
+    };
+  }
+  if (draft.mode === "process") {
+    const trimmed = draft.processId.trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) {
+      return { status: "invalid", message: "Enter a positive numeric process ID (PID)." };
+    }
+    const processId = Number(trimmed);
+    if (!Number.isSafeInteger(processId) || processId <= 1) {
+      return { status: "invalid", message: "Enter a valid running process ID (PID)." };
+    }
+    return { status: "ready", adapter: adapterId, target: { kind: "process", processId } };
+  }
+  const trimmedPort = draft.port.trim();
+  if (!/^[1-9]\d*$/.test(trimmedPort)) {
+    return { status: "invalid", message: "Enter a loopback TCP port between 1 and 65535." };
+  }
+  const port = Number(trimmedPort);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+    return { status: "invalid", message: "Enter a loopback TCP port between 1 and 65535." };
+  }
+  return {
+    status: "ready",
+    adapter: adapterId,
+    target: { kind: "port", host: draft.host, port },
+  };
 }

@@ -155,6 +155,6 @@
     "apps/server/src/shellService.ts": 16,
     "apps/server/src/wiring/agentRuns.ts": 4,
     "apps/server/src/wiring/browser.ts": 1,
-    "apps/server/src/wiring/workspace.ts": 3
+    "apps/server/src/wiring/workspace.ts": 2
   }
 }

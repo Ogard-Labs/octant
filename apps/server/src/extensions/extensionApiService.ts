@@ -607,6 +607,7 @@ function previewFor(inspection: InspectedExtensionPackage) {
           ...(instructions === undefined ? {} : { instructions }),
           ...(languageServer === undefined ? {} : { languageServer }),
           ...(debugAdapter === undefined ? {} : { debugAdapter }),
+          ...(component.homeWidget === undefined ? {} : { homeWidget: component.homeWidget }),
         } satisfies ExtensionPackageReviewComponent;
       }),
     },
@@ -692,6 +693,7 @@ function previewDebugAdapter(
     ...(declaration.childAnnouncement === undefined
       ? {}
       : { childAnnouncement: declaration.childAnnouncement }),
+    ...(declaration.attach === undefined ? {} : { attach: declaration.attach }),
     binary,
     binaryDigest: `sha256:${createHash("sha256").update(file.content).digest("hex")}`,
   });

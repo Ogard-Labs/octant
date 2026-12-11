@@ -100,13 +100,39 @@ describe("Simulator input through the desktop's device helper", () => {
     expect(text(result.stderr)).toContain("desktop app");
   });
 
-  it("says a tap by element name is not something the helper can do, without calling it", async () => {
+  it("forwards describe-ui to the desktop helper and returns its JSON elements on stdout", async () => {
+    const ui = {
+      elements: [
+        {
+          role: "Button",
+          identifier: "sign-in",
+          label: "Sign in",
+          title: "",
+          value: "",
+          enabled: true,
+          frame: { x: 48, y: 880, width: 1110, height: 156 },
+          center: { x: 603, y: 958 },
+        },
+      ],
+      total: 1,
+      truncated: false,
+    };
+    const { deliver, inject } = desktop({ kind: "delivered", ui });
+
+    const result = await inject(request({ kind: "describe-ui" }), context, 30_000);
+
+    expect(result).toMatchObject({ termination: "exited", exitCode: 0 });
+    expect(deliver.mock.calls[0]?.[0]).toEqual({ kind: "describe-ui", udid, budgetMs: 30_000 });
+    expect(JSON.parse(text(result.stdout))).toEqual(ui);
+  });
+
+  it("refuses an unresolved tap by element name without calling the helper", async () => {
     const { deliver, inject } = desktop({ kind: "delivered" });
 
     const result = await inject(request({ kind: "tap", target: "Sign in" }), context, 30_000);
 
     expect(result.termination).toBe("unavailable");
-    expect(text(result.stderr)).toContain("cannot find an element by name");
+    expect(text(result.stderr)).toContain("resolve an element target");
     expect(deliver).not.toHaveBeenCalled();
 
     // Naming an element and a point is still a request for the element: tapping

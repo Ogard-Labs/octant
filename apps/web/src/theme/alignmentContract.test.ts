@@ -85,7 +85,9 @@ describe("the shell's edges and gaps", () => {
     );
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
-    expect(rule(shell, ".sidebar__head-row > .sidebar__primary-actions")).toMatch(/flex:\s*none/);
+    expect(shell).toMatch(
+      /\.sidebar__head-row > \.sidebar__primary-actions,\s*\.sidebar__head-mode > \.sidebar__primary-actions\s*\{[^}]*flex:\s*none/,
+    );
     // The second row is the scope's own: the search never takes or hides it.
     expect(shell).not.toContain(".sidebar__head-scope-slot[hidden]");
   });
@@ -139,24 +141,27 @@ describe("the shell's edges and gaps", () => {
     expect(leading).toMatch(/padding-left:\s*var\(--oct-space-2\)/);
     const bar = rule(dock, ".dock-tile__bar");
     expect(bar).toMatch(/padding:\s*0 var\(--oct-space-2\) 0 var\(--oct-space-3\)/);
-    // The hairline is inside the 32px: a border would put the controls' centre
-    // on a half pixel.
+    // The hairline sits inside the 32px via ::after retracted 1px from vertical
+    // seams: a border would put the controls' centre on a half pixel.
     expect(bar).not.toMatch(/border-bottom/);
-    expect(bar).toMatch(/box-shadow:\s*inset 0 -1px 0/);
+    const barHairline = rule(dock, ".dock-tile__bar::after");
+    expect(barHairline).toMatch(/right:\s*1px;/);
+    expect(barHairline).toMatch(/left:\s*1px;/);
+    expect(barHairline).toMatch(/height:\s*1px;/);
     // A header's icon control is the 28px face; its glyph is the 16px drawing
     // the control asks for, never sized here.
     expect(rule(dock, ".dock-tile__control")).toContain("height: var(--oct-rail-button-h);");
     expect(dock).not.toContain(".dock-tile__control > svg");
   });
 
-  it("draws a 52px rail of 36px faces that start 4px under the window row, on every host", () => {
-    expect(octant).toMatch(/--oct-rail-w:\s*52px;/);
+  it("draws a 48px rail of 36px faces that start 4px under the window row, on every host", () => {
+    expect(octant).toMatch(/--oct-rail-w:\s*48px;/);
     expect(octant).toMatch(/--oct-rail-face-h:\s*36px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
     expect(face).toContain("height: var(--oct-rail-face-h);");
-    // The button is its face round the 24px glyph (2026-12-09), so a
-    // destination is 44px from the next (36 + the 8px gap).
+    // The button is its face round the 20px glyph, so a destination is 44px
+    // from the next (36 + the 8px gap).
     const button = rule(shell, ".sidebar-rail__button");
     expect(button).toMatch(/padding:\s*0;/);
     const faceH = Number(/--oct-rail-face-h:\s*(\d+)px/.exec(octant)?.[1]);
@@ -165,12 +170,10 @@ describe("the shell's edges and gaps", () => {
     // gives a border back.
     expect(button).not.toMatch(/margin/);
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
-    // The focus edge follows the button's corner, not the face's: with a
-    // square rail button it drew square corners round a rounded face (seen
-    // in a render, 2026-12-09). The variant's corner is the face's token.
-    expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*\brounded-xl\b/);
-    expect(source("styles/tailwind.css")).toMatch(/--radius-xl:\s*var\(--oct-radius-md\);/);
-    expect(rule(shell, ".sidebar-rail__face")).toContain("border-radius: var(--oct-radius-md);");
+    // The focus edge follows the button's corner, matching the 8px face corner.
+    expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*\brounded-lg\b/);
+    expect(source("styles/tailwind.css")).toMatch(/--radius-lg:\s*var\(--radius\);/);
+    expect(rule(shell, ".sidebar-rail__face")).toContain("border-radius: var(--oct-radius-sm);");
     // The scrolling column starts 8px inside the window row and gives those
     // 8px back, so the first face stands 4px under the row (y 38) and its
     // badge is clear of the edge the column fades at.
@@ -309,9 +312,9 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("centres the Project views' first button on the icon column, so its folder shares the rows' centre line", () => {
+  it("aligns the Project views' first pill with the navigation inset", () => {
     expect(rule(code, ".code-project-views__inline")).toMatch(
-      /padding:\s*0 4px 0\s+calc\(var\(--oct-nav-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2\);/,
+      /padding:\s*0 var\(--oct-space-1\) 0 calc\(var\(--oct-nav-inset\) - var\(--oct-space-2\)\);/,
     );
   });
 
@@ -447,52 +450,31 @@ describe("the shell's edges and gaps", () => {
     expect(components).not.toMatch(/\.turn-activity[^{]*\{[^}]*border-(?:top|bottom):\s*1px/);
   });
 
-  it("draws a rail count as a small neutral badge on the face's corner, with no border", () => {
-    // A plain numeral at the icon's shoulder ran two digits across the glyph.
+  it("draws a rail unread indicator as a 6px accent dot tucked inside the face's corner", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).not.toMatch(/border:|outline/);
     expect(badge).toContain("border-radius: var(--oct-radius-pill);");
-    // Neutral in the rail and the list alike: a hue on a count read as an
-    // alarm the state words already carry (2026-12-07).
-    expect(badge).toMatch(
-      /background:\s*linear-gradient\(var\(--oct-fill-1\), var\(--oct-fill-1\)\)/,
-    );
-    expect(badge).toContain("color: var(--oct-fg-strong);");
-    expect(badge).not.toContain("hue");
-    // A numeral on a filled ground: the smallest step, in the strong weight
-    // so it holds against the fill.
-    expect(badge).toContain("font-size: var(--oct-text-2xs);");
-    expect(badge).toContain("font-weight: var(--oct-weight-strong);");
-    expect(badge).toContain("font-variant-numeric: tabular-nums;");
+    expect(badge).toContain("background: var(--octant-accent);");
+    expect(badge).toContain("width: 6px;");
+    expect(badge).toContain("height: 6px;");
   });
 
-  it("seats a rail badge inside its face's top-right corner, ringed in the ground", () => {
+  it("seats a rail unread dot inside its face's top-right corner, ringed in the ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: 0;");
-    expect(badge).toContain("right: 0;");
-    // Ringed in what the rail stands on: the ground, or the pane's colour
-    // where a hidden sidebar leaves one surface.
+    expect(badge).toContain("top: 6px;");
+    expect(badge).toContain("right: 6px;");
     expect(badge).toContain(
       "box-shadow: 0 0 0 2px var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));",
     );
-    // The 36px face sits with 8px either side inside the 52px rail, so the
-    // tucked badge + 2px ring leaves 6px clear of the rail's right divider.
-    expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
-    // 14px over the 24px glyphs, about a third of the drawing's corner
-    // (2026-12-09).
-    expect(badge).toContain("height: 14px;");
-    expect(badge).toContain("min-width: 14px;");
+    // The 36px face sits with 6px either side inside the 48px rail.
+    expect(6 + 36 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph as the family's own 24px drawing, never sized by the stylesheet", () => {
-    // The rail asks for the 24px drawing (2026-12-09); a CSS size other than
-    // the drawing's would scale it and soften its line, so the stylesheet
-    // sizes no glyph in the face and the rail has no size token of its own.
+  it("draws a rail glyph as the family's own 20px drawing, never sized by the stylesheet", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
-    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
-    // The rail holds no mode switch: the sidebar's head draws it, and the
-    // window's row while the sidebar is hidden.
+    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{20\}/);
+    // The rail holds no mode switch: the sidebar's head draws it.
     expect(shell).not.toContain(".sidebar-rail__modes");
   });
 

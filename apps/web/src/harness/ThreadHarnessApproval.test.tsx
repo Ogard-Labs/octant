@@ -102,9 +102,9 @@ describe("the agent's approval card in a thread", () => {
       "bun run test",
     );
     expect(
-      within(card)
-        .getAllByRole("button")
-        .map((button) => [button.textContent, button.dataset.variant]),
+      Array.from(card.querySelectorAll<HTMLButtonElement>(".ask-card__answers button")).map(
+        (button) => [button.textContent, button.dataset.variant],
+      ),
     ).toEqual([
       ["Deny", "outline"],
       ["Allow for this session", "secondary"],

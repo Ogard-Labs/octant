@@ -34,6 +34,25 @@ describe("the tools a thread's sheet offers", () => {
     ).toEqual(["import-html"]);
   });
 
+  it("offers saved Project actions alongside terminal and page only when the Project has them and the session acts as host person", () => {
+    expect(
+      listMobileThreadTools({
+        mode: "code",
+        actsAsHostPerson: true,
+        projectId: "p",
+        hasSavedActions: true,
+      }),
+    ).toEqual(["actions", "terminal", "page"]);
+    expect(
+      listMobileThreadTools({
+        mode: "code",
+        actsAsHostPerson: false,
+        projectId: "p",
+        hasSavedActions: true,
+      }),
+    ).toEqual([]);
+  });
+
   it("offers nothing to a session that does not act as the host's person", () => {
     expect(
       listMobileThreadTools({ mode: "work", actsAsHostPerson: false, projectId: "p" }),

@@ -16,7 +16,6 @@ import {
   useCallback,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -413,11 +412,13 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       }
     />
   );
-  // Unified two-row composer box: the prompt owns the full-width top row, and
-  // a balanced bottom toolbar anchors attach + context/model/approvals on the
-  // left and status/send controls on the right.
+  // Two-zone composer box: on start screens a hairline-divided top context
+  // strip holds host/project/branch/worktree controls; below it the prompt
+  // owns the full-width body and a balanced bottom toolbar anchors attach,
+  // model, effort, and approvals on the left and status/send on the right.
   const message = (
     <>
+      {isStart ? <div className="composer-top-context">{props.startContext}</div> : null}
       {props.chips}
       <div className="composer-field">
         <div className="composer-field__prompt">
@@ -456,26 +457,12 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
               className="composer-field__attach composer-field__attach--held"
             />
           )}
-          {isStart ? (
-            <>
-              {props.startContext}
-              {props.row.leading}
-            </>
-          ) : (
-            <>
-              {props.row.leading}
-              {props.row.trailing}
-              {props.row.approval}
-            </>
-          )}
+          {props.row.leading}
+          {props.row.trailing}
+          {props.row.approval}
         </div>
         <div className={trailingClassName}>
-          {isStart ? (
-            <>
-              {props.row.trailing}
-              {props.row.approval}
-            </>
-          ) : (
+          {isStart ? null : (
             <>
               <ComposerOutsideContentMark />
               <Suspense fallback={null}>

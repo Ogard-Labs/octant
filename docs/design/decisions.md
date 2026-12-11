@@ -40,7 +40,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Release scope](#release-scope)                                                       | 8         | 4       | 3            | 1                   |
 | [Process topology and local trust](#process-topology-and-local-trust)                 | 8         | 7       | 1            | 0                   |
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
-| [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
+| [Canvas authority](#canvas-authority)                                                 | 2         | 2       | 0            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 14      | 5            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 7         | 5       | 2            | 0                   |
@@ -58,10 +58,10 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
-| [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
+| [Design system](#design-system)                                                       | 12        | 12      | 0            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
-| [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
+| [Canvas](#canvas)                                                                     | 12        | 8       | 4            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
 | [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **239** | **98**       | **2**               |
+| **All areas**                                                                         | **339**   | **242** | **95**       | **2**               |
 
 ## Principles and hard lines
 
@@ -887,12 +887,9 @@ A Canvas belongs to its thread's Project, or, for a Chat thread in no Project, t
 - An older runtime refuses a newer schema version rather than misread it.
 - A person's change is a new head version with a host-stamped actor; a renderer never authors as an agent.
 - `preview` renders with the network off and with no server address or credential.
+- A device the host's own person paired creates a Canvas into the active Project (or thread-owned Chat thread) its request names, journaled as the device while keeping the person as version author; the paired browser offers Create Canvas beside Import HTML in Chat's Canvas tools.
 
-Not built yet:
-
-- A paired device's plain create of a Canvas: the create route resolves only a window's active Project, and the paired browser has no create panel yet.
-
-Status: Partly built. Detail: [Architecture: Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes).
+Status: Built. Detail: [Architecture: Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes).
 
 ### Canvas frame safety, import and sharing
 
@@ -1411,7 +1408,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- Wake-on-open for suspended cloud machines and an out-of-process launch class for third-party cloud machine packages: not written yet; the bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, and per-machine `octant-key` sign-in are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Third-party stored `cloud-machine-target` packages (`octant-cloud-machine.json`) run out-of-process on macOS (Seatbelt) and Linux (Bubblewrap + Landlock + process-deny seccomp) with `networkEgress: "none"`, no exec/fork, and host-mediated `CloudMachineHttpsPort` IPC; Windows stays `host-prohibited` until confined. The bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
@@ -1841,8 +1838,7 @@ Status: Built. Since: 2026-11-21. Detail: [Provider runtimes: Probe before a pro
 Octant's tools reach OpenCode and ACP agents on Linux as on macOS, and outside provider drivers run on Linux (maintainer decision, 2026-11-16).
 
 - OpenCode and ACP agents get Octant's tools on Windows too, under [Windows below Full access](#windows-below-full-access): a launch there has no Octant sandbox and reaches the loopback bridge directly. A live check on a real Windows machine is owed.
-- An outside driver on Linux takes the same install, trust and enablement steps and runs unconfined, labelled so, until Linux extension-process confinement exists. Windows stays `host-prohibited`.
-- Strict keeps an outside driver `host-prohibited` on Linux, read at each listing, admission and use ([Windows below Full access](#windows-below-full-access)).
+- An outside driver on Linux takes the same install, trust and enablement steps and runs confined under Bubblewrap + process-deny seccomp (including under Strict), matching macOS Seatbelt. Windows stays `host-prohibited`.
 
 Status: Built. Since: 2026-11-16. Detail: [Provider runtimes: What an ACP agent cannot do](provider-runtimes.md#what-an-acp-agent-cannot-do) and [Outside provider drivers: Maintainer decisions](outside-provider-drivers.md#maintainer-decisions).
 
@@ -2081,7 +2077,6 @@ A component is active only when its package is installed, its source trusted, th
 
 Not built yet:
 
-- Plugin MCP servers and Canvas export workers on Linux: the extension supervisor has only a macOS Seatbelt launch class and no Bubblewrap one, so they are refused there ("Extension process sandbox is unavailable on this host"). An outside provider driver runs on Linux unconfined and labelled (maintainer decision, 2026-11-16). Language servers and debug adapters use the shared confinement port, which confines them on Linux.
 - Every extension process on Windows: no Windows extension confinement exists.
 
 Status: Partly built. Detail: [Architecture: Extensions and skills](extensions.md#extensions-and-skills-1).
@@ -2173,7 +2168,7 @@ A Canvas export reaches a destination only after the person approves a card show
 - A call without confirmation never overwrites a file. A rendered document that fails the secret-and-path filter is refused.
 - Saving or copying the HTML file, and in-app sharing, are not destinations and send nothing off the host.
 - An approved export journals its intent before calling the destination and is never resent; an intent with no outcome reads as unconfirmed until a later export or the person's Dismiss from a local window retires it.
-- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. Linux and Windows run no destination worker until their native confinement is verified.
+- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. macOS (Seatbelt) and Linux (Bubblewrap + process-deny seccomp) confine destination workers; Windows runs no destination worker until its native confinement is verified.
 
 Status: Built. Detail: [Architecture: Extensions and skills](canvas.md#canvas-export-destinations).
 
@@ -3021,7 +3016,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - The rail lists places (the Inbox and the Board) and holds no mode switch, which stands in the list's head (maintainer decisions, 2026-12-09 and 2026-12-10). By default its foot draws one usage ring, round the account face, for the account and window that stop work first; the face's menu leads with Settings and lists every account's plan usage (maintainer decision, 2026-12-07; a ring per account from 2026-11-25). It is one rail in both sidebar states: Navigator alone, the places, Projects and More, then the pinned Projects; a hidden sidebar only adds the first Projects after them (maintainer decision, 2026-12-02). Its foot is Navigator and the face, with no gear or Help of its own, and a count on it is neutral, as in the list (maintainer decision, 2026-12-07). The Inbox's count is what the Inbox marks new: threads that need the person plus unseen GitHub and Linear rows, read once when the window starts; the dock badge counts the threads alone (maintainer request, 2026-11-29).
 - Home, the Inbox, the account face and the mode switch (while two modes are on) are never hidden; every other place on the rail and in the list is the person's choice in Settings › Sidebar. The Inbox's count is the one sign on the rail that an agent waits on the person, in every mode, so a stored choice to hide it is ignored and dropped on the next save (maintainer decision, 2026-12-09).
 - Plan usage at the rail's foot is the person's choice in Settings › Sidebar › Plan usage: the ring round the face (the default), a Usage button above the face whose card lists every account with a reading and which opens Settings › Usage, or neither; the account menu lists every account's plan usage in all three. The ring's arc takes the provider's hue, with the neutral inks for a provider that has none and under Mono. A provider whose logo is an ink mark keeps a hue for its usage marks, so its usage does not draw in the same grey as every other such provider (maintainer request, 2026-12-09).
-- Icons are Fluent System Icons from one module, which alone imports the family: each size is its own drawing, never scaled, at 12, 16, 20 or 24, Regular and, for a selected or active state, Filled; a size not registered is a type error, held by a contract test (maintainer decision, 2026-12-07, replacing Lucide). Every control draws 16 and a mark that is not pressed 20; the icon rail's controls alone draw the 24px drawings, on a 1.5px line, in 36px faces with a 14px count badge, the current place Filled (maintainer decision, 2026-12-09: the rail's size was taken down that morning and restored that afternoon after the maintainer compared them at real size). Where the family lacks a size, its nearest drawing is fitted to the box, and nothing is drawn by hand (maintainer decision, 2026-12-08; [Icons](../../DESIGN.md#icons)). Radius is four tokens, and only what is round takes the pill token, held by a contract test (maintainer request, 2026-11-14).
+- Icons are Fluent System Icons from one module, which alone imports the family: each size is its own drawing, never scaled, at 12, 16, 20 or 24, Regular and, for a selected or active state, Filled; a size not registered is a type error, held by a contract test (maintainer decision, 2026-12-07). Controls draw 16; standalone marks and the 48px icon rail's 36px (`--oct-radius-sm`) faces draw 20 (Regular at rest, Filled when active, with a 6px accent unread dot whose exact count sits in the tooltip; maintainer redesign, 2026-12-11). Radius is four tokens, and only what is round takes the pill token, held by a contract test ([Icons](../../DESIGN.md#icons)).
 - Each control has one recipe (2026-12-08; [DESIGN.md: OctantButton](../../DESIGN.md#octantbutton-and-octanticonbutton)). The primary button is solid ink, so the accent fills no button; a dialog's dismiss is outlined; an action is never bare text but a link or ghost button with a 24px target. A state is one status chip, 20px with the small corner and the soft fill, its word in the success or danger ink or else neutral, never amber; the round badge is for a count or a tag. An in-page card (a Home tile, a notice, a pull-request page card) is one recipe, the float's glass step with a hairline at the large corner and no shadow or blur; a float keeps its own edge and shadow, and a tooltip that wraps takes the large corner. A pull request's state at its head is a 24px tinted capsule (`14%` semantic fill) carrying its glyph and word. Environment, the sidebar and Settings take section heads (12/500), row labels (14/400) and meta lines (13/400) from three named type roles.
 - A transcript row that shows only on hover (a message's time and Copy, an older reply's actions) stands in the 20px between rows instead of adding to it, so a message sits near its reply (maintainer request, 2026-11-30).
 - The interface is soft and flat: only what floats casts a shadow, and pointing, focusing and pressing answer in the same frame. In the desktop app no text sits on a fill that only a blur makes readable, so a float there is 96% with no blur in every window state, macOS full screen included; an SVG backdrop frost for strong glass was not drawn in the packaged app on macOS 27, where about a third of the text behind a 66% float came through (2026-11-29). Over the application ground, running text keeps its own surface ([Application ground](application-ground.md)).
@@ -3029,7 +3024,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - The window is one ground with one sheet on it, and no bar or rule runs across its top (maintainer decision, 2026-12-02). The rail and the list stand on the ground with nothing round them and one hairline after the rail, from its first face's top to its last face's foot (2026-12-03; full height until 2026-12-09, from y 34 until 2026-12-10); while the sidebar shows, the stage (thread, dock) is one rounded sheet inside the window's edges, and its columns' headers are its top row, on the line where a packaged Mac window draws its buttons (measured; maintainer decision, 2026-12-03). Under Glass the ground is the coat and nearly all of the window's one veil, so the list stays nearly as legible as in one panel with the stage, and the sheet lays the veil's last small step (2026-12-03); reduced transparency and increased contrast keep the opaque tones, increased contrast its strong line ([DESIGN.md: Window frame](../../DESIGN.md#window-frame), [Translucency](../../DESIGN.md#translucency)).
 - The shell has two header heights: 32px for every header on the sheet (a pane's title row, a tile bar, a tool's own row, the bottom panel's toolbar) and 44px for one off it, and the window row is 34px, the sheet's 2px inset and one header. A pane bar has no fill, header rules share one y, each column's leading divider runs from the sheet's top to its bottom, and a tile bar that would hold only a More menu whose entries are also on the tool's own context menu is not drawn. A header's end controls never cross its pane's edge: the title gives way to a floor of about six characters, a mark or chip the handle would cut is not drawn, then the Project actions' menu drops its word and stays as a 28px icon button. Every header control is a 28px ghost icon button with a 16px glyph (2026-12-08, the glyph one size down on 2026-12-09; [Workspace: Shell grid and thread header](workspace.md#shell-grid-and-thread-header), [DESIGN.md: Heights](../../DESIGN.md#heights)).
 - The bottom panel's and the side panel's toggles draw 16px outlines, the bottom panel and the right panel, in both states; the pressed face and the control's name say whether the panel is shown. The bottom outline is the family's 20px drawing fitted to 16, replacing the two rows drawn from 2026-12-09. A Canvas's Open to the side draws the same right panel at 16, so no control draws 20 (maintainer decisions, 2026-12-09 and 2026-12-10). The Environment button and tab draw a toolbox; the tower stays the computer ([DESIGN.md: Icons](../../DESIGN.md#icons)).
-- Hide or Show sidebar, Back and Forward are one cluster the window places, at one spot in both sidebar states and under every Icon rail choice (maintainer decision, 2026-12-07). The mode switch heads the list's head, above the search, as its title, and the rail holds none; while the sidebar is hidden the switch, Search and New thread follow Forward (maintainer decision, 2026-12-10; in the window's row in both states from 2026-12-07). In a window 840px or narrower with the side panel open, Back and Forward give way (2026-12-09). Focus on a control that leaves as the sidebar opens or shuts goes to the sidebar control. A hidden sidebar leaves no sheet: the row, the rail and the page are one surface parted by the rail's divider, and resting on Home shows the list beside it (maintainer, 2026-12-10; a notch stood there from 2026-12-02). Detail: [Workspace: Icon rail and window controls](workspace.md#icon-rail-and-window-controls).
+- Hide or Show sidebar, Back and Forward are one cluster the window places at the top-left in both sidebar states. Row 1 of the sidebar head pairs the mode switch on the left with primary actions on the right, Row 2 holds full-width search, and Row 3 holds borderless project-view pills and filter controls; default Activity thread rows use a crisp two-line layout (title + state/time, then project + branch/carries + provider) with borderless selection wash. While the sidebar is hidden, Search and New thread follow Forward without a mode switcher, and the workspace runs flush to the top edge (`--octant-panel-gap-top: 0px`) on the same seamless ground as the rail parted only by the vertical rail hairline (maintainer request, 2026-12-11). Detail: [Workspace: Icon rail and window controls](workspace.md#icon-rail-and-window-controls).
 - A floating surface (menu, popover, select, dialog, the Settings sheet, palette, toast) wears the in-page card's one hairline outline, stronger under increased contrast, and its shadow is only the drop: no white ring and no lit top line, with Glass on or off (maintainer request, 2026-12-09: menus and popovers "still had glass" beside the cards). The activity picture-in-picture and a composer notice wear the same outline over their own drop, Zen's panes and bars wear it at the ink's 20%, and no surface draws a lit inner line, under Glass or not ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 - An alert has one place by what it is about (maintainer request, 2026-12-10). What belongs to the app or the window (an update, a failed Open in, a link's prompt, a host or access notice) is a toast in the one notice stack at the window's top centre, under the window row, centred on the window and never on a pane; a surface that needs an answer is a dialog centred in the window; a lost connection to this computer's host is one notice in that stack with Retry, the panes dimmed; a passing hint is one small message in the window's centre; what is about one thread goes with that thread, above its composer, in one tone set. Menus, popovers, tooltips, the Environment card and inline field errors stay where they are anchored. No second toast stack exists ([DESIGN.md: Toasts and notices](../../DESIGN.md#toasts-and-notices)).
 - Everything that opens over the window arrives and leaves one way; reduced motion removes the transition. A leaving dialog takes no press or key, and focus returns to its opener.
@@ -3044,11 +3039,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - On the wide layout the sidebar holds only the wordmark, the list with its filter pills, and a search field floating at its foot; the stage's bar holds the sidebar button and the title; and a trailing column with no rail or border holds New and More (the open page's actions, list modes and arrangement, Go to anything, To-dos) at the top with the open thread's everyday action under them, and Threads, Pull requests, Inbox and Settings in one vertical glass capsule at the foot, a computer that needs attention marked by a dot on Settings. With no thread open the stage is Home's overview.
 - New thread is a page of its own, pushed over the place on a phone and on the stage of the workbench, with the composer an open thread has, and never a sheet (maintainer request, 2026-11-30). The sidebar slides, and slides over the stage where the stage would keep less than a phone's 360 points, starting closed there and coming back when a place is chosen (maintainer request, 2026-11-30); a thread's bar floats over its fading transcript; sidebar rows lead with the state's glyph and mark unread threads; Command-K opens Go to anything; a thread can open beside another where the stage has 760 points; and the iPad pointer highlights the controls and rows (maintainer request, 2026-11-29). Detail: [Mobile maturity](mobile-maturity.md#exists-today).
 
-Not built yet:
-
-- Forced colours in the code editor and the terminal: under forced colours a pane's scrollbar falls back to the system's, but the editor's and terminal's thumbs keep the theme's roles, because neither library offers a forced-colours option and no override rule exists in `styles/code.css`.
-
-Status: Partly built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
+Status: Built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
 
 ### The composer
 
@@ -3711,11 +3702,7 @@ A person can bring one HTML page into a new Canvas. The import adds no authority
 - It runs under the create path's authority, from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). The host checks a paired request's named mode and Project before journaling the create as the device.
 - Scripts, remote assets, external links and form destinations are taken out and reported. The Canvas is marked outside content for every later reader, and its title is what the person typed.
 
-Not built yet:
-
-- A paired device's plain Canvas create: not built, so **Import HTML…** stands alone in the paired Canvas tools.
-
-Status: Partly built. Detail: [Canvas: HTML import](canvas.md#html-import).
+Status: Built. Detail: [Canvas: HTML import](canvas.md#html-import).
 
 ### Canvas visual system
 
@@ -4415,7 +4402,7 @@ Not built yet:
 
 - The rest of hub coordination, beyond guests and windows reaching spokes directly: designed, not built.
 - Image attachments in a session on another computer: not built.
-- The hub telling its own window about a spoke or standby it added: not built. A real phone is a maintainer check.
+- Real-phone push delivery for new-device alerts: maintainer check still owed (hub window and connected-device alerts for added spokes, standbys, windows, and direct pairings are built).
 - The load level beside the roster in a window: not built.
 
 Status: Partly built. Since: 2026-11-19. Detail: [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work) and [decisions](hub-and-spokes.md#decisions).
@@ -4520,7 +4507,7 @@ Desktop providers are plugin contributions through the `desktop-provider` seam: 
 
 Not built yet:
 
-- Live smokes of each driver (`e2b`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
+- Live smokes of each driver (`e2b`, `boat`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Disposable desktops: provider seam](disposable-desktops.md#provider-seam), [authority](disposable-desktops.md#authority) and [billed placements](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die).
 

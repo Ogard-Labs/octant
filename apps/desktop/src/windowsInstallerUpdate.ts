@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { access, chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
@@ -51,11 +52,26 @@ export type AuthenticodeVerdict =
 
 export type WindowsInstallerApplyResult =
   | { readonly kind: "launched" }
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
   | { readonly kind: "corrupt" }
   | { readonly kind: "untrusted-publisher"; readonly reason: AuthenticodeRefusal }
   | { readonly kind: "check-unavailable" }
+  | { readonly kind: "host-stop-failed" }
   | { readonly kind: "launch-failed" }
   | { readonly kind: "not-installed" };
+
+export type WindowsInstallerBeforeLaunchOutcome =
+  | (() => void)
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
+  | void;
 
 export interface WindowsInstallerPort {
   locate(): Promise<WindowsInstallLocation>;
@@ -182,6 +198,14 @@ export async function runVerifiedInstaller(input: {
   readonly publisher: string;
   readonly files: WindowsInstallerFiles;
   readonly readSignature: (path: string) => Promise<AuthenticodeReport>;
+  /**
+   * Runs only after the digest, PE headers, disk re-hash and Authenticode
+   * publisher check have all passed, right before the detached installer is
+   * started (for example, stopping the owned host so installed files are not
+   * held open). Returning a release callback lets a spawn failure lift any
+   * host-start hold.
+   */
+  readonly beforeLaunch?: () => Promise<WindowsInstallerBeforeLaunchOutcome>;
   readonly launch: (path: string, args: ReadonlyArray<string>) => Promise<void>;
 }): Promise<WindowsInstallerApplyResult> {
   if (!hashesMatch(input.bytes, input.expectedSha256) || !isPortableExecutable(input.bytes)) {
@@ -203,6 +227,9 @@ export async function runVerifiedInstaller(input: {
   } catch {
     return await refuse({ kind: "corrupt" });
   }
+  if (input.publisher.trim() === "") {
+    return await refuse({ kind: "untrusted-publisher", reason: "other-publisher" });
+  }
   let report: AuthenticodeReport;
   try {
     report = await input.readSignature(path);
@@ -214,9 +241,28 @@ export async function runVerifiedInstaller(input: {
   if (verdict.kind === "refused") {
     return await refuse({ kind: "untrusted-publisher", reason: verdict.reason });
   }
+  let releaseHold: (() => void) | undefined;
+  try {
+    const beforeOutcome = await input.beforeLaunch?.();
+    if (
+      typeof beforeOutcome === "object" &&
+      beforeOutcome !== null &&
+      beforeOutcome.kind === "wait"
+    ) {
+      return await refuse(beforeOutcome);
+    }
+    releaseHold = typeof beforeOutcome === "function" ? beforeOutcome : undefined;
+  } catch {
+    return await refuse({ kind: "host-stop-failed" });
+  }
   try {
     await input.launch(path, WINDOWS_UPDATE_INSTALLER_ARGUMENTS);
   } catch {
+    try {
+      releaseHold?.();
+    } catch {
+      // Launch already failed; preserve the launch-failed refusal.
+    }
     return await refuse({ kind: "launch-failed" });
   }
   // The running installer holds its own file; it stays in this user's
@@ -310,9 +356,24 @@ function pick(
 }
 
 export function createNodeWindowsInstallerFiles(): WindowsInstallerFiles {
+  const resolveNative = (path: string): string => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return path;
+    }
+  };
   return {
-    makePrivateDirectory: () => mkdtemp(join(tmpdir(), "octant-update-")),
-    writeFile: (path, bytes) => writeFile(path, bytes, { flag: "wx" }),
+    makePrivateDirectory: async () => {
+      const base =
+        process.platform === "win32"
+          ? resolveNative(tmpdir())
+          : await realpath(tmpdir()).catch(() => tmpdir());
+      const directory = await mkdtemp(join(base, "octant-update-"));
+      if (process.platform !== "win32") await chmod(directory, 0o700);
+      return process.platform === "win32" ? resolveNative(directory) : directory;
+    },
+    writeFile: (path, bytes) => writeFile(path, bytes, { flag: "wx", mode: 0o600 }),
     readFile: async (path) => new Uint8Array(await readFile(path)),
     removeDirectory: (path) => rm(path, { recursive: true, force: true }),
   };
@@ -330,36 +391,52 @@ export function launchDetachedInstaller(path: string, args: ReadonlyArray<string
   });
 }
 
-/**
- * The installer hand-off for a packaged Windows copy.
- *
- * Not wired into the packaged app yet: the Windows signed feed stays off until
- * the Linux signed-feed path it builds on has been exercised on a real image
- * (`docs/design/windows-platform.md`, "Windows sequence").
- */
-export function createWindowsInstallerPort(options: {
+export interface WindowsInstallerPortOptions {
   readonly quit: () => void;
   readonly productName: string;
   readonly executablePath?: string;
   readonly environment?: Readonly<Record<string, string | undefined>>;
-}): WindowsInstallerPort {
+  readonly publisher?: string;
+  readonly beforeLaunch?: () => Promise<WindowsInstallerBeforeLaunchOutcome>;
+  readonly files?: WindowsInstallerFiles;
+  readonly readSignature?: (path: string) => Promise<AuthenticodeReport>;
+  readonly launch?: (path: string, args: ReadonlyArray<string>) => Promise<void>;
+  readonly exists?: (path: string) => Promise<boolean>;
+}
+
+/**
+ * The installer hand-off for a packaged Windows copy.
+ *
+ * Offers updates only to a copy at the per-user installer's fixed location with
+ * its uninstaller beside it, verifies the SHA-256 digest and Authenticode
+ * publisher before stopping the owned host and launching the installer, and
+ * fails closed for unpackaged, unpacked QA archive, or unsigned builds.
+ */
+export function createWindowsInstallerPort(
+  options: WindowsInstallerPortOptions,
+): WindowsInstallerPort {
   const environment = options.environment ?? process.env;
   const executablePath = options.executablePath ?? process.execPath;
-  const files = createNodeWindowsInstallerFiles();
-  const readSignature = createAuthenticodeReader(environment);
+  const files = options.files ?? createNodeWindowsInstallerFiles();
+  const readSignature = options.readSignature ?? createAuthenticodeReader(environment);
+  const launch = options.launch ?? launchDetachedInstaller;
+  const publisher = options.publisher ?? OCTANT_WINDOWS_PUBLISHER;
+  const exists =
+    options.exists ??
+    (async (path: string) => {
+      try {
+        await access(path);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   const locate = () =>
     readWindowsInstallLocation({
       executablePath,
       localAppData: environment.LOCALAPPDATA ?? "",
       productName: options.productName,
-      exists: async (path) => {
-        try {
-          await access(path);
-          return true;
-        } catch {
-          return false;
-        }
-      },
+      exists,
     });
   return {
     locate,
@@ -368,15 +445,33 @@ export function createWindowsInstallerPort(options: {
       const result = await runVerifiedInstaller({
         bytes,
         expectedSha256,
-        publisher: OCTANT_WINDOWS_PUBLISHER,
+        publisher,
         files,
         readSignature,
-        launch: launchDetachedInstaller,
+        ...(options.beforeLaunch === undefined ? {} : { beforeLaunch: options.beforeLaunch }),
+        launch,
       });
       if (result.kind === "launched") options.quit();
       return result;
     },
   };
+}
+
+/**
+ * Construct the Windows installer hand-off only for packaged Windows builds.
+ *
+ * macOS (Squirrel), Linux (AppImage), and unpackaged Windows dev builds receive
+ * `undefined` so their update paths stay untouched and unpackaged Windows
+ * builds fail closed without starting an installer.
+ */
+export function createPackagedWindowsInstallerPort(
+  options: WindowsInstallerPortOptions & {
+    readonly platform: string;
+    readonly packaged: boolean;
+  },
+): WindowsInstallerPort | undefined {
+  if (options.platform !== "win32" || !options.packaged) return undefined;
+  return createWindowsInstallerPort(options);
 }
 
 function hashesMatch(bytes: Uint8Array, expectedHex: string): boolean {

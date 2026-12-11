@@ -68,7 +68,7 @@ jobs:
               if ! grep -qE '^(apps/web/|apps/server/|packages/|scripts/smoke-browser-download-manifest-ui\.ts$|bun\.lock$|package\.json$|\.github/workflows/ci\.yml$)' <<< "$files"; then
                 download_manifest=false
               fi
-              if ! grep -qE '^(apps/desktop/|apps/server/|packages/cli/|packages/client-runtime/|packages/host-runtime/|packages/domain/|packages/contracts/|scripts/|bun\.lock$|package\.json$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+              if ! grep -qE '^(apps/desktop/|apps/server/|packages/cli/|packages/client-runtime/|packages/host-runtime/|packages/plugin-host/|packages/domain/|packages/contracts/|scripts/|bun\.lock$|package\.json$|\.github/workflows/ci\.yml$)' <<< "$files"; then
                 desktop_linux=false
               fi
             fi
@@ -324,7 +324,7 @@ jobs:
           $env:OCTANT_FAKE_PI_EXE = "$env:RUNNER_TEMP/fake-pi/pi.exe"
           $env:OCTANT_FAKE_ACP_EXE = "$env:RUNNER_TEMP/fake-kilo/kilo.exe"
           $env:OCTANT_WINDOWS_CONFINE_EXE = "$env:RUNNER_TEMP/confine-build/Release/octant-windows-confine.exe"
-          bun run test src/process/windowsProcessTree.test.ts src/code/terminalProcessPort.windows.test.ts src/code/repositoryTestProcessPort.windows.test.ts src/code/languageServices.windows.test.ts src/code/terminalShell.test.ts src/harness/windowsFullAccessShell.test.ts src/providers/codexProcess.windows.test.ts src/providers/providerFamilies.windows.test.ts src/process/windowsProviderProgram.test.ts src/process/nodeOwnedProcessReceipt.windows.test.ts src/hostKeepAwake.windows.test.ts --maxWorkers=1
+          bun run test src/process/windowsProcessTree.test.ts src/code/terminalProcessPort.windows.test.ts src/code/repositoryTestProcessPort.windows.test.ts src/code/languageServices.windows.test.ts src/code/terminalShell.test.ts src/harness/windowsFullAccessShell.test.ts src/providers/codexProcess.windows.test.ts src/providers/providerFamilies.windows.test.ts src/process/windowsProviderProgram.test.ts src/process/nodeOwnedProcessReceipt.windows.test.ts src/hostKeepAwake.windows.test.ts src/extensions/windowsExtensionConfinement.windows.test.ts --maxWorkers=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # The self-hostable share service (apps/share) ships as a Docker image. Build
@@ -741,6 +741,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
+      # Extension process Bubblewrap confinement probes: MCP servers (offline
+      # and Unix-socket allow-list proxy), outside provider drivers (Bun and
+      # Electron's Node), and stored cloud-machine target workers under real
+      # Bubblewrap + process-deny seccomp. Required here so missing bwrap fails.
+      - name: Linux extension Bubblewrap confinement probes
+        env:
+          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
+        run: >-
+          bun run --cwd apps/server test --
+          src/extensions/nodeExtensionProcessPort.test.ts
+          src/providers/outsideDriverProcess.escape.test.ts
+          src/cloudMachines/cloudMachineWorkerProcess.test.ts
       - run: bun run --cwd apps/desktop test -- --exclude=src/browserSurfaceHost.realPage.test.ts
       # Nightly's test data and Octant's credentials in one real unlocked
       # keyring: neither reads, replaces nor clears the other.

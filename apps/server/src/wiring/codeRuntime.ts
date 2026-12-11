@@ -563,6 +563,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "planService"
     | "playbookService"
     | "projectService"
   > &
@@ -1310,12 +1311,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         codeOperationRuntime?.validateAndroidApproval(windowId, request),
     });
     let terminalProcessPort: TerminalProcessPort | undefined;
+    let repositoryTestProcessPort: RepositoryTestProcessPort | undefined;
     if (codeOperationRuntime === undefined && options.codeService === undefined) {
       terminalProcessPort = new TerminalProcessPort({
         receiptDirectory: join(providerDataDirectory, "code", "terminal-receipts"),
         shellStateDirectory: join(providerDataDirectory, "code", "terminal-shell"),
       });
-      const repositoryTestProcessPort = new RepositoryTestProcessPort({
+      repositoryTestProcessPort = new RepositoryTestProcessPort({
         resourceBudget: deps.hostResourceBudget,
         receiptDirectory: join(providerDataDirectory, "code", "test-receipts"),
       });
@@ -1707,6 +1709,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
         admittedGithubHosts: () => githubAdmittedHosts.current(),
         restartCutOffNotes: restartCutOffCodeTasks,
+        planService: deps.planService,
         recordDeclineReason: (input) =>
           deps.declineReasonHolder.record?.({ mode: "code", ...input }),
         projectHooksBeforeCommit: (input) => {
@@ -5097,6 +5100,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       pullRequestReviewers,
       pullRequestReviewRoutes,
       pullRequestReviewService,
+      repositoryTestProcessPort,
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,

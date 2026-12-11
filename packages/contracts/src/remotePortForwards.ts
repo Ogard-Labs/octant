@@ -54,6 +54,39 @@ export const RemotePortForward = Schema.Struct({
 });
 export type RemotePortForward = typeof RemotePortForward.Type;
 
+export const RemotePortForwardListItem = Schema.Struct({
+  forwardId: RemotePortForwardId,
+  port: LocalServerPort,
+  expiresAt: Schema.Number,
+  connections: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  threadId: Schema.optional(CodeThreadId),
+});
+export type RemotePortForwardListItem = typeof RemotePortForwardListItem.Type;
+
+export const RemotePortForwardListResult = Schema.Struct({
+  kind: Schema.Literal("remote-port-forwards-listed"),
+  forwards: Schema.Array(RemotePortForwardListItem),
+});
+export type RemotePortForwardListResult = typeof RemotePortForwardListResult.Type;
+
+export const RemotePortForwardCloseRequest = Schema.Struct({
+  kind: Schema.Literal("close-remote-port-forward"),
+  forwardId: RemotePortForwardId,
+});
+export type RemotePortForwardCloseRequest = typeof RemotePortForwardCloseRequest.Type;
+
+export const RemotePortForwardCloseResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("remote-port-forward-closed"),
+    forwardId: RemotePortForwardId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("remote-port-forward-not-found"),
+    forwardId: RemotePortForwardId,
+  }),
+]);
+export type RemotePortForwardCloseResult = typeof RemotePortForwardCloseResult.Type;
+
 /**
  * - `not-the-person`: an agent grant forwards no port.
  * - `source-required`: a device only the hub introduced named a port rather than
@@ -126,6 +159,7 @@ export const RemotePortForwardCloseReason = Schema.Literals([
   "expired",
   "proxy-session-ended",
   "device-revoked",
+  "device-closed",
   "host-stopped",
   "outside-act",
   "server-gone",
@@ -161,3 +195,17 @@ export const decodeRemotePortForwardOpenedPayloadV2 = Schema.decodeUnknownSync(
   RemotePortForwardOpenedPayloadV2,
   STRICT_DECODE_OPTIONS,
 );
+export const decodeRemotePortForwardListResult = Schema.decodeUnknownSync(
+  RemotePortForwardListResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const encodeRemotePortForwardListResult = Schema.encodeSync(RemotePortForwardListResult);
+export const decodeRemotePortForwardCloseRequest = Schema.decodeUnknownSync(
+  RemotePortForwardCloseRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemotePortForwardCloseResult = Schema.decodeUnknownSync(
+  RemotePortForwardCloseResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const encodeRemotePortForwardCloseResult = Schema.encodeSync(RemotePortForwardCloseResult);

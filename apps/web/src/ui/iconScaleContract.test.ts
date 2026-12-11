@@ -23,10 +23,7 @@ const ICON_SCALE = new Set([12, 16, 20, 24]);
  * control draws 16 (maintainer decision, 2026-12-09).
  */
 const AT_24: ReadonlyMap<string, string> = new Map([
-  ["shell/SidebarRail.tsx", "the rail's destinations, mode tray, Navigator and Settings"],
-  ["shell/SidebarMore.tsx", "the rail's More destination"],
-  ["shell/SidebarProfile.tsx", "the rail's Usage button, at its foot"],
-  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps, which shows the rail's"],
+  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
 ]);
 
 /**
@@ -65,6 +62,9 @@ const RAIL_GLYPHS = new Set([
  */
 const AT_20: ReadonlyMap<string, string> = new Map([
   ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
+  ["shell/SidebarRail.tsx", "the rail's destinations, Navigator, and Settings at 20px"],
+  ["shell/SidebarMore.tsx", "the rail's More destination at 20px"],
+  ["shell/SidebarProfile.tsx", "the rail's Usage button at 20px"],
   [
     "ui/base/OctantEmpty.tsx",
     "the whole-window state's dotted mark: a mask cut from the 20px drawing, not an icon",
@@ -368,13 +368,13 @@ describe("an icon", () => {
     const markCheck: IconComponent<20> = Check;
     // @ts-expect-error 14 is not a size the family draws.
     createElement(Search, { size: 14 });
-    // @ts-expect-error House is not drawn at 20: the rail draws it at 24.
-    createElement(House, { size: 20 });
+    // @ts-expect-error Check is not drawn at 20.
+    createElement(Check, { size: 20 });
     // @ts-expect-error The family is not stroked.
     createElement(Search, { strokeWidth: 1.5 });
     // An icon drawn at more sizes fits wherever fewer are asked for.
     const row: IconComponent = House;
-    const rail: IconComponent<24> = House;
+    const rail: IconComponent<20> = House;
     const mark: IconComponent<12> = Check;
     expect([railSearch, markCheck, row, rail, mark]).toHaveLength(5);
   });

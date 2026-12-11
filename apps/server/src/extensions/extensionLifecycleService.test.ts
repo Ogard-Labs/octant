@@ -1061,6 +1061,67 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
         )
       ).packages[0],
     ).toMatchObject(quarantined);
+
+    // Adding or widening `attach` runs unconfined against running processes,
+    // so it requires re-review; key order alone does not.
+    const attachAdded = await reviewedAndEnabled(debugAdapterComponent());
+    expect(
+      (
+        await attachAdded.makeService().update(
+          inspection(
+            "2.0.0",
+            "adapter 2",
+            [],
+            debugAdapterComponent({
+              attach: {
+                processArguments: { type: "node", processId: "{{processId}}" },
+              },
+            }),
+          ),
+        )
+      ).packages[0],
+    ).toMatchObject(quarantined);
+
+    const attachBefore = await reviewedAndEnabled(
+      debugAdapterComponent({
+        attach: {
+          processArguments: { type: "node", processId: "{{processId}}", cwd: "{{cwd}}" },
+        },
+      }),
+    );
+    const attachReordered = await attachBefore.makeService().update(
+      inspection(
+        "1.1.0",
+        "adapter 1.1",
+        [],
+        debugAdapterComponent({
+          attach: {
+            processArguments: { cwd: "{{cwd}}", processId: "{{processId}}", type: "node" },
+          },
+        }),
+      ),
+    );
+    expect(attachReordered.packages[0]?.components[0]?.effectiveState).toEqual({
+      kind: "effective",
+    });
+
+    expect(
+      (
+        await attachBefore.makeService().update(
+          inspection(
+            "2.0.0",
+            "adapter 2",
+            [],
+            debugAdapterComponent({
+              attach: {
+                processArguments: { type: "node", processId: "{{processId}}", cwd: "{{cwd}}" },
+                portArguments: { type: "node", host: "{{host}}", port: "{{port}}" },
+              },
+            }),
+          ),
+        )
+      ).packages[0],
+    ).toMatchObject(quarantined);
   });
 
   it("rejects desired state for unknown components without writing an event", async () => {
