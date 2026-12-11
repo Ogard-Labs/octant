@@ -204,6 +204,10 @@ export function useServerCodeProjectsSource(
     return () => stopRefresh();
   }, [client, refresh]);
   useEffect(() => {
+    // Only discard wake state when the host catalog actually answered: a failed
+    // read empties `projects` and `workProjects` temporarily and must not erase
+    // a wake refusal or trap the composer in a silent waking notice on recovery.
+    if (catalog !== "ready") return;
     setCloudMachineWake((current) => {
       const keys = Object.keys(current);
       if (keys.length === 0) return current;
@@ -219,6 +223,7 @@ export function useServerCodeProjectsSource(
           entry.cloudMachine === undefined ||
           entry.cloudMachine.state === "running";
         if (awake && !inFlightWakeRef.current.has(key)) {
+          attemptedWakeRef.current.delete(key);
           changed = true;
           continue;
         }
@@ -226,7 +231,7 @@ export function useServerCodeProjectsSource(
       }
       return changed ? next : current;
     });
-  }, [projects, workProjects]);
+  }, [catalog, projects, workProjects]);
   const cloudMachinesCommand = client?.cloudMachinesCommand;
   const wakeCloudMachine = useMemo(() => {
     if (cloudMachinesCommand === undefined) return undefined;

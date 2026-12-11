@@ -207,4 +207,74 @@ describe("useServerCodeProjectsSource", () => {
     );
     expect(cloudMachinesCommand).not.toHaveBeenCalled();
   });
+
+  it("preserves a failed wake notice and Try again action across a transient catalog read failure", async () => {
+    const machineId = "88888888-8888-4888-8888-888888888888";
+    const suspendedView = {
+      projects: [
+        {
+          id: projectId,
+          name: "Service",
+          serverId,
+          folder: "/home/build/service",
+          boundAt: "2026-10-30T10:00:00.000Z",
+          cloudMachine: {
+            machineId,
+            targetId: "octant.boat/cloud-machine",
+            state: "suspended" as const,
+            stateObservedAt: "2026-10-30T10:05:00.000Z",
+          },
+        },
+      ],
+    };
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(suspendedView)
+      .mockRejectedValueOnce(new Error("temporary host hiccup"))
+      .mockResolvedValue(suspendedView);
+    const cloudMachinesCommand = vi.fn().mockResolvedValue({
+      kind: "cloud-machines-refused",
+      reason: "provider-failed",
+      message: "The provider did not answer.",
+    });
+
+    function Probe() {
+      const source = useServerCodeProjectsSource(
+        { read: read as never, cloudMachinesCommand: cloudMachinesCommand as never },
+        undefined,
+      );
+      return (
+        <ServerCodeProjectsContext.Provider value={source}>
+          <OpenedProject project={source.projects[0]} onRefresh={source.refresh} />
+        </ServerCodeProjectsContext.Provider>
+      );
+    }
+
+    function OpenedProject(props: {
+      readonly project: ServerCodeProject | undefined;
+      readonly onRefresh: () => void;
+    }) {
+      const notice = useCloudMachineProjectWake({ project: props.project });
+      return (
+        <div>
+          <button onClick={props.onRefresh} type="button">
+            Reload catalog
+          </button>
+          <span>{notice?.text ?? "None"}</span>
+          {notice?.action}
+        </div>
+      );
+    }
+
+    render(<Probe />);
+    // Initial wake fails and triggers a catalog refresh which transiently fails.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    // Catalog recovers with the same suspended observation.
+    fireEvent.click(screen.getByRole("button", { name: "Reload catalog" }));
+    await waitFor(() =>
+      expect(screen.getByText("The provider did not answer.")).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(cloudMachinesCommand).toHaveBeenCalledTimes(1);
+  });
 });
