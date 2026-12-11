@@ -51,4 +51,19 @@ describe("the editor's and the terminal's scrollbar", () => {
       ".xterm .xterm-scrollable-element > .scrollbar > .slider {",
     );
   });
+
+  it("overrides the editor's and terminal's scrollbar thumbs with system palette colours under forced colours", () => {
+    const code = styles("code.css");
+    const forced = code.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+
+    expect(forced).toContain(".monaco-scrollable-element > .scrollbar > .slider");
+    expect(forced).toContain(".xterm .xterm-scrollable-element > .scrollbar > .slider");
+    expect(forced).toContain(".monaco-scrollable-element > .scrollbar > .slider:hover");
+    expect(forced).toContain(".monaco-scrollable-element > .scrollbar > .slider.active");
+    expect(forced).toContain(".xterm .xterm-scrollable-element > .scrollbar > .slider:hover");
+    expect(forced).toContain(".xterm .xterm-scrollable-element > .scrollbar > .slider.active");
+    expect(forced).toContain("forced-color-adjust: none;");
+    expect(forced).toContain("background: CanvasText !important;");
+    expect(forced).toContain("background: Highlight !important;");
+  });
 });
