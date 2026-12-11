@@ -4520,7 +4520,7 @@ Desktop providers are plugin contributions through the `desktop-provider` seam: 
 
 Not built yet:
 
-- Live smokes of each driver (`e2b`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
+- Live smokes of each driver (`e2b`, `boat`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Disposable desktops: provider seam](disposable-desktops.md#provider-seam), [authority](disposable-desktops.md#authority) and [billed placements](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die).
 

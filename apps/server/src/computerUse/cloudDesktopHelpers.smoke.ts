@@ -30,6 +30,11 @@ import {
   E2B_DESKTOP_PROVIDER_ID,
 } from "../plugins/e2bDesktop/e2bDesktopProvider";
 import {
+  BOAT_DESKTOP_HOSTS,
+  BOAT_DESKTOP_PROVIDER_ID,
+  createBoatDesktopProvider,
+} from "../plugins/boatDesktop/boatDesktopProvider";
+import {
   createCuaDesktopProvider,
   CUA_CLOUD_PLACEMENTS,
   CUA_DESKTOP_PROVIDER_ID,
@@ -91,6 +96,15 @@ export const CLOUD_DESKTOP_SMOKE_TARGETS: Readonly<Record<string, CloudSmokeTarg
     defaultHourlyCostUsdCents: 50,
     defaultMonthlyCapUsdCents: 500,
     create: (https) => createE2bDesktopProvider(https),
+  },
+  boat: {
+    reach: "https",
+    id: BOAT_DESKTOP_PROVIDER_ID,
+    hosts: BOAT_DESKTOP_HOSTS,
+    billed: true,
+    defaultHourlyCostUsdCents: 4,
+    defaultMonthlyCapUsdCents: 500,
+    create: (https) => createBoatDesktopProvider(https),
   },
   cua: {
     reach: "daemon",

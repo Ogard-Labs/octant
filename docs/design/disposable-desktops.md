@@ -56,7 +56,11 @@ entry is built too: a local window (a paired device too once built) enters,
 replaces, and removes the key a
 cloud recipe's provider reads, kept only in the host credential store
 ([Built: recipe key entry](#built-recipe-key-entry)); it shows only for a
-provider the host offers, which now includes E2B.
+provider the host offers, which now includes E2B and Boat.dev (`boatDesktopProvider.ts`,
+creating isolated `noEnv: true`, `snapshots: false`, `monitoring: false` Boat
+sandboxes with `Idempotency-Key`, host/lease labels, explicit network policy
+refusal on gated plans, `archiveAfter` verification, and async `202` deletion
+confirmation via `X-Ascii-Confirm-Delete`).
 Billed cloud placements follow [decision C5](#expiry-and-teardown-when-the-daemons-host-may-die),
 accepted on 2026-10-28 behind a monthly spend cap: Cua's AWS, Google Cloud,
 and Modal placements, the cap, and the per-lease estimate are built against
@@ -2726,14 +2730,15 @@ live smokes remain the evidence for what the recordings cannot show.
   the plain "Get Cua Spaces" link when no daemon is found.
 - **Still owed by the maintainer.** Live provider runs against real accounts
   and daemons: the E2B live smoke (`bun run desktop:cloud:smoke e2b run|kill|restart`),
+  the Boat.dev live smoke (`bun run desktop:cloud:smoke boat run|kill|restart`),
   Cua local and other-machine live smokes (`cua`, `cua-other-machine`), billed
   Cua placement runs (`cua-aws`, `cua-gcp`, `cua-modal`), and a live
   image-capable model turn driving `octant_computer` against a disposable
   desktop. All automated tests for macOS `O_NOFOLLOW_ANY` artifact transfer,
   host-local filtered egress, composer destination selection, paired browser
-  and mobile spend-cap/recipe controls, Work-mode leasing, and provable smoke
-  crash-recovery pass, and hosted Linux CI enforces
-  `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
+  and mobile spend-cap/recipe controls, Work-mode leasing, Boat.dev conformance
+  and crash recovery, and provable smoke crash-recovery pass, and hosted Linux
+  CI enforces `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
 
 ## Rationale
 
