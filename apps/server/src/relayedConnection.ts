@@ -140,6 +140,7 @@ async function answer(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
   options: RelayedConnectionOptions,
+  isDraining: () => boolean,
 ): Promise<void> {
   const method = incoming.method ?? "GET";
   const path = incoming.url ?? "/";
@@ -182,6 +183,7 @@ async function answer(
   // Each cookie is its own header line; joined with commas they would break.
   const cookies = response.headers.getSetCookie();
   if (cookies.length > 0) headers["set-cookie"] = cookies;
+  if (isDraining()) headers.connection = "close";
   outgoing.writeHead(response.status, headers);
   if (response.body === null || method === "HEAD") {
     await response.body?.cancel().catch(() => undefined);
@@ -420,6 +422,24 @@ async function answerUpgrade(
   );
 }
 
+const relayedDrainControllers = new WeakMap<Duplex, () => void>();
+
+/**
+ * Drains one relayed connection after any in-flight HTTP response finishes
+ * writing (such as a device key-rotation receipt), refuses any further
+ * requests or upgrades on it, and closes already-open WebSockets at once.
+ * Returns `false` when `socket` is not backed by `serveRelayedConnection`.
+ */
+export function drainRelayedConnection(socket: Duplex): boolean {
+  const drain = relayedDrainControllers.get(socket);
+  if (drain === undefined) return false;
+  drain();
+  return true;
+}
+
+const RELAY_DRAIN_DEADLINE_MS = 2_000;
+const RELAY_POST_FINISH_DESTROY_MS = 250;
+
 /**
  * Serves HTTPS and upgraded WebSockets on one relayed byte stream until it
  * ends. Every request and upgrade passes through the same refusal and remote
@@ -429,16 +449,67 @@ async function answerUpgrade(
 export function serveRelayedConnection(options: RelayedConnectionOptions): Server {
   const activeWebSockets = new Set<ActiveRelayedWebSocket>();
   const outerAbort = new AbortController();
+  let draining = false;
+  let inFlightResponses = 0;
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  const finishDrainSoon = () => {
+    if (options.socket.destroyed) return;
+    options.socket.end();
+    if (drainTimer !== undefined) clearTimeout(drainTimer);
+    drainTimer = setTimeout(() => {
+      if (!options.socket.destroyed) options.socket.destroy();
+    }, RELAY_POST_FINISH_DESTROY_MS);
+    drainTimer.unref?.();
+  };
+  const startDrain = () => {
+    if (draining) return;
+    draining = true;
+    for (const entry of Array.from(activeWebSockets)) entry.closeFromOuter();
+    activeWebSockets.clear();
+    if (inFlightResponses === 0) {
+      if (!options.socket.destroyed) options.socket.destroy();
+      return;
+    }
+    drainTimer = setTimeout(() => {
+      if (!options.socket.destroyed) options.socket.destroy();
+    }, RELAY_DRAIN_DEADLINE_MS);
+    drainTimer.unref?.();
+  };
+  relayedDrainControllers.set(options.socket, startDrain);
   const server = createHttpsServer(
     { cert: options.tls.cert, key: options.tls.key, minVersion: "TLSv1.3" },
     (incoming, outgoing) => {
-      void answer(incoming, outgoing, options).catch(() => {
-        if (!outgoing.headersSent) outgoing.writeHead(500);
+      if (draining) {
+        incoming.resume();
+        if (!outgoing.headersSent) outgoing.writeHead(503, { connection: "close" });
         outgoing.end();
+        if (!options.socket.destroyed) options.socket.destroy();
+        return;
+      }
+      inFlightResponses += 1;
+      let accounted = false;
+      const done = () => {
+        if (accounted) return;
+        accounted = true;
+        inFlightResponses = Math.max(0, inFlightResponses - 1);
+        if (draining && inFlightResponses === 0) {
+          setImmediate(finishDrainSoon);
+        }
+      };
+      outgoing.once("finish", done);
+      outgoing.once("close", done);
+      void answer(incoming, outgoing, options, () => draining).catch(() => {
+        if (!outgoing.headersSent) outgoing.writeHead(500, { connection: "close" });
+        outgoing.end();
+        done();
       });
     },
   );
   server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (draining) {
+      socket.destroy();
+      return;
+    }
     void answerUpgrade(incoming, socket, head, options, activeWebSockets, outerAbort).catch(() => {
       socket.destroy();
     });
@@ -446,6 +517,11 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
   server.on("tlsClientError", () => options.socket.destroy());
   options.socket.on("error", () => undefined);
   options.socket.once("close", () => {
+    relayedDrainControllers.delete(options.socket);
+    if (drainTimer !== undefined) {
+      clearTimeout(drainTimer);
+      drainTimer = undefined;
+    }
     outerAbort.abort();
     for (const entry of Array.from(activeWebSockets)) entry.closeFromOuter();
     activeWebSockets.clear();

@@ -5,7 +5,11 @@ import {
   PRIVATE_LISTENER_TEST_CERT,
   PRIVATE_LISTENER_TEST_KEY,
 } from "./privateListener.test-certs";
-import { relayedRequestRefused, serveRelayedConnection } from "./relayedConnection";
+import {
+  drainRelayedConnection,
+  relayedRequestRefused,
+  serveRelayedConnection,
+} from "./relayedConnection";
 import {
   WebSocketEndpoint,
   acceptWebSocketUpgrade,
@@ -240,5 +244,55 @@ describe("WebSocket upgrades inside a relayed connection", () => {
     unauthorized.tlsSocket.destroy();
     unauthorized.serverRaw.destroy();
     unauthorized.server.close();
+  });
+
+  it("delivers an in-flight rotation receipt before closing a drained relayed connection", async () => {
+    const [clientRaw, serverRaw] = duplexPair();
+    const origin = "https://100.101.102.103:8443";
+    const server = serveRelayedConnection({
+      socket: serverRaw,
+      tls: { cert: PRIVATE_LISTENER_TEST_CERT, key: PRIVATE_LISTENER_TEST_KEY },
+      origin,
+      fetch: async () => {
+        // Mirrors selfRotateDevice() firing onDeviceKeyRotated -> spoke.sweep("after-response")
+        // synchronously before returning the rotation receipt.
+        expect(drainRelayedConnection(serverRaw)).toBe(true);
+        return Response.json({ result: "applied", credentialGeneration: 2 });
+      },
+      facts: {
+        listenerTrust: "remote",
+        sourceClass: "tailscale",
+        sourceKey: "test-relay-source",
+        relayed: true,
+      },
+      maxBodyBytes: 64 * 1024,
+    });
+    const tlsSocket = connectTls({
+      socket: clientRaw,
+      ca: PRIVATE_LISTENER_TEST_CERT,
+      checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+      minVersion: "TLSv1.3",
+    });
+    await new Promise<void>((resolve, reject) => {
+      tlsSocket.once("secureConnect", () => resolve());
+      tlsSocket.once("error", reject);
+    });
+    const responseData = new Promise<string>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      tlsSocket.on("data", (chunk: Buffer) => chunks.push(chunk));
+      tlsSocket.once("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      tlsSocket.once("error", reject);
+    });
+    tlsSocket.write(
+      `POST /api/remote/auth/device/rotate HTTP/1.1\r\nHost: 100.101.102.103:8443\r\nContent-Length: 2\r\n\r\n{}`,
+    );
+    const rawResponse = await responseData;
+    expect(rawResponse).toContain("HTTP/1.1 200 OK");
+    expect(rawResponse).toContain('"result":"applied"');
+    expect(rawResponse).toContain('"credentialGeneration":2');
+    expect(rawResponse.toLowerCase()).toContain("connection: close");
+    tlsSocket.destroy();
+    serverRaw.destroy();
+    server.close();
   });
 });

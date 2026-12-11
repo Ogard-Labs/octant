@@ -24,7 +24,7 @@ import {
   type WebSocketPeer,
   type WebSocketPeerEvents,
 } from "../webSocketRelay";
-import { webSocketByteStream } from "../relayedConnection";
+import { drainRelayedConnection, webSocketByteStream } from "../relayedConnection";
 import type { RelayTunnelEnd } from "./hubRelayService";
 import type { HubStatePort, SpokeRelayState } from "./hubStateStore";
 
@@ -36,7 +36,7 @@ export interface RelayDevice {
 
 /** The hub's answer to this host's list: taken or not, and its relay address when it named one. */
 export type SpokeRelayHubAnswer =
-  | { readonly taken: false }
+  | { readonly taken: false; readonly hubTaken?: boolean; readonly relay?: RelayAddress }
   | { readonly taken: true; readonly relay?: RelayAddress };
 
 export interface SpokeRelayHubPort {
@@ -136,12 +136,18 @@ export class SpokeRelayService {
   /**
    * Ends each open relayed stream whose device may no longer come through:
    * Relay unticked, the device forgotten or unlisted, or remote access paused.
+   * Passing `"after-response"` (used for key self-rotation) allows an in-flight
+   * HTTP response carrying the rotation receipt to flush before closing the
+   * stream while still blocking further requests and closing WebSockets at once.
    */
-  sweep(): void {
+  sweep(mode: "immediate" | "after-response" = "immediate"): void {
     const allowed = this.#options.paused() ? new Set<string>() : new Set(this.#fingerprints());
     for (const [fingerprint, streams] of this.#streams) {
       if (allowed.has(fingerprint)) continue;
-      for (const stream of streams) stream.destroy();
+      for (const stream of streams) {
+        if (mode === "after-response" && drainRelayedConnection(stream)) continue;
+        stream.destroy();
+      }
       this.#streams.delete(fingerprint);
     }
   }
@@ -191,6 +197,22 @@ export class SpokeRelayService {
       this.#save({
         deviceIds: held.deviceIds,
         ...(address === undefined ? {} : { address }),
+      });
+    } else if (sent.hubTaken === true) {
+      // The primary hub accepted the device list even though one or more
+      // standby copies failed: preserve the primary hub's relay address now
+      // while keeping `unpublished: true` so offline standbys are retried.
+      const hub = this.#options.state.load().link?.hubMemberId;
+      const address =
+        sent.relay !== undefined &&
+        hub !== undefined &&
+        String(sent.relay.hubMemberId) === String(hub)
+          ? sent.relay
+          : undefined;
+      this.#save({
+        deviceIds: held.deviceIds,
+        ...(address === undefined ? {} : { address }),
+        unpublished: true,
       });
     } else if (held.unpublished !== true) {
       this.#save({ ...held, unpublished: true });

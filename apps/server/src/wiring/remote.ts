@@ -831,7 +831,10 @@ export function wireRemote(deps: RemoteDependencies) {
     deviceRemoved: (deviceId: string) =>
       void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined),
     deviceKeyRotated: () => {
-      relaysBound?.spoke.sweep();
+      // Drain rather than immediately destroying so a device rotating its key
+      // over the hub relay still receives the rotation receipt before the old
+      // tunnel closes.
+      relaysBound?.spoke.sweep("after-response");
       void relaysBound?.spoke.publish().catch(() => undefined);
     },
   };

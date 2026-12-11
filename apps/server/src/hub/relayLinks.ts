@@ -78,11 +78,14 @@ export function spokeRelayHubPort(
         ...withdrawn.map((target) => ({ target, body: { fingerprints: [] } })),
       ];
       let complete = true;
+      let hubTaken = false;
       let relay: RelayAddress | undefined;
       for (const { target, body } of sends) {
+        const isPrimaryHub = target.memberId === String(link.hubMemberId);
         const own = deps.own?.();
         if (own?.relay !== undefined && isSelf(deps.state.load(), target.memberId)) {
           own.relay.receiveDevices(target.memberId, body);
+          if (isPrimaryHub) hubTaken = true;
           continue;
         }
         const answer = await sendHubLinkRequest({
@@ -103,7 +106,8 @@ export function spokeRelayHubPort(
         }
         // Only the hub this host follows names a relay address, and only over
         // the connection held to its pin.
-        if (target.memberId !== String(link.hubMemberId)) continue;
+        if (!isPrimaryHub) continue;
+        hubTaken = true;
         try {
           const receipt = decodeHubRelayDevicesReceipt(await answer.response.json());
           relay = receipt.relay;
@@ -111,7 +115,12 @@ export function spokeRelayHubPort(
           relay = undefined;
         }
       }
-      if (!complete) return { taken: false };
+      if (!complete) {
+        if (!hubTaken) return { taken: false };
+        return relay === undefined
+          ? { taken: false, hubTaken: true }
+          : { taken: false, hubTaken: true, relay };
+      }
       return relay === undefined ? { taken: true } : { taken: true, relay };
     },
   };
