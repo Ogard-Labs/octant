@@ -132,9 +132,7 @@ menu and leaves a copy already picked as it is. _Rationale:_ a saved reference
 would dangle, and a theme declaration that also carried a ground would tie a
 field to a set of colours.
 
-**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04;
-the manifest contract, its reader, the board and its controls are built; the
-read stated at trust is not). A plugin may offer widgets for Home's board
+**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04; built). A plugin may offer widgets for Home's board
 as data only: a component of kind `home-widget` whose `homeWidget` field names
 a glyph from the host's icons, the sizes the widget can take (Small, Wide,
 Large) and the one it starts at, one read from the closed list Octant owns, and the host-drawn piece
