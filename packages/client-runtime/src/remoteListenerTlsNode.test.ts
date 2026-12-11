@@ -647,6 +647,31 @@ describe("a fetch held to a listener's trust", () => {
     await expect(fetch("https://100.101.102.104:8443/api/remote/hello")).rejects.toThrow(TypeError);
     expect(dial).not.toHaveBeenCalled();
   });
+
+  it("reuses one verified TLS keep-alive connection across consecutive product requests", async () => {
+    const listener = await startHttpsListener();
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const first = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(first.json()).resolves.toEqual({ answered: true });
+    const second = await fetch(`${ORIGIN}/api/code/threads`);
+    await expect(second.json()).resolves.toEqual({ answered: true });
+
+    expect(dial).toHaveBeenCalledTimes(1);
+    expect(listener.requests).toHaveLength(2);
+  });
 });
 
 describe("turning platform validation off", () => {

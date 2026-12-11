@@ -222,6 +222,13 @@ export async function syncHubWindowComputers(
   const refused: Array<{ readonly memberId: string; readonly kind: string }> = [];
   const unreachable: string[] = [];
   const replaced: string[] = [];
+
+  type PendingAdmission = {
+    readonly member: HubWindowComputer;
+    readonly hostId: string;
+    readonly registered: Awaited<ReturnType<SyncHubWindowComputersInput["registry"]["get"]>>;
+  };
+  const candidates: PendingAdmission[] = [];
   for (const member of answer.members) {
     const hostId = String(member.memberId);
     const registered = await input.registry.get(hostId);
@@ -229,14 +236,37 @@ export async function syncHubWindowComputers(
     // there, which a hub introduction must not narrow.
     if (registered !== undefined && registered.through !== "hub") continue;
     if (registered === undefined && dismissed.has(hostId)) continue;
-    const admission = await admitWithRetry(
-      member,
-      signer,
-      input.deviceLabel,
-      input.transport,
-      input.retryDelay ?? wait,
-      input.windowNote,
-    );
+    candidates.push({ member, hostId, registered });
+  }
+
+  // Admit members concurrently with bounded fan-out so one unreachable spoke
+  // waiting out its timeout does not stall admission of every remaining member.
+  const admissions = new Array<GuestSpokeAdmission>(candidates.length);
+  const workerCount = Math.min(4, candidates.length);
+  let nextIndex = 0;
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const index = nextIndex++;
+        const candidate = candidates[index];
+        if (candidate === undefined) return;
+        admissions[index] = await admitWithRetry(
+          candidate.member,
+          signer,
+          input.deviceLabel,
+          input.transport,
+          input.retryDelay ?? wait,
+          input.windowNote,
+        );
+      }
+    }),
+  );
+
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    const admission = admissions[index];
+    if (candidate === undefined || admission === undefined) continue;
+    const { member, hostId, registered } = candidate;
     if (admission.status === "unreachable" || isAskAgainLater(admission)) {
       unreachable.push(hostId);
       if (registered !== undefined) listed.push(hostId);
