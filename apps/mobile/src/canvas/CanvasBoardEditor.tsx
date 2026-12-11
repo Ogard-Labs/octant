@@ -29,7 +29,7 @@ export interface CanvasBoardEditorProps {
   readonly block: CanvasPlanBlock;
   readonly editable: boolean;
   readonly busy: boolean;
-  readonly onCommit: (next: CanvasPlanBlock) => Promise<void>;
+  readonly onCommit: (next: CanvasPlanBlock) => Promise<boolean>;
 }
 
 const STATUS_LABEL: Readonly<Record<CanvasPlanTaskStatus, string>> = {
@@ -66,8 +66,8 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
       return;
     }
     setNotice(undefined);
-    await onCommit(result.block);
-    onApplied?.();
+    const accepted = await onCommit(result.block);
+    if (accepted) onApplied?.();
   };
 
   const beginEditCard = (task: CanvasPlanTask) => {

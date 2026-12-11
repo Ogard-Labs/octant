@@ -536,4 +536,93 @@ describe("mobile Canvas detail parity", () => {
       document.body.replaceChildren();
     }
   });
+
+  it("preserves exact Artifact tag case and retains board drafts when the host rejects a save", async () => {
+    let tags: ReadonlyArray<string> = ["Release"];
+    const tagRequests: Array<{ readonly kind?: unknown; readonly tag?: unknown }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: vi.fn(async ({ path, body }) => {
+        const parsed =
+          body === undefined ? undefined : (JSON.parse(String(body)) as Record<string, unknown>);
+        if (path.startsWith("/api/canvas/get")) {
+          return Response.json({ kind: "ready", version: sampleVersion(1) });
+        }
+        if (path.startsWith("/api/canvas/public-shares")) {
+          return Response.json({
+            schemaVersion: 1,
+            kind: "canvas-public-share-list",
+            canvasId: String(canvasId),
+            enabled: false,
+            shares: [],
+          });
+        }
+        if (path.startsWith("/api/canvas/network-access")) {
+          return Response.json({
+            kind: "canvas-network-access",
+            canvasId: String(canvasId),
+            allowed: false,
+          });
+        }
+        if (path === "/api/canvas/document-revise") {
+          return Response.json({
+            kind: "denied",
+            denialCode: "stale-version",
+            message: "This board changed on the host.",
+          });
+        }
+        if (path === "/api/artifacts/tag") {
+          tagRequests.push({ kind: parsed?.kind, tag: parsed?.tag });
+          const tag = String(parsed?.tag ?? "");
+          tags =
+            parsed?.kind === "canvas-tag-add"
+              ? [...tags, tag]
+              : tags.filter((entry) => entry !== tag);
+          return Response.json({
+            kind: "accepted",
+            canvasId: String(canvasId),
+            sequence: 1,
+            tags,
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    };
+
+    await renderView(
+      createElement(CanvasDetailView, {
+        transport,
+        canvasId: String(canvasId),
+        initialTags: tags,
+        actsAsHostPerson: true,
+        watchingOnly: false,
+        stale: false,
+      }),
+    );
+
+    // Removing a mixed-case desktop tag preserves its exact case, and adding a mixed-case tag keeps its case.
+    await press("mobile-canvas-tag-remove-Release");
+    expect(query("mobile-canvas-tag-Release")).toBeNull();
+    await typeInto("mobile-canvas-tag-input", "  Launch-QA  ");
+    await press("mobile-canvas-tag-add");
+    expect(byTestId("mobile-canvas-tag-Launch-QA")).toBeTruthy();
+    expect(tagRequests).toEqual([
+      { kind: "canvas-tag-remove", tag: "Release" },
+      { kind: "canvas-tag-add", tag: "Launch-QA" },
+    ]);
+
+    // When the host refuses a board save, the new-column and new-card drafts remain intact.
+    await typeInto("mobile-canvas-board-add-column-input", "Blocked");
+    await press("mobile-canvas-board-add-column-submit");
+    expect(byTestId("mobile-canvas-notice").textContent).toBe("This board changed on the host.");
+    expect((byTestId("mobile-canvas-board-add-column-input") as HTMLInputElement).value).toBe(
+      "Blocked",
+    );
+
+    await typeInto("mobile-canvas-board-add-card-input-phase-1", "Check analytics");
+    await press("mobile-canvas-board-add-card-submit-phase-1");
+    expect((byTestId("mobile-canvas-board-add-card-input-phase-1") as HTMLInputElement).value).toBe(
+      "Check analytics",
+    );
+  });
 });

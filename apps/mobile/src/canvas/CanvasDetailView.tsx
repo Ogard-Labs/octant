@@ -211,8 +211,8 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     setNotice(result.status === "copied" ? MOBILE_COPY.canvasSnapshotCopied : result.message);
   };
 
-  const handleCommitBoard = async (updatedBlock: CanvasPlanBlock) => {
-    if (version === undefined || !canMutate || boardBusy) return;
+  const handleCommitBoard = async (updatedBlock: CanvasPlanBlock): Promise<boolean> => {
+    if (version === undefined || !canMutate || boardBusy) return false;
     setBoardBusy(true);
     setNotice(undefined);
     try {
@@ -235,11 +235,13 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             },
           });
         }
-      } else {
-        setNotice(result.message);
+        return true;
       }
+      setNotice(result.message);
+      return false;
     } catch {
       setNotice("Could not save board change on the host.");
+      return false;
     } finally {
       setBoardBusy(false);
     }
@@ -247,7 +249,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
 
   const handleTagChange = async (kind: "canvas-tag-add" | "canvas-tag-remove", rawTag: string) => {
     if (!canMutate || tagBusy) return;
-    const trimmed = rawTag.trim().toLowerCase();
+    const trimmed = rawTag.trim();
     if (trimmed.length === 0) return;
     const decoded = decodeCanvasTagCommand({
       kind,
@@ -840,7 +842,7 @@ function CanvasBlockSummary(props: {
   readonly block: CanvasBlock;
   readonly editable: boolean;
   readonly boardBusy: boolean;
-  readonly onCommitBoard: (next: CanvasPlanBlock) => Promise<void>;
+  readonly onCommitBoard: (next: CanvasPlanBlock) => Promise<boolean>;
 }) {
   const { block, editable, boardBusy, onCommitBoard } = props;
   const { colors } = useTheme();
