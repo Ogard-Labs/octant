@@ -415,12 +415,17 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       // Journal CAS admission synchronously before creation can await anything.
       this.#appendProposal(admitted, command.expectedVersion, effectiveActor);
       admittedVersion = Number(command.expectedVersion) + 1;
+      const creationCommand: CreateWorkThreadCommand =
+        decision.effectiveAccess === undefined
+          ? command.creation
+          : { ...command.creation, access: decision.effectiveAccess };
       const creation = await this.#options.createThread(
         authenticatedWindowId,
-        command.creation,
+        creationCommand,
         executionContext,
       );
-      if (!("kind" in creation)) {
+      if (!("kind" in creation) || creation.kind === "creation-not-started") {
+        const creationFailure = "kind" in creation ? creation.failure : creation;
         if (this.#options.readThread(submittedId) !== undefined) {
           this.#recoverCreatedProposal(admitted, admittedVersion);
           return {
@@ -438,7 +443,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
               status: "failed",
               admittedAt:
                 admitted.creationAttempt?.admittedAt ?? decodeTimestamp(this.#options.clock()),
-              message: `This computer refused the attempt (${creation.category}). Review settings before approving again.`,
+              message: `This computer refused the attempt (${creationFailure.category}). Review settings before approving again.`,
             },
           },
           admittedVersion,
@@ -447,7 +452,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         return {
           status: "refused",
           reason: "creation-not-started",
-          message: creation.message,
+          message: creationFailure.message,
         };
       }
       if (

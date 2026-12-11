@@ -115,14 +115,18 @@ export async function approveWorkCoordinatorProposal(input: {
   const workingFolderId =
     entry.proposal.workerOptions?.workingFolderId ?? coordinatorThread.workingFolderId;
 
+  const providerInstanceId =
+    entry.proposal.workerOptions?.providerInstanceId ?? coordinatorThread.providerInstanceId;
+  const modelId = entry.proposal.workerOptions?.modelId ?? coordinatorThread.modelId;
+
   const creation: CreateWorkThreadCommand = {
     kind: "create-work-thread",
     threadId,
     hostId,
     projectId: entry.proposal.projectId,
     title: entry.proposal.title,
-    providerInstanceId: coordinatorThread.providerInstanceId,
-    modelId: coordinatorThread.modelId,
+    providerInstanceId,
+    modelId,
     bindingRevisionId,
     workingDirectory,
     ...(workingFolderId === undefined ? {} : { workingFolderId }),

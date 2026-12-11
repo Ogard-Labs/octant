@@ -258,7 +258,15 @@ describe("Work coordinator policy", () => {
         creationProjectId: projectA,
         creationAccess: "ask-first",
       }),
-    ).toMatchObject({ status: "allowed" });
+    ).toMatchObject({ status: "allowed", effectiveAccess: "ask-first" });
+
+    expect(
+      decideWorkCoordinatorProposalResolution({
+        action: "confirm",
+        proposal,
+        creationProjectId: projectA,
+      }),
+    ).toMatchObject({ status: "allowed", effectiveAccess: "auto-accept-edits" });
 
     expect(
       decideWorkCoordinatorProposalResolution({

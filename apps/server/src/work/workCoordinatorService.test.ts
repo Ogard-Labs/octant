@@ -23,7 +23,6 @@ import {
   type WorkAccess,
   type WorkSettings,
   type WorkThread,
-  type WorkThreadCommandResult,
   type WorkThreadId,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -213,11 +212,14 @@ function harness(
     readThreads: () => [...threads.values()],
     readSettings: () => settings,
     providerKnown: () => true,
-    createThread: async (_windowId, command, context): Promise<WorkThreadCommandResult> => {
+    createThread: async (_windowId, command, context) => {
       createdCommands.push({ command, context });
       if (failCreate) {
         failCreate = false;
-        return { category: "unavailable", message: "Folder is unavailable." };
+        return {
+          kind: "creation-not-started" as const,
+          failure: { category: "unavailable", message: "Folder is unavailable." },
+        };
       }
       const created = makeThread(command.threadId, {
         projectId: command.projectId,
@@ -434,7 +436,7 @@ describe("WorkCoordinatorService", () => {
       reason: "creation-project-mismatch",
     });
 
-    // Confirming creates the worker stamped with coordinatorThreadId and inherited taint.
+    // Confirming with creation.access omitted still clamps creation to the proposed level.
     const confirmed = await h.service.resolveProposal(ids.window, {
       kind: "confirm-work-coordinator-proposal",
       proposalId: entry.proposal.id,
@@ -449,7 +451,6 @@ describe("WorkCoordinatorService", () => {
         modelId: ids.model,
         bindingRevisionId: ids.binding,
         workingDirectory: decodeThreadWorkingDirectory("interviews"),
-        access: "ask-first",
       },
     });
     expect(confirmed).toMatchObject({
@@ -457,6 +458,7 @@ describe("WorkCoordinatorService", () => {
       proposal: { status: "confirmed", createdThreadId: ids.workerSubmitted },
     });
     expect(h.createdCommands).toHaveLength(1);
+    expect(h.createdCommands[0]?.command.access).toBe("ask-first");
     expect(h.createdCommands[0]?.context.coordinatorThreadId).toBe(ids.coordinator);
     expect(h.createdCommands[0]?.context.inheritedMark).toMatchObject({
       sourceLabel: "coordinator-start",

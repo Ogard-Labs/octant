@@ -263,7 +263,11 @@ export function decideWorkCoordinatorStart(input: {
 }
 
 export type WorkCoordinatorProposalResolutionDecision =
-  | { readonly status: "allowed"; readonly proposal: WorkCoordinatorProposal }
+  | {
+      readonly status: "allowed";
+      readonly proposal: WorkCoordinatorProposal;
+      readonly effectiveAccess?: WorkAccess;
+    }
   | WorkCoordinatorRefusal<
       | "proposal-not-found"
       | "proposal-not-pending"
@@ -274,7 +278,9 @@ export type WorkCoordinatorProposalResolutionDecision =
 /**
  * Whether a person's confirm or decline may resolve a Work coordinator
  * proposal. A confirm must create inside the proposal's own Work Project and
- * never above the proposed guardrail level.
+ * never above the proposed guardrail level; omitting `creationAccess` defaults
+ * to the proposed level so server-side creation cannot escalate to a higher
+ * Project or host default.
  */
 export function decideWorkCoordinatorProposalResolution(input: {
   readonly proposal: WorkCoordinatorProposal | undefined;
@@ -299,16 +305,22 @@ export function decideWorkCoordinatorProposalResolution(input: {
       );
     }
     const proposedLevel = input.proposal.workerOptions?.access;
+    const effectiveAccess = input.creationAccess ?? proposedLevel;
     if (
       proposedLevel !== undefined &&
-      input.creationAccess !== undefined &&
-      !workAccessWithin(input.creationAccess, proposedLevel)
+      effectiveAccess !== undefined &&
+      !workAccessWithin(effectiveAccess, proposedLevel)
     ) {
       return refusal(
         "creation-above-proposed-level",
         "This worker was proposed at a lower guardrail level. Choose that level or lower.",
       );
     }
+    return {
+      status: "allowed",
+      proposal: input.proposal,
+      ...(effectiveAccess === undefined ? {} : { effectiveAccess }),
+    };
   }
   return { status: "allowed", proposal: input.proposal };
 }

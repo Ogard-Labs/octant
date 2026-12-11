@@ -195,7 +195,20 @@ describe("WorkProjectCoordinator", () => {
   it("auto-opens for pending proposals, approves and starts the worker, and declines cleanly", async () => {
     const user = userEvent.setup();
     const coordinatorThread = makeThread(coordinatorId, "Launch hub");
-    const entry = pendingProposalEntry();
+    const proposedProviderId = decodeProviderInstanceId("44000000-0000-4000-8000-000000000099");
+    const proposedModelId = decodeProviderModelId("model-proposed");
+    const baseEntry = pendingProposalEntry();
+    const entry: WorkCoordinatorProposalEntry = {
+      ...baseEntry,
+      proposal: {
+        ...baseEntry.proposal,
+        workerOptions: {
+          access: "auto-accept-edits",
+          providerInstanceId: proposedProviderId,
+          modelId: proposedModelId,
+        },
+      },
+    };
     let currentView: WorkCoordinatorView = {
       designation: {
         kind: "designated",
@@ -282,6 +295,10 @@ describe("WorkProjectCoordinator", () => {
         kind: "confirm-work-coordinator-proposal",
         proposalId,
         expectedVersion: 1,
+        creation: expect.objectContaining({
+          providerInstanceId: proposedProviderId,
+          modelId: proposedModelId,
+        }),
       }),
     );
     await waitFor(() => expect(startFirstTurn).toHaveBeenCalledOnce());
