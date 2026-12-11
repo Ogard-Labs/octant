@@ -1469,19 +1469,20 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them (maintainer decisions, 2026-12-10). The mode switch
-heads it, alone on its row at the list's start, as the sidebar's title: with
-the Dropdown style the mode's name at the large step (`--oct-text-lg`, 18px) in
-strong ink at 500 with its chevron after it, the name on the rows' text edge and
-its menu dropping from the name's start; the icon pair stands in the same place,
-its first glyph on the same edge. The next row finds and starts: the thread
-search, which is the row's field with its 16px glyph on the rows' text edge and
-"Search threads" ("Search" off the Mac, whose longer key hint needs the room) in
-the meta ink, then New thread; a sidebar with no rail beside it keeps Home before
-New thread, because the start screen has no row of its own. The last says
-what the list shows: the Project scope with its chevron, which takes the room
-left and truncates its name, then the view-and-filter control the list hands up
-into the row, 4px apart; it takes no room while the list hands it nothing. The
+the thread rows under them. The top row pairs the mode switch on the left with
+compact icon actions on the right (the collapsible Search threads toggle, Home
+when no rail stands beside it, and New thread): with the Dropdown style the
+mode's name reads in strong ink with its chevron after it, the name on the
+rows' text edge and its menu dropping from the name's start; the icon pair
+stands in the same place, its first glyph on the same edge. Clicking the Search
+toggle or pressing `thread-search` expands the inline search row directly
+underneath ("Search threads", or "Search" off the Mac whose longer key hint
+needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
+it holds text, and the key hint while empty; leaving or pressing Escape on an
+empty field collapses the search row back into the header icon. The scope row
+says what the list shows: the Project scope with its chevron or borderless view
+pills, and the view-and-filter control the list hands up into the row, 4px
+apart; it takes no room while the list hands it nothing. The
 switch keeps its own width (80px with Work, Code and Orchestrator, 54px with two
 of them). Every icon-only control in the head is a 28px face
 with a 16px drawing. Each row is a navigation row, 32px (28px compact): the

@@ -3921,12 +3921,14 @@ decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. Its head
-(maintainer decisions, 2026-12-10) starts with the mode switch, alone on its
-row as the sidebar's title. Then a row holds the Search threads field,
-then New thread (New chat in Chat, New thread in Work and Code), the one such
-control in the list (see above), and Home where no rail stands beside it. The
-last holds the list's own controls (the Project scope and the
-view-and-filter control), and takes no room while the list hands it nothing. The list ends with
+pairs the mode switch on the left with compact icon actions on the right
+(Search threads toggle, Home where no rail stands beside it, and New thread —
+New chat in Chat, New thread in Work and Code). Clicking Search threads or
+pressing `thread-search` expands the inline search field directly underneath
+the mode row; leaving or pressing Escape on an empty field collapses it back
+into the header icon so the sidebar stays compact at rest. The scope row holds
+the list's own controls (the Project scope and the view-and-filter control),
+and takes no room while the list hands it nothing. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -3984,13 +3986,12 @@ Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
-**Thread search in the sidebar.** Search threads is the first control of
-the list's head: the first row's field, always shown. It is in use while the
-person is using it (a press on it, the thread-search key, or typing in it) or
-it holds text, until an empty field loses focus; the Project scope and the view
-control keep their own row throughout. Focus that arrives by Tab alone leaves
-it at rest. `thread-search` (Mod+Shift+K
-by default) focuses it and selects its text; while the sidebar is hidden, in
+**Thread search in the sidebar.** Search threads stays tucked behind its
+header toggle icon at rest beside New thread, and expands inline below the
+mode row on click, on `thread-search` (Mod+Shift+K by default), or while it
+holds text; leaving or pressing Escape on an empty field collapses it back
+into the header icon while the Project scope and view control keep their own
+row throughout. While the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
 opens the full search instead. The open, empty field names that key at its
 end where there is room. Off
