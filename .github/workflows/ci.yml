@@ -693,6 +693,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           bubblewrap dbus gnome-keyring libsecret-tools
+          xvfb xdotool imagemagick x11-utils
       # The kernel peer checks on a real path socket: a same-user peer is
       # admitted under SO_PEERPIDFD and under the forced pidfd_open fallback;
       # a bwrap --unshare-all peer, another user (sudo -u nobody) and a
@@ -703,6 +704,9 @@ jobs:
       - env:
           OCTANT_REQUIRE_LINUX_ISOLATION: "1"
         run: bun run --cwd scripts test -- build-desktop-peer-linux.test.ts
+      - env:
+          OCTANT_REQUIRE_HOST_LOCAL_DESKTOP: "1"
+        run: bun run --cwd apps/server test -- src/computerUse/hostLocalDesktopProcess.test.ts
       - env:
           OCTANT_REQUIRE_DESKTOP_PREVIEW_ISOLATION: "1"
         run: bun run --cwd apps/server test -- src/computerUse/desktopPreview.process.test.ts

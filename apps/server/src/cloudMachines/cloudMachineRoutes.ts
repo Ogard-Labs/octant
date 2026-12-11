@@ -24,6 +24,7 @@ export interface CloudMachineRouteDependencies {
   readonly service: Pick<
     CloudMachineService,
     | "view"
+    | "storeCredential"
     | "create"
     | "bindProject"
     | "refresh"
@@ -131,15 +132,20 @@ export function createCloudMachineRouteHandler(dependencies: CloudMachineRouteDe
             reason: change.reason,
             message: change.message ?? MESSAGES[change.reason],
           }
-        : change.kind === "confirm"
+        : change.kind === "credential-stored"
           ? {
-              kind: "cloud-machine-destroy-confirmation",
-              machineId: change.machineId,
-              name: change.name,
-              confirmation: change.confirmation,
-              expiresAt: change.expiresAt,
+              kind: "cloud-machine-credential-stored",
+              credentialReference: change.credentialReference,
             }
-          : { kind: "cloud-machines-updated", view: dependencies.service.view() };
+          : change.kind === "confirm"
+            ? {
+                kind: "cloud-machine-destroy-confirmation",
+                machineId: change.machineId,
+                name: change.name,
+                confirmation: change.confirmation,
+                expiresAt: change.expiresAt,
+              }
+            : { kind: "cloud-machines-updated", view: dependencies.service.view() };
     return json(result, result.kind === "cloud-machines-refused" ? 409 : 200, origin);
   };
 }
@@ -150,6 +156,8 @@ function run(
   principal: CloudMachinePrincipal,
 ): Promise<CloudMachinesChange> | CloudMachinesChange {
   switch (command.kind) {
+    case "store-cloud-machine-credential":
+      return service.storeCredential({ credential: command.credential, principal });
     case "create-cloud-machine":
       return service.create({
         targetId: command.targetId,

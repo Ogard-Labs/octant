@@ -15,6 +15,7 @@ export type FirstPartyPluginComponentId =
   | "board"
   | "second-model-pull-request-reviewer"
   | "bundled-pull-request-guide-writer"
+  | "bundled-boat-cloud-machine"
   | "github-integration"
   | "linear-integration"
   | "azure-arm-integration"
@@ -31,6 +32,10 @@ export const BUNDLED_PULL_REQUEST_GUIDE_WRITER_EXTENSION_ID =
   "10000000-0000-4000-8000-000000000062" as const;
 export const BUNDLED_PULL_REQUEST_GUIDE_WRITER_COMPONENT_ID =
   "bundled-pull-request-guide-writer" as const;
+
+export const BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID =
+  "10000000-0000-4000-8000-000000000063" as const;
+export const BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID = "bundled-boat-cloud-machine" as const;
 
 const digest = (nibble: string) => decodeExtensionContentDigest(`sha256:${nibble.repeat(64)}`);
 
@@ -529,6 +534,42 @@ function bundledPullRequestGuideWriterPlugin(): ExtensionPackageManifest {
 }
 
 /**
+ * Bundled Boat.dev cloud machine target: creates, suspends, resumes and
+ * destroys Ubuntu cloud computers in the person's own Boat.dev account through
+ * the `cloud-machine-target` seam, binding each as a server Project.
+ */
+function bundledBoatCloudMachinePlugin(): ExtensionPackageManifest {
+  return firstPartyManifest({
+    manifestVersion: 1,
+    extensionId: BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID,
+    packageId: "20000000-0000-4000-8000-000000000063",
+    slug: "boat-cloud-machine",
+    displayName: "Boat.dev cloud machines",
+    version: "1.0.0",
+    digest: digest("8"),
+    source: { kind: "bundled", sourceRef: "app:boat-cloud-machine" },
+    provenance: { publisher: "Octant", reviewed: true },
+    license: { kind: "spdx", identifier: "MIT" },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["work", "code"],
+      providerFamilies: [],
+    },
+    declaredCapabilities: ["network", "credentials"],
+    primaryComponentId: BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+    components: [
+      {
+        id: BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+        kind: "cloud-machine-target",
+        displayName: "Boat.dev",
+        declaredCapabilities: ["network", "credentials"],
+      },
+    ],
+    contributions: [],
+  });
+}
+
+/**
  * Every first-party plugin, and whether a person may switch it off in
  * Settings. A switchable plugin starts on and keeps its data while off; the
  * others are core parts of Octant that have no switch.
@@ -546,6 +587,7 @@ function firstPartyPlugins(): ReadonlyArray<FirstPartyPlugin> {
     { manifest: boardPlugin(), switchable: true },
     { manifest: secondModelPullRequestReviewerPlugin(), switchable: true },
     { manifest: bundledPullRequestGuideWriterPlugin(), switchable: true },
+    { manifest: bundledBoatCloudMachinePlugin(), switchable: true },
     { manifest: githubPlugin(), switchable: true },
     { manifest: linearPlugin(), switchable: false },
     { manifest: azurePlugin(), switchable: false },

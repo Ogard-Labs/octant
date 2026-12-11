@@ -5980,3 +5980,84 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
   fireEvent.drop(input, { dataTransfer: nativeFolderTransfer() });
   expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
 });
+
+it("sends the selected disposable desktop lease as computerUseDestination from the Code composer", async () => {
+  const user = userEvent.setup();
+  const leaseA = "90000000-0000-4000-8000-0000000000a1";
+  const leaseB = "90000000-0000-4000-8000-0000000000b2";
+  const sendFollowUp = vi.fn<(...args: ReadonlyArray<unknown>) => Promise<boolean>>(
+    async () => true,
+  );
+  const desktopPaneClient = {
+    request: vi.fn(async () => ({
+      status: "overview" as const,
+      hostScreen: true as const,
+      leases: [
+        {
+          leaseId: leaseA as never,
+          owner: { mode: "code" as const, threadId: String(threadId) },
+          providerId: "e2b" as never,
+          locality: "cloud" as const,
+          billed: true,
+          state: "ready" as const,
+          requestedAt: "2026-12-11T14:00:00.000Z" as never,
+          updatedAt: "2026-12-11T14:00:00.000Z" as never,
+          expiresAt: "2026-12-11T15:00:00.000Z" as never,
+          maximumExpiresAt: "2026-12-11T18:00:00.000Z" as never,
+          idleMinutes: 15,
+        },
+        {
+          leaseId: leaseB as never,
+          owner: { mode: "code" as const, threadId: String(threadId) },
+          providerId: "host-local" as never,
+          locality: "host-local" as const,
+          billed: false,
+          state: "ready" as const,
+          requestedAt: "2026-12-11T14:05:00.000Z" as never,
+          updatedAt: "2026-12-11T14:05:00.000Z" as never,
+          expiresAt: "2026-12-11T15:05:00.000Z" as never,
+          maximumExpiresAt: "2026-12-11T18:05:00.000Z" as never,
+          idleMinutes: 15,
+        },
+      ],
+      providers: [
+        {
+          providerId: "e2b" as never,
+          displayName: "E2B",
+          locality: "cloud" as const,
+          billed: true,
+        },
+        {
+          providerId: "host-local" as never,
+          displayName: "This host",
+          locality: "host-local" as const,
+          billed: false,
+        },
+      ],
+      start: { status: "refused" as const, reason: "lease-limit" as const },
+    })),
+  };
+
+  render(
+    <CodeThreadWorkspace
+      controller={controller({ sendFollowUp })}
+      desktopPaneClient={desktopPaneClient}
+      threadId={threadId}
+    />,
+  );
+
+  const picker = await screen.findByRole("combobox", { name: "Computer destination" });
+  expect(picker).toHaveTextContent("This Mac");
+  await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: "Desktop 2 · This host" }));
+
+  const composer = screen.getByLabelText("Follow-up message");
+  await user.type(composer, "click the second desktop");
+  await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+
+  expect(sendFollowUp).toHaveBeenCalledTimes(1);
+  expect(sendFollowUp.mock.calls[0]?.[15]).toEqual({
+    kind: "desktop-lease",
+    leaseId: leaseB,
+  });
+});

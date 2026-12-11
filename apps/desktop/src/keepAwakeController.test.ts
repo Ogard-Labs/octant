@@ -350,6 +350,30 @@ describe("KeepAwakeController", () => {
     controller.dispose();
   });
 
+  it("backs off polling when policy is never or on battery under on-power", async () => {
+    const power = createFakePower({ onBattery: true });
+    const readWork = vi.fn(async () => makeSnapshot({ keepAwake: "on-power", chat: 1 }));
+    const controller = new KeepAwakeController({
+      powerSaveBlocker: power.powerSaveBlocker,
+      powerMonitor: power.powerMonitor,
+      readWork,
+    });
+
+    controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readWork).toHaveBeenCalledTimes(1);
+
+    // At +5 s and +20 s, inactive policy does not poll at the 5 s cadence.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(readWork).toHaveBeenCalledTimes(1);
+
+    // At +30 s, the inactive poll runs.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readWork).toHaveBeenCalledTimes(2);
+
+    controller.dispose();
+  });
+
   it("tries a failed assertion again while work continues", async () => {
     const power = createFakePower({ refuseStart: true });
     const controller = new KeepAwakeController({

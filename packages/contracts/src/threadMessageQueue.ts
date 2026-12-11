@@ -60,6 +60,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
     attachmentIds: work.attachmentIds,
     extensionSelections: work.extensionSelections,
     computerUseSelection: work.computerUseSelection,
+    computerUseDestination: work.computerUseDestination,
     threadMentionIds: work.threadMentionIds,
     sideChatReturns: work.sideChatReturns,
     fileMentionPaths: work.fileMentionPaths,
