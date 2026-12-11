@@ -442,6 +442,41 @@ export function ThemeAppearanceEditor(props: {
                   value={draft.typography.editor.family}
                 />
               </SettingRow>
+              <SettingRow
+                description="Base text size across navigation, Settings, and transcripts."
+                focused={focusedSetting === "appearance.typography.ui.size"}
+                label="Font size"
+                scope="app"
+                settingId="appearance.typography.ui.size"
+              >
+                <OctantNumberStepper
+                  field
+                  label="Interface typography font size"
+                  max={32}
+                  min={8}
+                  onChange={(size) => setTypography("ui", { size })}
+                  suffix="px"
+                  value={draft.typography.ui.size}
+                />
+              </SettingRow>
+              {runsOnMac() ? (
+                <SettingRow
+                  description="Smooth, even edges on text."
+                  more="Off draws the system's fuller, grainier strokes."
+                  focused={focusedSetting === "appearance.typography.smoothing"}
+                  label="Smooth text"
+                  scope="app"
+                  settingId="appearance.typography.smoothing"
+                >
+                  <OctantSwitch
+                    checked={smoothText}
+                    label="Smooth text"
+                    onCheckedChange={(value) =>
+                      void theme.applyPatch({ fontSmoothing: value ? "on" : "off" })
+                    }
+                  />
+                </SettingRow>
+              ) : null}
             </div>
           </SettingsSection>
           <SettingsSection

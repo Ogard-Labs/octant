@@ -298,6 +298,19 @@ describe("ThemeAppearanceEditor", () => {
         },
       },
     });
+
+    const sizeField = screen.getByRole("spinbutton", { name: "Interface typography font size" });
+    await user.clear(sizeField);
+    await user.type(sizeField, "15");
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        ui: {
+          ...DEFAULT_THEME_SETTINGS.typography.ui,
+          size: 15,
+        },
+      },
+    });
   });
 
   it("offers the Octant appearance pack while that plugin is effective", async () => {

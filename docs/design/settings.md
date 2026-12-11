@@ -46,9 +46,9 @@ by one vertical hairline from a centered 760px reading column without an inset
 outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
 illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
 active selection, full-fill Accent and custom seed swatches with hex readouts
-and one-click Reset, quick-access **UI font** and **Code font** pickers under
-**Fonts** (live-synced with Settings › Text), and a one-click Start-screen
-backdrop toggle; Sidebar's
+and one-click Reset, quick-access **UI font**, **Code font**, **Font size**,
+and macOS **Smooth text** controls under **Fonts** (live-synced with Settings ›
+Text), and a one-click Start-screen backdrop toggle; Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
 The rail names each group of pages with a quiet label and
@@ -75,8 +75,8 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, UI and code font pickers, accessibility, and theme
-import and export;
+scheme, the window's glass, UI and code font pickers with base size and macOS
+Smooth text, accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
