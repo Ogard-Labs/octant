@@ -1025,10 +1025,20 @@ service stays out of scope
   id (`@octant/plugin-host/cloud-machine-targets`). A target is never offered
   to a thread in any mode, and no stored package may run one until a launch
   class confines a process that needs a cloud provider's network.
-- **Credentials stay in the broker.** The cloud credential is a credential
-  broker reference. For each act the host resolves it to a handle scoped to
-  that target and act; the target names the handle and never sees the value.
-  The journal records the reference, never a value or a handle.
+- **Credentials stay in the broker.** The cloud credential lives in its own
+  credential broker namespace (`cloud-machine-credential`, served on
+  `/v1/cloud-machine-credentials/*` under its own OS keyring service/attribute,
+  isolated from model providers, desktop providers, and every other secret). A
+  person can paste an API key into the Create form
+  (`store-cloud-machine-credential`), which stores it in the broker and returns
+  an opaque reference, or reuse an existing reference. For each act the host
+  resolves that reference to a purpose-scoped handle (`CloudCredentialHandle`)
+  valid only for that target and act and revokes it as soon as the act
+  finishes; the target reaches its provider only through the host's
+  capability-scoped HTTPS port (`CloudMachineHttpsPort`), which checks the
+  target's declared hosts before reading any handle, attaches the secret
+  header, refuses redirects, and bounds time and bytes. The target never sees
+  the secret value, and the journal records only the reference.
 - **Every act is the person's.** Creating, binding, refreshing, suspending,
   resuming and destroying are the person's acts at a local window or a device
   the host's own person paired (`/api/cloud-machines`; built under
@@ -1061,13 +1071,17 @@ service stays out of scope
 - **The list is bounded.** The view lists every live machine (at most 32)
   and only the 16 most recent destroyed machines and refused creations; older
   settled ones stay in the journal.
-- **Binding.** A created machine's endpoint is registered as a server
-  (Read-only profile, the person's SSH agent), or the person's existing
-  registration at the same address and login is reused, and the Project is
-  bound through the catalog's own folder check. A refused binding leaves the
-  machine created and on record; the person binds again
-  (`bind-cloud-machine-project`) or destroys it. Destroying leaves the Project
-  and server registration for the person to remove.
+- **Binding and per-machine SSH keys.** When the credential broker's `ssh-key`
+  namespace is available, Octant mints a dedicated `octant-key` Ed25519 key
+  pair for the machine before creation, passes its public line (`sshPublicKey`)
+  to the target on `create` (and again on `resume`), registers the server under
+  that key (`signIn: "octant-key"`), and deletes the key if creation is refused
+  or once the machine is confirmed destroyed. Otherwise, or when reusing an
+  existing registration at the same address and login, the person's SSH agent
+  signs the login. The Project is bound through the catalog's own folder check.
+  A refused binding leaves the machine created and on record; the person binds
+  again (`bind-cloud-machine-project`) or destroys it. Destroying leaves the
+  Project and server registration for the person to remove.
 - **State on the Project.** The server Project catalog shows the machine
   behind a Project and the state its provider last reported (`cloudMachine`
   on the catalog entry). Octant never claims a state or a cost it did not
@@ -1113,10 +1127,10 @@ service stays out of scope
   whether its key is pinned) with Refresh, Suspend, Resume, Bind Project and
   Destroy, Destroy asking the host's one-time confirmation in a dialog, and
   a Create form for an offered target (name, Project kind, folder, image,
-  size, region, the credential broker reference and an optional setup
-  script). The section is absent when no target is offered and no live
-  machine is on record, and when the host refuses the list, as it does for a
-  restricted device; every act is still the host's to refuse.
+  size, region, a cloud account API key or saved credential reference, and an
+  optional setup script). The section is absent when no target is offered and
+  no live machine is on record, and when the host refuses the list, as it does
+  for a restricted device; every act is still the host's to refuse.
 
 _Rationale:_ creation is journaled first because the failure that matters is
 a paid machine nobody knows about; a refused or uncertain creation still
@@ -1126,12 +1140,8 @@ cannot stand in for the person's answer.
 
 **Not built yet** (next slice):
 
-- The first real target plugin for one cloud provider, with the launch class
-  that confines it, its credential broker namespace and the person's
-  credential setup (the Create form takes a broker reference until then).
-  With no target plugin, the screen stays absent.
-- A key Octant makes for each machine (`octant-key` sign-in), installed at
-  creation.
+- The first real target plugin for one cloud provider, and a launch class that
+  confines third-party stored packages needing a cloud provider's network.
 - Waking a suspended machine when the person opens its Project.
 
 ## Person-operated dev-server previews

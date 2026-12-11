@@ -171,6 +171,7 @@ export async function runWindowsForeground(
         undefined,
         store("web-search-credential"),
         store("thread-secret-credential"),
+        store("cloud-machine-credential"),
       );
       phase = "imports";
       // Server/native persistence imports follow the actual native owner claim.
