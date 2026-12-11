@@ -2846,4 +2846,76 @@ describe("attaching to a running process", () => {
 
     await test.ask(sessionId, { kind: "stop" });
   });
+
+  it("refuses attach without launching the adapter when the thread leaves Full access during target inspection", async () => {
+    const uid = process.getuid?.() ?? 501;
+    let releaseInspect: (() => void) | undefined;
+    let markInspectEntered: (() => void) | undefined;
+    const inspectEntered = new Promise<void>((resolve) => {
+      markInspectEntered = resolve;
+    });
+    const inspectGate = new Promise<void>((resolve) => {
+      releaseInspect = resolve;
+    });
+
+    let targetPath = "";
+    let checkoutPath = "";
+    const inspector: DebugAttachTargetInspector = {
+      inspectProcess: async (pid) => {
+        markInspectEntered?.();
+        await inspectGate;
+        return {
+          status: "inspected",
+          currentUid: uid,
+          process: {
+            pid,
+            parentPid: 8000,
+            uid,
+            realUid: uid,
+            executablePath: process.execPath,
+            commandLine: [process.execPath, targetPath],
+            cwd: checkoutPath,
+          },
+          processTable: new Map<number, number>([
+            [1, 0],
+            [8000, 1],
+            [pid, 8000],
+          ]),
+          octantRootPids: new Set<number>(),
+          octantServerPids: new Set<number>(),
+          octantListeningPorts: new Set<number>(),
+        };
+      },
+      inspectLoopbackPort: async () => ({ status: "not-found" }),
+    };
+
+    const test = await host(passthrough, { attachInspector: inspector });
+    await test.install(
+      adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-reauth" }),
+    );
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    checkoutPath = test.checkout;
+    targetPath = join(test.checkout, "src", "main.js");
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    const attaching = test.service.attach(test.caller(), {
+      threadId: test.thread().id,
+      checkoutId: test.thread().checkoutId,
+      adapter: adapterId,
+      target: { kind: "process", processId: 8010 },
+      breakpoints: [],
+    });
+
+    await inspectEntered;
+    // Thread downgrades out of Full access while inspection is in flight and sweep() sees no session yet.
+    test.threads[0] = { ...test.thread(), executionPolicy: "plan" };
+    await test.service.sweep();
+    releaseInspect?.();
+
+    expect(await attaching).toEqual({ status: "refused", reason: "plan-read-only" });
+    expect(test.service.running).toBe(0);
+    expect(test.launches()).toBe(0);
+    expect(test.journal.sessions()).toEqual([]);
+  });
 });

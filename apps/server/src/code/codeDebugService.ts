@@ -835,24 +835,32 @@ export class CodeDebugService {
     }
   }
 
-  async #attachNow(
+  #authorizeAttach(
     caller: CodeDebugCaller,
     request: CodeDebugAttachRequest,
-  ): Promise<CodeDebugAttachResult> {
-    if (this.#closed) return { status: "failed", reason: "launch-failed" };
+  ):
+    | { readonly status: "refused"; readonly reason: CodeDebugRefusalReason }
+    | {
+        readonly status: "authorized";
+        readonly authorized: Extract<Authorized, { status: "authorized" }>;
+        readonly adapter: CodeDebugAdapterComponent;
+        readonly attachBody: Readonly<Record<string, unknown>>;
+        readonly launchAttach: NonNullable<CodeDebugServiceOptions["processes"]["launchAttach"]>;
+      } {
     if (caller.principal !== "agent" && !actsAsHostPerson(caller.principal)) {
       return refused("local-host-required");
     }
     const authorized = this.#authorize(caller, request.threadId, request.checkoutId);
     if (authorized.status === "refused") return authorized;
-    const { thread, checkout } = authorized;
+    const { thread } = authorized;
     if (this.#platform !== "macos" && this.#platform !== "linux") {
       return refused("unsupported-platform");
     }
     if (thread.executionPolicy === "plan") return refused("plan-read-only");
     if (thread.executionPolicy !== "full-access") return refused("full-access-required");
     const sandbox = sandboxToolPolicy() ?? activeSandboxPolicy(String(thread.id));
-    if (sandbox !== undefined || this.#processes.launchAttach === undefined) {
+    const launchAttach = this.#processes.launchAttach;
+    if (sandbox !== undefined || launchAttach === undefined) {
       return refused("confinement-unavailable");
     }
     const adapter = this.#adapters().find(
@@ -866,6 +874,17 @@ export class CodeDebugService {
         ? attachDeclaration.processArguments
         : attachDeclaration.portArguments;
     if (attachBody === undefined) return refused("attach-unsupported");
+    return { status: "authorized", authorized, adapter, attachBody, launchAttach };
+  }
+
+  async #attachNow(
+    caller: CodeDebugCaller,
+    request: CodeDebugAttachRequest,
+  ): Promise<CodeDebugAttachResult> {
+    if (this.#closed) return { status: "failed", reason: "launch-failed" };
+    const initialAuth = this.#authorizeAttach(caller, request);
+    if (initialAuth.status === "refused") return initialAuth;
+    const { authorized } = initialAuth;
 
     const extraForbiddenPids = this.#activeAdapterPids();
     let inspectedProcess: ObservedDebugAttachProcess;
@@ -930,6 +949,16 @@ export class CodeDebugService {
     if (resolvedProgram === undefined) return refused("target-prohibited");
 
     if (this.#closed) return { status: "failed", reason: "launch-failed" };
+    // Re-read current thread/confinement/adapter authority after async target
+    // inspection and path resolution: if the thread left Full access while I/O
+    // was in flight, sweep() saw no session record yet.
+    const reauthorized = this.#authorizeAttach(caller, request);
+    if (reauthorized.status === "refused") return reauthorized;
+    const {
+      authorized: { thread, checkout },
+      adapter,
+      attachBody,
+    } = reauthorized;
     if ([...this.#sessions.values()].some((record) => sameThread(record, thread.id))) {
       return { status: "busy", reason: "thread-has-session" };
     }
@@ -983,6 +1012,12 @@ export class CodeDebugService {
       this.#sessions.delete(String(sessionId));
       return { status: "failed", reason: "launch-failed" };
     }
+    const preLaunchAuth = this.#authorizeAttach(caller, request);
+    if (preLaunchAuth.status === "refused") {
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return preLaunchAuth;
+    }
 
     const started = this.#records.started(
       {
@@ -1012,7 +1047,7 @@ export class CodeDebugService {
       return { status: "failed", reason: "launch-failed" };
     }
 
-    const launchPromise = this.#processes.launchAttach({
+    const launchPromise = preLaunchAuth.launchAttach({
       sessionId: String(sessionId),
       executable,
       installRoot: adapter.installRoot,
@@ -1041,6 +1076,11 @@ export class CodeDebugService {
     if (record.ending !== undefined || this.#closed) {
       await this.#end(record, "host-shutdown");
       return { status: "failed", reason: "launch-failed" };
+    }
+    const postLaunchAuth = this.#authorizeAttach(caller, request);
+    if (postLaunchAuth.status === "refused") {
+      await this.#end(record, "network-changed");
+      return postLaunchAuth;
     }
     const connection = this.#connect(record, outcome.process, "attach-session");
     const ready = await this.#handshakeAttach(
