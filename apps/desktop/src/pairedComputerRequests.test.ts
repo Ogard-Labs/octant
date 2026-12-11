@@ -6,8 +6,21 @@ import {
   ListenerTrustRefused,
   ListenerUnreachable,
 } from "@octant/client-runtime/remote-listener-trust";
-import { MAX_WORK_ATTACHMENT_BYTES, decodeRelayAddress } from "@octant/contracts";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
+import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
+import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createHostControlClient } from "@octant/client-runtime/host-control-client";
+import { createPairedProviderUsageLimits } from "@octant/client-runtime/paired-provider-usage-limits";
+import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
+import {
+  MAX_WORK_ATTACHMENT_BYTES,
+  decodeAggregateVersion,
+  decodeCodePlannerProposalId,
+  decodeProviderInstance,
+  decodeRelayAddress,
+} from "@octant/contracts";
+import { MAX_CODE_ATTACHMENT_BYTES, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeHostId } from "@octant/contracts/host";
+import { decodeProjectId } from "@octant/contracts/projects";
 import {
   installPairedComputerIpcHandlers,
   PAIRED_COMPUTER_CHANNELS,
@@ -374,6 +387,9 @@ describe("a window's request to a paired computer", () => {
         "POST /api/code/commands",
         "POST /api/code/evidence/batch",
         "PUT /api/code/evidence",
+        "POST /api/code/cleaned-up-worktrees/restore",
+        "GET /api/code/planner/:id",
+        "POST /api/code/planner/proposals/commands",
         "GET /api/projects/bootstrap",
         "POST /api/folders/browse",
         "POST /api/folders/select",
@@ -383,11 +399,14 @@ describe("a window's request to a paired computer", () => {
         "POST /api/projects/repository-bootstrap/land-files",
         "POST /api/projects/commands",
         "GET /api/providers/bootstrap",
+        "GET /api/provider-usage-limits",
         "POST /api/providers/commands",
         "POST /api/host-control/update",
+        "GET /api/host-control/thread-retention",
         "GET /api/pending-requests",
         "GET /api/active-work",
         "POST /api/extensions/tool-approvals",
+        "POST /api/thread-secrets/paired",
         "POST /api/hub/guest",
       ],
     );
@@ -1111,5 +1130,257 @@ describe("reaching a paired computer through its hub when away", () => {
       path: "/api/host-control/update",
     });
     expect(getRefused.answer.status).toBe("refused");
+  });
+
+  it("carries paired secret cards, usage limits, worktree restore, thread-retention reads, and coordinator proposals", async () => {
+    const pins = pinsWith([ORIGIN]);
+    const projectId = decodeProjectId("a1b2c3d4-0000-4000-8000-000000000010");
+    const threadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000011");
+    const proposalId = decodeCodePlannerProposalId("a1b2c3d4-0000-4000-8000-000000000012");
+    const hostId = decodeHostId("a1b2c3d4-0000-4000-8000-000000000013");
+    const instanceId = "a1b2c3d4-0000-4000-8000-000000000014";
+    const reached: Array<{ readonly method: string; readonly path: string }> = [];
+
+    const pairedFetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      const rawHeaders = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+      );
+      // Mirror createRemoteProductFetch: no local window capability leaves this computer.
+      rawHeaders.delete("x-octant-window-capability");
+      const headers: Record<string, string> = {};
+      rawHeaders.forEach((value, name) => {
+        headers[name] = value;
+      });
+      const answer = await requestPairedComputer({
+        request: {
+          origin: ORIGIN,
+          method,
+          path: `${url.pathname}${url.search}`,
+          headers,
+          ...(init?.body === undefined || init.body === null ? {} : { body: init.body }),
+        },
+        pins,
+        fetchFor: () => async (target, requestInit) => {
+          const targetUrl = new URL(String(target));
+          const reqMethod = requestInit?.method ?? "GET";
+          reached.push({ method: reqMethod, path: targetUrl.pathname });
+          if (reqMethod === "POST" && targetUrl.pathname === "/api/thread-secrets/paired") {
+            const payload = JSON.parse(new TextDecoder().decode(requestInit?.body as Uint8Array));
+            if (payload.kind === "list") {
+              return Response.json({ requests: [], active: [] });
+            }
+            return Response.json({ status: "accepted" });
+          }
+          if (reqMethod === "GET" && targetUrl.pathname === "/api/provider-usage-limits") {
+            return Response.json({
+              version: 1,
+              refreshedAt: "2026-12-11T12:00:00.000Z",
+              entries: [
+                {
+                  providerInstanceId: instanceId,
+                  source: "provider-runtime",
+                  observedAt: "2026-12-11T12:00:00.000Z",
+                  status: "unavailable",
+                  reason: "unsupported",
+                },
+              ],
+            });
+          }
+          if (reqMethod === "GET" && targetUrl.pathname === "/api/providers/bootstrap") {
+            return Response.json({
+              instances: [
+                decodeProviderInstance({
+                  id: instanceId,
+                  driverKind: "codex",
+                  displayName: "Codex",
+                  enabled: true,
+                  environmentPolicy: "inherit-host",
+                  configuration: { kind: "codex-cli", binaryPath: "/usr/bin/codex" },
+                  version: 1,
+                  createdAt: "2026-12-11T12:00:00.000Z",
+                  updatedAt: "2026-12-11T12:00:00.000Z",
+                }),
+              ],
+              defaults: { permissionPersistence: "current-session", version: 0 },
+              observedStates: [],
+            });
+          }
+          if (
+            reqMethod === "POST" &&
+            targetUrl.pathname === "/api/code/cleaned-up-worktrees/restore"
+          ) {
+            return Response.json({
+              kind: "cleaned-up-worktree-restored",
+              threadId,
+            });
+          }
+          if (reqMethod === "GET" && targetUrl.pathname === "/api/host-control/thread-retention") {
+            return Response.json({ windows: [], tombstones: [] });
+          }
+          if (reqMethod === "GET" && targetUrl.pathname === `/api/code/planner/${projectId}`) {
+            return Response.json({
+              designation: {
+                kind: "designated",
+                projectId,
+                plannerThreadId: threadId,
+                designatedAt: "2026-12-11T12:00:00.000Z",
+              },
+              designationVersion: 1,
+              proposals: [],
+            });
+          }
+          if (
+            reqMethod === "POST" &&
+            targetUrl.pathname === "/api/code/planner/proposals/commands"
+          ) {
+            return Response.json({
+              status: "declined",
+              proposal: {
+                id: proposalId,
+                projectId,
+                plannerThreadId: threadId,
+                title: "Investigate flaky test",
+                intent: "Check the timing failure",
+                proposedAt: "2026-12-11T12:00:00.000Z",
+                status: "declined",
+                resolvedAt: "2026-12-11T12:01:00.000Z",
+              },
+            });
+          }
+          return Response.json({ error: "unexpected" }, { status: 404 });
+        },
+      });
+      if (answer.status !== "answered") {
+        throw new Error(`Paired computer request ${answer.status}: ${answer.message}`);
+      }
+      return new Response(new Uint8Array(answer.body), {
+        status: answer.httpStatus,
+        headers: answer.headers.map(([name, value]): [string, string] => [name, value]),
+      });
+    };
+
+    const secretsClient = createPairedThreadSecretsClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: pairedFetch,
+    });
+    await expect(secretsClient.read(String(threadId))).resolves.toEqual({
+      requests: [],
+      active: [],
+    });
+    await expect(
+      secretsClient.answer(String(threadId), {
+        id: "a1b2c3d4-0000-4000-8000-000000000015",
+        action: "decline",
+      }),
+    ).resolves.toEqual({ status: "accepted" });
+
+    const readLimits = createPairedProviderUsageLimits({
+      registry: {
+        list: async () => [
+          {
+            hostId,
+            displayName: "Studio Mac",
+            kind: "remote",
+            origin: ORIGIN,
+            enabled: true,
+          },
+        ],
+      },
+      transports: {
+        get: () => ({
+          hostId,
+          displayName: "Studio Mac",
+          kind: "remote",
+          origin: ORIGIN,
+          state: { kind: "ready", hostId: String(hostId), displayName: "Studio Mac" },
+        }),
+        remoteTransportFor: () => ({
+          hostId,
+          authenticatedFetch: ({ method, path, signal }) =>
+            pairedFetch(new URL(path, ORIGIN).toString(), {
+              method,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+        }),
+      },
+    });
+    const limits = await readLimits();
+    expect(limits).toHaveLength(1);
+    expect(limits[0]?.accounts).toHaveLength(1);
+    expect(limits[0]?.accounts[0]?.displayName).toBe("Codex · Studio Mac");
+
+    const worktrees = createArchivedWorktreesClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: pairedFetch,
+      windowCapability: "",
+    });
+    await expect(worktrees.restore(threadId)).resolves.toEqual({
+      kind: "cleaned-up-worktree-restored",
+      threadId,
+    });
+
+    const hostControl = createHostControlClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: pairedFetch,
+      windowCapability: "",
+    });
+    await expect(hostControl.readThreadRetention()).resolves.toEqual({
+      windows: [],
+      tombstones: [],
+    });
+
+    const code = createCodeClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: pairedFetch,
+      windowCapability: "",
+      threadEvents: "poll",
+    });
+    expect(code.readPlanner).toBeDefined();
+    expect(code.executePlannerProposal).toBeDefined();
+    if (code.readPlanner === undefined || code.executePlannerProposal === undefined) {
+      throw new Error("Code client omitted planner methods.");
+    }
+    await expect(code.readPlanner(projectId)).resolves.toMatchObject({
+      designation: { kind: "designated", projectId, plannerThreadId: threadId },
+      proposals: [],
+    });
+    await expect(
+      code.executePlannerProposal({
+        kind: "decline-planner-work-proposal",
+        proposalId,
+        expectedVersion: decodeAggregateVersion(1),
+      }),
+    ).resolves.toMatchObject({
+      status: "declined",
+      proposal: { id: proposalId, status: "declined" },
+    });
+
+    expect(reached).toEqual([
+      { method: "POST", path: "/api/thread-secrets/paired" },
+      { method: "POST", path: "/api/thread-secrets/paired" },
+      { method: "GET", path: "/api/provider-usage-limits" },
+      { method: "GET", path: "/api/providers/bootstrap" },
+      { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
+      { method: "GET", path: "/api/host-control/thread-retention" },
+      { method: "GET", path: `/api/code/planner/${projectId}` },
+      { method: "POST", path: "/api/code/planner/proposals/commands" },
+    ]);
+
+    // Sibling methods, non-UUID planner IDs, and administrative mutations stay refused.
+    for (const refused of [
+      { method: "GET", path: "/api/thread-secrets/paired" },
+      { method: "POST", path: "/api/provider-usage-limits/refresh", body: "{}" },
+      { method: "GET", path: "/api/code/cleaned-up-worktrees" },
+      { method: "POST", path: "/api/host-control/thread-retention", body: "{}" },
+      { method: "POST", path: "/api/host-control/thread-purge", body: "{}" },
+      { method: "GET", path: "/api/code/planner/not-a-uuid" },
+      { method: "POST", path: "/api/code/planner/commands", body: "{}" },
+    ]) {
+      const result = await ask({ origin: ORIGIN, ...refused }, { pins });
+      expect(result.answer.status, `${refused.method} ${refused.path}`).toBe("refused");
+      expect(result.fetchFor).not.toHaveBeenCalled();
+    }
   });
 });

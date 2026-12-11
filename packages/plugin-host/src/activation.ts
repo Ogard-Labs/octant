@@ -100,24 +100,21 @@ export function isExtensionComponentModeSafe(
 }
 
 /**
- * Whether a host may ever run a stored component's process. Only macOS
- * confines one (deny-default Seatbelt with no network, exec, or fork). A
- * stored provider-driver component is an outside driver, which Linux also
- * runs, unconfined and labelled ({@link outsideDriverHostLaunch}). Any other
- * component with a process, and every component on Windows, is
- * `host-prohibited` rather than started unconfined.
+ * Whether a host may ever run a stored component's process. macOS (Seatbelt)
+ * and Linux (Bubblewrap + process-deny seccomp) confine stored component
+ * processes (no network, exec, or fork for worker/driver classes; scoped
+ * filesystem and optional host allow-list proxy for plugin MCP servers).
+ * Windows has no extension-process confinement yet, so every stored executable
+ * component is `host-prohibited` there rather than started unconfined.
  */
 export function isExtensionComponentHostAdmitted(
   platform: string,
   component: ExtensionComponent,
 ): boolean {
-  // A cloud machine target calls a cloud provider on the person's account, and
-  // no launch class yet confines a process that needs that network reach, so
-  // no platform runs one from a stored package. Pull request reviewer and
-  // guide writer plugins likewise have no out-of-process confined worker
-  // launch class yet.
+  // Pull request reviewer and guide writer plugins have no out-of-process
+  // confined worker launch class yet, so no platform runs them from a stored
+  // package.
   if (
-    component.kind === "cloud-machine-target" ||
     component.kind === "pull-request-reviewer" ||
     component.kind === "pull-request-guide-writer"
   ) {
@@ -126,26 +123,27 @@ export function isExtensionComponentHostAdmitted(
   if (component.kind === "provider-driver") {
     return outsideDriverHostLaunch(platform) !== "prohibited";
   }
-  return component.kind !== "canvas-export-target" || isOutsideDriverHostConfined(platform);
+  return (
+    (component.kind !== "canvas-export-target" && component.kind !== "cloud-machine-target") ||
+    isOutsideDriverHostConfined(platform)
+  );
 }
 
 /** Whether this platform confines an outside provider driver's process. */
 export function isOutsideDriverHostConfined(platform: string): boolean {
-  return platform === "darwin";
+  return platform === "darwin" || platform === "linux";
 }
 
 /**
  * How this platform runs an outside provider driver's process. macOS confines
- * it under the driver profile. Linux has no extension-process confinement, and
- * a driver the person installed, trusted and enabled runs there without one,
- * which its provider row says (maintainer decision, 2026-11-16). Windows runs
- * none.
+ * it under Seatbelt and Linux confines it under Bubblewrap with process-deny
+ * seccomp. Windows has no extension-process confinement and runs none.
  */
 export type OutsideDriverHostLaunch = "confined" | "unconfined" | "prohibited";
 
 export function outsideDriverHostLaunch(platform: string): OutsideDriverHostLaunch {
   if (isOutsideDriverHostConfined(platform)) return "confined";
-  return platform === "linux" ? "unconfined" : "prohibited";
+  return "prohibited";
 }
 
 export interface ExtensionActivationContext extends ExtensionActivationState {
@@ -242,6 +240,41 @@ export function resolveOutsideDriverActivation(input: {
     modeAllowed: (["chat", "work", "code"] as const).every((mode) =>
       isExtensionComponentModeSafe(mode, component),
     ),
+    projectAllowed: true,
+    threadAllowed: true,
+    catalogCurrent: true,
+  });
+}
+
+/**
+ * Whether a stored third-party `cloud-machine-target` component is effective at
+ * host scope. Cloud machines are host-level person acts (never offered to any
+ * thread), so mode/project/thread scoping does not apply; confinement is
+ * mandatory, so only platforms that confine the worker (`darwin`, `linux`) admit one.
+ */
+export function resolveStoredCloudMachineTargetActivation(input: {
+  readonly platform: string;
+  readonly packageState: ExtensionPackageState;
+  readonly componentId: string;
+  readonly compatible?: boolean;
+}): ExtensionEffectiveState {
+  const componentState = input.packageState.components.find(
+    (candidate) => String(candidate.component.id) === input.componentId,
+  );
+  if (
+    input.packageState.source.kind === "bundled" ||
+    componentState === undefined ||
+    componentState.component.kind !== "cloud-machine-target" ||
+    componentState.component.cloudMachineTarget === undefined ||
+    !componentState.activation.installed
+  ) {
+    return { kind: "blocked", reason: "not-installed" };
+  }
+  return resolveExtensionActivation({
+    ...componentState.activation,
+    compatible: (input.compatible ?? true) && componentState.activation.compatible,
+    hostAllowed: isExtensionComponentHostAdmitted(input.platform, componentState.component),
+    modeAllowed: true,
     projectAllowed: true,
     threadAllowed: true,
     catalogCurrent: true,

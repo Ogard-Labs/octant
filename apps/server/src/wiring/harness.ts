@@ -57,7 +57,10 @@ import { Schema } from "effect";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ResearchRouter } from "../chat/research/researchRouter";
 import { WebSearchSettingsService } from "../webSearch/webSearchSettingsService";
-import { makeWebSearchCredentialBrokerClient } from "../providers/credentialBrokerClient";
+import {
+  makeCloudMachineCredentialBrokerClient,
+  makeWebSearchCredentialBrokerClient,
+} from "../providers/credentialBrokerClient";
 import { ThreadWorkService } from "../chat/threadWorkService";
 import {
   codeTurnAutoApproveReader,
@@ -144,13 +147,25 @@ import {
   type ServerResourceRead,
 } from "../serverProjects/serverResources";
 import { createServerProjectRouteHandler } from "../serverProjects/serverProjectRoutes";
+import { BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID } from "@octant/plugin-host/first-party-plugins";
+import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
+import {
+  BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+  BOAT_CLOUD_MACHINE_HOSTS,
+  BOAT_CLOUD_MACHINE_TARGET_ID,
+  createBoatCloudMachineTarget,
+} from "../plugins/boatCloudMachine/boatCloudMachineTarget";
+import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { CloudMachineService } from "../cloudMachines/cloudMachineService";
+import { createCloudMachineCredentialHandles } from "../cloudMachines/cloudMachineHttpsPort";
+import { cloudMachinePluginTargets } from "../cloudMachines/cloudMachinePluginTargets";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
+import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
 import { resolveRuntimeProject } from "./runtimeNetwork";
-import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
+import { openKeptKeyAgentForServer } from "../shield/keptKeyServerConnection";
 import { RuntimeRemoteCommands } from "../shield/runtimeRemoteCommands";
 import { readRunbookFile, ShieldServerStore } from "../shield/shieldServerStore";
 import { discoverLocalSshSetup, resolvePersonSshAgent } from "../shield/sshHostDiscovery";
@@ -193,8 +208,10 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkspaceWiring, "contextHarness" | "goalService"> &
   Pick<
     ProvidersWiring,
+    | "cloudMachineWorkerOptions"
     | "configuredDriverOptions"
     | "effectiveSkills"
+    | "extensionApiService"
     | "nativeHarnessLeadFallback"
     | "nativeHarnessProviderSearchGrants"
     | "nativeHarnessTranscripts"
@@ -210,6 +227,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "serverConnection"
     | "serverProjectStore"
     | "serverRegistry"
+    | "serverSshKeys"
     | "shieldHolder"
     | "nativeHarnessApprovals"
     | "nativeHarnessQuestions"
@@ -243,10 +261,12 @@ export function wireHarness(deps: HarnessDependencies) {
     safeNetworkStore,
     agentRunInteractions,
     cloudMachineServers,
+    cloudMachineWorkerOptions,
     serverAttachmentCleanup,
     serverConnection,
     serverProjectStore,
     serverRegistry,
+    serverSshKeys,
     codeBoardEventStore,
     codeEvidence,
     codeParentActiveTurn,
@@ -254,6 +274,7 @@ export function wireHarness(deps: HarnessDependencies) {
     configuredDriverOptions,
     contextHarness,
     contributeChildTools,
+    extensionApiService,
     externalContentIngestionStore,
     goalService,
     nativeHarnessApprovals,
@@ -294,14 +315,6 @@ export function wireHarness(deps: HarnessDependencies) {
       persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       mode,
     );
-  // The keys Octant keeps for servers that sign in with one, in the broker.
-  const serverSshKeys =
-    options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-      ? undefined
-      : makeServerSshKeysBrokerClient({
-          url: options.credentialBrokerUrl,
-          token: options.credentialBrokerToken,
-        });
 
   // Octant Shield's server registry: SSH to these servers is judged by their
   // profiles, and every remote command a harness shell runs is recorded.
@@ -346,6 +359,7 @@ export function wireHarness(deps: HarnessDependencies) {
     address: (projectId) => {
       const project = serverProjectStore.project(projectId);
       const address = serverProjectStore.addressOf(projectId);
+      const registered = serverProjectStore.serverOf(projectId);
       if (project === undefined || address.kind !== "address") return undefined;
       return {
         server: address.server,
@@ -354,12 +368,19 @@ export function wireHarness(deps: HarnessDependencies) {
           project.folder,
           project.boundAt,
           address.server,
+          registered?.signIn ?? "ssh-agent",
         ]),
       };
     },
     ownerCurrent: (owner) =>
       windowAuthorityStore.listWindowIds().some((id) => String(id) === owner),
     agentSocket: sshAgentSocket,
+    openKeptKeyAgent: (server) =>
+      openKeptKeyAgentForServer({
+        server,
+        servers: () => shieldServerStore.servers(),
+        keys: serverSshKeys,
+      }),
     pinnedKnownHosts: (server) => serverConnection.pinnedKnownHostsFile(server),
     refuses: (server) => serverConnection.refusal(server),
     record: (record, principal) => serverProjectStore.recordPreview(record, principal),
@@ -387,17 +408,87 @@ export function wireHarness(deps: HarnessDependencies) {
   });
   // Machines in the person's own cloud account, each bound as a server
   // Project. Targets arrive only from cloud machine target plugins the person
-  // installed, trusted and enabled; no such plugin ships and no stored package
-  // may run one yet, so the list is empty and nothing is created. Octant runs
-  // no machines of its own to fall back to.
+  // installed, trusted and enabled; Octant runs no machines of its own to fall
+  // back to.
+  const cloudMachineCredentials =
+    options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+      ? undefined
+      : makeCloudMachineCredentialBrokerClient({
+          url: options.credentialBrokerUrl,
+          token: options.credentialBrokerToken,
+        });
+  const cloudMachineHandles =
+    cloudMachineCredentials === undefined
+      ? undefined
+      : createCloudMachineCredentialHandles({
+          store: cloudMachineCredentials,
+          uuid: randomUUID,
+        });
+  const boatCloudMachineTarget =
+    cloudMachineHandles === undefined
+      ? undefined
+      : createBoatCloudMachineTarget({
+          https: cloudMachineHandles.createPort({
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            hosts: () => BOAT_CLOUD_MACHINE_HOSTS,
+          }),
+          idempotencyKey: randomUUID,
+        });
   const cloudMachines = new CloudMachineService({
     journal: persistence.journal,
     personActor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     now: Date.now,
-    targets: () => [],
-    credentialHandle: async () => undefined,
+    targets: () => {
+      if (cloudMachineHandles === undefined) return [];
+      const bundled =
+        boatCloudMachineTarget === undefined
+          ? []
+          : [
+              {
+                targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+                displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+                facts: {
+                  installed: true,
+                  trusted: true,
+                  enabled: isFirstPartyIntegrationEffective(
+                    extensionApiService.snapshot(),
+                    BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+                    { missingRow: "effective" },
+                  ),
+                },
+                target: boatCloudMachineTarget,
+              },
+            ];
+      const appVersion = options.version ?? "0.0.0-dev";
+      const plugins = cloudMachinePluginTargets({
+        worker: cloudMachineWorkerOptions,
+        handles: cloudMachineHandles,
+        snapshot: () => extensionApiService.snapshot(),
+        compatibility: (packageState) =>
+          isExtensionCompatibilityCompatible(
+            packageState.compatibility,
+            appVersion,
+            cloudMachineWorkerOptions.platform,
+          ),
+      });
+      return offeredCloudMachineTargets([...bundled, ...plugins]);
+    },
+    credentialHandle: async (input) => cloudMachineHandles?.issue(input),
+    ...(cloudMachineHandles === undefined
+      ? {}
+      : { releaseCredentialHandle: (handle) => cloudMachineHandles.release(handle) }),
+    ...(cloudMachineCredentials === undefined
+      ? {}
+      : {
+          storeCredential: async (credential) => {
+            const reference = randomUUID();
+            await cloudMachineCredentials.set(reference, credential);
+            return reference;
+          },
+        }),
+    ...(serverSshKeys === undefined ? {} : { sshKeys: serverSshKeys }),
     servers: shieldServerStore,
     projects: serverProjectStore,
   });
@@ -444,6 +535,7 @@ export function wireHarness(deps: HarnessDependencies) {
       servers: () => shieldServerStore.servers(),
       agentAvailable: () => sshAgentSocket() !== undefined,
       connection: serverConnection,
+      supportsKeptKey: serverSshKeys !== undefined,
     }),
   });
   const serverProjectRoutes = async (request: Request) =>

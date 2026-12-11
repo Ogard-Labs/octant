@@ -2260,7 +2260,10 @@ function supervisedStdioProcessPort(input: {
         proxy =
           input.egressHosts === undefined
             ? undefined
-            : await startHostAllowListProxy({ allowedHosts: input.egressHosts });
+            : await startHostAllowListProxy({
+                allowedHosts: input.egressHosts,
+                ...(input.platform === "linux" ? { transport: "unix-socket" as const } : {}),
+              });
       } catch (error) {
         // No process started, so the one slot must not stay taken.
         release?.();
@@ -2268,6 +2271,26 @@ function supervisedStdioProcessPort(input: {
       }
       const proxyAddress =
         proxy === undefined ? undefined : `http://127.0.0.1:${String(proxy.port)}`;
+      const sandbox =
+        input.platform === "linux"
+          ? ({
+              kind: "linux-bubblewrap",
+              scope: input.target.scope,
+              allowRead: [pluginRoot, pluginData, launch.cwd],
+              allowWrite: [pluginData],
+              allowNetwork: false,
+              ...(proxy?.endpoint?.kind === "unix-socket"
+                ? { egressProxySocketPath: proxy.endpoint.path }
+                : {}),
+            } as const)
+          : ({
+              kind: "macos-seatbelt",
+              scope: input.target.scope,
+              allowRead: [pluginRoot, pluginData, launch.cwd],
+              allowWrite: [pluginData],
+              allowNetwork: false,
+              ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
+            } as const);
       const runtime: ExtensionRuntimeStartInput = {
         extensionId: input.target.extensionId,
         packageId: input.target.packageId,
@@ -2296,14 +2319,7 @@ function supervisedStdioProcessPort(input: {
         approved: true,
         authority: { kind: "trusted-extension", extensionId: input.target.extensionId },
         readiness: "spawn",
-        sandbox: {
-          kind: "macos-seatbelt",
-          scope: input.target.scope,
-          allowRead: [pluginRoot, pluginData, launch.cwd],
-          allowWrite: [pluginData],
-          allowNetwork: false,
-          ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
-        },
+        sandbox,
       };
       let started: Awaited<ReturnType<typeof input.supervisor.startInteractive>>;
       try {

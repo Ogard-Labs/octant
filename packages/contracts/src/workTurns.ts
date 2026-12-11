@@ -27,6 +27,7 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { ExtensionSelection } from "./extensions";
+import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { BindingRevisionId, ProjectId } from "./projects";
@@ -396,6 +397,8 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
    */
   typedByPerson: Schema.optional(Schema.Literal(true)),
   computerUseSelection: Schema.optional(ExtensionSelection),
+  /** Where Computer acts for this turn: absent uses this host's screen or the thread's sole headless lease. */
+  computerUseDestination: Schema.optional(ComputerUseDestinationSelection),
   extensionSelections: Schema.optional(
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
   ),

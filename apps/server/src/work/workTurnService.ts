@@ -101,6 +101,7 @@ import {
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
   type WorkAccess,
+  type ComputerUseDestinationSelection,
   type WorkThread,
   type WorkThreadId,
   type WorkThreadTranscript,
@@ -633,7 +634,21 @@ export interface WorkTurnServiceDependencies {
     readonly turnId: StartWorkThreadTurnCommand["turnId"];
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    /** The disposable desktop lease bound to Computer for this turn, if any. */
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
   }) => AppManagedToolSet | undefined;
+  /** The Work thread's sole running desktop when the host has no screen of its own. */
+  readonly threadDesktopDestination?: (
+    thread: WorkThread,
+  ) => ComputerUseDestinationSelection | undefined;
+  /** Whether this turn can bind Computer to the selected disposable desktop lease. */
+  readonly admitsComputerUseDestination?: (input: {
+    readonly windowId: WindowId;
+    readonly thread: WorkThread;
+    readonly turnAccess: WorkAccess;
+    readonly destination: ComputerUseDestinationSelection;
+    readonly routineRun?: AutomationRunReference;
+  }) => boolean;
   /** Work threads in a Project on a registered server, whose turns act there. */
   readonly serverProjects?: ServerWorkTurns;
   /** The harness around a turn: stable instructions in front, the reply observed after. */
@@ -924,6 +939,8 @@ export class WorkTurnService {
   readonly #forgeChanges: RuntimeForgeChangeObserver | undefined;
   readonly #onRequestSettled: WorkTurnServiceDependencies["onRequestSettled"];
   readonly #resolveAppManagedTools: WorkTurnServiceDependencies["resolveAppManagedTools"];
+  readonly #threadDesktopDestination: WorkTurnServiceDependencies["threadDesktopDestination"];
+  readonly #admitsComputerUseDestination: WorkTurnServiceDependencies["admitsComputerUseDestination"];
   readonly #serverProjects: ServerWorkTurns | undefined;
   readonly #nativeHarness: WorkTurnServiceDependencies["nativeHarness"];
   readonly #personMemoryBlock: WorkTurnServiceDependencies["personMemoryBlock"];
@@ -1017,6 +1034,8 @@ export class WorkTurnService {
     this.#restartCutOffNotes = dependencies.restartCutOffNotes;
     this.#onRequestSettled = dependencies.onRequestSettled;
     this.#resolveAppManagedTools = dependencies.resolveAppManagedTools;
+    this.#threadDesktopDestination = dependencies.threadDesktopDestination;
+    this.#admitsComputerUseDestination = dependencies.admitsComputerUseDestination;
     this.#serverProjects = dependencies.serverProjects;
     this.#nativeHarness = dependencies.nativeHarness;
     this.#personMemoryBlock = dependencies.personMemoryBlock;
@@ -2246,6 +2265,47 @@ export class WorkTurnService {
       await extensionTools.close?.().catch(() => undefined);
       extensionTools = undefined;
     }
+    if (
+      server !== undefined &&
+      (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
+    ) {
+      throw this.#failure(
+        "unsupported",
+        "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",
+      );
+    }
+    const admitsDesktopDestination = (destination: ComputerUseDestinationSelection): boolean =>
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      this.#admitsComputerUseDestination?.({
+        windowId: authenticatedWindowId,
+        thread,
+        turnAccess,
+        destination,
+        ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+      }) === true;
+    const implicitDestination =
+      server === undefined &&
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      command.computerUseDestination === undefined
+        ? this.#threadDesktopDestination?.(thread)
+        : undefined;
+    if (
+      command.computerUseDestination !== undefined &&
+      !admitsDesktopDestination(command.computerUseDestination)
+    ) {
+      await extensionTools?.close?.().catch(() => undefined);
+      throw this.#failure(
+        "invalid",
+        "The selected desktop is not this thread's running desktop, or this provider cannot carry Octant's Computer tool. Choose a running desktop of this thread and retry.",
+      );
+    }
+    const computerUseDestination =
+      command.computerUseDestination ??
+      (implicitDestination !== undefined && admitsDesktopDestination(implicitDestination)
+        ? implicitDestination
+        : undefined);
     const hostTools =
       server !== undefined
         ? server.tools
@@ -2258,6 +2318,7 @@ export class WorkTurnService {
               windowId: authenticatedWindowId,
               turnId: command.turnId,
               ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+              ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             });
     const preparedTools = windowsStrictLocal
       ? undefined

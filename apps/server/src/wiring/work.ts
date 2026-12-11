@@ -340,7 +340,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "terminalSessionImports"
     | "threadOutsideContentMarks"
   > &
-  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools"> &
+  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools" | "threadDesktopDestination"> &
   Pick<
     WorkspaceWiring,
     | "authorizeWorkThreadForWindow"
@@ -469,6 +469,7 @@ export function wireWork(deps: WorkDependencies) {
     codeWorkingDirectoryProbePath,
     computerToolsFor,
     computerUseTools,
+    threadDesktopDestination,
     configuredDriverOptions,
     consumeCreateFromIssueFramed,
     contextHarness,
@@ -1503,6 +1504,26 @@ export function wireWork(deps: WorkDependencies) {
               };
         },
       },
+      threadDesktopDestination: (thread) => threadDesktopDestination(thread, "work"),
+      admitsComputerUseDestination: ({ windowId, thread, turnAccess, destination, routineRun }) => {
+        if (routineRun !== undefined) return false;
+        const policy = workThreadAccessOf(turnAccess).executionPolicy;
+        return (
+          computerToolsFor(
+            decodeComputerUseOwner({
+              windowId,
+              threadId: thread.id,
+              mode: "work",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+              executionPolicy: policy,
+              leaseId: destination.leaseId,
+            }),
+            () => Promise.resolve("cancelled"),
+            appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
+          ) !== undefined
+        );
+      },
       resolveAppManagedTools: (input) => {
         // Plan in Work is Code's Plan (see `workTurnToolLevel`): the families
         // composed once take the level the turn starts at, and the rest read
@@ -1954,10 +1975,18 @@ export function wireWork(deps: WorkDependencies) {
           modelId: input.thread.modelId,
           // Plan refuses every Computer action, as in Code.
           executionPolicy: composedPolicy,
+          ...(input.computerUseDestination === undefined
+            ? {}
+            : { leaseId: input.computerUseDestination.leaseId }),
         });
+        const computerAsk =
+          input.computerUseDestination === undefined || input.routineRun !== undefined
+            ? undefined
+            : (summary: string, signal?: AbortSignal) =>
+                askOnWorkThread(input.thread)(summary, signal);
         const computer = computerToolsFor(
           computerOwner,
-          undefined,
+          computerAsk,
           appToolLevelForThread(
             persistence,
             input.thread,
