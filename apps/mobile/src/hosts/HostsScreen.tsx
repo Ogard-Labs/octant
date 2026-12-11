@@ -26,6 +26,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
 import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
+import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubPanel, GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
@@ -45,7 +46,8 @@ export type SettingsPage =
 
 /** What a search of Settings matches besides a row's own name. */
 const SETTINGS_WORDS = {
-  computer: "notifications sign in connectors access activity devices relay remove revoke",
+  computer:
+    "notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
   usage: "limits plan provider account",
   cloneRepos: "github repository clone",
   appearance: "theme light dark background picture surfaces glass",
@@ -481,6 +483,7 @@ export function HostsScreen(props: {
                     {environment.kind === "live" && status?.kind === "ready" ? (
                       <>
                         <ConnectorSignInPanel transport={transportForHost(host.hostId)} />
+                        <DesktopSettingsPanel transport={transportForHost(host.hostId)} />
                         <AccessActivityPanel transport={transportForHost(host.hostId)} />
                         <PushNotificationsPanel
                           hostLabel={host.label}
