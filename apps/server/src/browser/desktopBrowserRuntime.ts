@@ -272,6 +272,35 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
     clear: async (profile, scope) => {
       await this.#request("/v1/profiles/clear", { profile, scope });
     },
+    clearPasskeys: async (profile) => {
+      try {
+        const response = await this.#fetch(
+          new URL("/v1/profiles/clear-passkeys", this.#url).toString(),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json", [TOKEN_HEADER]: this.#token },
+            body: JSON.stringify({ profile }),
+          },
+        );
+        if (response.status === 404 || response.status === 409) {
+          return { status: "unavailable" };
+        }
+        if (!response.ok) return { status: "partial-failure" };
+        const payload: unknown = await response.json();
+        const status =
+          typeof payload === "object" && payload !== null && "status" in payload
+            ? (payload as { readonly status?: unknown }).status
+            : undefined;
+        return status === "cleared" ||
+          status === "not-applicable" ||
+          status === "unavailable" ||
+          status === "partial-failure"
+          ? { status }
+          : { status: "partial-failure" };
+      } catch {
+        return { status: "partial-failure" };
+      }
+    },
     syncExtensions: async (profile, extensions) => {
       await this.#request("/v1/extensions/sync", { profile, extensions });
     },

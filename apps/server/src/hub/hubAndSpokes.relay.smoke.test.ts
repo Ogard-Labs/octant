@@ -575,6 +575,48 @@ describe("your own devices through the hub", () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ status: "refused", kind: "relayed-admin-refused" });
   }, 60_000);
+
+  it("a non-acting member forwards /relay/v1 WebSocket upgrades to the acting hub while keeping TLS opaque and refusing unauthorized keys", async () => {
+    const { spoke, device, pin, network } = await setUp();
+    const memberEntrance = await startPublicEntrance({
+      port: 0,
+      role: () => "forward",
+      handlers: {},
+      forwardRelay: spoke.forwardPublicRelay,
+    });
+    cleanups.push(() => memberEntrance.close());
+    const front = await recordingFront(memberEntrance.port);
+
+    const relayedThroughMember = (key: typeof device = device) =>
+      createRelayedListenerFetch({
+        origin: spoke.origin,
+        trust: { current: { kind: "pinned", pin } },
+        relay: {
+          url: `ws://127.0.0.1:${front.port}/relay/v1`,
+          targetMemberId: spoke.hostId,
+          admit: async (payload) => ({ signature: key.sign(payload), deviceSpki: key.spki }),
+          timeoutMs: 5_000,
+        },
+      });
+
+    const marker = randomBytes(24).toString("base64url");
+    const url = new URL("/api/remote/hello", spoke.origin);
+    url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, marker);
+    const response = await relayedThroughMember()(url);
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(await response.json())).toContain(marker);
+    expect(front.decodedPayloads().includes(Buffer.from(marker))).toBe(false);
+
+    // Unauthorized device key is refused by the acting hub through the forwarded WebSocket.
+    const stranger = deviceKey();
+    await expect(
+      relayedThroughMember(stranger)(new URL("/api/remote/hello", spoke.origin)),
+    ).rejects.toThrow("could not be reached");
+
+    // When the acting hub is unreachable, the forwarding entrance refuses cleanly.
+    network.stop("100.101.104.1");
+    expect(await upgradeStatus(memberEntrance.port)).toBe(503);
+  }, 30_000);
 });
 
 // The phone's native TLS stream, built from the module's own sources and run

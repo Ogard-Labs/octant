@@ -103,6 +103,9 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   if (props.levelChange !== undefined) {
     return (
       <LevelChangePrompt
+        {...(props.declineWithReason === undefined
+          ? {}
+          : { declineWithReason: props.declineWithReason })}
         levelChange={props.levelChange}
         onAnswer={props.onAnswer}
         summary={props.summary}
@@ -140,7 +143,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         context={
           <>
             {props.command === undefined ? null : (
-              <AskWell label="The call it asks about" text={props.command} />
+              <AskWell copyable label="The call it asks about" text={props.command} />
             )}
             <label className="provider-approval__decline-reason" htmlFor={reasonFieldId}>
               <span>Why you decline, for the agent</span>
@@ -219,7 +222,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       }
       context={
         props.command === undefined ? undefined : (
-          <AskWell label="The call it asks about" text={props.command} />
+          <AskWell copyable label="The call it asks about" text={props.command} />
         )
       }
       {...(props.reason === undefined ? {} : { detail: props.reason })}
@@ -238,11 +241,77 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
 function LevelChangePrompt(props: {
   readonly summary: string;
   readonly onAnswer: (decision: "approved" | "denied") => void | boolean | Promise<void | boolean>;
+  readonly declineWithReason?: (reason: string) => void | boolean | Promise<void | boolean>;
   readonly levelChange: LevelChange;
 }) {
   const { busy, error, run } = useApprovalAction();
+  const [requestingChanges, setRequestingChanges] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const feedbackFieldId = useId();
+  const feedbackField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (requestingChanges) feedbackField.current?.focus();
+  }, [requestingChanges]);
   const entering = props.levelChange.to === "plan";
   const level = props.levelChange.toLabel ?? EXECUTION_POLICY_LABEL[props.levelChange.to];
+  const declineWithReason = entering ? undefined : props.declineWithReason;
+  const planView =
+    props.levelChange.plan === undefined ? null : (
+      <pre aria-label="Proposed plan" className="provider-level-change__plan" tabIndex={0}>
+        {props.levelChange.plan}
+      </pre>
+    );
+  if (requestingChanges && declineWithReason !== undefined) {
+    const sendChanges = () => {
+      const text = feedback.trim();
+      return text === "" ? props.onAnswer("denied") : declineWithReason(text);
+    };
+    return (
+      <OctantApprovalCard
+        actions={
+          <>
+            <AskAnswer
+              disabled={busy}
+              onClick={() => {
+                setRequestingChanges(false);
+                setFeedback("");
+              }}
+              tone="quiet"
+            >
+              Back
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void run(sendChanges)} tone="way-out">
+              Request changes
+            </AskAnswer>
+          </>
+        }
+        className="provider-level-change"
+        context={
+          <>
+            {planView}
+            <label className="provider-approval__decline-reason" htmlFor={feedbackFieldId}>
+              <span>What should change in the plan</span>
+              <OctantTextarea
+                disabled={busy}
+                id={feedbackFieldId}
+                maxLength={MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS}
+                onChange={(event) => setFeedback(event.target.value)}
+                onKeyDown={(event) => event.stopPropagation()}
+                ref={feedbackField}
+                rows={3}
+                value={feedback}
+              />
+            </label>
+          </>
+        }
+        detail="The thread stays in Plan so the agent can revise its plan."
+        {...(error === undefined ? {} : { error })}
+        kind="permission"
+        label="Approve the plan"
+        summary={props.summary}
+      />
+    );
+  }
   return (
     <OctantApprovalCard
       actions={
@@ -254,6 +323,16 @@ function LevelChangePrompt(props: {
           >
             {entering ? "Keep working" : "Keep planning"}
           </AskAnswer>
+          {declineWithReason === undefined ? null : (
+            <AskAnswer
+              className="provider-approval__decline"
+              disabled={busy}
+              onClick={() => setRequestingChanges(true)}
+              tone="quiet"
+            >
+              Request changes
+            </AskAnswer>
+          )}
           <AskAnswer
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("approved"))}
@@ -264,13 +343,7 @@ function LevelChangePrompt(props: {
         </>
       }
       className="provider-level-change"
-      context={
-        props.levelChange.plan === undefined ? undefined : (
-          <pre aria-label="Proposed plan" className="provider-level-change__plan" tabIndex={0}>
-            {props.levelChange.plan}
-          </pre>
-        )
-      }
+      context={planView ?? undefined}
       detail={
         entering
           ? "This turn ends; the next one runs in Plan, read-only."

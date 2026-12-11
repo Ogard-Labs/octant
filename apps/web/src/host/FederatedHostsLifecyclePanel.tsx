@@ -84,7 +84,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
   }, [props.lifecycle]);
 
   const runAction = useCallback(
-    async (hostId: string, action: "reconnect" | "revoke" | "remove") => {
+    async (hostId: string, action: "reconnect" | "rotate" | "revoke" | "remove") => {
       setBusyHostId(hostId);
       setMessage(undefined);
       try {
@@ -96,6 +96,17 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 ? `Reconnected ${hostId}; resuming from ${result.replayCursor}.`
                 : `Reconnected ${hostId}.`
               : (result.reason ?? `Could not reconnect ${hostId}.`),
+          );
+          return;
+        }
+        if (action === "rotate") {
+          const result = await props.lifecycle.rotateKey?.(hostId);
+          setMessage(
+            result === undefined
+              ? `Could not rotate the device key for ${hostId}.`
+              : !result.ok
+                ? (result.reason ?? `Could not rotate the device key for ${hostId}.`)
+                : (result.warning ?? `Rotated the device key for ${hostId} and reconnected.`),
           );
           return;
         }
@@ -178,6 +189,18 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                     variant="secondary"
                   >
                     Reconnect
+                  </OctantButton>
+                ) : null}
+                {snapshot.actions.canRotateKey === true &&
+                props.lifecycle.rotateKey !== undefined ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void runAction(snapshot.hostId, "rotate")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Rotate key
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRevoke ? (

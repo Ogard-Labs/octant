@@ -25,6 +25,7 @@ import {
   decodeSignedHubRoster,
   encodeSignedHubRoster,
   ProviderUsageLimitsSnapshot,
+  type ProviderDriverKind,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { HUB_HANDBACK_MAX_BODY_BYTES, HUB_WAKE_COPY_MAX_BODY_BYTES } from "../remoteRoutePolicy";
@@ -105,6 +106,8 @@ export const HUB_LINK_ROUTES = {
   signInOutcome: "/api/hub/sign-in-outcome",
   /** A member's public entrance hands the acting hub a request it admitted from the internet. */
   publicForward: "/api/hub/public/forward",
+  /** A member's public entrance hands the acting hub a `/relay/v1` WebSocket upgrade. */
+  publicForwardRelay: "/api/hub/public/forward-relay",
   /** A spoke asks the hub for the key it seals webhook secrets to. */
   publicSealingKey: "/api/hub/public/sealing-key",
   /** A spoke whose person ticked Public hands the hub its webhook endpoints, secrets sealed. */
@@ -157,6 +160,12 @@ export interface HubLinkRouteOptions {
   readonly spokeSignIn: SpokeSignInService;
   /** This computer's provider plan-limit readings, as its own Limits view reads them. */
   readonly readUsageLimits?: () => ProviderUsageLimitsSnapshot;
+  /** Non-secret display names and driver kinds for provider accounts reported in `readUsageLimits`. */
+  readonly readUsageProviders?: () => ReadonlyArray<{
+    readonly id: string;
+    readonly displayName: string;
+    readonly driverKind: ProviderDriverKind;
+  }>;
   /** This host's public entrance, which runs a request another member's entrance forwarded. */
   readonly publicEntrance?: Pick<PublicEntranceService, "dispatchForwarded">;
   /** The acting hub's webhook receipt: its sealing key, each spoke's endpoints, and a standby's hand-back. */
@@ -172,8 +181,8 @@ export interface HubLinkRouteOptions {
   readonly visitors?: Pick<HubVisitorService, "receiveGrants">;
   /** This host's own visitor links, as a spoke. */
   readonly spokeVisitors?: Pick<SpokeVisitorService, "fetch">;
-  /** The acting hub's device relay: the keys each host lets through. */
-  readonly relay?: Pick<HubRelayService, "receiveDevices">;
+  /** The acting hub's device relay: the keys each host lets through and forwarded relay upgrades. */
+  readonly relay?: Pick<HubRelayService, "receiveDevices" | "acceptForwardedUpgrade">;
   /** This host's side of the device relay: it opens a tunnel the hub asks for. */
   readonly spokeRelay?: Pick<SpokeRelayService, "openTunnel">;
   readonly now?: () => number;
@@ -209,9 +218,10 @@ export function createHubLinkRouteHandler(
 ) => Promise<Response | undefined> {
   const memberVerifier = new HubLinkVerifier({ now: options.now ?? Date.now });
   /**
-   * The hub opens a device's tunnel. Only the hub this host joined may ask,
-   * signed over the path that names the device key; the host's own relay
-   * service then decides with its own list, grant and pause.
+   * The acting hub (or a named standby standing in while the hub is
+   * unreachable and Standby is ticked) opens a device's tunnel. Signed over
+   * the path that names the device key; the host's own relay service then
+   * decides with its own list, grant and pause.
    */
   const openRelayTunnelRoute = async (
     request: Request,
@@ -222,13 +232,26 @@ export function createHubLinkRouteHandler(
       return refused(405, "invalid");
     }
     if (options.spokeRelay === undefined) return refused(404, "invalid");
-    const authenticated = options.spoke.authenticateHub({
+    const sender = options.spoke.authenticateRosterSender({
       header: request.headers.get(HUB_LINK_HEADER),
+      publicKey: request.headers.get(HUB_PEER_KEY_HEADER),
       method: "GET",
       path: new URL(request.url).pathname,
       body: "",
     });
-    if (authenticated.status === "refused") return refused(401, authenticated.kind);
+    if (sender.status === "refused") {
+      return refused(SENDER_REFUSAL_STATUS.has(sender.kind) ? 401 : 403, sender.kind);
+    }
+    // A named standby opens a tunnel only while it stands in: for a host whose
+    // person ticked Standby, and only while this host cannot reach the hub.
+    if (sender.status === "standby") {
+      const allowed = options.spoke.hubMayUse("standby");
+      if (allowed.status === "refused") return refused(403, allowed.kind);
+      if (!(await options.failover.hubUnreachable())) return refused(403, "hub-reachable");
+      // The probe can take the whole link deadline; Standby unticked meanwhile still refuses.
+      const stillAllowed = options.spoke.hubMayUse("standby");
+      if (stillAllowed.status === "refused") return refused(403, stillAllowed.kind);
+    }
     const opened = options.spokeRelay.openTunnel({
       deviceFingerprint,
       hubAddress: facts?.privateAddress,
@@ -253,7 +276,8 @@ export function createHubLinkRouteHandler(
         : route === HUB_LINK_ROUTES.status ||
             route === HUB_LINK_ROUTES.usage ||
             route === HUB_LINK_ROUTES.guestRoster ||
-            route === HUB_LINK_ROUTES.heartbeat
+            route === HUB_LINK_ROUTES.heartbeat ||
+            route === HUB_LINK_ROUTES.publicForwardRelay
           ? "GET"
           : "POST";
     if (request.method !== expectedMethod || url.search !== "") return refused(405, "invalid");
@@ -312,8 +336,12 @@ export function createHubLinkRouteHandler(
       const allowed = options.spoke.hubMayUse("usage");
       if (allowed.status === "refused") return refused(403, allowed.kind);
       if (options.readUsageLimits === undefined) return refused(404, "unavailable");
+      const providers = options.readUsageProviders?.();
       return Response.json(
-        { limits: encodeProviderUsageLimitsSnapshot(options.readUsageLimits()) },
+        {
+          limits: encodeProviderUsageLimitsSnapshot(options.readUsageLimits()),
+          ...(providers === undefined ? {} : { providers }),
+        },
         { headers: NO_STORE },
       );
     }
@@ -591,6 +619,35 @@ export function createHubLinkRouteHandler(
       });
     }
 
+    if (route === HUB_LINK_ROUTES.publicForwardRelay) {
+      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return refused(405, "invalid");
+      }
+      const hubOn = options.hub.status().enabled;
+      const standingIn =
+        !hubOn &&
+        options.failover.standingIn() &&
+        options.publicState !== undefined &&
+        servesPublicEntrance({ hubEnabled: false, state: options.publicState() });
+      if (!hubOn && !standingIn) return refused(403, "hub-role-off");
+      const verified = memberVerifier.verify({
+        header,
+        method: request.method,
+        path: route,
+        body: "",
+        recipientMemberId: options.hub.hubMemberId(),
+        publicKeyFor: (sender) =>
+          hubOn
+            ? options.hub.memberKey(sender, presentedKey ?? undefined)
+            : options.failover.memberKey(sender, presentedKey ?? undefined),
+      });
+      if (verified.status === "refused") return refused(401, verified.kind);
+      if (options.relay === undefined) return refused(404, "invalid");
+      const opened = options.relay.acceptForwardedUpgrade();
+      if (opened.status === "accepted") return opened.response;
+      return refused(opened.kind === "busy" ? 503 : 404, opened.kind);
+    }
+
     if (
       route === HUB_LINK_ROUTES.publicSealingKey ||
       route === HUB_LINK_ROUTES.publicWebhookEndpoints
@@ -650,8 +707,8 @@ export function createHubLinkRouteHandler(
     }
 
     if (route === HUB_LINK_ROUTES.publicRelayDevices) {
-      // Only the acting hub holds the relay's list; a standby never relays.
-      if (!options.hub.status().enabled || options.relay === undefined) {
+      const copyKey = publicCopyKey(options, presentedKey);
+      if (copyKey === undefined || options.relay === undefined) {
         return refused(403, "hub-role-off");
       }
       const verified = memberVerifier.verify({
@@ -660,7 +717,7 @@ export function createHubLinkRouteHandler(
         path: route,
         body,
         recipientMemberId: options.hub.hubMemberId(),
-        publicKeyFor: (sender) => options.hub.memberKey(sender, presentedKey ?? undefined),
+        publicKeyFor: copyKey,
       });
       if (verified.status === "refused") return refused(401, verified.kind);
       let update;

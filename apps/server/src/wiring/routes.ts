@@ -409,7 +409,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["apple"], handle: appleToolchainRoutes },
     { segments: ["android"], handle: androidToolchainRoutes },
     { segments: ["providers"], handle: providerRoutes },
-    { segments: ["providers"], handle: providerOAuthRoutes },
+    { segments: ["providers", "desktop"], handle: providerOAuthRoutes },
     { segments: ["provider-usage-limits"], handle: providerUsageLimitsRoutes },
     { segments: ["providers"], handle: discoveryRoutes },
     { segments: ["chat"], handle: chatRoutes },

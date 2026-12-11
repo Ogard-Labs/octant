@@ -548,8 +548,45 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     );
   };
   // A coordinator's pane header offers its Workers panel; a worker's names its
-  // coordinator and the way back. Both read the window's Code thread list.
+  // coordinator and the way back. Code reads Code threads; Work reads Work threads.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
+    if (surface.kind === "work-thread") {
+      const rows = navigation.workProjectThreads;
+      const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
+      if (row === undefined) return undefined;
+      if (row.coordinator === true) {
+        const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
+        return (
+          <span className="coordinator-header-controls">
+            <CoordinatorWorkersToggle
+              coordinatorThreadId={row.threadId}
+              needsYouCount={
+                workers.filter((candidate) => threadRowActivity(candidate) === "attention").length
+              }
+              workerCount={workers.length}
+            />
+          </span>
+        );
+      }
+      const coordinator =
+        row.coordinatorThreadId === undefined
+          ? undefined
+          : rows.find((thread) => thread.threadId === row.coordinatorThreadId);
+      if (coordinator === undefined) return undefined;
+      return (
+        <WorkerOfStrip
+          coordinatorTitle={coordinator.title}
+          onBack={() =>
+            void openWorkThread(
+              decodeWorkThreadId(coordinator.threadId),
+              coordinator.title,
+              undefined,
+              coordinator.projectId as ProjectId | undefined,
+            )
+          }
+        />
+      );
+    }
     if (surface.kind !== "code-overview") return undefined;
     const rows = navigation.codeProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
@@ -949,6 +986,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     workMutationClient={workMutationClient}
                     workThreadClient={workThreadClient}
                     workThreads={workNavigation.bootstrap?.threads ?? []}
+                    workNavigationRows={navigation.workProjectThreads}
+                    onRefreshWorkThreads={() => void workNavigation.refresh()}
                     onWorkThreadUpdated={workNavigation.applyThread}
                     workTurnClient={workTurnClient}
                     workChangeRevision={workNavigationRevision}

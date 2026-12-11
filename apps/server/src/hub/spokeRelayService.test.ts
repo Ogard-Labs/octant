@@ -231,4 +231,46 @@ describe("relayed devices on their host", () => {
     await service.look();
     expect(sent).toBe(2);
   });
+
+  it("preserves the primary hub relay address while retrying when a standby copy is offline", async () => {
+    const HUB = "11111111-1111-4111-8111-111111111111";
+    let state: HubState = { link: linkTo(HUB, "https://a") };
+    let standbyOnline = false;
+    let calls = 0;
+    const relay = decodeRelayAddress({
+      hubMemberId: HUB,
+      relayUrl: "wss://hub.example.com/relay/v1",
+    });
+    const service = new SpokeRelayService({
+      state: { load: () => state, save: (next) => void (state = next) },
+      relayGranted: () => true,
+      hub: {
+        sendDevices: async () => {
+          calls += 1;
+          return standbyOnline ? { taken: true, relay } : { taken: false, hubTaken: true, relay };
+        },
+      },
+      devices: () => [{ deviceId: "phone", fingerprint: FINGERPRINT, active: true }],
+      paused: () => false,
+      serve: () => true,
+      record: () => undefined,
+    });
+
+    await service.allow("phone", true, window);
+    // Primary hub succeeded, so the relay address is immediately available despite offline standby.
+    expect(service.relayAddressFor("phone")).toEqual({
+      status: "available",
+      hubMemberId: HUB,
+      relayUrl: "wss://hub.example.com/relay/v1",
+    });
+    expect(calls).toBe(1);
+
+    // Next look() retries because standby copy was still unpublished.
+    standbyOnline = true;
+    await service.look();
+    expect(calls).toBe(2);
+    // Once all standbys succeed, look() does not resend unnecessarily.
+    await service.look();
+    expect(calls).toBe(2);
+  });
 });

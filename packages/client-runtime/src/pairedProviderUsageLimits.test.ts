@@ -51,19 +51,25 @@ const paired: ClientHostRegistration = {
 };
 
 describe("paired-computer limits", () => {
-  it("keeps identical account ids distinct across computers and reads only directly paired hosts", async () => {
+  it("keeps identical account ids distinct across directly paired computers and connected hub members", async () => {
+    const hubMember: ClientHostRegistration = {
+      ...paired,
+      hostId: decodeHostId("hub-member"),
+      displayName: "Studio",
+      through: "hub",
+    };
     const fetch = vi.fn<FederatedRemoteTransport["authenticatedFetch"]>(async ({ path }) =>
       Response.json(path === "/api/provider-usage-limits" ? snapshot : catalog),
     );
-    const remoteTransportFor = vi.fn(() => ({
-      hostId: String(paired.hostId),
+    const remoteTransportFor = vi.fn((hostId) => ({
+      hostId: String(hostId),
       authenticatedFetch: fetch,
     }));
     const read = createPairedProviderUsageLimits({
       registry: {
         list: async () => [
           paired,
-          { ...paired, hostId: decodeHostId("hub-member"), through: "hub" },
+          hubMember,
           { ...paired, hostId: decodeHostId("disabled"), enabled: false },
         ],
       },
@@ -73,19 +79,97 @@ describe("paired-computer limits", () => {
     const hosts = await read();
     const local = providerLimitAccounts(LOCAL_HOST_ID, snapshot, [instance]);
     const { accounts } = mergeProviderLimitAccounts(local, hosts, ALL_ENVIRONMENTS);
-    expect(accounts.map(({ displayName }) => displayName)).toEqual(["Personal", "Personal · Mini"]);
-    expect(new Set(accounts.map(({ key }) => key)).size).toBe(2);
+    expect(accounts.map(({ displayName }) => displayName)).toEqual([
+      "Personal",
+      "Personal · Mini",
+      "Personal · Studio",
+    ]);
+    expect(new Set(accounts.map(({ key }) => key)).size).toBe(3);
+    expect(hosts.find((host) => host.hostId === hubMember.hostId)?.through).toBe("hub");
     expect(
       mergeProviderLimitAccounts(local, hosts, {
         kind: "some",
-        hostIds: new Set([String(paired.hostId)]),
+        hostIds: new Set([String(hubMember.hostId)]),
       }).accounts.map(({ displayName }) => displayName),
-    ).toEqual(["Personal · Mini"]);
-    expect(remoteTransportFor).toHaveBeenCalledExactlyOnceWith(paired.hostId);
-    expect(fetch.mock.calls.map(([request]) => [request.method, request.path])).toEqual([
+    ).toEqual(["Personal · Studio"]);
+    expect(remoteTransportFor.mock.calls.map(([hostId]) => hostId)).toEqual([
+      paired.hostId,
+      hubMember.hostId,
+    ]);
+    expect(fetch.mock.calls.map(([request]) => [request.method, request.path]).sort()).toEqual([
+      ["GET", "/api/provider-usage-limits"],
       ["GET", "/api/provider-usage-limits"],
       ["GET", "/api/providers/bootstrap"],
+      ["GET", "/api/providers/bootstrap"],
     ]);
+  });
+
+  it("merges hub-role spoke usage readings, deduplicates overlapping hosts, and keeps unread spokes free of fake zeros", async () => {
+    const spokeId = decodeHostId("spoke-mac");
+    const offlineSpokeId = decodeHostId("offline-mac");
+    const refusedSpokeId = decodeHostId("refused-mac");
+    const read = createPairedProviderUsageLimits({
+      registry: {
+        list: async () => [
+          {
+            ...paired,
+            hostId: spokeId,
+            displayName: "Spoke Mac",
+            through: "hub",
+          },
+        ],
+      },
+      transports: {
+        get: () => undefined,
+        // Direct federated read refused, while the hub's Usage grant succeeded.
+        remoteTransportFor: () => ({
+          hostId: String(spokeId),
+          authenticatedFetch: async () => new Response(null, { status: 403 }),
+        }),
+      },
+      readHubMembersUsage: async () => [
+        {
+          memberId: String(spokeId),
+          name: "Spoke Mac",
+          freshness: "ready",
+          limits: snapshot,
+          providers: [{ id, displayName: "Personal", driverKind: "codex" }],
+        },
+        {
+          memberId: String(offlineSpokeId),
+          name: "Offline Mac",
+          freshness: "unavailable",
+        },
+        {
+          memberId: String(refusedSpokeId),
+          name: "Private Mac",
+          freshness: "refused",
+        },
+      ],
+    });
+
+    const hosts = await read();
+    expect(hosts).toHaveLength(3);
+    expect(hosts.find((host) => host.hostId === spokeId)).toMatchObject({
+      hostDisplayName: "Spoke Mac",
+      freshness: "ready",
+      through: "hub",
+      accounts: [expect.objectContaining({ displayName: "Personal · Spoke Mac", stale: false })],
+    });
+    expect(hosts.find((host) => host.hostId === offlineSpokeId)).toEqual({
+      hostId: offlineSpokeId,
+      hostDisplayName: "Offline Mac",
+      freshness: "unavailable",
+      through: "hub",
+      accounts: [],
+    });
+    expect(hosts.find((host) => host.hostId === refusedSpokeId)).toEqual({
+      hostId: refusedSpokeId,
+      hostDisplayName: "Private Mac",
+      freshness: "unauthorized",
+      through: "hub",
+      accounts: [],
+    });
   });
 
   it("keeps an offline computer’s last reading and drops it when access is refused or the pairing changes", async () => {

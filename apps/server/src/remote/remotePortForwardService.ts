@@ -30,14 +30,18 @@ import {
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   UtcTimestamp,
+  decodeRemotePortForwardCloseResult,
   decodeRemotePortForwardId,
+  decodeRemotePortForwardListResult,
   decodeRemotePortForwardOpenedPayload,
   decodeRemotePortForwardOpenedPayloadV2,
   decodeRemotePortForwardResult,
   type CodeThreadId,
   type EventActor,
   type RemotePortForwardCloseReason,
+  type RemotePortForwardCloseResult,
   type RemotePortForwardId,
+  type RemotePortForwardListResult,
   type RemotePortForwardRequest,
   type RemotePortForwardResult,
   type RemoteServerGrantSource,
@@ -521,13 +525,74 @@ export class RemotePortForwardService {
     }
   }
 
+  /** Lists active forwards held by the asking device (and proxy session, when given). */
+  listForDevice(input: {
+    readonly deviceId: string;
+    readonly sessionIdDigest?: string;
+  }): RemotePortForwardListResult {
+    this.sweep();
+    const forwards = [...this.#forwards.values()]
+      .filter(
+        (forward) =>
+          forward.deviceId === input.deviceId &&
+          (input.sessionIdDigest === undefined ||
+            forward.sessionIdDigest === input.sessionIdDigest),
+      )
+      .sort((left, right) => left.port - right.port || left.expiresAt - right.expiresAt)
+      .map((forward) => ({
+        forwardId: forward.forwardId,
+        port: forward.port,
+        expiresAt: forward.expiresAt,
+        connections: forward.connections,
+        ...(forward.server === undefined ? {} : { threadId: forward.server.threadId }),
+      }));
+    return decodeRemotePortForwardListResult({
+      kind: "remote-port-forwards-listed",
+      forwards,
+    });
+  }
+
+  /**
+   * Stops one active forward held by the asking device and tears down its live
+   * connections immediately. A forward owned by another device or session is
+   * reported as not found without disturbing it.
+   */
+  closeForDevice(input: {
+    readonly deviceId: string;
+    readonly forwardId: string;
+    readonly sessionIdDigest?: string;
+  }): RemotePortForwardCloseResult {
+    this.sweep();
+    const forwardId = decodeRemotePortForwardId(input.forwardId);
+    const forward = this.#forwards.get(String(forwardId));
+    if (
+      forward === undefined ||
+      forward.deviceId !== input.deviceId ||
+      (input.sessionIdDigest !== undefined && forward.sessionIdDigest !== input.sessionIdDigest)
+    ) {
+      return decodeRemotePortForwardCloseResult({
+        kind: "remote-port-forward-not-found",
+        forwardId,
+      });
+    }
+    this.#close(forward, "device-closed", deviceActor(input.deviceId));
+    return decodeRemotePortForwardCloseResult({
+      kind: "remote-port-forward-closed",
+      forwardId,
+    });
+  }
+
   openCount(deviceId?: string): number {
     return [...this.#forwards.values()].filter(
       (forward) => deviceId === undefined || forward.deviceId === deviceId,
     ).length;
   }
 
-  #close(forward: LiveForward, reason: RemotePortForwardCloseReason): void {
+  #close(
+    forward: LiveForward,
+    reason: RemotePortForwardCloseReason,
+    actor: EventActor = this.#options.hostActor,
+  ): void {
     if (!this.#forwards.delete(String(forward.forwardId))) return;
     forward.cut.abort();
     // The forward is already cut; a journal that cannot take the closing
@@ -536,7 +601,7 @@ export class RemotePortForwardService {
     // the host. The journal then still shows it open, and the next start's
     // `closeLeftOpen` records it closed.
     try {
-      this.#append(forward, REMOTE_PORT_FORWARD_CLOSED, 1, this.#options.hostActor, {
+      this.#append(forward, REMOTE_PORT_FORWARD_CLOSED, 1, actor, {
         forwardId: forward.forwardId,
         deviceId: forward.deviceId,
         port: forward.port,

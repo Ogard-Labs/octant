@@ -807,7 +807,7 @@ describe("the public-block visual language", () => {
     expect(styles).not.toMatch(/\.code-thread-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
-  it("draws the composer as a calm rounded rectangle at every height, flat on the sheet with the standard hairline", () => {
+  it("draws the composer as a calm rounded rectangle at every height, lifted calmly with the shared card-float material and strong hairline", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const frame = system.match(/^\.composer \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     const surface = system.match(/^\.thread-composer__surface \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
@@ -816,10 +816,10 @@ describe("the public-block visual language", () => {
     expect(frame).toMatch(/box-shadow:\s*none/);
     expect(frame).toMatch(/outline:\s*1px solid var\(--oct-border\)/);
     expect(surface).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    // Flat: a card that asks floats over it with the floating shadow, and two
-    // lifted surfaces one on the other read as one (maintainer, 2026-12-04).
-    expect(surface).toMatch(/box-shadow:\s*none/);
-    expect(surface).toMatch(/outline:\s*1px solid var\(--oct-hairline\)/);
+    // Shared calm elevation with the ask cards stacked above it (maintainer
+    // decision, 2026-12-11, Option A Material Match).
+    expect(surface).toMatch(/box-shadow:\s*var\(--octant-shadow-card-float\)/);
+    expect(surface).toMatch(/outline:\s*1px solid var\(--oct-hairline-strong\)/);
     expect(surface).toMatch(/outline-offset:\s*-1px/);
     // One row is the same 16px corner as a grown box: no pill at any height.
     expect(system).not.toMatch(/\.thread-composer__surface\[data-shape="pill"\] \{[^}]*radius/);
@@ -858,7 +858,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("draws every card that asks as the composer's own card: the same corner and hairline, no shadow, rail or status colour, the kind in the quiet ink, and no banded footer, 24px above the composer", () => {
+  it("draws every card that asks as the composer's own card: the same corner, strong hairline and calm lift, no rail or status colour, the kind in the quiet ink, and no banded footer, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -873,13 +873,11 @@ describe("the public-block visual language", () => {
         ),
       )?.[0] ?? "";
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
-    // LOCKED (maintainer decision, 2026-12-08: "I essentially want all cards
-    // to look the same. and I don't like that yellow accent"). The assertions
-    // from here to the answers are that lock. A wider redesign that touches
-    // the card does not get to change them: stop and ask the maintainer. In
-    // one day the card had been given a coloured rail and a tinted badge
-    // inside an app-wide polish pass, and the maintainer first saw it in a
-    // screenshot.
+    // LOCKED (maintainer decisions, 2026-12-08: "I essentially want all cards
+    // to look the same. and I don't like that yellow accent", updated
+    // 2026-12-11 for Option A Material Match). The assertions from here to the
+    // answers are that lock. A wider redesign that touches the card does not
+    // get to change them: stop and ask the maintainer.
     //
     // The card's surface is the composer's, declaration for declaration.
     const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
@@ -888,8 +886,8 @@ describe("the public-block visual language", () => {
       "background: var(--octant-float-glass);",
       "backdrop-filter: var(--octant-float-blur);",
       "border-radius: var(--oct-radius-lg);",
-      "box-shadow: none;",
-      "outline: 1px solid var(--oct-hairline);",
+      "box-shadow: var(--octant-shadow-card-float);",
+      "outline: 1px solid var(--oct-hairline-strong);",
       "outline-offset: -1px;",
     ]) {
       expect(panel, `the card: ${declaration}`).toContain(declaration);
@@ -948,9 +946,15 @@ describe("the public-block visual language", () => {
       /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\); --octant-outline-rest: transparent;/,
     );
     // Reduced transparency and increased contrast make it the opaque float,
-    // increased contrast and forced colours give it the strong edge, like
-    // every other float; a card once stayed at 66% over the blur because the
-    // fallback lists never named it.
+    // increased contrast and forced colours give it the strong edge and clear
+    // its elevation shadow.
+    const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
+    expect(runtime).toMatch(
+      /html\[data-octant-increased-contrast="true"\]\s*\{\s*--octant-shadow-card-float:\s*none;/,
+    );
+    expect(runtime).toMatch(
+      /@media \(forced-colors: active\)\s*\{\s*:root\s*\{\s*--octant-shadow-card-float:\s*none;/,
+    );
     const members =
       "\\.ask-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
     expect(flat).toMatch(
@@ -1075,10 +1079,10 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
-    // The box keeps the standard hairline in both schemes, not the 5% one
-    // that all but vanishes against a dark pane.
+    // The box keeps the strong hairline in both schemes so the edge stays
+    // crisp against dark and light panes alike.
     expect(/^\.thread-composer__surface \{[^}]*\}/m.exec(css)?.[0]).toMatch(
-      /outline:\s*1px solid var\(--oct-hairline\)/,
+      /outline:\s*1px solid var\(--oct-hairline-strong\)/,
     );
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??

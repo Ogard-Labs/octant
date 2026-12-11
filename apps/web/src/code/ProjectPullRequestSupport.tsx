@@ -13,6 +13,7 @@ import {
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchesView,
   type CodeThreadId,
+  type PullRequestCheckCounts,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
 import { useState } from "react";
@@ -419,19 +420,39 @@ export function checksSummary(
   checks: ReadonlyArray<{
     readonly state: CodeProjectPullRequestDetailObserved["checks"][number]["state"];
   }>,
+  options?: {
+    readonly checkCounts?: PullRequestCheckCounts | undefined;
+    readonly truncated?: boolean | undefined;
+  },
 ): { readonly text: string; readonly state: "success" | "failure" | "pending" | "unknown" } {
   if (checks.length === 0) return { text: "No checks", state: "unknown" };
+  const countedTotal = options?.checkCounts?.total;
+  const truncated = options?.truncated === true || (countedTotal ?? 0) > checks.length;
   const failing = checks.filter((check) => check.state === "failure").length;
-  if (failing > 0) return { text: `${failing} failing`, state: "failure" };
+  if (failing > 0) {
+    const label = truncated && failing === checks.length ? `${String(failing)}+` : String(failing);
+    return { text: `${label} failing`, state: "failure" };
+  }
   const running = checks.filter((check) => check.state === "pending").length;
   if (running > 0) {
-    return { text: `${running} of ${checks.length} running`, state: "pending" };
+    const passed = checks.filter((check) => check.state === "success").length;
+    const denominator =
+      countedTotal !== undefined ? Math.max(running + passed, countedTotal) : checks.length;
+    const label = truncated && running === checks.length ? `${String(running)}+` : String(running);
+    return { text: `${label} of ${String(denominator)} running`, state: "pending" };
   }
   // GitHub's own rollup counts neutral and skipped checks as passed.
   if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
     return { text: "All checks passed", state: "success" };
   }
-  return { text: `${checks.length} checks`, state: "unknown" };
+  const total = Math.max(checks.length, countedTotal ?? 0);
+  return {
+    text:
+      truncated && (countedTotal ?? 0) <= checks.length
+        ? `${String(total)}+ checks`
+        : `${String(total)} checks`,
+    state: "unknown",
+  };
 }
 
 export function safeGithubUrl(value: string): string | undefined {

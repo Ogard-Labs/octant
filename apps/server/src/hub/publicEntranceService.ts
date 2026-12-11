@@ -10,6 +10,8 @@
 // the hub's Tailscale address with its Tailscale certificate instead of
 // loopback, serves only those addresses, and never binds anything else.
 
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
 import {
   type AuditActingPrincipal,
   type HubMembershipChangedPayload,
@@ -49,6 +51,8 @@ export interface PublicEntranceServiceOptions {
   readonly handlers?: () => PublicEntranceHandlers;
   /** Hands a request to the acting hub over the pinned private transport. */
   readonly forward?: (envelope: PublicForwardEnvelope) => Promise<PublicForwardAnswer | undefined>;
+  /** Hands a `/relay/v1` WebSocket upgrade to the acting hub over the pinned private transport. */
+  readonly forwardRelay?: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   /** Only tests replace the clock that spaces out a refused Funnel off. */
   readonly now?: () => number;
   /**
@@ -522,6 +526,9 @@ export class PublicEntranceService {
       role: () => this.#entranceRole(),
       handlers: () => this.#options.handlers?.() ?? {},
       ...(this.#options.forward === undefined ? {} : { forward: this.#options.forward }),
+      ...(this.#options.forwardRelay === undefined
+        ? {}
+        : { forwardRelay: this.#options.forwardRelay }),
       ...(tailnet === undefined ? {} : { tailnet }),
     });
   }
