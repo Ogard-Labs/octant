@@ -22,9 +22,11 @@ import {
   CloudMachineProjectBoundPayloadV2,
   CloudMachineStateChangedPayload,
   CloudMachineStateChangedPayloadV2,
+  decodeCloudCredentialReference,
   decodeCloudMachineDescription,
   MAX_CLOUD_MACHINES,
   MAX_SETTLED_CLOUD_MACHINES_SHOWN,
+  type CloudCredentialReference,
   type CloudMachine,
   type CloudMachineDescription,
   type CloudMachineRecipe,
@@ -42,6 +44,7 @@ import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import type { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import type { ShieldServerStore } from "../shield/shieldServerStore";
+import type { ServerSshKeys } from "../shield/sshKeyBrokerClient";
 
 /**
  * Machines Octant creates in the person's own cloud account, each bound as a
@@ -133,6 +136,10 @@ type AdmittedCloudMachinePrincipal =
 export type CloudMachinesChange =
   | { readonly kind: "changed"; readonly machine?: CloudMachine; readonly message?: string }
   | {
+      readonly kind: "credential-stored";
+      readonly credentialReference: CloudCredentialReference;
+    }
+  | {
       readonly kind: "confirm";
       readonly machineId: CloudMachine["id"];
       readonly name: CloudMachine["name"];
@@ -159,6 +166,12 @@ export interface CloudMachineServiceOptions {
     readonly targetId: string;
     readonly act: CloudMachineAct;
   }) => Promise<CloudCredentialHandle | undefined>;
+  /** Revokes a purpose-scoped handle as soon as its act returns. */
+  readonly releaseCredentialHandle?: (handle: CloudCredentialHandle) => void;
+  /** Stores a cloud provider API key in the broker and returns its opaque reference. */
+  readonly storeCredential?: (credential: string) => Promise<string | undefined>;
+  /** Per-machine SSH sign-in keys kept in the broker (`octant-key`). */
+  readonly sshKeys?: Pick<ServerSshKeys, "ensure" | "publicKey" | "delete">;
   readonly servers: Pick<ShieldServerStore, "register" | "servers">;
   readonly projects: Pick<ServerProjectStore, "bind">;
 }
@@ -170,6 +183,8 @@ export class CloudMachineService {
   readonly #versions = new Map<string, number>();
   /** Machines with an act in flight; a second act on one is refused, never queued. */
   readonly #busy = new Set<string>();
+  /** In-flight wake-on-open acts keyed by machine id so concurrent opens share one provider call. */
+  readonly #waking = new Map<string, Promise<CloudMachinesChange>>();
   readonly #confirmations = new Map<
     string,
     { readonly machineId: string; readonly expiresAt: number; readonly ownerKey: string }
@@ -219,17 +234,33 @@ export class CloudMachineService {
 
   /** The machine behind a server Project, as the Project shows it. */
   machineForProject(projectId: string): ServerProjectCloudMachine | undefined {
-    for (const machine of this.#machines.values()) {
-      if (String(machine.projectId) !== projectId) continue;
-      if (machine.state === undefined || machine.stateObservedAt === undefined) return undefined;
-      return {
-        machineId: machine.id,
-        targetId: machine.targetId,
-        state: machine.state,
-        stateObservedAt: machine.stateObservedAt,
-      };
+    const live = this.#liveForProject(projectId);
+    const chosen =
+      live ??
+      [...this.#machines.values()].find((machine) => String(machine.projectId) === projectId);
+    if (
+      chosen === undefined ||
+      chosen.state === undefined ||
+      chosen.stateObservedAt === undefined
+    ) {
+      return undefined;
     }
-    return undefined;
+    return {
+      machineId: chosen.id,
+      targetId: chosen.targetId,
+      state: chosen.state,
+      stateObservedAt: chosen.stateObservedAt,
+    };
+  }
+
+  /** The most recently requested live created machine bound to this server Project. */
+  #liveForProject(projectId: string): CloudMachine | undefined {
+    let found: CloudMachine | undefined;
+    for (const machine of this.#machines.values()) {
+      if (machine.lifecycle !== "created" || String(machine.projectId) !== projectId) continue;
+      if (found === undefined || machine.requestedAt >= found.requestedAt) found = machine;
+    }
+    return found;
   }
 
   /**
@@ -264,6 +295,38 @@ export class CloudMachineService {
     return found;
   }
 
+  /**
+   * Stores a cloud account credential in the host's isolated credential broker
+   * namespace and returns its opaque reference. Never journals or echoes the
+   * secret value.
+   */
+  async storeCredential(input: {
+    readonly credential: string;
+    readonly principal: CloudMachinePrincipal;
+  }): Promise<CloudMachinesChange> {
+    const admitted = this.#admit(input.principal);
+    if (admitted === undefined) return refused("needs-person");
+    const trimmed = input.credential.trim();
+    if (trimmed.length === 0 || this.#options.storeCredential === undefined) {
+      return refused("credential-unavailable");
+    }
+    let reference: string | undefined;
+    try {
+      reference = await this.#options.storeCredential(trimmed);
+    } catch {
+      return refused("credential-unavailable");
+    }
+    if (reference === undefined) return refused("credential-unavailable");
+    try {
+      return {
+        kind: "credential-stored",
+        credentialReference: decodeCloudCredentialReference(reference),
+      };
+    } catch {
+      return refused("credential-unavailable");
+    }
+  }
+
   async create(input: {
     readonly targetId: string;
     readonly name: string;
@@ -284,75 +347,94 @@ export class CloudMachineService {
       act: "create",
     });
     if (credential === undefined) return refused("credential-unavailable");
-    // Read again: another creation may have filled the limit while the broker answered.
-    if (this.#liveCount() >= MAX_CLOUD_MACHINES) return refused("too-many-machines");
-
-    const requestedRaw = {
-      machine: {
-        id: this.#options.uuid(),
-        targetId: input.targetId,
-        name: input.name.trim(),
-        recipe: input.recipe,
-        credentialReference: input.credentialReference,
-        folder: input.folder,
-        ...(input.mode === "work" ? { mode: "work" as const } : {}),
-        requestedAt: this.#options.clock(),
-      },
-      principal: admitted.payloadPrincipal,
+    let handleReleased = false;
+    const releaseHandle = () => {
+      if (handleReleased) return;
+      handleReleased = true;
+      this.#options.releaseCredentialHandle?.(credential);
     };
-    const requested =
-      admitted.version === 2 ? decodeRequestedV2(requestedRaw) : decodeRequested(requestedRaw);
-    const machineId = String(requested.machine.id);
-    const requestedEvent =
-      admitted.version === 2
-        ? CLOUD_MACHINES_EVENT_NAMES_V2.creationRequested
-        : CLOUD_MACHINES_EVENT_NAMES.creationRequested;
-    if (!this.#record(machineId, requestedEvent, requested, admitted.actor))
-      return refused("unavailable");
-
-    this.#busy.add(machineId);
     try {
-      let answer;
-      try {
-        answer = await target.create({
-          name: requested.machine.name,
-          recipe: requested.machine.recipe,
-          credential,
-        });
-      } catch {
-        return this.#creationEnded(
-          machineId,
-          "uncertain",
-          "The provider did not answer. A machine may exist in your cloud account; check there before creating another.",
-          admitted.actor,
-        );
-      }
-      if (answer.status === "refused") {
-        return this.#creationEnded(machineId, "refused", answer.detail, admitted.actor);
-      }
-      const described = decodeCloudMachineDescription(answer.machine);
-      if (described._tag === "None" || described.value.endpoint === undefined) {
-        return this.#creationEnded(
-          machineId,
-          "uncertain",
-          "The provider's answer could not be read. A machine may exist in your cloud account; check there.",
-          admitted.actor,
-        );
-      }
-      const created = {
-        machineId: requested.machine.id,
-        machine: described.value,
-        observedAt: this.#options.clock(),
+      // Read again: another creation may have filled the limit while the broker answered.
+      if (this.#liveCount() >= MAX_CLOUD_MACHINES) return refused("too-many-machines");
+
+      const requestedRaw = {
+        machine: {
+          id: this.#options.uuid(),
+          targetId: input.targetId,
+          name: input.name.trim(),
+          recipe: input.recipe,
+          credentialReference: input.credentialReference,
+          folder: input.folder,
+          ...(input.mode === "work" ? { mode: "work" as const } : {}),
+          requestedAt: this.#options.clock(),
+        },
+        principal: admitted.payloadPrincipal,
       };
-      if (!this.#record(machineId, CLOUD_MACHINES_EVENT_NAMES.created, created, admitted.actor)) {
-        return refused(
-          "unavailable",
-          "The machine was created but could not be recorded. Check your cloud account.",
-        );
+      const requested =
+        admitted.version === 2 ? decodeRequestedV2(requestedRaw) : decodeRequested(requestedRaw);
+      const machineId = String(requested.machine.id);
+      const sshPublicKey =
+        this.#options.sshKeys === undefined
+          ? undefined
+          : await this.#options.sshKeys.ensure(machineId);
+      const requestedEvent =
+        admitted.version === 2
+          ? CLOUD_MACHINES_EVENT_NAMES_V2.creationRequested
+          : CLOUD_MACHINES_EVENT_NAMES.creationRequested;
+      if (!this.#record(machineId, requestedEvent, requested, admitted.actor)) {
+        if (sshPublicKey !== undefined) void this.#options.sshKeys?.delete(machineId);
+        return refused("unavailable");
       }
-      return await this.#bind(machineId, admitted);
+
+      this.#busy.add(machineId);
+      try {
+        let answer;
+        try {
+          answer = await target.create({
+            name: requested.machine.name,
+            recipe: requested.machine.recipe,
+            credential,
+            ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
+          });
+        } catch {
+          return this.#creationEnded(
+            machineId,
+            "uncertain",
+            "The provider did not answer. A machine may exist in your cloud account; check there before creating another.",
+            admitted.actor,
+          );
+        }
+        if (answer.status === "refused") {
+          if (sshPublicKey !== undefined) void this.#options.sshKeys?.delete(machineId);
+          return this.#creationEnded(machineId, "refused", answer.detail, admitted.actor);
+        }
+        const described = decodeCloudMachineDescription(answer.machine);
+        if (described._tag === "None" || described.value.endpoint === undefined) {
+          return this.#creationEnded(
+            machineId,
+            "uncertain",
+            "The provider's answer could not be read. A machine may exist in your cloud account; check there.",
+            admitted.actor,
+          );
+        }
+        const created = {
+          machineId: requested.machine.id,
+          machine: described.value,
+          observedAt: this.#options.clock(),
+        };
+        if (!this.#record(machineId, CLOUD_MACHINES_EVENT_NAMES.created, created, admitted.actor)) {
+          return refused(
+            "unavailable",
+            "The machine was created but could not be recorded. Check your cloud account.",
+          );
+        }
+        releaseHandle();
+        return await this.#bind(machineId, admitted);
+      } finally {
+        this.#busy.delete(machineId);
+      }
     } finally {
-      this.#busy.delete(machineId);
+      releaseHandle();
     }
   }
 
@@ -392,6 +474,63 @@ export class CloudMachineService {
     readonly principal: CloudMachinePrincipal;
   }): Promise<CloudMachinesChange> {
     return this.#power(input, "resume");
+  }
+
+  /**
+   * Wakes a suspended cloud machine when the person opens its server Project.
+   * Same authority boundary as an explicit resume (person at a local window or
+   * person-paired device; agents, routines and restricted devices are refused
+   * `needs-person`), but idempotent when the machine is already running or
+   * waking and deduplicated across concurrent opens of the same Project.
+   */
+  async wakeForProject(input: {
+    readonly projectId: string;
+    readonly principal: CloudMachinePrincipal;
+  }): Promise<CloudMachinesChange> {
+    const admitted = this.#admit(input.principal);
+    if (admitted === undefined) return refused("needs-person");
+    const found = this.#liveForProject(input.projectId);
+    if (found === undefined || found.providerMachineId === undefined) {
+      return refused("machine-not-found");
+    }
+    const machineId = String(found.id);
+    const inFlight = this.#waking.get(machineId);
+    if (inFlight !== undefined) return inFlight;
+    if (found.state === "running" && !this.#busy.has(machineId)) {
+      return { kind: "changed", machine: found };
+    }
+    const ready = this.#ready(machineId);
+    if (ready.kind === "refused") return ready;
+    const { target, providerMachineId } = ready;
+    this.#busy.add(machineId);
+    const wake = (async (): Promise<CloudMachinesChange> => {
+      try {
+        let machine = ready.machine;
+        if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
+          const observed = await this.#observe(machine, target, providerMachineId, admitted);
+          if (observed.kind === "refused") return observed;
+          const current = this.#machines.get(machineId);
+          if (current?.lifecycle !== "created") return observed;
+          machine = current;
+        }
+        if (
+          machine.state === "running" ||
+          machine.state === "resuming" ||
+          machine.state === "provisioning"
+        ) {
+          return { kind: "changed", machine };
+        }
+        if (machine.state !== "suspended") return refused("machine-not-suspended");
+        const answer = await this.#ask(machine, target, providerMachineId, "resume");
+        if (answer.kind === "refused") return answer;
+        return this.#settle(machine, "resume", answer.result, admitted);
+      } finally {
+        this.#busy.delete(machineId);
+        this.#waking.delete(machineId);
+      }
+    })();
+    this.#waking.set(machineId, wake);
+    return wake;
   }
 
   /**
@@ -547,6 +686,7 @@ export class CloudMachineService {
           : CLOUD_MACHINES_EVENT_NAMES.destroyed;
       if (!this.#record(machineId, eventName, payload, admitted.actor))
         return refused("unavailable", "The machine is gone but that could not be recorded.");
+      void this.#options.sshKeys?.delete(machineId);
     } else {
       const payload = {
         machineId: machine.id,
@@ -609,13 +749,23 @@ export class CloudMachineService {
     if (credential === undefined) return { kind: "refused", reason: "credential-unavailable" };
     let result: CloudMachineActResult;
     try {
-      result = await target[act]({ providerMachineId, credential });
+      const sshPublicKey =
+        (act === "resume" || act === "describe") && this.#options.sshKeys !== undefined
+          ? await this.#options.sshKeys.publicKey(String(machine.id))
+          : undefined;
+      result = await target[act]({
+        providerMachineId,
+        credential,
+        ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
+      });
     } catch {
       return {
         kind: "refused",
         reason: "provider-failed",
         message: "The provider did not answer. Check the machine in your cloud account.",
       };
+    } finally {
+      this.#options.releaseCredentialHandle?.(credential);
     }
     if (result.status === "refused") {
       return { kind: "refused", reason: "provider-refused", message: bounded(result.detail) };
@@ -651,12 +801,17 @@ export class CloudMachineService {
       .servers()
       .find((server) => server.alias === endpoint.host && server.user === endpoint.user)?.serverId;
     if (serverId === undefined) {
+      const hasOctantKey =
+        this.#options.sshKeys !== undefined &&
+        (await this.#options.sshKeys.publicKey(machineId)) !== undefined;
       const registered = this.#options.servers.register({
+        ...(hasOctantKey ? { serverId: machine.id } : {}),
         server: {
           alias: endpoint.host,
           user: endpoint.user,
           profile: "read-only",
           deployCommands: [],
+          ...(hasOctantKey ? { signIn: "octant-key" as const } : {}),
         },
         principal: "local-window",
       });

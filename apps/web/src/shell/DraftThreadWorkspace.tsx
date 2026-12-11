@@ -1303,12 +1303,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? undefined
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
-  const stayStarts = useDraftStayStarts({
-    providerGroups: props.providerGroups,
-    fallbackSelection: primaryModel,
-    prompt,
-    stashSource: { current: createFromSelection, change: setCreateFromSelection },
-  });
   const textareaRef = useRef<ComposerInputElement>(null);
   // A Chat draft is a first-message composer like Work's and Code's, so it
   // offers the same host command list.
@@ -1327,6 +1321,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     mode: "chat",
     projectId: null,
     ...(draftProviderFamily === undefined ? {} : { providerFamily: draftProviderFamily }),
+  });
+  const stayStarts = useDraftStayStarts({
+    providerGroups: props.providerGroups,
+    fallbackSelection: primaryModel,
+    prompt,
+    stashSource: { current: createFromSelection, change: setCreateFromSelection },
+    hasNextDraft: () => extensionDraft.stagedReceipts.length > 0,
   });
   const atMenu = useComposerAtMenu({
     modelGroups: props.providerGroups,

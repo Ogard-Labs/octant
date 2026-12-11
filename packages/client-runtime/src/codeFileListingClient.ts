@@ -2,6 +2,7 @@ import {
   type CodeCheckoutId,
   CodeFileChangeNotice,
   CodeFileListingResult,
+  CodeProjectFilePath,
   CodeSearchResult,
   type CodeSearchScope,
   type CodeRelativePath,
@@ -10,6 +11,7 @@ import {
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
 import { followCodeFileChanges } from "./codeFileWatchConnection";
+import { iterateNdjsonLines } from "./ndjsonStream";
 
 export interface CodeFileListingClientOptions {
   readonly baseUrl: string;
@@ -208,50 +210,34 @@ async function* readNoticeStream(
     return;
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const abort = () => {
-    void reader.cancel().catch(() => undefined);
-  };
-  signal.addEventListener("abort", abort, { once: true });
-  if (signal.aborted) abort();
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const decodeNotice = decodeHostAnswer(CodeFileChangeNotice);
+  let validatedFolder: CodeProjectFilePath | undefined;
+  if (folder !== undefined && folder !== ".") {
+    try {
+      validatedFolder = decodeHostAnswer(CodeProjectFilePath)(folder);
+    } catch {
+      await response.body.cancel().catch(() => undefined);
+      return;
+    }
+  }
   try {
-    ready();
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await reader.read();
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.trim().length > 0) {
-          let notice: CodeFileChangeNotice;
-          try {
-            const decoded = decodeHostAnswer(CodeFileChangeNotice)(JSON.parse(line));
-            notice =
-              folder === undefined || folder === "."
-                ? decoded
-                : decodeHostAnswer(CodeFileChangeNotice)({ ...decoded, folder });
-          } catch {
-            return;
-          }
-          yield notice;
-        }
-        newlineIndex = buffer.indexOf("\n");
+    for await (const line of iterateNdjsonLines(response.body, {
+      signal,
+      includeTrailing: false,
+      onReady: ready,
+    })) {
+      if (line.trim().length === 0) continue;
+      let notice: CodeFileChangeNotice;
+      try {
+        const decoded = decodeNotice(JSON.parse(line));
+        notice = validatedFolder === undefined ? decoded : { ...decoded, folder: validatedFolder };
+      } catch {
+        return;
       }
+      yield notice;
     }
   } catch {
     // A dropped connection is an ordinary end of a live stream.
-  } finally {
-    signal.removeEventListener("abort", abort);
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
   }
 }
 

@@ -14,8 +14,6 @@ import { MemberInstallService, MemberServerWork } from "../shield/memberInstall"
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
 import { hubMemberAt, readMemberHello, rosterListsListener } from "../hub/memberHello";
-import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
-import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import {
   type AgentRunId,
   AgentRunParentThreadId,
@@ -1081,22 +1079,11 @@ export function wireRemote(deps: RemoteDependencies) {
     ...(headlessFeed === undefined ? {} : { feed: headlessFeed }),
   });
   const memberServerWork = new MemberServerWork();
-  // A server that signs in with a key Octant keeps is reached with that key
-  // alone, as the harness's own SSH access does, never the person's agent.
-  const memberServerConnection = keptKeyServerConnection({
-    connection: deps.serverConnection,
-    servers: () => deps.shieldServerStore.servers(),
-    keys:
-      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-        ? undefined
-        : makeServerSshKeysBrokerClient({
-            url: options.credentialBrokerUrl,
-            token: options.credentialBrokerToken,
-          }),
-  });
+  // `deps.serverConnection` already wraps `octant-key` servers with
+  // `keptKeyServerConnection`, never falling back to the person's agent.
   const memberInstalls = new MemberInstallService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     work: memberServerWork,
     hub: {
@@ -1190,7 +1177,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ) === true;
   const memberUpkeep = new MemberUpkeepService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     hub: {
       listed: (listener) => rosterListsListener(hubStateStore, listener),

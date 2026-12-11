@@ -712,6 +712,21 @@ describe("WorkComposerAdapter interactions", () => {
     );
     expect(prompt).toHaveValue("Next brief");
     expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
+
+    // A refusal that arrives once the person staged a file for the next draft without typing text leaves it alone.
+    await user.clear(prompt);
+    await user.type(prompt, "Try third");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(3));
+    const nextFile = new File([new Uint8Array([137, 80, 78])], "next.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), nextFile);
+    await act(async () => refuse());
+    await waitFor(() =>
+      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(3),
+    );
+    expect(prompt).toHaveValue("");
+    expect(screen.getByAltText("next.png")).toBeInTheDocument();
+    expect(screen.queryByAltText("brief.png")).toBeNull();
   });
 
   it("does not start and stay on Work when the create path cannot carry it", async () => {

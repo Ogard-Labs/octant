@@ -423,9 +423,16 @@ describe("a fetch held to a listener's trust", () => {
   const ORIGIN = "https://listener.example-tailnet.ts.net:8443";
 
   /** An HTTPS listener on loopback that answers every request and records what reached it. */
-  async function startHttpsListener(responseHeaders: () => Record<string, string> = () => ({})) {
+  async function startHttpsListener(
+    responseHeaders: () => Record<string, string> = () => ({}),
+    onRequest?: (
+      req: import("node:http").IncomingMessage,
+      res: import("node:http").ServerResponse,
+    ) => boolean,
+  ) {
     const requests: string[] = [];
     const server = createHttpsServer({ cert: SELF_MADE_CERT, key: SELF_MADE_KEY }, (req, res) => {
+      if (onRequest?.(req, res) === true) return;
       let body = "";
       req.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
       req.on("end", () => {
@@ -646,6 +653,102 @@ describe("a fetch held to a listener's trust", () => {
 
     await expect(fetch("https://100.101.102.104:8443/api/remote/hello")).rejects.toThrow(TypeError);
     expect(dial).not.toHaveBeenCalled();
+  });
+
+  it("reuses one verified TLS keep-alive connection when keepAlive is enabled", async () => {
+    const listener = await startHttpsListener();
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW, keepAlive: true },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const first = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(first.json()).resolves.toEqual({ answered: true });
+    const second = await fetch(`${ORIGIN}/api/code/threads`);
+    await expect(second.json()).resolves.toEqual({ answered: true });
+
+    expect(dial).toHaveBeenCalledTimes(1);
+    expect(listener.requests).toHaveLength(2);
+  });
+
+  it("uses one-shot connections by default so fresh transports do not leave idle sockets open", async () => {
+    const listener = await startHttpsListener();
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const first = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(first.json()).resolves.toEqual({ answered: true });
+    const second = await fetch(`${ORIGIN}/api/code/threads`);
+    await expect(second.json()).resolves.toEqual({ answered: true });
+
+    expect(dial).toHaveBeenCalledTimes(2);
+    expect(listener.requests).toHaveLength(2);
+  });
+
+  it("does not let six open event streams starve an ordinary keep-alive command", async () => {
+    const openStreams: Array<() => void> = [];
+    const listener = await startHttpsListener(
+      () => ({}),
+      (request, response) => {
+        if (request.url?.endsWith("/stream")) {
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          response.write("data: ready\n\n");
+          openStreams.push(() => response.end());
+          return true;
+        }
+        return false;
+      },
+    );
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW, keepAlive: true },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const controllers = Array.from({ length: 6 }, () => new AbortController());
+    const streams = await Promise.all(
+      controllers.map((controller) =>
+        fetch(`${ORIGIN}/api/agent/events/stream`, {
+          headers: { accept: "text/event-stream" },
+          signal: controller.signal,
+        }),
+      ),
+    );
+    expect(streams.every((res) => res.status === 200)).toBe(true);
+
+    const command = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(command.json()).resolves.toEqual({ answered: true });
+
+    for (const end of openStreams) end();
+    for (const controller of controllers) controller.abort();
   });
 });
 

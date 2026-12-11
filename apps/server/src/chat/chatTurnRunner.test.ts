@@ -338,11 +338,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -434,11 +429,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -509,11 +499,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -586,11 +571,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: harness,
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -773,11 +753,6 @@ describe("ChatTurnRunner", () => {
             ],
           }),
         },
-        providerNativeExecute: async () => ({
-          query: "Octant",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -1737,11 +1712,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
       timeoutMs: 5_000,
     });
@@ -1810,11 +1780,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -2021,11 +1986,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
       maxEvents: 1,
     });
@@ -2106,11 +2066,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
       maxStreamedOutputBytes: 12,
       timeoutMs: 1_000,
@@ -2429,11 +2384,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
       timeoutMs: 5_000,
     });
@@ -2514,11 +2464,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
       timeoutMs: 1_000,
     });
@@ -2629,11 +2574,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -2814,11 +2754,6 @@ describe("ChatTurnRunner", () => {
         contextHarness: makeHarness(),
         researchRouter: new ResearchRouter({
           webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-          providerNativeExecute: async () => ({
-            query: "x",
-            backend: "provider-native",
-            results: [],
-          }),
         }),
       });
 
@@ -2949,11 +2884,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -3047,11 +2977,6 @@ describe("ChatTurnRunner", () => {
         contextHarness: makeHarness(),
         researchRouter: new ResearchRouter({
           webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-          providerNativeExecute: async () => ({
-            query: "x",
-            backend: "provider-native",
-            results: [],
-          }),
         }),
       });
       const controller = new AbortController();
@@ -3191,11 +3116,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -3357,11 +3277,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
     const noRemainingCapacity = decodeProviderServiceLimits({
@@ -3456,11 +3371,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: harness,
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -3558,11 +3468,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: harness,
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -3652,11 +3557,6 @@ describe("ChatTurnRunner", () => {
         contextHarness: harness,
         researchRouter: new ResearchRouter({
           webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-          providerNativeExecute: async () => ({
-            query: "x",
-            backend: "provider-native",
-            results: [],
-          }),
         }),
         timeoutMs: 5_000,
       });
@@ -3885,11 +3785,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: harness,
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -3973,11 +3868,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4056,11 +3946,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4186,11 +4071,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4293,11 +4173,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4384,11 +4259,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
     await Effect.runPromise(
@@ -4736,11 +4606,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4834,11 +4699,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -4917,11 +4777,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 
@@ -5115,11 +4970,6 @@ describe("ChatTurnRunner", () => {
         contextHarness: makeHarness(),
         researchRouter: new ResearchRouter({
           webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-          providerNativeExecute: async () => ({
-            query: "x",
-            backend: "provider-native",
-            results: [],
-          }),
         }),
       });
 
@@ -5205,11 +5055,6 @@ describe("ChatTurnRunner", () => {
       contextHarness: makeHarness(),
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-        providerNativeExecute: async () => ({
-          query: "x",
-          backend: "provider-native",
-          results: [],
-        }),
       }),
     });
 

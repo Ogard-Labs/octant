@@ -26,6 +26,33 @@ const screenPoint = Schema.Struct({
   y: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
 });
 
+export const SimulatorUiFrame = Schema.Struct({
+  x: Schema.Number.check(Schema.isFinite()),
+  y: Schema.Number.check(Schema.isFinite()),
+  width: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+  height: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+});
+export type SimulatorUiFrame = typeof SimulatorUiFrame.Type;
+
+export const SimulatorUiElement = Schema.Struct({
+  role: Schema.String.check(Schema.isMaxLength(128)),
+  identifier: Schema.String.check(Schema.isMaxLength(1_024)),
+  label: Schema.String.check(Schema.isMaxLength(1_024)),
+  title: Schema.String.check(Schema.isMaxLength(1_024)),
+  value: Schema.String.check(Schema.isMaxLength(1_024)),
+  enabled: Schema.Boolean,
+  frame: SimulatorUiFrame,
+  center: screenPoint,
+});
+export type SimulatorUiElement = typeof SimulatorUiElement.Type;
+
+export const SimulatorUiDescription = Schema.Struct({
+  elements: Schema.Array(SimulatorUiElement).check(Schema.isMaxLength(300)),
+  total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  truncated: Schema.Boolean,
+});
+export type SimulatorUiDescription = typeof SimulatorUiDescription.Type;
+
 export const SimulatorDeviceInput = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("tap"),
@@ -65,6 +92,10 @@ export const SimulatorDeviceInput = Schema.Union([
     kind: Schema.Literal("read-orientation"),
     ...destination,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("describe-ui"),
+    ...destination,
+  }),
 ]);
 export type SimulatorDeviceInput = typeof SimulatorDeviceInput.Type;
 
@@ -73,6 +104,8 @@ export const SimulatorDeviceInputResult = Schema.Union([
     kind: Schema.Literal("delivered"),
     /** After a rotate or an orientation read: which way the Simulator now sits, as the helper read it. */
     orientation: Schema.optional(DeviceOrientation),
+    /** After a `describe-ui` read: the Simulator's on-screen accessibility elements in tap pixels. */
+    ui: Schema.optional(SimulatorUiDescription),
   }),
   Schema.Struct({
     /** `refused`: the helper answered no. `unavailable`: no helper answered. */
@@ -113,5 +146,9 @@ export const decodeSimulatorDeviceWatch = Schema.decodeUnknownSync(
 );
 export const decodeSimulatorDeviceInputResult = Schema.decodeUnknownSync(
   SimulatorDeviceInputResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSimulatorUiDescription = Schema.decodeUnknownSync(
+  SimulatorUiDescription,
   STRICT_DECODE_OPTIONS,
 );

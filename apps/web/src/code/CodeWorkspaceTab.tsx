@@ -1,3 +1,4 @@
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
@@ -65,6 +66,7 @@ export default function CodeWorkspaceTab(props: {
   readonly serviceOfferClient?: ServiceOfferClient;
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
@@ -250,6 +252,9 @@ export default function CodeWorkspaceTab(props: {
           {...(props.browserAutomationClient === undefined
             ? {}
             : { browserAutomationClient: props.browserAutomationClient })}
+          {...(props.desktopPaneClient === undefined
+            ? {}
+            : { desktopPaneClient: props.desktopPaneClient })}
           {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
           {...(props.onOpenImageSettings === undefined
             ? {}

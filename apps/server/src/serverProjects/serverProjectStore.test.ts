@@ -81,6 +81,7 @@ function storeOn(
   journal: Journal,
   connection: ConstructorParameters<typeof ServerProjectStore>[0]["connection"],
   servers: () => ReadonlyArray<ShieldServer> = () => [web],
+  options: { readonly supportsKeptKey?: boolean } = {},
 ) {
   const store = new ServerProjectStore({
     journal,
@@ -89,6 +90,7 @@ function storeOn(
     clock: () => "2026-11-01T12:00:00.000Z",
     servers,
     connection,
+    ...(options.supportsKeptKey === undefined ? {} : { supportsKeptKey: options.supportsKeptKey }),
   });
   store.load();
   return store;
@@ -775,6 +777,52 @@ describe("server Project catalog", () => {
     expect(raceResult).toMatchObject({
       kind: "refused",
       reason: "kept-key-unsupported",
+    });
+    expect(switchingStore.projects()).toEqual([]);
+  });
+
+  it("binds a server that signs in with an Octant-kept key when kept-key signing is enabled, and refuses if sign-in changes mid-check", async () => {
+    const journal = openJournal(scratch());
+    const keptKeyServer: ShieldServer = { ...web, signIn: "octant-key" };
+    const remote = answering(() => resolvedTo("/home/user"));
+    const store = storeOn(journal, remote.connection, () => [keptKeyServer], {
+      supportsKeptKey: true,
+    });
+
+    const bound = await store.bind({
+      name: "Cloud Box",
+      serverId: String(keptKeyServer.serverId),
+      folder: "/home/user",
+      principal: "local-window",
+    });
+    expect(bound).toMatchObject({
+      kind: "changed",
+      project: { name: "Cloud Box", serverId: keptKeyServer.serverId, folder: "/home/user" },
+    });
+    expect(remote.calls).toEqual([{ alias: keptKeyServer.alias, args: ["/home/user"] }]);
+
+    let currentServer: ShieldServer = { ...web, signIn: "ssh-agent" };
+    const switchingStore = storeOn(
+      openJournal(scratch()),
+      {
+        run: async () => {
+          currentServer = { ...web, signIn: "octant-key" };
+          return resolvedTo("/home/user");
+        },
+      },
+      () => [currentServer],
+      { supportsKeptKey: true },
+    );
+    expect(
+      await switchingStore.bind({
+        name: "Switched Box",
+        serverId: String(web.serverId),
+        folder: "/home/user",
+        principal: "local-window",
+      }),
+    ).toMatchObject({
+      kind: "refused",
+      reason: "server-unreachable",
     });
     expect(switchingStore.projects()).toEqual([]);
   });

@@ -1000,8 +1000,46 @@ export function changeCodeProjectDesktopRecipe(
   updatedAt: UtcTimestamp,
 ): CodeProject {
   if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have a desktop recipe");
+    reject("binding-not-allowed", "Only Code Projects accept this desktop recipe command");
   }
+  validateBoundProjectDesktopRecipe(project.desktopRecipe, recipe, offered);
+  const { desktopRecipe: _previous, ...rest } = project;
+  return {
+    ...rest,
+    ...(recipe === null ? {} : { desktopRecipe: recipe }),
+    version: nextVersion(project),
+    updatedAt,
+  };
+}
+
+/**
+ * Set, replace, or remove a Work Project's disposable desktop recipe using
+ * the same provider, placement, network, key, and hourly-cost rules as Code.
+ */
+export function changeWorkProjectDesktopRecipe(
+  project: Project,
+  recipe: DesktopRecipe | null,
+  offered: ReadonlyArray<LeasableDesktopProvider>,
+  updatedAt: UtcTimestamp,
+): WorkProject {
+  if (project.type !== "work") {
+    reject("binding-not-allowed", "Only Work Projects accept this desktop recipe command");
+  }
+  validateBoundProjectDesktopRecipe(project.desktopRecipe, recipe, offered);
+  const { desktopRecipe: _previous, ...rest } = project;
+  return {
+    ...rest,
+    ...(recipe === null ? {} : { desktopRecipe: recipe }),
+    version: nextVersion(project),
+    updatedAt,
+  };
+}
+
+function validateBoundProjectDesktopRecipe(
+  saved: DesktopRecipe | undefined,
+  recipe: DesktopRecipe | null,
+  offered: ReadonlyArray<LeasableDesktopProvider>,
+): void {
   if (recipe !== null) {
     const provider = offered.find(
       (candidate) => String(candidate.providerId) === String(recipe.providerId),
@@ -1014,7 +1052,7 @@ export function changeCodeProjectDesktopRecipe(
     // or removed.
     if (
       provider.needsSetup !== undefined &&
-      String(project.desktopRecipe?.providerId ?? "") !== String(recipe.providerId)
+      String(saved?.providerId ?? "") !== String(recipe.providerId)
     ) {
       reject("invalid-desktop-recipe", "That desktop provider needs setup on this host first");
     }
@@ -1059,7 +1097,6 @@ export function changeCodeProjectDesktopRecipe(
     // already on it may go without one: that is a person removing its key,
     // and it starts nothing until they enter another.
     const daemonPlacement = provider.daemon === true && placement !== undefined;
-    const saved = project.desktopRecipe;
     const keyRemovedInPlace =
       saved !== undefined &&
       String(saved.providerId) === String(recipe.providerId) &&
@@ -1086,16 +1123,9 @@ export function changeCodeProjectDesktopRecipe(
       reject("invalid-desktop-recipe", "Only a desktop that bills you takes a cost per hour");
     }
   }
-  if (sameDesktopRecipe(project.desktopRecipe, recipe ?? undefined)) {
+  if (sameDesktopRecipe(saved, recipe ?? undefined)) {
     reject("invalid-lifecycle", "Project desktop recipe is already selected");
   }
-  const { desktopRecipe: _previous, ...rest } = project;
-  return {
-    ...rest,
-    ...(recipe === null ? {} : { desktopRecipe: recipe }),
-    version: nextVersion(project),
-    updatedAt,
-  };
 }
 
 function sameDesktopRecipe(

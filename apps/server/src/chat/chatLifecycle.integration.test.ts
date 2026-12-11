@@ -357,11 +357,6 @@ function createFixture(behaviors?: {
         }),
         researchRouter: new ResearchRouter({
           webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-          providerNativeExecute: async () => ({
-            query: "x",
-            backend: "provider-native",
-            results: [],
-          }),
         }),
         turnTimeoutMs: 5_000,
         providerChangeProbeSettleMs: 0,

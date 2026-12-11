@@ -102,13 +102,16 @@ bool window_audit(const WindowReceived &received, audit_token_t &token) {
   return true;
 }
 kern_return_t receive_window(mach_port_t port, WindowReceived &received,
-                             unsigned milliseconds) {
+                             mach_msg_timeout_t milliseconds,
+                             bool with_timeout = true) {
   std::memset(&received, 0, sizeof(received));
-  return mach_msg(&received.header,
-                  MACH_RCV_MSG | MACH_RCV_TIMEOUT |
-                      MACH_RCV_TRAILER_TYPE(MACH_MSG_TRAILER_FORMAT_0) |
-                      MACH_RCV_TRAILER_ELEMENTS(MACH_RCV_TRAILER_AUDIT),
-                  0, sizeof(received), port, milliseconds, MACH_PORT_NULL);
+  const mach_msg_option_t options =
+      MACH_RCV_MSG | (with_timeout ? MACH_RCV_TIMEOUT : 0) |
+      MACH_RCV_TRAILER_TYPE(MACH_MSG_TRAILER_FORMAT_0) |
+      MACH_RCV_TRAILER_ELEMENTS(MACH_RCV_TRAILER_AUDIT);
+  return mach_msg(&received.header, options, 0, sizeof(received), port,
+                  with_timeout ? milliseconds : MACH_MSG_TIMEOUT_NONE,
+                  MACH_PORT_NULL);
 }
 void emit_window(const std::shared_ptr<WindowState> &owned,
                  std::unique_ptr<WindowNotice> notice) {
@@ -177,7 +180,9 @@ void serve_windows(std::shared_ptr<WindowState> owned, Identity self,
       it = peers.erase(it);
     }
     WindowReceived received{};
-    const auto code = receive_window(port, received, 100);
+    // Block with zero idle wakeups when no guest peers need exit polling;
+    // stop_windows() destroys the receive port to wake mach_msg immediately.
+    const auto code = receive_window(port, received, 100, !peers.empty());
     if (code == MACH_RCV_TIMED_OUT || code == MACH_RCV_TOO_LARGE)
       continue;
     if (code != KERN_SUCCESS)

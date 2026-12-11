@@ -1990,6 +1990,7 @@ export function createDesktopLeaseService(
       .slice(0, 1);
     return {
       status: "overview",
+      ...(destination().status === "available" ? { hostScreen: true as const } : {}),
       leases: [...holding, ...lastEnded],
       providers: options.providers().map((entry) => listing(entry.provider)),
       start: startFor(caller),

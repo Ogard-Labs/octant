@@ -52,6 +52,8 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
   useCallback,
   useContext,
@@ -146,18 +148,17 @@ export interface WorkComposerAdapterProps {
 }
 
 export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
+  const serverWorkProject = serverCodeProjectFor(
+    useServerCodeProjects().workProjects,
+    props.projectId,
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverWorkProject });
   const [prompt, setPrompt] = useNewTaskPrompt();
   const primaryModel: ModelPickerSelection | undefined =
     props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
       ? undefined
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
-  const stayStarts = useDraftStayStarts({
-    providerGroups: props.providerGroups,
-    fallbackSelection: primaryModel,
-    prompt,
-    stashSource: props.stashSource,
-  });
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
@@ -228,6 +229,17 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     draft: prompt,
     ...(props.projectId === undefined ? {} : { trackerProjectId: String(props.projectId) }),
     ...(storedMentionChips.length === 0 ? {} : { initialChips: storedMentionChips }),
+  });
+  const stayStarts = useDraftStayStarts({
+    providerGroups: props.providerGroups,
+    fallbackSelection: primaryModel,
+    prompt,
+    stashSource: props.stashSource,
+    hasNextDraft: () =>
+      images.staged.length > 0 ||
+      images.whenScaled() !== undefined ||
+      extensionDraft.stagedReceipts.length > 0 ||
+      threadMentions.chips.length > 0,
   });
   const structuredDraftScope = useRef(draftScope);
   useLayoutEffect(() => {
@@ -551,6 +563,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 ? []
                 : [{ key: "image", tone: "warning" as const, text: images.message }]),
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(props.errorMessage !== undefined
                 ? [
                     {

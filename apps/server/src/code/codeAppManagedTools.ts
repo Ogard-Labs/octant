@@ -276,7 +276,7 @@ export const terminalDefinition = {
 export const appleDefinition = {
   name: CODE_APPLE_TOOL_NAME,
   description:
-    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, logs, and open of a running Simulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
+    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, describe-ui, logs, and open of a running Simulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -292,6 +292,7 @@ export const appleDefinition = {
           "open",
           "shutdown",
           "screenshot",
+          "describe-ui",
           "logs",
           "tap",
           "swipe",
@@ -390,7 +391,7 @@ const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
-    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. tap takes a point (x, y) in the pixels of the latest screenshot; swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. Tapping an element by name (target) and describing the UI are Android-only for now: on a Simulator, read the screen from a screenshot and tap a point. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
+    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, center, and frame, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
   [CODE_ANDROID_TOOL_NAME]:
     "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and use the returned AVD names for later operations. boot, open, install, and launch show the selected emulator in Octant's Android emulator pane — never start an external emulator window as the place to look. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its class, text, desc (content-desc), id (resource-id), center, and bounds, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's resource-id, content-desc, or text, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) over durationMs when given. install takes a checkout-relative APK; launch takes a package name. logs takes packageName and returns that running app's log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600) sets how far back, and includeCrashes adds the device's crash buffer, which also answers for an app that is no longer running. open-url takes url, a credential-free http or https address, and opens it on the emulator; an approval-gated thread shows the person the whole address. rotate takes orientation (portrait or landscape). start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
 };
@@ -3951,7 +3952,10 @@ async function appleTool(
   const evidence = await apple.execute(options.windowId, request);
   if (evidence === undefined) return failure("apple-unavailable");
   const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
-  if (input.operation === "logs" && evidence.outcome === "succeeded") {
+  if (
+    (input.operation === "describe-ui" || input.operation === "logs") &&
+    evidence.outcome === "succeeded"
+  ) {
     if (signal?.aborted) return failure("tool-interrupted");
     const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
     const text =
@@ -4417,7 +4421,8 @@ function appleActionRequest(
     }
     case "boot":
     case "shutdown":
-    case "screenshot": {
+    case "screenshot":
+    case "describe-ui": {
       if (input.simulatorId === undefined) return undefined;
       return {
         ...base,
@@ -4484,18 +4489,26 @@ function appleActionRequest(
         } as AppleActionRequest;
       }
       if (input.operation === "tap") {
-        if (input.target === undefined && (input.x === undefined || input.y === undefined)) {
-          return undefined;
+        // A named element or a point, never both: the host would not know
+        // which one the agent meant.
+        if (input.target !== undefined) {
+          if (input.x !== undefined || input.y !== undefined) return undefined;
+          return {
+            ...base,
+            kind: "tap",
+            simulatorId: input.simulatorId as never,
+            requestedBy,
+            target: input.target,
+            timeoutMs: APPLE_SIMULATOR_TIMEOUT_MS,
+          } as AppleActionRequest;
         }
+        if (input.x === undefined || input.y === undefined) return undefined;
         return {
           ...base,
           kind: "tap",
           simulatorId: input.simulatorId as never,
           requestedBy,
-          ...(input.target === undefined ? {} : { target: input.target }),
-          ...(input.x === undefined || input.y === undefined
-            ? {}
-            : { point: { x: input.x, y: input.y } }),
+          point: { x: input.x, y: input.y },
           timeoutMs: APPLE_SIMULATOR_TIMEOUT_MS,
         } as AppleActionRequest;
       }
@@ -4696,6 +4709,7 @@ interface AppleToolInput {
     | "open"
     | "shutdown"
     | "screenshot"
+    | "describe-ui"
     | "logs"
     | "tap"
     | "swipe"
@@ -5329,6 +5343,7 @@ function parseAppleInput(value: string): AppleToolInput | undefined {
     operation !== "open" &&
     operation !== "shutdown" &&
     operation !== "screenshot" &&
+    operation !== "describe-ui" &&
     operation !== "logs" &&
     operation !== "tap" &&
     operation !== "swipe" &&
@@ -5366,6 +5381,14 @@ function parseAppleInput(value: string): AppleToolInput | undefined {
   if (
     typeof parsed.text === "string" &&
     Buffer.byteLength(parsed.text, "utf8") > MAX_TOOL_INPUT_BYTES
+  ) {
+    return undefined;
+  }
+  // The contract's own bound on the element name; past it the host would
+  // refuse the request as unreachable rather than say why.
+  if (
+    typeof parsed.target === "string" &&
+    (parsed.target.trim() === "" || parsed.target.length > 512)
   ) {
     return undefined;
   }

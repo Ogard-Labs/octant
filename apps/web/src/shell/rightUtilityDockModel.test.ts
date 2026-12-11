@@ -303,7 +303,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "desktop",
         label: "Desktop",
-        modes: ["code"],
+        modes: ["work", "code"],
         scope: "thread",
       },
       {
