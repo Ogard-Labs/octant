@@ -318,6 +318,7 @@
    glass that paint was a slab on the sheet (2026-12-03). The scroller's own
    edge cuts the text where the bar ends, and nothing is painted. */
 .pr-detail {
+  position: relative;
   container: pr-detail / inline-size;
   display: flex;
   min-width: 0;
@@ -1527,4 +1528,198 @@
   gap: var(--oct-space-2);
   max-height: 40dvh;
   overflow-y: auto;
+}
+
+/* ── Scannable 2-line PR list rows, Pin toggle & collapsible categories ── */
+
+.pr-page .work-list__title {
+  -webkit-line-clamp: 2;
+  color: var(--oct-fg-strong);
+}
+
+.pr-page__category-group {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.pr-page__category-trigger {
+  display: flex;
+  width: 100%;
+  min-height: var(--oct-space-7);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  list-style: none;
+  cursor: default;
+}
+
+.pr-page__category-trigger:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.pr-page__category-head {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* Layout-only hover reveal for the row Pin button; OctantIconButton owns paint. */
+.pr-page__row-pin {
+  opacity: 0;
+}
+
+.pr-page__watch-row:hover .pr-page__row-pin,
+.pr-page__watch-row:focus-within .pr-page__row-pin,
+.pr-page__row-pin[data-pinned="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .pr-page__row-pin {
+    opacity: 1;
+  }
+}
+
+/* ── Floating Ask about this pull request bar ───────────────────────── */
+
+.pr-detail__body[data-has-ask="true"] {
+  padding-bottom: 84px;
+}
+
+.pr-detail__ask {
+  position: sticky;
+  z-index: 4;
+  bottom: var(--oct-space-4);
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--oct-space-6);
+  pointer-events: none;
+}
+
+.pr-detail__ask-form {
+  display: flex;
+  width: min(100%, 620px);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-float);
+  box-shadow: var(--octant-shadow-pop);
+  pointer-events: auto;
+}
+
+.pr-detail__ask-icon {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.pr-detail__ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--oct-rail-button-h);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+}
+
+.pr-detail__ask-input::placeholder {
+  color: var(--oct-meta);
+}
+
+.pr-detail__ask-form > button[data-size="icon-sm"] {
+  flex: none;
+}
+
+/* ── Privacy-safe PR screenshot chips & click-to-zoom lightbox ──────── */
+
+.pr-md__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}
+
+.pr-md__image-label {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.octant-dialog__popup.pr-lightbox {
+  --octant-dialog-width: min(960px, 92vw);
+  --octant-dialog-height: min(760px, 88vh);
+  padding: 0;
+  overflow: hidden;
+}
+
+.pr-lightbox__frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.pr-lightbox__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-lightbox__caption {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
+.pr-lightbox__title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-lightbox__counter {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-lightbox__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.pr-lightbox__stage {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: var(--oct-space-4);
+  overflow: auto;
+  background: var(--octant-surface-inset);
+}
+
+.pr-lightbox__img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--oct-radius-sm);
 }

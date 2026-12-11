@@ -57,6 +57,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   // Headings of 22px that open a page, a pane or a reply.
   ["styles/chat.css .chat-rich-text h1", "a reply's first heading, 22px"],
   ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
+  [
+    "code/pull-request-page.css .pr-detail .pr-detail__title",
+    "a pull request's editorial display title, 28px",
+  ],
   ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
   [
     "styles/chat-project-overview.css .chat-project-overview__quick-start h2",

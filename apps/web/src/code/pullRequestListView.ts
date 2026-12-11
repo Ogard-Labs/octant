@@ -289,6 +289,62 @@ export interface PullRequestRepositoryGroup {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
 }
 
+export interface PullRequestCategoryGroup {
+  readonly id: "pinned" | "needs-review" | "authored" | "other";
+  readonly title: string;
+  readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
+}
+
+/**
+ * Splits a flat pull-request list into scannable collapsible sections when the
+ * person has pinned rows or a signed-in GitHub login differentiates reviews and
+ * authored pull requests from everything else. Preserves the incoming sort
+ * order inside each section.
+ */
+export function groupPullRequestsByCategory(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  options: {
+    readonly pinnedKeys: ReadonlySet<string>;
+    readonly keyOf: (row: CodeProjectPullRequestRow) => string;
+    readonly viewerLogin?: string;
+  },
+): ReadonlyArray<PullRequestCategoryGroup> {
+  const viewer = options.viewerLogin?.trim() ?? "";
+  const pinned: CodeProjectPullRequestRow[] = [];
+  const needsReview: CodeProjectPullRequestRow[] = [];
+  const authored: CodeProjectPullRequestRow[] = [];
+  const other: CodeProjectPullRequestRow[] = [];
+  for (const row of rows) {
+    if (options.pinnedKeys.has(options.keyOf(row))) {
+      pinned.push(row);
+      continue;
+    }
+    if (viewer.length > 0) {
+      const requested = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewer));
+      const isAuthor = sameLogin(row.author, viewer);
+      if (requested || (isAuthor && row.review === "changes-requested")) {
+        needsReview.push(row);
+        continue;
+      }
+      if (isAuthor) {
+        authored.push(row);
+        continue;
+      }
+    }
+    other.push(row);
+  }
+  const groups: PullRequestCategoryGroup[] = [];
+  if (pinned.length > 0) groups.push({ id: "pinned", title: "Pinned", rows: pinned });
+  if (needsReview.length > 0) {
+    groups.push({ id: "needs-review", title: "Needs your review", rows: needsReview });
+  }
+  if (authored.length > 0) {
+    groups.push({ id: "authored", title: "Your pull requests", rows: authored });
+  }
+  if (other.length > 0) groups.push({ id: "other", title: "Other open", rows: other });
+  return groups;
+}
+
 /** Groups keep the order their first row has in the (already sorted) list. */
 export function groupPullRequestsByRepository(
   rows: ReadonlyArray<CodeProjectPullRequestRow>,

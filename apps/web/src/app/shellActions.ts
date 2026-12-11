@@ -249,7 +249,10 @@ export type ShellActions = {
       readonly initialRepository?: GithubRepositoryRow;
     },
   ) => void;
-  readonly openProjectPullRequestChat: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly openProjectPullRequestChat: (
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ) => void;
   readonly openProjects: () => void;
   readonly openPullRequests: () => void;
   readonly openReview: () => void;

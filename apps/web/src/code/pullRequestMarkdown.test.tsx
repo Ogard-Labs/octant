@@ -1,10 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import {
+  PullRequestImageGalleryProvider,
   PullRequestMarkdown,
   cleanPullRequestMarkdownProse,
   detectReviewFindingCallout,
+  extractPullRequestImages,
   parsePullRequestMarkdown,
 } from "./pullRequestMarkdown";
 
@@ -68,5 +70,44 @@ describe("pull request markdown formatting", () => {
       tone: "neutral",
     });
     expect(detectReviewFindingCallout("Looks great overall, ship it!")).toBeUndefined();
+  });
+
+  it("keeps remote screenshots un-fetched at rest and opens a keyboard-navigable lightbox on click", async () => {
+    const user = userEvent.setup();
+    const body = [
+      "![Before shot](https://example.com/before.png)",
+      '<img src="https://example.com/after.png" alt="After shot" />',
+      "```md",
+      "![Ignored fence](https://example.com/ignored.png)",
+      "```",
+    ].join("\n");
+    const images = extractPullRequestImages(body);
+    expect(images).toEqual([
+      { src: "https://example.com/before.png", alt: "Before shot" },
+      { src: "https://example.com/after.png", alt: "After shot" },
+    ]);
+
+    const { container } = render(
+      <PullRequestImageGalleryProvider images={images}>
+        <PullRequestMarkdown body={body} />
+      </PullRequestImageGalleryProvider>,
+    );
+    // Privacy rule: no remote <img> is fetched until the person explicitly opens the lightbox.
+    expect(container.querySelector("img")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Before shot" }));
+    const dialog = await screen.findByRole("dialog", { name: "Before shot" });
+    expect(within(dialog).getByRole("img", { name: "Before shot" })).toHaveAttribute(
+      "src",
+      "https://example.com/before.png",
+    );
+    expect(dialog).toHaveTextContent("1 / 2");
+
+    await user.keyboard("{ArrowRight}");
+    expect(within(dialog).getByRole("img", { name: "After shot" })).toHaveAttribute(
+      "src",
+      "https://example.com/after.png",
+    );
+    expect(dialog).toHaveTextContent("2 / 2");
   });
 });

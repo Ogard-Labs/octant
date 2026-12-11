@@ -5276,11 +5276,19 @@ a 20px initial avatar, the author and relative age, inline mono branch names
 (`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
 descriptions, reviews, and comments strips HTML comments, normalizes line breaks
 outside code fences, renders `<details><summary>` blocks as native collapsible
-disclosures, preserves Octant's no-auto-fetch privacy rule for remote images,
-and highlights `[P0]`–`[P3]` / severity review findings cleanly. Reviews and
+disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
+(surfacing clickable screenshot chips that open a keyboard-navigable zoom
+lightbox only when clicked), and highlights `[P0]`–`[P3]` / severity review
+findings cleanly. Reviews and
 conversation comments sit on a left-rail vertical timeline with ringed dots and
 collapsible entries (auto-collapsing older rows beyond the latest two when a
-thread has more than four entries). The page's other facts (merge status,
+thread has more than four entries). In the full-page layout, a floating **Ask
+about this pull request** bar anchors over the bottom edge so a person can open
+a thread with a specific question about the pull request in one keystroke. In
+the Pull requests list, rows clamp titles to two lines with a hover-revealed
+**Pin** button and group cleanly into collapsible sections (**Pinned**, **Needs
+your review**, **Your pull requests**, **Other open**) when pinned items or the
+signed-in GitHub login distinguish them. The page's other facts (merge status,
 checks, reviews, comments, linked threads) are icon rows in the sticky right
 status column: in the side panel and a narrow pane, 32px rows of a 16px icon, a
 label in a 104px column and then the value, label and value centred on one line;

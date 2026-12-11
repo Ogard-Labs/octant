@@ -5,6 +5,7 @@ import type {
   CodeProjectPullRequestMergeOutcome,
 } from "@octant/contracts";
 import {
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   Circle,
@@ -22,9 +23,26 @@ import {
   TriangleAlert,
   Users,
 } from "../ui/icons";
-import { lazy, Suspense, useContext, useId, useState, type ReactNode, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
-import { PullRequestMarkdown, ReviewFindingBadge, firstPlainLine } from "./pullRequestMarkdown";
+import {
+  PullRequestImageGalleryProvider,
+  PullRequestMarkdown,
+  ReviewFindingBadge,
+  extractPullRequestImages,
+  firstPlainLine,
+  type PullRequestImageRef,
+} from "./pullRequestMarkdown";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
@@ -32,6 +50,7 @@ import { relativeTimeLabel } from "../lib/relativeTime";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantInput } from "../ui/base/OctantInput";
 import {
   OctantMenuItem,
   OctantMenuPopup,
@@ -169,6 +188,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const [allChecks, setAllChecks] = useState(false);
   const [copied, setCopied] = useState(false);
   const [descriptionOpen, setDescriptionOpen] = useState(true);
+  const [askDraft, setAskDraft] = useState("");
   const descriptionId = useId();
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState<{
@@ -243,741 +263,803 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   }
 
   const activityCount = detail.reviews.length + detail.comments.length;
+  const showAskBar = !sidePanel && props.onOpenChat !== undefined;
+  const galleryImages = useMemo(() => {
+    const seen = new Set<string>();
+    const collected: PullRequestImageRef[] = [];
+    for (const source of [
+      detail.description,
+      ...detail.reviews.map((review) => review.body),
+      ...detail.comments.map((comment) => comment.body),
+    ]) {
+      for (const image of extractPullRequestImages(source)) {
+        if (seen.has(image.src)) continue;
+        seen.add(image.src);
+        collected.push(image);
+      }
+    }
+    return collected;
+  }, [detail.comments, detail.description, detail.reviews]);
+
+  const submitAsk = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const question = askDraft.trim();
+    if (question.length === 0 || props.onOpenChat === undefined) return;
+    props.onOpenChat(detail, question);
+    setAskDraft("");
+  };
 
   return (
-    <section
-      aria-label="Pull request review"
-      className="pr-detail"
-      data-layout={props.layout ?? "page"}
-    >
-      <OctantTabs
-        className="pr-detail__tabs"
-        onValueChange={(value) => {
-          if (
-            value === "summary" ||
-            value === "changes" ||
-            value === "timeline" ||
-            value === "guide"
-          ) {
-            setTab(value);
-          }
-        }}
-        value={tab}
+    <PullRequestImageGalleryProvider images={galleryImages}>
+      <section
+        aria-label="Pull request review"
+        className="pr-detail"
+        data-layout={props.layout ?? "page"}
       >
-        <div className="pr-detail__bar">
-          <div className="pr-detail__bar-lead">
-            <OctantTabsList aria-label="Pull request views" className="pr-detail__tablist">
-              <OctantTabsTab value="summary">Summary</OctantTabsTab>
-              <OctantTabsTab value="changes">
-                Changes
-                {detail.files.length > 0 ? (
-                  <span aria-hidden="true" className="pr-detail__tab-count">
-                    {detail.files.length}
-                  </span>
-                ) : null}
-              </OctantTabsTab>
-              <OctantTabsTab value="timeline">
-                Timeline
-                {activityCount > 0 ? (
-                  <span aria-hidden="true" className="pr-detail__tab-count">
-                    {activityCount}
-                  </span>
-                ) : null}
-              </OctantTabsTab>
-              {guideClient === undefined || guideTarget === undefined ? null : (
-                <OctantTabsTab value="guide">Guide</OctantTabsTab>
+        <OctantTabs
+          className="pr-detail__tabs"
+          onValueChange={(value) => {
+            if (
+              value === "summary" ||
+              value === "changes" ||
+              value === "timeline" ||
+              value === "guide"
+            ) {
+              setTab(value);
+            }
+          }}
+          value={tab}
+        >
+          <div className="pr-detail__bar">
+            <div className="pr-detail__bar-lead">
+              <OctantTabsList aria-label="Pull request views" className="pr-detail__tablist">
+                <OctantTabsTab value="summary">Summary</OctantTabsTab>
+                <OctantTabsTab value="changes">
+                  Changes
+                  {detail.files.length > 0 ? (
+                    <span aria-hidden="true" className="pr-detail__tab-count">
+                      {detail.files.length}
+                    </span>
+                  ) : null}
+                </OctantTabsTab>
+                <OctantTabsTab value="timeline">
+                  Timeline
+                  {activityCount > 0 ? (
+                    <span aria-hidden="true" className="pr-detail__tab-count">
+                      {activityCount}
+                    </span>
+                  ) : null}
+                </OctantTabsTab>
+                {guideClient === undefined || guideTarget === undefined ? null : (
+                  <OctantTabsTab value="guide">Guide</OctantTabsTab>
+                )}
+              </OctantTabsList>
+              {props.loadingDetails === true && checks.length === 0 ? null : (
+                <div className="pr-detail__checks-summary">
+                  <PullRequestChecksDonut checks={checks} size={16} />
+                  <span>{summary.text}</span>
+                  {stale("checks") ? <StaleTag section="checks" /> : null}
+                </div>
               )}
-            </OctantTabsList>
-            {props.loadingDetails === true && checks.length === 0 ? null : (
-              <div className="pr-detail__checks-summary">
-                <PullRequestChecksDonut checks={checks} size={16} />
-                <span>{summary.text}</span>
-                {stale("checks") ? <StaleTag section="checks" /> : null}
-              </div>
-            )}
-          </div>
-          <div className="pr-detail__tools">
-            {githubUrl === undefined ? null : pullRequestActions !== undefined &&
-              guideTarget !== undefined ? (
-              <OctantTooltip label="Open in system browser">
-                <OctantButton
-                  aria-label="Open in system browser"
-                  onClick={() => pullRequestActions.openInSystemBrowser(guideTarget)}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <ExternalLink aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            ) : linkActions !== undefined ? (
-              <OctantTooltip label="Open on GitHub">
-                <OctantButton
-                  aria-label="Open on GitHub"
-                  onClick={() => linkActions.openExternal(githubUrl)}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <ExternalLink aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            ) : (
-              <OctantTooltip label="Open on GitHub">
-                <a
-                  aria-label="Open on GitHub"
-                  className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                  href={githubUrl}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  <ExternalLink aria-hidden="true" size={16} />
-                </a>
-              </OctantTooltip>
-            )}
-            {githubUrl === undefined || sidePanel ? null : (
-              <OctantTooltip label={copied ? "Link copied" : "Copy link"}>
-                <OctantButton
-                  aria-label="Copy link"
-                  onClick={() => void copyLink()}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Link aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            )}
-            {props.onRefresh === undefined ? null : (
-              <OctantTooltip label="Refresh detail">
-                <OctantButton
-                  aria-label="Refresh detail"
-                  onClick={() => props.onRefresh?.()}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <RefreshCw aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            )}
-            {props.onOpenChat === undefined ? null : (
-              <OctantButton
-                onClick={() => props.onOpenChat?.(detail)}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                <MessageSquare aria-hidden="true" size={16} />
-                Open chat
-              </OctantButton>
-            )}
-            {props.onMerge === undefined ? null : (
-              <div className="pr-detail__split">
-                <OctantButton
-                  disabled={!merge.available || merge.pending}
-                  onClick={merge.open}
-                  ref={merge.openerRef}
-                  size="sm"
-                  title={
-                    merge.available
-                      ? "Merge this pull request after confirming the selected method."
-                      : "Merge is available after a fresh, mergeable pull-request observation."
-                  }
-                  type="button"
-                  variant="default"
-                >
-                  {merge.pending ? "Merging…" : "Merge"}
-                </OctantButton>
-                <OctantMenuRoot>
-                  <OctantMenuTrigger
-                    aria-label="Merge method"
-                    className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
-                    disabled={!merge.available || merge.pending}
+            </div>
+            <div className="pr-detail__tools">
+              {githubUrl === undefined ? null : pullRequestActions !== undefined &&
+                guideTarget !== undefined ? (
+                <OctantTooltip label="Open in system browser">
+                  <OctantButton
+                    aria-label="Open in system browser"
+                    onClick={() => pullRequestActions.openInSystemBrowser(guideTarget)}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
                   >
-                    <ChevronDown aria-hidden="true" size={16} />
-                  </OctantMenuTrigger>
+                    <ExternalLink aria-hidden="true" size={16} />
+                  </OctantButton>
+                </OctantTooltip>
+              ) : linkActions !== undefined ? (
+                <OctantTooltip label="Open on GitHub">
+                  <OctantButton
+                    aria-label="Open on GitHub"
+                    onClick={() => linkActions.openExternal(githubUrl)}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <ExternalLink aria-hidden="true" size={16} />
+                  </OctantButton>
+                </OctantTooltip>
+              ) : (
+                <OctantTooltip label="Open on GitHub">
+                  <a
+                    aria-label="Open on GitHub"
+                    className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                    href={githubUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    <ExternalLink aria-hidden="true" size={16} />
+                  </a>
+                </OctantTooltip>
+              )}
+              {githubUrl === undefined || sidePanel ? null : (
+                <OctantTooltip label={copied ? "Link copied" : "Copy link"}>
+                  <OctantButton
+                    aria-label="Copy link"
+                    onClick={() => void copyLink()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Link aria-hidden="true" size={16} />
+                  </OctantButton>
+                </OctantTooltip>
+              )}
+              {props.onRefresh === undefined ? null : (
+                <OctantTooltip label="Refresh detail">
+                  <OctantButton
+                    aria-label="Refresh detail"
+                    onClick={() => props.onRefresh?.()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <RefreshCw aria-hidden="true" size={16} />
+                  </OctantButton>
+                </OctantTooltip>
+              )}
+              {props.onOpenChat === undefined ? null : (
+                <OctantButton
+                  onClick={() => props.onOpenChat?.(detail)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <MessageSquare aria-hidden="true" size={16} />
+                  Open chat
+                </OctantButton>
+              )}
+              {props.onMerge === undefined ? null : (
+                <div className="pr-detail__split">
+                  <OctantButton
+                    disabled={!merge.available || merge.pending}
+                    onClick={merge.open}
+                    ref={merge.openerRef}
+                    size="sm"
+                    title={
+                      merge.available
+                        ? "Merge this pull request after confirming the selected method."
+                        : "Merge is available after a fresh, mergeable pull-request observation."
+                    }
+                    type="button"
+                    variant="default"
+                  >
+                    {merge.pending ? "Merging…" : "Merge"}
+                  </OctantButton>
+                  <OctantMenuRoot>
+                    <OctantMenuTrigger
+                      aria-label="Merge method"
+                      className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
+                      disabled={!merge.available || merge.pending}
+                    >
+                      <ChevronDown aria-hidden="true" size={16} />
+                    </OctantMenuTrigger>
+                    <OctantMenuPortal>
+                      <OctantMenuPositioner align="end">
+                        <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
+                          <OctantMenuRadioGroup
+                            onValueChange={(value) => {
+                              if (typeof value === "string" && isMergeMethod(value)) {
+                                merge.setMethod(value);
+                              }
+                            }}
+                            value={merge.method}
+                          >
+                            {MERGE_METHODS.map((method) => (
+                              <OctantMenuRadioItem
+                                closeOnClick
+                                key={method.value}
+                                label={method.label}
+                                value={method.value}
+                              >
+                                {method.label}
+                              </OctantMenuRadioItem>
+                            ))}
+                          </OctantMenuRadioGroup>
+                        </OctantMenuPopup>
+                      </OctantMenuPositioner>
+                    </OctantMenuPortal>
+                  </OctantMenuRoot>
+                </div>
+              )}
+              {pullRequestActions !== undefined && guideTarget !== undefined ? (
+                <PullRequestMoreMenu
+                  extraItems={
+                    act === undefined || merged ? undefined : (
+                      <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
+                        {closed ? "Reopen pull request" : "Close pull request"}
+                      </OctantMenuItem>
+                    )
+                  }
+                  omitOpenInSidePanel={sidePanel}
+                  {...(props.onUnlinkFromThread === undefined
+                    ? {}
+                    : {
+                        onUnlink: props.onUnlinkFromThread,
+                        onUnlinked: (outcome) =>
+                          setNotice(
+                            outcome.status === "ok"
+                              ? { tone: "done", text: "Unlinked from this thread." }
+                              : { tone: "refused", text: outcome.message },
+                          ),
+                      })}
+                  pullRequest={guideTarget}
+                  title={title}
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
+                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  triggerLabel="More actions"
+                />
+              ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
+                <OctantMenuRoot>
+                  <OctantTooltip label="More">
+                    <OctantMenuTrigger
+                      aria-label="More actions"
+                      className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                    >
+                      <Ellipsis aria-hidden="true" size={16} />
+                    </OctantMenuTrigger>
+                  </OctantTooltip>
                   <OctantMenuPortal>
                     <OctantMenuPositioner align="end">
-                      <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
-                        <OctantMenuRadioGroup
-                          onValueChange={(value) => {
-                            if (typeof value === "string" && isMergeMethod(value)) {
-                              merge.setMethod(value);
-                            }
-                          }}
-                          value={merge.method}
-                        >
-                          {MERGE_METHODS.map((method) => (
-                            <OctantMenuRadioItem
-                              closeOnClick
-                              key={method.value}
-                              label={method.label}
-                              value={method.value}
-                            >
-                              {method.label}
-                            </OctantMenuRadioItem>
-                          ))}
-                        </OctantMenuRadioGroup>
+                      <OctantMenuPopup aria-label="More actions" className="min-w-[13rem]">
+                        {props.onUnlinkFromThread === undefined ? null : (
+                          <OctantMenuItem onClick={() => void unlinkFromThread()}>
+                            <Unplug aria-hidden="true" size={16} />
+                            Unlink from this thread
+                          </OctantMenuItem>
+                        )}
+                        {act === undefined || merged ? null : (
+                          <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
+                            {closed ? "Reopen pull request" : "Close pull request"}
+                          </OctantMenuItem>
+                        )}
                       </OctantMenuPopup>
                     </OctantMenuPositioner>
                   </OctantMenuPortal>
                 </OctantMenuRoot>
-              </div>
-            )}
-            {pullRequestActions !== undefined && guideTarget !== undefined ? (
-              <PullRequestMoreMenu
-                extraItems={
-                  act === undefined || merged ? undefined : (
-                    <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
-                      {closed ? "Reopen pull request" : "Close pull request"}
-                    </OctantMenuItem>
-                  )
+              )}
+            </div>
+          </div>
+
+          {merge.confirmationOpen ? (
+            <div
+              aria-label="Confirm pull-request merge"
+              className="code-pr-review__merge-confirmation octant-card pr-detail__notice"
+              role="region"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !merge.pending) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  merge.cancel();
                 }
-                omitOpenInSidePanel={sidePanel}
-                {...(props.onUnlinkFromThread === undefined
-                  ? {}
-                  : {
-                      onUnlink: props.onUnlinkFromThread,
-                      onUnlinked: (outcome) =>
-                        setNotice(
-                          outcome.status === "ok"
-                            ? { tone: "done", text: "Unlinked from this thread." }
-                            : { tone: "refused", text: outcome.message },
-                        ),
-                    })}
-                pullRequest={guideTarget}
-                title={title}
-                trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                triggerLabel="More actions"
-              />
-            ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
-              <OctantMenuRoot>
-                <OctantTooltip label="More">
-                  <OctantMenuTrigger
-                    aria-label="More actions"
-                    className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                  >
-                    <Ellipsis aria-hidden="true" size={16} />
-                  </OctantMenuTrigger>
-                </OctantTooltip>
-                <OctantMenuPortal>
-                  <OctantMenuPositioner align="end">
-                    <OctantMenuPopup aria-label="More actions" className="min-w-[13rem]">
-                      {props.onUnlinkFromThread === undefined ? null : (
-                        <OctantMenuItem onClick={() => void unlinkFromThread()}>
-                          <Unplug aria-hidden="true" size={16} />
-                          Unlink from this thread
-                        </OctantMenuItem>
-                      )}
-                      {act === undefined || merged ? null : (
-                        <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
-                          {closed ? "Reopen pull request" : "Close pull request"}
-                        </OctantMenuItem>
-                      )}
-                    </OctantMenuPopup>
-                  </OctantMenuPositioner>
-                </OctantMenuPortal>
-              </OctantMenuRoot>
-            )}
-          </div>
-        </div>
-
-        {merge.confirmationOpen ? (
-          <div
-            aria-label="Confirm pull-request merge"
-            className="code-pr-review__merge-confirmation octant-card pr-detail__notice"
-            role="region"
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && !merge.pending) {
-                event.preventDefault();
-                event.stopPropagation();
-                merge.cancel();
-              }
-            }}
-          >
-            <strong>Merge pull request #{detail.number}?</strong>
-            {merge.available ? (
-              <p>
-                This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses if
-                the pull request changed since then.
-              </p>
-            ) : (
-              <p>
-                This pull request changed or is no longer mergeable. Refresh the detail before
-                merging.
-              </p>
-            )}
-            {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
-            <div className="code-pr-review__actions">
-              <OctantButton
-                disabled={merge.pending}
-                onClick={merge.cancel}
-                ref={merge.cancelRef}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Cancel
-              </OctantButton>
-              <OctantButton
-                disabled={merge.pending || !merge.available}
-                onClick={merge.confirm}
-                size="sm"
-                type="button"
-                variant="destructive"
-              >
-                Confirm merge
-              </OctantButton>
-            </div>
-          </div>
-        ) : null}
-        {merge.outcome === undefined ? null : (
-          /* ui-boundary-exception: compact-status */
-          <p
-            className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status} pr-detail__notice`}
-            ref={merge.resultRef}
-            role={merge.outcome.status === "merged" ? "status" : "alert"}
-            tabIndex={-1}
-          >
-            {mergeOutcomeCopy(merge.outcome)}
-          </p>
-        )}
-        {notice === undefined ? null : (
-          /* ui-boundary-exception: compact-status */
-          <p
-            className={`code-pr-review__merge-result code-pr-review__merge-result--${notice.tone === "done" ? "merged" : "refused"} pr-detail__notice`}
-            role={notice.tone === "done" ? "status" : "alert"}
-          >
-            {notice.text}
-          </p>
-        )}
-
-        <div className="pr-detail__body" data-tab={tab}>
-          <header className="pr-detail__head">
-            <p className="pr-detail__kicker">
-              <PullRequestStatePill state={detail.pullRequestState} />
-              {githubUrl === undefined ? (
-                <span className="oct-meta">
-                  {detail.baseRepository} #{detail.number}
-                </span>
-              ) : (
-                <a
-                  className="pr-detail__ref"
-                  href={githubUrl}
-                  onClick={(event) => {
-                    if (pullRequestActions !== undefined && guideTarget !== undefined) {
-                      event.preventDefault();
-                      pullRequestActions.openInSystemBrowser(guideTarget);
-                    } else if (linkActions !== undefined) {
-                      event.preventDefault();
-                      linkActions.openExternal(githubUrl);
-                    }
-                  }}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  {detail.baseRepository} #{detail.number}
-                  <ExternalLink aria-hidden="true" size={12} />
-                </a>
-              )}
-            </p>
-            <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
-              {title}
-            </h1>
-            <div className="pr-detail__meta-strip">
-              {detail.author.length === 0 ? null : (
-                <span className="pr-detail__author">
-                  <span aria-hidden="true" className="pr-detail__initial">
-                    {[...detail.author][0]?.toUpperCase()}
-                  </span>
-                  {detail.author}
-                </span>
-              )}
-              {props.updatedAt === undefined ? null : (
-                <span className="pr-detail__meta-sep">
-                  updated {relativeTimeLabel(props.updatedAt)}
-                </span>
-              )}
-              {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
-                <span className="pr-detail__branches">
-                  <GitBranch aria-hidden="true" size={16} />
-                  {detail.headBranch.length === 0 ? null : (
-                    <code aria-hidden="true">{detail.headBranch}</code>
-                  )}
-                  {detail.baseBranch.length === 0 || detail.headBranch.length === 0 ? null : (
-                    <span aria-hidden="true">→</span>
-                  )}
-                  {detail.baseBranch.length === 0 ? null : (
-                    <code aria-hidden="true">{detail.baseBranch}</code>
-                  )}
-                  <span className="sr-only">
-                    {detail.headBranch} into {detail.baseBranch}
-                  </span>
-                </span>
-              )}
-              {props.loadingDetails === true && detail.files.length === 0 ? null : (
-                <span className="pr-detail__diffsize">
-                  <span>
-                    {detail.files.length === 1 ? "1 file" : `${detail.files.length} files`}
-                  </span>
-                  <span className="pr-detail__delta">
-                    <span data-tone="added">+{added}</span>
-                    <span data-tone="removed">−{removed}</span>
-                  </span>
-                </span>
-              )}
-            </div>
-          </header>
-
-          {/* The facts are short rows: an icon, a label on a fixed column, then
-              the value. The author and the branch stand in the header. */}
-          <aside aria-label="Pull request status" className="pr-detail__status">
-            <section aria-label="Merge status" className="pr-detail__group">
-              <GitMerge aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-              <h2 className="oct-nav-group">Merge status</h2>
-              <p className="pr-detail__line" data-tone={status.tone}>
-                {status.tone === "bad" ? (
-                  <TriangleAlert aria-hidden="true" size={16} />
-                ) : status.tone === "good" ? (
-                  <CircleCheck aria-hidden="true" size={16} />
-                ) : (
-                  <Circle aria-hidden="true" size={16} />
-                )}
-                {status.text}
-              </p>
-              {waiting && props.loadingDetails !== true ? (
-                <p className="pr-detail__quiet" role="status">
-                  Waiting on a fresh GitHub observation.
-                  {detail.freshness === "stale"
-                    ? " This is the last known GitHub metadata and may be out of date."
-                    : " Some sections could not be fully observed."}
-                </p>
-              ) : null}
-            </section>
-
-            {props.stackSection}
-
-            <section aria-label="Checks" className="pr-detail__group">
-              <span className="pr-detail__fact-icon">
-                <PullRequestChecksDonut checks={checks} size={16} />
-              </span>
-              <h2 className="oct-nav-group">
-                Checks {stale("checks") ? <StaleTag section="checks" /> : null}
-              </h2>
-              {checks.length === 0 ? (
-                <p className="pr-detail__quiet" role="status">
-                  No checks observed.
+              }}
+            >
+              <strong>Merge pull request #{detail.number}?</strong>
+              {merge.available ? (
+                <p>
+                  This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses
+                  if the pull request changed since then.
                 </p>
               ) : (
-                <ul className="pr-detail__list">
-                  {shownChecks.map((check, index) => (
-                    <li key={`${check.name}-${index}`}>
-                      <CheckIcon state={check.state} />
-                      <span className="pr-detail__name">{check.name}</span>
-                      <span className="sr-only">{check.state}</span>
-                    </li>
-                  ))}
-                </ul>
+                <p>
+                  This pull request changed or is no longer mergeable. Refresh the detail before
+                  merging.
+                </p>
               )}
-              {checks.length > CHECKS_SHOWN ? (
+              {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
+              <div className="code-pr-review__actions">
                 <OctantButton
-                  variant="link"
+                  disabled={merge.pending}
+                  onClick={merge.cancel}
+                  ref={merge.cancelRef}
                   size="sm"
-                  className="pr-detail__link"
-                  onClick={() => setAllChecks((all) => !all)}
                   type="button"
+                  variant="ghost"
                 >
-                  {allChecks ? "Show fewer" : "View all"}
+                  Cancel
                 </OctantButton>
-              ) : null}
-            </section>
-
-            <section aria-label="Reviews" className="pr-detail__group">
-              <Users aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-              <h2 className="oct-nav-group">
-                Reviews {stale("reviews") ? <StaleTag section="reviews" /> : null}
-              </h2>
-              {reviewers.length === 0 ? (
-                <p className="pr-detail__quiet" role="status">
-                  No reviews observed.
-                </p>
-              ) : (
-                <ul className="pr-detail__list">
-                  {reviewers.map((review) => (
-                    <li key={review.author}>
-                      <span className="pr-detail__name">
-                        {review.author.length === 0 ? "Unknown reviewer" : review.author}
-                      </span>
-                      <span className="pr-detail__state" data-state={review.state}>
-                        {REVIEW_WORDS[review.state]}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section aria-label="Comments" className="pr-detail__group">
-              <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-              <h2 className="oct-nav-group">
-                Comments {stale("comments") ? <StaleTag section="comments" /> : null}
-              </h2>
-              <OctantButton
-                variant="link"
-                size="sm"
-                className="pr-detail__link"
-                onClick={() => setTab("timeline")}
-                type="button"
-              >
-                {detail.comments.length === 1 ? "1 comment" : `${detail.comments.length} comments`}
-              </OctantButton>
-            </section>
-
-            {props.linkedThreads.length === 0 ? null : (
-              <section aria-label="Linked threads" className="pr-detail__group">
-                <Link aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-                <h2 className="oct-nav-group">Linked threads</h2>
-                <ul className="pr-detail__list">
-                  {props.linkedThreads.map((thread) => (
-                    <li key={String(thread.threadId)}>
-                      {props.onOpenLinkedThread === undefined ? (
-                        <span className="pr-detail__name">{thread.title}</span>
-                      ) : (
-                        <OctantButton
-                          variant="link"
-                          size="sm"
-                          className="pr-detail__link pr-detail__name"
-                          onClick={() => props.onOpenLinkedThread?.(thread)}
-                          title="Open linked thread"
-                          type="button"
-                        >
-                          {thread.title}
-                        </OctantButton>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {props.switches === undefined ? null : (
-              <PullRequestSwitches
-                compact
-                detail={detail}
-                linkedThreads={props.linkedThreads}
-                mergeMethod={merge.method}
-                switches={props.switches}
-                {...(props.onMergeWhenReady === undefined
-                  ? {}
-                  : { onMergeWhenReady: props.onMergeWhenReady })}
-                {...(props.onAutoFix === undefined ? {} : { onAutoFix: props.onAutoFix })}
-                {...(props.pullRequestReviewClient === undefined
-                  ? {}
-                  : { pullRequestReviewClient: props.pullRequestReviewClient })}
-                {...(props.pullRequestTarget === undefined
-                  ? {}
-                  : { pullRequestTarget: props.pullRequestTarget })}
-              />
-            )}
-
-            <p className="pr-detail__quiet" role="status">
-              {freshnessCopy(props.freshness)}
+                <OctantButton
+                  disabled={merge.pending || !merge.available}
+                  onClick={merge.confirm}
+                  size="sm"
+                  type="button"
+                  variant="destructive"
+                >
+                  Confirm merge
+                </OctantButton>
+              </div>
+            </div>
+          ) : null}
+          {merge.outcome === undefined ? null : (
+            /* ui-boundary-exception: compact-status */
+            <p
+              className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status} pr-detail__notice`}
+              ref={merge.resultRef}
+              role={merge.outcome.status === "merged" ? "status" : "alert"}
+              tabIndex={-1}
+            >
+              {mergeOutcomeCopy(merge.outcome)}
             </p>
-          </aside>
+          )}
+          {notice === undefined ? null : (
+            /* ui-boundary-exception: compact-status */
+            <p
+              className={`code-pr-review__merge-result code-pr-review__merge-result--${notice.tone === "done" ? "merged" : "refused"} pr-detail__notice`}
+              role={notice.tone === "done" ? "status" : "alert"}
+            >
+              {notice.text}
+            </p>
+          )}
 
-          <div className="pr-detail__content">
-            <OctantTabsPanel className="pr-detail__panel" value="summary">
-              {stale("description") ? <StaleTag section="description" /> : null}
-              {detail.description.length === 0 ? (
-                props.loadingDetails === true ? (
-                  <div
-                    aria-label="Loading pull request description"
-                    className="pr-detail__placeholders"
-                    role="status"
-                  >
-                    <span className="pr-detail__placeholder" style={{ width: "86%" }} />
-                    <span className="pr-detail__placeholder" style={{ width: "94%" }} />
-                    <span className="pr-detail__placeholder" style={{ width: "68%" }} />
-                  </div>
+          <div
+            className="pr-detail__body"
+            data-has-ask={showAskBar ? "true" : undefined}
+            data-tab={tab}
+          >
+            <header className="pr-detail__head">
+              <p className="pr-detail__kicker">
+                <PullRequestStatePill state={detail.pullRequestState} />
+                {githubUrl === undefined ? (
+                  <span className="oct-meta">
+                    {detail.baseRepository} #{detail.number}
+                  </span>
                 ) : (
-                  <p className="pr-detail__quiet" role="status">
-                    No description provided.
-                  </p>
-                )
-              ) : (
-                <>
-                  <OctantButton
-                    aria-controls={descriptionId}
-                    aria-expanded={descriptionOpen}
-                    className="pr-detail__disclosure"
-                    onClick={() => setDescriptionOpen((open) => !open)}
-                    size="sm"
-                    type="button"
-                    variant="link"
+                  <a
+                    className="pr-detail__ref"
+                    href={githubUrl}
+                    onClick={(event) => {
+                      if (pullRequestActions !== undefined && guideTarget !== undefined) {
+                        event.preventDefault();
+                        pullRequestActions.openInSystemBrowser(guideTarget);
+                      } else if (linkActions !== undefined) {
+                        event.preventDefault();
+                        linkActions.openExternal(githubUrl);
+                      }
+                    }}
+                    rel="noreferrer"
+                    target="_blank"
                   >
-                    <ChevronRight aria-hidden="true" size={12} />
-                    Description
-                  </OctantButton>
-                  <div id={descriptionId}>
-                    {descriptionOpen ? (
-                      <PullRequestMarkdown body={detail.description} className="pr-detail__prose" />
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </OctantTabsPanel>
+                    {detail.baseRepository} #{detail.number}
+                    <ExternalLink aria-hidden="true" size={12} />
+                  </a>
+                )}
+              </p>
+              <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
+                {title}
+              </h1>
+              <div className="pr-detail__meta-strip">
+                {detail.author.length === 0 ? null : (
+                  <span className="pr-detail__author">
+                    <span aria-hidden="true" className="pr-detail__initial">
+                      {[...detail.author][0]?.toUpperCase()}
+                    </span>
+                    {detail.author}
+                  </span>
+                )}
+                {props.updatedAt === undefined ? null : (
+                  <span className="pr-detail__meta-sep">
+                    updated {relativeTimeLabel(props.updatedAt)}
+                  </span>
+                )}
+                {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
+                  <span className="pr-detail__branches">
+                    <GitBranch aria-hidden="true" size={16} />
+                    {detail.headBranch.length === 0 ? null : (
+                      <code aria-hidden="true">{detail.headBranch}</code>
+                    )}
+                    {detail.baseBranch.length === 0 || detail.headBranch.length === 0 ? null : (
+                      <span aria-hidden="true">→</span>
+                    )}
+                    {detail.baseBranch.length === 0 ? null : (
+                      <code aria-hidden="true">{detail.baseBranch}</code>
+                    )}
+                    <span className="sr-only">
+                      {detail.headBranch} into {detail.baseBranch}
+                    </span>
+                  </span>
+                )}
+                {props.loadingDetails === true && detail.files.length === 0 ? null : (
+                  <span className="pr-detail__diffsize">
+                    <span>
+                      {detail.files.length === 1 ? "1 file" : `${detail.files.length} files`}
+                    </span>
+                    <span className="pr-detail__delta">
+                      <span data-tone="added">+{added}</span>
+                      <span data-tone="removed">−{removed}</span>
+                    </span>
+                  </span>
+                )}
+              </div>
+            </header>
 
-            {/* Kept mounted while hidden so unsent line notes survive tab switches. */}
-            <OctantTabsPanel className="pr-detail__panel" keepMounted value="changes">
-              <Block
-                label={`Commits (${detail.commits.length})`}
-                stale={stale("commits") ? "commits" : undefined}
-              >
-                {detail.commits.length === 0 ? (
+            {/* The facts are short rows: an icon, a label on a fixed column, then
+              the value. The author and the branch stand in the header. */}
+            <aside aria-label="Pull request status" className="pr-detail__status">
+              <section aria-label="Merge status" className="pr-detail__group">
+                <GitMerge aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+                <h2 className="oct-nav-group">Merge status</h2>
+                <p className="pr-detail__line" data-tone={status.tone}>
+                  {status.tone === "bad" ? (
+                    <TriangleAlert aria-hidden="true" size={16} />
+                  ) : status.tone === "good" ? (
+                    <CircleCheck aria-hidden="true" size={16} />
+                  ) : (
+                    <Circle aria-hidden="true" size={16} />
+                  )}
+                  {status.text}
+                </p>
+                {waiting && props.loadingDetails !== true ? (
                   <p className="pr-detail__quiet" role="status">
-                    No commits observed.
+                    Waiting on a fresh GitHub observation.
+                    {detail.freshness === "stale"
+                      ? " This is the last known GitHub metadata and may be out of date."
+                      : " Some sections could not be fully observed."}
+                  </p>
+                ) : null}
+              </section>
+
+              {props.stackSection}
+
+              <section aria-label="Checks" className="pr-detail__group">
+                <span className="pr-detail__fact-icon">
+                  <PullRequestChecksDonut checks={checks} size={16} />
+                </span>
+                <h2 className="oct-nav-group">
+                  Checks {stale("checks") ? <StaleTag section="checks" /> : null}
+                </h2>
+                {checks.length === 0 ? (
+                  <p className="pr-detail__quiet" role="status">
+                    No checks observed.
                   </p>
                 ) : (
-                  <ul className="pr-detail__rows">
-                    {detail.commits.map((commit) => (
-                      <li key={commit.oid}>
-                        <code>{commit.oid.slice(0, 7)}</code>
-                        <span className="pr-detail__name">{commit.messageHeadline}</span>
+                  <ul className="pr-detail__list">
+                    {shownChecks.map((check, index) => (
+                      <li key={`${check.name}-${index}`}>
+                        <CheckIcon state={check.state} />
+                        <span className="pr-detail__name">{check.name}</span>
+                        <span className="sr-only">{check.state}</span>
                       </li>
                     ))}
                   </ul>
                 )}
-              </Block>
-              <Block
-                label={`Changed files (${detail.files.length})`}
-                stale={stale("files") ? "files" : undefined}
-              >
-                {detail.files.length === 0 ? (
+                {checks.length > CHECKS_SHOWN ? (
+                  <OctantButton
+                    variant="link"
+                    size="sm"
+                    className="pr-detail__link"
+                    onClick={() => setAllChecks((all) => !all)}
+                    type="button"
+                  >
+                    {allChecks ? "Show fewer" : "View all"}
+                  </OctantButton>
+                ) : null}
+              </section>
+
+              <section aria-label="Reviews" className="pr-detail__group">
+                <Users aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+                <h2 className="oct-nav-group">
+                  Reviews {stale("reviews") ? <StaleTag section="reviews" /> : null}
+                </h2>
+                {reviewers.length === 0 ? (
                   <p className="pr-detail__quiet" role="status">
-                    No changed files observed.
+                    No reviews observed.
                   </p>
-                ) : // Mounted with Changes open only: the panel stays in the tree on
-                // the other tabs, and Viewed asks GitHub as soon as it mounts.
-                guideClient === undefined || guideTarget === undefined || tab !== "changes" ? (
-                  <ChangedFiles files={detail.files} />
                 ) : (
-                  <Suspense fallback={<ChangedFiles files={detail.files} />}>
-                    <PullRequestViewedFiles
+                  <ul className="pr-detail__list">
+                    {reviewers.map((review) => (
+                      <li key={review.author}>
+                        <span className="pr-detail__name">
+                          {review.author.length === 0 ? "Unknown reviewer" : review.author}
+                        </span>
+                        <span className="pr-detail__state" data-state={review.state}>
+                          {REVIEW_WORDS[review.state]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section aria-label="Comments" className="pr-detail__group">
+                <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+                <h2 className="oct-nav-group">
+                  Comments {stale("comments") ? <StaleTag section="comments" /> : null}
+                </h2>
+                <OctantButton
+                  variant="link"
+                  size="sm"
+                  className="pr-detail__link"
+                  onClick={() => setTab("timeline")}
+                  type="button"
+                >
+                  {detail.comments.length === 1
+                    ? "1 comment"
+                    : `${detail.comments.length} comments`}
+                </OctantButton>
+              </section>
+
+              {props.linkedThreads.length === 0 ? null : (
+                <section aria-label="Linked threads" className="pr-detail__group">
+                  <Link aria-hidden="true" className="pr-detail__fact-icon" size={16} />
+                  <h2 className="oct-nav-group">Linked threads</h2>
+                  <ul className="pr-detail__list">
+                    {props.linkedThreads.map((thread) => (
+                      <li key={String(thread.threadId)}>
+                        {props.onOpenLinkedThread === undefined ? (
+                          <span className="pr-detail__name">{thread.title}</span>
+                        ) : (
+                          <OctantButton
+                            variant="link"
+                            size="sm"
+                            className="pr-detail__link pr-detail__name"
+                            onClick={() => props.onOpenLinkedThread?.(thread)}
+                            title="Open linked thread"
+                            type="button"
+                          >
+                            {thread.title}
+                          </OctantButton>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {props.switches === undefined ? null : (
+                <PullRequestSwitches
+                  compact
+                  detail={detail}
+                  linkedThreads={props.linkedThreads}
+                  mergeMethod={merge.method}
+                  switches={props.switches}
+                  {...(props.onMergeWhenReady === undefined
+                    ? {}
+                    : { onMergeWhenReady: props.onMergeWhenReady })}
+                  {...(props.onAutoFix === undefined ? {} : { onAutoFix: props.onAutoFix })}
+                  {...(props.pullRequestReviewClient === undefined
+                    ? {}
+                    : { pullRequestReviewClient: props.pullRequestReviewClient })}
+                  {...(props.pullRequestTarget === undefined
+                    ? {}
+                    : { pullRequestTarget: props.pullRequestTarget })}
+                />
+              )}
+
+              <p className="pr-detail__quiet" role="status">
+                {freshnessCopy(props.freshness)}
+              </p>
+            </aside>
+
+            <div className="pr-detail__content">
+              <OctantTabsPanel className="pr-detail__panel" value="summary">
+                {stale("description") ? <StaleTag section="description" /> : null}
+                {detail.description.length === 0 ? (
+                  props.loadingDetails === true ? (
+                    <div
+                      aria-label="Loading pull request description"
+                      className="pr-detail__placeholders"
+                      role="status"
+                    >
+                      <span className="pr-detail__placeholder" style={{ width: "86%" }} />
+                      <span className="pr-detail__placeholder" style={{ width: "94%" }} />
+                      <span className="pr-detail__placeholder" style={{ width: "68%" }} />
+                    </div>
+                  ) : (
+                    <p className="pr-detail__quiet" role="status">
+                      No description provided.
+                    </p>
+                  )
+                ) : (
+                  <>
+                    <OctantButton
+                      aria-controls={descriptionId}
+                      aria-expanded={descriptionOpen}
+                      className="pr-detail__disclosure"
+                      onClick={() => setDescriptionOpen((open) => !open)}
+                      size="sm"
+                      type="button"
+                      variant="link"
+                    >
+                      <ChevronRight aria-hidden="true" size={12} />
+                      Description
+                    </OctantButton>
+                    <div id={descriptionId}>
+                      {descriptionOpen ? (
+                        <PullRequestMarkdown
+                          body={detail.description}
+                          className="pr-detail__prose"
+                        />
+                      ) : null}
+                    </div>
+                  </>
+                )}
+              </OctantTabsPanel>
+
+              {/* Kept mounted while hidden so unsent line notes survive tab switches. */}
+              <OctantTabsPanel className="pr-detail__panel" keepMounted value="changes">
+                <Block
+                  label={`Commits (${detail.commits.length})`}
+                  stale={stale("commits") ? "commits" : undefined}
+                >
+                  {detail.commits.length === 0 ? (
+                    <p className="pr-detail__quiet" role="status">
+                      No commits observed.
+                    </p>
+                  ) : (
+                    <ul className="pr-detail__rows">
+                      {detail.commits.map((commit) => (
+                        <li key={commit.oid}>
+                          <code>{commit.oid.slice(0, 7)}</code>
+                          <span className="pr-detail__name">{commit.messageHeadline}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Block>
+                <Block
+                  label={`Changed files (${detail.files.length})`}
+                  stale={stale("files") ? "files" : undefined}
+                >
+                  {detail.files.length === 0 ? (
+                    <p className="pr-detail__quiet" role="status">
+                      No changed files observed.
+                    </p>
+                  ) : // Mounted with Changes open only: the panel stays in the tree on
+                  // the other tabs, and Viewed asks GitHub as soon as it mounts.
+                  guideClient === undefined || guideTarget === undefined || tab !== "changes" ? (
+                    <ChangedFiles files={detail.files} />
+                  ) : (
+                    <Suspense fallback={<ChangedFiles files={detail.files} />}>
+                      <PullRequestViewedFiles
+                        client={guideClient}
+                        files={detail.files}
+                        headSha={detail.headSha}
+                        target={guideTarget}
+                      />
+                    </Suspense>
+                  )}
+                </Block>
+                <Block label="Diff" stale={stale("diff") ? "diff" : undefined}>
+                  <PullRequestDiffWithNotes
+                    diff={detail.diff}
+                    diffTruncated={detail.diffTruncated}
+                    emptyClassName="pr-detail__quiet"
+                    linkedThreads={props.linkedThreads}
+                    noticeClassName="pr-detail__quiet"
+                    {...(requestedFile === undefined ? {} : { requestedFile })}
+                    {...(props.onSendLineNotes === undefined
+                      ? {}
+                      : { onSendLineNotes: props.onSendLineNotes })}
+                  />
+                </Block>
+              </OctantTabsPanel>
+
+              {guideClient === undefined || guideTarget === undefined ? null : (
+                <OctantTabsPanel className="pr-detail__panel" value="guide">
+                  <Suspense
+                    fallback={
+                      <p className="pr-detail__quiet" role="status">
+                        Reading the guide…
+                      </p>
+                    }
+                  >
+                    <PullRequestGuideTab
                       client={guideClient}
-                      files={detail.files}
                       headSha={detail.headSha}
+                      onOpenAnchor={(anchor) => {
+                        setRequestedFile({ path: String(anchor.path) });
+                        setTab("changes");
+                      }}
                       target={guideTarget}
+                      writable={
+                        detail.pullRequestState !== "closed" && detail.pullRequestState !== "merged"
+                      }
                     />
                   </Suspense>
-                )}
-              </Block>
-              <Block label="Diff" stale={stale("diff") ? "diff" : undefined}>
-                <PullRequestDiffWithNotes
-                  diff={detail.diff}
-                  diffTruncated={detail.diffTruncated}
-                  emptyClassName="pr-detail__quiet"
-                  linkedThreads={props.linkedThreads}
-                  noticeClassName="pr-detail__quiet"
-                  {...(requestedFile === undefined ? {} : { requestedFile })}
-                  {...(props.onSendLineNotes === undefined
-                    ? {}
-                    : { onSendLineNotes: props.onSendLineNotes })}
-                />
-              </Block>
-            </OctantTabsPanel>
+                </OctantTabsPanel>
+              )}
 
-            {guideClient === undefined || guideTarget === undefined ? null : (
-              <OctantTabsPanel className="pr-detail__panel" value="guide">
-                <Suspense
-                  fallback={
-                    <p className="pr-detail__quiet" role="status">
-                      Reading the guide…
-                    </p>
-                  }
-                >
-                  <PullRequestGuideTab
-                    client={guideClient}
-                    headSha={detail.headSha}
-                    onOpenAnchor={(anchor) => {
-                      setRequestedFile({ path: String(anchor.path) });
-                      setTab("changes");
-                    }}
-                    target={guideTarget}
-                    writable={
-                      detail.pullRequestState !== "closed" && detail.pullRequestState !== "merged"
-                    }
-                  />
-                </Suspense>
-              </OctantTabsPanel>
-            )}
-
-            {/* Kept mounted while hidden: it holds the comment and review drafts,
+              {/* Kept mounted while hidden: it holds the comment and review drafts,
                 and leaving the tab unmounted them and lost what the person typed. */}
-            <OctantTabsPanel className="pr-detail__panel" keepMounted value="timeline">
-              {detail.reviews.length === 0 && detail.comments.length === 0 ? (
-                <p className="pr-detail__quiet" role="status">
-                  No reviews or comments yet.
-                </p>
-              ) : (
-                <ol className="pr-detail__timeline">
-                  {detail.reviews.map((review, index) => {
-                    const author = review.author.length === 0 ? "Unknown reviewer" : review.author;
-                    const collapseOlder = activityCount > 4 && index < activityCount - 2;
-                    return (
-                      <PullRequestTimelineEntry
-                        author={author}
-                        badge={
-                          <span className="pr-detail__state" data-state={review.state}>
-                            {REVIEW_WORDS[review.state]}
-                          </span>
-                        }
-                        body={review.body}
-                        defaultOpen={!collapseOlder}
-                        key={`review-${review.author}-${index}`}
-                        nodeTone={
-                          review.state === "approved"
-                            ? "good"
-                            : review.state === "changes-requested"
-                              ? "bad"
-                              : "quiet"
-                        }
-                      />
-                    );
-                  })}
-                  {detail.comments.map((comment, index) => {
-                    const author = comment.author.length === 0 ? "Unknown author" : comment.author;
-                    const overallIndex = detail.reviews.length + index;
-                    const collapseOlder = activityCount > 4 && overallIndex < activityCount - 2;
-                    return (
-                      <PullRequestTimelineEntry
-                        author={author}
-                        badge={<span className="oct-meta">Commented</span>}
-                        body={comment.body}
-                        defaultOpen={!collapseOlder}
-                        key={`comment-${comment.author}-${index}`}
-                        nodeTone="quiet"
-                      />
-                    );
-                  })}
-                </ol>
-              )}
-              {props.onLoadActionContext === undefined || props.onAct === undefined ? null : (
-                <ProjectPullRequestActions
-                  headSha={detail.headSha}
-                  layout="timeline"
-                  loadContext={props.onLoadActionContext}
-                  onAct={props.onAct}
-                  pullRequestState={detail.pullRequestState}
-                  {...(props.onRefresh === undefined ? {} : { onChanged: props.onRefresh })}
-                />
-              )}
-            </OctantTabsPanel>
+              <OctantTabsPanel className="pr-detail__panel" keepMounted value="timeline">
+                {detail.reviews.length === 0 && detail.comments.length === 0 ? (
+                  <p className="pr-detail__quiet" role="status">
+                    No reviews or comments yet.
+                  </p>
+                ) : (
+                  <ol className="pr-detail__timeline">
+                    {detail.reviews.map((review, index) => {
+                      const author =
+                        review.author.length === 0 ? "Unknown reviewer" : review.author;
+                      const collapseOlder = activityCount > 4 && index < activityCount - 2;
+                      return (
+                        <PullRequestTimelineEntry
+                          author={author}
+                          badge={
+                            <span className="pr-detail__state" data-state={review.state}>
+                              {REVIEW_WORDS[review.state]}
+                            </span>
+                          }
+                          body={review.body}
+                          defaultOpen={!collapseOlder}
+                          key={`review-${review.author}-${index}`}
+                          nodeTone={
+                            review.state === "approved"
+                              ? "good"
+                              : review.state === "changes-requested"
+                                ? "bad"
+                                : "quiet"
+                          }
+                        />
+                      );
+                    })}
+                    {detail.comments.map((comment, index) => {
+                      const author =
+                        comment.author.length === 0 ? "Unknown author" : comment.author;
+                      const overallIndex = detail.reviews.length + index;
+                      const collapseOlder = activityCount > 4 && overallIndex < activityCount - 2;
+                      return (
+                        <PullRequestTimelineEntry
+                          author={author}
+                          badge={<span className="oct-meta">Commented</span>}
+                          body={comment.body}
+                          defaultOpen={!collapseOlder}
+                          key={`comment-${comment.author}-${index}`}
+                          nodeTone="quiet"
+                        />
+                      );
+                    })}
+                  </ol>
+                )}
+                {props.onLoadActionContext === undefined || props.onAct === undefined ? null : (
+                  <ProjectPullRequestActions
+                    headSha={detail.headSha}
+                    layout="timeline"
+                    loadContext={props.onLoadActionContext}
+                    onAct={props.onAct}
+                    pullRequestState={detail.pullRequestState}
+                    {...(props.onRefresh === undefined ? {} : { onChanged: props.onRefresh })}
+                  />
+                )}
+              </OctantTabsPanel>
+            </div>
           </div>
-        </div>
-      </OctantTabs>
-    </section>
+        </OctantTabs>
+        {showAskBar ? (
+          <div className="pr-detail__ask">
+            <form className="pr-detail__ask-form" noValidate onSubmit={submitAsk}>
+              <MessageSquare aria-hidden="true" className="pr-detail__ask-icon" size={16} />
+              <OctantInput
+                aria-label="Ask about this pull request"
+                className="pr-detail__ask-input"
+                onChange={(event) => setAskDraft(event.currentTarget.value)}
+                placeholder={`Ask about #${String(detail.number)}…`}
+                unstyled
+                value={askDraft}
+              />
+              <OctantButton
+                aria-label="Send pull request question"
+                disabled={askDraft.trim().length === 0}
+                size="icon-sm"
+                type="submit"
+                variant="default"
+              >
+                <ArrowUp aria-hidden="true" size={16} />
+              </OctantButton>
+            </form>
+          </div>
+        ) : null}
+      </section>
+    </PullRequestImageGalleryProvider>
   );
 }
 

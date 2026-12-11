@@ -1893,6 +1893,95 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
+  it("groups pull requests into collapsible categories by involvement and lets the person pin rows to the top", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const snapshot = view({
+      rows: [
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 21,
+          title: "Review requested PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          reviewRequestedFrom: ["henrik"],
+          baseBranch: "main",
+          headBranch: "feature/review-me",
+          updatedAt: "2026-08-22T07:30:00.000Z",
+          checks: "passing",
+          review: "pending",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 22,
+          title: "My authored PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "henrik",
+          baseBranch: "main",
+          headBranch: "feature/mine",
+          updatedAt: "2026-08-22T07:15:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 23,
+          title: "Another team PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "someone-else",
+          baseBranch: "main",
+          headBranch: "feature/other",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "none",
+          linkedThreads: [],
+        },
+      ],
+    });
+
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Review requested PR");
+    expect(screen.getByText("Needs your review")).toBeVisible();
+    expect(screen.getByText("Your pull requests")).toBeVisible();
+    expect(screen.getByText("Other open")).toBeVisible();
+    expect(screen.queryByText("Pinned")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Pin pull request #23" }));
+    expect(screen.getByText("Pinned")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpin pull request #23" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Unpin pull request #23" }));
+    expect(screen.queryByText("Pinned")).toBeNull();
+  });
+
   it("scrolls a long dock list inside the dock instead of letting the dock clip it", () => {
     // The dock's body clips (overflow: hidden) and the tool is the dock's full
     // height, so the list root has to be the bounded scroller: without a

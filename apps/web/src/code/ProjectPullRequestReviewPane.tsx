@@ -54,7 +54,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,

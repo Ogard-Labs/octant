@@ -59,7 +59,7 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,

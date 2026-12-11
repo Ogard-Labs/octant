@@ -1,8 +1,20 @@
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "../markdown/Markdown";
+import { ChevronLeft, ChevronRight, ExternalLink, Image, X } from "../ui/icons";
+import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import type { StatusTone } from "@octant/theme/status-presentation";
+
+export interface PullRequestImageRef {
+  readonly src: string;
+  readonly alt: string;
+}
+
+const PullRequestImageLightboxContext = createContext<
+  ((image: PullRequestImageRef) => void) | undefined
+>(undefined);
 
 export type PullRequestMarkdownSegment =
   | { readonly kind: "markdown"; readonly body: string }
@@ -233,10 +245,240 @@ export function firstPlainLine(body: string): string {
   return "";
 }
 
+const MARKDOWN_IMAGE_RE = /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/gi;
+const HTML_IMAGE_RE = /<img\b[^>]*>/gi;
+
+function extractHtmlAttribute(tag: string, name: string): string | undefined {
+  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  return match?.[1] ?? match?.[2] ?? match?.[3];
+}
+
+function safeImageHttpUrl(raw: string): string | undefined {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Extracts valid `http(s)` screenshot/image references outside fenced code
+ * blocks so a PR reader can offer click-to-zoom lightbox inspection without
+ * auto-fetching remote images during initial render.
+ */
+export function extractPullRequestImages(raw: string): ReadonlyArray<PullRequestImageRef> {
+  const seen = new Set<string>();
+  const images: PullRequestImageRef[] = [];
+  const push = (rawSrc: string | undefined, rawAlt: string | undefined) => {
+    if (rawSrc === undefined) return;
+    const src = safeImageHttpUrl(rawSrc);
+    if (src === undefined || seen.has(src)) return;
+    seen.add(src);
+    const cleanedAlt = rawAlt?.trim() ?? "";
+    images.push({
+      src,
+      alt: cleanedAlt.length > 0 ? cleanedAlt : `Screenshot ${String(images.length + 1)}`,
+    });
+  };
+  for (const part of splitByFences(raw)) {
+    if (part.fenced) continue;
+    const stripped = part.text.replace(/<!--[\s\S]*?-->/g, "");
+    MARKDOWN_IMAGE_RE.lastIndex = 0;
+    for (
+      let match = MARKDOWN_IMAGE_RE.exec(stripped);
+      match !== null;
+      match = MARKDOWN_IMAGE_RE.exec(stripped)
+    ) {
+      push(match[2], match[1]);
+    }
+    HTML_IMAGE_RE.lastIndex = 0;
+    for (
+      let match = HTML_IMAGE_RE.exec(stripped);
+      match !== null;
+      match = HTML_IMAGE_RE.exec(stripped)
+    ) {
+      push(extractHtmlAttribute(match[0], "src"), extractHtmlAttribute(match[0], "alt"));
+    }
+  }
+  return images;
+}
+
+export function PullRequestImageGalleryProvider(props: {
+  readonly images: ReadonlyArray<PullRequestImageRef>;
+  readonly children: ReactNode;
+}) {
+  const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined);
+  const openImage = (target: PullRequestImageRef) => {
+    const index = props.images.findIndex((candidate) => candidate.src === target.src);
+    setActiveIndex(index >= 0 ? index : 0);
+  };
+  const active = activeIndex === undefined ? undefined : props.images[activeIndex];
+  const count = props.images.length;
+
+  useEffect(() => {
+    if (activeIndex === undefined || count < 2) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setActiveIndex((current) =>
+          current === undefined ? undefined : (current - 1 + count) % count,
+        );
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setActiveIndex((current) => (current === undefined ? undefined : (current + 1) % count));
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [activeIndex, count]);
+
+  return (
+    <PullRequestImageLightboxContext.Provider value={openImage}>
+      {props.children}
+      <OctantDialog
+        className="pr-lightbox"
+        label={active?.alt ?? "Pull request image"}
+        onClose={() => setActiveIndex(undefined)}
+        open={active !== undefined}
+      >
+        {active === undefined ? null : (
+          <div className="pr-lightbox__frame">
+            <header className="pr-lightbox__head">
+              <div className="pr-lightbox__caption">
+                <h2 className="pr-lightbox__title">{active.alt}</h2>
+                {count > 1 && activeIndex !== undefined ? (
+                  <span className="pr-lightbox__counter">
+                    {activeIndex + 1} / {count}
+                  </span>
+                ) : null}
+              </div>
+              <div className="pr-lightbox__actions">
+                {count > 1 ? (
+                  <>
+                    <OctantIconButton
+                      label="Previous image"
+                      onClick={() =>
+                        setActiveIndex((current) =>
+                          current === undefined ? undefined : (current - 1 + count) % count,
+                        )
+                      }
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <ChevronLeft aria-hidden="true" size={16} />
+                    </OctantIconButton>
+                    <OctantIconButton
+                      label="Next image"
+                      onClick={() =>
+                        setActiveIndex((current) =>
+                          current === undefined ? undefined : (current + 1) % count,
+                        )
+                      }
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <ChevronRight aria-hidden="true" size={16} />
+                    </OctantIconButton>
+                  </>
+                ) : null}
+                <a
+                  aria-label="Open image in browser"
+                  className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  href={active.src}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  <ExternalLink aria-hidden="true" size={16} />
+                </a>
+                <OctantIconButton
+                  label="Close image preview"
+                  onClick={() => setActiveIndex(undefined)}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <X aria-hidden="true" size={16} />
+                </OctantIconButton>
+              </div>
+            </header>
+            <div className="pr-lightbox__stage">
+              <img
+                alt={active.alt}
+                className="pr-lightbox__img"
+                referrerPolicy="no-referrer"
+                src={active.src}
+              />
+            </div>
+          </div>
+        )}
+      </OctantDialog>
+    </PullRequestImageLightboxContext.Provider>
+  );
+}
+
 export function PullRequestMarkdown(props: { readonly body: string; readonly className?: string }) {
   const segments = parsePullRequestMarkdown(props.body);
-  if (segments.length === 0) return null;
-  if (segments.length === 1 && segments[0]?.kind === "markdown") {
+  const images = extractPullRequestImages(props.body);
+  const openLightbox = useContext(PullRequestImageLightboxContext);
+  const [localImage, setLocalImage] = useState<PullRequestImageRef | undefined>(undefined);
+  if (segments.length === 0 && images.length === 0) return null;
+  const imageStrip =
+    images.length === 0 ? null : (
+      <div aria-label="Pull request screenshots" className="pr-md__images" role="group">
+        {images.map((image) => (
+          <OctantButton
+            key={image.src}
+            onClick={() => {
+              if (openLightbox !== undefined) openLightbox(image);
+              else setLocalImage(image);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <Image aria-hidden="true" size={16} />
+            <span className="pr-md__image-label">{image.alt}</span>
+          </OctantButton>
+        ))}
+        {openLightbox !== undefined ? null : (
+          <OctantDialog
+            className="pr-lightbox"
+            label={localImage?.alt ?? "Pull request image"}
+            onClose={() => setLocalImage(undefined)}
+            open={localImage !== undefined}
+          >
+            {localImage === undefined ? null : (
+              <div className="pr-lightbox__frame">
+                <header className="pr-lightbox__head">
+                  <div className="pr-lightbox__caption">
+                    <h2 className="pr-lightbox__title">{localImage.alt}</h2>
+                  </div>
+                  <div className="pr-lightbox__actions">
+                    <OctantIconButton
+                      label="Close image preview"
+                      onClick={() => setLocalImage(undefined)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <X aria-hidden="true" size={16} />
+                    </OctantIconButton>
+                  </div>
+                </header>
+                <div className="pr-lightbox__stage">
+                  <img
+                    alt={localImage.alt}
+                    className="pr-lightbox__img"
+                    referrerPolicy="no-referrer"
+                    src={localImage.src}
+                  />
+                </div>
+              </div>
+            )}
+          </OctantDialog>
+        )}
+      </div>
+    );
+  if (segments.length === 1 && segments[0]?.kind === "markdown" && imageStrip === null) {
     return (
       <Markdown
         body={segments[0].body}
@@ -259,6 +501,7 @@ export function PullRequestMarkdown(props: { readonly body: string; readonly cla
           />
         ),
       )}
+      {imageStrip}
     </div>
   );
 }
