@@ -63,6 +63,12 @@ export interface ListenerConnectionOptions {
   readonly trust: ListenerOriginTrust;
   readonly now?: () => number;
   readonly hostId?: string;
+  /**
+   * Reuse verified TLS sockets across consecutive requests from a long-lived
+   * caller. Defaults to `false` so one-shot callers close sockets promptly
+   * instead of leaving idle connections open on the listener.
+   */
+  readonly keepAlive?: boolean;
   /** Persist before a new key carries a request; reject if the pairing was forgotten or replaced. */
   readonly onTrust?: (
     previous: ListenerOriginTrust,
@@ -158,7 +164,9 @@ class VerifiedListenerAgent extends HttpAgent {
     super({
       keepAlive: true,
       keepAliveMsecs: 15_000,
-      maxSockets: 6,
+      // Leave concurrent active sockets uncapped so long-lived event streams
+      // never starve ordinary RPC commands while idle sockets stay bounded.
+      maxSockets: Number.POSITIVE_INFINITY,
       maxFreeSockets: 4,
     });
     this.#origin = origin;
@@ -243,10 +251,15 @@ function createListenerFetchOver(
     request.signal.throwIfAborted();
     const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
     const isHello = request.method === "GET" && url.pathname === "/api/remote/hello";
-    // Always run a fresh TLS handshake for `/api/remote/hello` or while a key
-    // transition is staged so rotated server certificates and transition headers
-    // are observed immediately rather than masked by a pooled socket.
-    const useKeepAlive = !isHello && trust.staged === undefined;
+    const isEventStream =
+      request.headers.get("accept")?.toLowerCase().includes("text/event-stream") === true ||
+      url.pathname.endsWith("/stream");
+    // Always run a fresh TLS handshake for `/api/remote/hello`, streaming
+    // subscriptions, one-shot transports, or while a key transition is staged
+    // so rotated server certificates are observed immediately and long-lived
+    // streams stay off the idle keep-alive pool.
+    const useKeepAlive =
+      options.keepAlive === true && !isHello && !isEventStream && trust.staged === undefined;
 
     let oneShotSocket: TLSSocket | undefined;
     let oneShotTrust = trust;

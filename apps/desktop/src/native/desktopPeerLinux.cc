@@ -447,7 +447,8 @@ void answer(const std::shared_ptr<Server> &owned, Connection &connection,
     send_wire(connection.fd, reply);
 }
 
-void serve(std::shared_ptr<Server> owned, int listener, int wake_fd) {
+void serve(std::shared_ptr<Server> owned, int listener) {
+  const int wake_fd = owned->wake_fd;
   std::vector<Connection> connections;
   std::map<std::string, bool> peers;
   auto revoke = [&](const std::string &key) {
@@ -480,7 +481,7 @@ void serve(std::shared_ptr<Server> owned, int listener, int wake_fd) {
     connections.erase(connections.begin() + static_cast<long>(index));
   };
   while (!owned->stopping) {
-    int poll_timeout_ms = -1;
+    int poll_timeout_ms = wake_fd >= 0 ? -1 : 50;
     const auto now = Clock::now();
     for (auto it = connections.begin(); it != connections.end();) {
       if (!it->validated && expired(it->first_request)) {
@@ -506,15 +507,18 @@ void serve(std::shared_ptr<Server> owned, int listener, int wake_fd) {
                          POLLIN, 0});
     }
     const size_t connection_watches_end = watches.size();
-    watches.push_back({wake_fd, POLLIN, 0});
+    if (wake_fd >= 0)
+      watches.push_back({wake_fd, POLLIN, 0});
     const int ready = poll(watches.data(), watches.size(), poll_timeout_ms);
     if (ready < 0 && errno != EINTR)
       break;
     if (ready <= 0)
       continue;
-    if (watches.back().revents & (POLLIN | POLLERR | POLLHUP)) {
+    if (wake_fd >= 0 && (watches.back().revents & (POLLIN | POLLERR | POLLHUP))) {
       uint64_t drained = 0;
-      (void)read(wake_fd, &drained, sizeof(drained));
+      if (read(wake_fd, &drained, sizeof(drained)) < 0) {
+        // Non-blocking eventfd drain; ignore EAGAIN/EINTR.
+      }
       if (owned->stopping)
         break;
     }
@@ -664,7 +668,7 @@ Result ensure_server(const std::shared_ptr<Server> &owned) {
   owned->version = version;
   owned->finished = false;
   try {
-    owned->worker = std::thread(serve, owned, listener, wake_fd);
+    owned->worker = std::thread(serve, owned, listener);
   } catch (...) {
     owned->listen_fd = -1;
     owned->lock_fd = -1;
@@ -689,7 +693,9 @@ Result release_server(const std::shared_ptr<Server> &owned, Deadline deadline) {
     owned->stopping = true;
     if (owned->wake_fd >= 0) {
       const uint64_t one = 1;
-      (void)write(owned->wake_fd, &one, sizeof(one));
+      if (write(owned->wake_fd, &one, sizeof(one)) < 0) {
+        // Non-blocking wake signal; server will still observe owned->stopping.
+      }
     }
     for (const auto &[id, pending] : owned->pending) {
       (void)id;
