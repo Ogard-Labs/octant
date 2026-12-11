@@ -235,7 +235,8 @@ function createGlPainter(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext):
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (program !== undefined) gl.deleteProgram(program);
       if (vertexArray !== null) gl.deleteVertexArray(vertexArray);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // Keep the WebGL2 context alive so React StrictMode re-runs and animation
+      // toggles can restart cleanly on the same <canvas> without falling back to CSS.
       program = undefined;
     },
   };
@@ -265,7 +266,6 @@ export function runFlowingField(
     try {
       painter = createGlPainter(canvas, gl);
     } catch {
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
       painter = undefined;
     }
   }
@@ -310,11 +310,15 @@ export function runFlowingField(
 
   const fieldTime = (now: number): number => (animated ? (now - started) / 1000 : STILL_TIME);
 
-  const fit = () => {
+  const fit = (): boolean => {
     const rect = canvas.getBoundingClientRect();
     const scale = FLOWING_RESOLUTION_SCALE;
-    canvas.width = Math.max(1, Math.round(rect.width * scale));
-    canvas.height = Math.max(1, Math.round(rect.height * scale));
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
+    if (canvas.width === width && canvas.height === height) return false;
+    canvas.width = width;
+    canvas.height = height;
+    return true;
   };
 
   const draw = (now: number) => {
@@ -377,17 +381,21 @@ export function runFlowingField(
   };
   document.addEventListener("visibilitychange", visibility);
 
-  let refitTimer: ReturnType<typeof setTimeout> | undefined;
+  let refitFrame: number | undefined;
   const refit = () => {
-    fit();
+    if (!fit()) return;
     draw(performance.now());
   };
   const scheduleRefit = () => {
-    if (refitTimer !== undefined) clearTimeout(refitTimer);
-    refitTimer = setTimeout(() => {
-      refitTimer = undefined;
+    if (typeof requestAnimationFrame !== "function") {
       refit();
-    }, 100);
+      return;
+    }
+    if (refitFrame !== undefined) return;
+    refitFrame = requestAnimationFrame(() => {
+      refitFrame = undefined;
+      refit();
+    });
   };
   const observer =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
@@ -418,7 +426,9 @@ export function runFlowingField(
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     if (nextFrame !== undefined) clearTimeout(nextFrame);
-    if (refitTimer !== undefined) clearTimeout(refitTimer);
+    if (refitFrame !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(refitFrame);
+    }
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     stopPixelRatio();

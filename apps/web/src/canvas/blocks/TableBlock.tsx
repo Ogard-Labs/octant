@@ -362,10 +362,15 @@ export function TableBlock({
 
   const columnCount = Math.max(1, visible.length + (commentable ? 1 : 0));
 
-  const renderRow = ({ cells, index, rowId }: RowView) => (
+  const renderRow = ({ cells, index, rowId }: RowView, virtualIndex?: number) => (
     // A row that names itself keeps its element through a sort or a
     // revision, so a focused marker stays on the row it belongs to.
-    <tr data-row-id={rowId} key={rowId === undefined ? `index:${String(index)}` : `row:${rowId}`}>
+    <tr
+      data-index={virtualIndex}
+      data-row-id={rowId}
+      key={rowId === undefined ? `index:${String(index)}` : `row:${rowId}`}
+      ref={virtualIndex === undefined ? undefined : rowVirtualizer.measureElement}
+    >
       {commentable ? (
         <td className="canvas-block__table-comment">
           {rowId === undefined || rowComments === undefined ? null : (
@@ -664,7 +669,7 @@ export function TableBlock({
                   ) : null}
                   {virtualRowItems.map((item) => {
                     const row = ordered[item.index];
-                    return row === undefined ? null : renderRow(row);
+                    return row === undefined ? null : renderRow(row, item.index);
                   })}
                   {rowVirtualizer.getTotalSize() - lastVirtualRow.end > 0 ? (
                     <tr aria-hidden="true">
@@ -680,7 +685,7 @@ export function TableBlock({
                   ) : null}
                 </>
               ) : (
-                ordered.map(renderRow)
+                ordered.map((row) => renderRow(row))
               )}
             </tbody>
           ) : (

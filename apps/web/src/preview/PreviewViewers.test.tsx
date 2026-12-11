@@ -127,6 +127,42 @@ describe("TableViewer", () => {
     render(<TableViewer manifest={manifest} chunks={[]} />);
     expect(screen.getByText("No rows parsed.")).toBeInTheDocument();
   });
+
+  it("moves roving focus across header and body cells with arrow keys", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({
+      kind: "table",
+      displayName: "data.csv",
+      bounds: { rows: 3, columns: 2 },
+    });
+    const chunks = [
+      buildChunk({
+        kind: "table",
+        sequence: 0,
+        descriptor: { kind: "table", startRow: 1, endRow: 3 },
+        payload: {
+          kind: "table",
+          rows: [
+            ["name", "age"],
+            ["Ada", "36"],
+            ["Grace", "85"],
+          ],
+          delimiter: ",",
+        },
+        isFinal: true,
+      }),
+    ];
+    render(<TableViewer manifest={manifest} chunks={chunks} />);
+
+    const headerCell = screen.getByRole("columnheader", { name: "name" });
+    headerCell.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("cell", { name: "Ada" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("cell", { name: "36" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("cell", { name: "85" })).toHaveFocus();
+  });
 });
 
 describe("WorkbookViewer", () => {

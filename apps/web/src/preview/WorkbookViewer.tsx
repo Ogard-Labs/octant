@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PreviewChunk, PreviewManifest, WorkbookCellValue } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
@@ -32,6 +32,9 @@ export function WorkbookViewer(props: {
     col: 0,
   });
   const panelRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<{ readonly row: number; readonly col: number } | undefined>(
+    undefined,
+  );
 
   const safeActive = Math.min(active, Math.max(0, model.worksheets.length - 1));
   const sheet = model.worksheets[safeActive];
@@ -49,6 +52,74 @@ export function WorkbookViewer(props: {
     estimateSize: () => WORKBOOK_ROW_ESTIMATE_PX,
     overscan: 10,
   });
+  const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
+  const firstItem = virtualItems[0];
+  const lastItem = virtualItems[virtualItems.length - 1];
+  const useVirtualWindow = virtualize && firstItem !== undefined && lastItem !== undefined;
+
+  useLayoutEffect(() => {
+    const target = pendingFocusRef.current;
+    if (target === undefined) return;
+    const cell = panelRef.current?.querySelector<HTMLElement>(
+      `[data-cell-coord="${String(target.row)}:${String(target.col)}"]`,
+    );
+    if (cell === null || cell === undefined) return;
+    pendingFocusRef.current = undefined;
+    cell.focus();
+  }, [activeCell, safeActive, firstItem?.index, lastItem?.index]);
+
+  const moveFocus = (nextRow: number, nextCol: number) => {
+    const clampedRow = Math.max(-1, Math.min(bodyRows.length - 1, nextRow));
+    const clampedCol = Math.max(0, Math.min(Math.max(0, columnCount - 1), nextCol));
+    pendingFocusRef.current = { row: clampedRow, col: clampedCol };
+    if (virtualize && clampedRow >= 0) {
+      virtualizer.scrollToIndex(clampedRow, { align: "auto" });
+    }
+    setActiveCell({ row: clampedRow, col: clampedCol });
+  };
+
+  const handleTableKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
+    if (columnCount === 0) return;
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        moveFocus(activeCell.row + 1, activeCell.col);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        moveFocus(activeCell.row - 1, activeCell.col);
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        moveFocus(activeCell.row, activeCell.col + 1);
+        break;
+      case "ArrowLeft":
+        event.preventDefault();
+        moveFocus(activeCell.row, activeCell.col - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        moveFocus(event.ctrlKey || event.metaKey ? -1 : activeCell.row, 0);
+        break;
+      case "End":
+        event.preventDefault();
+        moveFocus(
+          event.ctrlKey || event.metaKey ? bodyRows.length - 1 : activeCell.row,
+          columnCount - 1,
+        );
+        break;
+      case "PageDown":
+        event.preventDefault();
+        moveFocus(Math.max(0, activeCell.row) + 10, activeCell.col);
+        break;
+      case "PageUp":
+        event.preventDefault();
+        moveFocus(activeCell.row - 10, activeCell.col);
+        break;
+      default:
+        break;
+    }
+  };
 
   if (model.worksheets.length === 0) {
     return (
@@ -61,15 +132,15 @@ export function WorkbookViewer(props: {
     );
   }
 
-  const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
-  const firstItem = virtualItems[0];
-  const lastItem = virtualItems[virtualItems.length - 1];
-  const useVirtualWindow = virtualize && firstItem !== undefined && lastItem !== undefined;
-
   const renderBodyRow = (row: ReadonlyArray<WorkbookCellValue>, r: number) => (
-    <tr key={r}>
+    <tr
+      data-index={virtualize ? r : undefined}
+      key={r}
+      ref={virtualize ? virtualizer.measureElement : undefined}
+    >
       {Array.from({ length: columnCount }, (_, c) => (
         <td
+          data-cell-coord={`${String(r)}:${String(c)}`}
           key={c}
           onFocus={() => setActiveCell({ row: r, col: c })}
           tabIndex={activeCell.row === r && activeCell.col === c ? 0 : -1}
@@ -114,7 +185,11 @@ export function WorkbookViewer(props: {
           ref={panelRef}
           value={safeActive}
         >
-          <table className="preview-table datatable" aria-label={`${sheet?.name ?? "Worksheet"}`}>
+          <table
+            aria-label={`${sheet?.name ?? "Worksheet"}`}
+            className="preview-table datatable"
+            onKeyDown={handleTableKeyDown}
+          >
             <caption>
               Worksheet {sheet?.name ?? ""}: {rows.length} rows, {columnCount} columns.
             </caption>
@@ -122,6 +197,7 @@ export function WorkbookViewer(props: {
               <tr>
                 {Array.from({ length: columnCount }, (_, c) => (
                   <th
+                    data-cell-coord={`-1:${String(c)}`}
                     key={c}
                     onFocus={() => setActiveCell({ row: -1, col: c })}
                     scope="col"
