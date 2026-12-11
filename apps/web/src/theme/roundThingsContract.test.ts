@@ -50,6 +50,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".skeleton-circle",
   ".canvas-mockup__avatar",
   ".provider-glyph--monogram",
+  // A pull request's author, by initial, at the head of its overview.
+  ".pr-detail__initial",
   // Status dots, live marks and unread marks.
   ".octant-status-dot",
   ".tag .dot",
