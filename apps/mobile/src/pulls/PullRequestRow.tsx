@@ -157,6 +157,7 @@ export function PullRequestRow(props: {
         label: MOBILE_COPY.pullRequestSwipeReview,
         icon: "chatbubble-outline",
         fill: colors.send,
+        ink: colors.sendLabel,
         onPress: () => props.onSwipeReview?.(props.pullRequest),
       });
     }

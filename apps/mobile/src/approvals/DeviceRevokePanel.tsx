@@ -94,7 +94,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         },
         buttonLabel: {
           ...mobileTypography.body,
-          color: colors.sendLabel,
+          color: colors.statusForeground,
           fontWeight: "500",
         },
         message: {
@@ -118,7 +118,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         testID="mobile-device-revoke-confirm"
       >
         {busy ? (
-          <ActivityIndicator color={colors.sendLabel} />
+          <ActivityIndicator color={colors.statusForeground} />
         ) : (
           <Text style={styles.buttonLabel}>Revoke with biometrics</Text>
         )}

@@ -220,7 +220,7 @@ export function ListRow(props: ListRowProps) {
     <>
       {props.icon === undefined ? null : hasBadge ? (
         <View style={[styles.badge, { backgroundColor: props.iconTone }]}>
-          <Icon color={colors.primaryForeground} name={props.icon} size={17} />
+          <Icon color={colors.statusForeground} name={props.icon} size={17} />
         </View>
       ) : (
         <View style={styles.bareIcon}>

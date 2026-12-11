@@ -76,6 +76,23 @@ describe("mobile theme resolution", () => {
         contrastRatio(colors.accentForeground, colors.accent),
         `accentForeground ${colors.accentForeground} on accent ${colors.accent}`,
       ).toBeGreaterThanOrEqual(4.5);
+      for (const fill of [
+        colors.danger,
+        colors.success,
+        colors.warning,
+        colors.merged,
+        colors.paletteBlue,
+        colors.paletteOrange,
+        colors.palettePurple,
+        colors.paletteGreen,
+        colors.paletteTeal,
+        colors.textTertiary,
+      ]) {
+        expect(
+          contrastRatio(colors.statusForeground, fill),
+          `statusForeground ${colors.statusForeground} on ${fill}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });

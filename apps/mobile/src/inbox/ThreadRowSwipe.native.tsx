@@ -125,11 +125,11 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
                     ]}
                   />
                 ) : null}
-                <Icon color={colors.sendLabel} name={action.icon} size={19} />
+                <Icon color={action.ink ?? colors.statusForeground} name={action.icon} size={19} />
                 <Text
                   maxFontSizeMultiplier={1.3}
                   numberOfLines={1}
-                  style={[styles.label, { color: colors.sendLabel }]}
+                  style={[styles.label, { color: action.ink ?? colors.statusForeground }]}
                 >
                   {action.label}
                 </Text>

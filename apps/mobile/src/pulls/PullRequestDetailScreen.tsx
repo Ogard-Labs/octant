@@ -914,7 +914,7 @@ export function PullRequestDetailScreen(props: {
           paddingVertical: 3,
           borderRadius: radii.pill,
           overflow: "hidden",
-          color: colors.sendLabel,
+          color: colors.statusForeground,
           fontSize: typography.meta.fontSize,
           fontWeight: "600",
         },

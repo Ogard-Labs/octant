@@ -7,6 +7,8 @@ export interface SwipeAction {
   readonly icon: MobileIconName;
   /** The palette's fill behind the action. */
   readonly fill: string;
+  /** Ink drawn on top of `fill`; defaults to `colors.statusForeground`. */
+  readonly ink?: string | undefined;
   readonly onPress: () => void;
 }
 

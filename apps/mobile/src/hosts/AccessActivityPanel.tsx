@@ -126,7 +126,11 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
         },
         danger: { backgroundColor: colors.danger, borderColor: colors.danger },
         buttonLabel: { ...mobileTypography.body, color: colors.textPrimary },
-        dangerLabel: { ...mobileTypography.body, color: colors.sendLabel, fontWeight: "500" },
+        dangerLabel: {
+          ...mobileTypography.body,
+          color: colors.statusForeground,
+          fontWeight: "500",
+        },
         disabled: { opacity: 0.45 },
       }),
     [colors],
