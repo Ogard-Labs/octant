@@ -250,6 +250,19 @@ export interface ProcessConfinementPrepareInput {
   readonly allowProcessExec?: boolean;
   readonly allowProcessFork?: boolean;
   /**
+   * Linux only: keep the capsule's private `/tmp` and `/var/tmp` tmpfs mounts
+   * read-only once child binds (such as a private `temporaryDirectory`) are
+   * mounted beneath them, so writes stay strictly inside `temporaryDirectory`.
+   * Ignored when `temporaryDirectory` itself is `/tmp` or `/var/tmp`, and on macOS.
+   */
+  readonly readOnlySharedTemporaryRoots?: boolean;
+  /**
+   * Linux only: environment variable names passed to Bubblewrap `--unsetenv`
+   * before starting the payload (for example `PWD`, which `/bin/sh` injects
+   * when opening a `--seccomp` filter descriptor). Ignored on macOS.
+   */
+  readonly unsetEnv?: ReadonlyArray<string>;
+  /**
    * Linux only: the launch starts Bubblewrap capsules of its own (a Plan
    * turn's shell commands, see `linuxPlanShellCapsule`). The kernel refuses a
    * nested capsule's `/proc` while anything covers part of this one, so this
@@ -318,6 +331,12 @@ export interface ProcessConfinementOptions {
   readonly platform?: NodeJS.Platform;
   /** Override the runtime path: `sandbox-exec` on macOS, `bwrap` on Linux. */
   readonly sandboxPath?: string;
+  /**
+   * Linux only: static `octant-sandbox-launch` helper mounted inside the
+   * Bubblewrap capsule for `--exec-only` Landlock executable admission when
+   * `allowProcessExec` is `false`.
+   */
+  readonly execOnlyHelperPath?: string;
   readonly homeDirectory?: string;
   readonly usersDirectory?: string;
   /** `PATH` used to resolve a `#!/usr/bin/env` interpreter; defaults to the host's. */
@@ -1283,6 +1302,9 @@ export function makeProcessConfinementLive(
         }
         const launch = buildBubblewrapLaunch(prepared, {
           bwrapPath: sandboxPath,
+          ...(options.execOnlyHelperPath === undefined
+            ? {}
+            : { execOnlyHelperPath: options.execOnlyHelperPath }),
         });
         return withReceipt(
           selectedPolicy !== undefined && authority !== undefined

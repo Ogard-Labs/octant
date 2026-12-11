@@ -1168,8 +1168,8 @@ cannot stand in for the person's answer.
   stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
   declaring `cloudMachineTarget: { targetId, hosts }` and one non-executable
   ESM entry module) never loads into the server process. On macOS (Seatbelt)
-  and Linux (Bubblewrap + process-deny seccomp), each act runs in one finite
-  worker under the deny-default profile (`networkEgress: "none"`,
+  and Linux (Bubblewrap + Landlock + process-deny seccomp), each act runs in
+  one finite worker under the deny-default profile (`networkEgress: "none"`,
   `allowProcessExec: false`, `allowProcessFork: false`, read-only package
   folder, private scratch folder, clean environment with no secrets or broker
   coordinates). Its `CloudMachineHttpsPort` travels over bounded JSON-lines

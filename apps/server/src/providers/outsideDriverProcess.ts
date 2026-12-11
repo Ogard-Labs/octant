@@ -152,9 +152,8 @@ export class OutsideDriverProcesses {
   }
 
   async start(input: OutsideDriverProcessStartInput): Promise<OutsideDriverProcessStart> {
-    // Decided before any folder or process exists. Linux has no confinement
-    // for a driver and runs it without one, as its provider row says; a host
-    // that runs none (Windows) never starts one.
+    // Decided before any folder or process exists: macOS Seatbelt and Linux
+    // Bubblewrap confine drivers; Windows runs none and refuses here.
     if (outsideDriverHostLaunch(this.#platform) === "prohibited") return refused("host-prohibited");
     const runtime = this.#runtime;
     if (runtime === undefined || !isAbsolute(runtime.path)) return refused("runtime-unavailable");

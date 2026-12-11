@@ -219,9 +219,10 @@ that is not yet effective for the thread is refused and never reaches the model.
   own runtime (Bun in development, Electron's Node in the packaged app, whose
   app bundle on macOS or install folder on Linux is the runtime's install)
   and take the stricter deny-default profile from the shared confinement
-  builder on both macOS (Seatbelt) and Linux (Bubblewrap + process-deny
-  seccomp): no network, no exec beyond the runtime, no fork, a read-only
-  package, one private temporary folder, and a fixed minimal environment.
+  builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
+  `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
+  beyond the runtime, no fork, a read-only package, one private temporary
+  folder, and a fixed minimal environment.
   Windows has no extension-process confinement yet, so stored executable
   components remain `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).

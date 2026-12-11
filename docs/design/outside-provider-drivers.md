@@ -24,7 +24,7 @@ the ceiling clamp, and closed reasons (see
 [Wire protocol rules](#wire-protocol-rules)). Slice 4 (confined driver
 process) is built: one supervised process per instance under the driver
 profile from the shared confinement builder (macOS Seatbelt and Linux
-Bubblewrap + process-deny seccomp), a fixed environment, the
+Bubblewrap + Landlock + process-deny seccomp), a fixed environment, the
 process's stdio as the proxy's channel, and the crash limit with its journaled
 hold (see [Driver process rules](#driver-process-rules)); its acceptance,
 the escape tests on macOS and Linux, runs in CI (`macos-15` and
@@ -597,9 +597,11 @@ the fail-closed option.
   process exists. On Linux the ladder admits the driver under the same
   installation, trust, enablement, and Strict rules as macOS, and the process
   port confines it through the shared Bubblewrap builder (`--unshare-all`,
-  process-deny seccomp denying fork/vfork/non-thread clone/execveat, read-only
-  package root and runtime folder, private temporary folder, fixed minimal
-  environment, `/etc/hosts` and `/etc/ssl` masked). Canvas export and
+  Landlock `LANDLOCK_ACCESS_FS_EXECUTE` restricting `execve` to the admitted
+  runtime binary, process-deny seccomp denying fork/vfork/non-thread
+  clone/execveat, read-only package root and runtime folder, private temporary
+  folder with shared `/tmp` remounted read-only, fixed minimal environment,
+  `/etc/hosts` and `/etc/ssl` masked). Canvas export and
   cloud-machine target workers share the same Linux Bubblewrap launch class.
   A start decides admission once more after the host verifies the driver's
   files and just before the process starts, so trust withdrawn during that

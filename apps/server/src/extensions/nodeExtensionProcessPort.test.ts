@@ -624,7 +624,7 @@ describe("node extension process port", () => {
     expect(spawned).toBe(false);
   });
 
-  it("confines an outside driver, Canvas export worker, and cloud machine worker on Linux with Bubblewrap + process-deny seccomp", async () => {
+  it("confines an outside driver, Canvas export worker, and cloud machine worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
     const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-driver-linux-"));
     receiptDirectories.push(root);
     const packageRoot = join(root, "package");
@@ -647,6 +647,7 @@ describe("node extension process port", () => {
       shutdownTimeoutMs: 100,
       platform: "linux",
       sandboxPath: process.execPath,
+      execOnlyHelperPath: process.execPath,
       homeDirectory: home,
     });
     const child = await port.start({
@@ -670,8 +671,19 @@ describe("node extension process port", () => {
     expect(launches[0]?.args).not.toContain("--share-net");
     expect(launches[0]?.args).toContain("--cap-drop");
     expect(launches[0]?.args).toContain("--remount-ro");
+    expect(launches[0]?.args).toContain("/octant-exec-only");
+    expect(launches[0]?.args).toContain("--exec-only");
+    const unsetIdx = launches[0]?.args.indexOf("--unsetenv") ?? -1;
+    expect(unsetIdx).toBeGreaterThan(-1);
+    expect(launches[0]?.args[unsetIdx + 1]).toBe("PWD");
     expect(launches[0]?.args).toContain(packageRoot);
     expect(launches[0]?.args).toContain(driverTemporary);
+    // Shared `/tmp` is remounted read-only so writes stay strictly inside `driverTemporary`.
+    expect(
+      launches[0]?.args.some(
+        (arg, index) => arg === "--remount-ro" && launches[0]?.args[index + 1] === "/tmp",
+      ),
+    ).toBe(true);
     // No inherited variable and no key reaches it; only the fixed set.
     expect(launches[0]?.env).toEqual({
       PATH: "/usr/bin:/bin",
@@ -708,36 +720,50 @@ describe("node extension process port", () => {
       expect(observed?.command).toBe("/bin/sh");
       expect(observed?.args[1]).toContain("--seccomp 3");
       expect(observed?.args).toContain("--unshare-all");
+      expect(observed?.args).toContain("/octant-exec-only");
+      expect(observed?.args).toContain("--exec-only");
       expect(observed?.args).toContain(staged);
       expect(observed?.args).not.toContain(worker);
       expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
     }
 
-    // Missing Bubblewrap runtime fails closed before spawn.
-    const missingBwrapPort = createNodeExtensionProcessPort({
-      spawn,
-      shutdownTimeoutMs: 100,
-      platform: "linux",
-      sandboxPath: join(root, "missing-bwrap"),
-      homeDirectory: home,
-    });
-    const missingTemporary = join(root, "missing-tmp");
-    await mkdir(missingTemporary, { mode: 0o700 });
-    await expect(
-      missingBwrapPort.start({
-        ...startInput,
-        args: [join(packageRoot, "main.mjs")],
-        cwd: packageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind: "outside-driver",
-          runtime: "bun",
-          instanceId: "instance-b",
-          packageRoot,
-          temporaryDirectory: missingTemporary,
-        },
+    // Missing Bubblewrap runtime or missing exec-only helper fails closed before spawn.
+    for (const badPort of [
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: join(root, "missing-bwrap"),
+        execOnlyHelperPath: process.execPath,
+        homeDirectory: home,
       }),
-    ).rejects.toThrow("could not be started");
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: process.execPath,
+        execOnlyHelperPath: join(root, "missing-exec-only-helper"),
+        homeDirectory: home,
+      }),
+    ]) {
+      const missingTemporary = join(root, `missing-tmp-${Math.random().toString(16).slice(2)}`);
+      await mkdir(missingTemporary, { mode: 0o700 });
+      await expect(
+        badPort.start({
+          ...startInput,
+          args: [join(packageRoot, "main.mjs")],
+          cwd: packageRoot,
+          readiness: "spawn",
+          sandbox: {
+            kind: "outside-driver",
+            runtime: "bun",
+            instanceId: "instance-b",
+            packageRoot,
+            temporaryDirectory: missingTemporary,
+          },
+        }),
+      ).rejects.toThrow("could not be started");
+    }
     expect(launches).toHaveLength(3);
   });
 

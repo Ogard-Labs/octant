@@ -17,6 +17,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
+import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
 import {
   makeProcessConfinementLive,
   SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
@@ -58,6 +59,11 @@ export interface NodeExtensionProcessPortOptions {
   readonly processIdentity?: (pid: number) => Promise<string | undefined>;
   readonly platform?: NodeJS.Platform;
   readonly sandboxPath?: string;
+  /**
+   * Linux only: override the static `octant-sandbox-launch` helper mounted for
+   * `--exec-only` Landlock executable admission on outside drivers and workers.
+   */
+  readonly execOnlyHelperPath?: string;
   /** The home folder whose private paths the driver profile denies; the host's by default. */
   readonly homeDirectory?: string;
 }
@@ -96,6 +102,7 @@ export function createNodeExtensionProcessPort(
         processIdentity,
         platform,
         sandboxPath,
+        options.execOnlyHelperPath,
         options.homeDirectory,
       ),
     receipts: () => readReceipts(options.receiptDirectory, shutdownTimeoutMs, processIdentity),
@@ -110,6 +117,7 @@ async function startProcess(
   processIdentity: (pid: number) => Promise<string | undefined>,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<ExtensionProcessHandle> {
   if (!isAbsolute(input.command) || !isAbsolute(input.cwd)) {
@@ -120,7 +128,13 @@ async function startProcess(
 
   let child: ChildProcessWithoutNullStreams;
   try {
-    const launch = await prepareProcessLaunch(input, platform, sandboxPath, homeDirectory);
+    const launch = await prepareProcessLaunch(
+      input,
+      platform,
+      sandboxPath,
+      execOnlyHelperPath,
+      homeDirectory,
+    );
     child = spawn(launch.command, launch.args, {
       cwd: input.cwd,
       detached: process.platform !== "win32",
@@ -303,6 +317,7 @@ async function prepareProcessLaunch(
   input: ExtensionProcessStartInput,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<{ readonly command: string; readonly args: string[] }> {
   if (platform === "win32")
@@ -320,6 +335,7 @@ async function prepareProcessLaunch(
       input.sandbox,
       platform,
       sandboxPath,
+      execOnlyHelperPath,
       homeDirectory,
     );
   }
@@ -621,17 +637,18 @@ function isInsideOrEqual(path: string, root: string): boolean {
 /**
  * Outside provider drivers, Canvas export workers, and cloud-machine workers
  * run under the shared confinement builder's deny-default profile: macOS
- * Seatbelt on `darwin` or Linux Bubblewrap + process-deny seccomp on `linux`.
- * Both enforce no network, no exec beyond the runtime itself, no fork, the
- * package read-only, writes only into the process's own temporary folder, and
- * a fixed minimal environment. Any other platform refuses before a process
- * exists.
+ * Seatbelt on `darwin` or Linux Bubblewrap + Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`)
+ * + process-deny seccomp on `linux`. Both enforce no network, no exec beyond
+ * the runtime itself, no fork, the package read-only, writes only into the
+ * process's own temporary folder, and a fixed minimal environment. Any other
+ * platform refuses before a process exists.
  */
 async function prepareOutsideDriverLaunch(
   input: ExtensionProcessStartInput,
   sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<{ readonly command: string; readonly args: string[] }> {
   if (!isAbsolute(sandbox.packageRoot) || !isAbsolute(sandbox.temporaryDirectory)) {
@@ -667,9 +684,11 @@ async function prepareOutsideDriverLaunch(
     homeDirectory,
   );
   if (platform === "linux") {
+    const helperPath = execOnlyHelperPath ?? prepareLinuxExecOnlyHelper();
     const launch = makeProcessConfinementLive({
       platform,
       sandboxPath,
+      execOnlyHelperPath: helperPath,
       ...(homeDirectory === undefined ? {} : { homeDirectory }),
     }).prepare({
       executable: input.command,
@@ -677,6 +696,11 @@ async function prepareOutsideDriverLaunch(
       boundRoot: sandbox.packageRoot,
       writeBoundRoot: false,
       temporaryDirectory: sandbox.temporaryDirectory,
+      readOnlySharedTemporaryRoots: true,
+      // `/bin/sh` opens the seccomp descriptor and injects `PWD` into the
+      // environment it hands to Bubblewrap; clear it so the worker receives
+      // only its fixed minimal environment.
+      unsetEnv: ["PWD"],
       readRoots: uniqueAbsolutePaths([sandbox.packageRoot, ...runtimeReadRoots]),
       networkEgress: "none",
       // Offline workers never open sockets, so hide host network name tables

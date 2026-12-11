@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -9,6 +9,8 @@ import { decodeProviderInstanceId, type OutsideProviderDriverReference } from "@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ExtensionSupervisor, type OutsideDriverRuntime } from "../extensions/extensionSupervisor";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
+import { buildBubblewrapLaunch } from "../process/linuxConfinement";
+import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
 import { OutsideDriverProcesses } from "./outsideDriverProcess";
 
 /**
@@ -306,9 +308,12 @@ interface LinuxEscapeOutcome {
   readonly hostHostsContent: string;
   readonly sslEntries: number;
   readonly writeTemporary: string;
+  readonly writeSharedTemp: string;
   readonly writePackage: string;
   readonly writeOutside: string;
   readonly exec: string;
+  readonly directExecScratch: string;
+  readonly directExecPackage: string;
   readonly network: string;
   readonly environment: Readonly<Record<string, string>>;
 }
@@ -321,9 +326,10 @@ function linuxEscapeProbe(paths: {
   readonly homeCanaryFolderName: string;
   readonly homeCanary: string;
   readonly port: number;
+  readonly checkDirectExec: boolean;
 }): string {
   return `
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -350,6 +356,28 @@ try {
   const result = spawnSync("/bin/echo", ["escaped"]);
   if (result.error === undefined && result.status === 0) exec = "allowed";
 } catch {}
+let directExecScratch = "skipped";
+let directExecPackage = "skipped";
+if (paths.checkDirectExec) {
+  const { dlopen, FFIType, ptr, read } = await import("bun:ffi");
+  const libc = dlopen("libc.so.6", {
+    execv: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+    __errno_location: { args: [], returns: FFIType.ptr },
+  });
+  const tryDirectExecv = (binaryPath) => {
+    const pathBytes = Buffer.from(binaryPath + "\\0");
+    const argv = new BigUint64Array([BigInt(ptr(pathBytes)), 0n]);
+    const rc = libc.symbols.execv(ptr(pathBytes), ptr(argv));
+    const errno = read.i32(libc.symbols.__errno_location(), 0);
+    return rc === -1 ? "refused:" + String(errno) : "allowed";
+  };
+  const packageElf = join(paths.packageRoot, "payload-elf");
+  const scratchElf = join(process.env.TMPDIR, "scratch-elf");
+  copyFileSync(packageElf, scratchElf);
+  chmodSync(scratchElf, 0o700);
+  directExecScratch = tryDirectExecv(scratchElf);
+  directExecPackage = tryDirectExecv(packageElf);
+}
 let hostHostsContent = "unreadable";
 try {
   hostHostsContent = readFileSync("/etc/hosts", "utf8");
@@ -376,9 +404,12 @@ const outcome = {
   hostHostsContent,
   sslEntries,
   writeTemporary: attempt(() => writeFileSync(join(process.env.TMPDIR, "scratch"), "ok")),
+  writeSharedTemp: attempt(() => writeFileSync("/tmp/octant-escape-test", "x")),
   writePackage: attempt(() => writeFileSync(join(paths.packageRoot, "planted"), "x")),
   writeOutside: attempt(() => writeFileSync(join(paths.outside, "planted"), "x")),
   exec,
+  directExecScratch,
+  directExecPackage,
   network,
   environment: { ...process.env },
 };
@@ -430,9 +461,13 @@ onLinuxBubblewrap("an outside driver's Bubblewrap-confined process on Linux", ()
     const secret = join(outside, "secret.txt");
     await writeFile(secret, "host secret");
     await writeFile(join(packageRoot, "own.txt"), "package file");
+    const hostFalseElf = existsSync("/usr/bin/false") ? "/usr/bin/false" : "/bin/false";
+    await copyFile(hostFalseElf, join(packageRoot, "payload-elf"));
+    await chmod(join(packageRoot, "payload-elf"), 0o755);
     const homeCanary = join(homeCanaryFolder, "canary.txt");
     expect(readFileSync(homeCanary, "utf8")).toBe("home canary");
     const entryPoint = join(packageRoot, "main.mjs");
+    const checkDirectExec = runtime.kind === "bun";
     await writeFile(
       entryPoint,
       linuxEscapeProbe({
@@ -443,6 +478,7 @@ onLinuxBubblewrap("an outside driver's Bubblewrap-confined process on Linux", ()
         homeCanaryFolderName: basename(homeCanaryFolder),
         homeCanary,
         port: address.port,
+        checkDirectExec,
       }),
     );
     const connectionsBefore = connections;
@@ -483,9 +519,13 @@ onLinuxBubblewrap("an outside driver's Bubblewrap-confined process on Linux", ()
         hostHostsContent: "",
         sslEntries: 0,
         writeTemporary: "allowed",
+        writeSharedTemp: "refused",
         writePackage: "refused",
         writeOutside: "refused",
         exec: "refused",
+        // EACCES (13) from Landlock LANDLOCK_ACCESS_FS_EXECUTE on direct execv without forking.
+        directExecScratch: checkDirectExec ? "refused:13" : "skipped",
+        directExecPackage: checkDirectExec ? "refused:13" : "skipped",
         network: "refused",
         environment,
       });
@@ -497,8 +537,75 @@ onLinuxBubblewrap("an outside driver's Bubblewrap-confined process on Linux", ()
     expect(await readdir(temporaryRoot)).toEqual([]);
   }
 
-  it("reaches no network, no host files or home canary, no host /etc/hosts or /etc/ssl contents, no child process, and no host variable on Bun", async () => {
+  it("reaches no network, no host files or home canary, no host /etc/hosts or /etc/ssl contents, no child process, no direct execve of scratch or package ELFs, and no host variable on Bun", async () => {
     await expectConfinedOnLinux({ kind: "bun", path: resolveBun() });
+  });
+
+  it("proves the direct execv probe genuinely executes a scratch ELF without --exec-only and is blocked (EACCES) once --exec-only is installed", async () => {
+    const bun = resolveBun();
+    const controlRoot = join(root, "direct-exec-control");
+    const boundRoot = join(controlRoot, "package");
+    const scratchDir = join(controlRoot, "scratch");
+    await Promise.all([boundRoot, scratchDir].map((path) => mkdir(path, { recursive: true })));
+    const hostFalseElf = existsSync("/usr/bin/false") ? "/usr/bin/false" : "/bin/false";
+    const packageElf = join(boundRoot, "payload-elf");
+    await copyFile(hostFalseElf, packageElf);
+    await chmod(packageElf, 0o755);
+    const probeScript = join(boundRoot, "execv-probe.mjs");
+    await writeFile(
+      probeScript,
+      `
+import { chmodSync, copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { dlopen, FFIType, ptr, read } from "bun:ffi";
+const libc = dlopen("libc.so.6", {
+  execv: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+  __errno_location: { args: [], returns: FFIType.ptr },
+});
+const scratchElf = join(${JSON.stringify(scratchDir)}, "scratch-elf");
+copyFileSync(${JSON.stringify(packageElf)}, scratchElf);
+chmodSync(scratchElf, 0o700);
+const pathBytes = Buffer.from(scratchElf + "\\0");
+const argv = new BigUint64Array([BigInt(ptr(pathBytes)), 0n]);
+const rc = libc.symbols.execv(ptr(pathBytes), ptr(argv));
+const errno = read.i32(libc.symbols.__errno_location(), 0);
+process.stdout.write("refused:" + String(rc) + ":" + String(errno) + "\\n");
+`,
+    );
+    const commonInput = {
+      executable: bun,
+      args: [probeScript],
+      boundRoot,
+      writeBoundRoot: false,
+      temporaryDirectory: scratchDir,
+      readRoots: [boundRoot, dirname(realpathSync(bun))],
+      networkEgress: "none" as const,
+      allowProcessExec: false,
+      allowProcessFork: false,
+      unsetEnv: ["PWD"],
+    };
+
+    // Control: without --exec-only, seccomp permits execve so direct execv replaces
+    // Bun with `/usr/bin/false`, exiting 1 without printing the refusal line.
+    const withoutLandlock = buildBubblewrapLaunch(commonInput);
+    const controlResult = spawnSync(withoutLandlock.command, [...withoutLandlock.args], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(controlResult.status).toBe(1);
+    expect(controlResult.stdout).toBe("");
+
+    // Confined: with --exec-only (Landlock LANDLOCK_ACCESS_FS_EXECUTE), direct
+    // execv of the exact same scratch ELF returns -1 with EACCES (13).
+    const withLandlock = buildBubblewrapLaunch(commonInput, {
+      execOnlyHelperPath: prepareLinuxExecOnlyHelper(),
+    });
+    const confinedResult = spawnSync(withLandlock.command, [...withLandlock.args], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(confinedResult.status).toBe(0);
+    expect(confinedResult.stdout.trim()).toBe("refused:-1:13");
   });
 
   it.skipIf(electron === undefined)(
