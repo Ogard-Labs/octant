@@ -101,6 +101,7 @@
   --oct-accent-hover: color-mix(in oklab, var(--oct-accent), white 12%);
   --oct-accent-on: var(--octant-accent-foreground);
   --oct-accent-soft: color-mix(in oklab, var(--oct-accent) 16%, transparent);
+  --oct-accent-tint: color-mix(in oklab, var(--oct-accent) 13%, transparent);
   --octant-accent: #5b9cf5;
   --octant-accent-foreground: #141414;
   --octant-accent-sheen: none;
