@@ -630,6 +630,7 @@ describe("CodeProjectPullRequests", () => {
         number: 42,
         title: "Checks popover row",
         checks: "pending" as const,
+        checkCounts: { passed: 118, total: 120 },
         checkRuns: [
           {
             name: "ci/build",
@@ -650,13 +651,13 @@ describe("CodeProjectPullRequests", () => {
     });
 
     await user.click(
-      await screen.findByRole("button", { name: "Checks for pull request #42: 1 of 2 running" }),
+      await screen.findByRole("button", { name: "Checks for pull request #42: 1 of 120 running" }),
     );
     expect(onSelectRow).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog", {
       name: "Some checks haven't completed yet",
     });
-    expect(within(dialog).getByText("1 of 2 running")).toBeVisible();
+    expect(within(dialog).getByText("1 of 120 running")).toBeVisible();
     expect(within(dialog).getByText("ci/build")).toBeVisible();
     expect(within(dialog).getByRole("link", { name: "Details for ci/build" })).toHaveAttribute(
       "href",

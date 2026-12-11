@@ -72,26 +72,13 @@
   color: var(--oct-danger-fg);
 }
 
-.pr-checks-popover__icon[data-state="pending"] {
+.pr-checks-popover__icon[data-state="pending"],
+.pr-checks-popover__icon--pending {
   color: var(--oct-in-progress);
 }
 
 .pr-checks-popover__icon[data-state="neutral"] {
   color: var(--oct-meta);
-}
-
-.pr-checks-popover__spinner {
-  animation: oct-spin var(--oct-motion-spin) linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pr-checks-popover__spinner {
-    animation: none;
-  }
-}
-
-html[data-octant-reduce-motion="true"] .pr-checks-popover__spinner {
-  animation: none;
 }
 
 .pr-checks-popover__name {

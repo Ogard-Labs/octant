@@ -375,6 +375,12 @@
   white-space: nowrap;
 }
 
+/* Overhang the trigger's trailing padding and border into the bar's right
+   gutter so the status words stay flush with the status column's right edge. */
+.pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+  margin-inline-end: calc(-1 * (var(--oct-space-2) + 1px));
+}
+
 .pr-detail__checks-summary svg {
   flex: 0 0 auto;
 }
@@ -1252,6 +1258,10 @@
     justify-self: start;
     padding-block-end: var(--oct-space-1);
     padding-inline: var(--oct-space-2);
+  }
+
+  .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+    margin-inline-end: 0;
   }
 }
 

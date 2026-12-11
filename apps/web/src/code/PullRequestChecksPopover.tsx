@@ -4,7 +4,8 @@ import type { PullRequestCheckItem, PullRequestCheckState } from "@octant/contra
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX, LoaderCircle } from "../ui/icons";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX } from "../ui/icons";
 import { safeGithubUrl } from "./ProjectPullRequestSupport";
 
 const CHECK_PRIORITY: Readonly<Record<PullRequestCheckState, number>> = {
@@ -150,10 +151,8 @@ export function PullRequestCheckStatusIcon(props: {
       );
     }
     return (
-      <LoaderCircle
-        aria-hidden="true"
-        className="pr-checks-popover__icon pr-checks-popover__spinner"
-        data-state="pending"
+      <OctantSpinner
+        className="pr-checks-popover__icon pr-checks-popover__icon--pending"
         size={16}
       />
     );
