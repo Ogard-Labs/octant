@@ -34,7 +34,11 @@ export interface CodeDebugThreadState {
   readonly persistenceWarning?: string;
   readonly currentFile?: CodeRelativePath;
   readonly stopped?: { readonly path: CodeRelativePath; readonly line: number };
-  readonly session?: { readonly sessionId: CodeDebugSessionId; readonly name: string };
+  readonly session?: {
+    readonly sessionId: CodeDebugSessionId;
+    readonly name: string;
+    readonly attached?: boolean | undefined;
+  };
 }
 
 const EMPTY: CodeDebugThreadState = { breakpoints: new Map() };

@@ -187,7 +187,7 @@ describe("the debug adapter connection", () => {
     expect(test.written[1]).toMatchObject({ arguments: { requestId: 1 } });
   });
 
-  it("sends attach only on a child's connection, and launch only on the session's", async () => {
+  it("sends attach on a child or attach-session connection, and launch only on a launch session's", async () => {
     const child = connection({ role: "child" });
     expect(await child.subject.request("launch", { program: "/bin/sh" })).toEqual({
       status: "closed",
@@ -198,6 +198,18 @@ describe("the debug adapter connection", () => {
     await settle();
     expect(child.written).toEqual([
       { seq: 1, type: "request", command: "attach", arguments: { subProcessId: 7 } },
+    ]);
+
+    const attachSession = connection({ role: "attach-session" });
+    expect(await attachSession.subject.request("launch", { program: "/bin/sh" })).toEqual({
+      status: "closed",
+    });
+    await settle();
+    expect(attachSession.written).toEqual([]);
+    void attachSession.subject.request("attach", { processId: 4242 });
+    await settle();
+    expect(attachSession.written).toEqual([
+      { seq: 1, type: "request", command: "attach", arguments: { processId: 4242 } },
     ]);
   });
 

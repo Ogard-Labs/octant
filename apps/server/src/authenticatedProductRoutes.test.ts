@@ -165,6 +165,7 @@ describe("authenticated product route dispatch", () => {
       "/api/code/debug/configurations",
       "/api/code/debug/approvals",
       "/api/code/debug/start",
+      "/api/code/debug/attach",
       "/api/code/debug/session",
     ]) {
       for (const method of ["POST", "GET"]) {

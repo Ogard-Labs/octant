@@ -12,16 +12,16 @@ import {
  * Canonical: docs/design/language-services.md § Protocol.
  *
  * Everything protocol-shaped stops here. Octant sends only the requests on
- * its closed list: `launch` only on the session's own connection, `attach`
- * only on a child's. An adapter's own request (`runInTerminal`,
- * `startDebugging`, or anything else) is answered with a failure and has no
- * effect, and only the accepted events reach the session; `telemetry` output
- * and every other event are dropped. The one exception is the child
- * announcement an adapter declared (§ Child processes): on the session's own
- * connection, that `startDebugging` request or that event is handed to the
- * session, which decides whether a child connection follows. A frame over the
- * cap, or one that is not a frame, ends the connection and its owner ends the
- * session.
+ * its closed list: `launch` only on a launch session's own connection,
+ * `attach` on an attach session's or a child's connection. An adapter's own
+ * request (`runInTerminal`, `startDebugging`, or anything else) is answered
+ * with a failure and has no effect, and only the accepted events reach the
+ * session; `telemetry` output and every other event are dropped. The one
+ * exception is the child announcement an adapter declared (§ Child processes):
+ * on a launch session's own connection, that `startDebugging` request or that
+ * event is handed to the session, which decides whether a child connection
+ * follows. A frame over the cap, or one that is not a frame, ends the
+ * connection and its owner ends the session.
  */
 
 /** The largest frame either side may send, body bytes. */
@@ -29,8 +29,8 @@ export const DEBUG_ADAPTER_FRAME_CAP_BYTES = 4 * 1024 * 1024;
 
 /**
  * What Octant sends: the closed list. `restart`, memory and reverse requests
- * are not on it; `attach` is sent only on a child connection, in place of
- * `launch`.
+ * are not on it; `launch` is sent only on a launch session's connection, and
+ * `attach` is sent only on an attach session's or a child's connection.
  */
 export type DebugAdapterRequestCommand =
   | "initialize"
@@ -123,11 +123,12 @@ export type DebugAdapterResponse =
 export type DebugAdapterViolation = ContentLengthFrameViolation;
 
 /**
- * Which connection this is: the session's own, on the capsule's stdio, which
- * `launch`es the program; or a child's, which `attach`es once to a process
- * the adapter announced.
+ * Which connection this is: a launch session's own (`session`), which
+ * `launch`es the program; an attach session's own (`attach-session`), which
+ * `attach`es to an already-running process; or a child's (`child`), which
+ * `attach`es once to a process the adapter announced.
  */
-export type DebugAdapterConnectionRole = "session" | "child";
+export type DebugAdapterConnectionRole = "session" | "attach-session" | "child";
 
 export interface DebugAdapterConnectionOptions {
   readonly role?: DebugAdapterConnectionRole;
@@ -197,8 +198,9 @@ export class DebugAdapterConnection {
 
   /**
    * Sends one request on the closed list. A command not on it is never
-   * written, whatever the caller passes, and neither is `attach` on the
-   * session's own connection or `launch` on a child's.
+   * written, whatever the caller passes; `launch` runs only on a launch
+   * session's connection and `attach` runs only on an attach session's or a
+   * child's connection.
    */
   request(
     command: DebugAdapterRequestCommand,
@@ -208,7 +210,7 @@ export class DebugAdapterConnection {
     if (
       this.#closed ||
       !REQUEST_COMMANDS.has(command) ||
-      (command === "attach" && this.#role !== "child") ||
+      (command === "attach" && this.#role === "session") ||
       (command === "launch" && this.#role !== "session")
     ) {
       return Promise.resolve({ status: "closed" });

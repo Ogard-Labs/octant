@@ -897,9 +897,10 @@ export function hasCapabilityExpansion(
  * A language server's launch class is part of its grant: moving to
  * `repo-tooling` lets it write the checkout, run tooling, and reach the
  * network with the same kind and the same declared capabilities. A debug
- * adapter's `launch` body decides how the program it runs is started, and a
- * debug port opens loopback, so a changed body or an added port is new too,
- * as is debugging children or announcing them another way.
+ * adapter's `launch` body decides how the program it runs is started, a debug
+ * port opens loopback, debugging children opens a connection into the capsule,
+ * and an `attach` body runs unconfined against a running process at Full
+ * access, so adding or changing any of them requires re-review.
  */
 function componentWidened(
   prior: ExtensionPackageManifest["components"][number] | undefined,
@@ -922,7 +923,11 @@ function componentWidened(
         canonicalJson(component.debugAdapter.childAnnouncement ?? null) !==
           canonicalJson(prior.debugAdapter.childAnnouncement ?? null) ||
         canonicalJson(component.debugAdapter.launchArguments) !==
-          canonicalJson(prior.debugAdapter.launchArguments)))
+          canonicalJson(prior.debugAdapter.launchArguments) ||
+        // Adding, widening, or editing `attach` bodies changes what the
+        // adapter may attach to outside the capsule, so it requires re-review.
+        canonicalJson(component.debugAdapter.attach ?? null) !==
+          canonicalJson(prior.debugAdapter.attach ?? null)))
   );
 }
 

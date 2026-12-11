@@ -90,6 +90,8 @@ export function useCodeDebugSession(input: {
   readonly threadId: CodeThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly sessionId: CodeDebugSessionId;
+  /** True when attached to a running process so Stop reports Detach. */
+  readonly attached?: boolean;
   /** The child process the view shows; undefined for the program the session started. */
   readonly child?: CodeDebugChildId;
   /** The child the view shows has ended. */
@@ -100,7 +102,7 @@ export function useCodeDebugSession(input: {
   readonly onEnded: (text: string, reason?: CodeDebugSessionEndReason) => void;
   readonly pollMs?: { readonly running?: number; readonly stopped?: number };
 }): readonly [DebugSessionView, DebugSessionControls] {
-  const { client, threadId, checkoutId, sessionId, child } = input;
+  const { client, threadId, checkoutId, sessionId, attached, child } = input;
   const [state, setState] = useState<CodeDebugSessionState>();
   const [frames, setFrames] = useState<ReadonlyArray<CodeDebugStackFrame>>([]);
   const [framesTruncated, setFramesTruncated] = useState(false);
@@ -214,7 +216,7 @@ export function useCodeDebugSession(input: {
       setNotice((current) => (current === UNREACHABLE_TEXT ? undefined : current));
       switch (answer.status) {
         case "ended":
-          endTarget(endReasonText(answer.endReason), answer.endReason);
+          endTarget(endReasonText(answer.endReason, undefined, attached), answer.endReason);
           return answer;
         case "refused":
           if (answer.reason === "no-session") endTarget(refusalText(answer.reason));
@@ -235,7 +237,7 @@ export function useCodeDebugSession(input: {
           return answer;
       }
     },
-    [checkoutId, child, client, end, endTarget, sessionId, threadId],
+    [attached, checkoutId, child, client, end, endTarget, sessionId, threadId],
   );
 
   const loadVariables = useCallback(
@@ -329,7 +331,10 @@ export function useCodeDebugSession(input: {
           ...answer.output.map((entry): DebugConsoleItem => ({ kind: "output", entry })),
         ]);
         if (answer.state.status === "ended") {
-          end(endReasonText(answer.state.endReason, answer.state.exitCode), answer.state.endReason);
+          end(
+            endReasonText(answer.state.endReason, answer.state.exitCode, attached),
+            answer.state.endReason,
+          );
           return;
         }
         if (answer.state.status === "stopped") {
@@ -356,7 +361,7 @@ export function useCodeDebugSession(input: {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [appendConsole, ask, child, end, loadStop, runningPoll, stoppedPoll]);
+  }, [appendConsole, ask, attached, child, end, loadStop, runningPoll, stoppedPoll]);
 
   const act = useCallback(
     async (label: string, request: CodeDebugSessionRequest, quiet = false) => {

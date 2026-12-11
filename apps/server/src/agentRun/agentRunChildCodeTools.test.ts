@@ -283,11 +283,13 @@ describe("a Code child's debugger", () => {
     offersSessions: vi.fn(() => true),
     configurations: vi.fn(async () => ({
       status: "listed" as const,
+      adapters: [],
       approved: [],
       launchFile: { status: "absent" as const },
       session: undefined,
     })),
     start: vi.fn(),
+    attach: vi.fn(),
     session: vi.fn(),
     threadSession: vi.fn((_caller: unknown, _scope: unknown) => ({ status: "none" as const })),
     endThread: vi.fn(async (_thread: unknown) => undefined),

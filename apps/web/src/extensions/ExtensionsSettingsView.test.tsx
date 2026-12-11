@@ -2637,6 +2637,78 @@ describe("local Agent Plugin import", () => {
     expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
   });
 
+  it("shows declared attach bodies and the unconfined Full-access note in a debug adapter review", async () => {
+    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
+    const c = client({ snapshot });
+    const binaryDigest = `sha256:${"f".repeat(64)}`;
+    c.importLocalPluginReceipt = vi.fn(async () => ({
+      kind: "package-inspected",
+      preview: {
+        entry: {
+          extensionId: extensionId as never,
+          packageId: packageId as never,
+          slug: "node-dbg" as never,
+          displayName: "Node debugger",
+          version: "1.9.0" as never,
+          digest: digest as never,
+          source: {
+            kind: "local-folder",
+            sourceRef: "local-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as never,
+          },
+        },
+        review: previewReview({
+          declaredCapabilities: ["filesystem", "shell", "network"],
+          components: [
+            {
+              id: "adapter",
+              kind: "debug-adapter",
+              displayName: "Node debugger",
+              declaredCapabilities: ["filesystem", "shell", "network"],
+              debugAdapter: {
+                runtimes: ["node"],
+                launchArguments: { type: "node", program: "{{program}}" },
+                attach: {
+                  processArguments: { type: "node", processId: "{{processId}}" },
+                  portArguments: { type: "node", host: "{{host}}", port: "{{port}}" },
+                },
+                importTypes: ["node"],
+                debugPorts: 0,
+                binary: "bin/adapter",
+                binaryDigest,
+              },
+            },
+          ],
+        } as never),
+        diagnostics: [],
+      },
+    })) as never;
+
+    render(
+      <ExtensionsSettingsView
+        initialView="installed"
+        client={c}
+        pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "node-dbg" })}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(await findViewButton(/marketplace/i));
+    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
+
+    const review = await screen.findByLabelText("Debug adapter review");
+    expect(
+      within(review).getByText(
+        "By process ID or loopback port (Full access only, outside the sandbox)",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(/"processId": "\{\{processId\}\}"/)).toBeVisible();
+    expect(screen.getByText(/"port": "\{\{port\}\}"/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /the adapter runs outside the sandbox at full access only and never attaches to octant's own processes/i,
+      ),
+    ).toBeVisible();
+  });
+
   it("says before install that a server running the repository's tooling asks for an approval and what that approval grants", async () => {
     await reviewLanguageServer("repo-tooling");
     expect(

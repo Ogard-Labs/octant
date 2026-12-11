@@ -72,6 +72,7 @@ function listed(approved: boolean, adapters: ReadonlyArray<unknown> = [fixtureAd
 function fakeHost(
   options: {
     readonly start?: unknown;
+    readonly attach?: unknown;
     readonly children?: boolean;
     /** Holds the program's stack reads until it settles. */
     readonly programStackGate?: Promise<void>;
@@ -234,6 +235,16 @@ function fakeHost(
       };
     }),
     start: vi.fn(async () => (options.start ?? { status: "started", sessionId }) as never),
+    attach: vi.fn(
+      async () =>
+        (options.attach ?? {
+          status: "attached",
+          sessionId,
+          name: "Attach PID 4242 (src/main.js)",
+          pid: 4242,
+          program: "src/main.js",
+        }) as never,
+    ),
     session,
   };
   return { client, session };
@@ -984,5 +995,153 @@ describe("Run and debug panel", () => {
     await user.click(await screen.findByRole("button", { name: "Start Run the fixture" }));
     expect(fullHost.client.start).toHaveBeenCalledTimes(1);
     expect(fullHost.client.approve).not.toHaveBeenCalled();
+  });
+
+  it("explains why Attach is disabled when no adapter supports attach or below Full access, and attaches by PID or loopback port and detaches cleanly at Full access", async () => {
+    const user = userEvent.setup();
+    const attachAdapter = {
+      ...fixtureAdapter,
+      attachModes: ["process", "port"] as const,
+    };
+
+    // 1. No attach-capable adapter installed: Attach is disabled with explanation.
+    const noAttachHost = fakeHost();
+    vi.mocked(noAttachHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [fixtureAdapter],
+        approved: [],
+        launchFile: { status: "absent" },
+        canStartUnconfirmed: true,
+        canAttach: false,
+      }),
+    );
+    const view1 = render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={noAttachHost.client}
+        pollMs={fast}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        "No installed debug adapter supports attaching to a running process.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Attach" })).toHaveAttribute("aria-disabled", "true");
+    view1.unmount();
+
+    // 2. Attach-capable adapter installed, but thread is below Full access: disabled with explanation.
+    const belowFullHost = fakeHost();
+    vi.mocked(belowFullHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [attachAdapter],
+        approved: [],
+        launchFile: { status: "absent" },
+        canStartUnconfirmed: false,
+        canAttach: false,
+      }),
+    );
+    const view2 = render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={belowFullHost.client}
+        pollMs={fast}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    expect(
+      await screen.findByText("Switch this thread to Full access to attach to a running process."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Attach" })).toHaveAttribute("aria-disabled", "true");
+    view2.unmount();
+
+    // 3. Full access with attach-capable adapter: attach by PID, see Detach button, and detach cleanly.
+    const fullHost = fakeHost();
+    vi.mocked(fullHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [attachAdapter],
+        approved: [],
+        launchFile: { status: "absent" },
+        canStartUnconfirmed: true,
+        canAttach: true,
+      }),
+    );
+    const store = new CodeDebugWindowState();
+    render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={fullHost.client}
+        pollMs={fast}
+        store={store}
+        threadId={threadId}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Attach" }));
+    await user.type(screen.getByRole("textbox", { name: "Process ID (PID)" }), "4242");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(fullHost.client.attach).toHaveBeenCalledWith({
+      threadId,
+      checkoutId,
+      adapter,
+      target: { kind: "process", processId: 4242 },
+      breakpoints: [],
+    });
+    expect(await screen.findByText("Paused · breakpoint")).toBeVisible();
+    expect(store.read(key).session?.attached).toBe(true);
+    const detachButton = screen.getByRole("button", { name: "Detach" });
+    expect(detachButton).toBeVisible();
+    await user.click(detachButton);
+    expect(await screen.findByText("You detached from the process.")).toBeVisible();
+    expect(sent(fullHost.session, "stop")).toHaveLength(1);
+
+    // 4. Port-only attach adapter skips mode selector and attaches by loopback port.
+    const portOnlyHost = fakeHost({
+      attach: {
+        status: "attached",
+        sessionId,
+        name: "Attach :9229 (src/main.js)",
+        pid: 4242,
+        program: "src/main.js",
+        port: 9229,
+      },
+    });
+    vi.mocked(portOnlyHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [{ ...fixtureAdapter, attachModes: ["port"] }],
+        approved: [],
+        launchFile: { status: "absent" },
+        canStartUnconfirmed: true,
+        canAttach: true,
+      }),
+    );
+    const portView = render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={portOnlyHost.client}
+        pollMs={fast}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    await user.click(await within(portView.container).findByRole("button", { name: "Attach" }));
+    await user.type(
+      within(portView.container).getByRole("textbox", { name: "Loopback port" }),
+      "9229",
+    );
+    await user.click(within(portView.container).getByRole("button", { name: "Attach" }));
+    expect(portOnlyHost.client.attach).toHaveBeenCalledWith({
+      threadId,
+      checkoutId,
+      adapter,
+      target: { kind: "port", host: "127.0.0.1", port: 9229 },
+      breakpoints: [],
+    });
   });
 });

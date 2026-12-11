@@ -178,4 +178,53 @@ describe("debug adapter package schema", () => {
       }),
     ).toBe("entry-invalid");
   });
+
+  it("accepts valid attach bodies for PID and loopback port, and refuses empty, partial, or unknown placeholders", () => {
+    const base = manifest();
+    const adapter = base.components[0];
+    for (const attach of [
+      { processArguments: { type: "node", processId: "{{processId}}", cwd: "{{cwd}}" } },
+      {
+        portArguments: {
+          type: "node",
+          host: "{{host}}",
+          port: "{{port}}",
+          program: "{{program}}",
+        },
+      },
+      {
+        processArguments: { type: "node", processId: "{{processId}}" },
+        portArguments: { type: "node", connect: { host: "{{host}}", port: "{{port}}" } },
+      },
+    ]) {
+      expect(
+        readDebugAdapterPackageDocument({
+          manifest: manifest({}, { debugAdapter: { ...adapter?.debugAdapter, attach } }),
+        }).status,
+      ).toBe("accepted");
+    }
+
+    for (const badAttach of [
+      // Must declare at least one attach mode.
+      {},
+      // Process attach must include {{processId}}.
+      { processArguments: { type: "node", cwd: "{{cwd}}" } },
+      // Port attach must include {{port}}.
+      { portArguments: { type: "node", host: "{{host}}" } },
+      // Partial / interpolated placeholders are refused (no shell/string splicing).
+      { processArguments: { type: "node", processId: "--pid={{processId}}" } },
+      { portArguments: { type: "node", port: "127.0.0.1:{{port}}" } },
+      // Launch-only placeholders are refused in attach bodies.
+      { processArguments: { type: "node", processId: "{{processId}}", args: "{{args}}" } },
+      { portArguments: { type: "node", port: "{{port}}", env: "{{env}}" } },
+      // Unknown keys or __proto__ keys are refused.
+      { processArguments: JSON.parse('{"processId":"{{processId}}","__proto__":{}}') },
+    ]) {
+      expect(
+        refusal({
+          manifest: manifest({}, { debugAdapter: { ...adapter?.debugAdapter, attach: badAttach } }),
+        }),
+      ).toBe("entry-invalid");
+    }
+  });
 });

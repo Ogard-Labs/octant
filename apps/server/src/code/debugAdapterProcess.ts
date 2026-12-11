@@ -50,7 +50,9 @@ import type {
  * group is recorded before the adapter is used, so a restarted host reaps it.
  */
 
-const RECEIPT_SUPERVISOR = "debug-session";
+export const DEBUG_SESSION_RECEIPT_SUPERVISOR = "debug-session";
+export const DEBUG_ATTACH_RECEIPT_SUPERVISOR = "debug-attach-session";
+const RECEIPT_SUPERVISOR = DEBUG_SESSION_RECEIPT_SUPERVISOR;
 const STOP_GRACE_MS = 2_000;
 const MINIMAL_PATH = "/usr/bin:/bin";
 
@@ -96,6 +98,20 @@ export interface DebugAdapterLaunchInput {
   readonly unconfined?: true;
 }
 
+export interface DebugAttachAdapterLaunchInput {
+  readonly sandboxPolicy?: SandboxPolicySelection;
+  /** The session id: one unconfined attach receipt and one state folder per session. */
+  readonly sessionId: string;
+  /** Absolute, verified path of the adapter's binary. */
+  readonly executable: string;
+  /** The adapter's stored version. */
+  readonly installRoot: string;
+  /** The canonical checkout or extra folder root where the attached program lives. */
+  readonly checkoutRoot: string;
+  /** The parent of every session's state folder. */
+  readonly stateRoot: string;
+}
+
 /**
  * Where the host opens a child connection: the child port on loopback (macOS,
  * and Linux under Full access, where the capsule shares the host's network),
@@ -107,6 +123,7 @@ export type DebugChildEndpoint =
   | { readonly kind: "unix-socket"; readonly path: string };
 
 export interface DebugAdapterProcess {
+  readonly pid?: number;
   readonly stdin: Writable;
   readonly stdout: Readable;
   /** Present when the session declared children. */
@@ -358,9 +375,118 @@ export class DebugAdapterProcessPort {
     return {
       status: "launched",
       process: {
+        pid,
         stdin,
         stdout,
         ...(childEndpoint === undefined ? {} : { childEndpoint }),
+        exited,
+        kill: async () => {
+          await stopGroup(pid, exited);
+          await finish();
+        },
+      },
+    };
+  }
+
+  /**
+   * Launches one attach adapter outside the launch capsule on macOS or Linux.
+   * Canonical: docs/design/language-services.md § Attach to a running process.
+   *
+   * On Linux capsules isolate PID and network namespaces; on macOS Seatbelt
+   * denies the target's task port. An attach adapter therefore runs unconfined
+   * at Full access only, in its own detached process group with its own
+   * `debug-attach-session` ownership receipt and fresh state folder. Killing
+   * the adapter's group reaps only the adapter and never signals the already-
+   * running target process.
+   */
+  async launchAttach(input: DebugAttachAdapterLaunchInput): Promise<DebugAdapterLaunchOutcome> {
+    for (const path of [input.executable, input.installRoot, input.checkoutRoot, input.stateRoot]) {
+      if (!isAbsolute(path)) return { status: "failed" };
+    }
+    if (this.#platform !== "darwin" && this.#platform !== "linux") {
+      return { status: "confinement-unavailable" };
+    }
+    if (input.sandboxPolicy !== undefined || sandboxToolPolicy() !== undefined) {
+      return { status: "confinement-unavailable" };
+    }
+    const stateDirectory = join(input.stateRoot, input.sessionId);
+    const temporaryDirectory = join(stateDirectory, "tmp");
+    try {
+      await prepareStateDirectory(input.stateRoot, stateDirectory, temporaryDirectory);
+    } catch {
+      return { status: "failed" };
+    }
+    const removeState = async () => {
+      await rm(stateDirectory, { recursive: true, force: true }).catch(() => undefined);
+    };
+    let child: ChildProcess;
+    try {
+      child = this.#spawn(input.executable, [], {
+        cwd: input.checkoutRoot,
+        env: sessionEnvironment({
+          stateDirectory,
+          temporaryDirectory,
+          configured: [],
+          proxy: undefined,
+          childPorts: undefined,
+        }),
+      });
+    } catch {
+      await removeState();
+      return { status: "failed" };
+    }
+    const exited = new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) resolve();
+      else child.once("exit", () => resolve());
+      child.once("error", () => resolve());
+    });
+    const { stdin, stdout, stderr, pid } = child;
+    if (stdin === null || stdout === null || pid === undefined) {
+      killGroup(pid, "SIGKILL");
+      await removeState();
+      return { status: "failed" };
+    }
+    stderr?.resume();
+
+    let receipt: OwnedProcessReceiptHandle;
+    try {
+      receipt = await persistProcessReceipt(
+        {
+          supervisor: DEBUG_ATTACH_RECEIPT_SUPERVISOR,
+          receiptDirectory: this.#receiptDirectory,
+          ...(this.#processIdentity === undefined
+            ? {}
+            : { processIdentity: this.#processIdentity }),
+        },
+        input.sessionId,
+        pid,
+      );
+      await receipt.ready;
+    } catch {
+      await stopGroup(pid, exited);
+      await removeState();
+      return { status: "failed" };
+    }
+
+    let finished: Promise<void> | undefined;
+    const finish = () => {
+      finished ??= (async () => {
+        // Reaps the attach adapter's own process group only; the attached
+        // target runs in a separate process group and stays alive.
+        killGroup(pid, "SIGKILL");
+        await receipt.remove().catch(() => undefined);
+        await removeState();
+      })();
+      return finished;
+    };
+    void exited.then(finish);
+
+    return {
+      status: "launched",
+      process: {
+        pid,
+        stdin,
+        stdout,
         exited,
         kill: async () => {
           await stopGroup(pid, exited);
@@ -494,6 +620,7 @@ export class DebugAdapterProcessPort {
     return {
       status: "launched",
       process: {
+        pid,
         stdin,
         stdout,
         ...(input.childPorts === undefined
@@ -505,7 +632,7 @@ export class DebugAdapterProcessPort {
     };
   }
 
-  /** Ends every capsule a previous run of this host left behind. */
+  /** Ends every capsule and attach adapter a previous run of this host left behind. */
   async reconcile(): Promise<void> {
     if (this.#platform === "win32") {
       await reconcileWindowsProcessReceipts({
@@ -518,6 +645,12 @@ export class DebugAdapterProcessPort {
     }
     await reconcileProcessReceipts({
       supervisor: RECEIPT_SUPERVISOR,
+      receiptDirectory: this.#receiptDirectory,
+      ...(this.#processIdentity === undefined ? {} : { processIdentity: this.#processIdentity }),
+      shutdownTimeoutMs: STOP_GRACE_MS,
+    });
+    await reconcileProcessReceipts({
+      supervisor: DEBUG_ATTACH_RECEIPT_SUPERVISOR,
       receiptDirectory: this.#receiptDirectory,
       ...(this.#processIdentity === undefined ? {} : { processIdentity: this.#processIdentity }),
       shutdownTimeoutMs: STOP_GRACE_MS,

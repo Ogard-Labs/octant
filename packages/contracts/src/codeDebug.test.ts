@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  decodeCodeDebugAttachRequest,
+  decodeCodeDebugAttachResult,
   decodeCodeDebugConfiguration,
   decodeCodeDebugConfigurationApproved,
   decodeCodeDebugConfigurationProposal,
   decodeCodeDebugSessionCall,
   decodeCodeDebugSessionEnded,
   decodeCodeDebugSessionResult,
+  decodeCodeDebugSessionStarted,
+  decodeCodeDebugToolArguments,
   MAX_CODE_DEBUG_VALUE_LENGTH,
   HOST_CREDENTIAL_ENVIRONMENT_KEYS,
   MAX_CODE_DEBUG_ARGUMENTS,
@@ -214,5 +218,72 @@ describe("Code debug session contracts", () => {
     };
     expect(decodeCodeDebugSessionEnded(ended)).toEqual(ended);
     expect(() => decodeCodeDebugSessionEnded({ ...ended, output: "secret" })).toThrow();
+
+    const attachStarted = {
+      sessionId: scope.sessionId,
+      projectId: approved.projectId,
+      threadId: scope.threadId,
+      checkoutId: scope.checkoutId,
+      configurationDigest: approved.configurationDigest,
+      network: "allow",
+      attach: { pid: 4242, program: "src/server.js", port: 9229 },
+    };
+    expect(decodeCodeDebugSessionStarted(attachStarted)).toEqual(attachStarted);
+  });
+
+  it("decodes attach requests, answers, and octant_debug attach tool arguments strictly", () => {
+    const processAttach = {
+      threadId: scope.threadId,
+      checkoutId: scope.checkoutId,
+      adapter,
+      target: { kind: "process", processId: 4242 },
+      breakpoints: [{ path: "src/server.js", breakpoints: [{ line: 12 }] }],
+    };
+    expect(decodeCodeDebugAttachRequest(processAttach)).toEqual(processAttach);
+
+    const portAttach = {
+      threadId: scope.threadId,
+      checkoutId: scope.checkoutId,
+      adapter,
+      target: { kind: "port", host: "127.0.0.1", port: 9229 },
+      breakpoints: [],
+    };
+    expect(decodeCodeDebugAttachRequest(portAttach)).toEqual(portAttach);
+
+    expect(
+      decodeCodeDebugAttachResult({
+        status: "attached",
+        sessionId: scope.sessionId,
+        name: "Attach PID 4242 (src/server.js)",
+        pid: 4242,
+        program: "src/server.js",
+      }),
+    ).toMatchObject({ status: "attached", pid: 4242, program: "src/server.js" });
+    expect(
+      decodeCodeDebugAttachResult({ status: "refused", reason: "full-access-required" }),
+    ).toEqual({ status: "refused", reason: "full-access-required" });
+
+    expect(decodeCodeDebugToolArguments({ operation: "attach", processId: 4242 })).toEqual({
+      operation: "attach",
+      processId: 4242,
+    });
+    expect(
+      decodeCodeDebugToolArguments({
+        operation: "attach",
+        adapterId: adapter,
+        port: 9229,
+        host: "127.0.0.1",
+      }),
+    ).toEqual({ operation: "attach", adapterId: adapter, port: 9229, host: "127.0.0.1" });
+
+    for (const invalid of [
+      { operation: "attach" },
+      { operation: "attach", processId: 4242, port: 9229 },
+      { operation: "attach", processId: 4242, host: "127.0.0.1" },
+      { operation: "attach", processId: 0 },
+      { operation: "attach", port: 70_000 },
+    ]) {
+      expect(() => decodeCodeDebugToolArguments(invalid)).toThrow();
+    }
   });
 });

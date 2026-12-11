@@ -14,9 +14,10 @@ import {
  * program being debugged as its own child. The adapter and the program share
  * one capsule confined as the thread's terminal is: they may write the
  * checkout and run programs, and reach only the hosts the thread's network
- * rules allow. A session starts only from a configuration the person
- * confirmed and a Start they pressed at a local window, never in Plan, for a
- * paired device, or for an agent. Install, trust, enablement, and the
+ * rules allow. A package may also declare an optional `attach` body beside
+ * `launchArguments` (`processArguments` and/or `portArguments`) for attaching
+ * to a running process in the checkout at Full access only; an adapter that
+ * declares none is never used to attach. Install, trust, enablement, and the
  * package's identity, source, digest, and review are facts the host
  * establishes, so the document an author writes cannot carry them, and any
  * field this schema does not name is refused rather than ignored.
