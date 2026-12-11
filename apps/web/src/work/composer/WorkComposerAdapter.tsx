@@ -43,6 +43,8 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
   useCallback,
   useContext,
@@ -111,6 +113,8 @@ export interface WorkComposerAdapterProps {
   readonly extensionClient?: ExtensionClient;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Allows submitting with no Project so the host makes a scratch folder for this thread. */
+  readonly allowNoProject?: boolean;
   readonly onAttachFolder?: () => void;
   /** The line at the column's foot: New thread's counts and the way Home. */
   readonly foot?: ReactNode;
@@ -126,6 +130,11 @@ export interface WorkComposerAdapterProps {
 }
 
 export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
+  const serverWorkProject = serverCodeProjectFor(
+    useServerCodeProjects().workProjects,
+    props.projectId,
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverWorkProject });
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
@@ -282,10 +291,10 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
 
   const submit = useCallback(() => {
     if (!canSubmit) return;
-    // A Work thread belongs to a Project, so the first turn
-    // cannot start until one is chosen. Refusing here, with a visible reason,
-    // is what makes the Project control a requirement rather than a suggestion.
-    if (!hasFolder) {
+    // A Work thread belongs to a Project. Unless the host supports making a
+    // scratch folder for No project, refuse here with a visible reason so the
+    // Project control reads as a requirement rather than a suggestion.
+    if (!hasFolder && props.allowNoProject !== true) {
       setProjectRequired(true);
       return;
     }
@@ -457,6 +466,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ...(images.message === undefined
                 ? []
                 : [{ key: "image", tone: "warning" as const, text: images.message }]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(props.errorMessage !== undefined
                 ? [
                     {

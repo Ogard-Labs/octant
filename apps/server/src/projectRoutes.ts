@@ -570,7 +570,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // the host's own person (a local window or a device they paired at Full)
       // sets or removes it; hub-introduced and restricted devices are refused.
       if (
-        command.kind === "change-code-project-desktop-recipe" &&
+        (command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe") &&
         boundPrincipalIsRestricted(request)
       ) {
         return response(

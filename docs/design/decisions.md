@@ -58,7 +58,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
-| [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
+| [Design system](#design-system)                                                       | 12        | 12      | 0            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
@@ -70,10 +70,10 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
-| [Disposable desktops](#disposable-desktops)                                           | 4         | 2       | 2            | 0                   |
+| [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **238** | **99**       | **2**               |
+| **All areas**                                                                         | **339**   | **240** | **97**       | **2**               |
 
 ## Principles and hard lines
 
@@ -1411,7 +1411,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- Wake-on-open for suspended cloud machines and an out-of-process launch class for third-party cloud machine packages: not written yet; the bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, and per-machine `octant-key` sign-in are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Third-party stored `cloud-machine-target` packages (`octant-cloud-machine.json`) run out-of-process on macOS (Seatbelt) and Linux (Bubblewrap + Landlock + process-deny seccomp) with `networkEgress: "none"`, no exec/fork, and host-mediated `CloudMachineHttpsPort` IPC; Windows stays `host-prohibited` until confined. The bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
@@ -1841,8 +1841,7 @@ Status: Built. Since: 2026-11-21. Detail: [Provider runtimes: Probe before a pro
 Octant's tools reach OpenCode and ACP agents on Linux as on macOS, and outside provider drivers run on Linux (maintainer decision, 2026-11-16).
 
 - OpenCode and ACP agents get Octant's tools on Windows too, under [Windows below Full access](#windows-below-full-access): a launch there has no Octant sandbox and reaches the loopback bridge directly. A live check on a real Windows machine is owed.
-- An outside driver on Linux takes the same install, trust and enablement steps and runs unconfined, labelled so, until Linux extension-process confinement exists. Windows stays `host-prohibited`.
-- Strict keeps an outside driver `host-prohibited` on Linux, read at each listing, admission and use ([Windows below Full access](#windows-below-full-access)).
+- An outside driver on Linux takes the same install, trust and enablement steps and runs confined under Bubblewrap + process-deny seccomp (including under Strict), matching macOS Seatbelt. Windows stays `host-prohibited`.
 
 Status: Built. Since: 2026-11-16. Detail: [Provider runtimes: What an ACP agent cannot do](provider-runtimes.md#what-an-acp-agent-cannot-do) and [Outside provider drivers: Maintainer decisions](outside-provider-drivers.md#maintainer-decisions).
 
@@ -2081,7 +2080,6 @@ A component is active only when its package is installed, its source trusted, th
 
 Not built yet:
 
-- Plugin MCP servers and Canvas export workers on Linux: the extension supervisor has only a macOS Seatbelt launch class and no Bubblewrap one, so they are refused there ("Extension process sandbox is unavailable on this host"). An outside provider driver runs on Linux unconfined and labelled (maintainer decision, 2026-11-16). Language servers and debug adapters use the shared confinement port, which confines them on Linux.
 - Every extension process on Windows: no Windows extension confinement exists.
 
 Status: Partly built. Detail: [Architecture: Extensions and skills](extensions.md#extensions-and-skills-1).
@@ -2173,7 +2171,7 @@ A Canvas export reaches a destination only after the person approves a card show
 - A call without confirmation never overwrites a file. A rendered document that fails the secret-and-path filter is refused.
 - Saving or copying the HTML file, and in-app sharing, are not destinations and send nothing off the host.
 - An approved export journals its intent before calling the destination and is never resent; an intent with no outcome reads as unconfirmed until a later export or the person's Dismiss from a local window retires it.
-- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. Linux and Windows run no destination worker until their native confinement is verified.
+- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. macOS (Seatbelt) and Linux (Bubblewrap + process-deny seccomp) confine destination workers; Windows runs no destination worker until its native confinement is verified.
 
 Status: Built. Detail: [Architecture: Extensions and skills](canvas.md#canvas-export-destinations).
 
@@ -3044,11 +3042,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - On the wide layout the sidebar holds only the wordmark, the list with its filter pills, and a search field floating at its foot; the stage's bar holds the sidebar button and the title; and a trailing column with no rail or border holds New and More (the open page's actions, list modes and arrangement, Go to anything, To-dos) at the top with the open thread's everyday action under them, and Threads, Pull requests, Inbox and Settings in one vertical glass capsule at the foot, a computer that needs attention marked by a dot on Settings. With no thread open the stage is Home's overview.
 - New thread is a page of its own, pushed over the place on a phone and on the stage of the workbench, with the composer an open thread has, and never a sheet (maintainer request, 2026-11-30). The sidebar slides, and slides over the stage where the stage would keep less than a phone's 360 points, starting closed there and coming back when a place is chosen (maintainer request, 2026-11-30); a thread's bar floats over its fading transcript; sidebar rows lead with the state's glyph and mark unread threads; Command-K opens Go to anything; a thread can open beside another where the stage has 760 points; and the iPad pointer highlights the controls and rows (maintainer request, 2026-11-29). Detail: [Mobile maturity](mobile-maturity.md#exists-today).
 
-Not built yet:
-
-- Forced colours in the code editor and the terminal: under forced colours a pane's scrollbar falls back to the system's, but the editor's and terminal's thumbs keep the theme's roles, because neither library offers a forced-colours option and no override rule exists in `styles/code.css`.
-
-Status: Partly built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
+Status: Built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
 
 ### The composer
 
@@ -4483,17 +4477,13 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 - Failures are named refusal values, never throws or hangs.
 - Teardown runs on a host-owned path that stays authorized after archive, recipe removal or plugin disable, and can only release, verify and list.
 - Any client that may open the thread may view and operate its desktop; the person's own input needs no approval and is journaled.
-- The Code composer lets a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
+- Code and Work composers let a person pick the thread's ready desktop destination per send (preserving the single-lease headless default), and Full host-person paired browsers and phones edit Project desktop recipes.
 
-Not built yet:
-
-- Work-mode leasing: only Code turns carry a desktop destination today.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
+Status: Built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 
 ### Desktop isolation and transfer
 
-A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
+A desktop holds no host credential and no checkout. Host files enter only through an explicit, journaled transfer of one checkout-relative or Work-folder-relative file, and the separately approved preview carries only the named application's HTTP and WebSocket traffic.
 
 - A host-local desktop runs in a dedicated Linux sandbox with its own network namespace and no host loopback (maintainer request, 2026-11-12). Optional per-recipe outbound network routes through a per-lease filtered egress proxy that refuses loopback, private, link-local, and host addresses; offline remains the default. A cloud desktop's key never enters the desktop.
 - Nothing is copied back except screenshots and recordings, as host-held evidence.
@@ -4524,7 +4514,7 @@ Desktop providers are plugin contributions through the `desktop-provider` seam: 
 
 Not built yet:
 
-- Live smokes of each driver (`e2b`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
+- Live smokes of each driver (`e2b`, `boat`, `cua`, `cua-other-machine`, `cua-aws`, `cua-gcp`, `cua-modal`) and a live image-capable model turn driving `octant_computer`: owed by the maintainer.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Disposable desktops: provider seam](disposable-desktops.md#provider-seam), [authority](disposable-desktops.md#authority) and [billed placements](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die).
 

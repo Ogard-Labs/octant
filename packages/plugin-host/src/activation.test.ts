@@ -8,6 +8,7 @@ import {
   outsideDriverHostLaunch,
   listOutsideImageDriverChoices,
   resolveOutsideDriverActivation,
+  resolveStoredCloudMachineTargetActivation,
   outsideImageDriverModels,
   outsideVideoDriverModels,
   resolveOutsideDriverRebind,
@@ -83,6 +84,10 @@ describe("effective extension activation", () => {
     ["chat", "home-widget", [], true],
     ["work", "home-widget", [], true],
     ["code", "home-widget", [], true],
+    // Cloud machines are host-level person acts, never offered to threads.
+    ["chat", "cloud-machine-target", ["network"], false],
+    ["work", "cloud-machine-target", ["network"], false],
+    ["code", "cloud-machine-target", ["network"], false],
   ] as const)(
     "maps %s %s mode safety from component kind and capabilities",
     (mode, kind, declaredCapabilities, expected) => {
@@ -99,8 +104,11 @@ describe("effective extension activation", () => {
 
   it.each([
     ["darwin", "canvas-export-target", true],
-    ["linux", "canvas-export-target", false],
+    ["linux", "canvas-export-target", true],
     ["win32", "canvas-export-target", false],
+    ["darwin", "cloud-machine-target", true],
+    ["linux", "cloud-machine-target", true],
+    ["win32", "cloud-machine-target", false],
     ["darwin", "provider-driver", true],
     ["linux", "provider-driver", true],
     ["win32", "provider-driver", false],
@@ -119,7 +127,7 @@ describe("effective extension activation", () => {
     ["linux", "home-widget", true],
     ["win32", "home-widget", true],
   ] as const)(
-    "lets a %s host run a stored %s component only where it confines it or the person's driver runs labelled: %s",
+    "lets a %s host run a stored %s component only where it confines it: %s",
     (platform, kind, expected) => {
       expect(
         isExtensionComponentHostAdmitted(platform, {
@@ -325,10 +333,9 @@ describe("outside driver activation for a provider instance", () => {
     });
   });
 
-  it("keeps an outside driver host-prohibited on Linux under Strict, and admits it on macOS, where it is confined", () => {
+  it("admits a confined outside driver on macOS and Linux even under Strict", () => {
     expect(resolve(packageState(), { platform: "linux", strict: true })).toEqual({
-      kind: "blocked",
-      reason: "host-prohibited",
+      kind: "effective",
     });
     expect(resolve(packageState(), { platform: "linux", strict: false })).toEqual({
       kind: "effective",
@@ -338,9 +345,9 @@ describe("outside driver activation for a provider instance", () => {
     });
   });
 
-  it("runs an outside driver confined on macOS, unconfined on Linux, and not at all on Windows", () => {
+  it("runs an outside driver confined on macOS and Linux, and not at all on Windows", () => {
     expect(outsideDriverHostLaunch("darwin")).toBe("confined");
-    expect(outsideDriverHostLaunch("linux")).toBe("unconfined");
+    expect(outsideDriverHostLaunch("linux")).toBe("confined");
     expect(outsideDriverHostLaunch("win32")).toBe("prohibited");
   });
 
@@ -649,5 +656,86 @@ describe("outside video drivers as choices in the video tools", () => {
       kind: "blocked",
       reason: "superseded",
     });
+  });
+});
+
+describe("stored cloud machine target activation", () => {
+  const pkg = (overrides: Partial<ExtensionActivationState> = {}) =>
+    Schema.decodeUnknownSync(ExtensionPackageState)({
+      extensionId: "40000000-0000-4000-8000-000000000001",
+      packageId: "40000000-0000-4000-8000-000000000002",
+      slug: "example-cloud",
+      displayName: "Example Cloud",
+      version: "1.0.0",
+      digest: `sha256:${"a".repeat(64)}`,
+      source: { kind: "local-folder", sourceRef: "example-cloud" },
+      provenance: { publisher: "Example" },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos", "linux", "windows"],
+        modes: ["work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["network", "credentials"],
+      lifecycleState: "installed",
+      stateVersion: 1,
+      updatedAt: "2026-12-11T00:00:00.000Z",
+      activation: { ...effective, ...overrides },
+      components: [
+        {
+          component: {
+            id: "cloud-machine",
+            kind: "cloud-machine-target",
+            displayName: "Example Cloud",
+            declaredCapabilities: ["network", "credentials"],
+            entryPoint: "entry:cloud-machine",
+            cloudMachineTarget: {
+              targetId: "example.cloud/machines",
+              hosts: ["api.example.test"],
+            },
+          },
+          activation: { ...effective, ...overrides },
+          effectiveState: { kind: "effective" },
+        },
+      ],
+      diagnostics: [],
+    });
+
+  it("admits a stored cloud machine target on macOS and Linux where it is confined, refuses Windows, and requires install, trust, and enablement", () => {
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "effective" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "linux",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "effective" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "win32",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg({ trusted: false }),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "untrusted" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "darwin",
+        packageState: pkg({ pluginDesired: false }),
+        componentId: "cloud-machine",
+      }),
+    ).toEqual({ kind: "blocked", reason: "plugin-disabled" });
   });
 });

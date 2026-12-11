@@ -125,9 +125,12 @@ export interface ShipDependencies {
     readonly branch: string;
     readonly revision: string;
     readonly credentialHandleId: string;
+    readonly strict?: boolean;
   }) => Promise<
     { readonly outcome: "published" } | { readonly outcome: "failed"; readonly detail: string }
   >;
+  /** Resolves whether Strict confinement is active for the shipping thread. */
+  readonly resolveStrict?: (threadId: string) => boolean;
   /**
    * An approval a person gave for exactly this act, if they did.
    * Real hosts consume the approval atomically on lookup.
@@ -558,6 +561,7 @@ export class ShipService {
       });
     }
 
+    const strict = this.#dependencies.resolveStrict?.(command.threadId) === true;
     const published = await this.#dependencies
       .publish({
         checkoutRoot: checkout.checkoutRoot,
@@ -565,6 +569,7 @@ export class ShipService {
         branch: target.destination.branch,
         revision: checkout.headRevision,
         credentialHandleId: handle.handleId,
+        strict,
       })
       .catch(() => ({ outcome: "failed" as const, detail: "The publication could not be made." }));
 

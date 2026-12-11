@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { isValidShipBranchName, isValidShipRemoteName } from "@octant/contracts";
@@ -7,6 +8,11 @@ import {
   createHostGitEnvironment,
   runHostGit,
 } from "../gitEnvironmentPort";
+import {
+  createGitSeatbeltConfinement,
+  prepareGitSeatbeltLaunch,
+  type GitSeatbeltPortOptions,
+} from "../process/gitSeatbeltLaunch";
 import { noteIssuedSecret, redactHostSecrets } from "../process/secretRedaction";
 import type { ShipCredentialHandles } from "./shipCredentialHandles";
 
@@ -15,9 +21,22 @@ const PROBE_TIMEOUT_MS = 5_000;
 const MAX_DETAIL_LENGTH = 512;
 const REVISION_PATTERN = /^[0-9a-f]{40}$/;
 
+type GitExecResult = {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
 export interface ShipGitPublisherOptions {
   readonly credentialHandles: ShipCredentialHandles;
   readonly runGit?: typeof runHostGit;
+  readonly execFile?: (
+    command: string,
+    args: readonly string[],
+    environment: NodeJS.ProcessEnv,
+    signal: AbortSignal,
+  ) => Promise<GitExecResult>;
+  readonly confinement?: GitSeatbeltPortOptions;
   readonly env?: () => NodeJS.ProcessEnv;
   readonly pushTimeoutMs?: number;
 }
@@ -29,12 +48,15 @@ export type ShipPublishResult =
 /**
  * Publishes one reviewed commit directly to a Git remote branch the person
  * already owns. Never invokes a shell, never force-pushes over diverged
- * history, verifies the remote and commit exist before pushing, consumes the
- * single-use credential handle at the moment of use, and redacts every secret
- * from failure details.
+ * history, never follows annotated tags (`--no-follow-tags`), honors Strict
+ * confinement when requested, verifies the remote and commit exist before
+ * pushing, consumes the single-use credential handle at the moment of use, and
+ * redacts every secret from failure details.
  */
 export function createShipGitPublisher(options: ShipGitPublisherOptions) {
   const execGit = options.runGit ?? runHostGit;
+  const execFile = options.execFile ?? spawnConfinedProcess;
+  const confinement = createGitSeatbeltConfinement(options.confinement);
   const readEnv = options.env ?? (() => process.env);
   const pushTimeoutMs = options.pushTimeoutMs ?? PUSH_TIMEOUT_MS;
 
@@ -44,6 +66,7 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
     readonly branch: string;
     readonly revision: string;
     readonly credentialHandleId: string;
+    readonly strict?: boolean;
   }): Promise<ShipPublishResult> => {
     if (
       !isAbsolute(input.checkoutRoot) ||
@@ -69,13 +92,58 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
       return { outcome: "failed", detail: "The checkout folder is no longer available." };
     }
 
+    const strict = input.strict === true;
+    const runGitForRequest = (
+      args: readonly string[],
+      environment: NodeJS.ProcessEnv,
+      timeoutMs: number,
+      writable: boolean,
+    ): Promise<
+      | ({ readonly confinementUnavailable?: false } & GitExecResult & {
+            readonly timedOut: boolean;
+          })
+      | { readonly confinementUnavailable: true }
+    > => {
+      if (!strict) {
+        return runBounded(execGit, args, environment, timeoutMs);
+      }
+      let launch;
+      try {
+        launch = prepareGitSeatbeltLaunch({
+          confinement: confinement.confinement,
+          platform: confinement.platform,
+          gitExecutable: confinement.gitExecutable,
+          checkoutRoot: canonicalRoot,
+          args,
+          temporaryDirectory: confinement.temporaryDirectory,
+          networkEgress: writable ? confinement.networkEgress : "none",
+          writable,
+        });
+      } catch {
+        return Promise.resolve({ confinementUnavailable: true as const });
+      }
+      const confinedEnv: NodeJS.ProcessEnv = { ...environment, ...launch.environment };
+      return runBounded(
+        (commandArgs, env, signal) => execFile(launch.command, commandArgs, env, signal),
+        launch.args,
+        confinedEnv,
+        timeoutMs,
+      );
+    };
+
     const probeEnv = createGitCommandEnvironment(readEnv());
-    const remoteProbe = await runBounded(
-      execGit,
+    const remoteProbe = await runGitForRequest(
       ["-C", canonicalRoot, "remote", "get-url", "--push", "--", input.remoteName],
       probeEnv,
       PROBE_TIMEOUT_MS,
+      false,
     );
+    if (remoteProbe.confinementUnavailable) {
+      return {
+        outcome: "failed",
+        detail: "Strict confinement is unavailable for Git publication on this computer.",
+      };
+    }
     const remoteUrl = remoteProbe.stdout.trim();
     if (remoteProbe.exitCode !== 0 || remoteUrl.length === 0) {
       return {
@@ -84,8 +152,7 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
       };
     }
 
-    const commitProbe = await runBounded(
-      execGit,
+    const commitProbe = await runGitForRequest(
       [
         "-C",
         canonicalRoot,
@@ -97,7 +164,14 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
       ],
       probeEnv,
       PROBE_TIMEOUT_MS,
+      false,
     );
+    if (commitProbe.confinementUnavailable) {
+      return {
+        outcome: "failed",
+        detail: "Strict confinement is unavailable for Git publication on this computer.",
+      };
+    }
     if (commitProbe.exitCode !== 0) {
       return {
         outcome: "failed",
@@ -105,7 +179,11 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
       };
     }
 
-    const pushEnv: NodeJS.ProcessEnv = { ...createHostGitEnvironment(readEnv()) };
+    // Under Strict, keep the narrow allowlisted Git environment instead of
+    // inheriting the person's full host environment.
+    const pushEnv: NodeJS.ProcessEnv = strict
+      ? { ...createGitCommandEnvironment(readEnv()) }
+      : { ...createHostGitEnvironment(readEnv()) };
     if (handle.kind === "broker-secret") {
       if (!remoteUrl.startsWith("https://")) {
         return {
@@ -132,13 +210,33 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
 
     // No `--force` and no `+` refspec prefix: Git only creates or fast-forwards
     // `refs/heads/<branch>` and refuses diverged remote history honestly.
+    // Explicitly disable follow-tags so branch-only delivery never publishes
+    // reachable annotated tags under `push.followTags=true`. Under Strict,
+    // also disable repository hooks and fsmonitor and pass `--no-verify`.
     const refspec = `${input.revision}:refs/heads/${input.branch}`;
-    const result = await runBounded(
-      execGit,
-      ["-C", canonicalRoot, "push", "--porcelain", "--", input.remoteName, refspec],
-      pushEnv,
-      pushTimeoutMs,
-    );
+    const pushArgs = [
+      "-C",
+      canonicalRoot,
+      "-c",
+      "push.followTags=false",
+      ...(strict
+        ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.askPass="]
+        : []),
+      "push",
+      "--no-follow-tags",
+      ...(strict ? ["--no-verify"] : []),
+      "--porcelain",
+      "--",
+      input.remoteName,
+      refspec,
+    ];
+    const result = await runGitForRequest(pushArgs, pushEnv, pushTimeoutMs, true);
+    if (result.confinementUnavailable) {
+      return {
+        outcome: "failed",
+        detail: "Strict confinement is unavailable for Git publication on this computer.",
+      };
+    }
     if (result.exitCode === 0) return { outcome: "published" };
 
     return {
@@ -146,6 +244,58 @@ export function createShipGitPublisher(options: ShipGitPublisherOptions) {
       detail: sanitizeFailureDetail(result.stderr || result.stdout, result.timedOut),
     };
   };
+}
+
+function spawnConfinedProcess(
+  command: string,
+  args: readonly string[],
+  environment: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<GitExecResult> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve({ exitCode: 1, stdout: "", stderr: "" });
+      return;
+    }
+    const child = spawn(command, [...args], {
+      env: environment,
+      shell: false,
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stopGroup = () => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    };
+    signal.addEventListener("abort", stopGroup, { once: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    const collect = (into: Buffer[]) => (chunk: Buffer) => {
+      size += chunk.byteLength;
+      if (size > 1024 * 1024) {
+        stopGroup();
+        return;
+      }
+      into.push(chunk);
+    };
+    child.stdout.on("data", collect(out));
+    child.stderr.on("data", collect(err));
+    const finish = (exitCode: number) => {
+      signal.removeEventListener("abort", stopGroup);
+      resolve({
+        exitCode,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+      });
+    };
+    child.on("error", () => finish(1));
+    child.on("close", (code) => finish(typeof code === "number" ? code : 1));
+  });
 }
 
 async function runBounded(

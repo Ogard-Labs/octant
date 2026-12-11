@@ -17,7 +17,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { GIT_BRANCH_SHIP_TARGET_EXTENSION_ID } from "@octant/plugin-host/first-party-plugins";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
 import { GitObservationPort } from "../code/gitObservationPort";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
@@ -747,6 +747,120 @@ describe("end-to-end delivery to a user-owned git-branch remote", () => {
       if (failed.outcome === "failed") {
         expect(failed.detail).not.toContain(secretValue);
       }
+    } finally {
+      fixture.connection.close();
+    }
+  });
+
+  it("never pushes reachable annotated tags when push.followTags=true, and confines publication with hooks disabled under Strict", async () => {
+    const fixture = setupRealGitFixture();
+    try {
+      // Enable push.followTags and create an annotated tag on HEAD.
+      runGit(fixture.repoDir, ["config", "push.followTags", "true"]);
+      runGit(fixture.repoDir, ["tag", "-a", "v0.9.0-internal", "-m", "internal tag"]);
+
+      const handles = new ShipCredentialHandles({
+        uuid: makeUuidSequence("00000000-0000-4000-8600-"),
+      });
+      const minted = await handles.mint(GIT_HOST_CREDENTIAL_REFERENCE);
+      expect(minted).toBeDefined();
+      const publisher = createShipGitPublisher({ credentialHandles: handles });
+      const delivered = await publisher({
+        checkoutRoot: fixture.repoDir,
+        remoteName: "origin",
+        branch: "published",
+        revision: fixture.headRevision,
+        credentialHandleId: minted?.handleId ?? "",
+      });
+      expect(delivered).toEqual({ outcome: "published" });
+      expect(runGit(fixture.bareDir, ["rev-parse", "refs/heads/published"])).toBe(
+        fixture.headRevision,
+      );
+      expect(runGit(fixture.bareDir, ["tag", "--list"])).toBe("");
+
+      // Under Strict, publication prepares a confined launch with hooks disabled and never runs unconfined runGit.
+      const runGitSpy = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
+      const confinedCalls: Array<{
+        readonly command: string;
+        readonly args: readonly string[];
+        readonly env: NodeJS.ProcessEnv;
+      }> = [];
+      const strictHandle = await handles.mint(GIT_HOST_CREDENTIAL_REFERENCE);
+      const strictPublisher = createShipGitPublisher({
+        credentialHandles: handles,
+        runGit: runGitSpy,
+        env: () => ({ ...process.env, AMBIENT_UNLISTED_TOKEN: "must-not-leak" }),
+        confinement: {
+          platform: "darwin",
+          gitExecutable: "/usr/bin/git",
+          confinement: {
+            prepare: (input) => ({
+              backend: "macos-seatbelt",
+              command: "/usr/bin/sandbox-exec",
+              args: ["-p", "(version 1)", input.executable, ...input.args],
+              environment: { OCTANT_CONFINED: "1" },
+            }),
+          },
+        },
+        execFile: async (command, args, env) => {
+          confinedCalls.push({ command, args, env });
+          if (args.includes("get-url")) {
+            return { exitCode: 0, stdout: "https://git.example.com/owner/repo.git\n", stderr: "" };
+          }
+          if (args.includes("rev-parse")) {
+            return { exitCode: 0, stdout: `${fixture.headRevision}\n`, stderr: "" };
+          }
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      });
+      const strictResult = await strictPublisher({
+        checkoutRoot: fixture.repoDir,
+        remoteName: "origin",
+        branch: "published",
+        revision: fixture.headRevision,
+        credentialHandleId: strictHandle?.handleId ?? "",
+        strict: true,
+      });
+      expect(strictResult).toEqual({ outcome: "published" });
+      expect(runGitSpy).not.toHaveBeenCalled();
+      expect(confinedCalls).toHaveLength(3);
+      const pushCall = confinedCalls[2];
+      expect(pushCall?.command).toBe("/usr/bin/sandbox-exec");
+      expect(pushCall?.args).toContain("core.hooksPath=/dev/null");
+      expect(pushCall?.args).toContain("push.followTags=false");
+      expect(pushCall?.args).toContain("--no-follow-tags");
+      expect(pushCall?.args).toContain("--no-verify");
+      expect(pushCall?.env.OCTANT_CONFINED).toBe("1");
+      expect(pushCall?.env.AMBIENT_UNLISTED_TOKEN).toBeUndefined();
+
+      // When Strict confinement cannot prepare a launch, publication fails closed.
+      const unavailableHandle = await handles.mint(GIT_HOST_CREDENTIAL_REFERENCE);
+      const unavailablePublisher = createShipGitPublisher({
+        credentialHandles: handles,
+        runGit: runGitSpy,
+        confinement: {
+          platform: "darwin",
+          gitExecutable: "/usr/bin/git",
+          confinement: {
+            prepare: () => {
+              throw new Error("confinement unavailable");
+            },
+          },
+        },
+      });
+      const refused = await unavailablePublisher({
+        checkoutRoot: fixture.repoDir,
+        remoteName: "origin",
+        branch: "published",
+        revision: fixture.headRevision,
+        credentialHandleId: unavailableHandle?.handleId ?? "",
+        strict: true,
+      });
+      expect(refused).toEqual({
+        outcome: "failed",
+        detail: "Strict confinement is unavailable for Git publication on this computer.",
+      });
+      expect(runGitSpy).not.toHaveBeenCalled();
     } finally {
       fixture.connection.close();
     }

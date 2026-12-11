@@ -196,6 +196,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
       isTargetPluginEnabled,
       defaultExtensionId: GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
       credentialHandle: (reference) => credentialHandles.mint(reference),
+      resolveStrict: resolveThreadStrict,
       publish,
       approval: (approvalId, context) =>
         shipApprovals.consume({
