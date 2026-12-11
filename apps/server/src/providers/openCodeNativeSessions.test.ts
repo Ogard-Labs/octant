@@ -559,6 +559,53 @@ describe("OpenCode native session history", () => {
     ).toBeUndefined();
   });
 
+  it("imports parts for the newest selected messages in a SQLite session with more than 4,000 parts", async () => {
+    const dataDirectory = tempDir("octant-opencode-long-sqlite-");
+    const dbPath = join(dataDirectory, "opencode.db");
+    const db = openSqlite(dbPath);
+    try {
+      db.exec(`
+        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT);
+        CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
+        CREATE TABLE session_part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+      `);
+      db.prepare("INSERT INTO session (id, directory) VALUES (?, ?)").run("ses_long", projectRoot);
+      const insertMessage = db.prepare(
+        "INSERT INTO session_message (id, session_id, type, time_created, data) VALUES (?, ?, ?, ?, ?)",
+      );
+      const insertPart = db.prepare(
+        "INSERT INTO session_part (id, message_id, session_id, time_created, data) VALUES (?, ?, ?, ?, ?)",
+      );
+      db.exec("BEGIN");
+      for (let i = 1; i <= 4_501; i += 1) {
+        const msgId = `m_${String(i).padStart(5, "0")}`;
+        const role = i % 2 === 1 ? "user" : "assistant";
+        insertMessage.run(msgId, "ses_long", role, i * 10, JSON.stringify({ role }));
+        insertPart.run(
+          `p_${String(i).padStart(5, "0")}`,
+          msgId,
+          "ses_long",
+          i * 10 + 1,
+          JSON.stringify({ type: "text", text: `turn ${i}` }),
+        );
+      }
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+
+    const history = await readOpenCodeLocalSessionHistory({
+      dataDirectory,
+      projectRoot,
+      sessionId: "ses_long",
+    });
+    expect(history?.status).toBe("read");
+    if (history?.status !== "read") throw new Error("Expected imported history.");
+    expect(history.messages).toHaveLength(500);
+    expect(history.messages[0]).toEqual({ role: "agent", text: "turn 4002" });
+    expect(history.messages.at(-1)).toEqual({ role: "person", text: "turn 4501" });
+  });
+
   it("reads legacy JSON storage read-only and refuses symlinked session directories", async () => {
     const dataDirectory = tempDir("octant-opencode-json-");
     const msgDir = join(dataDirectory, "storage", "message", "ses_legacy");

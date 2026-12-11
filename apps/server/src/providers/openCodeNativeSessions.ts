@@ -238,17 +238,15 @@ function readPartsFromSqlite(
   const orderBy = columns.has("time_created")
     ? "ORDER BY time_created ASC, rowid ASC"
     : "ORDER BY rowid ASC";
-  const rows = columns.has("session_id")
-    ? db.all(
-        `SELECT message_id AS messageId, data FROM ${partTable} WHERE session_id = ${sqlLiteral(sessionId)} ${orderBy} LIMIT ${MAX_LOCAL_PARTS_PER_READ}`,
-      )
-    : db.all(
-        `SELECT message_id AS messageId, data FROM ${partTable} WHERE message_id IN (${[
-          ...messageIds,
-        ]
-          .map(sqlLiteral)
-          .join(", ")}) ${orderBy} LIMIT ${MAX_LOCAL_PARTS_PER_READ}`,
-      );
+  // Restrict to the selected newest message IDs before applying LIMIT so a
+  // long session with >4,000 older parts never crowds out recent messages.
+  const messageFilter = `message_id IN (${[...messageIds].map(sqlLiteral).join(", ")})`;
+  const whereClause = columns.has("session_id")
+    ? `session_id = ${sqlLiteral(sessionId)} AND ${messageFilter}`
+    : messageFilter;
+  const rows = db.all(
+    `SELECT message_id AS messageId, data FROM ${partTable} WHERE ${whereClause} ${orderBy} LIMIT ${MAX_LOCAL_PARTS_PER_READ}`,
+  );
   const grouped = new Map<string, unknown[]>();
   for (const row of rows) {
     const rec = asRecord(row);
