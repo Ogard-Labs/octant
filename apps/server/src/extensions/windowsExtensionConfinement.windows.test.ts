@@ -123,6 +123,9 @@ async function readFirstJsonLine(
     stream.on("data", onData);
     stream.once("end", onClose);
     stream.once("error", onClose);
+    if ("readableEnded" in stream && stream.readableEnded === true) {
+      onClose();
+    }
   });
 }
 
@@ -676,7 +679,11 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
           'try { result.packageRead = readFileSync(entryPath, "utf8").includes("export-ok"); } catch {}',
           'try { writeFileSync(join(process.env.TEMP ?? "", "work.txt"), "ok"); result.tempWrite = true; } catch {}',
           'try { writeFileSync(join(packageRoot, "tamper.txt"), "no"); } catch { result.packageWriteBlocked = true; }',
-          'const spawned = spawnSync(process.execPath, ["-e", "process.exit(0)"]);',
+          // Avoid default piped stdio inside an AppContainer: libuv retries
+          // CreateNamedPipeW under ERROR_ACCESS_DENIED before reaching
+          // CreateProcessW; `stdio: "ignore"` exercises the Job Object's
+          // active-process-limit directly.
+          'const spawned = spawnSync(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore", windowsHide: true });',
           "result.childProcessBlocked = spawned.error !== undefined || spawned.status !== 0;",
           "process.stdout.write(`${JSON.stringify(result)}\\n`);",
           "setInterval(() => undefined, 1000);",
