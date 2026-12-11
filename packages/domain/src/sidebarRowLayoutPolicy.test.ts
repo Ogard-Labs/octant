@@ -26,7 +26,7 @@ import {
 } from "./sidebarRowLayoutPolicy";
 
 describe("sidebarRowLayoutPolicy", () => {
-  it("starts a new install on the three-line row: where and how it stands, then the title, then what it carries", () => {
+  it("starts a new install on a crisp two-line row: title and state, then Project and what it carries", () => {
     const fresh = resolveSidebarRowLayouts({
       sidebarRowProperties: DEFAULT_SIDEBAR_ROW_PROPERTIES,
       showThreadProviderIcons: true,
@@ -34,15 +34,13 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(fresh.activity).toEqual(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity);
     expect(fresh.projects).toEqual(DEFAULT_SIDEBAR_ROW_LAYOUTS.projects);
     expect(fresh.activity.lines.top).toEqual([
-      { kind: "field", field: "project-icon" },
-      { kind: "field", field: "project-name" },
+      { kind: "field", field: "title", display: "one-line" },
       { kind: "spacer" },
       { kind: "field", field: "time-and-status", display: "with-label" },
     ]);
     expect(fresh.activity.lines.middle).toEqual([
-      { kind: "field", field: "title", display: "one-line" },
-    ]);
-    expect(fresh.activity.lines.bottom).toEqual([
+      { kind: "field", field: "project-icon" },
+      { kind: "field", field: "project-name" },
       { kind: "field", field: "environment", display: "icon-and-name" },
       { kind: "field", field: "running-terminals" },
       { kind: "field", field: "running-subagents" },
@@ -52,6 +50,7 @@ describe("sidebarRowLayoutPolicy", () => {
       { kind: "spacer" },
       { kind: "field", field: "provider" },
     ]);
+    expect(fresh.activity.lines.bottom).toEqual([]);
     expect(matchingSidebarRowLayoutPreset(fresh.activity, "activity")).toBe("default");
     // The other presets stay their own layouts.
     for (const view of ["activity", "projects"] as const) {
@@ -106,26 +105,25 @@ describe("sidebarRowLayoutPolicy", () => {
 
   it("refuses hiding the title while allowing every other item to move between lines and hidden", () => {
     const start = resetSidebarRowLayout("activity");
-    const afterHideTitle = moveSidebarRowItem(
-      start,
-      { zone: "middle", index: 0 },
-      { zone: "hidden" },
-    );
+    const afterHideTitle = moveSidebarRowItem(start, { zone: "top", index: 0 }, { zone: "hidden" });
     expect(afterHideTitle).toEqual(start);
 
-    const movedProjectIconToMiddle = moveSidebarRowItem(
+    const movedProjectIconToTop = moveSidebarRowItem(
       start,
-      { zone: "top", index: 0 },
       { zone: "middle", index: 0 },
+      { zone: "top", index: 0 },
     );
-    expect(movedProjectIconToMiddle.lines.middle[0]).toEqual({
+    expect(movedProjectIconToTop.lines.top[0]).toEqual({
       kind: "field",
       field: "project-icon",
     });
-    expect(movedProjectIconToMiddle.lines.top[0]).toEqual({ kind: "field", field: "project-name" });
+    expect(movedProjectIconToTop.lines.middle[0]).toEqual({
+      kind: "field",
+      field: "project-name",
+    });
 
     const revealedLiveStep = moveSidebarRowItem(
-      movedProjectIconToMiddle,
+      movedProjectIconToTop,
       { zone: "hidden", field: "live-step" },
       { zone: "bottom", index: 0 },
     );
@@ -135,13 +133,12 @@ describe("sidebarRowLayoutPolicy", () => {
 
   it("adds, removes, and collapses spacers while keeping right-alignment spacers intact", () => {
     let layout = resetSidebarRowLayout("activity");
-    layout = addSidebarRowSpacer(layout, "bottom", 0);
-    expect(layout.lines.bottom[0]).toEqual({ kind: "spacer" });
-    layout = removeSidebarRowSpacer(layout, "bottom", 0);
-    expect(layout.lines.bottom[0]).toEqual({
+    layout = addSidebarRowSpacer(layout, "middle", 0);
+    expect(layout.lines.middle[0]).toEqual({ kind: "spacer" });
+    layout = removeSidebarRowSpacer(layout, "middle", 0);
+    expect(layout.lines.middle[0]).toEqual({
       kind: "field",
-      field: "environment",
-      display: "icon-and-name",
+      field: "project-icon",
     });
 
     const pruned = pruneRenderedLineItems(
@@ -165,17 +162,17 @@ describe("sidebarRowLayoutPolicy", () => {
 
   it("updates display styles, row height mode, and legacy boolean projections", () => {
     let activity = resetSidebarRowLayout("activity");
-    activity = moveSidebarRowItem(activity, { zone: "bottom", index: 5 }, { zone: "hidden" });
+    activity = moveSidebarRowItem(activity, { zone: "middle", index: 7 }, { zone: "hidden" });
     activity = setSidebarRowTitleDisplay(activity, "two-lines");
     activity = setSidebarRowItemDisplay(activity, "environment", "icon-only");
     activity = setSidebarRowHeightMode(activity, "uniform");
 
-    expect(activity.lines.middle[0]).toEqual({
+    expect(activity.lines.top[0]).toEqual({
       kind: "field",
       field: "title",
       display: "two-lines",
     });
-    expect(activity.lines.bottom[0]).toEqual({
+    expect(activity.lines.middle[2]).toEqual({
       kind: "field",
       field: "environment",
       display: "icon-only",
@@ -204,9 +201,14 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(sidebarRowLayoutHasField(copiedToProjects, "project-name")).toBe(false);
     expect(sidebarRowLayoutHasField(copiedToProjects, "running-terminals")).toBe(true);
 
-    const shifted = shiftSidebarRowItemInLine(resetSidebarRowLayout("activity"), "top", 0, "right");
-    expect(shifted.lines.top[0]).toEqual({ kind: "field", field: "project-name" });
-    expect(shifted.lines.top[1]).toEqual({ kind: "field", field: "project-icon" });
+    const shifted = shiftSidebarRowItemInLine(
+      resetSidebarRowLayout("activity"),
+      "middle",
+      0,
+      "right",
+    );
+    expect(shifted.lines.middle[0]).toEqual({ kind: "field", field: "project-name" });
+    expect(shifted.lines.middle[1]).toEqual({ kind: "field", field: "project-icon" });
 
     const withNewSpacer = moveSidebarRowItem(
       resetSidebarRowLayout("projects"),
@@ -217,7 +219,7 @@ describe("sidebarRowLayoutPolicy", () => {
 
     const withoutPullRequest = moveSidebarRowItem(
       resetSidebarRowLayout("activity"),
-      { zone: "bottom", index: 4 },
+      { zone: "middle", index: 6 },
       { zone: "hidden" },
     );
     expect(sidebarRowLayoutHasField(withoutPullRequest, "pull-request")).toBe(false);
@@ -240,7 +242,7 @@ describe("sidebarRowLayoutPolicy", () => {
       setSidebarRowTimeDisplay(restoredWithDisplay, "compact"),
       "icon-only",
     );
-    expect(updatedDisplays.lines.top[3]).toEqual({
+    expect(updatedDisplays.lines.top[2]).toEqual({
       kind: "field",
       field: "time-and-status",
       display: "compact",

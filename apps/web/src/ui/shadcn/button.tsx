@@ -58,7 +58,7 @@ const buttonVariants = cva(
         // stands round it, and needs no negative margin to give the border back.
         // Its corner is the face's, because the keyboard's focus edge follows
         // the button: square, it drew square corners round a rounded face.
-        rail: "h-auto rounded-xl border-0 p-0 text-foreground",
+        rail: "h-auto rounded-lg border-0 p-0 text-foreground",
         // A small outlined chip that suggests something to type or pick: a
         // suggestion chip. Quiet until hovered, so a row of them reads as a
         // set rather than a row of calls to action.

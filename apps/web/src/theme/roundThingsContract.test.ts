@@ -89,6 +89,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".settings-accent__dot",
   ".thread-activity-pip__pulse",
   ".code-project-views__color-dot",
+  ".code-project-views__filter-dot",
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",

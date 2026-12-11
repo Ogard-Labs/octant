@@ -466,43 +466,14 @@ export function ShellSidebar(props: ShellSidebarProps) {
               selection={props.environments.selection}
             />
           )}
-          {/* The list's head (maintainer decisions, 2026-12-10). The mode
-                switch heads it, alone on its row at the list's start, as
-                the sidebar's title; at the end of the scope's row it read
-                as one more control beside the view. Then the row that finds
-                and starts: the thread search, the row's field, then New
-                thread. Last, what the list shows: the Project scope and the
-                view-and-filter control, which the list hands up into the
-                slot. Home is on the rail; a sidebar with no rail beside it
-                keeps Home here, because the start screen has no row of its
-                own. */}
-          <div className="sidebar__head">
-            {props.onSelectMode === undefined || switchChoiceCount < 2 ? null : (
-              <div className="sidebar__head-mode">
-                <ModeSwitcher
-                  activeMode={activeMode}
-                  modes={modes}
-                  onSelectMode={(mode) => {
-                    if (mode !== "chat") props.onSelectMode?.(mode);
-                  }}
-                  {...(props.orchestrator === undefined
-                    ? {}
-                    : { orchestrator: props.orchestrator })}
-                  presentation={props.settings.modeSwitcherPresentation}
-                />
-              </div>
-            )}
-            <div
-              className="sidebar__head-row"
-              {...(search === undefined ? {} : { "data-search-open": String(searchOpen) })}
-            >
-              {search === undefined ? null : (
-                <SidebarSearchField
-                  cursor={searchCursor}
-                  onOpenChange={setSearchInUse}
-                  search={search}
-                />
-              )}
+          {/* The list's head: Row 1 pairs the mode switch on the left with
+                primary actions (Home without rail, New thread) on the right so
+                neither floats alone. Row 2 holds the full-width thread search
+                field. Row 3 holds the Project view pills and filter trigger
+                handed up by the list. */}
+          {(() => {
+            const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
+            const primaryActions = (
               <span className="sidebar__primary-actions">
                 {props.home === undefined || besideRail !== null ? null : (
                   <IconButton
@@ -527,11 +498,44 @@ export function ShellSidebar(props: ShellSidebarProps) {
                   </OctantTooltip>
                 )}
               </span>
-            </div>
-            <div className="sidebar__head-row sidebar__head-scope">
-              <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
-            </div>
-          </div>
+            );
+            return (
+              <div className="sidebar__head">
+                {showModeRow ? (
+                  <div className="sidebar__head-mode">
+                    <ModeSwitcher
+                      activeMode={activeMode}
+                      modes={modes}
+                      onSelectMode={(mode) => {
+                        if (mode !== "chat") props.onSelectMode?.(mode);
+                      }}
+                      {...(props.orchestrator === undefined
+                        ? {}
+                        : { orchestrator: props.orchestrator })}
+                      presentation={props.settings.modeSwitcherPresentation}
+                    />
+                    {primaryActions}
+                  </div>
+                ) : null}
+                <div
+                  className="sidebar__head-row"
+                  {...(search === undefined ? {} : { "data-search-open": String(searchOpen) })}
+                >
+                  {search === undefined ? null : (
+                    <SidebarSearchField
+                      cursor={searchCursor}
+                      onOpenChange={setSearchInUse}
+                      search={search}
+                    />
+                  )}
+                  {showModeRow ? null : primaryActions}
+                </div>
+                <div className="sidebar__head-row sidebar__head-scope">
+                  <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
+                </div>
+              </div>
+            );
+          })()}
           {searching && search?.results !== undefined ? (
             <Suspense fallback={null}>
               <SidebarSearchResultsList

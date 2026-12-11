@@ -61,6 +61,8 @@ import { Attach12Regular, Attach16Regular } from "@fluentui/react-icons/headless
 import { Beaker16Regular } from "@fluentui/react-icons/headless/svg/beaker";
 import {
   Board16Regular,
+  Board20Filled,
+  Board20Regular,
   Board24Regular,
   Board24Filled,
 } from "@fluentui/react-icons/headless/svg/board";
@@ -68,6 +70,7 @@ import { BookOpen16Regular, BookOpen20Regular } from "@fluentui/react-icons/head
 import {
   Bot12Regular,
   Bot16Regular,
+  Bot20Filled,
   Bot20Regular,
   Bot24Regular,
   Bot24Filled,
@@ -79,6 +82,7 @@ import { Branch16Regular } from "@fluentui/react-icons/headless/svg/branch";
 import { BranchFork16Regular } from "@fluentui/react-icons/headless/svg/branch-fork";
 import {
   BranchRequest16Regular,
+  BranchRequest20Filled,
   BranchRequest20Regular,
 } from "@fluentui/react-icons/headless/svg/branch-request";
 import { BranchRequestClosed16Regular } from "@fluentui/react-icons/headless/svg/branch-request-closed";
@@ -88,6 +92,7 @@ import { Bug16Regular } from "@fluentui/react-icons/headless/svg/bug";
 import { Calendar16Regular } from "@fluentui/react-icons/headless/svg/calendar";
 import {
   CalendarClock16Regular,
+  CalendarClock20Filled,
   CalendarClock20Regular,
   CalendarClock24Regular,
   CalendarClock24Filled,
@@ -103,6 +108,7 @@ import { ChatAdd16Regular } from "@fluentui/react-icons/headless/svg/chat-add";
 import { ChatMultiple16Regular } from "@fluentui/react-icons/headless/svg/chat-multiple";
 import {
   CheckboxChecked16Regular,
+  CheckboxChecked20Filled,
   CheckboxChecked20Regular,
   CheckboxChecked24Regular,
   CheckboxChecked24Filled,
@@ -159,6 +165,8 @@ import {
 } from "@fluentui/react-icons/headless/svg/compass-northwest";
 import {
   Compose16Regular,
+  Compose20Filled,
+  Compose20Regular,
   Compose24Regular,
   Compose24Filled,
 } from "@fluentui/react-icons/headless/svg/compose";
@@ -168,6 +176,7 @@ import { Cursor16Regular } from "@fluentui/react-icons/headless/svg/cursor";
 import { CursorHover16Regular } from "@fluentui/react-icons/headless/svg/cursor-hover";
 import {
   DataBarVertical16Regular,
+  DataBarVertical20Regular,
   DataBarVertical24Regular,
 } from "@fluentui/react-icons/headless/svg/data-bar-vertical";
 import { DataBarVerticalAscending16Regular } from "@fluentui/react-icons/headless/svg/data-bar-vertical-ascending";
@@ -212,6 +221,8 @@ import { FolderLink16Regular } from "@fluentui/react-icons/headless/svg/folder-l
 import { FolderList16Regular } from "@fluentui/react-icons/headless/svg/folder-list";
 import {
   FolderMultiple16Regular,
+  FolderMultiple20Filled,
+  FolderMultiple20Regular,
   FolderMultiple24Regular,
   FolderMultiple24Filled,
 } from "@fluentui/react-icons/headless/svg/folder-multiple";
@@ -230,6 +241,8 @@ import { History16Regular } from "@fluentui/react-icons/headless/svg/history";
 import {
   Home12Regular,
   Home16Regular,
+  Home20Filled,
+  Home20Regular,
   Home24Regular,
   Home24Filled,
 } from "@fluentui/react-icons/headless/svg/home";
@@ -237,6 +250,7 @@ import { Image16Regular } from "@fluentui/react-icons/headless/svg/image";
 import { ImageAdd20Regular } from "@fluentui/react-icons/headless/svg/image-add";
 import {
   ImageMultiple16Regular,
+  ImageMultiple20Filled,
   ImageMultiple20Regular,
   ImageMultiple24Regular,
   ImageMultiple24Filled,
@@ -255,6 +269,7 @@ import {
 import { Mail16Regular } from "@fluentui/react-icons/headless/svg/mail";
 import {
   MailInbox16Regular,
+  MailInbox20Filled,
   MailInbox20Regular,
   MailInbox24Regular,
   MailInbox24Filled,
@@ -264,6 +279,8 @@ import { Merge16Regular } from "@fluentui/react-icons/headless/svg/merge";
 import { Mic16Regular } from "@fluentui/react-icons/headless/svg/mic";
 import {
   MoreHorizontal16Regular,
+  MoreHorizontal20Filled,
+  MoreHorizontal20Regular,
   MoreHorizontal24Regular,
   MoreHorizontal24Filled,
 } from "@fluentui/react-icons/headless/svg/more-horizontal";
@@ -306,6 +323,7 @@ import {
 import { Prohibited16Regular } from "@fluentui/react-icons/headless/svg/prohibited";
 import {
   PuzzlePiece16Regular,
+  PuzzlePiece20Filled,
   PuzzlePiece20Regular,
   PuzzlePiece24Regular,
   PuzzlePiece24Filled,
@@ -327,6 +345,8 @@ import {
 } from "@fluentui/react-icons/headless/svg/server";
 import {
   Settings16Regular,
+  Settings20Filled,
+  Settings20Regular,
   Settings24Regular,
   Settings24Filled,
 } from "@fluentui/react-icons/headless/svg/settings";
@@ -350,6 +370,7 @@ import { Square12Regular, Square16Regular } from "@fluentui/react-icons/headless
 import { SquareHint16Regular } from "@fluentui/react-icons/headless/svg/square-hint";
 import {
   Stack16Regular,
+  Stack20Filled,
   Stack20Regular,
   Stack24Regular,
   Stack24Filled,
@@ -370,6 +391,8 @@ import { TextQuote16Regular } from "@fluentui/react-icons/headless/svg/text-quot
 import { TextT16Regular } from "@fluentui/react-icons/headless/svg/text-t";
 import {
   TicketDiagonal16Regular,
+  TicketDiagonal20Filled,
+  TicketDiagonal20Regular,
   TicketDiagonal24Regular,
   TicketDiagonal24Filled,
 } from "@fluentui/react-icons/headless/svg/ticket-diagonal";
@@ -440,7 +463,7 @@ export const BookOpen = /* @__PURE__ */ makeIcon("book-open", {
 export const Bot = /* @__PURE__ */ makeIcon(
   "bot",
   { 12: Bot12Regular, 16: Bot16Regular, 20: Bot20Regular, 24: Bot24Regular },
-  { 24: Bot24Filled },
+  { 20: Bot20Filled, 24: Bot24Filled },
 );
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: Box16Regular });
 export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: Braces16Regular });
@@ -455,13 +478,14 @@ export const Calendar = /* @__PURE__ */ makeIcon("calendar", {
 export const CalendarClock = /* @__PURE__ */ makeIcon(
   "calendar-clock",
   { 16: CalendarClock16Regular, 20: CalendarClock20Regular, 24: CalendarClock24Regular },
-  { 24: CalendarClock24Filled },
+  { 20: CalendarClock20Filled, 24: CalendarClock24Filled },
 );
 export const Camera = /* @__PURE__ */ makeIcon("camera", {
   16: Camera16Regular,
 });
 export const ChartNoAxesColumn = /* @__PURE__ */ makeIcon("chart-no-axes-column", {
   16: DataBarVertical16Regular,
+  20: DataBarVertical20Regular,
   24: DataBarVertical24Regular,
 });
 export const ChartNoAxesColumnIncreasing = /* @__PURE__ */ makeIcon(
@@ -575,8 +599,8 @@ export const EnvironmentCard = /* @__PURE__ */ makeIcon("environment-card", {
 });
 export const Ellipsis = /* @__PURE__ */ makeIcon(
   "ellipsis",
-  { 16: MoreHorizontal16Regular, 24: MoreHorizontal24Regular },
-  { 24: MoreHorizontal24Filled },
+  { 16: MoreHorizontal16Regular, 20: MoreHorizontal20Regular, 24: MoreHorizontal24Regular },
+  { 20: MoreHorizontal20Filled, 24: MoreHorizontal24Filled },
 );
 export const ExternalLink = /* @__PURE__ */ makeIcon("external-link", {
   12: Open12Regular,
@@ -637,8 +661,8 @@ export const FolderTree = /* @__PURE__ */ makeIcon("folder-tree", {
 });
 export const Folders = /* @__PURE__ */ makeIcon(
   "folders",
-  { 16: FolderMultiple16Regular, 24: FolderMultiple24Regular },
-  { 24: FolderMultiple24Filled },
+  { 16: FolderMultiple16Regular, 20: FolderMultiple20Regular, 24: FolderMultiple24Regular },
+  { 20: FolderMultiple20Filled, 24: FolderMultiple24Filled },
 );
 export const Forward = /* @__PURE__ */ makeIcon("forward", {
   16: ArrowForward16Regular,
@@ -656,7 +680,7 @@ export const GitMerge = /* @__PURE__ */ makeIcon("git-merge", {
 export const GitPullRequest = /* @__PURE__ */ makeIcon(
   "git-pull-request",
   { 16: BranchRequest16Regular, 20: BranchRequest20Regular, 24: PullRequest24Fitted },
-  { 24: PullRequest24FittedFilled },
+  { 20: BranchRequest20Filled, 24: PullRequest24FittedFilled },
 );
 export const GitPullRequestClosed = /* @__PURE__ */ makeIcon("git-pull-request-closed", {
   16: BranchRequestClosed16Regular,
@@ -696,20 +720,20 @@ export const HostTower = /* @__PURE__ */ makeIcon("host-tower", {
 });
 export const House = /* @__PURE__ */ makeIcon(
   "house",
-  { 12: Home12Regular, 16: Home16Regular, 24: Home24Regular },
-  { 24: Home24Filled },
+  { 12: Home12Regular, 16: Home16Regular, 20: Home20Regular, 24: Home24Regular },
+  { 20: Home20Filled, 24: Home24Filled },
 );
 export const Image = /* @__PURE__ */ makeIcon("image", { 16: Image16Regular });
 export const ImagePlus = /* @__PURE__ */ makeIcon("image-plus", { 20: ImageAdd20Regular });
 export const Images = /* @__PURE__ */ makeIcon(
   "images",
   { 16: ImageMultiple16Regular, 20: ImageMultiple20Regular, 24: ImageMultiple24Regular },
-  { 24: ImageMultiple24Filled },
+  { 20: ImageMultiple20Filled, 24: ImageMultiple24Filled },
 );
 export const Inbox = /* @__PURE__ */ makeIcon(
   "inbox",
   { 16: MailInbox16Regular, 20: MailInbox20Regular, 24: MailInbox24Regular },
-  { 24: MailInbox24Filled },
+  { 20: MailInbox20Filled, 24: MailInbox24Filled },
 );
 export const Info = /* @__PURE__ */ makeIcon("info", { 16: Info16Regular });
 export const KeyRound = /* @__PURE__ */ makeIcon("key-round", {
@@ -722,7 +746,7 @@ export const Keyboard = /* @__PURE__ */ makeIcon("keyboard", {
 export const Layers = /* @__PURE__ */ makeIcon(
   "layers",
   { 16: Stack16Regular, 20: Stack20Regular, 24: Stack24Regular },
-  { 24: Stack24Filled },
+  { 20: Stack20Filled, 24: Stack24Filled },
 );
 export const LayoutGrid = /* @__PURE__ */ makeIcon("layout-grid", {
   16: Grid16Regular,
@@ -888,7 +912,7 @@ export const Power = /* @__PURE__ */ makeIcon("power", { 16: Power16Fitted });
 export const Puzzle = /* @__PURE__ */ makeIcon(
   "puzzle",
   { 16: PuzzlePiece16Regular, 20: PuzzlePiece20Regular, 24: PuzzlePiece24Regular },
-  { 24: PuzzlePiece24Filled },
+  { 20: PuzzlePiece20Filled, 24: PuzzlePiece24Filled },
 );
 export const Quote = /* @__PURE__ */ makeIcon("quote", {
   16: TextQuote16Regular,
@@ -928,8 +952,8 @@ export const Search = /* @__PURE__ */ makeIcon("search", {
 });
 export const Settings = /* @__PURE__ */ makeIcon(
   "settings",
-  { 16: Settings16Regular, 24: Settings24Regular },
-  { 24: Settings24Filled },
+  { 16: Settings16Regular, 20: Settings20Regular, 24: Settings24Regular },
+  { 20: Settings20Filled, 24: Settings24Filled },
 );
 export const Share2 = /* @__PURE__ */ makeIcon("share2", {
   16: Share16Regular,
@@ -975,7 +999,7 @@ export const Square = /* @__PURE__ */ makeIcon("square", {
 export const SquareCheck = /* @__PURE__ */ makeIcon(
   "square-check",
   { 16: CheckboxChecked16Regular, 20: CheckboxChecked20Regular, 24: CheckboxChecked24Regular },
-  { 24: CheckboxChecked24Filled },
+  { 20: CheckboxChecked20Filled, 24: CheckboxChecked24Filled },
 );
 export const SquareCode = /* @__PURE__ */ makeIcon("square-code", {
   16: CodeBlock16Regular,
@@ -985,13 +1009,13 @@ export const SquareDashed = /* @__PURE__ */ makeIcon("square-dashed", {
 });
 export const SquareKanban = /* @__PURE__ */ makeIcon(
   "square-kanban",
-  { 16: Board16Regular, 24: Board24Regular },
-  { 24: Board24Filled },
+  { 16: Board16Regular, 20: Board20Regular, 24: Board24Regular },
+  { 20: Board20Filled, 24: Board24Filled },
 );
 export const SquarePen = /* @__PURE__ */ makeIcon(
   "square-pen",
-  { 16: Compose16Regular, 24: Compose24Regular },
-  { 24: Compose24Filled },
+  { 16: Compose16Regular, 20: Compose20Regular, 24: Compose24Regular },
+  { 20: Compose20Filled, 24: Compose24Filled },
 );
 export const Star = /* @__PURE__ */ makeIcon("star", { 16: Star16Regular }, { 16: Star16Filled });
 export const Stop = /* @__PURE__ */ makeIcon("stop", { 16: Stop16Regular }, { 16: Stop16Filled });
@@ -1007,8 +1031,8 @@ export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
 });
 export const Ticket = /* @__PURE__ */ makeIcon(
   "ticket",
-  { 16: TicketDiagonal16Regular, 24: TicketDiagonal24Regular },
-  { 24: TicketDiagonal24Filled },
+  { 16: TicketDiagonal16Regular, 20: TicketDiagonal20Regular, 24: TicketDiagonal24Regular },
+  { 20: TicketDiagonal20Filled, 24: TicketDiagonal24Filled },
 );
 export const Timer = /* @__PURE__ */ makeIcon("timer", { 16: Timer16Regular });
 export const Trash2 = /* @__PURE__ */ makeIcon("trash2", {

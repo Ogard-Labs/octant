@@ -4104,7 +4104,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (52px,
+sidebar is hidden. It is one rail in both states: as wide (48px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -4131,9 +4131,10 @@ beside the rail, so the person can switch threads without showing the sidebar
 The pinned Projects come before the automatic ones because they stand in both
 states. The rail holds no mode switch, under every Icon rail choice and with
 either Mode switcher style
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). The mode switch,
-New thread and Search are not on the rail: they are in the sidebar's head, and
-among the window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and Search
+are in the sidebar's head, and among the window's controls while the sidebar is
+hidden; the mode switch lives in the expanded sidebar header and command palette
+only. A place the person has hidden is hidden on the rail in both
 states, Projects among them. Home, the account face, the mode switch (while two
 modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
 on the rail that an agent waits on the person, in every mode (maintainer
@@ -4173,26 +4174,13 @@ field and New thread, then the Project scope, the view-and-filter control and
 the mode switch,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px squircle face (a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 8px apart,
-44px from one destination to the next (maintainer request, 2026-12-07). On the
-morning of 2026-12-09 the rail went one size down with the headers, to 20px
-drawings on 32px faces; that afternoon the maintainer compared four candidates
-at real size, asked for bigger, heavier glyphs with the current place fully
-filled, and chose the 24px drawings on 36px faces again (maintainer decision,
-2026-12-09). The family draws the pull request at 16 and 20 only, so the rail
-fits its 20px drawing to 24 and thickens its line to the others' 1.5px
-([DESIGN.md: Icons](../../DESIGN.md#icons)). A
-selected place keeps its glyph and takes the
-face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
-upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
-99), neutral in every style: a quiet fill with the digits in the strong ink, a
-2px ring of the ground and no border (maintainer decision, 2026-12-07; until
-then it took the destination's hue under Colour). It replaces the plain
-numeral of 2026-11-28, whose two digits were drawn across the glyph's own
-strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
-label that opens beside the rail on hover or keyboard focus. Destinations
+44px from one destination to the next (maintainer redesign, 2026-12-11). A
+selected place keeps its glyph and takes the borderless
+face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked inside the face's
+upper trailing corner (`top: 6px; right: 6px`, with a 2px ring of the ground), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, Artifacts layers, Image generator images,

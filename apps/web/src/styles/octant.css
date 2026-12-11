@@ -306,11 +306,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 52px, so its 36px faces have 8px either side and
-     corner badges stay comfortably inside their face with breathing room
-     between neighbours (maintainer request, 2026-12-07). A face holds a 24px
-     glyph with 6px round it (maintainer decision, 2026-12-09). */
-  --oct-rail-w: 52px;
+  /* The icon rail is 48px, so its 36px faces have 6px either side and stay
+     visually tight alongside the thread sidebar (maintainer redesign, 2026-12-11).
+     A face holds a crisp 20px glyph inside an 8px-radius face. */
+  --oct-rail-w: 48px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
@@ -4254,13 +4253,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--oct-wash-pressed);
 }
 
-/* The sidebar's one selected look, the same on a thread row and a Project
-   row: the neutral selected wash, not the theme's selection hue, which read as
-   a different state beside them (maintainer decision, 2026-12-07). */
+/* The sidebar's one selected look, shared by thread rows, destination rows,
+   Project rows, and icon rail faces: a borderless neutral selected wash with
+   strong foreground ink. */
 .sidebar-item[aria-current="page"] {
   background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
 }
 .sidebar-item .count {
   margin-left: auto;

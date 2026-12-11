@@ -4655,15 +4655,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 112px;
   max-width: 196px;
   height: 28px;
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
-  border-radius: var(--oct-radius-md);
+  color: var(--oct-meta);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
   /* The tab's own button spans the whole chip, with the × laid over its end,
      so the shared keyboard focus edge outlines the whole tab: on the label
      alone it boxed the title and left the × outside. */
   position: relative;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
-  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:has(> :first-child:active) {
   background: var(--oct-wash-pressed);
@@ -4671,13 +4673,15 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 /* Picked for side by side: a step between a plain tab and the open one. */
 .workspace-content-tabs .content-tab[data-selected="true"] {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs)
   .content-tab:has([role="tab"][aria-selected="true"]) {
-  background: color-mix(in oklab, var(--oct-fg) 11%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 9%, transparent);
+  color: var(--oct-fg-strong);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
   flex: 1 1 auto;

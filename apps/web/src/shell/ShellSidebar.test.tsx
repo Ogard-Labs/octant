@@ -579,13 +579,12 @@ describe("ShellSidebar", () => {
     const [first, second] = [...container.querySelectorAll<HTMLElement>(".sidebar__head-row")];
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
     expect(first).toContainElement(search);
-    expect(first).toContainElement(create);
     expect(second).toContainElement(listView);
-    // The mode switch heads the list on its own row, above the search, and
-    // chooses the mode; Tab reaches it first.
+    // Row 1 pairs the mode switch on the left with New chat on the right.
     const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
     const modeRow = container.querySelector(".sidebar__head-mode");
     expect(modeRow).toContainElement(modeSwitch);
+    expect(modeRow).toContainElement(create);
     expect(chrome?.firstElementChild).toBe(modeRow);
     expect(first).not.toContainElement(modeSwitch);
     expect(second).not.toContainElement(modeSwitch);
