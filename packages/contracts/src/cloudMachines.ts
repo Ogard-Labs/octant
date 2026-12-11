@@ -333,6 +333,10 @@ export const CloudMachinesCommand = Schema.Union([
     machineId: AggregateId,
   }),
   Schema.Struct({
+    kind: Schema.Literal("wake-cloud-machine-for-project"),
+    projectId: ProjectId,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("request-cloud-machine-destroy"),
     machineId: AggregateId,
   }),
