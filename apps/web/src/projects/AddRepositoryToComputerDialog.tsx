@@ -870,7 +870,6 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
                   props.onCompleted?.(phase.completed);
                   props.onClose();
                 }}
-                size="sm"
                 type="button"
                 variant="solid"
               >
@@ -878,18 +877,12 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
               </OctantButton>
             ) : (
               <>
-                <OctantButton
-                  onClick={handleCloseRequest}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
+                <OctantButton onClick={handleCloseRequest} type="button" variant="outline">
                   {running ? "Cancel clone" : "Cancel"}
                 </OctantButton>
                 <OctantButton
                   disabled={!canSubmit}
                   onClick={() => void handleSubmit()}
-                  size="sm"
                   type="button"
                   variant="solid"
                 >

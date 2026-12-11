@@ -717,6 +717,13 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+.automation-file-source {
+  --octant-dialog-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
 .automation-file-source code {
   overflow-wrap: anywhere;
   white-space: normal;

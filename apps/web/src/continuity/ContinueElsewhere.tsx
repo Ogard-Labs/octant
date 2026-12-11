@@ -1,4 +1,13 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import type { RemoteAccessAdministrationBridge } from "../shell/hostBridge";
@@ -41,6 +50,7 @@ export function ContinueElsewhere(props: {
   const [source, setSource] = useState("");
   const [destinationScreen, setDestinationScreen] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   useEffect(() => {
     setOpen(false);
     setNotice(undefined);
@@ -117,12 +127,15 @@ export function ContinueElsewhere(props: {
       </OctantButton>
       <OctantDialog
         label="Continue elsewhere"
+        labelledBy={titleId}
         open={open}
         onClose={() => setOpen(false)}
         restoreFocus={opener}
         className="continuation-dialog"
       >
-        <h2>Continue elsewhere</h2>
+        <h2 className="octant-dialog__title" id={titleId}>
+          Continue elsewhere
+        </h2>
         <dl>
           <dt>Computer</dt>
           <dd>{screen.hostLabel ?? "This computer"}</dd>
@@ -242,9 +255,11 @@ export function ContinueElsewhere(props: {
           </>
         )}
         {notice === undefined ? null : <p role="status">{notice}</p>}
-        <OctantButton variant="outline" onClick={() => setOpen(false)}>
-          Close
-        </OctantButton>
+        <div className="octant-dialog__actions">
+          <OctantButton variant="outline" onClick={() => setOpen(false)}>
+            Close
+          </OctantButton>
+        </div>
       </OctantDialog>
     </>
   );

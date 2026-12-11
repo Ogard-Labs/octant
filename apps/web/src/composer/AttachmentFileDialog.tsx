@@ -184,11 +184,11 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
         </p>
       )}
       <div className="octant-dialog__actions">
-        <OctantButton onClick={props.onClose} ref={close} size="sm" type="button" variant="outline">
+        <OctantButton onClick={props.onClose} ref={close} type="button" variant="outline">
           Close
         </OctantButton>
         {shows || cannotRead !== undefined ? null : (
-          <OctantButton onClick={() => void download()} size="sm" type="button" variant="solid">
+          <OctantButton onClick={() => void download()} type="button" variant="solid">
             Download
           </OctantButton>
         )}

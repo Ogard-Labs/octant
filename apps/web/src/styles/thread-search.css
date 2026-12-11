@@ -7,16 +7,12 @@
 .thread-search {
   /* The shared popup caps a width set here at its 420px default. */
   --octant-dialog-width: 520px;
+  --octant-dialog-height: 680px;
   display: flex;
-  max-height: min(680px, calc(100vh - 80px));
   flex-direction: column;
   gap: 0;
   padding: 0;
   overflow: hidden;
-  /* Fill, edge, and shadow are the shared dialog's. A strong border plus the
-     overlay's ring gave search a 2px edge the command palette beside it does
-     not have. */
-  border-radius: var(--oct-radius-md);
 }
 
 .thread-search__field {

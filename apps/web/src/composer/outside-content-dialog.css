@@ -1,39 +1,15 @@
 /* Structured review dialog loaded lazily when the person opens Outside content. */
 .outside-content-dialog {
-  width: min(400px, calc(100vw - 32px));
-  padding: 0;
-  overflow: hidden;
-}
-
-.outside-content-dialog__body {
-  display: grid;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
-}
-
-.outside-content-dialog__head {
+  --octant-dialog-width: 480px;
   display: flex;
-  align-items: flex-start;
-  gap: var(--oct-space-3);
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-5);
 }
 
-.outside-content-dialog__badge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-top: 2px;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fg-soft);
-  color: var(--oct-fg-strong);
-}
-
-.outside-content-dialog__heading {
+.outside-content-dialog__header {
   display: grid;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
 }
 
@@ -41,58 +17,62 @@
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
-  line-height: 1.45;
+  line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.outside-content-review__message {
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
-.outside-content-review__message > .callout__body {
-  flex-basis: 200px;
 }
 
 .outside-content-review {
   display: grid;
   gap: var(--oct-space-3);
+  min-width: 0;
 }
 
-/* The source rows are boxed only inside the dialog. The ask card's
+.outside-content-dialog__section {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.outside-content-dialog__section-label {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1.3;
+}
+
+/* The source rows are styled only inside the dialog. The ask card's
    outside-content note uses the same list classes, and an unscoped rule here
    reached it once this sheet loaded with the dialog: its rows were plain on a
    fresh start and boxed after the Review dialog had opened once. */
 .outside-content-dialog .outside-content-sources {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: 0;
+  max-height: min(36vh, 240px);
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-fg) 3%, transparent);
   list-style: none;
 }
 
 .outside-content-dialog .outside-content-sources__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--oct-space-3);
+  align-items: start;
   min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-fg) 3.5%, transparent);
+  padding: var(--oct-space-3);
 }
 
-.outside-content-dialog .outside-content-sources__left {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
+.outside-content-dialog .outside-content-sources__row + .outside-content-sources__row {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .outside-content-dialog .outside-content-sources__icon {
-  flex: none;
+  margin-top: 2px;
   color: var(--oct-meta);
 }
 
@@ -102,39 +82,57 @@
   min-width: 0;
 }
 
-.outside-content-dialog .outside-content-sources__name {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
+.outside-content-dialog .outside-content-sources__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  min-width: 0;
 }
 
-.outside-content-dialog .outside-content-sources__meta,
-.outside-content-review__reason,
-.outside-content-dialog__note {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: 1.45;
+.outside-content-dialog .outside-content-sources__name {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .outside-content-dialog .outside-content-sources__count {
   flex: none;
-  padding: 2px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-2xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.outside-content-dialog__footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
-  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+.outside-content-dialog .outside-content-sources__meta,
+.outside-content-dialog__note {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: 1.5;
+}
+
+.outside-content-review__reason {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  line-height: 1.45;
+}
+
+.outside-content-review__message {
+  padding-inline: 0;
+}
+
+.outside-content-dialog__actions {
+  margin-top: var(--oct-space-1);
+}
+
+.outside-content-dialog__action {
+  min-width: 72px;
+  padding-inline: var(--oct-space-3);
 }

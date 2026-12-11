@@ -1,5 +1,5 @@
 .repo-bootstrap-dialog {
-  width: min(560px, calc(100vw - 32px));
+  --octant-dialog-width: 560px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
@@ -14,9 +14,9 @@
 
 .repo-bootstrap-dialog__title {
   margin: 0;
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-strong);
 }
 
 .repo-bootstrap-dialog__subtitle {
@@ -177,7 +177,6 @@
   font-weight: var(--oct-weight-medium);
   color: var(--octant-warning-text);
   background: var(--octant-warning-surface);
-  border: 1px solid var(--octant-warning-border);
   white-space: nowrap;
 }
 

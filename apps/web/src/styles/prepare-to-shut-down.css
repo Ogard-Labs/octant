@@ -2,10 +2,11 @@
    between them, reading as a decision already made that the person confirms. */
 .shutdown-dialog {
   --octant-dialog-width: 640px;
+  --octant-dialog-height: 720px;
   --environment-tile-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
   display: flex;
-  max-height: min(80vh, 720px);
   flex-direction: column;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -20,7 +21,8 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 
