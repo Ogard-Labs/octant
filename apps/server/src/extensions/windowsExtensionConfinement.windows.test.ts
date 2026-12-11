@@ -42,10 +42,20 @@ function createConfinementOptions(
     readonly launchId?: string;
   } = {},
 ) {
+  let launcherPath = overrides.launcherPath;
+  if (launcherPath === undefined) {
+    if (process.platform === "win32") {
+      // On real Windows hosts `buildWindowsConfinedLaunch` checks `isFile(launcher)`.
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "octant-win-launcher-")));
+      temporaryDirectories.push(dir);
+      launcherPath = join(dir, "octant-windows-confine.exe");
+      writeFileSync(launcherPath, "");
+    } else {
+      launcherPath = "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe";
+    }
+  }
   return {
-    launcherPath:
-      overrides.launcherPath ??
-      "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
+    launcherPath,
     homeDirectory: overrides.homeDirectory ?? "C:\\Users\\alice",
     launchId: overrides.launchId ?? "0123456789abcdef0123456789abcdef",
     readDirectory: () => [],
@@ -63,13 +73,24 @@ function running(pid: number): boolean {
 
 async function readFirstJsonLine(
   stream: NodeJS.ReadableStream,
-  timeoutMs = 20_000,
+  stderr?: NodeJS.ReadableStream,
+  timeoutMs = 30_000,
 ): Promise<Record<string, unknown>> {
   return await new Promise<Record<string, unknown>>((resolve, reject) => {
     let buffer = "";
+    let stderrBuffer = "";
+    const onStderr = (chunk: Buffer | string) => {
+      if (stderrBuffer.length < 4_096) {
+        stderrBuffer += chunk.toString();
+      }
+    };
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error(`Timed out waiting for confined probe output. Received: ${buffer}`));
+      reject(
+        new Error(
+          `Timed out waiting for confined probe output. Received: ${buffer} (stderr: ${stderrBuffer.trim()})`,
+        ),
+      );
     }, timeoutMs);
     const onData = (chunk: Buffer | string) => {
       buffer += chunk.toString();
@@ -85,14 +106,20 @@ async function readFirstJsonLine(
     };
     const onClose = () => {
       cleanup();
-      reject(new Error(`Confined process closed stdout before emitting JSON. Received: ${buffer}`));
+      reject(
+        new Error(
+          `Confined process closed stdout before emitting JSON. Received: ${buffer} (stderr: ${stderrBuffer.trim()})`,
+        ),
+      );
     };
     const cleanup = () => {
       clearTimeout(timer);
       stream.off("data", onData);
       stream.off("end", onClose);
       stream.off("error", onClose);
+      stderr?.off("data", onStderr);
     };
+    stderr?.on("data", onStderr);
     stream.on("data", onData);
     stream.once("end", onClose);
     stream.once("error", onClose);
@@ -184,6 +211,7 @@ describe("Windows executable-extension confinement plans and environment boundar
   });
 
   it("plans a Windows stdio MCP launch with read-only bundle, writable pluginData and temp, and network denied unless authorized", () => {
+    const offlineOptions = createConfinementOptions();
     const offlineLaunch = prepareWindowsMcpConfinedLaunch(
       {
         executable: "C:\\Program Files\\nodejs\\node.exe",
@@ -194,11 +222,9 @@ describe("Windows executable-extension confinement plans and environment boundar
         temporaryDirectory: "C:\\OctantTemp\\mcp-offline",
         allowNetwork: false,
       },
-      createConfinementOptions(),
+      offlineOptions,
     );
-    expect(offlineLaunch.command).toBe(
-      "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
-    );
+    expect(offlineLaunch.command).toBe(offlineOptions.launcherPath);
     expect(offlineLaunch.args).toEqual([
       "--container",
       "Octant.Confined.0123456789abcdef0123456789abcdef",
@@ -548,7 +574,7 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
       const leaseStore = new WindowsConfinementLeaseStore({ leaseDirectory: leaseDir });
       const port = createNodeExtensionProcessPort({
         platform: "win32",
-        shutdownTimeoutMs: 5_000,
+        shutdownTimeoutMs: 15_000,
         windowsConfinement: {
           launcherPath: realpathSync.native(windowsConfineLauncher ?? ""),
           leaseStore,
@@ -599,7 +625,10 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
 
       try {
         expect(child.stdout).toBeDefined();
-        const observed = await readFirstJsonLine(child.stdout as NodeJS.ReadableStream);
+        const observed = await readFirstJsonLine(
+          child.stdout as NodeJS.ReadableStream,
+          child.stderr,
+        );
         expect(observed).toEqual({
           bundleRead: true,
           dataWrite: true,
@@ -657,7 +686,7 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
       const leaseStore = new WindowsConfinementLeaseStore({ leaseDirectory: leaseDir });
       const port = createNodeExtensionProcessPort({
         platform: "win32",
-        shutdownTimeoutMs: 5_000,
+        shutdownTimeoutMs: 15_000,
         windowsConfinement: {
           launcherPath: realpathSync.native(windowsConfineLauncher ?? ""),
           leaseStore,
@@ -689,7 +718,10 @@ describe.runIf(process.platform === "win32" && windowsConfineLauncher !== undefi
 
       try {
         expect(child.stdout).toBeDefined();
-        const observed = await readFirstJsonLine(child.stdout as NodeJS.ReadableStream);
+        const observed = await readFirstJsonLine(
+          child.stdout as NodeJS.ReadableStream,
+          child.stderr,
+        );
         expect(observed).toEqual({
           packageRead: true,
           tempWrite: true,

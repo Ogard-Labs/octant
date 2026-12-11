@@ -2399,9 +2399,11 @@ function supervisedStdioProcessPort(input: {
             ? {
                 kind: "windows-appcontainer",
                 scope: input.target.scope,
-                allowRead: isContainedPathForPlatform(pluginData, launch.cwd, "win32")
-                  ? [pluginRoot]
-                  : [pluginRoot, launch.cwd],
+                allowRead:
+                  isContainedPathForPlatform(pluginData, launch.cwd, "win32") ||
+                  isContainedPathForPlatform(pluginRoot, launch.cwd, "win32")
+                    ? [pluginRoot]
+                    : [pluginRoot, launch.cwd],
                 allowWrite: [pluginData],
                 temporaryDirectory: windowsTemporaryDirectory,
                 allowNetwork: false,

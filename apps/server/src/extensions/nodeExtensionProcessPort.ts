@@ -235,6 +235,7 @@ async function startProcess(
   let outputBytes = 0;
   let outputOverflowed = false;
   let handshakeBuffer = "";
+  let stderrTail = "";
   let termination: Promise<void> | undefined;
   let receiptPath: string | undefined;
   let ownedProcessIdentity: string | undefined;
@@ -288,7 +289,12 @@ async function startProcess(
   // Interactive stdio stdout is the MCP JSON-RPC transport. Protocol framing
   // owns its per-message bound; only stderr remains diagnostic output.
   if (input.readiness !== "spawn") child.stdout.on("data", consumeReady);
-  child.stderr.on("data", capture);
+  child.stderr.on("data", (chunk: Buffer | string) => {
+    capture(chunk);
+    if (stderrTail.length < MAX_HANDSHAKE_BYTES) {
+      stderrTail = `${stderrTail}${chunk.toString()}`.slice(0, MAX_HANDSHAKE_BYTES);
+    }
+  });
   child.once("close", () => {
     if (!readySettled) {
       readySettled = true;
@@ -332,7 +338,12 @@ async function startProcess(
     recordLauncherSpawned(child.pid);
     ownedProcessIdentity = await processIdentity(child.pid);
     if (ownedProcessIdentity === undefined) {
-      throw new Error("Extension process identity is unavailable.");
+      const detail = stderrTail.trim().replace(/\s+/gu, " ");
+      throw new Error(
+        detail.length > 0
+          ? `Extension process identity is unavailable (${detail}).`
+          : "Extension process identity is unavailable.",
+      );
     }
     witnesses = await captureProcessGroupWitnesses(
       child.pid,
