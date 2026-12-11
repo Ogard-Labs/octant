@@ -1,9 +1,10 @@
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { WorkThread, ProjectSummary, WorkspaceTab } from "@octant/contracts";
+import type { ProjectId, ProjectSummary, WorkThread, WorkspaceTab } from "@octant/contracts";
 import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FolderOpen, Target } from "../ui/icons";
+import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
+import { FolderOpen, FolderPlus, Target } from "../ui/icons";
 import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
@@ -52,6 +53,11 @@ export interface WorkThreadEnvironmentProps {
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
+  /** Opens Turn into project for a thread living in a scratch folder. */
+  readonly onTurnIntoProject?: (request: {
+    readonly projectId: ProjectId;
+    readonly threadTitle: string;
+  }) => void;
 }
 
 /**
@@ -126,8 +132,10 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
   const routinesShown = props.automationClient !== undefined && project !== undefined;
   const showGoalFallback = props.goalClient !== undefined && !goalShown && !routinesShown;
 
+  const scratchProject = isScratchProject(project);
   const projection = deriveWorkEnvironmentProjection({
-    projectName: project?.name ?? "Work",
+    projectName:
+      project === undefined ? "Work" : scratchProject ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
     ...(project === undefined ? {} : { boundRoot: project.binding.canonicalRoot }),
   });
 
@@ -156,6 +164,18 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
         }}
         whereExtras={
           <>
+            {scratchProject && project !== undefined && props.onTurnIntoProject !== undefined ? (
+              <EnvironmentRow
+                icon={FolderPlus}
+                label="Turn into project…"
+                onClick={() =>
+                  props.onTurnIntoProject?.({
+                    projectId: project.id,
+                    threadTitle: thread?.title ?? props.tab.title,
+                  })
+                }
+              />
+            ) : null}
             {thread === undefined ? null : (
               <EnvironmentGroup
                 headerRef={workingFolderRow}
