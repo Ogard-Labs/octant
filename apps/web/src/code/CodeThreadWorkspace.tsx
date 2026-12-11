@@ -489,6 +489,8 @@ const DRAFT_CHANGED_WHILE_DECLINING =
 const DELIVERED_STILL_QUEUED =
   "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
 
+const NO_PROVIDER_GROUPS: ReadonlyArray<PickerGroup> = [];
+
 export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -1248,6 +1250,25 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   );
   const conversation = props.controller.conversation;
   const turnActivity = props.controller.turnActivity;
+  const providerGroups = props.providerGroups ?? NO_PROVIDER_GROUPS;
+  // Memoized before the loading/disconnected early returns so keystrokes in
+  // the composer do not rescan the conversation or recompute handoff maps.
+  const subagentWindows = useMemo(() => codeSubagentWindows(conversation), [conversation]);
+  const handoffPlacements = useMemo(
+    () => codeHandoffPlacements(conversation, providerGroups, hostAccounts),
+    [conversation, providerGroups, hostAccounts],
+  );
+  const loadedOperationIds = useMemo(
+    () =>
+      new Set(
+        conversation.flatMap((message) =>
+          message.role === "assistant" && message.operationId !== undefined
+            ? [String(message.operationId)]
+            : [],
+        ),
+      ),
+    [conversation],
+  );
   const latestTasks = useMemo(
     () =>
       latestTurnTasks(
@@ -1474,7 +1495,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     !messageQueue.busy &&
     !messageQueue.uncertain &&
     (!queueFollowUp || messageQueue.available);
-  const providerGroups = props.providerGroups ?? [];
   // The account must allow Claude artifacts for the thread to choose them; a
   // thread that already chose them can always go back to Canvas.
   const artifactsChoosable =
@@ -1500,21 +1520,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       setConfirmArtifacts(false);
     }
   };
-  const messages = props.controller.conversation;
-  const subagentWindows = codeSubagentWindows(messages);
-  const handoffPlacements = codeHandoffPlacements(messages, providerGroups, hostAccounts);
+  const messages = conversation;
   // Only a coordinator's worker carries a host move's reason.
   const continuedOnFallback =
     view?.thread.coordinatorThreadId === undefined || view.thread.coordinatorChoice === undefined
       ? undefined
       : continuedOnFallbackPlacement(messages, view.thread.providerHandoff);
-  const loadedOperationIds = new Set(
-    messages.flatMap((message) =>
-      message.role === "assistant" && message.operationId !== undefined
-        ? [String(message.operationId)]
-        : [],
-    ),
-  );
   const lastReply = messages.findLast((message) => message.role === "assistant");
   // The host only binds a thread to its provider once a provider session
   // exists, and a completed reply is the renderer's proof of one. A thread

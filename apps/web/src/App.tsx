@@ -87,11 +87,6 @@ import {
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
-import {
-  automationServerProviderChoices,
-  automationThreadOptions,
-  buildAutomationEditorCatalog,
-} from "./automation/automationEditorCatalog";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
@@ -242,6 +237,8 @@ import {
   type PaneId,
   type ReplyDetailLevel,
   type WindowId,
+  type WindowWorkspace,
+  type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import type { ProductSurfaceSettings } from "@octant/contracts/modes";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -919,6 +916,37 @@ const WorktreePreparationDialog = lazy(() =>
     default: WorktreePreparationDialog,
   })),
 );
+
+function collectWorkspaceContexts(node: WorkspaceLayoutNode, contexts: Set<string>): void {
+  if (node.kind === "pane") {
+    if (node.context !== undefined) contexts.add(String(node.context));
+    return;
+  }
+  collectWorkspaceContexts(node.first, contexts);
+  collectWorkspaceContexts(node.second, contexts);
+}
+
+/**
+ * Only the contexts bound in this window affect `/api/pending-requests`.
+ * Layout splits, pane focus, and tab changes inside the same Project leave
+ * this key unchanged so they do not re-fetch pending requests.
+ */
+function pendingRequestWorkspaceScopeKey(workspace: WindowWorkspace | undefined): string {
+  if (workspace === undefined) return "";
+  const contexts = new Set<string>([
+    String(workspace.contextByMode.chat),
+    String(workspace.contextByMode.work),
+    String(workspace.contextByMode.code),
+  ]);
+  collectWorkspaceContexts(workspace.layouts.chat, contexts);
+  collectWorkspaceContexts(workspace.layouts.work, contexts);
+  collectWorkspaceContexts(workspace.layouts.code, contexts);
+  for (const stowed of workspace.stowedLayouts) {
+    contexts.add(String(stowed.context));
+    collectWorkspaceContexts(stowed.layout, contexts);
+  }
+  return [...contexts].sort().join("\0");
+}
 
 // Matches the desktop's double-press window for ⌘Q.
 const QUIT_HINT_VISIBLE_MS = 1500;
@@ -3753,11 +3781,19 @@ function LaunchedShell(
   // tool-approvals topic. Chat navigation moves on every streaming delta, so
   // following it would re-read pending requests for every token. The sidebar's
   // Needs-you rows list from this same read instead of reading on their own.
+  const pendingRequestSettingsKey = useMemo(
+    () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
+    [controller.settings],
+  );
+  const pendingRequestWorkspaceKey = useMemo(
+    () => pendingRequestWorkspaceScopeKey(controller.workspace),
+    [controller.workspace],
+  );
   const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
     feedRevision:
       machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
-    settings: controller.settings,
-    workspace: controller.workspace,
+    settings: pendingRequestSettingsKey,
+    workspace: pendingRequestWorkspaceKey,
   });
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
@@ -5601,125 +5637,39 @@ function LaunchedShell(
     [codeController.bootstrap?.settings, workSettings.settings, projectController.allProjects],
   );
   const agentProfiles = useAgentProfiles(agentProfileClient);
-  // Editor catalog from Projects already loaded in App, approval-gated agent
-  // profiles, and Code bootstrap / prepared checkout receipts when present.
-  // Work Projects with a binding revision always qualify; Code Projects
-  // require complete managed or prepared checkout facts. Durable receipts are
-  // binding-revision-backed; incomplete Code binding facts stay omitted.
-  //
-  // Build synchronously from content fingerprints. `allProjects` and provider
-  // choice arrays allocate new wrappers every render; depending on those
-  // references in an effect/setState path would loop forever and hang App tests.
-  const automationCatalogProjects = projectController.allProjects;
-  const automationCatalogProfiles = agentProfiles;
-  const automationCatalogProjectKey = automationCatalogProjects
-    .map((project) => {
-      const bindingRevision =
-        "bindingRevisionId" in project ? String(project.bindingRevisionId) : "";
-      return `${String(project.id)}:${project.type}:${project.lifecycle}:${String(project.version)}:${project.name}:${bindingRevision}`;
-    })
-    .join("\0");
-  const automationCatalogProfileKey = automationCatalogProfiles
-    .map(
-      (profile) =>
-        `${String(profile.id)}:${String(profile.version)}:${profile.defaultExecutionPolicy}:${profile.compatibleModes.join(",")}:${profile.displayName}`,
-    )
-    .join("\0");
-  const automationCatalogProviderKey = [
-    "chat",
-    ...chatProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "work",
-    ...workProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "code",
-    ...codeProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "harness",
-    ...[...codeProviderGroups, ...workProviderGroups]
-      .filter((group) => group.runtime === "octant-harness")
-      .map((group) => String(group.instance.id)),
-  ].join("\0");
-  const automationCatalogCodeBootstrapKey =
-    codeController.bootstrap === undefined
-      ? ""
-      : [
-          String(codeController.bootstrap.settings.version),
-          ...codeController.bootstrap.threads.map(
-            (thread) =>
-              `${String(thread.id)}:${String(thread.projectId)}:${String(thread.checkoutId)}:${String(thread.bindingRevisionId)}:${String(thread.repositoryId)}`,
-          ),
-          ...codeController.bootstrap.checkouts.map((checkout) => {
-            const ownership =
-              checkout.kind === "managed-worktree" ? String(checkout.ownershipReceiptId) : "";
-            return `${String(checkout.id)}:${checkout.kind}:${checkout.availability}:${ownership}`;
-          }),
-        ].join("\0");
-  const automationEditorCatalog = useMemo(
+  const automationCatalogSource = useMemo(
     () =>
-      buildAutomationEditorCatalog({
-        hostId: String(LOCAL_HOST_ID),
-        hostLabel: localHost?.displayName ?? localHostDisplayName(),
-        actorId: String(props.launch.windowId),
-        projects: automationCatalogProjects,
-        profiles: automationCatalogProfiles,
-        providerChoicesByMode: {
-          chat: chatProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          work: workProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          code: codeProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-        },
-        ...(codeController.bootstrap === undefined
-          ? {}
-          : { codeBootstrap: codeController.bootstrap }),
-        // The host lists its server catalog only to its own person, so a
-        // restricted device's lists are empty and its editor offers none.
-        serverProjects: {
-          code: serverCodeProjects.projects,
-          work: serverCodeProjects.workProjects,
-        },
-        serverProviderChoicesByMode: automationServerProviderChoices(
-          [...codeProviderGroups, ...workProviderGroups],
-          { work: workProviderChoices, code: codeProviderChoices },
-        ),
-      }),
-    // Content keys keep the memo referentially stable across renders that only
-    // allocate new Project/profile/provider array wrappers with identical facts.
+      !automationCenterVisible
+        ? undefined
+        : {
+            actorId: props.launch.windowId,
+            ...(localHost?.displayName === undefined
+              ? {}
+              : { localHostDisplayName: localHost.displayName }),
+            agentProfiles,
+            chatProviderChoices,
+            workProviderChoices,
+            codeProviderChoices,
+            ...(codeController.bootstrap === undefined
+              ? {}
+              : { codeBootstrap: codeController.bootstrap }),
+            serverCodeProjects: serverCodeProjects.projects,
+            serverWorkProjects: serverCodeProjects.workProjects,
+            chatNavigationRows: chatController.navigation,
+          },
     [
-      automationCatalogCodeBootstrapKey,
-      automationCatalogProfileKey,
-      automationCatalogProjectKey,
-      automationCatalogProviderKey,
+      automationCenterVisible,
+      props.launch.windowId,
+      localHost?.displayName,
+      agentProfiles,
+      chatProviderChoices,
+      workProviderChoices,
+      codeProviderChoices,
+      codeController.bootstrap,
       serverCodeProjects.projects,
       serverCodeProjects.workProjects,
-      localHost?.displayName,
-      props.launch.windowId,
+      chatController.navigation,
     ],
-  );
-  // The threads a routine may run in come from the rows the sidebar lists,
-  // keyed by content so the catalog keeps its identity between refreshes.
-  const automationThreadChoices = automationThreadOptions({
-    chat: chatController.navigation,
-    work: workNavigation.navigation,
-    code: codeController.navigation,
-  });
-  const automationThreadChoicesKey = automationThreadChoices
-    .map((thread) => `${thread.mode}:${thread.threadId}:${thread.projectId}:${thread.title}`)
-    .join("\0");
-  const automationEditorCatalogWithThreads = useMemo(
-    () => ({ ...automationEditorCatalog, threads: automationThreadChoices }),
-    [automationEditorCatalog, automationThreadChoicesKey],
   );
   const activeWorkProject =
     projectController.activeProject?.type === "work" &&
@@ -8559,6 +8509,62 @@ function LaunchedShell(
     }),
     [projectController.allProjects, providerController.instances],
   );
+  const canRestoreTodoSource = useCallback(
+    (source: ComposerStashTodo): boolean =>
+      todoList.read.status === "ready" &&
+      String(todoList.read.view.hostId) === source.listHostId &&
+      todoList.read.view.todos.some(
+        (todo) => String(todo.id) === source.todoId && todo.state === "open",
+      ),
+    [todoList.read],
+  );
+  const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
+  const pendingSavedDraftProp = useMemo(
+    () =>
+      pendingSavedDraft === undefined
+        ? undefined
+        : {
+            entry: pendingSavedDraft,
+            onSettled: settlePendingSavedDraft,
+          },
+    [pendingSavedDraft, settlePendingSavedDraft],
+  );
+  const changeDraftTodoSource = useCallback(
+    (source: ComposerStashTodo | undefined) =>
+      setTodoStart(
+        source === undefined
+          ? undefined
+          : {
+              ...source,
+              mode: activeMode,
+              ...(frontDraft === undefined ? {} : { draft: frontDraft }),
+              ...(frontDraftProjectId === undefined ? {} : { projectId: frontDraftProjectId }),
+            },
+      ),
+    [activeMode, frontDraft, frontDraftProjectId],
+  );
+  const matchingTodoStart =
+    frontDraft !== undefined && todoStart?.draft === frontDraft ? todoStart : undefined;
+  const draftTodoSourceProp = useMemo(
+    () =>
+      frontDraft === undefined
+        ? undefined
+        : {
+            draft: frontDraft,
+            seed: matchingTodoStart?.seed,
+            current:
+              matchingTodoStart === undefined
+                ? undefined
+                : {
+                    todoId: matchingTodoStart.todoId,
+                    title: matchingTodoStart.title,
+                    listHostId: matchingTodoStart.listHostId,
+                  },
+            canRestore: canRestoreTodoSource,
+            change: changeDraftTodoSource,
+          },
+    [frontDraft, matchingTodoStart, canRestoreTodoSource, changeDraftTodoSource],
+  );
 
   if (controller.status === "loading") {
     return (
@@ -9741,16 +9747,6 @@ function LaunchedShell(
       project === undefined ? rest : { ...rest, [mode]: project.id },
     );
     await controller.openDraftThread(mode, project?.id);
-  }
-
-  function canRestoreTodoSource(source: ComposerStashTodo): boolean {
-    return (
-      todoList.read.status === "ready" &&
-      String(todoList.read.view.hostId) === source.listHostId &&
-      todoList.read.view.todos.some(
-        (todo) => String(todo.id) === source.todoId && todo.state === "open",
-      )
-    );
   }
 
   /**
@@ -11611,7 +11607,9 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
-                          automationEditorCatalog={automationEditorCatalogWithThreads}
+                          {...(automationCatalogSource === undefined
+                            ? {}
+                            : { automationCatalogSource })}
                           availabilityByProject={projectController.availabilityByProject}
                           boundCodeProjectId={controller.boundCodeProjectId}
                           clients={launchedClients}
@@ -11739,14 +11737,9 @@ function LaunchedShell(
                       draftProjectSelection={draftProjectSelection}
                       draftProviderGroups={draftProviderGroups}
                       draftResetRevisions={draftResetRevisions}
-                      {...(pendingSavedDraft === undefined
+                      {...(pendingSavedDraftProp === undefined
                         ? {}
-                        : {
-                            pendingSavedDraft: {
-                              entry: pendingSavedDraft,
-                              onSettled: () => setPendingSavedDraft(undefined),
-                            },
-                          })}
+                        : { pendingSavedDraft: pendingSavedDraftProp })}
                       {...(effectiveDraftModelId === undefined ? {} : { effectiveDraftModelId })}
                       {...(effectiveDraftProviderInstanceId === undefined
                         ? {}
@@ -11764,7 +11757,11 @@ function LaunchedShell(
                         ? {}
                         : { lastSelectedHealthyHostId })}
                       linearClient={linearClient}
-                      machineChanges={machineChanges}
+                      codeNavigationRevision={machineChanges.codeNavigation}
+                      workNavigationRevision={machineChanges.workNavigation}
+                      activeModeNavigationRevision={machineChanges[`${activeMode}Navigation`]}
+                      pendingRequestSettingsKey={pendingRequestSettingsKey}
+                      pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
                       navigation={navigationModel}
                       threadsNeedingYou={threadCounts.needYou}
                       threadsWorking={threadCounts.working}
@@ -11775,36 +11772,9 @@ function LaunchedShell(
                         : { pendingDraftCoordinator })}
                       pendingDraftCoordinatorChoices={pendingDraftCoordinatorChoices}
                       {...(pendingDraftPrompt === undefined ? {} : { pendingDraftPrompt })}
-                      {...(frontDraft === undefined
+                      {...(draftTodoSourceProp === undefined
                         ? {}
-                        : {
-                            draftTodoSource: {
-                              draft: frontDraft,
-                              seed: todoStart?.draft === frontDraft ? todoStart.seed : undefined,
-                              current:
-                                todoStart?.draft === frontDraft
-                                  ? {
-                                      todoId: todoStart.todoId,
-                                      title: todoStart.title,
-                                      listHostId: todoStart.listHostId,
-                                    }
-                                  : undefined,
-                              canRestore: canRestoreTodoSource,
-                              change: (source) =>
-                                setTodoStart(
-                                  source === undefined
-                                    ? undefined
-                                    : {
-                                        ...source,
-                                        mode: activeMode,
-                                        draft: frontDraft,
-                                        ...(frontDraftProjectId === undefined
-                                          ? {}
-                                          : { projectId: frontDraftProjectId }),
-                                      },
-                                ),
-                            },
-                          })}
+                        : { draftTodoSource: draftTodoSourceProp })}
                       {...(pendingIssue === undefined ? {} : { pendingIssue })}
                       {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
                       presentedLayout={controller.presentedLayout}

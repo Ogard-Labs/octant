@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { memo, useCallback, type ReactNode } from "react";
 import {
   renderTextWithPullRequestReferences,
   usePullRequestCatalog,
@@ -20,8 +20,8 @@ export interface ChatRichTextProps {
  * renderer: tracker references reach the tracker over the network on a
  * debounce, while pull request mentions read only what Octant already holds.
  */
-export function ChatRichText(props: ChatRichTextProps) {
-  const { byIdentity } = useTrackerReferenceResolutions(props.body);
+export const ChatRichText = memo(function ChatRichText(props: ChatRichTextProps) {
+  const { byIdentity } = useTrackerReferenceResolutions(props.body, { computeSpans: false });
   const prCatalog = usePullRequestCatalog();
   const prThreadScope = usePullRequestThreadScope();
   // Stable per resolution set so the memoized renderer below can keep its
@@ -34,4 +34,4 @@ export function ChatRichText(props: ChatRichTextProps) {
     [byIdentity, prCatalog, prThreadScope],
   );
   return <Markdown body={props.body} className="chat-rich-text" transformText={transformText} />;
-}
+});

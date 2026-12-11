@@ -99,6 +99,12 @@ export function withoutProviderCitationMarkers(body: string): string {
   return cleaned.replace(/[\uE201\uE202]/g, "");
 }
 
+const FENCED_CODE_LITERAL =
+  /^ {0,3}((`|~)\2{2,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1\2*[ \t]*(?:\n|$)|(?![\s\S]))/gm;
+const INLINE_CODE_LITERAL = /(?<!`)(`+)(?!`)[\s\S]*?\1(?!`)/g;
+const OPEN_TAG_TAIL = /<(?:think|thinking|reasoning)>/gi;
+const OPEN_FENCE_TAIL = /^```(?:reasoning|thinking)[^\n]*\n/gm;
+
 /**
  * Split a host message body into reasoning / tool / markdown parts.
  * Recognizes ```reasoning|thinking fences, ```tool fences, and <thinking>,
@@ -111,14 +117,23 @@ export function parseChatMessageBody(streamed: string): ReadonlyArray<ChatMessag
   const body = withoutOpenFollowUpBlock(withoutProviderCitationMarkers(streamed));
   if (body.length === 0) return [{ kind: "markdown", text: "" }];
 
+  const hasAngle = body.includes("<");
+  const hasBacktickFence = body.includes("```");
+  // Ordinary prose without tags or triple-backtick fences needs no regex scans
+  // or lowercase copies on 60 fps streaming frames.
+  if (!hasAngle && !hasBacktickFence) {
+    const trimmed = body.trim();
+    return [{ kind: "markdown", text: trimmed.length > 0 ? trimmed : body }];
+  }
+
   // Reasoning markers inside code samples are literal source, including an
   // unfinished fenced sample arriving over a live stream.
-  const literalRanges = [
-    ...body.matchAll(
-      /^ {0,3}((`|~)\2{2,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1\2*[ \t]*(?:\n|$)|(?![\s\S]))/gm,
-    ),
-    ...body.matchAll(/(?<!`)(`+)(?!`)[\s\S]*?\1(?!`)/g),
-  ].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+  const hasCodeDelimiter = hasBacktickFence || body.includes("`") || body.includes("~~~");
+  const literalRanges = hasCodeDelimiter
+    ? [...body.matchAll(FENCED_CODE_LITERAL), ...body.matchAll(INLINE_CODE_LITERAL)].map(
+        (match) => ({ start: match.index, end: match.index + match[0].length }),
+      )
+    : [];
   const insideCode = (position: number) =>
     literalRanges.some((range) => position >= range.start && position < range.end);
 
@@ -127,71 +142,75 @@ export function parseChatMessageBody(streamed: string): ReadonlyArray<ChatMessag
   // A part left undefined marks a span the reader never sees.
   const annotated: Array<{ start: number; end: number; part: ChatMessagePart | undefined }> = [];
 
-  const lower = body.toLowerCase();
-  for (const tag of REASONING_TAGS) {
-    for (const span of closedTagSpans(body, lower, tag)) {
-      if (insideCode(span.start)) continue;
-      annotated.push({
-        start: span.start,
-        end: span.end,
-        part: { kind: "reasoning", text: span.text.trim() },
-      });
+  if (hasAngle) {
+    const lower = body.toLowerCase();
+    for (const tag of REASONING_TAGS) {
+      for (const span of closedTagSpans(body, lower, tag)) {
+        if (insideCode(span.start)) continue;
+        annotated.push({
+          start: span.start,
+          end: span.end,
+          part: { kind: "reasoning", text: span.text.trim() },
+        });
+      }
     }
   }
-  for (const match of body.matchAll(FENCE)) {
-    const start = match.index ?? 0;
-    const info = (match[1] ?? "").trim();
-    const code = match[2] ?? "";
-    const lang = info.split(/\s+/)[0]?.toLowerCase() ?? "";
-    if (lang === "reasoning" || lang === "thinking") {
-      annotated.push({
-        start,
-        end: start + match[0].length,
-        part: { kind: "reasoning", text: code.trim() },
-      });
-      continue;
-    }
-    if (lang === FOLLOW_UP_BLOCK_LANGUAGE) {
-      annotated.push({ start, end: start + match[0].length, part: undefined });
-      continue;
-    }
-    if (lang === TURN_DECISION_BLOCK_LANGUAGE) {
-      // The thread reads the ask as words with its numbered options, the same
-      // ones its cards offer; a block the host could not read shows nothing.
-      const decision = readTurnDecisionBlock(code);
-      annotated.push({
-        start,
-        end: start + match[0].length,
-        part:
-          decision === undefined
-            ? undefined
-            : {
-                kind: "markdown",
-                text: [
-                  decision.ask,
-                  "",
-                  ...(decision.why === undefined ? [] : [decision.why, ""]),
-                  ...decision.options.map(
-                    (option, index) =>
-                      `${String(index + 1)}. ${option.label}${option.recommended ? " (recommended)" : ""}${option.detail === undefined ? "" : ` — ${option.detail}`}`,
-                  ),
-                ].join("\n"),
-              },
-      });
-      continue;
-    }
-    if (lang === "tool") {
-      const meta = parseToolMeta(info.slice(lang.length));
-      annotated.push({
-        start,
-        end: start + match[0].length,
-        part: {
-          kind: "tool",
-          name: meta.name,
-          status: meta.status,
-          summary: code.trim(),
-        },
-      });
+  if (hasBacktickFence) {
+    for (const match of body.matchAll(FENCE)) {
+      const start = match.index ?? 0;
+      const info = (match[1] ?? "").trim();
+      const code = match[2] ?? "";
+      const lang = info.split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (lang === "reasoning" || lang === "thinking") {
+        annotated.push({
+          start,
+          end: start + match[0].length,
+          part: { kind: "reasoning", text: code.trim() },
+        });
+        continue;
+      }
+      if (lang === FOLLOW_UP_BLOCK_LANGUAGE) {
+        annotated.push({ start, end: start + match[0].length, part: undefined });
+        continue;
+      }
+      if (lang === TURN_DECISION_BLOCK_LANGUAGE) {
+        // The thread reads the ask as words with its numbered options, the same
+        // ones its cards offer; a block the host could not read shows nothing.
+        const decision = readTurnDecisionBlock(code);
+        annotated.push({
+          start,
+          end: start + match[0].length,
+          part:
+            decision === undefined
+              ? undefined
+              : {
+                  kind: "markdown",
+                  text: [
+                    decision.ask,
+                    "",
+                    ...(decision.why === undefined ? [] : [decision.why, ""]),
+                    ...decision.options.map(
+                      (option, index) =>
+                        `${String(index + 1)}. ${option.label}${option.recommended ? " (recommended)" : ""}${option.detail === undefined ? "" : ` — ${option.detail}`}`,
+                    ),
+                  ].join("\n"),
+                },
+        });
+        continue;
+      }
+      if (lang === "tool") {
+        const meta = parseToolMeta(info.slice(lang.length));
+        annotated.push({
+          start,
+          end: start + match[0].length,
+          part: {
+            kind: "tool",
+            name: meta.name,
+            status: meta.status,
+            summary: code.trim(),
+          },
+        });
+      }
     }
   }
 
@@ -218,15 +237,19 @@ export function parseChatMessageBody(streamed: string): ReadonlyArray<ChatMessag
   // nothing until the block finally closes.
   const tail = body.slice(cursor);
   const tailOpeners = [
-    ...Array.from(tail.matchAll(/<(?:think|thinking|reasoning)>/gi)).filter(
-      (match) => !insideCode(cursor + match.index),
-    ),
-    ...Array.from(tail.matchAll(/^```(?:reasoning|thinking)[^\n]*\n/gm)).filter(
-      (match) =>
-        !literalRanges.some(
-          (range) => range.start < cursor + match.index && cursor + match.index < range.end,
-        ),
-    ),
+    ...(hasAngle
+      ? Array.from(tail.matchAll(OPEN_TAG_TAIL)).filter(
+          (match) => !insideCode(cursor + match.index),
+        )
+      : []),
+    ...(hasBacktickFence
+      ? Array.from(tail.matchAll(OPEN_FENCE_TAIL)).filter(
+          (match) =>
+            !literalRanges.some(
+              (range) => range.start < cursor + match.index && cursor + match.index < range.end,
+            ),
+        )
+      : []),
   ].sort((left, right) => (right.index ?? 0) - (left.index ?? 0));
   const openTail = tailOpeners[0];
   if (openTail !== undefined) {
