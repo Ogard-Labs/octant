@@ -328,6 +328,44 @@ describe("packaged Windows installer port wiring", () => {
     expect(order).toEqual(["verify-authenticode", "stop-host", "launch:/S /relaunch", "quit"]);
   });
 
+  it("defers installation without launching or quitting when work starts during Authenticode verification", async () => {
+    const localAppData = "C:\\Users\\person\\AppData\\Local";
+    const installDir = windowsInstallDirectory(localAppData, "Octant");
+    const bytes = portableExecutable("octant-0.4.0");
+    const memory = memoryFiles();
+    let launched = false;
+    let quitCalled = false;
+    const port = createWindowsInstallerPort({
+      productName: "Octant",
+      executablePath: `${installDir}\\Octant.exe`,
+      environment: { LOCALAPPDATA: localAppData },
+      exists: async (path) =>
+        path.toLowerCase() === `${installDir}\\uninstall octant.exe`.toLowerCase(),
+      files: memory.files,
+      readSignature: async () => SIGNED_BY_OCTANT,
+      beforeLaunch: async () => ({
+        kind: "wait",
+        activeAgentCount: 1,
+        activityUnconfirmed: false,
+      }),
+      launch: async () => {
+        launched = true;
+      },
+      quit: () => {
+        quitCalled = true;
+      },
+    });
+
+    expect(await port.verifyAndRun(bytes, sha256(bytes))).toEqual({
+      kind: "wait",
+      activeAgentCount: 1,
+      activityUnconfirmed: false,
+    });
+    expect(launched).toBe(false);
+    expect(quitCalled).toBe(false);
+    expect(memory.removed).toHaveLength(1);
+  });
+
   it("refuses an unpacked QA archive copy without touching staging files or quitting", async () => {
     const bytes = portableExecutable("octant-0.4.0");
     const memory = memoryFiles();

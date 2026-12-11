@@ -32,6 +32,7 @@ import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -149,6 +150,11 @@ import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import {
+  ComposerDesktopDestination,
+  useThreadDesktopDestination,
+} from "../composer/ComposerDesktopDestination";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
@@ -856,6 +862,7 @@ export interface WorkThreadWorkspaceProps {
   readonly turnClient?: WorkTurnClient;
   readonly requestClient?: WorkRequestClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly mutationClient?: WorkMutationClient;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly threadMentionClient?: ThreadMentionClient;
@@ -1192,6 +1199,7 @@ async function waitForWorkStreamReconnect(signal: AbortSignal, delayMs: number):
 function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceProps {
   const {
     browserAutomationClient: _browser,
+    desktopPaneClient: _desktop,
     extensionClient: _extensions,
     fileMentionClient: _files,
     imageGenerationClient: _images,
@@ -1222,6 +1230,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverWorkProject,
+    autoWake: !readOnly,
+  });
   const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -1350,6 +1362,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const typedScope = threadDraftScope("work", String(props.threadId));
   const currentThreadKeyRef = useRef(String(props.threadId));
   currentThreadKeyRef.current = String(props.threadId);
+  const desktopDestination = useThreadDesktopDestination({
+    client: props.desktopPaneClient,
+    threadId: String(props.threadId),
+    mode: "work",
+    enabled:
+      props.desktopPaneClient !== undefined &&
+      !readOnly &&
+      thread !== undefined &&
+      thread.lifecycle === "active" &&
+      thread.completedAt === undefined,
+  });
   const mentionListId = useId();
   const fileMentionListId = useId();
   const trimmed = prompt.trim();
@@ -2920,6 +2943,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               fileMentionPaths.length === 0 &&
               sideChatReturns.length === 0 &&
               extensionSelections.length === 0 &&
+              desktopDestination.selectionForSend === undefined &&
               continuation.policy !== "text-only";
             const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
             if (currentThreadKeyRef.current !== sendingThreadId) {
@@ -2959,6 +2983,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               ...(sideChatReturns.length === 0 ? {} : { sideChatReturns }),
               fileMentionPaths,
               extensionSelections,
+              ...(desktopDestination.selectionForSend === undefined
+                ? {}
+                : { computerUseDestination: desktopDestination.selectionForSend }),
               ...typedClaimFor(typedScope, promptText),
             },
             (messageId) => {
@@ -2987,6 +3014,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             ? { contextInputPolicy: continuation.policy }
             : {}),
           ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
+          ...(desktopDestination.selectionForSend === undefined
+            ? {}
+            : { computerUseDestination: desktopDestination.selectionForSend }),
           requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
           turnId: pendingTurnId,
@@ -3056,6 +3086,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     [
       continuation.policy,
       composerDraft,
+      desktopDestination.selectionForSend,
       fileMentions,
       images,
       projectId,
@@ -4670,6 +4701,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               // the model's name, the approval control, then the context ring.
               approval: (
                 <>
+                  <ComposerDesktopDestination
+                    disabled={creating || completionLocked}
+                    state={desktopDestination}
+                  />
                   {thread === undefined ? null : (
                     <PermissionModePicker
                       autoSupported={autoSupported}
@@ -4834,6 +4869,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: composerDraft.persistError,
                     },
                   ]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
               connectionLost ||
               (!readOnly && toolCatalogHandoffRequired)

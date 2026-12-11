@@ -293,7 +293,11 @@ import {
   resolveDesktopCredentialBackend,
   type DesktopCredentialBackend,
 } from "./desktopCredentialStore";
-import { browserProfilePartition, ringForVersion } from "@octant/domain";
+import {
+  browserProfilePartition,
+  resolveUpdateInstallReadiness,
+  ringForVersion,
+} from "@octant/domain";
 import { keyringAdvice } from "@octant/domain/keyring-advice";
 import {
   HostIdentitySigningFailure,
@@ -2172,6 +2176,7 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     createDesktopBrowserCredentialFill({ stores: linkedStores, surface: () => browserSurfaceHost }),
     backend.webSearchCredentials,
     backend.threadSecretCredentials,
+    backend.cloudMachineCredentials,
   );
 }
 
@@ -5371,7 +5376,24 @@ export function planHostQuitAfterLastClient(state: {
  * per-user installer so installed executables and native modules are not held
  * open. Separately managed hosts are never stopped here.
  */
-async function stopOwnedHostForWindowsUpdate(): Promise<(() => void) | undefined> {
+async function stopOwnedHostForWindowsUpdate(): Promise<
+  | (() => void)
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
+  | undefined
+> {
+  // Recheck host activity right before stopping: Authenticode verification can
+  // take up to three minutes, during which a new agent turn may have started.
+  const readiness = resolveUpdateInstallReadiness(
+    await workInFlight({
+      refreshActivity: refreshHostActivity,
+      snapshot: hostLifecycle.snapshot,
+    }),
+  );
+  if (readiness.kind === "wait") return readiness;
   disposeKeepAwake();
   disposeDesktopRemoteUpdate();
   if (hostLifecycle.snapshot().ownership === "managed") return undefined;

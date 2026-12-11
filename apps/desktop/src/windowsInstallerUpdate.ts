@@ -52,12 +52,26 @@ export type AuthenticodeVerdict =
 
 export type WindowsInstallerApplyResult =
   | { readonly kind: "launched" }
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
   | { readonly kind: "corrupt" }
   | { readonly kind: "untrusted-publisher"; readonly reason: AuthenticodeRefusal }
   | { readonly kind: "check-unavailable" }
   | { readonly kind: "host-stop-failed" }
   | { readonly kind: "launch-failed" }
   | { readonly kind: "not-installed" };
+
+export type WindowsInstallerBeforeLaunchOutcome =
+  | (() => void)
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
+  | void;
 
 export interface WindowsInstallerPort {
   locate(): Promise<WindowsInstallLocation>;
@@ -191,7 +205,7 @@ export async function runVerifiedInstaller(input: {
    * held open). Returning a release callback lets a spawn failure lift any
    * host-start hold.
    */
-  readonly beforeLaunch?: () => Promise<(() => void) | void>;
+  readonly beforeLaunch?: () => Promise<WindowsInstallerBeforeLaunchOutcome>;
   readonly launch: (path: string, args: ReadonlyArray<string>) => Promise<void>;
 }): Promise<WindowsInstallerApplyResult> {
   if (!hashesMatch(input.bytes, input.expectedSha256) || !isPortableExecutable(input.bytes)) {
@@ -227,9 +241,17 @@ export async function runVerifiedInstaller(input: {
   if (verdict.kind === "refused") {
     return await refuse({ kind: "untrusted-publisher", reason: verdict.reason });
   }
-  let releaseHold: (() => void) | void;
+  let releaseHold: (() => void) | undefined;
   try {
-    releaseHold = await input.beforeLaunch?.();
+    const beforeOutcome = await input.beforeLaunch?.();
+    if (
+      typeof beforeOutcome === "object" &&
+      beforeOutcome !== null &&
+      beforeOutcome.kind === "wait"
+    ) {
+      return await refuse(beforeOutcome);
+    }
+    releaseHold = typeof beforeOutcome === "function" ? beforeOutcome : undefined;
   } catch {
     return await refuse({ kind: "host-stop-failed" });
   }
@@ -375,7 +397,7 @@ export interface WindowsInstallerPortOptions {
   readonly executablePath?: string;
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly publisher?: string;
-  readonly beforeLaunch?: () => Promise<(() => void) | void>;
+  readonly beforeLaunch?: () => Promise<WindowsInstallerBeforeLaunchOutcome>;
   readonly files?: WindowsInstallerFiles;
   readonly readSignature?: (path: string) => Promise<AuthenticodeReport>;
   readonly launch?: (path: string, args: ReadonlyArray<string>) => Promise<void>;

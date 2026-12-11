@@ -1,16 +1,25 @@
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
+import { spawn as nodeSpawn, spawnSync, type SpawnOptions } from "node:child_process";
+import { createServer as createTcpServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessGroupWitnesses } from "../process/nodeOwnedProcessReceipt";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import { ExtensionSupervisor } from "./extensionSupervisor";
+import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { createNodeExtensionProcessPort } from "./nodeExtensionProcessPort";
 
 const receiptDirectories: string[] = [];
 const macosOnly = process.platform === "darwin" ? it : it.skip;
+const linuxBubblewrapOnly =
+  process.platform === "linux" &&
+  (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+    spawnSync("/usr/bin/bwrap", ["--version"]).status === 0)
+    ? it
+    : it.skip;
 
 /** The folders a Seatbelt profile lets its process read, each once. */
 function subpathReads(profile: string): ReadonlyArray<string> {
@@ -616,13 +625,14 @@ describe("node extension process port", () => {
     expect(spawned).toBe(false);
   });
 
-  it("runs an outside driver on Linux without confinement, with its fixed environment, and refuses a Canvas export target there", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-linux-"));
+  it("confines an outside driver, Canvas export worker, and cloud machine worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-driver-linux-"));
     receiptDirectories.push(root);
     const packageRoot = join(root, "package");
-    await mkdir(packageRoot);
-    const temporaryDirectory = join(root, "tmp");
-    await mkdir(temporaryDirectory, { mode: 0o700 });
+    const home = join(root, "home");
+    await Promise.all([packageRoot, home].map((path) => mkdir(path)));
+    const driverTemporary = join(root, "driver-tmp");
+    await mkdir(driverTemporary, { mode: 0o700 });
     const launches: Array<{
       readonly command: string;
       readonly args: ReadonlyArray<string>;
@@ -637,7 +647,9 @@ describe("node extension process port", () => {
       spawn,
       shutdownTimeoutMs: 100,
       platform: "linux",
-      homeDirectory: join(root, "home"),
+      sandboxPath: process.execPath,
+      execOnlyHelperPath: process.execPath,
+      homeDirectory: home,
     });
     const child = await port.start({
       ...startInput,
@@ -649,38 +661,430 @@ describe("node extension process port", () => {
         runtime: "bun",
         instanceId: "instance-a",
         packageRoot,
-        temporaryDirectory,
+        temporaryDirectory: driverTemporary,
       },
     });
     await child.stop();
     expect(launches).toHaveLength(1);
-    expect(launches[0]?.command).toBe(process.execPath);
-    expect(launches[0]?.args).toEqual([join(packageRoot, "main.mjs")]);
+    expect(launches[0]?.command).toBe("/bin/sh");
+    expect(launches[0]?.args[1]).toContain("--seccomp 3");
+    expect(launches[0]?.args).toContain("--unshare-all");
+    expect(launches[0]?.args).not.toContain("--share-net");
+    expect(launches[0]?.args).toContain("--cap-drop");
+    expect(launches[0]?.args).toContain("--remount-ro");
+    expect(launches[0]?.args).toContain("/octant-exec-only");
+    expect(launches[0]?.args).toContain("--exec-only");
+    const unsetIdx = launches[0]?.args.indexOf("--unsetenv") ?? -1;
+    expect(unsetIdx).toBeGreaterThan(-1);
+    expect(launches[0]?.args[unsetIdx + 1]).toBe("PWD");
+    expect(launches[0]?.args).toContain(packageRoot);
+    expect(launches[0]?.args).toContain(driverTemporary);
+    // Shared `/tmp` is remounted read-only so writes stay strictly inside `driverTemporary`.
+    expect(
+      launches[0]?.args.some(
+        (arg, index) => arg === "--remount-ro" && launches[0]?.args[index + 1] === "/tmp",
+      ),
+    ).toBe(true);
     // No inherited variable and no key reaches it; only the fixed set.
-    expect(launches[0]?.env).toMatchObject({
-      HOME: temporaryDirectory,
-      TMPDIR: temporaryDirectory,
+    expect(launches[0]?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: driverTemporary,
+      TMPDIR: driverTemporary,
     });
-    expect(launches[0]?.env).not.toHaveProperty("OCTANT_EXTENSION_ID");
 
-    const exportFolder = join(root, "export-tmp");
-    await mkdir(exportFolder, { mode: 0o700 });
-    await expect(
-      port.start({
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    for (const [kind, stagedName] of [
+      ["canvas-export", "canvas-export-bootstrap.mjs"],
+      ["cloud-machine", "cloud-machine-bootstrap.mjs"],
+    ] as const) {
+      const workerTemporary = join(root, `${kind}-tmp`);
+      await mkdir(workerTemporary, { mode: 0o700 });
+      const workerChild = await port.start({
         ...startInput,
+        args: [worker, join(packageRoot, "target.mjs")],
+        cwd: packageRoot,
         readiness: "spawn",
         sandbox: {
-          kind: "canvas-export",
+          kind,
           runtime: "bun",
-          instanceId: "instance-a",
+          instanceId: `${kind}-1`,
           packageRoot,
-          temporaryDirectory: exportFolder,
-          workerEntryPoint: join(packageRoot, "worker.mjs"),
+          temporaryDirectory: workerTemporary,
+          workerEntryPoint: worker,
+        },
+      });
+      await workerChild.stop();
+      const observed = launches.at(-1);
+      const staged = join(workerTemporary, stagedName);
+      expect(observed?.command).toBe("/bin/sh");
+      expect(observed?.args[1]).toContain("--seccomp 3");
+      expect(observed?.args).toContain("--unshare-all");
+      expect(observed?.args).toContain("/octant-exec-only");
+      expect(observed?.args).toContain("--exec-only");
+      expect(observed?.args).toContain(staged);
+      expect(observed?.args).not.toContain(worker);
+      expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
+    }
+
+    // Missing Bubblewrap runtime or missing exec-only helper fails closed before spawn.
+    for (const badPort of [
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: join(root, "missing-bwrap"),
+        execOnlyHelperPath: process.execPath,
+        homeDirectory: home,
+      }),
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: process.execPath,
+        execOnlyHelperPath: join(root, "missing-exec-only-helper"),
+        homeDirectory: home,
+      }),
+    ]) {
+      const missingTemporary = join(root, `missing-tmp-${Math.random().toString(16).slice(2)}`);
+      await mkdir(missingTemporary, { mode: 0o700 });
+      await expect(
+        badPort.start({
+          ...startInput,
+          args: [join(packageRoot, "main.mjs")],
+          cwd: packageRoot,
+          readiness: "spawn",
+          sandbox: {
+            kind: "outside-driver",
+            runtime: "bun",
+            instanceId: "instance-b",
+            packageRoot,
+            temporaryDirectory: missingTemporary,
+          },
+        }),
+      ).rejects.toThrow("could not be started");
+    }
+    expect(launches).toHaveLength(3);
+  });
+
+  it("constructs offline and Unix-socket-proxied Bubblewrap launches for Linux MCP servers, and rejects mismatched platforms", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-mcp-bwrap-"));
+    receiptDirectories.push(root);
+    const pluginRoot = join(root, "plugin");
+    const pluginData = join(root, "plugin-data");
+    const proxyDir = join(root, "proxy");
+    const home = join(root, "home");
+    await Promise.all([pluginRoot, pluginData, proxyDir, home].map((path) => mkdir(path)));
+    const proxySocket = join(proxyDir, "proxy.sock");
+    const launches: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> = [];
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      launches.push({ command: String(command), args: [...(args ?? [])] });
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const linuxPort = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: process.execPath,
+      homeDirectory: home,
+    });
+    const offline = await linuxPort.start({
+      ...startInput,
+      cwd: pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: {
+          hostId: "local",
+          mode: "code",
+          projectId: null,
+          threadId: "thread-1",
+          providerFamily: "openai-compatible",
+        },
+        allowRead: [pluginRoot, pluginData],
+        allowWrite: [pluginData],
+        allowNetwork: false,
+      },
+    });
+    await offline.stop();
+    expect(launches[0]?.command).toBe(process.execPath);
+    expect(launches[0]?.args).toContain("--unshare-all");
+    expect(launches[0]?.args).not.toContain("--share-net");
+    expect(launches[0]?.args).toContain("--cap-drop");
+    expect(launches[0]?.args).toContain("--ro-bind");
+    expect(launches[0]?.args).toContain(pluginRoot);
+    expect(launches[0]?.args).toContain("--bind");
+    expect(launches[0]?.args).toContain(pluginData);
+
+    const proxied = await linuxPort.start({
+      ...startInput,
+      cwd: pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: {
+          hostId: "local",
+          mode: "code",
+          projectId: null,
+          threadId: "thread-1",
+          providerFamily: "openai-compatible",
+        },
+        allowRead: [pluginRoot, pluginData],
+        allowWrite: [pluginData],
+        allowNetwork: false,
+        egressProxySocketPath: proxySocket,
+      },
+    });
+    await proxied.stop();
+    expect(launches[1]?.args).toContain("--unshare-all");
+    expect(launches[1]?.args).not.toContain("--share-net");
+    expect(launches[1]?.args).toContain(join(proxyDir, "forwarder.cjs"));
+    expect(launches[1]?.args).toContain(proxySocket);
+    expect(launches[1]?.args).toContain(String(LINUX_EGRESS_FORWARDER_PORT));
+
+    // Platform mismatches fail closed before spawn.
+    const macPort = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "darwin",
+      sandboxPath: process.execPath,
+    });
+    await expect(
+      macPort.start({
+        ...startInput,
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot],
+          allowWrite: [pluginData],
+          allowNetwork: false,
         },
       }),
     ).rejects.toThrow("could not be started");
-    expect(launches).toHaveLength(1);
+    await expect(
+      linuxPort.start({
+        ...startInput,
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "macos-seatbelt",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+    expect(launches).toHaveLength(2);
   });
+
+  linuxBubblewrapOnly(
+    "confines an offline Linux MCP server under real Bubblewrap: reads pluginRoot, writes pluginData, denies outside reads, pluginRoot writes, and host loopback",
+    async () => {
+      if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
+      const root = await mkdtemp(join(realpathSync(homedir()), ".octant-bwrap-mcp-test-"));
+      receiptDirectories.push(root);
+      const pluginRoot = join(root, "plugin");
+      const pluginData = join(root, "plugin-data");
+      const secretDir = join(root, "secret");
+      await Promise.all([pluginRoot, pluginData, secretDir].map((path) => mkdir(path)));
+      const allowedFile = join(pluginRoot, "public.txt");
+      const secretFile = join(secretDir, "private.txt");
+      await writeFile(allowedFile, "plugin-ok");
+      await writeFile(secretFile, "host-secret");
+
+      let hostLoopbackHits = 0;
+      const hostListener = createTcpServer((socket) => {
+        hostLoopbackHits += 1;
+        socket.end();
+      });
+      await new Promise<void>((resolve) => hostListener.listen(0, "127.0.0.1", () => resolve()));
+      const hostAddress = hostListener.address();
+      const hostPort =
+        typeof hostAddress === "object" && hostAddress !== null ? hostAddress.port : 0;
+
+      const script = join(pluginRoot, "probe.mjs");
+      await writeFile(
+        script,
+        `
+import { readFileSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
+const attempt = (fn) => { try { fn(); return "allowed"; } catch { return "refused"; } };
+const loopback = await new Promise((resolve) => {
+  const socket = createConnection({ host: "127.0.0.1", port: ${hostPort} });
+  socket.once("connect", () => { socket.destroy(); resolve("allowed"); });
+  socket.once("error", () => resolve("refused"));
+  setTimeout(() => { socket.destroy(); resolve("refused"); }, 2000);
+});
+const result = {
+  readAllowed: attempt(() => readFileSync(${JSON.stringify(allowedFile)}, "utf8")),
+  readSecret: attempt(() => readFileSync(${JSON.stringify(secretFile)}, "utf8")),
+  writeData: attempt(() => writeFileSync(${JSON.stringify(join(pluginData, "state.txt"))}, "ok")),
+  writePlugin: attempt(() => writeFileSync(${JSON.stringify(join(pluginRoot, "planted.txt"))}, "x")),
+  loopback,
+};
+process.stdout.write(JSON.stringify(result) + "\\n");
+`,
+      );
+
+      const port = createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
+      const child = await port.start({
+        ...startInput,
+        args: [script],
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot, pluginData],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+        },
+      });
+      try {
+        const chunks: string[] = [];
+        child.stdout?.setEncoding("utf8");
+        child.stdout?.on("data", (chunk: string) => chunks.push(chunk));
+        const exit = await child.wait;
+        expect(exit.code).toBe(0);
+        expect(JSON.parse(chunks.join("").trim())).toEqual({
+          readAllowed: "allowed",
+          readSecret: "refused",
+          writeData: "allowed",
+          writePlugin: "refused",
+          loopback: "refused",
+        });
+        expect(hostLoopbackHits).toBe(0);
+      } finally {
+        await child.stop().catch(() => undefined);
+        await new Promise<void>((resolve) => hostListener.close(() => resolve()));
+      }
+    },
+  );
+
+  linuxBubblewrapOnly(
+    "tunnels listed hosts through the Unix-socket allow-list proxy inside real Linux Bubblewrap while still blocking disallowed hosts and direct loopback",
+    async () => {
+      if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
+      const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-bwrap-mcp-proxy-"));
+      receiptDirectories.push(root);
+      const pluginRoot = join(root, "plugin");
+      const pluginData = join(root, "plugin-data");
+      await Promise.all([pluginRoot, pluginData].map((path) => mkdir(path)));
+
+      const echo = createTcpServer((socket) =>
+        socket.on("data", (data) => socket.write(`echo:${data.toString()}`)),
+      );
+      await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", () => resolve()));
+      const echoAddress = echo.address();
+      const echoPort =
+        typeof echoAddress === "object" && echoAddress !== null ? echoAddress.port : 0;
+
+      const proxy = await startHostAllowListProxy({
+        allowedHosts: ["*.allowed.example"],
+        transport: "unix-socket",
+        resolve: async () => "127.0.0.1",
+        refuseLocalNetwork: false,
+        upstreamPort: echoPort,
+      });
+      if (proxy.endpoint.kind !== "unix-socket") throw new Error("Expected unix-socket endpoint.");
+
+      const script = join(pluginRoot, "proxy-probe.mjs");
+      await writeFile(
+        script,
+        `
+import { request as httpRequest } from "node:http";
+import { createConnection } from "node:net";
+function connectVia(authority) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: "127.0.0.1", port: ${LINUX_EGRESS_FORWARDER_PORT}, method: "CONNECT", path: authority });
+    req.on("connect", (response, socket) => {
+      socket.write("ping");
+      socket.once("data", (data) => { socket.destroy(); resolve({ status: response.statusCode ?? 0, body: data.toString() }); });
+      socket.once("close", () => resolve({ status: response.statusCode ?? 0, body: "" }));
+    });
+    req.on("response", (response) => resolve({ status: response.statusCode ?? 0, body: "" }));
+    req.on("error", reject);
+    req.end();
+  });
+}
+const directLoopback = await new Promise((resolve) => {
+  const socket = createConnection({ host: "127.0.0.1", port: ${echoPort} });
+  socket.once("connect", () => { socket.destroy(); resolve("allowed"); });
+  socket.once("error", () => resolve("refused"));
+  setTimeout(() => { socket.destroy(); resolve("refused"); }, 2000);
+});
+const allowed = await connectVia("api.allowed.example:443");
+const blocked = await connectVia("evil.other.example:443");
+process.stdout.write(JSON.stringify({ directLoopback, allowed, blocked }) + "\\n");
+`,
+      );
+
+      const port = createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
+      const child = await port.start({
+        ...startInput,
+        args: [script],
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot, pluginData],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+          egressProxySocketPath: proxy.endpoint.path,
+        },
+      });
+      try {
+        const chunks: string[] = [];
+        child.stdout?.setEncoding("utf8");
+        child.stdout?.on("data", (chunk: string) => chunks.push(chunk));
+        const exit = await child.wait;
+        expect(exit.code).toBe(0);
+        expect(JSON.parse(chunks.join("").trim())).toEqual({
+          directLoopback: "refused",
+          allowed: { status: 200, body: "echo:ping" },
+          blocked: { status: 403, body: "" },
+        });
+      } finally {
+        await child.stop().catch(() => undefined);
+        await proxy.stop();
+        await new Promise<void>((resolve) => echo.close(() => resolve()));
+      }
+    },
+  );
 
   it("lets a Homebrew runtime read its own libraries and OpenSSL config, not the rest of the prefix", async () => {
     let profile: string | undefined;

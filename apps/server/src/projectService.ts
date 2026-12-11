@@ -60,6 +60,7 @@ import {
   changeWorkProjectAutoReviewer,
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
+  changeWorkProjectDesktopRecipe,
   changeCodeProjectNewThreadWorkspace,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
@@ -1302,15 +1303,22 @@ export class ProjectService implements ProjectServiceApi {
           project = changeProjectLinearTarget(current, command.linearTarget, timestamp);
           kind = "project-linear-target-changed";
           eventName = "project.linear-target-changed@1";
-        } else if (command.kind === "change-code-project-desktop-recipe") {
+        } else if (
+          command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe"
+        ) {
           const offered = this.#offeredDesktopProviders();
-          const saved = current.type === "code" ? current.desktopRecipe : undefined;
+          const saved =
+            current.type === "code" || current.type === "work" ? current.desktopRecipe : undefined;
           const recipe = desktopRecipeWithKey(command, saved, offered, () =>
             decodeDesktopCredentialRef(this.#uuid().toLowerCase()),
           );
           // The policy judges the recipe before any key is stored, so a
           // refused recipe leaves nothing in the credential store.
-          project = changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
+          project =
+            command.kind === "change-work-project-desktop-recipe"
+              ? changeWorkProjectDesktopRecipe(current, recipe, offered, timestamp)
+              : changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
           if (command.key?.action === "enter" && recipe?.credentialRef !== undefined) {
             const stored = await this.#desktopRecipeKeys?.save(
               recipe.credentialRef,
@@ -1330,8 +1338,14 @@ export class ProjectService implements ProjectServiceApi {
           ) {
             retiredKey = saved.credentialRef;
           }
-          kind = "code-project-desktop-recipe-changed";
-          eventName = "project.code-desktop-recipe-changed@1";
+          kind =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "work-project-desktop-recipe-changed"
+              : "code-project-desktop-recipe-changed";
+          eventName =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "project.work-desktop-recipe-changed@1"
+              : "project.code-desktop-recipe-changed@1";
         } else {
           if (current.type === "chat")
             throw new ProjectServiceError({
@@ -1603,7 +1617,9 @@ export class ProjectService implements ProjectServiceApi {
 function desktopRecipeWithKey(
   command: Extract<
     ReturnType<typeof decodeProjectCommand>,
-    { readonly kind: "change-code-project-desktop-recipe" }
+    {
+      readonly kind: "change-code-project-desktop-recipe" | "change-work-project-desktop-recipe";
+    }
   >,
   saved: DesktopRecipe | undefined,
   offered: ReadonlyArray<LeasableDesktopProvider>,

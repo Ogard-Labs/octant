@@ -1047,8 +1047,17 @@ export function wireProviders(deps: ProvidersDependencies) {
         import.meta.url,
       ),
     );
+    const cloudMachineWorkerEntryPoint = fileURLToPath(
+      new URL(
+        import.meta.url.endsWith(".ts")
+          ? "../cloudMachines/cloudMachineWorker.mjs"
+          : "./cloudMachineWorker.mjs",
+        import.meta.url,
+      ),
+    );
     const extensionPackageStore = new ExtensionPackageStore({
       canvasExportWorkerEntryPoint,
+      cloudMachineWorkerEntryPoint,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
       ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
@@ -3192,6 +3201,14 @@ export function wireProviders(deps: ProvidersDependencies) {
         workerEntryPoint: canvasExportWorkerEntryPoint,
         platform: process.platform,
         ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
+      },
+      cloudMachineWorkerOptions: {
+        store: extensionPackageStore,
+        supervisor:
+          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
+        runtime: outsideDriverRuntime,
+        workerEntryPoint: cloudMachineWorkerEntryPoint,
+        platform: process.platform,
       },
       extensionRoutes,
       providerToolingRoutes,

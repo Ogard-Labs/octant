@@ -299,7 +299,13 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
   }
 
   async function applyWindowsInstaller(): Promise<
-    { readonly kind: "installing" } | { readonly kind: "not-ready" }
+    | { readonly kind: "installing" }
+    | {
+        readonly kind: "wait";
+        readonly activeAgentCount: number;
+        readonly activityUnconfirmed: boolean;
+      }
+    | { readonly kind: "not-ready" }
   > {
     const installer = stagedImage;
     const port = options.windowsInstaller;
@@ -316,6 +322,10 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
       case "launched":
         stagedImage = undefined;
         return { kind: "installing" };
+      case "wait":
+        // Work started while Windows verified the installer: keep the verified
+        // update ready so the person can retry once the active turn finishes.
+        return applied;
       case "corrupt":
         publishWithoutOffer({
           status: "refused",

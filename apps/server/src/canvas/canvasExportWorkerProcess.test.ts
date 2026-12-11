@@ -155,12 +155,20 @@ describe("supervised Canvas export invocations", () => {
     });
     expect(stopped).toHaveBeenCalledTimes(1);
   });
+  it("admits Linux hosts under the same confined worker launch", async () => {
+    const { options, launches, stopped } = harness((_line, send) =>
+      send({ kind: "description", destination: { account: "Linux review" } }),
+    );
+    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toMatchObject({
+      kind: "description",
+      destination: { account: "Linux review" },
+    });
+    expect(launches).toHaveLength(1);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
   it("refuses changed authority and unsupported platforms before a process exists", async () => {
     const { options, launches } = harness(() => undefined);
     expect(await runCanvasExportWorker(options, { ...input, current: () => false })).toEqual({
-      kind: "failed",
-    });
-    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toEqual({
       kind: "failed",
     });
     expect(await runCanvasExportWorker({ ...options, platform: "win32" }, input)).toEqual({

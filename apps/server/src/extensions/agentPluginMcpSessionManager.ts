@@ -2347,7 +2347,10 @@ function supervisedStdioProcessPort(input: {
         proxy =
           input.egressHosts === undefined
             ? undefined
-            : await startHostAllowListProxy({ allowedHosts: input.egressHosts });
+            : await startHostAllowListProxy({
+                allowedHosts: input.egressHosts,
+                ...(input.platform === "linux" ? { transport: "unix-socket" as const } : {}),
+              });
       } catch (error) {
         // No process started, so the one slot and temp folder must not stay taken.
         await removeWindowsTemporaryDirectory();
@@ -2361,6 +2364,39 @@ function supervisedStdioProcessPort(input: {
         : input.platform === "win32"
           ? win32.join(pluginRoot, input.target.configurationEntryPoint)
           : join(pluginRoot, input.target.configurationEntryPoint);
+      const sandbox =
+        input.platform === "win32" && windowsTemporaryDirectory !== undefined
+          ? ({
+              kind: "windows-appcontainer",
+              scope: input.target.scope,
+              allowRead:
+                isContainedPathForPlatform(pluginData, launch.cwd, "win32") ||
+                isContainedPathForPlatform(pluginRoot, launch.cwd, "win32")
+                  ? [pluginRoot]
+                  : [pluginRoot, launch.cwd],
+              allowWrite: [pluginData],
+              temporaryDirectory: windowsTemporaryDirectory,
+              allowNetwork: false,
+            } as const)
+          : input.platform === "linux"
+            ? ({
+                kind: "linux-bubblewrap",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy?.endpoint?.kind === "unix-socket"
+                  ? { egressProxySocketPath: proxy.endpoint.path }
+                  : {}),
+              } as const)
+            : ({
+                kind: "macos-seatbelt",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
+              } as const);
       const runtime: ExtensionRuntimeStartInput = {
         extensionId: input.target.extensionId,
         packageId: input.target.packageId,
@@ -2394,28 +2430,7 @@ function supervisedStdioProcessPort(input: {
         approved: true,
         authority: { kind: "trusted-extension", extensionId: input.target.extensionId },
         readiness: "spawn",
-        sandbox:
-          input.platform === "win32" && windowsTemporaryDirectory !== undefined
-            ? {
-                kind: "windows-appcontainer",
-                scope: input.target.scope,
-                allowRead:
-                  isContainedPathForPlatform(pluginData, launch.cwd, "win32") ||
-                  isContainedPathForPlatform(pluginRoot, launch.cwd, "win32")
-                    ? [pluginRoot]
-                    : [pluginRoot, launch.cwd],
-                allowWrite: [pluginData],
-                temporaryDirectory: windowsTemporaryDirectory,
-                allowNetwork: false,
-              }
-            : {
-                kind: "macos-seatbelt",
-                scope: input.target.scope,
-                allowRead: [pluginRoot, pluginData, launch.cwd],
-                allowWrite: [pluginData],
-                allowNetwork: false,
-                ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
-              },
+        sandbox,
       };
       let started: Awaited<ReturnType<typeof input.supervisor.startInteractive>>;
       try {

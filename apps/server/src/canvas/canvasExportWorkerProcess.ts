@@ -10,6 +10,7 @@ import {
   CanvasExportWorkerMessage,
   CanvasExportWorkerRequest,
 } from "@octant/plugin-api/canvas-export-worker";
+import { isOutsideDriverHostConfined } from "@octant/plugin-host/activation";
 import type { CanvasExportDestination } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportRenderedOutput } from "@octant/contracts/canvas-export";
 import type {
@@ -60,7 +61,7 @@ export async function runCanvasExportWorker(
   const runtime = options.runtime;
   const supervisor = options.supervisor;
   const platformSupported =
-    options.platform === "darwin" ||
+    isOutsideDriverHostConfined(options.platform) ||
     (options.platform === "win32" && options.windowsConfinementAvailable === true);
   if (!platformSupported || supervisor === undefined || runtime === undefined || !input.current())
     return failed;

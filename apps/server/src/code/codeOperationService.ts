@@ -187,7 +187,11 @@ import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoverySer
 import { ReviewFindingServiceError } from "./reviewFindingService";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 
-import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  type ServerTerminalLogin,
+  type ServerTerminalRefusal,
+} from "../serverProjects/serverTerminal";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
 import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
@@ -5160,6 +5164,9 @@ export class CodeOperationService {
         } catch (error) {
           this.#terminalOwners.delete(command.terminalId);
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
+          if (error instanceof ServerTerminalRefusalError) {
+            return this.#failed(command.operationId, "unavailable", error.message);
+          }
           // A host without bubblewrap refuses every terminal. The person can
           // fix that, so they get the reason rather than the generic failure.
           if (

@@ -46,9 +46,16 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import {
   canvasClientFor,
+  externalContentClientFor,
+  type ExternalContentClientSource,
   type RemoteProductClients,
   type RemoteProductPort,
 } from "./remoteProductClients";
+import {
+  OutsideContentProvider,
+  OutsideContentRow,
+  type OutsideContentThread,
+} from "../composer/OutsideContentNotice";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   ComposerStashScopeContext,
@@ -119,20 +126,26 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
   // The host's own person's Canvas controls ride on the Canvas client only for
   // a session that acts as that person; every surface below reads this one.
   const clients = useMemo(() => {
-    const { browserAutomation, ...rest } = rawProps.clients;
+    const { browserAutomation, externalContentHostPerson, ...rest } = rawProps.clients;
     const person = rawProps.actsAsHostPerson === true;
     const baseCanvas = canvasClientFor(rawProps.clients, person);
     const canvas = person
       ? { ...baseCanvas, importHtml: baseCanvas.importHtml ?? rawProps.clients.canvasImportHtml }
       : baseCanvas;
+    const externalContentAllowed = person && rawProps.readOnly !== true;
+    const externalContent = externalContentClientFor(rawProps.clients, externalContentAllowed);
     return {
       ...rest,
       canvas,
       // Captures and Browser prompts are the host's own person's to read and
       // answer; the host refuses the routes to anyone else.
       ...(person && browserAutomation !== undefined ? { browserAutomation } : {}),
+      ...(externalContent === undefined ? {} : { externalContent }),
+      ...(externalContentAllowed && externalContentHostPerson !== undefined
+        ? { externalContentHostPerson }
+        : {}),
     };
-  }, [rawProps.clients, rawProps.actsAsHostPerson]);
+  }, [rawProps.clients, rawProps.actsAsHostPerson, rawProps.readOnly]);
   const props = useMemo(() => ({ ...rawProps, clients }), [rawProps, clients]);
   const replyDetail = useRemoteReplyDetail(
     props.clients.replyDetail,
@@ -481,32 +494,44 @@ function RemoteChatSurface(
       }
     >
       {activeThreadId === undefined ? null : (
-        <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
-          <ChatWorkspace
-            canvasClient={canvasClient}
-            controller={controller}
-            {...serviceOfferProps(props)}
-            {...(props.extensionClient === undefined
-              ? {}
-              : { extensionClient: props.extensionClient })}
-            {...(props.clients.browserAutomation === undefined
-              ? {}
-              : { browserAutomationClient: props.clients.browserAutomation })}
-            narrow
-            readOnly={props.readOnly === true}
-            onOpenCanvas={props.onOpenCanvas}
-            providerGroups={props.providerGroups}
-            {...(props.providerSnapshot === undefined
-              ? {}
-              : { providerSnapshot: props.providerSnapshot })}
-          />
-        </Suspense>
+        <OutsideContentProvider
+          thread={pairedOutsideContentThread({
+            actsAsHostPerson: props.actsAsHostPerson,
+            readOnly: props.readOnly === true,
+            clients: props.clients,
+            mode: "chat",
+            threadId: String(activeThreadId),
+          })}
+        >
+          <OutsideContentRow />
+          <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+            <ChatWorkspace
+              canvasClient={canvasClient}
+              controller={controller}
+              {...serviceOfferProps(props)}
+              {...(props.extensionClient === undefined
+                ? {}
+                : { extensionClient: props.extensionClient })}
+              {...(props.clients.browserAutomation === undefined
+                ? {}
+                : { browserAutomationClient: props.clients.browserAutomation })}
+              narrow
+              readOnly={props.readOnly === true}
+              onOpenCanvas={props.onOpenCanvas}
+              providerGroups={props.providerGroups}
+              {...(props.providerSnapshot === undefined
+                ? {}
+                : { providerSnapshot: props.providerSnapshot })}
+            />
+          </Suspense>
+        </OutsideContentProvider>
       )}
     </RemoteThreadPane>
   );
 }
 
 function RemoteWorkSurface(props: RemoteSurfaceProps) {
+  const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
   const [activeThreadId, setActiveThreadId] = useState<WorkThread["id"] | undefined>(() => {
     if (props.initialThread?.mode === "work")
       return decodeWorkThreadId(props.initialThread.threadId);
@@ -577,39 +602,60 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
       }
     >
       {activeThread === undefined ? null : (
-        <RemoteWorkThreadWithTools
-          browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
-          projectId={activeThread.projectId}
-          threadId={String(activeThread.id)}
+        <OutsideContentProvider
+          thread={pairedOutsideContentThread({
+            actsAsHostPerson: props.actsAsHostPerson,
+            readOnly: props.readOnly === true,
+            clients: props.clients,
+            mode: "work",
+            threadId: String(activeThread.id),
+          })}
         >
-          <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
-            <WorkThreadWorkspace
-              readOnly={props.readOnly === true}
-              key={String(activeThread.id)}
-              {...serviceOfferProps(props)}
-              title={activeThread.title}
-              threadId={activeThread.id}
-              initialThread={activeThread}
-              canvasClient={canvasClient}
-              {...(props.clients.browserAutomation === undefined
-                ? {}
-                : { browserAutomationClient: props.clients.browserAutomation })}
-              onOpenCanvas={props.onOpenCanvas}
-              onOpenCanvasInSidebar={props.onOpenCanvas}
-              canvasOpenLabel="Open Canvas"
-              threadClient={props.clients.workThread}
-              turnClient={props.clients.workTurn}
-              mutationClient={props.clients.workMutation}
-              requestClient={props.clients.workRequest}
-              pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
-              providerGroups={props.providerGroups}
-              {...(props.extensionClient === undefined
-                ? {}
-                : { extensionClient: props.extensionClient })}
-              onThreadUpdated={workNavigation.applyThread}
-            />
-          </Suspense>
-        </RemoteWorkThreadWithTools>
+          <OutsideContentRow />
+          <RemoteWorkThreadWithTools
+            browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
+            desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
+            onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
+            projectId={activeThread.projectId}
+            threadId={String(activeThread.id)}
+          >
+            <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
+              <WorkThreadWorkspace
+                readOnly={props.readOnly === true}
+                key={String(activeThread.id)}
+                {...serviceOfferProps(props)}
+                title={activeThread.title}
+                threadId={activeThread.id}
+                initialThread={activeThread}
+                canvasClient={canvasClient}
+                {...(props.clients.browserAutomation === undefined
+                  ? {}
+                  : { browserAutomationClient: props.clients.browserAutomation })}
+                {...(props.clients.desktop === undefined ||
+                !props.connected ||
+                props.readOnly === true ||
+                desktopOpenedThreadId !== String(activeThread.id)
+                  ? {}
+                  : { desktopPaneClient: props.clients.desktop })}
+                onOpenCanvas={props.onOpenCanvas}
+                onOpenCanvasInSidebar={props.onOpenCanvas}
+                canvasOpenLabel="Open Canvas"
+                threadClient={props.clients.workThread}
+                turnClient={props.clients.workTurn}
+                mutationClient={props.clients.workMutation}
+                requestClient={props.clients.workRequest}
+                pairedThreadSecrets={
+                  props.actsAsHostPerson ? props.clients.threadSecrets : undefined
+                }
+                providerGroups={props.providerGroups}
+                {...(props.extensionClient === undefined
+                  ? {}
+                  : { extensionClient: props.extensionClient })}
+                onThreadUpdated={workNavigation.applyThread}
+              />
+            </Suspense>
+          </RemoteWorkThreadWithTools>
+        </OutsideContentProvider>
       )}
     </RemoteThreadPane>
   );
@@ -621,28 +667,43 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
  */
 function RemoteWorkThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
+  readonly desktopClient?: RemoteProductClients["desktop"];
+  readonly onDesktopOpen?: () => void;
   readonly projectId: ProjectId;
   readonly threadId: string;
   readonly children: ReactNode;
 }) {
   const [browserOpen, setBrowserOpen] = useState(false);
-  if (props.browserClient === undefined) return <>{props.children}</>;
+  if (props.browserClient === undefined && props.desktopClient === undefined) {
+    return <>{props.children}</>;
+  }
   return (
     <>
       <div aria-label="Thread tools" className="remote-thread-tools" role="toolbar">
-        <OctantButton
-          aria-pressed={browserOpen}
-          onClick={() => setBrowserOpen(!browserOpen)}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Browser
-        </OctantButton>
+        {props.browserClient === undefined ? null : (
+          <OctantButton
+            aria-pressed={browserOpen}
+            onClick={() => setBrowserOpen(!browserOpen)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Browser
+          </OctantButton>
+        )}
+        {props.desktopClient === undefined ? null : (
+          <RemoteThreadDesktop
+            client={props.desktopClient}
+            key={props.threadId}
+            mode="work"
+            {...(props.onDesktopOpen === undefined ? {} : { onOpen: props.onDesktopOpen })}
+            threadId={props.threadId}
+          />
+        )}
       </div>
       <div className="remote-code-thread" data-tool={browserOpen ? "open" : "closed"}>
         {props.children}
-        {browserOpen ? (
+        {browserOpen && props.browserClient !== undefined ? (
           <RemoteThreadToolPanel onClose={() => setBrowserOpen(false)} title="Browser">
             <RemoteThreadBrowser
               client={props.browserClient}
@@ -674,6 +735,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly threadSecrets?: RemoteProductClients["threadSecrets"];
+    readonly externalContent?: RemoteProductClients["externalContent"];
+    readonly externalContentHostPerson?: RemoteProductClients["externalContentHostPerson"];
   };
   /**
    * False in a desktop window showing a paired computer's threads: the page's
@@ -729,6 +792,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     if (requestedCode !== undefined) setActiveThreadId(decodeCodeThreadId(requestedCode));
     else if (initialThreadId !== undefined) setActiveThreadId(initialThreadId);
   }, [requestedCode, initialThreadId, initialThreadRequest]);
+  const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
   const [actProjectIds, setActProjectIds] = useState<ReadonlySet<string>>();
   useEffect(() => {
     if (props.actsAsHostPerson || props.readOnly === true || !props.connected) {
@@ -931,7 +995,15 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       }
     >
       {activeThreadId === undefined ? null : (
-        <>
+        <OutsideContentProvider
+          thread={pairedOutsideContentThread({
+            actsAsHostPerson: props.actsAsHostPerson,
+            readOnly: threadReadOnly,
+            clients: props.clients,
+            mode: "code",
+            threadId: String(activeThreadId),
+          })}
+        >
           {watchingActiveThread ? (
             <div className="watching-thread-bar" data-testid="watching-thread-bar" role="status">
               <div className="watching-thread-bar__copy">
@@ -961,6 +1033,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   (checkout) => String(checkout.id) === String(activeThread.checkoutId),
                 ),
               )}
+          <OutsideContentRow />
           {activeThread === undefined ? null : (
             <RemoteCoordinatorProposals
               actsAsHostPerson={props.actsAsHostPerson && !threadReadOnly}
@@ -974,6 +1047,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               key={activeThread.id}
               threadId={activeThread.id}
               client={props.clients.desktop}
+              onOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
             />
           )}
           {activeThread === undefined ? null : (
@@ -1019,6 +1093,12 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(props.clients.desktop === undefined ||
+              !props.connected ||
+              threadReadOnly ||
+              desktopOpenedThreadId !== String(activeThreadId)
+                ? {}
+                : { desktopPaneClient: props.clients.desktop })}
               {...serviceOfferProps(props)}
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}
@@ -1099,29 +1179,56 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               </RemoteThreadToolPanel>
             ) : null}
           </div>
-        </>
+        </OutsideContentProvider>
       )}
     </RemoteThreadPane>
   );
 }
 
 function RemoteThreadDesktop(props: {
-  readonly threadId: CodeThreadId;
+  readonly threadId: string;
+  readonly mode?: "code" | "work";
   readonly client: NonNullable<RemoteProductClients["desktop"]>;
+  readonly onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <OctantButton aria-expanded={open} onClick={() => setOpen(!open)} variant="outline" size="sm">
+      <OctantButton
+        aria-expanded={open}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next) props.onOpen?.();
+        }}
+        variant="outline"
+        size="sm"
+      >
         Desktop
       </OctantButton>
       {open && (
         <Suspense fallback={<p role="status">Opening desktop…</p>}>
-          <RemoteDesktopPane threadId={props.threadId} client={props.client} />
+          <RemoteDesktopPane
+            client={props.client}
+            {...(props.mode === undefined ? {} : { mode: props.mode })}
+            threadId={props.threadId}
+          />
         </Suspense>
       )}
     </>
   );
+}
+
+function pairedOutsideContentThread(input: {
+  readonly actsAsHostPerson: boolean;
+  readonly readOnly: boolean;
+  readonly clients: ExternalContentClientSource;
+  readonly mode: OctantMode;
+  readonly threadId: string;
+}): OutsideContentThread | undefined {
+  const client = externalContentClientFor(input.clients, input.actsAsHostPerson && !input.readOnly);
+  if (client === undefined || !client.externalContentAvailable) return undefined;
+  return { client, mode: input.mode, threadId: input.threadId };
 }
 
 function serviceOfferProps({

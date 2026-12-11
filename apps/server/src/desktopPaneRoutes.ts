@@ -6,6 +6,7 @@ import {
   decodeProjectId,
   decodeDesktopLeaseId,
   type DesktopLeaseId,
+  type DesktopLeaseMode,
   type HostDisplayScope,
   type HostDisplayRequest,
   type HostDisplayAnswer,
@@ -35,7 +36,7 @@ export interface DesktopPaneRouteDependencies {
     request: HostDisplayRequest,
     signal: AbortSignal,
   ) => Promise<HostDisplayAnswer>;
-  readonly mayUseHostDisplay?: (threadId: string) => boolean;
+  readonly mayUseHostDisplay?: (threadId: string, mode?: DesktopLeaseMode) => boolean;
   readonly previews?: (
     caller: DesktopLeaseCaller & {
       readonly leaseId: DesktopLeaseId;
@@ -146,7 +147,7 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
       if (url.pathname === FRAME_PATH) {
         const frameRequest = decodeDesktopFrameRequest(body);
         const answered = await dependencies.service.frame({
-          ...callerFor(frameRequest.threadId, actor, scopeId),
+          ...callerFor(frameRequest.threadId, frameRequest.mode ?? "code", actor, scopeId),
           leaseId: frameRequest.leaseId,
           viewId: frameRequest.viewId,
         });
@@ -174,20 +175,21 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
         principal.kind === "remote-device" && principalActsAsHostPerson(principal);
       switch (paneRequest.kind) {
         case "host-display": {
+          const mode = paneRequest.mode ?? "code";
           if (
             !personPaired ||
             dependencies.hostDisplay === undefined ||
-            dependencies.mayUseHostDisplay?.(paneRequest.threadId) !== true
+            dependencies.mayUseHostDisplay?.(paneRequest.threadId, mode) !== true
           )
             return encoded({ status: "refused", reason: "not-permitted" }, origin);
           const access = await dependencies.service.overview(
-            callerFor(paneRequest.threadId, actor, scopeId),
+            callerFor(paneRequest.threadId, mode, actor, scopeId),
           );
           if (access.status !== "overview") return encoded(access, origin);
           if (
             principal.kind !== "remote-device" ||
             !current() ||
-            !dependencies.mayUseHostDisplay(paneRequest.threadId)
+            !dependencies.mayUseHostDisplay(paneRequest.threadId, mode)
           )
             return encoded({ status: "refused", reason: "not-permitted" }, origin);
           const result = await dependencies.hostDisplay(
@@ -200,22 +202,23 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
             lifetime,
           );
           return encoded(
-            current() && dependencies.mayUseHostDisplay(paneRequest.threadId)
+            current() && dependencies.mayUseHostDisplay(paneRequest.threadId, mode)
               ? result
               : { status: "refused", reason: "not-permitted" },
             origin,
           );
         }
         case "overview": {
+          const mode = paneRequest.mode ?? "code";
           const result = await dependencies.service.overview(
-            callerFor(paneRequest.threadId, actor, scopeId),
+            callerFor(paneRequest.threadId, mode, actor, scopeId),
           );
           return encoded(
             result.status === "overview" &&
               personPaired &&
               dependencies.hostDisplay !== undefined &&
               current() &&
-              dependencies.mayUseHostDisplay?.(paneRequest.threadId) === true
+              dependencies.mayUseHostDisplay?.(paneRequest.threadId, mode) === true
               ? { ...result, hostDisplay: true }
               : result,
             origin,
@@ -230,7 +233,7 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
               ? { status: "preview-refused", reason: "not-permitted" }
               : await dependencies.previews(
                   {
-                    ...callerFor(paneRequest.threadId, actor, scopeId),
+                    ...callerFor(paneRequest.threadId, paneRequest.mode ?? "code", actor, scopeId),
                     leaseId: decodeDesktopLeaseId(paneRequest.leaseId),
                     ...(personPaired ? { personPairedDevice: true } : {}),
                   },
@@ -307,7 +310,7 @@ async function answer(
       },
     });
   }
-  const caller = callerFor(request.threadId, actor, scopeId);
+  const caller = callerFor(request.threadId, request.mode ?? "code", actor, scopeId);
   switch (request.kind) {
     case "acquire":
       return service.acquire({
@@ -345,9 +348,14 @@ async function answer(
   }
 }
 
-/** The Desktop tab is a Code thread's; Work threads do not lease yet. */
-function callerFor(threadId: string, actor: EventActor, scopeId: string): DesktopLeaseCaller {
-  return { owner: { mode: "code", threadId }, actor, scopeId };
+/** The Desktop tab belongs to either a Code or Work thread. */
+function callerFor(
+  threadId: string,
+  mode: DesktopLeaseMode,
+  actor: EventActor,
+  scopeId: string,
+): DesktopLeaseCaller {
+  return { owner: { mode, threadId }, actor, scopeId };
 }
 
 /**
