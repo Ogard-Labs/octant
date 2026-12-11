@@ -52,6 +52,8 @@ interface StoredHostLogEntry extends HostLogEntry {
 
 interface CachedHostLogState {
   readonly fileIdentity: string;
+  /** True only when the on-disk file is under cap and ends at a newline boundary. */
+  readonly appendSafe: boolean;
   readonly entries: StoredHostLogEntry[];
   readonly lines: string[];
   readonly lineBytes: number[];
@@ -121,13 +123,14 @@ export class BoundedHostLogStore {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await assertOwnerOnlyDirectory(directory, this.#uid);
     // Incremental append fast-path when the existing log is still under its
-    // entry/byte caps and untouched since #loadState(), avoiding a full rewrite
-    // + temp file + rename on every log entry.
-    if (!trimmed && !overByteLimit && state.fileIdentity !== "") {
+    // entry/byte caps, ends on a clean newline boundary, and is untouched
+    // since #loadState(), avoiding a full rewrite + temp file + rename.
+    if (!trimmed && !overByteLimit && state.fileIdentity !== "" && state.appendSafe) {
       const appendedIdentity = await this.#tryAppendLine(encoded, state.fileIdentity);
       if (appendedIdentity !== undefined) {
         this.#cache = {
           fileIdentity: appendedIdentity,
+          appendSafe: true,
           entries,
           lines,
           lineBytes,
@@ -155,6 +158,7 @@ export class BoundedHostLogStore {
     ) {
       this.#cache = {
         fileIdentity: fileIdentityOf(metadata),
+        appendSafe: true,
         entries,
         lines,
         lineBytes,
@@ -248,7 +252,9 @@ export class BoundedHostLogStore {
       if (error instanceof HostLogStoreError) throw error;
       throw new HostLogStoreError("Service log could not be read.");
     }
-    if (Buffer.byteLength(raw) > MAX_LOG_BYTES) raw = raw.slice(-MAX_LOG_BYTES);
+    const wasOversized = Buffer.byteLength(raw) > MAX_LOG_BYTES;
+    const appendSafe = !wasOversized && (raw.length === 0 || raw.endsWith("\n"));
+    if (wasOversized) raw = raw.slice(-MAX_LOG_BYTES);
     const entries: StoredHostLogEntry[] = [];
     const lines: string[] = [];
     const lineBytes: number[] = [];
@@ -275,7 +281,14 @@ export class BoundedHostLogStore {
         // expose unbounded/raw service output to a caller.
       }
     }
-    const state: CachedHostLogState = { fileIdentity, entries, lines, lineBytes, totalBytes };
+    const state: CachedHostLogState = {
+      fileIdentity,
+      appendSafe,
+      entries,
+      lines,
+      lineBytes,
+      totalBytes,
+    };
     if (this.#privateFile === undefined) {
       this.#cache = state;
     }
@@ -284,7 +297,14 @@ export class BoundedHostLogStore {
 }
 
 function emptyLogState(): CachedHostLogState {
-  return { fileIdentity: "", entries: [], lines: [], lineBytes: [], totalBytes: 0 };
+  return {
+    fileIdentity: "",
+    appendSafe: true,
+    entries: [],
+    lines: [],
+    lineBytes: [],
+    totalBytes: 0,
+  };
 }
 
 function fileIdentityOf(metadata: {
