@@ -270,6 +270,7 @@ export function NewThreadProvider(props: {
     createChat,
   } = usePlacement({ fallbackToFirstHost: false });
   const canStartScratchWork =
+    standing !== undefined &&
     standing !== RESTRICTED_REMOTE_SESSION &&
     standing.actsAsHostPerson &&
     standing.accessLevel !== "read-only";

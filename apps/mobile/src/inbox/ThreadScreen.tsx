@@ -400,10 +400,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [canvasesOpen, setCanvasesOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
   const threadProject =
-    selected === undefined || routinesProjectId === undefined
+    selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
       ? undefined
       : projectFor(selected.hostId, routinesProjectId);
-  const threadIsScratch = selected !== undefined && isScratchProject(selected);
+  const threadIsScratch =
+    selected !== undefined && typeof isScratchProject === "function" && isScratchProject(selected);
   const threadTools = useMemo(
     () =>
       listMobileThreadTools({

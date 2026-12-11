@@ -126,10 +126,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const transport = transports.find((entry) => entry.hostId === row.hostId);
   const project = projectName(row);
   const scratchProject =
-    row.projectId !== undefined && isScratchProject(row)
+    row.projectId !== undefined &&
+    typeof isScratchProject === "function" &&
+    isScratchProject(row) &&
+    typeof projectFor === "function"
       ? projectFor(row.hostId, row.projectId)
       : undefined;
-  const hostStanding = lastStanding(row.hostId);
+  const hostStanding = typeof lastStanding === "function" ? lastStanding(row.hostId) : undefined;
   const canPromoteScratch =
     scratchProject !== undefined &&
     transport !== undefined &&

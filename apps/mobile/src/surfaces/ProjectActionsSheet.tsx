@@ -117,7 +117,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
     };
   }, [canRun, projectId, props.initialActions, resetRun, transport, visible]);
 
-  const threadScope =
+  const resolveThreadScope = () =>
     codeThread !== undefined
       ? {
           thread: {
@@ -144,7 +144,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         kind: "preview-action",
         projectId: decodeProjectId(projectId),
         actionId: action.id,
-        ...threadScope,
+        ...resolveThreadScope(),
       });
       if (result.kind === "project-action-preview") {
         setPreview(result);
