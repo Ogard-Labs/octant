@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import {
   decodeProviderFailure,
   decodeProviderModelId,
@@ -178,8 +177,4 @@ export function makeOhMyPiDriver(options: OhMyPiDriverOptions): ProviderDriver {
         ),
       ),
   };
-}
-
-export function ohMyPiHomeForInstance(dataDirectory: string, instanceId: string): string {
-  return join(dataDirectory, "providers", "oh-my-pi", instanceId);
 }

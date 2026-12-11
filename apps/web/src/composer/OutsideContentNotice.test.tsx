@@ -107,7 +107,11 @@ const environmentRow = (hidden = false) =>
 async function openReview() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Review" }));
-  return screen.findByRole("dialog", { name: "Outside content in this thread" });
+  return screen.findByRole(
+    "dialog",
+    { name: "Outside content in this thread" },
+    { timeout: 5_000 },
+  );
 }
 
 describe("outside content notice", () => {
@@ -153,8 +157,13 @@ describe("outside content notice", () => {
       "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.",
     );
     await userEvent.setup().click(mark);
+    // ReviewOutsideContentDialog is React.lazy and can exceed Testing Library's 1s default on first import.
     expect(
-      await screen.findByRole("dialog", { name: "Outside content in this thread" }),
+      await screen.findByRole(
+        "dialog",
+        { name: "Outside content in this thread" },
+        { timeout: 5_000 },
+      ),
     ).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
