@@ -153,6 +153,7 @@ import {
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
 import { groupThreadsByProject, nestFollowUpThreads } from "./projectThreadGrouping";
+import { listedProjects } from "./scratchProject";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { lineageParentTitle } from "./threadLineage";
 import {
@@ -499,9 +500,16 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   const unfiledThreadsId = useId();
   const unfiledExpanded = !unfiledCollapsed;
   const onSelectThread = props.onSelectThread;
+  // Scratch-folder Work Projects are never shown as Project rows; omitting them
+  // here lets their threads group cleanly under the single No Project row.
+  const listedActiveProjects = useMemo(() => listedProjects(props.projects), [props.projects]);
+  const listedArchivedProjects = useMemo(
+    () => listedProjects(props.archivedProjects),
+    [props.archivedProjects],
+  );
   const projectNames = useMemo(
-    () => new Map(props.projects.map((project) => [String(project.id), project.name])),
-    [props.projects],
+    () => new Map(listedActiveProjects.map((project) => [String(project.id), project.name])),
+    [listedActiveProjects],
   );
   /** Resolves the Project name shown in a thread row's hover info card. */
   const projectNameForThread = (thread: ChatThreadNavigationItem): string =>
@@ -550,7 +558,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   const projectCandidates =
     props.projectViewsEnabled === true && projectViewState !== undefined
       ? filterProjectsForView(
-          [...props.projects, ...props.archivedProjects].map((project) => ({
+          [...listedActiveProjects, ...listedArchivedProjects].map((project) => ({
             ...project,
             id: String(project.id),
           })),
@@ -558,20 +566,23 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           allProjectsPreferences,
           props.projectViewEnvironments,
         ).flatMap((visible) => {
-          const match = [...props.projects, ...props.archivedProjects].find(
+          const match = [...listedActiveProjects, ...listedArchivedProjects].find(
             (project) => String(project.id) === visible.id,
           );
           return match === undefined ? [] : [match];
         })
-      : props.projects;
+      : listedActiveProjects;
   const visibleProjects =
     currentFilters === undefined
       ? projectCandidates
       : sortProjectsForView(projectCandidates, currentFilters.sorting, timeFilteredThreads ?? []);
   const visibleProjectIds = new Set(visibleProjects.map((project) => String(project.id)));
-  // A thread filed in no Project (a Chat started without one, a Code thread
-  // in the default folder) belongs to no view but All Projects, which keeps it
-  // under No Project rather than hiding it because no Project names it.
+  const knownListedProjectIds = new Set(
+    [...listedActiveProjects, ...listedArchivedProjects].map((project) => String(project.id)),
+  );
+  // A thread filed in no Project (a Chat started without one, a Work thread in
+  // a scratch folder, or a thread whose Project is unlisted) belongs to no view
+  // but All Projects, which keeps it under No Project rather than hiding it.
   const allProjectsView = projectViewState?.activeViewId === ALL_CODE_PROJECTS_VIEW_ID;
   // The sidebar's search looks where the list looks. Reported by value, so a
   // render that rebuilt the same Projects asks for no new search.
@@ -593,7 +604,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     currentFilters === undefined || timeFilteredThreads === undefined
       ? timeFilteredThreads
       : timeFilteredThreads.filter((thread) =>
-          thread.projectId === undefined
+          thread.projectId === undefined || !knownListedProjectIds.has(String(thread.projectId))
             ? allProjectsView
             : visibleProjectIds.has(String(thread.projectId)),
         );
@@ -608,10 +619,10 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   // no way back.
   const showListSwitch =
     nestThreads &&
-    (props.projects.length > 0 || (threads?.length ?? 0) > 0 || arrangement === "activity");
+    (listedActiveProjects.length > 0 || (threads?.length ?? 0) > 0 || arrangement === "activity");
   const threadsByProject =
     threads !== undefined && props.onSelectThread !== undefined
-      ? groupThreadsByProject(threads, props.projects)
+      ? groupThreadsByProject(threads, listedActiveProjects)
       : undefined;
   const unfiled = threadsByProject?.unfiled ?? [];
   // Unfiled Chat threads skip ProjectThreadList, so they take the same
@@ -766,7 +777,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     return (
       <ProjectGroup
         key={label}
-        allProjects={props.projects}
+        allProjects={listedActiveProjects}
         {...(props.activeProjectId === undefined ? {} : { activeProjectId: props.activeProjectId })}
         {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
         {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
@@ -975,12 +986,12 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   const listTools =
     (props.projectViewsEnabled === true &&
       projectViewState !== undefined &&
-      props.projects.length > 0) ||
+      listedActiveProjects.length > 0) ||
     showListSwitch ? (
       <div className="project-nav__toolbar">
         {props.projectViewsEnabled === true &&
         projectViewState !== undefined &&
-        props.projects.length > 0 ? (
+        listedActiveProjects.length > 0 ? (
           <CodeProjectViewSwitcher
             onCreate={() => setProjectViewEditor({ mode: "create" })}
             onDelete={(viewId) =>
@@ -1004,7 +1015,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
               : { onPresentationChange: props.onProjectViewSwitcherPresentationChange })}
             projectCountFor={(viewId) =>
               visibleCodeProjects(
-                props.projects.map((project) => ({ ...project, id: String(project.id) })),
+                listedActiveProjects.map((project) => ({ ...project, id: String(project.id) })),
                 { ...projectViewState, activeViewId: viewId },
               ).length
             }
@@ -1018,7 +1029,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         !(
           props.projectViewsEnabled === true &&
           projectViewState !== undefined &&
-          props.projects.length > 0
+          listedActiveProjects.length > 0
         ) ? (
           <ThreadListViewMenu
             arrangement={arrangement}
@@ -1061,7 +1072,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                     );
                     setProjectViewEditor(undefined);
                   }}
-                  projects={props.projects}
+                  projects={listedActiveProjects}
                   {...(editingView === undefined ? {} : { view: editingView })}
                 />
               )}
@@ -1132,7 +1143,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                 the empty affordance — and the Code-mode hint — would disappear.
                 A saved view can hide every Project while the mode still has
                 some; that is not "No Projects yet." */}
-                {viewGrouping === "project" || props.projects.length === 0
+                {viewGrouping === "project" || listedActiveProjects.length === 0
                   ? [
                       renderProjectGroup("Pinned", pinned),
                       renderProjectGroup("Projects", ordinary, {
@@ -1199,17 +1210,17 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
               ? null
               : renderShelf(settledShelf)}
             {(currentFilters === undefined || currentFilters.lifecycle === "active") &&
-            props.archivedProjects.length > 0 ? (
+            listedArchivedProjects.length > 0 ? (
               <OctantCollapsible
                 className="project-archive"
                 summary={
                   <>
                     <span className="project-archive__label">Archive</span>
-                    <span>{props.archivedProjects.length}</span>
+                    <span>{listedArchivedProjects.length}</span>
                   </>
                 }
               >
-                {props.archivedProjects.map((project) => (
+                {listedArchivedProjects.map((project) => (
                   <div className="project-row project-row--archived" key={project.id}>
                     <span className="project-row__archived-name">{project.name}</span>
                     <OctantButton

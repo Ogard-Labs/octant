@@ -5860,12 +5860,14 @@ the strong divider role there and while it is dragged. The terminal's thumb
 hides at rest even where the system keeps scrollbars on screen. And the
 terminal keeps its engine's 14px lane clear of text, where a pane's text
 runs under a floating thumb: the one option that narrows that lane stops the
-terminal opening where a canvas is refused. A fourth is not built: under
-forced colours a pane's scrollbar falls back to the system's, and theirs
-keeps the theme's roles. The measurements are in
-`apps/web/src/code/scrollbarTreatment.ts`; the two rules that shape the
-thumb where no option exists are in `styles/code.css` and name the library
-classes they hold on.
+terminal opening where a canvas is refused. Under forced colours,
+`styles/code.css` overrides both libraries' theme slider rules with system
+palette colours (`CanvasText` at rest and `Highlight` on hover and drag, with
+`forced-color-adjust: none`) so their thumbs stay distinguishable alongside a
+plain pane's system scrollbar. The measurements are in
+`apps/web/src/code/scrollbarTreatment.ts`; the rules that shape and colour the
+thumb where no library option exists are in `styles/code.css` and name the
+library classes they hold on.
 
 ### Keybinding conflicts
 

@@ -46,7 +46,7 @@ describe("hub member senders", () => {
   it("authenticates a spoke sender with its key-bound readThreads grant while hub role is off", () => {
     const senders = createHubMemberSenders({
       hub: {
-        status: () => ({ enabled: false }),
+        status: () => ({ enabled: false, alerts: [] }),
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,
@@ -119,7 +119,7 @@ describe("hub member senders", () => {
   it("answers only as the hub once its hub role is on, ignoring stale spoke links", () => {
     const senders = createHubMemberSenders({
       hub: {
-        status: () => ({ enabled: true }),
+        status: () => ({ enabled: true, alerts: [] }),
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,

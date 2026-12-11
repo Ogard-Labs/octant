@@ -643,6 +643,9 @@ export async function startHubTestHost(input: {
     onWindowAdmitted: (device) => {
       pairedDeviceAlerts.raise(device);
     },
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
+    },
     now: Date.now,
   });
   const spoke = new SpokeLinkService({
@@ -689,6 +692,9 @@ export async function startHubTestHost(input: {
     transport: input.failoverTransport?.(transport) ?? transport,
     spoke,
     record: (change) => records.push(change),
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
+    },
     now: Date.now,
     ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
     noteHubWakeGeneration: (generation) => spokeWake.noteHubWakeGeneration(generation),

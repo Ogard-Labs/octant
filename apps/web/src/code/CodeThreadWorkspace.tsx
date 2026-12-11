@@ -157,6 +157,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { CodeCheckoutBar } from "./CodeCheckoutBar";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCodeThreadProviderGroups } from "./composer/serverCodeComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
@@ -547,6 +548,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // one, reads the sentence and nothing more.
   const hostWorktreeCleanup = view?.worktreeCleanup;
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverProject,
+    autoWake: mayRestoreWorktree,
+  });
   const { worktreePort: sessionWorktreePort } = props;
   const worktreeClient = useMemo(
     () =>
@@ -2446,6 +2451,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             text: props.controller.errorMessage,
           },
         ]),
+    ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
     ...threadNotices,
   ];
 

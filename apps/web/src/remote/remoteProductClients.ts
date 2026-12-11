@@ -40,6 +40,11 @@ import {
   createBrowserAutomationClient,
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
+import {
+  ContextClientFailure,
+  createContextClient,
+  type ContextClient,
+} from "@octant/client-runtime/context-client";
 import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
 import {
   createThreadImageResults,
@@ -188,6 +193,45 @@ export function canvasClientFor(
   return { ...clients.canvas, ...clients.canvasHostPerson };
 }
 
+function disableExternalContent(client: ContextClient): ContextClient {
+  const unavailable = () =>
+    Promise.reject(
+      new ContextClientFailure(
+        "unavailable",
+        "A thread's outside content is reviewed only by this computer's own person.",
+      ),
+    );
+  return {
+    ...client,
+    externalContentAvailable: false,
+    readExternalContent: unavailable,
+    clearExternalContent: unavailable,
+  };
+}
+
+export interface ExternalContentClientSource {
+  readonly externalContent?: ContextClient | undefined;
+  readonly externalContentHostPerson?: ContextClient | undefined;
+}
+
+/**
+ * The outside-content client a session is offered: enabled only when the host
+ * says this browser acts as its own person (`actsAsHostPerson === true`). Any
+ * other session receives a client with `externalContentAvailable: false` that
+ * sends no request; the host enforces the same rule server-side.
+ */
+export function externalContentClientFor(
+  clients: ExternalContentClientSource,
+  actsAsHostPerson: boolean,
+): ContextClient | undefined {
+  if (!actsAsHostPerson) {
+    const base = clients.externalContent;
+    if (base === undefined) return undefined;
+    return base.externalContentAvailable ? disableExternalContent(base) : base;
+  }
+  return clients.externalContentHostPerson ?? clients.externalContent;
+}
+
 export interface RemoteProductClients {
   readonly conversationInputs?: ConversationInputClient;
   readonly serviceOffers?: ServiceOfferClient;
@@ -264,6 +308,19 @@ export interface RemoteProductClients {
    * session. The client is built where it is used, so a first load carries none.
    */
   readonly threadSecrets?: PairedThreadSecretsPort;
+  /**
+   * Reads and clears a thread's outside-content mark over the session.
+   * Kept unavailable (`externalContentAvailable: false`) on the base client;
+   * `externalContentClientFor(clients, actsAsHostPerson)` opens it only for a
+   * session that acts as the host's person. The host refuses any other session
+   * regardless.
+   */
+  readonly externalContent?: ContextClient;
+  /**
+   * The host-person outside-content client (`externalContentAvailable: true`),
+   * offered only through `externalContentClientFor(clients, true)`.
+   */
+  readonly externalContentHostPerson?: ContextClient;
 }
 
 // The Work and Code clients refuse a non-loopback base URL because the window
@@ -457,6 +514,8 @@ export function createRemoteProductClients(
     projectTerminal: createProjectTerminalClient(port),
     projectBrowser: createProjectBrowserClient(port),
     threadSecrets: port,
+    externalContent: createContextClient({ ...port, externalContentAvailable: false }),
+    externalContentHostPerson: createContextClient({ ...port, externalContentAvailable: true }),
     // Listing what a server serves is a window-on-this-computer read the remote
     // gateway refuses, so a paired browser is not offered it.
     serverProjects: withoutServerListeners(serverProjects),
