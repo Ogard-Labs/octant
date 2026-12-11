@@ -51,6 +51,10 @@
   --octant-surface-selected: #2c2c2c;
   --octant-surface-raised: #232323;
   --octant-surface-inset: #111111;
+  /* Deeper obsidian surface for embedded developer instruments (Terminal,
+     Browser stage, Device stage) so tools stand apart from the reading canvas. */
+  --octant-instrument-well: #080808;
+  --octant-terminal-well: #080808;
   /* Derived roles the theme engine does not persist. A soft hairline is the
      border mixed toward the surface it sits on; a card is the workspace in
      light (white on the grey well) and the floating step in dark, where a
@@ -232,6 +236,8 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-purple: #5b4bb0;
   --octant-palette-pink: #b3356e;
   --octant-surface-inset: #f2f2f1;
+  --octant-instrument-well: var(--octant-surface-inset);
+  --octant-terminal-well: var(--octant-workspace);
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */

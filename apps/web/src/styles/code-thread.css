@@ -222,14 +222,14 @@
 
 /* What changed while a turn ran. A work product, so it is the one card
    in a transcript whose replies are bare prose: a hairline ring on the card
-   fill, no lift. Rows carry no borders; the counts are the only hue, the same
-   diff ink the checkout strip uses. */
+   fill, no lift. Rows carry no borders; file-type glyphs under Colour and the
+   diff counts are the only hue. */
 .code-turn-files {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
   margin-top: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-1) var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
   background: var(--octant-card, var(--octant-workspace));
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-md);
@@ -237,10 +237,18 @@
 
 .code-turn-files__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-2) var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.code-turn-files__head-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 .code-turn-files__title {
@@ -297,9 +305,47 @@
   font-size: var(--oct-text-detail);
 }
 
+.code-turn-files__row:hover {
+  background: var(--oct-wash-hover);
+}
+
+.code-turn-files__icon {
+  flex: none;
+  color: var(--oct-muted);
+}
+
+/* Under Colour, edited-file glyphs match the Files explorer's semantic hues
+   paired with each kind's shape; under Mono and Increased contrast they stay
+   muted ink. */
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="typescript"],
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="document"] {
+  color: var(--octant-palette-blue, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="javascript"] {
+  color: var(--octant-palette-yellow, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="data"],
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="git"] {
+  color: var(--octant-palette-orange, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="style"] {
+  color: var(--octant-palette-purple, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="image"] {
+  color: var(--octant-palette-pink, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="shell"] {
+  color: var(--octant-palette-green, currentColor);
+}
+:root[data-octant-style="colour"] .code-turn-files__icon[data-file-kind="package"] {
+  color: var(--octant-palette-red, currentColor);
+}
+
 .code-turn-files__path {
   display: flex;
+  justify-content: flex-start;
   min-width: 0;
+  max-width: 100%;
   font-family: var(--oct-font-mono);
 }
 
@@ -323,11 +369,13 @@
 }
 
 /* A count is a figure, not an identifier: the interface face with tabular
-   digits, as the checkout strip draws its counts; only paths are mono. */
+   digits, right-aligned as the checkout strip draws its counts; only paths are mono. */
 .code-turn-files__counts {
   display: inline-flex;
   flex: 0 0 auto;
+  justify-content: flex-end;
   gap: var(--oct-space-1);
+  text-align: end;
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }

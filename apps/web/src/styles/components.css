@@ -1399,12 +1399,14 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
-   any other, in the name's own muted ink; the rows it opens onto indent by
-   one chevron. */
+   any other, in the name's own muted ink; the rows it opens onto indent along
+   a quiet hairline guide instead of stacking boxed frames inside the thread. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
-  padding-left: 20px;
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
@@ -1553,10 +1555,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 8px 20px;
-  padding: 8px var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  margin: 2px 0 var(--oct-space-2) 20px;
+  padding: 4px 0 4px var(--oct-space-3);
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__pre {
@@ -1907,6 +1908,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   gap: var(--oct-space-2);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 /* An outside agent sent this prompt. Unlike the time it is always shown, so the
@@ -1955,16 +1957,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 
 /* The action row that ends a finished agent reply. It always holds its 28px so
    showing it moves nothing: the thread's last reply keeps it visible, older
-   replies show it on hover or focus, and touch and increased contrast always
-   show it. */
+   replies fade up gently on hover or focus, and touch and increased contrast
+   always show it. */
 .turn-actions {
   display: flex;
   min-height: 28px;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   color: var(--oct-meta);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 .turn-actions[data-latest="true"],
@@ -1973,6 +1976,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 .turn-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-message-meta,
+  .turn-actions {
+    transition: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions) {
+  transition: none;
 }
 
 @media (hover: none) {

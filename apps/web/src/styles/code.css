@@ -135,18 +135,18 @@
   flex: 1;
   padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   overflow: hidden;
-  /* The engine themes its cells on the workspace ground; the padding around
-     them paints the same colour so a session never sits in a lighter frame. */
-  background: var(--octant-workspace);
+  /* The engine themes its cells on the terminal well; the padding around
+     them paints the same colour so a session never sits in a mismatched frame. */
+  background: var(--octant-terminal-well);
 }
 
 .code-terminal-pane {
   position: relative;
 }
 
-/* Names the chord out of the terminal. It keeps its row so focusing the
-   terminal never moves the output, and is drawn only while the terminal
-   holds the keyboard; it stays in the accessible description either way. */
+/* Names the chord out of the terminal or editor. It keeps its row so focusing
+   never moves the output, and is drawn only while the widget holds the
+   keyboard; it stays in the accessible description either way. */
 .terminal-leave-hint {
   flex: none;
   margin: 0;
@@ -157,21 +157,24 @@
   opacity: 0;
 }
 
+.code-terminal-pane .terminal-leave-hint {
+  background: var(--octant-terminal-well);
+}
+
 .terminal-leave-hint[data-visible="true"] {
   opacity: 1;
 }
 
-/* Under Glass the terminal is a grey plate, the page colour with 12% of the
+/* Under Glass the terminal is a lifted plate, the terminal well with 12% of the
    ink; the runtime paints the cells the same mix, so the frame and the cells
-   stay one colour. The page colour alone made a black slab in the frosted
-   dock on an OLED preset. */
+   stay one colour. */
 html:not([data-octant-reduced-transparency="true"])
   .shell--material-translucent
   :is(
     .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
-    .terminal-leave-hint
+    .code-terminal-pane .terminal-leave-hint
   ) {
-  background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-strong) 12%);
+  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
 }
 
 /* The code editor and the terminal draw their scrollbars as elements of their
