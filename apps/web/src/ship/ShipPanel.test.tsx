@@ -1,5 +1,5 @@
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import type { ShipTarget } from "@octant/contracts";
+import { GIT_HOST_CREDENTIAL_REFERENCE, type ShipTarget } from "@octant/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import { deliveryToolIsPresent, ShipPanel } from "./ShipPanel";
 
 const threadId = "00000000-0000-4000-8000-000000000701";
 const targetId = "00000000-0000-4000-8000-000000000702";
+const revision = "1".repeat(40);
+const digest = `sha256:${"a".repeat(64)}`;
 
 const target = {
   id: targetId,
@@ -27,14 +29,36 @@ const target = {
 function client(overrides: Partial<ShipClient> = {}): ShipClient {
   return {
     targets: vi.fn(async () => [target]),
+    receipts: vi.fn(async () => []),
+    observeBuild: vi.fn(async () => ({
+      kind: "ship-build-observed" as const,
+      observation: {
+        targetId,
+        revision,
+        artifactDirectory: "dist",
+        artifactDigest: digest,
+        producedByRunId: "run-build-1",
+        observedAt: "2026-08-19T09:00:00.000Z",
+      },
+    })),
+    approve: vi.fn(async () => ({
+      kind: "ship-approved" as const,
+      approval: {
+        approvalId: "host-approval-1",
+        targetId,
+        revision,
+        artifactDigest: digest,
+        expiresAt: "2026-08-19T09:02:00.000Z",
+      },
+    })),
     execute: vi.fn(async () => ({
       kind: "ship-plan",
       plan: {
         targetId,
         targetName: "Public site",
         destination: target.destination,
-        revision: "1".repeat(40),
-        artifactDigest: `sha256:${"a".repeat(64)}`,
+        revision,
+        artifactDigest: digest,
         producedByRunId: "run-1",
       },
     })),
@@ -51,7 +75,7 @@ describe("delivering to somewhere you own", () => {
     expect(info).toHaveAccessibleName(/Nothing is routed through Octant/i);
   });
 
-  it("names the revision, destination, and digest before anyone approves anything", async () => {
+  it("names the short and full revision, destination, digest, and build run before anyone approves anything", async () => {
     render(<ShipPanel client={client()} threadId={threadId} />);
     await screen.findByText("Public site");
 
@@ -60,11 +84,23 @@ describe("delivering to somewhere you own", () => {
     await waitFor(() =>
       expect(screen.getByText(/Deliver 111111111111 to origin\/published/)).toBeVisible(),
     );
-    expect(screen.getByText(/sha256:aaaaaaaa/)).toBeVisible();
+    expect(screen.getByText(revision)).toBeVisible();
+    expect(screen.getByText(digest)).toBeVisible();
+    expect(screen.getByText(/Build run run-1/)).toBeVisible();
     expect(screen.getByText(/no checkpoint here/i)).toBeVisible();
   });
 
-  it("approves the exact reviewed plan rather than a standing grant", async () => {
+  it("requests a host per-act approval for the exact reviewed plan before delivering", async () => {
+    const approve = vi.fn(async () => ({
+      kind: "ship-approved" as const,
+      approval: {
+        approvalId: "host-approval-42",
+        targetId,
+        revision,
+        artifactDigest: digest,
+        expiresAt: "2026-08-19T09:02:00.000Z",
+      },
+    }));
     const execute = vi.fn(async (command: Parameters<ShipClient["execute"]>[0]) => {
       if (command.kind === "plan-ship") {
         return {
@@ -73,8 +109,8 @@ describe("delivering to somewhere you own", () => {
             targetId,
             targetName: "Public site",
             destination: target.destination,
-            revision: "1".repeat(40),
-            artifactDigest: `sha256:${"a".repeat(64)}`,
+            revision,
+            artifactDigest: digest,
             producedByRunId: "run-1",
           },
         };
@@ -85,29 +121,108 @@ describe("delivering to somewhere you own", () => {
           receiptId: "00000000-0000-4000-8000-000000000703",
           targetId,
           destination: target.destination,
-          revision: "1".repeat(40),
-          artifactDigest: `sha256:${"a".repeat(64)}`,
+          revision,
+          artifactDigest: digest,
           outcome: "published" as const,
-          approvalId: "approval-1",
+          approvalId: "host-approval-42",
           observedAt: "2026-08-19T09:00:00.000Z",
         },
       };
     });
-    render(<ShipPanel client={client({ execute: execute as never })} threadId={threadId} />);
+    render(
+      <ShipPanel
+        client={client({ approve: approve as never, execute: execute as never })}
+        threadId={threadId}
+      />,
+    );
     await screen.findByText("Public site");
     await userEvent.click(screen.getByRole("button", { name: "Review delivery" }));
     await screen.findByRole("button", { name: "Approve delivery" });
     await userEvent.click(screen.getByRole("button", { name: "Approve delivery" }));
 
     await waitFor(() => expect(screen.getByText("Delivered.")).toBeVisible());
-    expect(execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        kind: "ship",
+    expect(approve).toHaveBeenCalledWith({
+      targetId,
+      threadId,
+      revision,
+      artifactDigest: digest,
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "ship",
+      targetId,
+      threadId,
+      approvalId: "host-approval-42",
+      revision,
+      artifactDigest: digest,
+    });
+  });
+
+  it("runs a watched build and shows the observed run and digest", async () => {
+    const observeBuild = vi.fn(async () => ({
+      kind: "ship-build-observed" as const,
+      observation: {
         targetId,
-        revision: "1".repeat(40),
-        artifactDigest: `sha256:${"a".repeat(64)}`,
-      }),
+        revision,
+        artifactDirectory: "dist",
+        artifactDigest: digest,
+        producedByRunId: "run-build-9",
+        observedAt: "2026-08-19T09:00:00.000Z",
+      },
+    }));
+    render(
+      <ShipPanel client={client({ observeBuild: observeBuild as never })} threadId={threadId} />,
     );
+    await screen.findByText("Public site");
+
+    await userEvent.click(screen.getByRole("button", { name: "Run build" }));
+
+    await waitFor(() => expect(screen.getByText(/Watched build run-build-9/)).toBeVisible());
+    expect(observeBuild).toHaveBeenCalledWith({ targetId, threadId });
+  });
+
+  it("allows configuring a new git-branch destination, binding credentials, and enabling it", async () => {
+    const disabledTarget = {
+      ...target,
+      enabled: false,
+      credentialReference: undefined,
+      version: 1,
+    } as unknown as ShipTarget;
+    const execute = vi.fn(async () => ({
+      kind: "ship-targets" as const,
+      targets: [disabledTarget],
+    }));
+    const targets = vi.fn(async () => [disabledTarget]);
+    render(
+      <ShipPanel
+        allowConfiguration
+        client={client({ targets: targets as never, execute: execute as never })}
+        threadId={threadId}
+      />,
+    );
+
+    await screen.findByText("Public site");
+    await userEvent.click(screen.getByRole("button", { name: "Bind Git credentials" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "bind-ship-credential",
+      targetId,
+      expectedVersion: 1,
+      credentialReference: GIT_HOST_CREDENTIAL_REFERENCE,
+    });
+
+    await userEvent.type(screen.getByLabelText("Destination name"), "Docs");
+    await userEvent.type(screen.getByLabelText("Destination branch"), "gh-pages");
+    await userEvent.click(screen.getByRole("button", { name: "Add destination" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "register-ship-target",
+      threadId,
+      displayName: "Docs",
+      destination: {
+        kind: "git-branch",
+        remoteName: "origin",
+        branch: "gh-pages",
+        artifactDirectory: "dist",
+      },
+    });
   });
 
   it("shows the host's refusal rather than pretending the delivery happened", async () => {

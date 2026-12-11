@@ -510,6 +510,7 @@ export interface WorkspaceViewProps {
   readonly goalClient?: GoalClient;
   readonly goalLoopClient?: GoalLoopClient;
   readonly planClient?: PlanClient;
+  readonly shipClient?: import("@octant/client-runtime/ship-client").ShipClient;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
@@ -2273,6 +2274,7 @@ function renderCodeTab(
                 ? {}
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
+              {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
               {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
                 ? {}
                 : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
