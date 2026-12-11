@@ -388,9 +388,11 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
+    // In Chat, Files opens only when the person clicks a file a reply cited;
+    // the generic tool launcher never offers an empty Files tab there.
     id: "files",
     label: "Files",
-    modes: ["work", "code"],
+    modes: ["chat", "work", "code"],
     scope: "thread",
   },
   {

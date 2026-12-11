@@ -28,6 +28,7 @@ import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Effect, Schema } from "effect";
 import { ChatService } from "../chat/chatService";
 import { createChatRouteHandler } from "../chatRoutes";
+import { CitedHostContentStore } from "../fileImagePreview";
 import { createScaffoldRouteHandler } from "../scaffoldRoutes";
 import { filterSkillCatalogForScope } from "@octant/plugin-host";
 import { createWorkspacePresetRouteHandler } from "../workspacePresetRoutes";
@@ -140,6 +141,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "videoOffers"
     | "liveTurns"
     | "machineChangeFeed"
+    | "onWindowRevoked"
     | "windowAuthorityStore"
     | "personMemoryAccess"
     | "octantInstructions"
@@ -1164,6 +1166,8 @@ export function wireChat(deps: ChatDependencies) {
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     });
+    const chatCitedHostContent = new CitedHostContentStore();
+    deps.onWindowRevoked((windowId) => chatCitedHostContent.revokeWindow(windowId));
     const chatRoutes = createChatRouteHandler({
       service: chatService,
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
@@ -1172,6 +1176,8 @@ export function wireChat(deps: ChatDependencies) {
       maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,
       waitForThreadChange: (signal) => machineChangeFeed.waitForOutcome("chat-navigation", signal),
       hubActScope: deps.hubActScopeSlot.current,
+      resolveStrict: deps.resolveThreadStrict,
+      citedHostContent: chatCitedHostContent,
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
     // delegates every thread it produces to the mode that owns the authority

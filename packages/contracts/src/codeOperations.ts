@@ -49,6 +49,7 @@ import {
   CodeDeliveryOutcomeKind,
   CodeDigest,
   CodeEvidenceContentId,
+  CodeEvidenceReference,
   CodeFailure,
   CodeFileId,
   CodeFileMetadata,
@@ -64,9 +65,18 @@ import {
   CodeThreadForkOrigin,
   CodeThreadId,
   CreateManagedCodeThreadCommand,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
+  MAX_CODE_OPERATION_EVIDENCE_BYTES,
   MAX_CODE_TURN_ATTACHMENTS,
+  PreviewableImageMediaType,
   WorktreeReceiptId,
 } from "./code";
+export {
+  CodeEvidenceReference,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
+  MAX_CODE_OPERATION_EVIDENCE_BYTES,
+  PreviewableImageMediaType,
+};
 import { CodeRepositoryTestDefinition, CodeRepositoryTestConcern } from "./codeTestDefinitions";
 import { ScaffoldDirectoryName, ScaffoldId, ScaffoldRun, ScaffoldRunId } from "./scaffolds";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -118,7 +128,6 @@ export const MAX_CODE_OPERATION_TEXT_BYTES = 64 * 1024;
 export const MAX_CODE_OPERATION_SUMMARY_BYTES = 2_048;
 export const MAX_CODE_OPERATION_PATHS = 10_000;
 export const MAX_CODE_OPERATION_REPLAY_LIMIT = 1_000;
-export const MAX_CODE_OPERATION_EVIDENCE_BYTES = 64 * 1024 * 1024;
 
 export const CodeOperationId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
@@ -126,26 +135,23 @@ export const CodeOperationId = Schema.String.pipe(
 );
 export type CodeOperationId = typeof CodeOperationId.Type;
 
-export const CodeEvidenceReference = Schema.Struct({
-  contentId: CodeEvidenceContentId,
-  digest: CodeDigest,
-  byteLength: Schema.Int.check(
-    Schema.isBetween({ minimum: 0, maximum: MAX_CODE_OPERATION_EVIDENCE_BYTES }),
-  ),
-  truncated: Schema.optional(Schema.Boolean),
-});
-export type CodeEvidenceReference = typeof CodeEvidenceReference.Type;
-
 /**
  * Public answer to opening a confined Code file for the editor surface. Every
  * variant carries the server-resolved file identity and never a root path; the
- * editable variant hands back a content reference the content route serves.
+ * editable and image variants hand back a content reference the content route serves.
  */
 export const CodeFileOpenPublicResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("editable"),
     fileId: CodeFileId,
     metadata: CodeFileMetadata,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("image"),
+    fileId: CodeFileId,
+    metadata: CodeFileMetadata,
+    mediaType: PreviewableImageMediaType,
     content: CodeEvidenceReference,
   }),
   Schema.Struct({
@@ -173,14 +179,11 @@ export const CodeFileOpenResultEnvelope = Schema.Struct({
 });
 export type CodeFileOpenResultEnvelope = typeof CodeFileOpenResultEnvelope.Type;
 
-/** The longest path, in characters, a cited-file open carries as the reply wrote it. */
-export const MAX_CODE_CITED_FILE_PATH_LENGTH = 4_096;
-
 /**
  * Answer to opening a path a reply cited. A path inside the thread's checkout
  * comes back checkout-relative, for the ordinary confined open and its editor;
  * a file elsewhere on the host comes back read-only, by its resolved absolute
- * path, with its text staged behind a content reference.
+ * path, with its text or verified image bytes staged behind a content reference.
  */
 export const CodeCitedFileResult = Schema.Union([
   Schema.Struct({
@@ -190,6 +193,12 @@ export const CodeCitedFileResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("host-file"),
     path: Schema.String,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-image"),
+    path: Schema.String,
+    mediaType: PreviewableImageMediaType,
     content: CodeEvidenceReference,
   }),
   Schema.Struct({

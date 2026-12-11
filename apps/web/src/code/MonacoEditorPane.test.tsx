@@ -1544,6 +1544,83 @@ describe("MonacoEditorPane language services", () => {
       "open",
     ]);
   });
+
+  it("renders a verified checkout image as an img element without mounting Monaco", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const code = client();
+    vi.mocked(code.content).mockResolvedValueOnce(pngBytes);
+    const editor = runtime();
+    render(
+      <MonacoEditorPane
+        client={code}
+        file={{
+          ...commonFile(),
+          path: "assets/logo.png" as never,
+          language: "plaintext",
+          state: "image",
+          mediaType: "image/png",
+          content: {
+            contentId: ids.content as never,
+            digest: metadata.digest as never,
+            byteLength: pngBytes.byteLength,
+          },
+          metadata: { ...metadata, byteLength: pngBytes.byteLength } as never,
+        }}
+        loadRuntime={editor.loadRuntime}
+      />,
+    );
+
+    const img = await screen.findByRole("img", { name: "logo.png" });
+    expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    expect(editor.loadRuntime).not.toHaveBeenCalled();
+  });
+
+  it("toggles Markdown and HTML checkout files between rendered Preview and Source", async () => {
+    const user = userEvent.setup();
+    const code = client({ text: "# Release\n\nReady to ship." });
+    const editor = runtime();
+    const view = render(
+      <MonacoEditorPane
+        client={code}
+        defaultView="preview"
+        file={{
+          ...textFile(),
+          path: "docs/release.md" as never,
+          language: "markdown",
+        }}
+        loadRuntime={editor.loadRuntime}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Release" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(editor.options).toBeDefined());
+    view.unmount();
+
+    const htmlCode = client({ text: "<main><h1>Mockup</h1></main>" });
+    const htmlEditor = runtime();
+    render(
+      <MonacoEditorPane
+        client={htmlCode}
+        defaultView="preview"
+        file={{
+          ...textFile(),
+          path: "public/mockup.html" as never,
+          language: "html",
+        }}
+        loadRuntime={htmlEditor.loadRuntime}
+      />,
+    );
+
+    const frame = await screen.findByTitle("HTML preview of mockup.html");
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toContain("<h1>Mockup</h1>");
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(htmlEditor.options).toBeDefined());
+  });
 });
 
 const ids = {

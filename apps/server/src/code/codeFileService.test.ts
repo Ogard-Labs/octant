@@ -226,6 +226,25 @@ describe("CodeFileService.open", () => {
     });
     expect(content.stats()).toEqual({ entryCount: 0, totalBytes: 0 });
   });
+
+  it("retains verified raster images within 5 MiB as read-only image previews and rejects oversized images", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const { content, service } = fixture(pngBytes);
+
+    const opened = await service.open({ ...root, path: "assets/diagram.png" });
+    expect(opened).toMatchObject({ status: "image", mediaType: "image/png" });
+    if (opened.status !== "image") throw new Error("expected image result");
+    expect(Buffer.compare(content.get(opened.content.contentId), pngBytes)).toBe(0);
+
+    const oversized = fixture(pngBytes);
+    oversized.port.metadataLengthOverride = MAX_EDITABLE_CODE_FILE_BYTES + 1;
+    await expect(
+      oversized.service.open({ ...root, path: "assets/huge.png" }),
+    ).resolves.toMatchObject({ status: "read-only", reason: "too-large" });
+    expect(oversized.content.stats()).toEqual({ entryCount: 0, totalBytes: 0 });
+  });
 });
 
 describe("CodeFileService.search", () => {

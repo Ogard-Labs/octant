@@ -293,4 +293,99 @@ describe("WorkFilesPanel", () => {
       "Work files are unavailable in this window.",
     );
   });
+
+  it("opens a cited file inside the Work Project through its host-minted opaque preview reference", async () => {
+    const onOpenFile = vi.fn();
+    const openCitedFile = vi.fn(async () => ({
+      status: "project-file" as const,
+      path: "notes/plan.md",
+      previewHostId: "00000000-0000-4000-8000-0000000004c3" as never,
+      preview: {
+        targetId: "00000000-0000-4000-8000-0000000004c1" as never,
+        opaqueRef: "00000000-0000-4000-8000-0000000004c2" as never,
+      },
+    }));
+    render(
+      <WorkFilesPanel
+        client={{ list: vi.fn(async () => listing([]) as never), openCitedFile }}
+        onOpenFile={onOpenFile}
+        projectId={projectId}
+        requestedFile={{ file: { path: "notes/plan.md" } }}
+        threadId={threadId}
+      />,
+    );
+
+    await screen.findByText("This folder is empty.");
+    expect(openCitedFile).toHaveBeenCalledWith(projectId, threadId, "notes/plan.md");
+    expect(onOpenFile).toHaveBeenCalledWith({
+      targetId: "00000000-0000-4000-8000-0000000004c1",
+      opaqueRef: "00000000-0000-4000-8000-0000000004c2",
+      hostId: "00000000-0000-4000-8000-0000000004c3",
+      projectId,
+      displayName: "plan.md",
+    });
+  });
+
+  it("shows a cited file outside the Work Project read-only with rendered preview and surfaces host refusals", async () => {
+    const user = userEvent.setup();
+    const contentId = "00000000-0000-4000-8000-0000000004d1";
+    const openCitedFile = vi.fn(async (_project, _thread, path: string) => {
+      if (path.endsWith(".html")) {
+        return {
+          status: "host-file" as const,
+          path: "/private/tmp/demo.html",
+          content: { contentId: contentId as never, digest: "a".repeat(64), byteLength: 16 },
+        };
+      }
+      return {
+        status: "refused" as const,
+        reason: "strict" as const,
+        message: "Strict is on, and this file is outside the thread's folders.",
+      };
+    });
+    const citedContent = vi.fn(async () => new TextEncoder().encode("<h2>Demo</h2>"));
+    const workClient = {
+      list: vi.fn(
+        async () =>
+          listing([
+            { kind: "file", path: "notes.txt", byteLength: 10, origin: "untouched" },
+          ]) as never,
+      ),
+      openCitedFile,
+      citedContent,
+    };
+
+    const view = render(
+      <WorkFilesPanel
+        client={workClient}
+        projectId={projectId}
+        requestedFile={{ file: { path: "/private/tmp/demo.html" } }}
+        threadId={threadId}
+      />,
+    );
+
+    const frame = await screen.findByTitle("HTML preview of demo.html");
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(screen.getByText("Outside this Project · read only")).toBeVisible();
+
+    // Switching to the Folder tab shows the Project's folder list again.
+    await user.click(screen.getByRole("tab", { name: "Folder" }));
+    expect(await screen.findByTitle("notes.txt")).toBeVisible();
+
+    // A refused citation shows the host's refusal cleanly without crashing.
+    view.rerender(
+      <WorkFilesPanel
+        client={workClient}
+        projectId={projectId}
+        requestedFile={{ file: { path: "/private/tmp/blocked.md" } }}
+        threadId={threadId}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        "/private/tmp/blocked.md: Strict is on, and this file is outside the thread's folders.",
+      ),
+    ).toBeVisible();
+  });
 });

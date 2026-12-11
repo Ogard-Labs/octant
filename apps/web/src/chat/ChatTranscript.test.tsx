@@ -2497,4 +2497,24 @@ describe("what a turn made, in the Chat transcript", () => {
     // Two attempts, one Canvas: only the last reply receives it.
     expect(screen.getAllByRole("region", { name: "Canvas: Summary" })).toHaveLength(1);
   });
+
+  it("opens a file cited in a Chat reply through onOpenCitedFile", async () => {
+    const user = userEvent.setup();
+    const onOpenCitedFile = vi.fn();
+    const base = viewFixture();
+    const citedContents = base.contents.map((item) =>
+      item.body === "Here is the summary."
+        ? { ...item, body: "Read [the notes](/Users/me/notes.md:14) for context." }
+        : item,
+    );
+    render(
+      <ChatTranscript
+        onOpenCitedFile={onOpenCitedFile}
+        view={{ ...base, contents: citedContents }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "the notes" }));
+    expect(onOpenCitedFile).toHaveBeenCalledWith({ path: "/Users/me/notes.md", line: 14 });
+  });
 });

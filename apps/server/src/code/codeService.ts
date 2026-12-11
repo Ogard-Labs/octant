@@ -405,6 +405,14 @@ function publicOpenResult(fileId: CodeFileId, opened: CodeFileOpenResult) {
   switch (opened.status) {
     case "editable":
       return { status: "editable", fileId, metadata: opened.metadata, content: opened.content };
+    case "image":
+      return {
+        status: "image",
+        fileId,
+        metadata: opened.metadata,
+        mediaType: opened.mediaType,
+        content: opened.content,
+      };
     case "read-only":
       return {
         status: "read-only",
@@ -5693,7 +5701,7 @@ export class CodeService {
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       });
     }
-    if (opened.status === "editable") {
+    if (opened.status === "editable" || opened.status === "image") {
       // An open never invalidates an earlier open's reference, not even for the
       // same file: the editor that opened first may not have fetched its bytes
       // yet, and releasing them under it would report an existing file as
@@ -5706,7 +5714,7 @@ export class CodeService {
     }
     if (
       authorized.checkout.kind !== "remote-root" &&
-      (opened.status === "editable" || opened.status === "read-only")
+      (opened.status === "editable" || opened.status === "image" || opened.status === "read-only")
     ) {
       this.#rememberBrowsedFile(
         authorized.thread.id,
@@ -5829,6 +5837,21 @@ export class CodeService {
         }
         this.#stageOpenedFile(authorized.thread.id, content);
         return answer({ status: "host-file", path: located.path, content });
+      }
+      case "image": {
+        let content: CodeContentReference;
+        try {
+          content = this.#content.put(read.bytes);
+        } catch {
+          throw this.#failure("unavailable", "Code content is unavailable.");
+        }
+        this.#stageOpenedFile(authorized.thread.id, content);
+        return answer({
+          status: "host-image",
+          path: located.path,
+          mediaType: read.mediaType,
+          content,
+        });
       }
     }
   }

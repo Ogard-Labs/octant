@@ -92,10 +92,12 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  * Environment.
  */
 export function restingDockToolButtons(mode: OctantMode): DockToolButtonsModel {
+  const capabilities =
+    mode === "chat" ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
       (surface.modes as ReadonlyArray<OctantMode>).includes(mode) &&
-      isDockToolLaunchable(surface.id, RESTING_CAPABILITIES),
+      isDockToolLaunchable(surface.id, capabilities),
   ).map((surface) => ({
     id: surface.id,
     label: surface.label,

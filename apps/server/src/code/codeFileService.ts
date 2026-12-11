@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import type { CodeFileListingResult } from "@octant/contracts";
+import type { CodeFileListingResult, PreviewableImageMediaType } from "@octant/contracts";
 import type { FileIdentity, FileOperationResponse } from "./fileOperationPort";
 import type { CodeFileListingRequest } from "./codeFileListingService";
+import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import {
   CodeContentStore,
   CodeContentStoreError,
@@ -86,6 +87,12 @@ export type CodeFileOpenResult =
   | Readonly<{
       status: "editable";
       metadata: CodeFileMetadata;
+      content: CodeContentReference;
+    }>
+  | Readonly<{
+      status: "image";
+      metadata: CodeFileMetadata;
+      mediaType: PreviewableImageMediaType;
       content: CodeContentReference;
     }>
   | Readonly<{
@@ -188,6 +195,19 @@ export class CodeFileService {
       return { status: "read-only", metadata: read.metadata, reason: "too-large" };
     }
     if (decodeUtf8(read.bytes) === undefined) {
+      const mediaType = sniffBinaryImageMediaType(read.bytes, input.path);
+      if (mediaType !== undefined) {
+        try {
+          return {
+            status: "image",
+            metadata: read.metadata,
+            mediaType,
+            content: this.#content.put(read.bytes),
+          };
+        } catch (error) {
+          return contentFailure(error);
+        }
+      }
       return { status: "read-only", metadata: read.metadata, reason: "binary" };
     }
     try {

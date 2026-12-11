@@ -240,6 +240,7 @@ describe("CodeFilesViewer", () => {
   });
 
   it("shows a cited file from outside the checkout read-only, by its full path, in a tab of its own", async () => {
+    const user = userEvent.setup();
     const contentId = "00000000-0000-4000-8000-000000000999";
     const openCitedFile = vi.fn(async () => ({
       status: "host-file",
@@ -253,19 +254,191 @@ describe("CodeFilesViewer", () => {
       requestedFile: { file: { path: "/private/tmp/scratch/concepts.html" } },
     });
 
+    // HTML citations open in a strictly sandboxed preview iframe by default.
+    const frame = await screen.findByTitle("HTML preview of concepts.html");
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toContain("<h1>Concepts</h1>");
+    expect(content).toHaveBeenCalledWith(contentId);
+    expect(screen.getByText("Outside this checkout · read only")).toBeVisible();
+    expect(tabNames()).toEqual(["concepts.html"]);
+
+    // Switching to Source reveals the read-only Monaco editor.
+    await user.click(screen.getByRole("button", { name: "Source" }));
     const view = await screen.findByLabelText(
       "Editor for /private/tmp/scratch/concepts.html, read only",
     );
     expect(view).toHaveTextContent("<h1>Concepts</h1>");
     expect(view).toHaveAttribute("data-read-only", "true");
-    expect(content).toHaveBeenCalledWith(contentId);
-    expect(screen.getByText("Outside this checkout · read only")).toBeVisible();
-    expect(tabNames()).toEqual(["concepts.html"]);
 
     // Choosing a checkout file shows it, and the host file's tab stays.
-    await userEvent.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+    await user.click(await screen.findByRole("treeitem", { name: "a.ts" }));
     expect(await screen.findByRole("region", { name: "Code editor for a.ts" })).toBeVisible();
     expect(tabNames()).toEqual(["a.ts, preview", "concepts.html"]);
+  });
+
+  it("renders cited Markdown, SVG, and raster image previews and keeps binary/oversized notices honest", async () => {
+    const user = userEvent.setup();
+    const mdId = "00000000-0000-4000-8000-000000000991";
+    const svgId = "00000000-0000-4000-8000-000000000992";
+    const pngId = "00000000-0000-4000-8000-000000000993";
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const openCitedFile = vi.fn(async (_thread: unknown, _checkout: unknown, rawPath: unknown) => {
+      const path = String(rawPath);
+      if (path.endsWith(".md")) {
+        return {
+          status: "host-file",
+          path: "/private/tmp/notes.md",
+          content: { contentId: mdId, digest: "a".repeat(64), byteLength: 20 },
+        };
+      }
+      if (path.endsWith(".svg")) {
+        return {
+          status: "host-file",
+          path: "/private/tmp/logo.svg",
+          content: { contentId: svgId, digest: "b".repeat(64), byteLength: 42 },
+        };
+      }
+      if (path.endsWith(".png")) {
+        return {
+          status: "host-image",
+          path: "/private/tmp/diagram.png",
+          mediaType: "image/png",
+          content: { contentId: pngId, digest: "c".repeat(64), byteLength: pngBytes.byteLength },
+        };
+      }
+      return {
+        status: "host-read-only",
+        path: "/private/tmp/archive.bin",
+        byteLength: 4096,
+        reason: "binary",
+      };
+    });
+    const content = vi.fn(async (id: unknown) => {
+      if (id === mdId) return new TextEncoder().encode("# Roadmap\n\nShip **previews**.");
+      if (id === svgId)
+        return new TextEncoder().encode(
+          '<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>',
+        );
+      return pngBytes;
+    });
+
+    // Markdown defaults to formatted preview and toggles to Source.
+    const first = mount({
+      openCitedFile,
+      content,
+      requestedFile: { file: { path: "/private/tmp/notes.md" } },
+    });
+    expect(await screen.findByRole("heading", { name: "Roadmap" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    expect(
+      await screen.findByLabelText("Editor for /private/tmp/notes.md, read only"),
+    ).toHaveTextContent("# Roadmap");
+    expect(first.onOpenInMainArea).not.toHaveBeenCalled();
+
+    // SVG renders through <img>, never inline SVG DOM.
+    const svgView = render(
+      <CodeFilesViewer
+        controller={
+          {
+            client: { executeOperation: vi.fn(), openCitedFile, content },
+            conversation: [],
+            editorDrafts: undefined,
+            pendingDraft: "",
+            setPendingDraft: vi.fn(),
+          } as unknown as CodeFilesViewerProps["controller"]
+        }
+        explorer={{
+          threadId,
+          checkoutId,
+          client: {
+            list: vi.fn(async () => listing),
+            watch: vi.fn(async function* () {}),
+          } as never,
+        }}
+        filesCloseScope={scope}
+        requestedFile={{ file: { path: "/private/tmp/logo.svg" } }}
+        view={
+          {
+            thread: { id: threadId, projectId: "p", executionPolicy: "full-access" },
+            checkout: { id: checkoutId, kind: "worktree", head: { kind: "branch", name: "main" } },
+          } as unknown as CodeFilesViewerProps["view"]
+        }
+      />,
+    );
+    const svgImg = await within(svgView.container).findByRole("img", { name: "logo.svg" });
+    expect(svgImg.getAttribute("src")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(svgView.container.querySelector("script")).toBeNull();
+    svgView.unmount();
+
+    // Raster PNG renders as <img> instead of a binary notice.
+    const pngView = render(
+      <CodeFilesViewer
+        controller={
+          {
+            client: { executeOperation: vi.fn(), openCitedFile, content },
+            conversation: [],
+            editorDrafts: undefined,
+            pendingDraft: "",
+            setPendingDraft: vi.fn(),
+          } as unknown as CodeFilesViewerProps["controller"]
+        }
+        explorer={{
+          threadId,
+          checkoutId,
+          client: {
+            list: vi.fn(async () => listing),
+            watch: vi.fn(async function* () {}),
+          } as never,
+        }}
+        filesCloseScope={scope}
+        requestedFile={{ file: { path: "/private/tmp/diagram.png" } }}
+        view={
+          {
+            thread: { id: threadId, projectId: "p", executionPolicy: "full-access" },
+            checkout: { id: checkoutId, kind: "worktree", head: { kind: "branch", name: "main" } },
+          } as unknown as CodeFilesViewerProps["view"]
+        }
+      />,
+    );
+    const pngImg = await within(pngView.container).findByRole("img", { name: "diagram.png" });
+    expect(pngImg.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    pngView.unmount();
+
+    // Non-image binary still displays the honest read-only notice.
+    const binView = render(
+      <CodeFilesViewer
+        controller={
+          {
+            client: { executeOperation: vi.fn(), openCitedFile, content },
+            conversation: [],
+            editorDrafts: undefined,
+            pendingDraft: "",
+            setPendingDraft: vi.fn(),
+          } as unknown as CodeFilesViewerProps["controller"]
+        }
+        explorer={{
+          threadId,
+          checkoutId,
+          client: {
+            list: vi.fn(async () => listing),
+            watch: vi.fn(async function* () {}),
+          } as never,
+        }}
+        filesCloseScope={scope}
+        requestedFile={{ file: { path: "/private/tmp/archive.bin" } }}
+        view={
+          {
+            thread: { id: threadId, projectId: "p", executionPolicy: "full-access" },
+            checkout: { id: checkoutId, kind: "worktree", head: { kind: "branch", name: "main" } },
+          } as unknown as CodeFilesViewerProps["view"]
+        }
+      />,
+    );
+    expect(await within(binView.container).findByText("Binary files are read-only.")).toBeVisible();
+    binView.unmount();
   });
 
   it("says why a cited file did not open", async () => {

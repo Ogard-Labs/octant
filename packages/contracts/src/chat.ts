@@ -65,6 +65,11 @@ import { ThreadMentionIds } from "./threadMentionIdentity";
 import { TrackerMentions } from "./trackerMention";
 import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
+import {
+  CodeEvidenceReference,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
+  PreviewableImageMediaType,
+} from "./code";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -1844,3 +1849,67 @@ export const decodeChatDeletionRequested = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeChatDeleted = Schema.decodeUnknownSync(ChatDeleted, STRICT_DECODE_OPTIONS);
+
+/**
+ * Request to open a file path cited in a Chat reply. Chat has no bound folder,
+ * so the host resolves only absolute or `~/` paths read-only for the host's
+ * own person when Strict is off and the file is not protected.
+ */
+export const ChatCitedFileRequest = Schema.Struct({
+  threadId: ChatThreadId,
+  path: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_CODE_CITED_FILE_PATH_LENGTH),
+    Schema.makeFilter((value) => !value.includes("\u0000") && value.trim().length > 0),
+  ),
+});
+export type ChatCitedFileRequest = typeof ChatCitedFileRequest.Type;
+
+export const ChatCitedFileResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("host-file"),
+    path: Schema.String,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-image"),
+    path: Schema.String,
+    mediaType: PreviewableImageMediaType,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-read-only"),
+    path: Schema.String,
+    byteLength: NonNegativeInt,
+    reason: Schema.Literals(["binary", "oversized"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals([
+      "not-found",
+      "not-a-file",
+      "no-folder",
+      "protected",
+      "person-only",
+      "unreadable",
+      "strict",
+    ]),
+    message: Schema.String,
+  }),
+]);
+export type ChatCitedFileResult = typeof ChatCitedFileResult.Type;
+
+export const ChatCitedFileResultEnvelope = Schema.Struct({
+  kind: Schema.Literal("chat-cited-file-result"),
+  result: ChatCitedFileResult,
+});
+export type ChatCitedFileResultEnvelope = typeof ChatCitedFileResultEnvelope.Type;
+
+export const decodeChatCitedFileRequest = Schema.decodeUnknownSync(
+  ChatCitedFileRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeChatCitedFileResultEnvelope = Schema.decodeUnknownSync(
+  ChatCitedFileResultEnvelope,
+  STRICT_DECODE_OPTIONS,
+);

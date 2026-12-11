@@ -2588,6 +2588,37 @@ export const decodeCodeRuntimeWorkUpdated = Schema.decodeUnknownSync(
   CodeRuntimeWorkUpdated,
   STRICT_DECODE_OPTIONS,
 );
+export const MAX_CODE_OPERATION_EVIDENCE_BYTES = 64 * 1024 * 1024;
+
+export const CodeEvidenceReference = Schema.Struct({
+  contentId: CodeEvidenceContentId,
+  digest: CodeDigest,
+  byteLength: Schema.Int.check(
+    Schema.isBetween({ minimum: 0, maximum: MAX_CODE_OPERATION_EVIDENCE_BYTES }),
+  ),
+  truncated: Schema.optional(Schema.Boolean),
+});
+export type CodeEvidenceReference = typeof CodeEvidenceReference.Type;
+
+/**
+ * Safe image media types the Files viewer may render read-only in an `<img>`.
+ * The host decides this from magic bytes (never from a renderer-supplied type);
+ * unsupported binaries stay behind the read-only binary notice.
+ */
+export const PreviewableImageMediaType = Schema.Literals([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/x-icon",
+  "image/svg+xml",
+]);
+export type PreviewableImageMediaType = typeof PreviewableImageMediaType.Type;
+
+/** The longest path, in characters, a cited-file open carries as the reply wrote it. */
+export const MAX_CODE_CITED_FILE_PATH_LENGTH = 4_096;
+
 export const decodeCodeEventFrame = Schema.decodeUnknownSync(CodeEventFrame, STRICT_DECODE_OPTIONS);
 
 export function decodeCodePersistenceEventPayload(

@@ -44,6 +44,24 @@ describe("sniffPreviewKind", () => {
     });
   });
 
+  it("sniffs AVIF and ICO images from their container headers", () => {
+    const avif = Buffer.from([
+      0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ]);
+    expect(sniffPreviewKind(avif, "hero.avif", "application/octet-stream", budget)).toEqual({
+      ok: true,
+      kind: "image",
+      mediaType: "image/avif",
+    });
+
+    const ico = Buffer.from([0x00, 0x00, 0x01, 0x00, 0x01, 0x00]);
+    expect(sniffPreviewKind(ico, "favicon.ico", "application/octet-stream", budget)).toEqual({
+      ok: true,
+      kind: "image",
+      mediaType: "image/x-icon",
+    });
+  });
+
   it("sniffs a CSV from comma-delimited text content", () => {
     const bytes = Buffer.from("name,age,city\nAda,36,London\nGrace,85,New York\n", "utf-8");
     expect(sniffPreviewKind(bytes, "data.csv", "text/csv", budget)).toEqual({

@@ -2,16 +2,20 @@ import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
   decodeChatAttachmentId,
+  decodeChatCitedFileRequest,
+  decodeChatCitedFileResultEnvelope,
   decodeChatCommand,
   decodeChatEventFrame,
   decodeChatFailure,
   decodeChatThreadId,
   decodeChatThreadWindow,
   decodeChatThreadWindowRequest,
+  decodeCodeEvidenceContentId,
   MAX_CHAT_NDJSON_LINE_BYTES,
   GlobalSequence,
   type ChatAttachment,
   type ChatBootstrap,
+  type ChatCitedFileResult,
   type ChatCommandResult,
   type ChatEventFrame,
   type ChatFailure,
@@ -23,6 +27,11 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
+import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
+import { CitedHostContentStore } from "./fileImagePreview";
+import { principalActsAsHostPerson } from "./clientPrincipal";
+import { secretGuardRefusal } from "./process/secretGuard";
 import {
   attachmentPictureResponse,
   decodeAttachmentPictureSize,
@@ -76,6 +85,14 @@ export interface ChatRouteDependencies {
   readonly idleWaitMs?: number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may act in Chat. */
   readonly hubActScope?: () => HubActScopePort | undefined;
+  /** Strict for a Chat thread now; absent fails closed as Strict. */
+  readonly resolveStrict?: (threadId: string) => boolean;
+  /** Protected-files refusal policy for cited host files; defaults to the host's configured secret guard. */
+  readonly protectedRefusal?: (path: string) => string | undefined;
+  /** Home directory override for `~/` expansion in tests. */
+  readonly homeDirectory?: string;
+  /** Window-scoped process-local staging for read-only cited host files opened from Chat replies. */
+  readonly citedHostContent?: CitedHostContentStore;
 }
 
 /* Bun closes a response that has sent nothing for 10 seconds, so an idle
@@ -88,6 +105,15 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const attachmentLimit = dependencies.maxAttachmentBodySize ?? MAX_CHAT_ATTACHMENT_BYTES;
+  const citedHostContent = dependencies.citedHostContent ?? new CitedHostContentStore();
+  const protectedRefusal =
+    dependencies.protectedRefusal ?? ((path: string) => secretGuardRefusal(path));
+  const citedAnswer = (result: ChatCitedFileResult, origin: string | null) =>
+    jsonResponse(
+      decodeChatCitedFileResultEnvelope({ kind: "chat-cited-file-result", result }),
+      200,
+      origin,
+    );
 
   const readChatThreadProjectId = (threadId: ChatThreadId): string | undefined => {
     try {
@@ -155,6 +181,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const isTranscriptSearch = url.pathname === "/api/chat/transcript-search";
     const isCommands = url.pathname === "/api/chat/commands";
     const isAttachments = url.pathname === "/api/chat/attachments";
+    const isCitedFile = url.pathname === "/api/chat/cited-file";
+    const citedFileContentMatch = /^\/api\/chat\/cited-file\/content\/([^/]+)$/.exec(url.pathname);
     const threadMatch = /^\/api\/chat\/threads\/([^/]+)$/.exec(url.pathname);
     const eventsMatch = /^\/api\/chat\/threads\/([^/]+)\/events$/.exec(url.pathname);
     const windowMatch = /^\/api\/chat\/threads\/([^/]+)\/window$/.exec(url.pathname);
@@ -165,6 +193,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const isWindow = windowMatch !== null;
     const isAttachmentRead = attachmentMatch !== null;
     const isAttachmentPicture = pictureMatch !== null;
+    const isCitedFileContent = citedFileContentMatch !== null;
     if (
       !isBootstrap &&
       !isNavigation &&
@@ -172,6 +201,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       !isTranscriptSearch &&
       !isCommands &&
       !isAttachments &&
+      !isCitedFile &&
+      !isCitedFileContent &&
       !isThread &&
       !isEvents &&
       !isWindow &&
@@ -182,7 +213,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     }
 
     let commandBody: Awaited<ReturnType<typeof readJsonBody>> | undefined;
-    if (isCommands) {
+    if (isCommands || isCitedFile) {
       commandBody = await readJsonBody(request, jsonLimit);
       if (commandBody.kind === "too-large") {
         return failureResponse(
@@ -517,6 +548,199 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           200,
           origin,
         );
+      }
+      if (isCitedFile) {
+        if (request.method !== "POST" || url.search !== "" || commandBody?.kind !== "ok") {
+          return failureResponse(
+            { category: "invalid", message: "Chat cited file request is invalid." },
+            400,
+            origin,
+          );
+        }
+        let citedInput: ReturnType<typeof decodeChatCitedFileRequest>;
+        try {
+          citedInput = decodeChatCitedFileRequest(commandBody.value);
+        } catch {
+          return failureResponse(
+            { category: "invalid", message: "Chat cited file request is invalid." },
+            400,
+            origin,
+          );
+        }
+        // Verify the thread exists before touching any host path.
+        dependencies.service.read(citedInput.threadId);
+        const principalContext = authenticateRoutePrincipal({
+          request,
+          store: dependencies.windowAuthorityStore,
+          now: now(),
+        });
+        if (!principalActsAsHostPerson(principalContext.principal)) {
+          return citedAnswer(
+            {
+              status: "refused",
+              reason: "person-only",
+              message: "Only this computer's own person can open a file from a Chat reply.",
+            },
+            origin,
+          );
+        }
+        // Chat has no bound folders, so any host path is refused under Strict.
+        const strict = dependencies.resolveStrict?.(String(citedInput.threadId)) ?? true;
+        if (strict) {
+          return citedAnswer(
+            {
+              status: "refused",
+              reason: "strict",
+              message: "Strict is on, and Chat threads have no bound folders.",
+            },
+            origin,
+          );
+        }
+        const located = await locateHostOnlyCitedFile(citedInput.path, dependencies.homeDirectory);
+        if (located.kind === "no-folder") {
+          return citedAnswer(
+            {
+              status: "refused",
+              reason: "no-folder",
+              message:
+                "Chat threads have no bound folder, so only a full path on this computer can open here.",
+            },
+            origin,
+          );
+        }
+        if (located.kind === "missing") {
+          return citedAnswer(
+            { status: "refused", reason: "not-found", message: "No file is at that path." },
+            origin,
+          );
+        }
+        const read = await readCitedHostFile(located.path, {
+          maximumBytes: MAX_EDITABLE_CODE_FILE_BYTES,
+          protectedRefusal,
+        });
+        switch (read.status) {
+          case "refused":
+            return citedAnswer(
+              { status: "refused", reason: read.reason, message: read.message },
+              origin,
+            );
+          case "read-only":
+            return citedAnswer(
+              {
+                status: "host-read-only",
+                path: located.path,
+                byteLength: read.byteLength,
+                reason: read.reason,
+              },
+              origin,
+            );
+          case "text": {
+            const content = citedHostContent.put(authenticatedWindowId, read.bytes);
+            if (content === undefined) {
+              return failureResponse(
+                { category: "unavailable", message: "Chat cited file content is unavailable." },
+                503,
+                origin,
+              );
+            }
+            return citedAnswer(
+              {
+                status: "host-file",
+                path: located.path,
+                content: {
+                  contentId: decodeCodeEvidenceContentId(content.contentId),
+                  digest: content.digest,
+                  byteLength: content.byteLength,
+                },
+              },
+              origin,
+            );
+          }
+          case "image": {
+            const content = citedHostContent.put(authenticatedWindowId, read.bytes);
+            if (content === undefined) {
+              return failureResponse(
+                { category: "unavailable", message: "Chat cited file content is unavailable." },
+                503,
+                origin,
+              );
+            }
+            return citedAnswer(
+              {
+                status: "host-image",
+                path: located.path,
+                mediaType: read.mediaType,
+                content: {
+                  contentId: decodeCodeEvidenceContentId(content.contentId),
+                  digest: content.digest,
+                  byteLength: content.byteLength,
+                },
+              },
+              origin,
+            );
+          }
+        }
+      }
+      if (isCitedFileContent) {
+        if (request.method !== "GET" || url.search !== "") {
+          return failureResponse(
+            { category: "invalid", message: "Chat cited file content request is invalid." },
+            400,
+            origin,
+          );
+        }
+        const principalContext = authenticateRoutePrincipal({
+          request,
+          store: dependencies.windowAuthorityStore,
+          now: now(),
+        });
+        if (!principalActsAsHostPerson(principalContext.principal)) {
+          return failureResponse(
+            {
+              category: "unauthorized",
+              message: "Only this computer's own person can read a cited host file.",
+            },
+            403,
+            origin,
+          );
+        }
+        let contentId: string;
+        try {
+          contentId = String(
+            decodeCodeEvidenceContentId(decodeURIComponent(citedFileContentMatch[1] ?? "")),
+          );
+        } catch {
+          return failureResponse(
+            { category: "invalid", message: "Chat cited file content identity is invalid." },
+            400,
+            origin,
+          );
+        }
+        const content = citedHostContent.read(authenticatedWindowId, contentId);
+        if (content.status === "unauthorized") {
+          return failureResponse(
+            { category: "unauthorized", message: "Chat cited file content is unauthorized." },
+            403,
+            origin,
+          );
+        }
+        if (content.status === "unavailable") {
+          return failureResponse(
+            { category: "unavailable", message: "Chat cited file content is unavailable." },
+            404,
+            origin,
+          );
+        }
+        return new Response(Buffer.from(content.bytes), {
+          status: 200,
+          headers: {
+            ...Object.fromEntries(corsHeaders(origin).entries()),
+            "content-type": "application/octet-stream",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+            "x-octant-content-digest": content.digest,
+          },
+        });
       }
       if (isAttachments) {
         if (request.method !== "POST" || url.search !== "") {
