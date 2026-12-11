@@ -80,6 +80,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
   ".browser-annotate__tool",
+  // Primary circular Send and Stop controls in the composer toolbar.
+  '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
   ".chat-composer__model-options-dot",
   ".board-status-mark__dot",
   ".code-file-explorer__mark",
@@ -95,6 +97,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
   ".settings-transparency__dots > span",
+  ".settings-scheme__preview-dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",

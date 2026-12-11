@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  DEFAULT_THEME_SETTINGS,
+  decodeAppBackground,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { PluginThemesContext } from "./pluginThemes";
@@ -29,7 +33,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Colour scheme", "Accessibility", "Import or export theme"]],
+  ["look", ["Colour scheme", "Fonts", "Accessibility", "Import or export theme"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -264,6 +268,55 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
   });
 
+  it("exposes UI font and Code font pickers directly on Appearance and patches typography immediately", async () => {
+    const applyPatch = vi.fn(async () => true);
+    const user = userEvent.setup();
+    render(<ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />);
+
+    const uiPicker = screen.getByRole("combobox", { name: "UI font" });
+    await user.click(uiPicker);
+    await user.clear(uiPicker);
+    await user.type(uiPicker, "Inter");
+    await user.click(await screen.findByRole("option", { name: /^Inter(?! Variable)/ }));
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        ui: {
+          ...DEFAULT_THEME_SETTINGS.typography.ui,
+          family: "Inter, system-ui, sans-serif",
+        },
+      },
+    });
+
+    const codePicker = screen.getByRole("combobox", { name: "Code font" });
+    await user.click(codePicker);
+    await user.clear(codePicker);
+    await user.type(codePicker, "JetBrains");
+    await user.click(await screen.findByRole("option", { name: /JetBrains Mono/ }));
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        editor: {
+          ...DEFAULT_THEME_SETTINGS.typography.editor,
+          family: "'JetBrains Mono', ui-monospace, monospace",
+        },
+      },
+    });
+
+    const sizeField = screen.getByRole("spinbutton", { name: "Interface typography font size" });
+    await user.clear(sizeField);
+    await user.type(sizeField, "15");
+    expect(applyPatch).toHaveBeenLastCalledWith({
+      typography: {
+        ...DEFAULT_THEME_SETTINGS.typography,
+        ui: {
+          ...DEFAULT_THEME_SETTINGS.typography.ui,
+          size: 15,
+        },
+      },
+    });
+  });
+
   it("offers the Octant appearance pack while that plugin is effective", async () => {
     const user = userEvent.setup();
     render(<ThemeAppearanceEditor part="look" controller={controller()} />);
@@ -465,5 +518,91 @@ describe("handing the theme to a project outside Octant", () => {
       ":root { --octant-workspace: #1e1e1e; }",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("not-a-role");
+  });
+
+  it("strips photo and preset identifiers when switching Start-screen backdrop to Plain", async () => {
+    const user = userEvent.setup();
+    const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
+    const photoBackground = decodeAppBackground({
+      kind: "photo",
+      backgroundId: "00000000-0000-4000-8000-000000000401",
+      scope: "everywhere",
+      coversSidebar: true,
+    });
+    const builtinBackground = decodeAppBackground({
+      kind: "builtin",
+      presetId: "soft-glow",
+      scope: "welcome",
+    });
+    const picturePixelsBackground = decodeAppBackground({
+      kind: "pixels",
+      scene: "picture",
+      backgroundId: "00000000-0000-4000-8000-000000000402",
+      scope: "welcome",
+    });
+
+    const { rerender } = render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromPhoto = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromPhoto).toBeDefined();
+    expect(decodeAppBackground(fromPhoto)).toMatchObject({
+      kind: "none",
+      scope: "everywhere",
+      coversSidebar: true,
+    });
+    expect(fromPhoto).not.toHaveProperty("backgroundId");
+
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromBuiltin = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromBuiltin).toBeDefined();
+    expect(decodeAppBackground(fromBuiltin)).toMatchObject({
+      kind: "none",
+      scope: "welcome",
+    });
+    expect(fromBuiltin).not.toHaveProperty("presetId");
+
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...controller(),
+          applyPatch,
+          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
+          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    const fromPixels = applyPatch.mock.lastCall?.[0]?.appBackground;
+    expect(fromPixels).toBeDefined();
+    expect(decodeAppBackground(fromPixels)).toMatchObject({
+      kind: "none",
+      scope: "welcome",
+    });
+    expect(fromPixels).not.toHaveProperty("backgroundId");
   });
 });

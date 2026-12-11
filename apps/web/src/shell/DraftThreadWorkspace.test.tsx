@@ -211,24 +211,23 @@ describe("DraftThreadWorkspace", () => {
         .compareDocumentPosition(screen.getByRole("group", { name: "Suggested prompts" })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  it("puts the context chips and the model in one bottom row inside the composer card", () => {
+  it("puts the context chips in the integrated top strip and the model in the bottom row inside the composer card", () => {
     const { container } = render(<DraftThreadWorkspace {...baseProps} />);
     const surface = container.querySelector(".thread-composer__surface");
+    const topContext = surface?.querySelector(".composer-top-context") ?? null;
     const row = surface?.querySelector(".composer-row") ?? null;
     const contextBar = container.querySelector(".composer-tray");
     expect(
       screen.getByRole("button", { name: "Provider and model" }).closest(".composer-row"),
     ).toBe(row);
     expect(contextBar).not.toBeNull();
-    // The chips lead the bottom row inside the composer card; the model ends
-    // the same row.
+    // Destination context sits in the hairline-divided top strip above the
+    // prompt, and the model sits in the bottom control bar inside the card.
     expect(surface).toContainElement(contextBar as HTMLElement);
-    expect(row?.querySelector(".composer-row__leading")).toContainElement(
-      contextBar as HTMLElement,
-    );
+    expect(topContext).toContainElement(contextBar as HTMLElement);
     expect(
       contextBar?.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })),
-    ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(
       contextBar?.compareDocumentPosition(
         screen.getByRole("button", { name: "Provider and model" }),

@@ -1353,11 +1353,21 @@ describe("the public-block visual language", () => {
     const track = system.match(/\.octant-switch\[data-slot="switch"\]\s*\{[^}]+\}/)?.[0] ?? "";
 
     // The track drops the adapter's drop shadow and does not reintroduce a
-    // focus halo; checked state remains the visible switch cue.
+    // focus halo; checked state fills the track with the active accent and
+    // draws its thumb in the contrasting accent-on ink.
     expect(track).toMatch(/box-shadow:\s*none/);
     expect(system).toMatch(
       /\.octant-switch\[data-slot="switch"\]:focus-visible:not\(\[data-checked\]\)/,
     );
+    const checkedTrack =
+      system.match(/\.octant-switch\[data-slot="switch"\]\[data-checked\]\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(checkedTrack).toMatch(/background:\s*var\(--oct-accent\)/);
+    expect(checkedTrack).toMatch(/border-color:\s*var\(--oct-accent\)/);
+    const checkedThumb =
+      system.match(
+        /\.octant-switch\[data-slot="switch"\]\[data-checked\]\s*>\s*\[data-slot="switch-thumb"\]\s*\{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(checkedThumb).toMatch(/background:\s*var\(--oct-accent-on\)/);
   });
 
   it("keeps the light theme's faint controls and dimmed text readable", () => {
@@ -1565,7 +1575,7 @@ describe("the public-block visual language", () => {
     expect(settings).toMatch(
       /\.settings-view\s*\{[^}]*background:\s*var\(--octant-app-background\)/,
     );
-    expect(settings).toMatch(/--oct-settings-reading-width:\s*920px/);
+    expect(settings).toMatch(/--oct-settings-reading-width:\s*760px/);
     expect(settings).toMatch(/\.settings-view__content-inner\s*\{[^}]*margin:\s*0/);
     expect(settings).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(settings).toMatch(/\.settings-card-section--open\s*\{[^}]*box-shadow:\s*none/);

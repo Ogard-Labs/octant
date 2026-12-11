@@ -1121,9 +1121,9 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 One indicator, declared once in `octant.css`: a 2px inset outline
 (`outline-offset: -2px`) in `--oct-focus-edge` (the ink at 62%), following the
 control's radius, on `:focus-visible` while focus moves by keyboard
-(`data-octant-input`). A checked box, filled with the accent, inverts it to
-`--oct-focus-edge-on-accent`; the solid-ink primary button and a switch that is
-on take the page colour as their edge. A pointer-focused field shows its caret and a
+(`data-octant-input`). A checked box or a switch that is on, filled with the
+accent, inverts it to `--oct-focus-edge-on-accent`; the solid-ink primary
+button takes the page colour as its edge. A pointer-focused field shows its caret and a
 border at 30% ink. A container that only holds the keyboard (menu, dialog,
 listbox, preview card) shows no edge; its item does. The composer frame draws
 no edge. Recipes paint no ring or halo; feature CSS never suppresses, recolours
@@ -2115,13 +2115,17 @@ is costly to render mounts only while open.
   `disabled`, `disabledReason`.
 - **Tokens.** A 38 by 22px round track in the control fill with a 1px
   strong-divider edge; a 16px round thumb in the page colour travelling over
-  `--oct-motion-base`; on, the track and edge take the primary ink, never the
-  accent: colour is for status dots.
+  `--oct-motion-base`; on, the track and edge take `--oct-accent` (Cobalt blue
+  by default under Colour style, or the person's chosen accent swatch; neutral
+  primary ink under Mono and Increased contrast) with the thumb in
+  `--oct-accent-on`.
 - **States.** Unchecked under keyboard focus takes the control hover fill;
-  checked takes the ink edge; disabled names its reason. Glass: the track
-  is ink 15% and the off thumb ink 62%. Forced colours draw the thumb in
-  `CanvasText`, and on, the track in `Highlight` with a `HighlightText`
-  thumb: the forced fills otherwise left the same empty outline on and off.
+  checked takes `--oct-focus-edge-on-accent`; unfocused desktop windows step
+  `--oct-accent` and `--oct-accent-on` back to neutral automatically; disabled
+  names its reason. Glass: the track is ink 15% and the off thumb ink 62%.
+  Forced colours draw the thumb in `CanvasText`, and on, the track in
+  `Highlight` with a `HighlightText` thumb: the forced fills otherwise left
+  the same empty outline on and off.
 - **Accessibility.** `role="switch"`; Space toggles. A switch that sends
   something off this computer carries that fact as its section's description,
   above it.

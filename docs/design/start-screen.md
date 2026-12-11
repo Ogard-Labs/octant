@@ -951,21 +951,26 @@ composer `/` list never carries it.
 ## Welcome screen
 
 Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread):
-one question at the top of a column with one soft composer directly under it;
-once a thread starts, its composer is docked at the pane's foot. No mark stands over
-the question. The hero asks "What are we building today?"
-(the hero role: strong ink, medium weight, tight tracking `--oct-tracking-tight`,
-never the accent in any style; maintainer decision, 2026-12-06) at a window
-title's size, `--oct-text-xl` (20px) on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
-above it at 22px and the question was 26px (24px approved, which the type
-scale has no step for); a logo over a large centred headline read as a web
-page's hero, and the app's mark is already in the Dock and the window
-(maintainer request).
-With a Project chosen the question names it, "What should we build in
-{Project}?", on one line: a long name truncates with an ellipsis and the full
-name is its title, and choosing another Project changes the words in place
-without moving anything below. In a [draft](#new-thread) the name is a picker
-of its own.
+a centered 36px Octant aperture mark above one editorial 28px semibold question
+(`--oct-text-title`, strong weight, tight tracking `--oct-tracking-tight`, never
+the accent in any style; maintainer redesign, 2026-12-11) directly above one
+two-zone composer; once a thread starts, its composer is docked at the pane's
+foot. The hero asks "What are we building today?" by default, and with a Project
+chosen names it, "What should we build in {Project}?", on one line: a long name
+truncates with an ellipsis and the full name is its title, and choosing another
+Project changes the words in place without moving anything below. In a
+[draft](#new-thread) the underlined Project name acts as a direct inline Project
+picker. Fresh installs open welcome screens on the Ridges pixel backdrop (silver
+crests and subtle accent horizon glow with a quiet sky behind the heading,
+respecting Reduced Motion and Increased Contrast) with a one-click **Plain**
+toggle on Settings › Appearance and Settings › Background. On start screens the
+composer holds destination controls (host, Project, branch, worktree, Create
+from…) in a hairline-divided top context strip inside the card, above the prompt
+and bottom toolbar (attach, model with a 4-bar reasoning effort signal indicator,
+non-amber approval mode, and circular Send/Stop button). An empty Code Project
+conversation renders the same centered hero emblem and headline, and outside
+sessions discovered in the folder appear in a quiet, dismissible single-line
+strip above the composer rather than a solid primary button row.
 No quiet line stands under it in any mode: "Pick a project, or just start
 typing" stood under it on Code and Work before (maintainer request,
 2026-12-03), and the composer's placeholder carries the sentence. The start

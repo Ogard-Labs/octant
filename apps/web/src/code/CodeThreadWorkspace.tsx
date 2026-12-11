@@ -285,6 +285,7 @@ import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
 import { useThreadCheckpoints } from "../checkpoints/useThreadCheckpoints";
 import { EmptyThreadStart } from "./EmptyThreadStart";
+import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ScaffoldPicker } from "../scaffolds/ScaffoldPicker";
 import { useScaffoldCatalog } from "../scaffolds/useScaffoldCatalog";
 import { WorkspacePresetPicker } from "../workspacePresets/WorkspacePresetPicker";
@@ -455,6 +456,7 @@ export interface CodeThreadWorkspaceProps {
    * prompts that wait for the person's decision. Absent on any other thread.
    */
   readonly projectReport?: ReactNode;
+  readonly projectName?: string;
   readonly coordinatorProposals?: ReactNode;
   /**
    * A coordinator's workers' pending approvals and questions, drawn as rows at
@@ -2580,7 +2582,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   {props.controller.conversationHistory === "loading" ? (
                     <OctantEmpty state="loading" title="Loading conversation" />
                   ) : (
-                    <OctantEmpty state="neutral" title="What needs doing in this Project?" />
+                    <div className="welcome__heading code-project-empty-hero">
+                      <WelcomeHeading
+                        {...(props.projectName === undefined
+                          ? {}
+                          : { projectName: props.projectName })}
+                      />
+                    </div>
                   )}
                   {props.projectReport}
                 </div>
