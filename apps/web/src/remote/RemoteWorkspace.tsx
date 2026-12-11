@@ -1019,6 +1019,9 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(props.clients.desktop === undefined
+                ? {}
+                : { desktopPaneClient: props.clients.desktop })}
               {...serviceOfferProps(props)}
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}

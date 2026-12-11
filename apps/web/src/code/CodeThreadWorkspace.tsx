@@ -1,3 +1,8 @@
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import {
+  ComposerDesktopDestination,
+  useThreadDesktopDestination,
+} from "../composer/ComposerDesktopDestination";
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
@@ -374,6 +379,8 @@ export interface CodeThreadWorkspaceProps {
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   /** Lists and reads the thread's kept Browser screenshots. */
   readonly browserAutomationClient?: BrowserAutomationClient;
+  /** Lists this thread's ready disposable desktops for per-send Computer destination choice. */
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
@@ -518,6 +525,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // this host (checkpoints, rewind, forks, changed files, path mentions,
   // connectors) is left out, and the host refuses each anyway.
   const serverCheckout = view?.checkout.kind === "remote-root";
+  const desktopDestination = useThreadDesktopDestination({
+    client: props.desktopPaneClient,
+    threadId: String(props.threadId),
+    enabled: !readOnly && !serverCheckout,
+  });
   const hostAccounts = useHostProviderAccounts();
   const serverCodeProjects = useServerCodeProjects().projects;
   const serverProject = serverCheckout
@@ -1851,6 +1863,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         // queue keeps it, so it declines nothing.
         const queueHeld =
           messageQueue.snapshot?.paused === true || messageQueue.snapshot?.holdReason !== undefined;
+        const computerUseDestination = desktopDestination.selectionForSend;
         if (timing !== "next-turn" && !queueHeld) {
           const textOnly =
             captured.length === 0 &&
@@ -1859,6 +1872,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             sideChatReturns.length === 0 &&
             reviewFindingReferences.length === 0 &&
             extensionSelections.length === 0 &&
+            computerUseDestination === undefined &&
             continuation.policy !== "text-only";
           const declined = await declineWaitingApprovals({
             waiting: waitingApprovals,
@@ -1907,6 +1921,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             ...(reviewFindingReferences.length === 0 ? {} : { reviewFindingReferences }),
             fileMentionPaths,
             extensionSelections,
+            ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             ...typedClaimFor(typedScope, draft),
           },
           () => {
@@ -1957,6 +1972,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (toolCatalogHandoff) sendArguments[11] = true;
     if (continuation.policy === "text-only") sendArguments[12] = continuation.policy;
     if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
+    const computerUseDestination = desktopDestination.selectionForSend;
+    if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
     const sent = await props.controller.sendFollowUp(...sendArguments);
     if (sent) {
       retireStashRecovery?.();
@@ -3995,6 +4012,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   {plan == null || plan.status === "withdrawn" ? (
                     <ThreadPlanProposal key={String(thread.id)} />
                   ) : null}
+                  <ComposerDesktopDestination state={desktopDestination} />
                   <OctantDialogPresence>
                     {confirmArtifacts ? (
                       <ThreadArtifactsConfirm

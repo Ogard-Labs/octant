@@ -585,6 +585,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     chatClient,
     computerUseClient,
     contextClient,
+    desktopPaneClient,
     extensionClient,
     folderBrowseClient,
     followUpSuggestionClient,
@@ -919,6 +920,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       setUsageOpen(true);
                     }}
                     browserAutomationClient={browserAutomationClient}
+                    {...(desktopPaneClient === undefined ? {} : { desktopPaneClient })}
                     computerUseClient={computerUseClient}
                     onComputerUseSessionChange={onComputerUseSessionChange}
                     isNarrow={isNarrow}
