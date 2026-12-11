@@ -1161,7 +1161,8 @@ async function consumeWorkTurnStream(input: {
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
-    flushPending();
+    if (input.active() && !input.signal.aborted) flushPending();
+    else clearBeat();
   }
 }
 
@@ -2320,6 +2321,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : (await props.threadClient.bootstrap(streamAbort.signal)).threads.find(
                 (candidate) => String(candidate.id) === String(props.threadId),
               );
+        if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
           setErrorMessage("This thread is no longer available.");
@@ -2477,16 +2479,19 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       return;
     let cancelled = false;
     const refreshAbort = new AbortController();
-    void props.requestClient
-      .list(projectId, props.threadId, refreshAbort.signal)
-      .then((next) => {
-        if (cancelled) return;
-        const pending = next.requests.filter((request) => request.status === "pending");
-        setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
-      })
-      .catch(() => undefined);
+    const timer = setTimeout(() => {
+      void props.requestClient
+        ?.list(projectId, props.threadId, refreshAbort.signal)
+        .then((next) => {
+          if (cancelled) return;
+          const pending = next.requests.filter((request) => request.status === "pending");
+          setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
+        })
+        .catch(() => undefined);
+    }, 250);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       refreshAbort.abort();
     };
   }, [projectId, props.changeRevision, props.requestClient, props.threadId]);

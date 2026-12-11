@@ -6,6 +6,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeBootstrap, CodeThreadId } from "@octant/contracts/code";
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
+import { isDocumentPath } from "../shell/writtenDocuments";
 import {
   useCodeController,
   type CodeController,
@@ -254,6 +255,141 @@ export function createCodeThreadControllers(): CodeThreadControllerRegistry {
       };
     },
   };
+}
+
+export interface ActiveCodeToolActivitySummary {
+  readonly watch: boolean;
+  readonly activityKey: string;
+}
+
+export interface ActiveCodeThreadShellFacts {
+  readonly activeView: CodeController["activeView"];
+  readonly displayReady: boolean;
+  readonly threadUsage: CodeController["threadUsage"];
+  readonly writtenDocumentPaths: ReadonlyArray<string>;
+  readonly appleToolActivity: ActiveCodeToolActivitySummary;
+  readonly androidToolActivity: ActiveCodeToolActivitySummary;
+}
+
+const NO_WRITTEN_DOCUMENT_PATHS: ReadonlyArray<string> = [];
+const NO_TOOL_ACTIVITY: ActiveCodeToolActivitySummary = { watch: false, activityKey: "" };
+
+function extractWrittenDocumentPaths(
+  turnActivity: CodeController["turnActivity"],
+): ReadonlyArray<string> {
+  if (turnActivity.size === 0) return NO_WRITTEN_DOCUMENT_PATHS;
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const activity of turnActivity.values()) {
+    for (const path of activity.writtenPaths ?? []) {
+      if (!isDocumentPath(path) || seen.has(path)) continue;
+      seen.add(path);
+      paths.push(path);
+    }
+  }
+  return paths.length === 0 ? NO_WRITTEN_DOCUMENT_PATHS : paths;
+}
+
+function extractToolActivitySummary(
+  turnActivity: CodeController["turnActivity"],
+  toolName: "octant_apple" | "octant_android",
+): ActiveCodeToolActivitySummary {
+  if (turnActivity.size === 0) return NO_TOOL_ACTIVITY;
+  const keys: string[] = [];
+  let watch = false;
+  for (const activity of turnActivity.values()) {
+    for (const row of activity.rows) {
+      if (row.kind !== "tool" || row.toolName !== toolName) continue;
+      keys.push(`${row.id}:${row.state}`);
+      if (row.state === "started" || row.state === "running") watch = true;
+    }
+  }
+  return keys.length === 0 ? NO_TOOL_ACTIVITY : { watch, activityKey: keys.join("|") };
+}
+
+function sameToolActivitySummary(
+  left: ActiveCodeToolActivitySummary,
+  right: ActiveCodeToolActivitySummary,
+): boolean {
+  return left.watch === right.watch && left.activityKey === right.activityKey;
+}
+
+function sameStringArray(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/**
+ * Selects only the slow-changing shell facts of the active Code thread so
+ * `LaunchedShell` does not re-render on every composer keystroke or 50ms
+ * streaming text delta.
+ */
+export function useCodeThreadShellFacts(
+  controllers: CodeThreadControllers | undefined,
+  threadId: CodeThreadId | undefined,
+): ActiveCodeThreadShellFacts | undefined {
+  const cachedRef = useRef<ActiveCodeThreadShellFacts | undefined>(undefined);
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      controllers === undefined || threadId === undefined
+        ? () => undefined
+        : controllers.subscribeThread(threadId, listener),
+    [controllers, threadId],
+  );
+  const read = useCallback((): ActiveCodeThreadShellFacts | undefined => {
+    const controller =
+      controllers === undefined || threadId === undefined ? undefined : controllers.shown(threadId);
+    if (controller === undefined) {
+      cachedRef.current = undefined;
+      return undefined;
+    }
+    const activeView = controller.activeView;
+    const displayReady = controller.conversationHistory === "loaded";
+    const threadUsage = controller.threadUsage;
+    const writtenDocumentPaths = extractWrittenDocumentPaths(controller.turnActivity);
+    const appleToolActivity = extractToolActivitySummary(controller.turnActivity, "octant_apple");
+    const androidToolActivity = extractToolActivitySummary(
+      controller.turnActivity,
+      "octant_android",
+    );
+    const cached = cachedRef.current;
+    if (
+      cached !== undefined &&
+      cached.activeView === activeView &&
+      cached.displayReady === displayReady &&
+      cached.threadUsage === threadUsage &&
+      sameStringArray(cached.writtenDocumentPaths, writtenDocumentPaths) &&
+      sameToolActivitySummary(cached.appleToolActivity, appleToolActivity) &&
+      sameToolActivitySummary(cached.androidToolActivity, androidToolActivity)
+    ) {
+      return cached;
+    }
+    const next: ActiveCodeThreadShellFacts = {
+      activeView,
+      displayReady,
+      threadUsage,
+      writtenDocumentPaths:
+        cached !== undefined && sameStringArray(cached.writtenDocumentPaths, writtenDocumentPaths)
+          ? cached.writtenDocumentPaths
+          : writtenDocumentPaths,
+      appleToolActivity:
+        cached !== undefined && sameToolActivitySummary(cached.appleToolActivity, appleToolActivity)
+          ? cached.appleToolActivity
+          : appleToolActivity,
+      androidToolActivity:
+        cached !== undefined &&
+        sameToolActivitySummary(cached.androidToolActivity, androidToolActivity)
+          ? cached.androidToolActivity
+          : androidToolActivity,
+    };
+    cachedRef.current = next;
+    return next;
+  }, [controllers, threadId]);
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /**

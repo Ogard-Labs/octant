@@ -23,13 +23,19 @@ export function holdHandleMarksWhole(grip: HTMLElement | null): (() => void) | u
       grip.getBoundingClientRect().right -
       (Number.parseFloat(style.paddingRight) || 0) -
       (Number.parseFloat(style.borderRightWidth) || 0);
-    // The handle's own child is marked: the pull request chip stands inside
-    // its button and its context menu's wrapper, and hiding the child takes
-    // the button out of the tab order with it.
+    // Batch all geometry reads before toggling attributes so the loop never
+    // triggers read/write layout thrashing across sibling header chips.
+    const updates: Array<readonly [Element, boolean]> = [];
     for (const part of grip.children) {
       if (!part.matches(WHOLE_PARTS) && part.querySelector(WHOLE_PARTS) === null) continue;
       // Half a pixel for subpixel layout: a part that ends on the edge fits.
-      part.toggleAttribute("data-handle-cut", part.getBoundingClientRect().right > end + 0.5);
+      const cut = part.getBoundingClientRect().right > end + 0.5;
+      if (part.hasAttribute("data-handle-cut") !== cut) {
+        updates.push([part, cut]);
+      }
+    }
+    for (const [part, cut] of updates) {
+      part.toggleAttribute("data-handle-cut", cut);
     }
   };
   measure();

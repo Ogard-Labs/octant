@@ -363,18 +363,26 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
 
   useLayoutEffect(() => clearProgrammaticScroll, []);
 
+  const gutterFitsRef = useRef<boolean | undefined>(undefined);
+
   // Reads refs alone, so the resize observer set up once still sees the
-  // latest rows and measurements.
-  function refreshOutline(): void {
+  // latest rows and measurements. Gutter width only changes when the viewport
+  // or list resizes, so scroll and streaming height ticks reuse the cached
+  // width check instead of forcing a synchronous `list.offsetWidth` layout.
+  function refreshOutline(remeasureGutter = false): void {
+    if (remeasureGutter) gutterFitsRef.current = undefined;
     const scroll = scrollElementRef.current;
     const rows = outlineRowsRef.current;
     if (scroll === null || rows.length < 2) {
       setOutlineFits(false);
       return;
     }
-    const list = listRef.current;
-    const gutter = list === null ? 0 : (scroll.clientWidth - list.offsetWidth) / 2;
-    setOutlineFits(gutter >= OUTLINE_GUTTER_PX && scroll.scrollHeight > scroll.clientHeight + 1);
+    if (gutterFitsRef.current === undefined) {
+      const list = listRef.current;
+      const gutter = list === null ? 0 : (scroll.clientWidth - list.offsetWidth) / 2;
+      gutterFitsRef.current = gutter >= OUTLINE_GUTTER_PX;
+    }
+    setOutlineFits(gutterFitsRef.current && scroll.scrollHeight > scroll.clientHeight + 1);
     setOutlineCurrent(currentOutlineMark(scroll, rows, virtualizerRef.current.measurementsCache));
   }
 
@@ -407,7 +415,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (list === null || scroll === null) return;
     const updateChrome = () => {
       setScrollMargin(computeScrollMargin(scroll, leadRef.current));
-      refreshOutline();
+      refreshOutline(true);
       const trail = trailRef.current;
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
       // The frame itself can shrink under a following list, as when the
@@ -431,7 +439,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         updateChrome();
       } else {
         if (followingRef.current && align === "end") scrollEnd(scroll);
-        refreshOutline();
+        refreshOutline(false);
       }
     });
     observer.observe(list);
@@ -1044,6 +1052,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             key={virtualItem.key}
             ref={measureRow}
             style={{
+              contain: "layout style",
               left: 0,
               position: "absolute",
               top: 0,

@@ -141,6 +141,24 @@ export function ProjectThreadStatus(props: ProjectThreadStatusProps) {
  */
 export { threadRowShortAge };
 
+const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const THREAD_SNOOZE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? date.toLocaleString() : formatter.format(date);
+}
+
 export function threadRowAgeFact(
   thread: {
     readonly wakeLabel?: string;
@@ -157,7 +175,7 @@ export function threadRowAgeFact(
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
-        : { title: `Wakes ${new Date(thread.snooze.until).toLocaleString()}` }),
+        : { title: `Wakes ${formatThreadTimestamp(thread.snooze.until, THREAD_SNOOZE_FORMAT)}` }),
       wakes: true,
     };
   }
@@ -166,7 +184,7 @@ export function threadRowAgeFact(
   if (label === undefined || thread.updatedAt === undefined) return undefined;
   // The tooltip and the spoken label carry the full moment, which the one
   // short word at the row's edge cannot.
-  const title = `Updated ${new Date(thread.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+  const title = `Updated ${formatThreadTimestamp(thread.updatedAt, THREAD_UPDATED_FORMAT)}`;
   return { label, title };
 }
 
@@ -956,8 +974,8 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     };
     update();
     // A sibling project block can grow without resizing this list or the
-    // scroller viewport, and without firing scroll when scrollTop is 0.
-    scrollElement.addEventListener("scroll", update, { passive: true });
+    // scroller viewport; ignore mutations strictly inside this list so
+    // virtualized row recycling does not re-trigger its own observer.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
     const observeLayout = () => {
       observer?.observe(list);
@@ -970,7 +988,8 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     const mutations =
       typeof MutationObserver === "undefined"
         ? undefined
-        : new MutationObserver(() => {
+        : new MutationObserver((records) => {
+            if (records.every((record) => list.contains(record.target))) return;
             observeLayout();
             update();
           });
@@ -978,7 +997,6 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     return () => {
       observer?.disconnect();
       mutations?.disconnect();
-      scrollElement.removeEventListener("scroll", update);
     };
   }, [threads.length, virtualized]);
 

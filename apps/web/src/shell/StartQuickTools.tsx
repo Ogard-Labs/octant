@@ -23,6 +23,7 @@ import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { samePollingData } from "../polling/samePollingData";
 import "../styles/start-quick-tools.css";
 
 /**
@@ -193,21 +194,39 @@ export function StartQuickTools(props: {
     const client = services?.projectTerminalClient;
     if (!listShown || client === undefined) return;
     let current = true;
-    const read = () =>
+    let inFlight = false;
+    const read = () => {
+      if (inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
       void client
         .execute({ kind: "list-running", projectId: props.projectId })
         .then((answer) => {
-          if (current)
-            setRunningShells(answer.kind === "project-shells-running" ? answer.shells : []);
+          if (!current) return;
+          const next = answer.kind === "project-shells-running" ? answer.shells : [];
+          setRunningShells((previous) => (samePollingData(previous, next) ? previous : next));
         })
         .catch(() => {
-          if (current) setRunningShells([]);
+          if (current) setRunningShells((previous) => (previous.length === 0 ? previous : []));
+        })
+        .finally(() => {
+          inFlight = false;
         });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") read();
+    };
     read();
     const timer = globalThis.setInterval(read, RUNNING_SHELLS_REFRESH_MS);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
     return () => {
       current = false;
       globalThis.clearInterval(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
     };
   }, [listShown, props.projectId, services?.projectTerminalClient]);
 

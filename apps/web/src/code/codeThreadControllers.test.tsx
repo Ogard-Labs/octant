@@ -12,6 +12,7 @@ import {
   CodeThreadControllerSlots,
   createCodeThreadControllers,
   useCodeThreadController,
+  useCodeThreadShellFacts,
   useOpenCodeThreadProviderRequests,
 } from "./codeThreadControllers";
 import CodeWorkspaceTab from "./CodeWorkspaceTab";
@@ -1370,5 +1371,65 @@ describe("switching between Code threads the window has loaded", () => {
     expect(opened.registry.shown(threadA)).toBeDefined();
     opened.show(threadB, change());
     await waitFor(() => expect(opened.registry.shown(threadA)).toBeUndefined());
+  });
+
+  it("ignores draft and non-document streaming updates in shell facts while waking on shell-visible changes", () => {
+    const registry = createCodeThreadControllers();
+    const activeView = {
+      thread: thread(threadA, checkoutA, "First"),
+      checkout: checkout(checkoutA),
+    };
+    const seen: Array<ReturnType<typeof useCodeThreadShellFacts>> = [];
+
+    function Reader() {
+      seen.push(useCodeThreadShellFacts(registry, threadA));
+      return null;
+    }
+
+    const baseController = {
+      activeView,
+      conversationHistory: "loaded",
+      threadUsage: undefined,
+      turnActivity: new Map(),
+      pendingDraft: "",
+      conversation: [],
+    };
+    registry.publish(threadA, baseController as never);
+
+    render(<Reader />);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toEqual({
+      activeView,
+      displayReady: true,
+      threadUsage: undefined,
+      writtenDocumentPaths: [],
+      appleToolActivity: { watch: false, activityKey: "" },
+      androidToolActivity: { watch: false, activityKey: "" },
+    });
+
+    // Keystrokes, streamed transcript rows, and non-document writes must not
+    // re-render subscribers of shell facts.
+    act(() => {
+      registry.publish(threadA, {
+        ...baseController,
+        pendingDraft: "typing fast",
+        conversation: [{ id: "m1" }],
+        turnActivity: new Map([["turn-1", { rows: [], writtenPaths: ["src/app.ts"] }]]),
+      } as never);
+    });
+    expect(seen).toHaveLength(1);
+
+    // Writing a Markdown document path updates the shell facts snapshot.
+    act(() => {
+      registry.publish(threadA, {
+        ...baseController,
+        pendingDraft: "typing fast",
+        turnActivity: new Map([
+          ["turn-1", { rows: [], writtenPaths: ["src/app.ts", "docs/plan.md"] }],
+        ]),
+      } as never);
+    });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.writtenDocumentPaths).toEqual(["docs/plan.md"]);
   });
 });

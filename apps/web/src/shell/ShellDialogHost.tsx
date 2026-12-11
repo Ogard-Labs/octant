@@ -4,22 +4,26 @@ import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/con
 import type { OctantMode } from "@octant/contracts/modes";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { lazyOr } from "../lib/lazyOr";
 import type { FirstRunOnboardingProps } from "../onboarding/FirstRunOnboarding";
+import type { ThreadSearchOverlayProps } from "./ThreadSearchOverlay";
+import type { CodeSearchDialogProps } from "../code/CodeSearchDialog";
 
 // First run is shown once per install; its wizard stays out of the first bundle.
-const ThreadSearchOverlay = lazy(() =>
-  import("./ThreadSearchOverlay").then((module) => ({ default: module.ThreadSearchOverlay })),
+const ThreadSearchOverlay = lazyOr<ThreadSearchOverlayProps>(
+  async () => (await import("./ThreadSearchOverlay")).ThreadSearchOverlay,
+  () => null,
 );
-const FirstRunOnboarding = lazy(() =>
-  import("../onboarding/FirstRunOnboarding").then((module) => ({
-    default: module.FirstRunOnboarding,
-  })),
+const FirstRunOnboarding = lazyOr<FirstRunOnboardingProps>(
+  async () => (await import("../onboarding/FirstRunOnboarding")).FirstRunOnboarding,
+  () => null,
 );
 // Quick-open mounts only while a Code thread is in view, so a window that
 // never shows one never loads it.
-const CodeSearchDialog = lazy(() =>
-  import("../code/CodeSearchDialog").then((module) => ({ default: module.CodeSearchDialog })),
+const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
+  async () => (await import("../code/CodeSearchDialog")).CodeSearchDialog,
+  () => null,
 );
 import { CommandPalette } from "../palette/CommandPalette";
 import type { ProjectCreateGithubSource } from "../projects/ProjectCreateDialog";

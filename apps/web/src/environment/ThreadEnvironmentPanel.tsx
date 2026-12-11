@@ -94,7 +94,19 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       setDockHost(next);
     };
     sync();
-    const observer = new MutationObserver(sync);
+    // Skip pure transcript mutations when the dock host is already connected so
+    // streamed markdown nodes do not scan document.body on every token.
+    const observer = new MutationObserver((records) => {
+      if (knownHost.current?.isConnected === true) {
+        const outsideTranscript = records.some(
+          (record) =>
+            !(record.target instanceof Element) ||
+            record.target.closest("[data-transcript-window]") === null,
+        );
+        if (!outsideTranscript) return;
+      }
+      sync();
+    });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [shown]);

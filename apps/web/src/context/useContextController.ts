@@ -134,27 +134,18 @@ export function useContextController(options: UseContextControllerOptions): Cont
     // A caller without a change revision cannot advance this reading using
     // the revision left behind by a previously focused subject.
     if (revision === undefined || observedRevision.current === revision) return;
-    // The subject effect above owns the first load and clears the snapshot on
-    // its way in. A newer turn is the same subject measured again, so the last
-    // reading stays on screen as `updating` rather than collapsing to a
-    // spinner every time the reader sends something.
-    //
-    // A turn that lands while that first request is still in flight has nothing
-    // to measure from yet, and marking it observed here would let the reading
-    // taken before it existed stand for the rest of the session. Leaving it
-    // unobserved runs this effect again the moment a snapshot arrives, so the
-    // newer turn is asked for instead of swallowed.
-    // `snapshot` is the trigger, not the value: when the subject changes in the
-    // same commit, the effect above has already cleared the ref while this
-    // render still holds the previous subject's reading. Asking the new subject
-    // for the old one's sequence is how the meter ends up refused as stale.
     const measured = snapshotRef.current;
     if (subject === undefined) return;
     // A completed empty reading is different from an in-flight first load:
     // the first turn can create a plan after the host said none existed.
     if (measured === undefined && status !== "not-planned") return;
-    observedRevision.current = revision;
-    void reload(measured?.sequence);
+    // Settle rapid 200ms streaming navigation ticks so a running turn does not
+    // abort and refire `/api/context/inspect` on every beat.
+    const timer = setTimeout(() => {
+      observedRevision.current = revision;
+      void reload(snapshotRef.current?.sequence);
+    }, 350);
+    return () => clearTimeout(timer);
   }, [reload, revision, snapshot, status, subject]);
 
   const execute = useCallback(
