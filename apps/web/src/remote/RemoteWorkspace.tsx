@@ -507,6 +507,7 @@ function RemoteChatSurface(
 }
 
 function RemoteWorkSurface(props: RemoteSurfaceProps) {
+  const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
   const [activeThreadId, setActiveThreadId] = useState<WorkThread["id"] | undefined>(() => {
     if (props.initialThread?.mode === "work")
       return decodeWorkThreadId(props.initialThread.threadId);
@@ -580,6 +581,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
         <RemoteWorkThreadWithTools
           browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
           desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
+          onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
           projectId={activeThread.projectId}
           threadId={String(activeThread.id)}
         >
@@ -595,7 +597,10 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
-              {...(props.clients.desktop === undefined
+              {...(props.clients.desktop === undefined ||
+              !props.connected ||
+              props.readOnly === true ||
+              desktopOpenedThreadId !== String(activeThread.id)
                 ? {}
                 : { desktopPaneClient: props.clients.desktop })}
               onOpenCanvas={props.onOpenCanvas}
@@ -626,6 +631,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
 function RemoteWorkThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
   readonly desktopClient?: RemoteProductClients["desktop"];
+  readonly onDesktopOpen?: () => void;
   readonly projectId: ProjectId;
   readonly threadId: string;
   readonly children: ReactNode;
@@ -653,6 +659,7 @@ function RemoteWorkThreadWithTools(props: {
             client={props.desktopClient}
             key={props.threadId}
             mode="work"
+            {...(props.onDesktopOpen === undefined ? {} : { onOpen: props.onDesktopOpen })}
             threadId={props.threadId}
           />
         )}

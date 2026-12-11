@@ -2938,6 +2938,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               fileMentionPaths.length === 0 &&
               sideChatReturns.length === 0 &&
               extensionSelections.length === 0 &&
+              desktopDestination.selectionForSend === undefined &&
               continuation.policy !== "text-only";
             const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
             if (currentThreadKeyRef.current !== sendingThreadId) {
