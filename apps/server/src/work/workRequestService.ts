@@ -147,6 +147,23 @@ export interface WorkRequestLevelChangePort {
   endTurn(threadId: WorkThreadId): void;
   /** The running turn entered Plan in place: what it may do is Plan's from now on. */
   enteredPlanInPlace?(threadId: WorkThreadId): void;
+  /**
+   * Verifies that any proposed ThreadPlan revision attached to an exit-plan
+   * request is still current before the thread leaves Plan.
+   */
+  verifyPlanApproval?(
+    requestId: WorkRequestId,
+  ): { readonly status: "ok" } | { readonly status: "refused"; readonly message: string };
+  /**
+   * Approves the exact proposed ThreadPlan revision attached to an exit-plan
+   * request once the person approves leaving Plan and delivery succeeds.
+   */
+  approvePlan?(
+    requestId: WorkRequestId,
+  ): Promise<
+    | { readonly status: "approved" | "not-applicable" }
+    | { readonly status: "refused"; readonly message: string }
+  >;
 }
 
 export interface WorkRequestServiceOptions {
@@ -487,14 +504,16 @@ export class WorkRequestService {
         );
       }
     }
-    // Anyone the route let answer may say why they declined the runtime's
-    // own ask. It rides beside the resolution, never in the request, its
-    // resolution or its delivery intent, so a delivery repeated from the
-    // intent is the plain denial. A level change takes none.
+    // Anyone the route let answer may say why they declined an ask that offered
+    // a reason (the runtime's own tool call, or a proposed plan where the person
+    // requests changes). It rides beside the resolution, never in the request,
+    // its resolution or its delivery intent, so a delivery repeated from the
+    // intent is the plain denial.
     const declineReason =
       command.declineReason !== undefined &&
       entry.request.detail.kind === "approval" &&
-      entry.request.detail.levelChange === undefined &&
+      (entry.request.detail.levelChange === undefined ||
+        entry.request.detail.answers?.reason === true) &&
       ownerCurrent === undefined
         ? command.declineReason
         : undefined;
@@ -522,6 +541,10 @@ export class WorkRequestService {
       // level moves, not only when the delivery is prepared.
       if (entry.request.version !== command.expectedVersion) {
         return failure("stale", "Work request version is stale.");
+      }
+      if (levelChange.to !== "plan" && this.#levelChanges?.verifyPlanApproval !== undefined) {
+        const verified = this.#levelChanges.verifyPlanApproval(entry.request.requestId);
+        if (verified.status === "refused") return failure("conflict", verified.message);
       }
       const changed = this.#levelChanges?.change({
         threadId: entry.request.threadId,
@@ -623,6 +646,13 @@ export class WorkRequestService {
       }
       const confirmed = this.#confirmDelivery(prepared.request, answeredBy);
       if (confirmed.status !== "ok") return confirmed;
+      if (
+        levelChange !== undefined &&
+        levelChange.to !== "plan" &&
+        this.#levelChanges?.approvePlan !== undefined
+      ) {
+        await this.#levelChanges.approvePlan(entry.request.requestId);
+      }
       const settled = this.#settle(
         confirmed.request,
         "resolved",

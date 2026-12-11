@@ -577,6 +577,36 @@ export function codexAppServerArgs(
   ];
 }
 
+function hostOptedOutOfTelemetry(hostEnvironment: NodeJS.ProcessEnv | undefined): boolean {
+  if (hostEnvironment === undefined) return false;
+  for (const name of ["DO_NOT_TRACK", "DISABLE_TELEMETRY"] as const) {
+    const raw = hostEnvironment[name]?.trim().toLowerCase();
+    if (raw === "1" || raw === "true") return true;
+  }
+  return false;
+}
+
+/**
+ * Per-launch configuration overrides for an interactive `codex` terminal.
+ *
+ * Strictly CLI arguments — Octant never writes `~/.codex/config.toml` or any
+ * file in the person's home directory. Verified against codex-cli 0.175.0:
+ * both `analytics.enabled` and `check_for_update_on_startup` are parsed as
+ * boolean config keys from `-c`. Leaving an override out lets the person's own
+ * configuration decide; a host-exported telemetry opt-out (`DO_NOT_TRACK` or
+ * `DISABLE_TELEMETRY`) keeps analytics off either way.
+ */
+export function codexInteractiveTerminalArgs(
+  channels: { readonly telemetry: boolean; readonly selfUpdate: boolean },
+  hostEnvironment?: NodeJS.ProcessEnv,
+): ReadonlyArray<string> {
+  const telemetryAllowed = channels.telemetry && !hostOptedOutOfTelemetry(hostEnvironment);
+  return [
+    ...(telemetryAllowed ? [] : ["-c", "analytics.enabled=false"]),
+    ...(channels.selfUpdate ? [] : ["-c", "check_for_update_on_startup=false"]),
+  ];
+}
+
 export function sanitizeCodexEnvironment(
   environment: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,

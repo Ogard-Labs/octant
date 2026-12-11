@@ -11,6 +11,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
+import type { WorkspaceWiring } from "./workspace";
 import { createTurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 
 /**
@@ -28,7 +29,8 @@ export type DeclineReasonRecorder = (input: {
 
 export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
   Pick<FoundationsWiring, "workThreadProjection"> &
-  Pick<AuthorityWiring, "codeActiveTurns">;
+  Pick<AuthorityWiring, "codeActiveTurns"> &
+  Pick<WorkspaceWiring, "planService">;
 
 /**
  * Pending Work requests and the runtime that answers them. Provider drivers in
@@ -39,7 +41,7 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  * is built before Work, so the record lives here and the harness only reads.
  */
 export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
-  const { persistence, workThreadProjection, codeActiveTurns } = deps;
+  const { persistence, workThreadProjection, codeActiveTurns, planService } = deps;
   const runningWorkTurns: RunningWorkTurnAccess = new Map();
   // A running turn is named by its own id, so a mark lasts only for it.
   const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) => {
@@ -101,6 +103,8 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
         },
       endTurn: (threadId) => workLevelChangeHolder.port?.endTurn(threadId),
       enteredPlanInPlace: (threadId) => workLevelChangeHolder.port?.enteredPlanInPlace?.(threadId),
+      verifyPlanApproval: (requestId) => workRequestRuntime.verifyPlanApproval(requestId),
+      approvePlan: (requestId) => workRequestRuntime.approvePlan(requestId),
     },
     declineReasons: {
       record: (input) =>
@@ -124,6 +128,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     shield: () => workShieldHolder.port,
     readThread: (threadId) => workThreadProjection.read(threadId),
     readPermissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
+    planService,
   });
   workRequestService.hydrate();
   workRequestService.interruptOnRestart();

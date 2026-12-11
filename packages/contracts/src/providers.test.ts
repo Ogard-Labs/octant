@@ -3918,4 +3918,58 @@ describe("provider runtime contracts", () => {
       ).toThrow();
     }
   });
+
+  it("decodes structured provider-proposed plans on exit-plan level-change approvals and rejects malformed proposals", () => {
+    const validEvent = {
+      kind: "approval-request",
+      instanceId: ids.instance,
+      sessionId: ids.session,
+      correlationId: ids.correlation,
+      sequence: 4,
+      occurredAt,
+      requestId: "req-plan-1",
+      action: "ExitPlanMode",
+      description: "Approve the proposed plan before leaving Plan.",
+      levelChange: {
+        kind: "exit-plan",
+        structuredPlan: {
+          title: "Roll out structured plan approval",
+          steps: [
+            {
+              title: "Add structuredPlan to ProviderLevelChangeRequest",
+              rationale: "Carries a validated step list into ThreadPlan.",
+            },
+            { title: "Verify approval card transition and feedback" },
+          ],
+        },
+      },
+    } as const;
+    expect(decodeProviderRuntimeEvent(validEvent)).toEqual(validEvent);
+
+    expect(() =>
+      decodeProviderRuntimeEvent({
+        ...validEvent,
+        levelChange: {
+          kind: "exit-plan",
+          structuredPlan: {
+            title: "Empty plan",
+            steps: [],
+          },
+        },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeProviderRuntimeEvent({
+        ...validEvent,
+        levelChange: {
+          kind: "exit-plan",
+          structuredPlan: {
+            title: "Plan with extra status claim",
+            steps: [{ title: "Step", status: "done" }],
+          },
+        },
+      }),
+    ).toThrow();
+  });
 });

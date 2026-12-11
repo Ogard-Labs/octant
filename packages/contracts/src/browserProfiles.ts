@@ -49,6 +49,19 @@ export const BrowserProfileClearScope = Schema.Literals(["cookies", "all"]);
 export type BrowserProfileClearScope = typeof BrowserProfileClearScope.Type;
 
 /**
+ * Outcome of cleaning up a profile's scoped passkey / WebAuthn state when the
+ * profile is signed out (`all`) or its Project is purged. Never carries a
+ * credential id, account name, user handle or site.
+ */
+export const BrowserProfilePasskeyCleanupStatus = Schema.Literals([
+  "cleared",
+  "not-applicable",
+  "unavailable",
+  "partial-failure",
+]);
+export type BrowserProfilePasskeyCleanupStatus = typeof BrowserProfilePasskeyCleanupStatus.Type;
+
+/**
  * One stored profile as Settings lists it. The size is what the profile
  * occupies on disk; the host never reads a cookie to produce it.
  */
@@ -188,6 +201,7 @@ export const BrowserProfilesResult = Schema.Union([
     kind: Schema.Literal("browser-profile-cleared"),
     profile: StoredBrowserProfile,
     scope: BrowserProfileClearScope,
+    passkeyCleanup: Schema.optional(BrowserProfilePasskeyCleanupStatus),
   }),
   Schema.Struct({
     kind: Schema.Literal("browser-cookie-sources"),
@@ -224,6 +238,7 @@ export const BrowserProfileCleared = Schema.Struct({
   kind: Schema.Literal("browser-profile-cleared"),
   profile: StoredBrowserProfile,
   scope: BrowserProfileClearScope,
+  passkeyCleanup: Schema.optional(BrowserProfilePasskeyCleanupStatus),
 });
 export type BrowserProfileCleared = typeof BrowserProfileCleared.Type;
 

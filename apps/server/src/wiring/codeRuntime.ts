@@ -563,6 +563,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "planService"
     | "playbookService"
     | "projectService"
   > &
@@ -1707,6 +1708,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
         admittedGithubHosts: () => githubAdmittedHosts.current(),
         restartCutOffNotes: restartCutOffCodeTasks,
+        planService: deps.planService,
         recordDeclineReason: (input) =>
           deps.declineReasonHolder.record?.({ mode: "code", ...input }),
         projectHooksBeforeCommit: (input) => {

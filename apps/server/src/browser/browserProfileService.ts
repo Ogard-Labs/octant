@@ -13,6 +13,7 @@ import {
   MAX_COOKIES_PER_IMPORT_BATCH,
   type CookieImportBrowserId,
   type BrowserProfileClearScope,
+  type BrowserProfilePasskeyCleanupStatus,
   type BrowserProfilesCommand,
   type BrowserProfilesResult,
   type BrowserProfileSummary,
@@ -24,7 +25,7 @@ import {
 import { Schema } from "effect";
 import { browserProfileKey } from "@octant/domain";
 import type { Journal } from "../persistence/journal";
-import type { BrowserRuntimePort } from "./browserRuntimePort";
+import type { BrowserProfilePasskeyCleanupResult, BrowserRuntimePort } from "./browserRuntimePort";
 import { normalizeImportSite } from "./cookieImport/importedCookie";
 import type { BrowserCookieReader, CookieReadRefusal } from "./cookieImport/browserCookieReader";
 
@@ -66,6 +67,14 @@ export interface BrowserProfileServiceOptions {
    * instead of on the next poll.
    */
   readonly closePages: (profile: StoredBrowserProfile) => Promise<void>;
+  /**
+   * Cleans up profile-scoped passkey / WebAuthn state when a profile is fully
+   * cleared (`scope: "all"`) or its Project is purged. Absent falls back to the
+   * runtime's `profiles.clearPasskeys` port.
+   */
+  readonly cleanupPasskeys?: (
+    profile: StoredBrowserProfile,
+  ) => Promise<BrowserProfilePasskeyCleanupResult>;
   /** Reads another browser's cookies on the person's pick; absent where the host has none to offer. */
   readonly cookieReader?: BrowserCookieReader;
   readonly uuid: () => string;
@@ -364,17 +373,25 @@ export class BrowserProfileService {
     } catch {
       return refused("profile-unavailable", "The profile could not be cleared.");
     }
-    this.#journalCleared(profile, scope, actor);
-    return decodeBrowserProfilesResult({ kind: "browser-profile-cleared", profile, scope });
+    const passkeyCleanup =
+      scope === "all" ? await this.#cleanupPasskeys(store, profile) : undefined;
+    this.#journalCleared(profile, scope, actor, passkeyCleanup);
+    return decodeBrowserProfilesResult({
+      kind: "browser-profile-cleared",
+      profile,
+      scope,
+      ...(passkeyCleanup === undefined ? {} : { passkeyCleanup }),
+    });
   }
 
   /**
    * Removes a Project's profile store with the Project's other data, when the
    * person's confirmed purge erases that Project. It closes the profile's pages,
-   * clears everything the desktop app kept, and journals the clear like a sign
-   * out. Without the desktop app running there is nothing to clear here; the
-   * store stays and Settings lists it as a Project that no longer exists, where
-   * the person can sign out of it.
+   * clears everything the desktop app kept, cleans up any profile-scoped
+   * passkey state, and journals the clear like a sign out. Without the desktop
+   * app running there is nothing to clear here; the store stays and Settings
+   * lists it as a Project that no longer exists, where the person can sign out
+   * of it.
    */
   async eraseProject(projectId: ProjectId): Promise<void> {
     const store = this.#options.runtime.profiles;
@@ -383,9 +400,31 @@ export class BrowserProfileService {
     try {
       await this.#options.closePages(profile);
       await store.clear(profile, "all");
-      this.#journalCleared(profile, "all");
     } catch {
       // The purge itself is done; a store that would not clear stays listed.
+      return;
+    }
+    const passkeyCleanup = await this.#cleanupPasskeys(store, profile);
+    try {
+      this.#journalCleared(profile, "all", undefined, passkeyCleanup);
+    } catch {
+      // The purge itself is done; journal failure does not fail Project erasure.
+    }
+  }
+
+  async #cleanupPasskeys(
+    store: NonNullable<BrowserRuntimePort["profiles"]>,
+    profile: StoredBrowserProfile,
+  ): Promise<BrowserProfilePasskeyCleanupStatus | undefined> {
+    const clean = this.#options.cleanupPasskeys ?? store.clearPasskeys;
+    if (clean === undefined) return undefined;
+    try {
+      const outcome = await clean(profile);
+      return outcome.status;
+    } catch {
+      // Profile storage was already removed; record the passkey cleanup failure
+      // honestly rather than pretending cleanup completed or failing silently.
+      return "partial-failure";
     }
   }
 
@@ -398,10 +437,16 @@ export class BrowserProfileService {
     profile: StoredBrowserProfile,
     scope: BrowserProfileClearScope,
     actor?: EventActorValue,
+    passkeyCleanup?: BrowserProfilePasskeyCleanupStatus,
   ): void {
     this.#append(
       BROWSER_PROFILE_EVENT_NAMES.cleared,
-      decodeBrowserProfileCleared({ kind: "browser-profile-cleared", profile, scope }),
+      decodeBrowserProfileCleared({
+        kind: "browser-profile-cleared",
+        profile,
+        scope,
+        ...(passkeyCleanup === undefined ? {} : { passkeyCleanup }),
+      }),
       actor,
     );
   }

@@ -15,6 +15,7 @@ import {
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderNativeSetup,
+  type ProviderProposedPlan,
   type ProviderRuntimeEvent,
   type ProviderResumeCursor,
   type ProviderUsageLimit,
@@ -188,6 +189,7 @@ export interface CodeTurnEvent {
   readonly levelChange?: {
     readonly kind: "enter-plan" | "exit-plan";
     readonly plan?: string;
+    readonly structuredPlan?: ProviderProposedPlan;
   };
   /** The driver can keep an allow of this approval for the provider session. */
   readonly sessionAnswer?: "offered" | "only";
@@ -1421,6 +1423,9 @@ function normalizeProviderEvent(
               levelChange: {
                 kind: event.levelChange.kind,
                 ...(event.levelChange.plan === undefined ? {} : { plan: event.levelChange.plan }),
+                ...(event.levelChange.structuredPlan === undefined
+                  ? {}
+                  : { structuredPlan: event.levelChange.structuredPlan }),
               },
             }),
       });

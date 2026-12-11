@@ -230,9 +230,16 @@ open in a thread's Browser pane. The pane offers it back (maintainer decision,
   listed in Settings as a Project that no longer exists, where the person can
   sign out of it.
 - Turning a mode off closes its Projects' profile pages and keeps the profiles.
-- Signing out or clearing may leave the profile's [passkeys](#passkeys) in the
-  Keychain: they live in macOS, not in the profile's storage, and Octant can
-  neither list nor remove them (maintainer decision, 2026-12-07).
+- Full clearing (`scope: "all"`) and Project purge also clear that profile's
+  profile-scoped [passkey](#passkeys) metadata (`session.clearAuthCache`, the
+  partition's Touch ID `metadata_secret` in `<partition>/Preferences`, and any
+  profile-scoped entry in Octant's Keychain access group when available),
+  leaving sibling profiles and the person's system Safari/Chrome passkeys
+  untouched. Cleanup is idempotent and records its outcome (`cleared`,
+  `not-applicable`, `unavailable`, or `partial-failure`) on
+  `browser.profile-cleared@1` without failing deletion or leaving dangling
+  Octant metadata when a platform passkey API is unavailable. Cookie-only
+  clearing (`scope: "cookies"`) leaves passkeys untouched.
 
 ### Page rules that do not change
 
@@ -937,7 +944,12 @@ system sheet sits outside Chromium; none adds an Octant limit.
   discoverable sign-in there is cancelled. Cross-origin frames and
   Nightly-shown pages use Octant's group only. In an entitled build a top page
   no longer offers a passkey made earlier in Octant's group for that site. A
-  passkey made on a Private page may not outlive the page. The prompt for a
+  passkey made on a Private page may not outlive the page. Signing out of a
+  stored profile (`scope: "all"`) or purging its Project clears only that
+  profile's partition auth cache, partition WebAuthn `metadata_secret`, and
+  Octant-owned Keychain cleanup hook (never sibling profiles or system
+  passkeys), reporting `unavailable` or `partial-failure` honestly if platform
+  cleanup cannot complete. The prompt for a
   Nightly-shown page names Octant, the Stable app that serves it. The headless
   Browser serves no passkey.
 - **The sheet's module.** Its macOS package prints each new credential to

@@ -92,6 +92,7 @@ const ROUTES = new Set([
   "/v1/profiles/list",
   "/v1/profiles/create-account",
   "/v1/profiles/clear",
+  "/v1/profiles/clear-passkeys",
   "/v1/extensions/sync",
   "/v1/profiles/import-cookies",
   "/v1/profiles/safari-access",
@@ -448,6 +449,14 @@ async function handleBrokerRequest(
       }
       await profiles.clear(target, body.scope);
       return Response.json({ ok: true });
+    }
+    if (url.pathname === "/v1/profiles/clear-passkeys") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      const target = storedProfileOf(body.profile);
+      if (target === undefined || Object.keys(body).some((key) => key !== "profile")) {
+        return failure("invalid-request", 400);
+      }
+      return Response.json(await profiles.clearPasskeys(target));
     }
     if (url.pathname === "/v1/extensions/sync") {
       if (profiles === undefined) return failure("profiles-unavailable", 409);

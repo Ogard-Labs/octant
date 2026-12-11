@@ -113,6 +113,7 @@ import { WorkflowProjection } from "../work/workflowProjection";
 import { WorkflowService } from "../work/workflowService";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { createPlanProposalTools } from "../plan/planProposalTools";
 import { createGoalLoopRouteHandler } from "../goal/goalLoopRoutes";
 import { GoalLoopEventStore } from "../goal/goalLoopEventStore";
 import { GoalLoopService } from "../goal/goalLoopService";
@@ -348,6 +349,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "planService"
     | "projectMemoryAccess"
     | "projectService"
     | "workProjectStatusFiles"
@@ -537,6 +539,7 @@ export function wireWork(deps: WorkDependencies) {
     declineReasonHolder,
     workRequestRuntime,
     workRequestService,
+    planService,
     workThreadProjection,
     workTurnProjection,
     personMemoryAccess,
@@ -2148,12 +2151,37 @@ export function wireWork(deps: WorkDependencies) {
                       : computer !== undefined),
               }),
             });
+        const planProposalTools =
+          !browserSupported ||
+          workThreadAccessOf(input.thread.access).executionPolicy !== "plan" ||
+          input.routineRun !== undefined ||
+          isRoutineHostScope(input.windowId)
+            ? undefined
+            : createPlanProposalTools({
+                threadId: String(input.thread.id),
+                readPosture: () => runningLevel().posture,
+                isUnattended: () =>
+                  input.routineRun !== undefined || isRoutineHostScope(input.windowId),
+                planService,
+                askPlanApproval: (request, signal) =>
+                  workRequestRuntime.askToolPlanApproval({
+                    projectId: input.thread.projectId,
+                    threadId: input.thread.id,
+                    providerInstanceId: input.thread.providerInstanceId,
+                    title: request.title,
+                    formattedPlan: request.formattedPlan,
+                    planRef: request.planRef,
+                    ...(signal === undefined ? {} : { signal }),
+                  }),
+                uuid: randomUUID,
+              });
         if (
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
           reportFinishedTools === undefined &&
           secretTools === undefined &&
           terminalTools === undefined &&
+          planProposalTools === undefined &&
           native === undefined &&
           browser === undefined &&
           sideTaskTools === undefined &&
@@ -2190,6 +2218,7 @@ export function wireWork(deps: WorkDependencies) {
           reportFinishedTools,
           secretTools,
           terminalTools,
+          planProposalTools,
         );
       },
       nativeHarness: nativeHarnessHooks,

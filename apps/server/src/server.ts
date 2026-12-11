@@ -699,6 +699,7 @@ export function startOctantServer(
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
       playbookRoutes,
       playbookService,
       projectBindingRoutes,
@@ -757,6 +758,7 @@ export function startOctantServer(
       persistence,
       workThreadProjection,
       codeActiveTurns,
+      planService,
     });
     const {
       agentPluginMcpSessionManager,
@@ -1383,6 +1385,7 @@ export function startOctantServer(
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      planService,
       playbookService,
       projectHooks,
       connectorHistory,
@@ -2021,6 +2024,7 @@ export function startOctantServer(
       followUpCreation,
       githubIssueContextService,
       goalService,
+      planService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,

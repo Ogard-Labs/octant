@@ -62,7 +62,9 @@ export function providerSwitchesApply(
   posture: CredentialLaunchPosture,
 ): boolean {
   if (posture.strict) return false;
-  if (driverKind === "claude") return !posture.fullAccessSandbox && !posture.sandboxPolicy;
+  if (driverKind === "claude" || driverKind === "codex") {
+    return !posture.fullAccessSandbox && !posture.sandboxPolicy;
+  }
   if (isAcpAgentKind(driverKind) || driverKind === "acp-agent") {
     const keptSandbox = posture.executionPolicy === "full-access" && posture.fullAccessSandbox;
     return !keptSandbox && !posture.sandboxPolicy;
