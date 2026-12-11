@@ -40,6 +40,7 @@ const MAX_MCP_FOLDERS = 1_000;
  * | web-search-credential       | credentialRef     | web_search_settings_projection.settings_json backends    |
  * | ssh-key                     | server id         | shield-servers journal: servers signing in with octant-key |
  * | thread-secret-credential    | remembered id     | thread-secret-memory journal: pasted, not forgotten      |
+ * | cloud-machine-credential    | credentialRef     | cloud-machines journal: creation-requested machines      |
  *
  * A source that is missing, unreadable or malformed is skipped: the list is
  * what could be named, and an item left out is only not copied.
@@ -78,6 +79,7 @@ export function listCredentialReferencesFromOctant(input: {
       readWebSearch(snapshot, add);
       readSshKeys(snapshot, add);
       readRememberedThreadSecrets(snapshot, add);
+      readCloudMachineCredentials(snapshot, add);
     } finally {
       snapshot.close();
     }
@@ -199,6 +201,26 @@ function readRememberedThreadSecrets(snapshot: SqliteConnection, add: Add): void
       else if (payload?.["name"] === "thread-secret.forgotten") remembered.delete(id);
     }
     for (const [id, pasted] of remembered) if (pasted) add("thread-secret-credential", id);
+  });
+}
+
+function readCloudMachineCredentials(snapshot: SqliteConnection, add: Add): void {
+  skipping(() => {
+    const rows = snapshot
+      .prepare(
+        `SELECT event_name, payload_json FROM event_journal
+         WHERE aggregate_type = 'cloud-machines' ORDER BY global_sequence`,
+      )
+      .all() as ReadonlyArray<{ readonly event_name: unknown; readonly payload_json: unknown }>;
+    for (const row of rows) {
+      if (
+        row.event_name !== "cloud-machines.creation-requested@1" &&
+        row.event_name !== "cloud-machines.creation-requested@2"
+      )
+        continue;
+      const machine = record(record(parse(row.payload_json))?.["machine"]);
+      add("cloud-machine-credential", machine?.["credentialReference"]);
+    }
   });
 }
 

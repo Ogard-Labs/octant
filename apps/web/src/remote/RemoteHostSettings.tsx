@@ -158,7 +158,10 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       return canAdminister && props.codeClient !== undefined;
     }
     if (section.id === "desktop-recipes") {
-      return canAdminister && props.projectClient.executeProject !== undefined;
+      return (
+        canAdminister &&
+        (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined)
+      );
     }
     if (section.id === "sync") return canManageSync;
     if (section.id === "providers") {
@@ -242,14 +245,18 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       {activeOpen === "desktop-recipes" &&
       canAdminister &&
       props.personPort !== undefined &&
-      props.projectClient.executeProject !== undefined ? (
+      (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined) ? (
         <Suspense fallback={null}>
           <LazyRemoteHostDesktopRecipes
             {...(props.desktopClient === undefined ? {} : { desktopClient: props.desktopClient })}
-            projectClient={{
-              bootstrap: props.projectClient.bootstrap,
-              executeProject: props.projectClient.executeProject,
-            }}
+            {...(props.projectClient.executeProject === undefined
+              ? {}
+              : {
+                  projectClient: {
+                    bootstrap: props.projectClient.bootstrap,
+                    executeProject: props.projectClient.executeProject,
+                  },
+                })}
           />
         </Suspense>
       ) : null}
