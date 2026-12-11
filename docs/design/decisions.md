@@ -40,7 +40,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Release scope](#release-scope)                                                       | 8         | 4       | 3            | 1                   |
 | [Process topology and local trust](#process-topology-and-local-trust)                 | 8         | 7       | 1            | 0                   |
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
-| [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
+| [Canvas authority](#canvas-authority)                                                 | 2         | 2       | 0            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 14      | 5            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 7         | 5       | 2            | 0                   |
@@ -61,7 +61,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Design system](#design-system)                                                       | 12        | 12      | 0            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
-| [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
+| [Canvas](#canvas)                                                                     | 12        | 8       | 4            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
 | [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **240** | **97**       | **2**               |
+| **All areas**                                                                         | **339**   | **242** | **95**       | **2**               |
 
 ## Principles and hard lines
 
@@ -887,12 +887,9 @@ A Canvas belongs to its thread's Project, or, for a Chat thread in no Project, t
 - An older runtime refuses a newer schema version rather than misread it.
 - A person's change is a new head version with a host-stamped actor; a renderer never authors as an agent.
 - `preview` renders with the network off and with no server address or credential.
+- A device the host's own person paired creates a Canvas into the active Project (or thread-owned Chat thread) its request names, journaled as the device while keeping the person as version author; the paired browser offers Create Canvas beside Import HTML in Chat's Canvas tools.
 
-Not built yet:
-
-- A paired device's plain create of a Canvas: the create route resolves only a window's active Project, and the paired browser has no create panel yet.
-
-Status: Partly built. Detail: [Architecture: Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes).
+Status: Built. Detail: [Architecture: Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes).
 
 ### Canvas frame safety, import and sharing
 
@@ -3705,11 +3702,7 @@ A person can bring one HTML page into a new Canvas. The import adds no authority
 - It runs under the create path's authority, from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). The host checks a paired request's named mode and Project before journaling the create as the device.
 - Scripts, remote assets, external links and form destinations are taken out and reported. The Canvas is marked outside content for every later reader, and its title is what the person typed.
 
-Not built yet:
-
-- A paired device's plain Canvas create: not built, so **Import HTML…** stands alone in the paired Canvas tools.
-
-Status: Partly built. Detail: [Canvas: HTML import](canvas.md#html-import).
+Status: Built. Detail: [Canvas: HTML import](canvas.md#html-import).
 
 ### Canvas visual system
 

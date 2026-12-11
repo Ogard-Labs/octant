@@ -76,10 +76,10 @@ moved into this repository for one-command deploys (see
   does (maintainer decision, 2026-11-12): each of those routes resolves a
   device the host's own person paired through `resolvePersonCanvasContext` in
   `apps/server/src/canvasRoutes.ts`, and a hub-introduced or restricted device
-  is refused. Not built yet: a plain create from a paired device, because the
-  `create` route still resolves only a window's active Project
-  (`resolveCreateContext`; Import HTML names its Project and is admitted);
-  and editing a Canvas in the paired browser. On the phone, a session paired
+  is refused. Both plain create and Import HTML from a device the host's own
+  person paired resolve the request's named mode and Project and journal the
+  device as actor while keeping the person as version author. Not built yet:
+  editing a Canvas in the paired browser. On the phone, a session paired
   by the host's own person at Full can view, create/update (when the host's
   self-hosted share service is configured), copy, and revoke public links from
   the Canvas detail view (`apps/mobile/src/canvas/CanvasDetailView.tsx`), while

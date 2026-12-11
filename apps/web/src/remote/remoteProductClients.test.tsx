@@ -68,6 +68,9 @@ describe("remote product clients", () => {
 
   describe("the Canvas controls only the host's own person has", () => {
     const personControls = [
+      "create",
+      "importHtml",
+      "recipes",
       "networkAccess",
       "setNetworkAccess",
       "renewNetworkPage",

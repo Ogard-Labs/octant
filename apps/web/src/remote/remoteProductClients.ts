@@ -126,13 +126,14 @@ import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 
 /**
  * What the host takes on a Canvas only from its own person, at a window or on
- * a device that person paired: board and document edits, version restore,
- * spreadsheet/HTML import, actions, refresh, shares, HTML file render, running
- * designs, network switch, public link review, export approval, comments, and
- * the Project design-system switch. The folder picker is the host's own native
- * dialog, so a browser is never offered it.
+ * a device that person paired: creating a Canvas, board and document edits,
+ * version restore, spreadsheet/HTML import, actions, refresh, shares, HTML
+ * file render, running designs, network switch, public link review, export
+ * approval, comments, and the Project design-system switch. The folder picker
+ * is the host's own native dialog, so a browser is never offered it.
  */
 const PERSON_CANVAS_CONTROLS = [
+  "create",
   "revise",
   "restoreVersion",
   "reviseDiagramLayout",
