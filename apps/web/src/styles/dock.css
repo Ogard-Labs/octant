@@ -963,9 +963,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 @media (min-width: 681px) {
   .side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after {
     position: absolute;
-    right: 0;
+    right: 1px;
     bottom: 0;
-    left: 0;
+    left: 1px;
     border-bottom: 1px solid var(--octant-pane-line);
     content: "";
     pointer-events: none;
@@ -979,6 +979,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.side-panel-bar__tabs::after {
+  display: none;
 }
 
 /* A side panel tab's size, wash and close are the pane tabs' recipe in
@@ -1218,9 +1222,20 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   background: transparent;
-  /* The hairline is inside the bar, not a border that takes a pixel off the
-     content box: the controls centre on the whole-pixel row. */
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+
+/* The hairline sits inside the 32px bar (never a border that shifts controls
+   off whole pixels) and retracts 1px from vertical split dividers so
+   intersecting seams never double-brighten. */
+.dock-tile__bar::after {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  left: 1px;
+  height: 1px;
+  background: var(--octant-pane-line, var(--octant-border-soft));
+  content: "";
+  pointer-events: none;
 }
 
 .dock-tile[data-focused="true"] > .dock-tile__bar {
@@ -1264,6 +1279,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+.dock-tile__lead .panel-tabs::after {
+  display: none;
 }
 
 /* The tool's own controls, between its name and the tile's Arrange and Close:

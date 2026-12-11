@@ -1,4 +1,4 @@
-import { ChevronDown, X } from "../ui/icons";
+import { ChevronDown, GripVertical, X } from "../ui/icons";
 import {
   memo,
   useCallback,
@@ -276,7 +276,16 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
                 type="button"
                 variant="ghost"
               >
-                <DockToolIcon surface={dockToolSurface(tool)} />
+                {props.onTabDragStart === undefined ? (
+                  <DockToolIcon surface={dockToolSurface(tool)} />
+                ) : (
+                  <i aria-hidden="true" className="content-tab__glyph">
+                    <span className="content-tab__icon">
+                      <DockToolIcon surface={dockToolSurface(tool)} />
+                    </span>
+                    <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
+                  </i>
+                )}
                 <span>{tool.label}</span>
                 {props.busy?.get(tool.id) === undefined ? null : (
                   <span

@@ -141,10 +141,13 @@ describe("the shell's edges and gaps", () => {
     expect(leading).toMatch(/padding-left:\s*var\(--oct-space-2\)/);
     const bar = rule(dock, ".dock-tile__bar");
     expect(bar).toMatch(/padding:\s*0 var\(--oct-space-2\) 0 var\(--oct-space-3\)/);
-    // The hairline is inside the 32px: a border would put the controls' centre
-    // on a half pixel.
+    // The hairline sits inside the 32px via ::after retracted 1px from vertical
+    // seams: a border would put the controls' centre on a half pixel.
     expect(bar).not.toMatch(/border-bottom/);
-    expect(bar).toMatch(/box-shadow:\s*inset 0 -1px 0/);
+    const barHairline = rule(dock, ".dock-tile__bar::after");
+    expect(barHairline).toMatch(/right:\s*1px;/);
+    expect(barHairline).toMatch(/left:\s*1px;/);
+    expect(barHairline).toMatch(/height:\s*1px;/);
     // A header's icon control is the 28px face; its glyph is the 16px drawing
     // the control asks for, never sized here.
     expect(rule(dock, ".dock-tile__control")).toContain("height: var(--oct-rail-button-h);");

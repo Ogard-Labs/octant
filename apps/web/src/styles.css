@@ -4619,12 +4619,47 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Reorderable tabs swap their leading icon for a quiet drag grip in the same
+   16px slot on pointer hover without adding horizontal chrome or shifting text. */
+.content-tab__glyph {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  place-items: center;
+  font-style: normal;
+}
+.content-tab__icon,
+.content-tab__grip {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
+}
+.content-tab__grip {
+  opacity: 0;
+  color: var(--oct-meta);
+}
+@media (hover: hover) {
+  .content-tab[draggable="true"]:hover .content-tab__icon,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__icon {
+    opacity: 0;
+  }
+  .content-tab[draggable="true"]:hover .content-tab__grip,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__grip {
+    opacity: 1;
+  }
+}
 .content-tab[data-preview="true"] .content-tab__label {
   font-style: italic;
 }
 /* A panel's tab bar: a header of the sheet, on the pane's own ground with a
-   hairline under it, and tabs that scroll sideways without a scrollbar. */
+   bottom hairline retracted 1px from vertical seams so intersecting hairlines
+   never double-brighten, and tabs that scroll sideways without a scrollbar. */
 .panel-tabs {
+  position: relative;
   display: flex;
   height: var(--oct-pane-header-h);
   min-width: 0;
@@ -4636,7 +4671,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   background: transparent;
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+.panel-tabs::after {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  left: 1px;
+  height: 1px;
+  background: var(--octant-pane-line, var(--octant-border-soft));
+  content: "";
+  pointer-events: none;
 }
 .panel-tabs::-webkit-scrollbar {
   display: none;
