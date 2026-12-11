@@ -14,6 +14,7 @@ import type { IntegrationsWiring } from "./integrations";
 import type { UsageWiring } from "./usage";
 import type { ComputerUseWiring } from "./computerUse";
 import type { WorkspaceWiring } from "./workspace";
+import type { ShipWiring } from "./ship";
 import type { CodeWiring } from "./code";
 import type { ProvidersWiring } from "./providers";
 import type { BrowserWiring } from "./browser";
@@ -65,9 +66,9 @@ export type RoutesDependencies = {
     | "projectBindingRoutes"
     | "replyDetailRoutes"
     | "shellRoutes"
-    | "shipRoutes"
     | "themeRoutes"
   > &
+  Pick<ShipWiring, "shipRoutes"> &
   Pick<
     CodeWiring,
     | "agentProfileRoutes"

@@ -16,6 +16,7 @@ export type FirstPartyPluginComponentId =
   | "second-model-pull-request-reviewer"
   | "bundled-pull-request-guide-writer"
   | "bundled-boat-cloud-machine"
+  | "git-branch-ship-target"
   | "github-integration"
   | "linear-integration"
   | "azure-arm-integration"
@@ -36,6 +37,9 @@ export const BUNDLED_PULL_REQUEST_GUIDE_WRITER_COMPONENT_ID =
 export const BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID =
   "10000000-0000-4000-8000-000000000063" as const;
 export const BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID = "bundled-boat-cloud-machine" as const;
+
+export const GIT_BRANCH_SHIP_TARGET_EXTENSION_ID = "10000000-0000-4000-8000-000000000064" as const;
+export const GIT_BRANCH_SHIP_TARGET_COMPONENT_ID = "git-branch-ship-target" as const;
 
 const digest = (nibble: string) => decodeExtensionContentDigest(`sha256:${nibble.repeat(64)}`);
 
@@ -570,6 +574,43 @@ function bundledBoatCloudMachinePlugin(): ExtensionPackageManifest {
 }
 
 /**
+ * Bundled git-branch delivery plugin: lets a person configure a `git-branch`
+ * delivery destination on a remote they already own. Switching this plugin off
+ * blocks registration and delivery for destinations bound to it while keeping
+ * journaled history intact.
+ */
+function gitBranchShipTargetPlugin(): ExtensionPackageManifest {
+  return firstPartyManifest({
+    manifestVersion: 1,
+    extensionId: GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
+    packageId: "20000000-0000-4000-8000-000000000064",
+    slug: "git-branch-delivery",
+    displayName: "Git branch delivery",
+    version: "1.0.0",
+    digest: digest("9"),
+    source: { kind: "bundled", sourceRef: "app:git-branch-delivery" },
+    provenance: { publisher: "Octant", reviewed: true },
+    license: { kind: "spdx", identifier: "MIT" },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["code"],
+      providerFamilies: [],
+    },
+    declaredCapabilities: ["network", "credentials"],
+    primaryComponentId: GIT_BRANCH_SHIP_TARGET_COMPONENT_ID,
+    components: [
+      {
+        id: GIT_BRANCH_SHIP_TARGET_COMPONENT_ID,
+        kind: "ship-target",
+        displayName: "Git branch delivery",
+        declaredCapabilities: ["network", "credentials"],
+      },
+    ],
+    contributions: [],
+  });
+}
+
+/**
  * Every first-party plugin, and whether a person may switch it off in
  * Settings. A switchable plugin starts on and keeps its data while off; the
  * others are core parts of Octant that have no switch.
@@ -588,6 +629,7 @@ function firstPartyPlugins(): ReadonlyArray<FirstPartyPlugin> {
     { manifest: secondModelPullRequestReviewerPlugin(), switchable: true },
     { manifest: bundledPullRequestGuideWriterPlugin(), switchable: true },
     { manifest: bundledBoatCloudMachinePlugin(), switchable: true },
+    { manifest: gitBranchShipTargetPlugin(), switchable: true },
     { manifest: githubPlugin(), switchable: true },
     { manifest: linearPlugin(), switchable: false },
     { manifest: azurePlugin(), switchable: false },

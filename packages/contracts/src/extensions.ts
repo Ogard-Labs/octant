@@ -317,6 +317,7 @@ export const ExtensionComponentKind = Schema.Literals([
   "language-server",
   "debug-adapter",
   "cloud-machine-target",
+  "ship-target",
   "pull-request-reviewer",
   "pull-request-guide-writer",
   "theme",

@@ -6416,15 +6416,19 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   path below the person's home folder (the home folder is resolved first, as
   on some Linux systems `/home` is itself a link), owned by another user, or
   writable by others, and a new folder whose owner is not the person. It
-  accepts the commands only from a local window that names the person, never
-  from an agent (whose tools name no one) or a routine. Both protect the hard
-  line "Authority is checked on the host before any side effect; a phone or
-  web client never exceeds what the person allowed on the host"
-  ([architecture](../architecture.md#hard-lines)): a linked or shared root, or
-  a folder an agent made itself, would bind a folder nobody chose. A device
-  the person paired cannot make or promote one yet; that is not built, and is
-  decided with the phone's New thread
-  ([Decisions](decisions.md#a-thread-with-no-project-runs-in-its-own-scratch-folder)).
+  accepts the commands only from a local window that names the person or from
+  a non-read-only device paired directly by the host's own person
+  (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
+  hub-introduced session), never from an agent (whose tools name no one) or a
+  routine, and journals paired-device actions with the device as actor. Both
+  protect the hard line "Authority is checked on the host before any side
+  effect; a phone or web client never exceeds what the person allowed on the
+  host" ([architecture](../architecture.md#hard-lines)): a linked or shared
+  root, or a folder an agent made itself, would bind a folder nobody chose.
+  On the phone, New thread in Work mode offers **No project** for host-person
+  sessions (calling `create-scratch-project`), scratch-Project Work threads
+  group under **No Project** while staying hidden from Project pickers, and
+  thread actions offer **Turn into project** (`promote-scratch-project`).
   Work switched off refuses, as for any Work Project. A scratch root inside a
   Git repository protects no hard line, so only Strict (Work's Settings
   default) refuses it; otherwise the thread starts and the result carries a

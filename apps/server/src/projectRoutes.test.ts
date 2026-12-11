@@ -728,7 +728,7 @@ describe("Project routes", () => {
     expect(executeProject).toHaveBeenCalledTimes(2);
   });
 
-  it("makes or promotes a scratch folder only for a local window, never for a paired device", async () => {
+  it("admits scratch folder create and promote for a local window and a host-person paired device, while refusing restricted, hub-introduced, and agent-grant callers", async () => {
     const executeProject = vi.fn(() => ({ kind: "scratch-project-created" }));
     const route = routeFixture({ executeProject });
     const headers = {
@@ -745,21 +745,61 @@ describe("Project routes", () => {
       },
       { kind: "promote-scratch-project", projectId, expectedVersion: 1, name: "Trip" },
     ];
+    const remotePrincipal = (overrides: {
+      readonly admittedBy?: "host-person" | "hub-roster";
+      readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+      readonly origin?: string;
+    }) =>
+      createRemoteDevicePrincipal({
+        hostId: "11111111-1111-4111-8111-111111111111" as never,
+        deviceId: pairedDeviceId as never,
+        credentialGeneration: 1,
+        origin: overrides.origin ?? "https://phone.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "22222222-2222-4222-8222-222222222222" as never,
+        ...(overrides.admittedBy === undefined ? {} : { admittedBy: overrides.admittedBy }),
+        ...(overrides.accessLevel === undefined ? {} : { accessLevel: overrides.accessLevel }),
+      });
+
+    const refusedPrincipals = [
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "read-only" }),
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      remotePrincipal({ admittedBy: "hub-roster" }),
+      remotePrincipal({}),
+      remotePrincipal({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }),
+    ];
     for (const command of commands) {
-      for (const admittedBy of ["host-person", undefined]) {
+      for (const principal of refusedPrincipals) {
         const remote = new Request("http://127.0.0.1/api/projects/commands", {
           method: "POST",
           headers,
           body: JSON.stringify(command),
         });
-        bindPrincipalRouteContext(remote, {
-          principal: { kind: "remote-device", admittedBy } as never,
-          scopeId: windowId,
-        });
+        bindPrincipalRouteContext(remote, { principal, scopeId: windowId });
         expect((await route(remote))?.status).toBe(403);
       }
     }
     expect(executeProject).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      const paired = new Request("http://127.0.0.1/api/projects/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(command),
+      });
+      bindPrincipalRouteContext(paired, {
+        principal: remotePrincipal({ admittedBy: "host-person", accessLevel: "full" }),
+        scopeId: windowId,
+      });
+      expect((await route(paired))?.status).toBe(200);
+      expect(executeProject).toHaveBeenLastCalledWith(
+        windowId,
+        command,
+        { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+        { actsAsHostPerson: true },
+      );
+    }
 
     for (const command of commands) {
       const local = new Request("http://127.0.0.1/api/projects/commands", {
@@ -769,7 +809,7 @@ describe("Project routes", () => {
       });
       expect((await route(local))?.status).toBe(200);
     }
-    expect(executeProject).toHaveBeenCalledTimes(2);
+    expect(executeProject).toHaveBeenCalledTimes(4);
   });
 
   it("rejects missing, forged, and expired capabilities", async () => {
