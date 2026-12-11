@@ -601,7 +601,9 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/shield/servers") ||
         path.startsWith("/api/apple/") ||
         path.startsWith("/api/browser/") ||
-        path.startsWith("/api/spend-ceilings")) &&
+        path.startsWith("/api/spend-ceilings") ||
+        path.startsWith("/api/thread-secrets/") ||
+        path.startsWith("/api/host-control/")) &&
       (method === "POST" || method === "GET")
     ) {
       if (!verifyProductProof(init, url)) {

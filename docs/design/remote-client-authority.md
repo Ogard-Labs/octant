@@ -106,7 +106,8 @@
     organization PKCE and device-code sign-in), **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
-    thread's Browser captures and prompts, answered with no live pane;
+    thread's outside-content mark and Review/Clear dialog across Chat, Work and
+    Code; a thread's Browser captures and prompts, answered with no live pane;
     expandable structured tool-call records on Chat and Work tool rows (Code
     threads already carry structured tool-activity rows); each Project's
     switches beside its default mode (no default-branch push switch, as in a

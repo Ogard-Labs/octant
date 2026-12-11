@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   estimateApiEquivalentCost,
+  estimateModelCostRank,
   resolveLocalUsageCost,
   type PricingUsageRecord,
 } from "./localUsagePricing";
@@ -316,5 +317,62 @@ describe("local usage API-equivalent pricing", () => {
       kind: "provider-recorded",
       cost: existing,
     });
+  });
+
+  it("derives deterministic non-negative integer cost ranks that order known models by standard API price", () => {
+    const nano = estimateModelCostRank("gpt-5.4-nano");
+    const mini = estimateModelCostRank("gpt-5.4-mini");
+    const base = estimateModelCostRank("gpt-5.4");
+    const pro = estimateModelCostRank("gpt-5.4-pro");
+    const haiku = estimateModelCostRank("claude-haiku-4-5");
+    const sonnet = estimateModelCostRank("claude-sonnet-4-6");
+    const opus = estimateModelCostRank("claude-opus-4-6");
+
+    for (const rank of [nano, mini, base, pro, haiku, sonnet, opus]) {
+      expect(rank).toBeDefined();
+      expect(Number.isSafeInteger(rank)).toBe(true);
+      expect(rank).toBeGreaterThanOrEqual(0);
+    }
+    if (
+      nano === undefined ||
+      mini === undefined ||
+      base === undefined ||
+      pro === undefined ||
+      haiku === undefined ||
+      sonnet === undefined ||
+      opus === undefined
+    ) {
+      throw new Error("Expected priced models to produce numeric cost ranks");
+    }
+    expect(nano).toBeLessThan(mini);
+    expect(mini).toBeLessThan(base);
+    expect(base).toBeLessThan(pro);
+    expect(haiku).toBeLessThan(sonnet);
+    expect(sonnet).toBeLessThan(opus);
+    // Cross-vendor ranks share the same USD-cent reference scale.
+    expect(haiku).toBeLessThan(base);
+    expect(base).toBeLessThan(opus);
+    expect(estimateModelCostRank("claude-sonnet-4-5-20250929")).toBe(
+      estimateModelCostRank("claude-sonnet-4-5"),
+    );
+    expect(estimateModelCostRank("openai/gpt-5.4")).toBe(base);
+    expect(estimateModelCostRank("anthropic/claude-sonnet-4-6")).toBe(sonnet);
+    expect(estimateModelCostRank("gpt-5.4", "openai")).toBe(base);
+    expect(estimateModelCostRank("gpt-5.4", "anthropic")).toBeUndefined();
+    expect(estimateModelCostRank("openai/gpt-5.4", "anthropic")).toBeUndefined();
+  });
+
+  it("leaves cost rank undefined for unknown, custom, variant-tagged, and unlisted snapshot models", () => {
+    for (const unknown of [
+      "gpt-future",
+      "llama3.2",
+      "custom/gpt-5.4",
+      "openai/gpt-5.4:free",
+      "claude-sonnet-4-5-20990101",
+      "",
+      "   ",
+    ]) {
+      expect(estimateModelCostRank(unknown)).toBeUndefined();
+    }
   });
 });

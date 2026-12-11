@@ -78,9 +78,10 @@ function createSmokeHost(options: {
 }
 
 describe("cloud desktop smoke configuration and crash recovery", () => {
-  it("exposes billed smoke targets for E2B and Cua cloud placements", () => {
+  it("exposes billed smoke targets for E2B, Boat.dev, and Cua cloud placements", () => {
     expect(Object.keys(CLOUD_DESKTOP_SMOKE_TARGETS)).toEqual([
       "e2b",
+      "boat",
       "cua",
       "cua-other-machine",
       "cua-aws",
@@ -88,6 +89,7 @@ describe("cloud desktop smoke configuration and crash recovery", () => {
       "cua-modal",
     ]);
     expect(resolveSmokeTarget("e2b")?.billed).toBe(true);
+    expect(resolveSmokeTarget("boat")?.billed).toBe(true);
     expect(resolveSmokeTarget("cua-aws")).toMatchObject({
       billed: true,
       reach: "daemon",

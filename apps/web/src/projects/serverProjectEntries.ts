@@ -1,8 +1,21 @@
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
-import type { ServerProjectCodeBinding } from "@octant/contracts/server-projects";
+import type { AggregateId } from "@octant/contracts";
+import type { CloudMachinesRefusalReason } from "@octant/contracts/cloud-machines";
+import type {
+  ServerProjectCloudMachine,
+  ServerProjectCodeBinding,
+} from "@octant/contracts/server-projects";
 import type { BindingRevisionId, ProjectId, ProjectAction } from "@octant/contracts/projects";
 import type { ComposerProjectEntry } from "./ComposerProjectSelector";
 
@@ -26,7 +39,17 @@ export interface ServerCodeProject {
   readonly actions?: ReadonlyArray<ProjectAction>;
   /** A Code Project's own folder checkout, as the host derives it; a routine there binds it. */
   readonly codeBinding?: ServerProjectCodeBinding;
+  /** The cloud machine behind this server Project, as the provider last reported it. */
+  readonly cloudMachine?: ServerProjectCloudMachine;
 }
+
+export type CloudMachineProjectWakeState =
+  | { readonly kind: "waking" }
+  | {
+      readonly kind: "failed";
+      readonly reason?: CloudMachinesRefusalReason | undefined;
+      readonly message: string;
+    };
 
 /** A Work Project on a server, with the binding its Work threads are created against. */
 export interface ServerWorkProject extends ServerCodeProject {
@@ -45,6 +68,18 @@ export interface ServerCodeProjects {
   readonly workProjects: ReadonlyArray<ServerWorkProject>;
   /** Reads the host again, as after the person binds a folder in Settings. */
   readonly refresh: () => void;
+  /** Live wake-on-open status per server Project id while a suspended cloud machine wakes. */
+  readonly cloudMachineWake?: Readonly<Record<string, CloudMachineProjectWakeState>>;
+  /** Wakes a suspended cloud machine when the person opens its server Project. */
+  readonly wakeCloudMachine?: (
+    projectId: ProjectId,
+    options?: {
+      readonly observedAt?: string | undefined;
+      readonly force?: boolean | undefined;
+    },
+  ) => void;
+  /** Refreshes a waking cloud machine's state from its provider. */
+  readonly refreshCloudMachine?: (projectId: ProjectId, machineId: AggregateId) => void;
 }
 
 const NONE: ServerCodeProjects = {
@@ -74,19 +109,27 @@ const SERVER_PROJECT_REFRESH_MS = 15_000;
 
 /** Reads the server Projects and the registry that names their servers. */
 export function useServerCodeProjectsSource(
-  client: Pick<ServerProjectsClient, "read"> | undefined,
+  client: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand"> | undefined,
   servers: Pick<ShieldServersClient, "read"> | undefined,
 ): ServerCodeProjects {
   const [projects, setProjects] = useState<ReadonlyArray<ServerCodeProject>>([]);
   const [workProjects, setWorkProjects] = useState<ReadonlyArray<ServerWorkProject>>([]);
   const [catalog, setCatalog] = useState<"loading" | "ready" | "failed">("loading");
   const [revision, setRevision] = useState(0);
+  const [cloudMachineWake, setCloudMachineWake] = useState<
+    Readonly<Record<string, CloudMachineProjectWakeState>>
+  >({});
+  const attemptedWakeRef = useRef<Map<string, string>>(new Map());
+  const inFlightWakeRef = useRef<Set<string>>(new Set());
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
   useEffect(() => {
     if (client === undefined) {
       setProjects([]);
       setWorkProjects([]);
       setCatalog("ready");
+      setCloudMachineWake({});
+      attemptedWakeRef.current.clear();
+      inFlightWakeRef.current.clear();
       return;
     }
     const controller = new AbortController();
@@ -111,6 +154,7 @@ export function useServerCodeProjectsSource(
             folder: project.folder,
             ...(alias === undefined ? {} : { serverName: alias }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
+            ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           };
         };
         // A Work Project on a server holds Work threads, never Code ones.
@@ -159,9 +203,153 @@ export function useServerCodeProjectsSource(
     const stopRefresh = scheduleVisibleInterval(refresh, SERVER_PROJECT_REFRESH_MS);
     return () => stopRefresh();
   }, [client, refresh]);
+  useEffect(() => {
+    // Only discard wake state when the host catalog actually answered: a failed
+    // read empties `projects` and `workProjects` temporarily and must not erase
+    // a wake refusal or trap the composer in a silent waking notice on recovery.
+    if (catalog !== "ready") return;
+    setCloudMachineWake((current) => {
+      const keys = Object.keys(current);
+      if (keys.length === 0) return current;
+      const all = [...projects, ...workProjects];
+      let changed = false;
+      const next: Record<string, CloudMachineProjectWakeState> = {};
+      for (const key of keys) {
+        const state = current[key];
+        if (state === undefined) continue;
+        const entry = all.find((candidate) => String(candidate.projectId) === key);
+        const awake =
+          entry === undefined ||
+          entry.cloudMachine === undefined ||
+          entry.cloudMachine.state === "running";
+        if (awake && !inFlightWakeRef.current.has(key)) {
+          attemptedWakeRef.current.delete(key);
+          changed = true;
+          continue;
+        }
+        next[key] = state;
+      }
+      return changed ? next : current;
+    });
+  }, [catalog, projects, workProjects]);
+  const cloudMachinesCommand = client?.cloudMachinesCommand;
+  const wakeCloudMachine = useMemo(() => {
+    if (cloudMachinesCommand === undefined) return undefined;
+    return (
+      projectId: ProjectId,
+      options?: {
+        readonly observedAt?: string | undefined;
+        readonly force?: boolean | undefined;
+      },
+    ) => {
+      const key = String(projectId);
+      if (inFlightWakeRef.current.has(key)) return;
+      if (
+        options?.force !== true &&
+        options?.observedAt !== undefined &&
+        attemptedWakeRef.current.get(key) === options.observedAt
+      ) {
+        return;
+      }
+      if (options?.observedAt !== undefined) {
+        attemptedWakeRef.current.set(key, options.observedAt);
+      }
+      inFlightWakeRef.current.add(key);
+      setCloudMachineWake((current) => ({ ...current, [key]: { kind: "waking" } }));
+      void (async () => {
+        try {
+          const result = await cloudMachinesCommand({
+            kind: "wake-cloud-machine-for-project",
+            projectId,
+          });
+          if (result.kind === "cloud-machines-updated") {
+            setCloudMachineWake((current) => {
+              if (!(key in current)) return current;
+              const { [key]: _removed, ...rest } = current;
+              return rest;
+            });
+            refresh();
+          } else if (result.kind === "cloud-machines-refused") {
+            setCloudMachineWake((current) => ({
+              ...current,
+              [key]: { kind: "failed", reason: result.reason, message: result.message },
+            }));
+            refresh();
+          } else {
+            setCloudMachineWake((current) => {
+              if (!(key in current)) return current;
+              const { [key]: _removed, ...rest } = current;
+              return rest;
+            });
+            refresh();
+          }
+        } catch {
+          setCloudMachineWake((current) => ({
+            ...current,
+            [key]: { kind: "failed", message: "This cloud computer could not be woken." },
+          }));
+        } finally {
+          inFlightWakeRef.current.delete(key);
+        }
+      })();
+    };
+  }, [cloudMachinesCommand, refresh]);
+  const refreshCloudMachine = useMemo(() => {
+    if (cloudMachinesCommand === undefined) return undefined;
+    return (projectId: ProjectId, machineId: AggregateId) => {
+      const key = String(projectId);
+      if (inFlightWakeRef.current.has(key)) return;
+      inFlightWakeRef.current.add(key);
+      setCloudMachineWake((current) => ({ ...current, [key]: { kind: "waking" } }));
+      void (async () => {
+        try {
+          const result = await cloudMachinesCommand({
+            kind: "refresh-cloud-machine",
+            machineId,
+          });
+          if (result.kind === "cloud-machines-refused") {
+            setCloudMachineWake((current) => ({
+              ...current,
+              [key]: { kind: "failed", reason: result.reason, message: result.message },
+            }));
+          } else {
+            setCloudMachineWake((current) => {
+              if (!(key in current)) return current;
+              const { [key]: _removed, ...rest } = current;
+              return rest;
+            });
+          }
+          refresh();
+        } catch {
+          setCloudMachineWake((current) => ({
+            ...current,
+            [key]: { kind: "failed", message: "The cloud computer status could not be checked." },
+          }));
+        } finally {
+          inFlightWakeRef.current.delete(key);
+        }
+      })();
+    };
+  }, [cloudMachinesCommand, refresh]);
   return useMemo(
-    () => ({ catalog, projects, workProjects, refresh }),
-    [catalog, projects, workProjects, refresh],
+    () => ({
+      catalog,
+      projects,
+      workProjects,
+      refresh,
+      cloudMachineWake,
+      ...(wakeCloudMachine === undefined ? {} : { wakeCloudMachine }),
+      ...(refreshCloudMachine === undefined ? {} : { refreshCloudMachine }),
+    }),
+    [
+      catalog,
+      projects,
+      workProjects,
+      refresh,
+      cloudMachineWake,
+      wakeCloudMachine,
+      refreshCloudMachine,
+    ],
   );
 }
 

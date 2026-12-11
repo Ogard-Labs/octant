@@ -46,7 +46,11 @@ import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-poli
 import type { Journal } from "../persistence/journal";
 import { LINUX_BUBBLEWRAP_MISSING_NOTICE } from "../process/linuxConfinement";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
-import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  type ServerTerminalLogin,
+  type ServerTerminalRefusal,
+} from "../serverProjects/serverTerminal";
 import {
   MAX_RETAINED_ENDED_TERMINALS,
   type TerminalService,
@@ -1554,8 +1558,13 @@ export class ProjectTerminalService {
         work,
         device,
       );
-    } catch {
-      return refused("unavailable", "The terminal could not start.");
+    } catch (error) {
+      return refused(
+        "unavailable",
+        error instanceof ServerTerminalRefusalError
+          ? error.message
+          : "The terminal could not start.",
+      );
     } finally {
       cancelled = this.#startingServerWork.get(String(command.terminalId))?.cancelled === true;
       this.#startingServerWork.delete(String(command.terminalId));
@@ -1628,7 +1637,7 @@ export class ProjectTerminalService {
         server: placed.login,
         admit: current,
       });
-    } catch {
+    } catch (error) {
       this.#safeJournalEnded(
         command.projectId,
         command.terminalId,
@@ -1638,7 +1647,9 @@ export class ProjectTerminalService {
       );
       return refused(
         "unavailable",
-        "The server action's start could not be confirmed. Inspect this run and the server before preparing another; nothing was retried.",
+        error instanceof ServerTerminalRefusalError
+          ? error.message
+          : "The server action's start could not be confirmed. Inspect this run and the server before preparing another; nothing was retried.",
       );
     }
     return this.#own(
