@@ -1223,7 +1223,7 @@ export class CodeDebugService {
     // An adapter that leaves without saying the program ended took the
     // session with it; it is not restarted, since that would run the program
     // again.
-    void process.exited.then(() => this.#end(record, "adapter-exited"));
+    void process.exited.then(() => this.#end(record, "adapter-exited")).catch(() => undefined);
     return connection;
   }
 

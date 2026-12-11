@@ -154,8 +154,11 @@ export function createDesktopBackendSupervisor(
     }
   };
 
+  let lastExitedChild: ManagedChildProcess | undefined;
+
   const onExit = (child: ManagedChildProcess): void => {
     if (released || observedChild !== child) return;
+    lastExitedChild = child;
     clearChild();
     // hostLifecycle.restart() stops the process we are replacing. That
     // expected exit must not count as a crash or start a second restart.
@@ -172,6 +175,10 @@ export function createDesktopBackendSupervisor(
 
   const observe = (child: ManagedChildProcess): void => {
     if (child.once === undefined || child.off === undefined) return;
+    // Ignore duplicate observe() calls for the same child (whether still
+    // supervised or already handled on exit) so a replacement that dies during
+    // authority refresh cannot be counted twice toward the crash-loop cap.
+    if (observedChild === child || lastExitedChild === child) return;
     stopRetry();
     clearChild();
     released = false;

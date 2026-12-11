@@ -33,11 +33,12 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
       if (!shouldReport) return;
       void report.call(hostBridge, next);
     };
-    // Every DOM insertion anywhere in the document reaches here, streamed
-    // transcript text included. Coalesce to one selector scan per frame and
-    // report only transitions.
-    const observer = new MutationObserver(() => {
+    // Skip pure childList insertions/removals inside streaming transcripts and
+    // terminals unless an added/removed element carries an overlay role/slot,
+    // avoiding a whole-document 27-branch selector scan on every streaming frame.
+    const observer = new MutationObserver((records) => {
       if (frame !== undefined) return;
+      if (!mutationMayAffectOverlay(records)) return;
       frame = requestAnimationFrame(() => {
         frame = undefined;
         sync();
@@ -61,4 +62,20 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
       if (open) void report.call(hostBridge, false);
     };
   }, [hostBridge]);
+}
+
+function mutationMayAffectOverlay(records: ReadonlyArray<MutationRecord>): boolean {
+  for (const record of records) {
+    if (record.type !== "childList") return true;
+    const target = record.target;
+    if (!(target instanceof Element)) return true;
+    if (target.closest("[data-transcript-window], .xterm, .monaco-editor") === null) return true;
+    for (const node of record.addedNodes) {
+      if (node instanceof Element && node.matches(RENDERER_OVERLAY_SELECTOR)) return true;
+    }
+    for (const node of record.removedNodes) {
+      if (node instanceof Element && node.matches(RENDERER_OVERLAY_SELECTOR)) return true;
+    }
+  }
+  return false;
 }

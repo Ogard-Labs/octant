@@ -42,13 +42,17 @@ describe("menu-bar fleet read", () => {
     expect(await reader.read(host)).toEqual(roster);
     await reader.read(host);
     expect(register).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenLastCalledWith("http://127.0.0.1:4100/api/fleet-activity", {
-      method: "GET",
-      headers: {
-        accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
-        "x-octant-window-capability": "capability-1",
-      },
-    });
+    expect(fetch).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:4100/api/fleet-activity",
+      expect.objectContaining({
+        method: "GET",
+        headers: {
+          accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+          "x-octant-window-capability": "capability-1",
+        },
+        signal: expect.any(AbortSignal),
+      }),
+    );
     await reader.read({ ...host, instanceId: "two" });
     expect(revoked).toEqual(["capability-1"]);
     expect(register).toHaveBeenCalledTimes(2);
@@ -89,9 +93,34 @@ describe("menu-bar fleet read", () => {
     releaseFirst(Response.json(roster));
     expect(await first).toEqual(roster);
     expect(await second).toEqual({ threads: [], truncated: false });
-    expect(fetch).toHaveBeenLastCalledWith("http://127.0.0.1:4200/api/fleet-activity", {
-      method: "GET",
-      headers: { accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE, "x-octant-window-capability": "c" },
-    });
+    expect(fetch).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:4200/api/fleet-activity",
+      expect.objectContaining({
+        method: "GET",
+        headers: { accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE, "x-octant-window-capability": "c" },
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
+  it("aborts a stalled fleet read after the timeout instead of wedging future polls", async () => {
+    const register = vi.fn(async () => ({ capability: "c", revoke: async () => undefined }));
+    const fetch = vi
+      .fn<(input: string, init: RequestInit) => Promise<Response>>()
+      .mockImplementationOnce(
+        (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+              once: true,
+            });
+          }),
+      )
+      .mockImplementationOnce(async () => Response.json(roster));
+    const reader = createMenuBarFleetReader({ register, fetch, timeoutMs: 25 });
+    const host = { url: "http://127.0.0.1:4100", instanceId: "one" };
+
+    expect(await reader.read(host)).toBeUndefined();
+    expect(await reader.read(host)).toEqual(roster);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -5,9 +5,16 @@ import type { RequestTransportFacts, Serve } from "./server";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
   takeWebSocketUpgrade,
+  type WebSocketLivenessOptions,
   type WebSocketPeerEvents,
   type WebSocketUpgradeAcceptance,
 } from "./webSocketRelay";
+
+const TEXT_ENCODER = new TextEncoder();
+const TEXT_DECODER = new TextDecoder();
+const WEBSOCKET_BACKPRESSURE_LIMIT_BYTES = 2 * WEBSOCKET_RELAY_MAX_MESSAGE_BYTES;
+const DEFAULT_LIVENESS_PING_INTERVAL_MS = 30_000;
+const DEFAULT_LIVENESS_PONG_TIMEOUT_MS = 10_000;
 
 interface BunRequestAddress {
   readonly address: string;
@@ -17,7 +24,10 @@ interface BunRequestAddress {
 
 interface RelayedSocketData {
   readonly acceptance: WebSocketUpgradeAcceptance;
-  events?: WebSocketPeerEvents;
+  events?: WebSocketPeerEvents | undefined;
+  pingTimer?: ReturnType<typeof setInterval> | undefined;
+  pongTimer?: ReturnType<typeof setTimeout> | undefined;
+  closed?: boolean;
 }
 
 type BunServer = {
@@ -93,24 +103,92 @@ export const bunServe: Serve = (options) => {
     // that asks to upgrade gets the route's ordinary answer.
     websocket: {
       maxPayloadLength: WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
+      backpressureLimit: WEBSOCKET_BACKPRESSURE_LIMIT_BYTES,
+      closeOnBackpressureLimit: true,
       perMessageDeflate: false,
       open: (socket) => {
+        const stopLiveness = () => {
+          if (socket.data.pingTimer !== undefined) {
+            clearInterval(socket.data.pingTimer);
+            socket.data.pingTimer = undefined;
+          }
+          if (socket.data.pongTimer !== undefined) {
+            clearTimeout(socket.data.pongTimer);
+            socket.data.pongTimer = undefined;
+          }
+        };
         socket.data.events = socket.data.acceptance.open({
           send: (message) => {
-            if (message.text) socket.sendText(new TextDecoder().decode(message.data));
+            if (socket.data.closed === true) return;
+            if (
+              socket.getBufferedAmount() + message.data.byteLength >
+              WEBSOCKET_BACKPRESSURE_LIMIT_BYTES
+            ) {
+              socket.data.closed = true;
+              stopLiveness();
+              socket.close(1008, "The other end is not reading.");
+              return;
+            }
+            if (message.text) socket.sendText(TEXT_DECODER.decode(message.data));
             else socket.sendBinary(message.data);
           },
-          close: (code, reason) => socket.close(code, reason),
+          close: (code, reason) => {
+            socket.data.closed = true;
+            stopLiveness();
+            socket.close(code, reason);
+          },
+          enableLiveness: (liveness?: WebSocketLivenessOptions) => {
+            if (socket.data.closed === true || socket.data.pingTimer !== undefined) return;
+            const pingIntervalMs = liveness?.pingIntervalMs ?? DEFAULT_LIVENESS_PING_INTERVAL_MS;
+            const pongTimeoutMs = liveness?.pongTimeoutMs ?? DEFAULT_LIVENESS_PONG_TIMEOUT_MS;
+            socket.data.pingTimer = setInterval(() => {
+              if (socket.data.closed === true) {
+                stopLiveness();
+                return;
+              }
+              if (socket.data.pongTimer !== undefined) return;
+              socket.ping();
+              socket.data.pongTimer = setTimeout(() => {
+                socket.data.pongTimer = undefined;
+                socket.data.closed = true;
+                stopLiveness();
+                socket.close(1001, "ping timeout");
+              }, pongTimeoutMs);
+              socket.data.pongTimer.unref?.();
+            }, pingIntervalMs);
+            socket.data.pingTimer.unref?.();
+          },
         });
+      },
+      pong: (socket) => {
+        if (socket.data.pongTimer !== undefined) {
+          clearTimeout(socket.data.pongTimer);
+          socket.data.pongTimer = undefined;
+        }
       },
       message: (socket, message) => {
         socket.data.events?.message(
           typeof message === "string"
-            ? { text: true, data: new TextEncoder().encode(message) }
+            ? { text: true, data: TEXT_ENCODER.encode(message) }
             : { text: false, data: new Uint8Array(message) },
         );
       },
-      close: (socket, code, reason) => socket.data.events?.closed(code, reason),
+      close: (socket, code, reason) => {
+        socket.data.closed = true;
+        if (socket.data.pingTimer !== undefined) {
+          clearInterval(socket.data.pingTimer);
+          socket.data.pingTimer = undefined;
+        }
+        if (socket.data.pongTimer !== undefined) {
+          clearTimeout(socket.data.pongTimer);
+          socket.data.pongTimer = undefined;
+        }
+        if (socket.data.events !== undefined) {
+          socket.data.events.closed(code, reason);
+        } else {
+          socket.data.acceptance.cancel();
+        }
+      },
     },
   });
   return server as unknown as ReturnType<Serve>;

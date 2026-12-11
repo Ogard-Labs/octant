@@ -26,6 +26,7 @@ interface SharedRead {
   readonly controller: AbortController;
   readonly response: Promise<BufferedResponse>;
   participants: number;
+  peakParticipants: number;
 }
 
 const COORDINATED_POST_READ_PATHS = new Set([
@@ -122,7 +123,7 @@ export function createRequestCoordinator(
   return async (input, init) => {
     const method = requestMethod(input, init);
     const url = requestUrl(input);
-    if (!isCoordinatedRead(method, url) || isLongLivedRead(url)) {
+    if (!isCoordinatedRead(method, url) || isLongLivedRead(url) || isBinaryDownloadRead(url)) {
       return fetchObserved(input, init);
     }
     if (method === "POST" && typeof init?.body !== "string") {
@@ -137,7 +138,7 @@ export function createRequestCoordinator(
       const controller = new AbortController();
       const scheduled = detachCallerSignal(input, init, controller.signal);
       const response = schedule(scheduled.input, scheduled.init, priority).then(bufferResponse);
-      shared = { controller, participants: 0, response };
+      shared = { controller, participants: 0, peakParticipants: 0, response };
       inflight.set(key, shared);
       void response
         .finally(() => {
@@ -146,9 +147,10 @@ export function createRequestCoordinator(
         .catch(() => undefined);
     }
     shared.participants += 1;
+    shared.peakParticipants += 1;
     try {
       const response = await waitForCaller(shared.response, signal);
-      return responseFromBuffer(response);
+      return responseFromBuffer(response, shared.peakParticipants === 1);
     } finally {
       shared.participants -= 1;
       if (shared.participants === 0 && inflight.get(key) === shared) {
@@ -168,8 +170,9 @@ async function bufferResponse(response: Response): Promise<BufferedResponse> {
   };
 }
 
-function responseFromBuffer(response: BufferedResponse): Response {
-  const body = response.body.byteLength === 0 ? null : response.body.slice(0);
+function responseFromBuffer(response: BufferedResponse, soleConsumer: boolean): Response {
+  const body =
+    response.body.byteLength === 0 ? null : soleConsumer ? response.body : response.body.slice(0);
   return new Response(body, {
     headers: new Headers(response.headers),
     status: response.status,
@@ -240,6 +243,20 @@ function isLongLivedRead(url: URL): boolean {
     url.pathname.includes("/stream/") ||
     url.pathname.endsWith("/changes") ||
     url.pathname.endsWith("/watch")
+  );
+}
+
+/**
+ * Large media, attachment, and export payloads should stream directly to their
+ * caller instead of being buffered whole and duplicated in RAM.
+ */
+function isBinaryDownloadRead(url: URL): boolean {
+  return (
+    url.pathname === "/api/video/clip" ||
+    url.pathname === "/api/work/attachments/file" ||
+    url.pathname === "/api/diagnostics/export" ||
+    url.pathname.startsWith("/api/chat/attachments/") ||
+    (url.pathname.startsWith("/api/image/jobs/") && url.pathname.includes("/artifacts/"))
   );
 }
 

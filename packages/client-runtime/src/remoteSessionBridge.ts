@@ -382,14 +382,27 @@ export function createRemoteSessionBridge(
     });
 
     activeConnection = connection;
+    let establishing = true;
     unsubscribeActiveConnection = connection.onStateChange((connectionState) => {
       if (activeConnection !== connection) return;
       if (connectionState === "disconnected") return;
+      // While `connection.connect()` is still settling, let the catch path emit
+      // the single structured failure (preserving `retryAfterMs`) rather than
+      // double-counting the failure on `ConnectionSupervisor`.
+      if (
+        establishing &&
+        (connectionState === "unavailable" || connectionState === "unauthorized")
+      ) {
+        return;
+      }
       emit(mapConnectionState(connectionState, facts));
     });
 
-    emit(mapConnectionState(connection.state(), facts));
-    await connection.connect();
+    try {
+      await connection.connect();
+    } finally {
+      establishing = false;
+    }
     if (operation !== bridgeGeneration || activeConnection !== connection) return;
     emit(mapConnectionState(connection.state(), facts));
   };

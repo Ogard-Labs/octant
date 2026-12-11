@@ -161,30 +161,54 @@ export function createPairedBrowserControlClient(
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    const onAbort = () => {
+      void reader.cancel().catch(() => undefined);
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => undefined);
+        return { status: "ended" };
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
     try {
       for (;;) {
+        if (signal?.aborted === true) return { status: "ended" };
         const next = await reader.read();
         if (next.done) break;
         buffer += decoder.decode(next.value, { stream: true });
-        if (buffer.length > MAX_STREAM_LINE_BYTES) {
-          await reader.cancel();
-          return { status: "refused", reason: "lease-ended" };
-        }
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
         for (const line of lines) {
+          if (line.length > MAX_STREAM_LINE_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            return { status: "refused", reason: "lease-ended" };
+          }
           const trimmed = line.trim();
           if (trimmed.length === 0) continue;
           onEvent(decodePairedBrowserStreamEvent(JSON.parse(trimmed)));
         }
+        if (buffer.length > MAX_STREAM_LINE_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return { status: "refused", reason: "lease-ended" };
+        }
       }
       const trailing = (buffer + decoder.decode()).trim();
+      if (trailing.length > MAX_STREAM_LINE_BYTES) {
+        return { status: "refused", reason: "lease-ended" };
+      }
       if (trailing.length > 0) {
         onEvent(decodePairedBrowserStreamEvent(JSON.parse(trailing)));
       }
       return { status: "ended" };
     } finally {
-      reader.releaseLock();
+      signal?.removeEventListener("abort", onAbort);
+      await reader.cancel().catch(() => undefined);
+      try {
+        reader.releaseLock();
+      } catch {
+        // Cancellation may already release the reader.
+      }
     }
   }
 }

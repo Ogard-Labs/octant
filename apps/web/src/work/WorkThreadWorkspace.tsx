@@ -1161,7 +1161,8 @@ async function consumeWorkTurnStream(input: {
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
-    flushPending();
+    if (input.active() && !input.signal.aborted) flushPending();
+    else clearBeat();
   }
 }
 
@@ -2320,6 +2321,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : (await props.threadClient.bootstrap(streamAbort.signal)).threads.find(
                 (candidate) => String(candidate.id) === String(props.threadId),
               );
+        if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
           setErrorMessage("This thread is no longer available.");
@@ -2467,28 +2469,70 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     };
   }, [projectId, props.changeRevision, props.requestClient, props.threadId, props.turnClient]);
 
+  const schedulePendingRequestRefreshRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (
-      props.changeRevision === undefined ||
-      props.changeRevision <= 0 ||
-      props.requestClient === undefined ||
-      projectId === undefined
-    )
+    const requestClient = props.requestClient;
+    if (requestClient === undefined || projectId === undefined) {
+      schedulePendingRequestRefreshRef.current = undefined;
       return;
-    let cancelled = false;
+    }
+    let active = true;
+    let inFlight = false;
+    let dirty = false;
+    let lastStartedAt = Number.NEGATIVE_INFINITY;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const refreshAbort = new AbortController();
-    void props.requestClient
-      .list(projectId, props.threadId, refreshAbort.signal)
-      .then((next) => {
-        if (cancelled) return;
-        const pending = next.requests.filter((request) => request.status === "pending");
-        setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
-      })
-      .catch(() => undefined);
+
+    // Bounded throttle + dirty-rerun loop: continuous 200ms changeRevision ticks
+    // from another streaming Work thread coalesce without aborting in-flight reads
+    // or starving newly requested user input.
+    const run = () => {
+      if (!active) return;
+      if (inFlight) {
+        dirty = true;
+        return;
+      }
+      const elapsed = Date.now() - lastStartedAt;
+      if (elapsed < 250) {
+        if (timer === undefined) {
+          timer = setTimeout(() => {
+            timer = undefined;
+            run();
+          }, 250 - elapsed);
+        }
+        return;
+      }
+      dirty = false;
+      inFlight = true;
+      lastStartedAt = Date.now();
+      void requestClient
+        .list(projectId, props.threadId, refreshAbort.signal)
+        .then((next) => {
+          if (!active) return;
+          const pending = next.requests.filter((request) => request.status === "pending");
+          setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+          if (active && dirty) run();
+        });
+    };
+
+    schedulePendingRequestRefreshRef.current = run;
     return () => {
-      cancelled = true;
+      active = false;
+      if (schedulePendingRequestRefreshRef.current === run) {
+        schedulePendingRequestRefreshRef.current = undefined;
+      }
+      if (timer !== undefined) clearTimeout(timer);
       refreshAbort.abort();
     };
+  }, [projectId, props.requestClient, props.threadId]);
+
+  useEffect(() => {
+    if (props.changeRevision === undefined || props.changeRevision <= 0) return;
+    schedulePendingRequestRefreshRef.current?.();
   }, [projectId, props.changeRevision, props.requestClient, props.threadId]);
 
   const browserApprovalRevision = useThreadActivityRevision("toolApprovals");

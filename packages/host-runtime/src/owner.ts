@@ -441,16 +441,24 @@ function createControlServer(
 ): Server {
   return createServer((socket) => {
     let buffer = "";
+    let handled = false;
     socket.setEncoding("utf8");
+    // A client that times out and closes its end before an async handler
+    // replies raises EPIPE/ECONNRESET when we write back; swallow socket
+    // errors so a disconnected control peer can never crash the host.
+    socket.on("error", () => undefined);
     socket.setTimeout(2_000, () => socket.destroy());
     socket.on("data", (chunk) => {
+      if (handled) return;
       buffer += chunk;
       if (Buffer.byteLength(buffer) > MAX_CONTROL_MESSAGE_BYTES) {
+        handled = true;
         socket.destroy();
         return;
       }
       const newline = buffer.indexOf("\n");
       if (newline < 0) return;
+      handled = true;
       const line = buffer.slice(0, newline);
       void respondToHostControlLine(
         (value) => respond(socket, value),
@@ -459,12 +467,15 @@ function createControlServer(
         secret,
         onStopRequested,
         onControlRequest,
-      );
+      ).catch(() => {
+        if (!socket.destroyed) socket.destroy();
+      });
     });
   });
 }
 
 function respond(socket: Socket, value: unknown): void {
+  if (socket.destroyed || socket.writableEnded) return;
   const encoded = JSON.stringify(value);
   socket.end(
     Buffer.byteLength(encoded) > MAX_CONTROL_MESSAGE_BYTES

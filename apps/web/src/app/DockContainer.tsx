@@ -15,6 +15,7 @@ import {
   decodeCodeThreadId,
   type CodeCheckoutId,
   type CodeBootstrap,
+  type CodeThreadId,
   type CodeThreadView,
 } from "@octant/contracts/code";
 import type {
@@ -36,6 +37,7 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
+import { useCodeThreadController, type CodeThreadControllers } from "../code/codeThreadControllers";
 import { composerContextOccupancy } from "../context/composerContextMeterReading";
 import type { ComposerContextMeterProvider } from "../context/composerContextMeterScope";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
@@ -163,6 +165,9 @@ export interface DockContainerProps {
    * to read it, and withholding it is what lets the dock sit still.
    */
   readonly codeThreadController?: CodeController;
+  /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
+  readonly codeThreadControllers?: CodeThreadControllers;
+  readonly codeThreadId?: CodeThreadId;
   /** Settings › Code's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
@@ -307,6 +312,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     codeNavigationRevision,
     codeProviderGroups,
     codeThreadController,
+    codeThreadControllers,
+    codeThreadId,
     codeDiffLayout,
     codeThreadView,
     contextSnapshot,
@@ -348,6 +355,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // Relative-time labels tick here, so the minute re-renders this subtree
   // rather than the whole shell.
   const now = useMinuteTick().getTime();
+  const subscribedCodeThreadController = useCodeThreadController(
+    codeThreadControllers,
+    codeThreadId,
+  );
+  const resolvedCodeThreadController = codeThreadController ?? subscribedCodeThreadController;
   const {
     agentRunClient,
     agentRunSettingsClient,
@@ -503,8 +515,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             displayName: request.displayName,
           });
         }}
-        {...(dockThread.mode === "code" && codeThreadController !== undefined
-          ? { codeController: codeThreadController }
+        {...(dockThread.mode === "code" && resolvedCodeThreadController !== undefined
+          ? { codeController: resolvedCodeThreadController }
           : {})}
         {...(dockThread.mode === "code" && codeThreadView !== undefined ? { codeThreadView } : {})}
         {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}

@@ -370,7 +370,6 @@ async function* parseWorkTurnStream(
   const encoder = new TextEncoder();
   let buffer = "";
   let lastSequence = afterSequence;
-  let frameCount = 0;
   const decodeLine = (line: string): WorkTurnStreamFrame => {
     if (encoder.encode(line).byteLength > MAX_WORK_TURN_STREAM_FRAME_BYTES) {
       throw new WorkTurnClientFailure("Work turn stream frame is too large.", 0);
@@ -387,10 +386,6 @@ async function* parseWorkTurnStream(
       throw new WorkTurnClientFailure("Work turn stream cursor is invalid.", 0);
     }
     lastSequence = frame.sequence;
-    frameCount += 1;
-    if (frameCount > 512) {
-      throw new WorkTurnClientFailure("Work turn stream exceeded its frame budget.", 0);
-    }
     return frame;
   };
   try {

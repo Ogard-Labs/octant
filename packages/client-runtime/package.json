@@ -14,6 +14,7 @@
     "./automation-notification-client": "./src/automationNotificationClient.ts",
     "./apple-toolchain-client": "./src/appleToolchainClient.ts",
     "./android-toolchain-client": "./src/androidToolchainClient.ts",
+    "./benchmarks-client": "./src/benchmarksClient.ts",
     "./chat-client": "./src/chatClient.ts",
     "./tracker-mention-search-client": "./src/trackerMentionSearchClient.ts",
     "./browser-automation-client": "./src/browserAutomationClient.ts",

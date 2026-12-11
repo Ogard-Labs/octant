@@ -322,6 +322,8 @@ export function runMovingPrint(
   const started = performance.now();
   let columns = 0;
   let rows = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let pixels: ImageData | undefined;
   let picture: PictureCells | undefined;
   let twoTone: TwoTonePicture | undefined;
@@ -375,6 +377,8 @@ export function runMovingPrint(
 
   const fit = () => {
     const rect = canvas.getBoundingClientRect();
+    canvasWidth = rect.width;
+    canvasHeight = rect.height;
     const ratio = Math.min(MAX_RATIO, displayPixelRatio());
     canvas.width = Math.max(1, Math.round(rect.width * ratio));
     canvas.height = Math.max(1, Math.round(rect.height * ratio));
@@ -524,8 +528,7 @@ export function runMovingPrint(
       }
     }
     gridContext.putImageData(pixels, 0, 0);
-    const rect = canvas.getBoundingClientRect();
-    context.clearRect(0, 0, rect.width, rect.height);
+    context.clearRect(0, 0, canvasWidth, canvasHeight);
     context.imageSmoothingEnabled = false;
     context.drawImage(grid, 0, 0, columns * cell, rows * cell);
   };

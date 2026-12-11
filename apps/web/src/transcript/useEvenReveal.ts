@@ -29,23 +29,41 @@ const SMOOTHING = 0.25;
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
+// Share one matchMedia listener and one root MutationObserver across every
+// mounted assistant message instead of attaching two observers per turn.
+const reducedMotionListeners = new Set<() => void>();
+let teardownReducedMotionObservers: (() => void) | undefined;
+
 function subscribeToReducedMotion(onChange: () => void): () => void {
-  const cleanups: Array<() => void> = [];
-  if (typeof window.matchMedia === "function") {
-    const query = window.matchMedia(REDUCED_MOTION_QUERY);
-    query.addEventListener("change", onChange);
-    cleanups.push(() => query.removeEventListener("change", onChange));
-  }
-  if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
-    const observer = new MutationObserver(onChange);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-octant-reduced-motion"],
-    });
-    cleanups.push(() => observer.disconnect());
+  reducedMotionListeners.add(onChange);
+  if (teardownReducedMotionObservers === undefined) {
+    const notify = () => {
+      for (const listener of reducedMotionListeners) listener();
+    };
+    const cleanups: Array<() => void> = [];
+    if (typeof window.matchMedia === "function") {
+      const query = window.matchMedia(REDUCED_MOTION_QUERY);
+      query.addEventListener("change", notify);
+      cleanups.push(() => query.removeEventListener("change", notify));
+    }
+    if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+      const observer = new MutationObserver(notify);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-octant-reduced-motion"],
+      });
+      cleanups.push(() => observer.disconnect());
+    }
+    teardownReducedMotionObservers = () => {
+      for (const cleanup of cleanups) cleanup();
+    };
   }
   return () => {
-    for (const cleanup of cleanups) cleanup();
+    reducedMotionListeners.delete(onChange);
+    if (reducedMotionListeners.size === 0 && teardownReducedMotionObservers !== undefined) {
+      teardownReducedMotionObservers();
+      teardownReducedMotionObservers = undefined;
+    }
   };
 }
 

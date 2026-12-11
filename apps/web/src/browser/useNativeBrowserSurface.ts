@@ -348,14 +348,16 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         return;
       }
       try {
-        sentBounds = sentFor(rect);
+        const nextBounds = sentFor(rect);
         if (!attached) {
           const attachedState = await attach(request(rect));
           if (disposed || shouldDetach()) {
+            sentBounds = "";
             await detach({ contextId, threadId }).catch(() => undefined);
             if (!disposed) setCovered(coveredByOverlay());
             return;
           }
+          sentBounds = nextBounds;
           attached = true;
           setState(attachedState);
           setCovered(false);
@@ -363,8 +365,10 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
           // one to show instead of an empty pane while the capture runs.
           if (prefetch === undefined) prefetch = setTimeout(takePicture, PICTURE_PREFETCH_MS);
         } else {
+          if (nextBounds === sentBounds) return;
           try {
             await update(request(rect));
+            sentBounds = nextBounds;
           } catch {
             // The host refused these bounds (a rectangle caught mid-layout, a
             // beat outside the window). The page is still where it was, so it
@@ -375,19 +379,36 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         }
         if (!disposed) setFailed(false);
       } catch {
+        sentBounds = "";
         attached = false;
         if (!disposed) setFailed(true);
       }
     };
-    const resize = new ResizeObserver(() => void sync());
-    const visibility = new IntersectionObserver(() => void sync());
+    let layoutFrame: number | undefined;
+    const scheduleLayoutCheck = () => {
+      if (layoutFrame !== undefined) return;
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = undefined;
+        onLayoutChange();
+      });
+    };
+    const resize = new ResizeObserver(scheduleLayoutCheck);
+    const visibility = new IntersectionObserver(scheduleLayoutCheck);
     // Every DOM insertion anywhere in the document reached here, streamed
-    // transcript text included, and each one cost a bridge call. Coalesce to
-    // one check per frame and sync only when an overlay opened or closed.
+    // transcript text included, and each one cost a bridge call. Skip pure
+    // transcript mutations, coalesce to one check per frame, and sync only
+    // when an overlay opened or closed.
     let overlayOpen = hasRendererOverlayOver(input.overlaySelector, element);
     let overlayFrame: number | undefined;
-    const overlays = new MutationObserver(() => {
+    const overlays = new MutationObserver((records) => {
       if (overlayFrame !== undefined) return;
+      const relevant = records.some(
+        (record) =>
+          record.type !== "childList" ||
+          !(record.target instanceof Element) ||
+          record.target.closest("[data-transcript-window]") === null,
+      );
+      if (!relevant) return;
       overlayFrame = requestAnimationFrame(() => {
         overlayFrame = undefined;
         const open = hasRendererOverlayOver(input.overlaySelector, element);
@@ -396,7 +417,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         void sync();
       });
     });
-    const layout = new MutationObserver(() => void sync());
+    const layout = new MutationObserver(scheduleLayoutCheck);
     resize.observe(element);
     visibility.observe(element);
     // Some overlays open by toggling `hidden` rather than by insertion, and
@@ -434,7 +455,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         attributeFilter: ["data-side-panel-maximized"],
       });
     }
-    window.addEventListener("resize", sync);
+    window.addEventListener("resize", scheduleLayoutCheck);
     // A signal costs a bridge call only when this surface's rectangle moved or
     // it should now stand where it did not, or the reverse.
     function onLayoutChange() {
@@ -444,6 +465,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     void sync();
     return () => {
       disposed = true;
+      if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
       if (retryTimer !== undefined) clearTimeout(retryTimer);
       if (prefetch !== undefined) clearTimeout(prefetch);
       setCovered(false);
@@ -454,7 +476,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       if (overlayFrame !== undefined) cancelAnimationFrame(overlayFrame);
       layout.disconnect();
       maximized.disconnect();
-      window.removeEventListener("resize", sync);
+      window.removeEventListener("resize", scheduleLayoutCheck);
       if (attached) void detach({ contextId, threadId }).catch(() => undefined);
     };
   }, [attempt, bridge, contextId, input.enabled, input.overlaySelector, embedded, threadId]);

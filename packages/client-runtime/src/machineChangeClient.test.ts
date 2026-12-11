@@ -76,4 +76,33 @@ describe("MachineChangeClient", () => {
       value: { kind: "snapshot-required", sequence: 0 },
     });
   });
+
+  it("delivers a coalesced multi-frame chunk larger than 16 KiB when each line is valid", async () => {
+    const lines = Array.from({ length: 300 }, (_, index) =>
+      JSON.stringify({
+        kind: "changed",
+        sequence: index + 1,
+        topics: ["chat-navigation", "work-navigation", "code-navigation"],
+      }),
+    );
+    const chunk = `${lines.join("\n")}\n`;
+    expect(new TextEncoder().encode(chunk).byteLength).toBeGreaterThan(16 * 1024);
+    const fetch = vi.fn(
+      async () =>
+        new Response(chunk, {
+          headers: { "content-type": "application/x-ndjson" },
+        }),
+    );
+    const client = createMachineChangeClient({
+      baseUrl: "http://127.0.0.1:13773",
+      fetch: fetch as typeof globalThis.fetch,
+      windowCapability: "capability",
+    });
+    const received: number[] = [];
+    for await (const frame of client.subscribe(0, new AbortController().signal)) {
+      if (frame.kind === "changed") received.push(frame.sequence);
+    }
+    expect(received).toHaveLength(300);
+    expect(received.at(-1)).toBe(300);
+  });
 });

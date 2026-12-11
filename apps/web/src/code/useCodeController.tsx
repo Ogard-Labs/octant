@@ -1811,6 +1811,7 @@ export function useCodeController(options: CodeControllerOptions) {
         let openingReadFailed = false;
         try {
           const hydrated = await conversationRead;
+          if (!isActive(request, threadGeneration, mounted)) return;
           conversationIncomplete = hydrated?.incomplete === true;
           conversationOperationId = hydrated?.activeOperationId;
           conversationCursor = hydrated?.nextCursor ?? 0;

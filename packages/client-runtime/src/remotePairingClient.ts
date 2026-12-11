@@ -639,9 +639,11 @@ export function createIndexedDbDeviceKeyStore(): RemoteDeviceKeyStore {
   const DB_NAME = "OctantRemoteDeviceKeys";
   const DB_VERSION = 1;
   const STORE_NAME = "keys";
+  let cachedDb: Promise<IDBDatabase> | undefined;
 
-  const openDb = (): Promise<IDBDatabase> =>
-    new Promise((resolve, reject) => {
+  const openDb = (): Promise<IDBDatabase> => {
+    if (cachedDb !== undefined) return cachedDb;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
@@ -649,9 +651,27 @@ export function createIndexedDbDeviceKeyStore(): RemoteDeviceKeyStore {
           db.createObjectStore(STORE_NAME, { keyPath: "keyId" });
         }
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Failed to open remote device key store."));
+      request.onsuccess = () => {
+        const db = request.result;
+        // Close and forget the cached handle if another tab upgrades or deletes
+        // the database, or if the browser closes the connection.
+        db.onversionchange = () => {
+          if (cachedDb === opening) cachedDb = undefined;
+          db.close();
+        };
+        db.onclose = () => {
+          if (cachedDb === opening) cachedDb = undefined;
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        if (cachedDb === opening) cachedDb = undefined;
+        reject(new Error("Failed to open remote device key store."));
+      };
     });
+    cachedDb = opening;
+    return opening;
+  };
 
   return {
     async set(keyPair, options) {

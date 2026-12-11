@@ -11,15 +11,17 @@ import {
 import {
   createAgentGrantClient,
   createAgentProfileClient,
-  createBenchmarksClient,
   createUsageDashboardClient,
   createPullRequestReviewClient,
   createSpendCeilingClient,
   createLocalUsageHistoryClient,
   createRequestCoordinator,
   type AgentProfileClient,
-  type BenchmarksClient,
 } from "@octant/client-runtime";
+import type {
+  BenchmarksClient,
+  BenchmarksClientOptions,
+} from "@octant/client-runtime/benchmarks-client";
 import type {
   AutomationClient,
   AutomationClientOptions,
@@ -59,13 +61,13 @@ import {
   createAgentRunSettingsClient,
   type AgentRunSettingsClient,
 } from "@octant/client-runtime/agent-run-settings-client";
-import {
-  createAppleToolchainClient,
-  type AppleToolchainClient,
+import type {
+  AppleToolchainClient,
+  AppleToolchainClientOptions,
 } from "@octant/client-runtime/apple-toolchain-client";
-import {
-  createAndroidToolchainClient,
-  type AndroidToolchainClient,
+import type {
+  AndroidToolchainClient,
+  AndroidToolchainClientOptions,
 } from "@octant/client-runtime/android-toolchain-client";
 import { createAutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import {
@@ -406,8 +408,9 @@ export function createLaunchedShellClients(
     agentRunClient: options.agentRunClient ?? createAgentRunClient(port),
     agentRunSettingsClient: options.agentRunSettingsClient ?? createAgentRunSettingsClient(port),
     agentMessageClient: createAgentMessageClient(port),
-    appleToolchainClient: options.appleToolchainClient ?? createAppleToolchainClient(port),
-    androidToolchainClient: options.androidToolchainClient ?? createAndroidToolchainClient(port),
+    appleToolchainClient: options.appleToolchainClient ?? createLazyAppleToolchainClient(port),
+    androidToolchainClient:
+      options.androidToolchainClient ?? createLazyAndroidToolchainClient(port),
     automationClient: options.automationClient ?? createLazyAutomationClient(port),
     automationNotificationClient: createAutomationNotificationClient(port),
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
@@ -460,7 +463,7 @@ export function createLaunchedShellClients(
     replicaSyncStatusClient: createReplicaSyncStatusClient(port),
     shipClient: options.shipClient ?? createShipClient(port),
     usageClient: createUsageClient(port),
-    benchmarksClient: createBenchmarksClient(port),
+    benchmarksClient: createLazyBenchmarksClient(port),
     usageDashboardClient: createUsageDashboardClient(port),
     spendCeilingClient: createSpendCeilingClient(port),
     pullRequestReviewClient: createPullRequestReviewClient(port),
@@ -549,5 +552,92 @@ function createLazyAutomationClient(options: AutomationClientOptions): Required<
     decideProposal(decision, signal) {
       return load().then((client) => client.decideProposal(decision, signal));
     },
+  };
+}
+
+/**
+ * Loads the Apple toolchain client and its schemas on first Apple workbench or
+ * Simulator call so initial shell boot does not parse Apple device codecs.
+ */
+function createLazyAppleToolchainClient(
+  options: AppleToolchainClientOptions,
+): AppleToolchainClient {
+  let clientPromise: Promise<AppleToolchainClient> | undefined;
+  const load = (): Promise<AppleToolchainClient> => {
+    clientPromise ??= import("@octant/client-runtime/apple-toolchain-client")
+      .then(({ createAppleToolchainClient }) => createAppleToolchainClient(options))
+      .catch((error: unknown) => {
+        clientPromise = undefined;
+        throw error;
+      });
+    return clientPromise;
+  };
+  return {
+    discover: (request, signal) => load().then((client) => client.discover(request, signal)),
+    execute: (request, signal) => load().then((client) => client.execute(request, signal)),
+    cancel: (request, signal) => load().then((client) => client.cancel(request, signal)),
+    snapshot: (request, signal) => load().then((client) => client.snapshot(request, signal)),
+    readScreenshot: (request, signal) =>
+      load().then((client) => client.readScreenshot(request, signal)),
+    watchScreen: (request, signal) => load().then((client) => client.watchScreen(request, signal)),
+  };
+}
+
+/**
+ * Loads the Android toolchain client and its schemas on first emulator call so
+ * initial shell boot does not parse Android device codecs.
+ */
+function createLazyAndroidToolchainClient(
+  options: AndroidToolchainClientOptions,
+): AndroidToolchainClient {
+  let clientPromise: Promise<AndroidToolchainClient> | undefined;
+  const load = (): Promise<AndroidToolchainClient> => {
+    clientPromise ??= import("@octant/client-runtime/android-toolchain-client")
+      .then(({ createAndroidToolchainClient }) => createAndroidToolchainClient(options))
+      .catch((error: unknown) => {
+        clientPromise = undefined;
+        throw error;
+      });
+    return clientPromise;
+  };
+  return {
+    discover: (request, signal) => load().then((client) => client.discover(request, signal)),
+    execute: (request, signal) => load().then((client) => client.execute(request, signal)),
+    cancel: (request, signal) => load().then((client) => client.cancel(request, signal)),
+    snapshot: (request, signal) => load().then((client) => client.snapshot(request, signal)),
+    readScreenshot: (request, signal) =>
+      load().then((client) => client.readScreenshot(request, signal)),
+    watchScreen: (request, signal) => load().then((client) => client.watchScreen(request, signal)),
+  };
+}
+
+/**
+ * Loads the benchmarks client and its schemas on first benchmark read or run so
+ * initial shell boot does not parse benchmark contracts until opened.
+ */
+function createLazyBenchmarksClient(options: BenchmarksClientOptions): BenchmarksClient {
+  let clientPromise: Promise<BenchmarksClient> | undefined;
+  const load = (): Promise<BenchmarksClient> => {
+    clientPromise ??= import("@octant/client-runtime/benchmarks-client")
+      .then(({ createBenchmarksClient }) => createBenchmarksClient(options))
+      .catch((error: unknown) => {
+        clientPromise = undefined;
+        throw error;
+      });
+    return clientPromise;
+  };
+  return {
+    advice: (request) => load().then((client) => client.advice(request)),
+    listSuites: () => load().then((client) => client.listSuites()),
+    saveSuite: (request) => load().then((client) => client.saveSuite(request)),
+    deleteSuite: (request) => load().then((client) => client.deleteSuite(request)),
+    listRuns: (request) => load().then((client) => client.listRuns(request)),
+    readRun: (request) => load().then((client) => client.readRun(request)),
+    startRun: (request) => load().then((client) => client.startRun(request)),
+    cancelRun: (request) => load().then((client) => client.cancelRun(request)),
+    purgeRun: (request) => load().then((client) => client.purgeRun(request)),
+    rateCell: (request) => load().then((client) => client.rateCell(request)),
+    history: (request) => load().then((client) => client.history(request)),
+    exportRun: (request) => load().then((client) => client.exportRun(request)),
   };
 }

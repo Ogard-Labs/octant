@@ -1541,7 +1541,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     });
   };
 
-  const clearPointSelection = (owned: OwnedSurface): void => {
+  const clearPointSelection = (owned: OwnedSurface): boolean => {
     if (owned.pointSelectionTimer !== undefined) clearTimeout(owned.pointSelectionTimer);
     owned.pointSelectionTimer = undefined;
     const ended = owned.pointSelection;
@@ -1558,6 +1558,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       if (client?.isAttached() === true && agentDebuggers.has(client))
         void client.sendCommand("Overlay.hideHighlight").catch(() => undefined);
     }
+    return ended !== undefined;
   };
 
   // While pointing is armed the person sees which element a click would pick:
@@ -1662,6 +1663,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     if (surfaces.get(contextId) !== owned) return;
     clearPointSelection(owned);
     owned.lifetime.abort();
+    pairedControls.reclaim(owned);
     credentialFill.forget(owned);
     surfaces.delete(contextId);
     void owned.textComposition.close();
@@ -1674,6 +1676,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     const closing = owned.tabs;
     owned.tabs = [];
     for (const tab of closing) {
+      tab.faviconFetch?.controller.abort();
+      tab.faviconFetch = undefined;
       tab.view.setVisible(false);
       owned.shellWindow?.contentView.removeChildView(tab.view);
       tab.releasePopups();
@@ -1758,6 +1762,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     if (index === -1) return;
     if (tab === owned.recording?.tab) leaveRecordedTab(owned, undefined);
     owned.tabs.splice(index, 1);
+    tab.faviconFetch?.controller.abort();
+    tab.faviconFetch = undefined;
     tab.view.setVisible(false);
     owned.shellWindow?.contentView.removeChildView(tab.view);
     tab.releasePopups();
@@ -3581,9 +3587,20 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         throw new Error("Octant Browser can resize only inside its owning Project window.");
       }
       const next = normalizeBounds(bounds);
-      if (owned.lastBounds?.width !== next.width || owned.lastBounds.height !== next.height) {
-        clearPointSelection(owned);
-        publish(String(contextId), owned);
+      const previous = owned.lastBounds;
+      if (
+        previous !== undefined &&
+        previous.x === next.x &&
+        previous.y === next.y &&
+        previous.width === next.width &&
+        previous.height === next.height
+      ) {
+        return;
+      }
+      if (previous?.width !== next.width || previous.height !== next.height) {
+        if (clearPointSelection(owned)) {
+          publish(String(contextId), owned);
+        }
       }
       owned.lastBounds = next;
       contentsView(owned).setBounds(next);
@@ -5185,6 +5202,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     const closing = owned.tabs;
     owned.tabs = [];
     for (const tab of closing) {
+      tab.faviconFetch?.controller.abort();
+      tab.faviconFetch = undefined;
       tab.view.setVisible(false);
       owned.shellWindow?.contentView.removeChildView(tab.view);
       tab.releasePopups();

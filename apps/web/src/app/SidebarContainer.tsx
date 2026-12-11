@@ -10,7 +10,7 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   ChatController,
   ChatThreadRestOutcome,
@@ -368,6 +368,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // the chat thread-actions menu applies. A rest command runs from a row,
   // which has nowhere of its own to report a refusal, so the host's answer
   // reads where thread notices already appear.
+  const allProjectsRef = useRef(allProjects);
+  allProjectsRef.current = allProjects;
+
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
       mode: OctantMode,
@@ -476,7 +479,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onOpenPullRequestOnGithub: (identity) => {
         const url = githubPullRequestUrl(
           identity,
-          projectRepositoryHost(allProjects, identity.projectId),
+          projectRepositoryHost(allProjectsRef.current, identity.projectId),
         );
         if (url !== undefined) openExternalUrl(hostBridge, url);
       },

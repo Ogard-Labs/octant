@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { chmod, link, lstat, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import type { DesktopPreviewRelay } from "@octant/plugin-api/desktop-provider";
 import { isWebSocketKey, webSocketAcceptFor, WebSocketEndpoint } from "../webSocketRelay";
 
@@ -161,7 +162,11 @@ export async function createDesktopPreviewBridge(options: {
       for (const [controller, owner] of controllers) if (owner === socket) controller.abort();
     });
   });
-  server.on("upgrade", async (request, connection, head) => {
+  const handleUpgrade = async (
+    request: IncomingMessage,
+    connection: Duplex,
+    head: Buffer,
+  ): Promise<void> => {
     if (!(connection instanceof Socket)) {
       connection.destroy();
       return;
@@ -224,6 +229,11 @@ export async function createDesktopPreviewBridge(options: {
     } catch {
       socket.destroy();
     }
+  };
+  server.on("upgrade", (request, connection, head) => {
+    void handleUpgrade(request, connection, head).catch(() => {
+      connection.destroy();
+    });
   });
   const close = (): Promise<void> => {
     closing ??= (async () => {

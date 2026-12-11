@@ -3995,9 +3995,19 @@ export function wireRemote(deps: RemoteDependencies) {
   // One diagnostics composer is shared by the owner control socket (through
   // the returned server shape) and the authenticated local host-control
   // routes, so the web Settings host card and `octant server status`
-  // can never disagree about the same host.
-  const composeHostDiagnostics = (): HostRuntimeDiagnostics => {
-    const status = persistence.status({ fresh: true });
+  // can never disagree about the same host. Routine status/control queries
+  // read the cached startup integrity inspection plus the live O(1) journal
+  // head instead of stalling the event loop for seconds on PRAGMA
+  // integrity_check; support bundle exports still request a fresh check.
+  const composeHostDiagnostics = (diagnosticsOptions?: {
+    readonly fresh?: boolean;
+  }): HostRuntimeDiagnostics => {
+    const status =
+      diagnosticsOptions?.fresh === true
+        ? persistence.status({ fresh: true })
+        : persistence.status();
+    const journalHead =
+      diagnosticsOptions?.fresh === true ? status.journalHead : persistence.journal.headSequence();
     const capabilities = [
       "local-loopback",
       ...persistence
@@ -4017,7 +4027,7 @@ export function wireRemote(deps: RemoteDependencies) {
       version: { server: version, wire: "1" },
       store: { state: status.state, integrity: status.integrity },
       replay: {
-        journalHead: status.journalHead,
+        journalHead,
         projections: status.projections.length,
       },
       clients: { connected: windowAuthorityStore.size() },
@@ -4255,7 +4265,7 @@ export function wireRemote(deps: RemoteDependencies) {
       codeThreadPolicies: () =>
         persistence.readCodeThreads().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
-      hostDiagnostics: composeHostDiagnostics,
+      hostDiagnostics: () => composeHostDiagnostics({ fresh: true }),
       hostHealth: () => {
         const statements = slowStatementTally.read();
         const lag = readEventLoopLagCounters();

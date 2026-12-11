@@ -214,6 +214,7 @@ import {
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
+import { samePollingData } from "./polling/samePollingData";
 import type {
   CodeOperationId,
   NativeHarnessFollowUpCreation,
@@ -657,7 +658,6 @@ import type { DockToolCapabilities } from "./shell/dockToolAvailability";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
-  isDocumentPath,
   noteExistingDocuments,
   noteWrittenDocument,
   showWrittenDocument,
@@ -710,7 +710,7 @@ import { readOrchestratorView, writeOrchestratorView } from "./shell/orchestrato
 import {
   CodeThreadControllerSlots,
   createCodeThreadControllers,
-  useCodeThreadController,
+  useCodeThreadShellFacts,
   useOpenCodeThreadProviderRequests,
 } from "./code/codeThreadControllers";
 import { planCodeThreadCreate, type CodeThreadProviderChoice } from "./code/codeThreadCreate";
@@ -1213,6 +1213,26 @@ function LaunchedShell(
     windowCapability: props.projectWindowCapability,
     windowId: props.launch.windowId,
   });
+  // `useShellController` returns fresh action closures per render; indirect
+  // context providers through this ref so shell re-renders do not cascade into
+  // memoized transcripts, terminals, and panes.
+  const shellControllerRef = useRef(controller);
+  shellControllerRef.current = controller;
+  const updateShellSettings = useCallback(
+    (...args: Parameters<typeof controller.updateSettings>) =>
+      shellControllerRef.current.updateSettings(...args),
+    [],
+  );
+  const openShellPreview = useCallback(
+    (...args: Parameters<typeof controller.openPreview>) =>
+      shellControllerRef.current.openPreview(...args),
+    [],
+  );
+  const openShellCodeThread = useCallback(
+    (...args: Parameters<typeof controller.openCodeThread>) =>
+      shellControllerRef.current.openCodeThread(...args),
+    [],
+  );
   // How Settings is presented is decided when it opens and kept until it
   // closes. Deciding it from the live window width remounted Settings when a
   // resize crossed the narrow breakpoint, and the page a person was on went
@@ -3548,18 +3568,13 @@ function LaunchedShell(
         : openLocalCodeThreadIds(controller.workspace.layouts.code),
     [controller.workspace],
   );
-  const activeCodeThreadController = useCodeThreadController(
-    codeThreadControllers,
-    activeCodeThreadId,
-  );
+  const activeCodeThreadFacts = useCodeThreadShellFacts(codeThreadControllers, activeCodeThreadId);
   const codeProviderRequestsByThreadId = useOpenCodeThreadProviderRequests(
     codeThreadControllers,
     openCodeThreadIds,
   );
-  const activeCodeThreadView = activeCodeThreadController?.activeView;
-  const activeCodeThreadDisplayReady =
-    activeCodeThreadController !== undefined &&
-    activeCodeThreadController.conversationHistory === "loaded";
+  const activeCodeThreadView = activeCodeThreadFacts?.activeView;
+  const activeCodeThreadDisplayReady = activeCodeThreadFacts?.displayReady === true;
   // The Apple projects the host lists at the root of the Code thread in view.
   // The window's own Code reader binds to no thread, so the root comes from
   // that thread's own controller. Nothing is inferred from the Project name: a
@@ -3619,7 +3634,6 @@ function LaunchedShell(
   // Reply detail: the default and each thread's own level live in this host's
   // shell settings, so every window and paired device draws a thread alike.
   const replyDetailSettings = controller.settings;
-  const updateShellSettings = controller.updateSettings;
   const replyDetailSource = useMemo<ReplyDetailSource>(
     () => ({
       reading: {
@@ -3797,7 +3811,7 @@ function LaunchedShell(
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
-      ? (activeCodeThreadController?.activeView?.thread.projectId ??
+      ? (activeCodeThreadView?.thread.projectId ??
         codeController.bootstrap?.threads.find((thread) => thread.id === activeCodeThreadId)
           ?.projectId)
       : undefined) ??
@@ -4449,22 +4463,19 @@ function LaunchedShell(
   // the dock's Document tool once, beside the transcript, the way a written
   // handoff sits next to the conversation. The offer never moves focus: the
   // composer keeps the caret, and a tab the person closed stays closed.
-  const activeCodeTurnActivity = activeCodeThreadController?.turnActivity;
+  const activeCodeWrittenDocumentPaths = activeCodeThreadFacts?.writtenDocumentPaths;
   useEffect(() => {
-    if (activeCodeThreadId === undefined || activeCodeTurnActivity === undefined) return;
+    if (activeCodeThreadId === undefined || activeCodeWrittenDocumentPaths === undefined) return;
     const key = threadUtilityDockKey("code", String(activeCodeThreadId));
     const offers = writtenDocumentsByThread.get(key) ?? NO_WRITTEN_DOCUMENTS;
     let next = offers;
     let open = false;
     const livePaths = new Set<string>();
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const path of activity.writtenPaths ?? []) {
-        if (!isDocumentPath(path)) continue;
-        livePaths.add(path);
-        const noted = noteWrittenDocument(next, { kind: "file", path });
-        next = noted.offers;
-        if (noted.open) open = true;
-      }
+    for (const path of activeCodeWrittenDocumentPaths) {
+      livePaths.add(path);
+      const noted = noteWrittenDocument(next, { kind: "file", path });
+      next = noted.offers;
+      if (noted.open) open = true;
     }
     const previousPaths = writtenPathsSeen.current.get(key) ?? new Set<string>();
     writtenPathsSeen.current.set(key, livePaths);
@@ -4476,26 +4487,15 @@ function LaunchedShell(
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
     activeCodeThreadId,
-    activeCodeTurnActivity,
+    activeCodeWrittenDocumentPaths,
     setDockStatesByThread,
     setDockVisible,
     writtenDocumentsByThread,
   ]);
-  const appleToolActivity = useMemo(() => {
-    if (activeCodeTurnActivity === undefined) {
-      return { watch: false, activityKey: "" };
-    }
-    const keys: string[] = [];
-    let watch = false;
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const row of activity.rows) {
-        if (row.kind !== "tool" || row.toolName !== "octant_apple") continue;
-        keys.push(`${row.id}:${row.state}`);
-        if (row.state === "started" || row.state === "running") watch = true;
-      }
-    }
-    return { watch, activityKey: keys.join("|") };
-  }, [activeCodeTurnActivity]);
+  const appleToolActivity = activeCodeThreadFacts?.appleToolActivity ?? {
+    watch: false,
+    activityKey: "",
+  };
   const applePaneSnapshotRequest = useMemo(() => {
     const thread = activeCodeThreadView?.thread;
     const checkoutId = activeCodeThreadView?.checkout.id;
@@ -4538,21 +4538,10 @@ function LaunchedShell(
     simulatorPaneOffersByThread,
     simulatorPaneRequest,
   ]);
-  const androidToolActivity = useMemo(() => {
-    if (activeCodeTurnActivity === undefined) {
-      return { watch: false, activityKey: "" };
-    }
-    const keys: string[] = [];
-    let watch = false;
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const row of activity.rows) {
-        if (row.kind !== "tool" || row.toolName !== "octant_android") continue;
-        keys.push(`${row.id}:${row.state}`);
-        if (row.state === "started" || row.state === "running") watch = true;
-      }
-    }
-    return { watch, activityKey: keys.join("|") };
-  }, [activeCodeTurnActivity]);
+  const androidToolActivity = activeCodeThreadFacts?.androidToolActivity ?? {
+    watch: false,
+    activityKey: "",
+  };
   const androidPaneSnapshotRequest = useMemo(() => {
     const thread = activeCodeThreadView?.thread;
     const checkoutId = activeCodeThreadView?.checkout.id;
@@ -5228,10 +5217,10 @@ function LaunchedShell(
         );
         if (thread === undefined) return;
         setRevealTurn({ mode: "code", threadId, operationId });
-        void controller.openCodeThread(threadId, thread.title, undefined, thread.projectId);
+        void openShellCodeThread(threadId, thread.title, undefined, thread.projectId);
       },
     }),
-    [codeProviderGroups, codeController.navigation, controller.openCodeThread],
+    [codeProviderGroups, codeController.navigation, openShellCodeThread],
   );
   const workProviderGroups = useMemo(
     () =>
@@ -5744,10 +5733,9 @@ function LaunchedShell(
    * reported window always wins — the declared figure only answers what the
    * provider did not.
    */
-  const activeCodeThreadProviderInstanceId =
-    activeCodeThreadController?.activeView?.thread.providerInstanceId;
-  const activeCodeThreadModelId = activeCodeThreadController?.activeView?.thread.modelId;
-  const activeCodeThreadUsage = activeCodeThreadController?.threadUsage;
+  const activeCodeThreadProviderInstanceId = activeCodeThreadView?.thread.providerInstanceId;
+  const activeCodeThreadModelId = activeCodeThreadView?.thread.modelId;
+  const activeCodeThreadUsage = activeCodeThreadFacts?.threadUsage;
   const activeCodeThreadUsageFallback = useMemo(() => {
     const usage = activeCodeThreadUsage;
     if (
@@ -6934,7 +6922,7 @@ function LaunchedShell(
       .then((view) => {
         if (!active) return;
         setCachedPullRequestRows((previous) =>
-          previous.length === 0 && view.rows.length === 0 ? previous : view.rows,
+          samePollingData(previous, view.rows) ? previous : view.rows,
         );
       })
       .catch(() => undefined);
@@ -6953,26 +6941,58 @@ function LaunchedShell(
     [cachedPullRequestRows, codeController.navigation, projectController.allProjects],
   );
 
-  const pullRequestActions: PullRequestActions = {
-    activeMode,
-    openInSidePanel: selectProjectPullRequestIdentity,
-    openAsTab: openPullRequestAsTab,
-    ...(activeMode === "chat" ? {} : { openInBrowser: openPullRequestInBrowser }),
-    openInSystemBrowser: (identity) => {
-      const url = githubPullRequestUrl(
-        identity,
-        projectRepositoryHost(projectController.allProjects, identity.projectId),
-      );
-      if (url !== undefined) openExternalUrl(props.hostBridge, url);
-    },
-    copyLink: copyPullRequestLink,
-    addressOf: (identity) =>
-      githubPullRequestUrl(
-        identity,
-        projectRepositoryHost(projectController.allProjects, identity.projectId),
-      ),
+  const pullRequestActionsLatestRef = useRef({
+    selectProjectPullRequestIdentity,
+    openPullRequestAsTab,
+    openPullRequestInBrowser,
+    copyPullRequestLink,
+    allProjects: projectController.allProjects,
+    hostBridge: props.hostBridge,
+    unlinkFromThread: codeController.unlinkPullRequest,
+  });
+  pullRequestActionsLatestRef.current = {
+    selectProjectPullRequestIdentity,
+    openPullRequestAsTab,
+    openPullRequestInBrowser,
+    copyPullRequestLink,
+    allProjects: projectController.allProjects,
+    hostBridge: props.hostBridge,
     unlinkFromThread: codeController.unlinkPullRequest,
   };
+  const pullRequestActions = useMemo<PullRequestActions>(
+    () => ({
+      activeMode,
+      openInSidePanel: (identity) =>
+        pullRequestActionsLatestRef.current.selectProjectPullRequestIdentity(identity),
+      openAsTab: (identity) => pullRequestActionsLatestRef.current.openPullRequestAsTab(identity),
+      ...(activeMode === "chat"
+        ? {}
+        : {
+            openInBrowser: (identity) =>
+              pullRequestActionsLatestRef.current.openPullRequestInBrowser(identity),
+          }),
+      openInSystemBrowser: (identity) => {
+        const latest = pullRequestActionsLatestRef.current;
+        const url = githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(latest.allProjects, identity.projectId),
+        );
+        if (url !== undefined) openExternalUrl(latest.hostBridge, url);
+      },
+      copyLink: (identity) => pullRequestActionsLatestRef.current.copyPullRequestLink(identity),
+      addressOf: (identity) =>
+        githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(
+            pullRequestActionsLatestRef.current.allProjects,
+            identity.projectId,
+          ),
+        ),
+      unlinkFromThread: (threadId, identity) =>
+        pullRequestActionsLatestRef.current.unlinkFromThread(threadId, identity),
+    }),
+    [activeMode],
+  );
 
   function openLinkedProjectPullRequestThread(
     thread: CodeProjectPullRequestRow["linkedThreads"][number],
@@ -7390,14 +7410,19 @@ function LaunchedShell(
       ),
     [providerController.instances],
   );
-  const workKindChoice: WorkKindChoice | undefined =
-    activeMode === "code" || controller.settings === undefined
-      ? undefined
-      : {
-          kind: activeMode,
-          kinds: enabledWorkKinds(enabledModes(controller.settings)),
-          onSwitch: switchWorkKind,
-        };
+  const switchWorkKindRef = useRef(switchWorkKind);
+  switchWorkKindRef.current = switchWorkKind;
+  const workKindChoice = useMemo<WorkKindChoice | undefined>(
+    () =>
+      activeMode === "code" || controller.settings === undefined
+        ? undefined
+        : {
+            kind: activeMode,
+            kinds: enabledWorkKinds(enabledModes(controller.settings)),
+            onSwitch: (kind) => switchWorkKindRef.current(kind),
+          },
+    [activeMode, controller.settings],
+  );
 
   useMenuBarThread({
     bridge: props.hostBridge,
@@ -7430,7 +7455,6 @@ function LaunchedShell(
     () => ({ openExternal: (url: string) => openExternalUrl(props.hostBridge, url) }),
     [props.hostBridge],
   );
-  const openProjectFilePreview = controller.openPreview;
   const terminalApplications = controller.settings?.openInApplications;
   const terminalOpeners = useMemo<TerminalOpenerInputs>(
     () => ({
@@ -7438,10 +7462,10 @@ function LaunchedShell(
       applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
       serverUrl: props.launch.serverUrl,
       windowCapability: props.projectWindowCapability,
-      openPreview: openProjectFilePreview,
+      openPreview: openShellPreview,
     }),
     [
-      openProjectFilePreview,
+      openShellPreview,
       props.hostBridge,
       props.launch.serverUrl,
       props.projectWindowCapability,
@@ -8527,6 +8551,14 @@ function LaunchedShell(
     launchDecided.current = true;
     if (opens === "home") openHome();
   });
+
+  const promptLinkScope = useMemo(
+    () => ({
+      projects: projectController.allProjects,
+      instances: providerController.instances,
+    }),
+    [projectController.allProjects, providerController.instances],
+  );
 
   if (controller.status === "loading") {
     return (
@@ -11824,8 +11856,8 @@ function LaunchedShell(
                     clients={launchedClients}
                     codeNavigationRevision={machineChanges.codeNavigation}
                     codeProviderGroups={codeProviderGroups}
-                    {...(toolsReadCodeController && activeCodeThreadController !== undefined
-                      ? { codeThreadController: activeCodeThreadController }
+                    {...(toolsReadCodeController && activeCodeThreadId !== undefined
+                      ? { codeThreadControllers, codeThreadId: activeCodeThreadId }
                       : {})}
                     {...(toolsReadCodeThreadView && activeCodeThreadView !== undefined
                       ? { codeThreadView: activeCodeThreadView }
@@ -12400,12 +12432,7 @@ function LaunchedShell(
       <WindowNoticeStackContext value={noticeStack}>
         <ThreadNoticeProvider value={threadNotices.slot}>
           <WindowConnectionContext value={hostConnection.reports}>
-            <PromptLinkScopeContext
-              value={{
-                projects: projectController.allProjects,
-                instances: providerController.instances,
-              }}
-            >
+            <PromptLinkScopeContext value={promptLinkScope}>
               <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
                 <SubagentProvidersProvider
                   instances={providerController.instances}
