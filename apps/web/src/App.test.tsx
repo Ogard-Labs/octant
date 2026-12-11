@@ -125,10 +125,19 @@ const paneBoundary = vi.hoisted(() => ({
 // own, past the code block's catch: "mainWindow.matchMedia is not a function",
 // twice a run, failing the file although every test passed. The code stays
 // plain text here; colouring has its own tests.
-vi.mock("./code/monacoRuntime", async (original) => ({
-  ...(await original<typeof import("./code/monacoRuntime")>()),
-  colorizeCode: async () => undefined,
-}));
+//
+// The stub stands in for the whole module. Spreading the real one in loaded
+// all of Monaco the first time a test asked for the runtime, about five
+// seconds here, and the next test to wait on `vi.dynamicImportSettled()` waited
+// for it: "opens nothing for a link to an archived Project" timed out in a full
+// local run of this file and passed alone. No test here draws an editor; a tab
+// that asks for one gets the adapters' own "engine is unavailable" notice.
+vi.mock("./code/monacoRuntime", () => {
+  const notLoaded = () => {
+    throw new Error("This file does not load the editor runtime.");
+  };
+  return { colorizeCode: async () => undefined, mount: notLoaded, mountDiff: notLoaded };
+});
 vi.mock("./app/ThreadPaneContainer", async (original) => {
   const actual = await original<typeof import("./app/ThreadPaneContainer")>();
   const { createElement } = await import("react");
