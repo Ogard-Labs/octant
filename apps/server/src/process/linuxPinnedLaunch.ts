@@ -3,13 +3,16 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ConfinedProcessLaunch } from "./seatbeltProfile";
 
@@ -26,6 +29,63 @@ const trustedImage = installed === undefined ? undefined : readFileSync(installe
 
 export function installedLinuxSandboxLaunchImage(): Buffer | undefined {
   return trustedImage === undefined ? undefined : Buffer.from(trustedImage);
+}
+
+let reusedExecOnlyHelper: string | undefined;
+
+/**
+ * Materializes the startup-captured static `octant-sandbox-launch` image into
+ * a privately owned, non-writable location for Linux `--exec-only` Landlock
+ * executable admission. Uses the server's authority directory when available
+ * and falls back to a private `0o700` directory under the host temp root for
+ * standalone tests/CLIs, re-verifying ownership, mode, and SHA-256 digest on
+ * every call. Fails closed when the built Linux helper image is absent.
+ */
+export function prepareLinuxExecOnlyHelper(authority?: string): string {
+  if (authority !== undefined) {
+    return prepareLinuxSandboxRuntime(authority);
+  }
+  if (trustedImage === undefined) {
+    throw new Error(
+      "The installed Linux executable-restriction launcher is unavailable. Rebuild the host runtime.",
+    );
+  }
+  const hash = createHash("sha256").update(trustedImage).digest("hex");
+  const owner = process.getuid?.();
+  if (reusedExecOnlyHelper !== undefined) {
+    try {
+      const folder = lstatSync(dirname(reusedExecOnlyHelper));
+      const identity = lstatSync(reusedExecOnlyHelper);
+      if (
+        folder.isDirectory() &&
+        (owner === undefined || folder.uid === owner) &&
+        (folder.mode & 0o077) === 0 &&
+        identity.isFile() &&
+        (owner === undefined || identity.uid === owner) &&
+        identity.nlink === 1 &&
+        (identity.mode & 0o277) === 0 &&
+        createHash("sha256").update(readFileSync(reusedExecOnlyHelper)).digest("hex") === hash
+      ) {
+        return reusedExecOnlyHelper;
+      }
+    } catch {
+      // Recreated below if removed by a temp cleaner.
+    }
+  }
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), "octant-sandbox-launch-"));
+  const helper = join(directory, `launch-${hash}`);
+  writeFileSync(helper, trustedImage, { mode: 0o500, flag: "wx" });
+  const identity = statSync(helper);
+  if (
+    !identity.isFile() ||
+    identity.nlink !== 1 ||
+    (identity.mode & 0o277) !== 0 ||
+    createHash("sha256").update(readFileSync(helper)).digest("hex") !== hash
+  ) {
+    throw new Error("The private Linux executable-restriction launcher changed.");
+  }
+  reusedExecOnlyHelper = helper;
+  return helper;
 }
 
 function prepareLinuxSandboxRuntime(authority: string): string {

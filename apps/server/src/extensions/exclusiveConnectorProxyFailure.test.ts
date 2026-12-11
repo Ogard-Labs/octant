@@ -4,9 +4,21 @@ import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 
 const proxy = vi.hoisted(() => ({ failures: 1 }));
 vi.mock("./hostAllowListProxy", () => ({
-  startHostAllowListProxy: async () => {
+  startHostAllowListProxy: async (options?: {
+    readonly transport?: "loopback" | "unix-socket";
+  }) => {
     if (proxy.failures-- > 0) throw new Error("no file descriptors");
-    return { port: 49999, stop: async () => undefined };
+    return options?.transport === "unix-socket"
+      ? {
+          port: 3128,
+          endpoint: { kind: "unix-socket" as const, path: "/tmp/mock-mcp-proxy/proxy.sock" },
+          stop: async () => undefined,
+        }
+      : {
+          port: 49999,
+          endpoint: { kind: "loopback" as const, port: 49999 },
+          stop: async () => undefined,
+        };
   },
 }));
 

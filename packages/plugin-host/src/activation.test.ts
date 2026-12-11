@@ -101,10 +101,10 @@ describe("effective extension activation", () => {
 
   it.each([
     ["darwin", "canvas-export-target", true],
-    ["linux", "canvas-export-target", false],
+    ["linux", "canvas-export-target", true],
     ["win32", "canvas-export-target", false],
     ["darwin", "cloud-machine-target", true],
-    ["linux", "cloud-machine-target", false],
+    ["linux", "cloud-machine-target", true],
     ["win32", "cloud-machine-target", false],
     ["darwin", "provider-driver", true],
     ["linux", "provider-driver", true],
@@ -121,7 +121,7 @@ describe("effective extension activation", () => {
     ["linux", "home-widget", true],
     ["win32", "home-widget", true],
   ] as const)(
-    "lets a %s host run a stored %s component only where it confines it or the person's driver runs labelled: %s",
+    "lets a %s host run a stored %s component only where it confines it: %s",
     (platform, kind, expected) => {
       expect(
         isExtensionComponentHostAdmitted(platform, {
@@ -327,10 +327,9 @@ describe("outside driver activation for a provider instance", () => {
     });
   });
 
-  it("keeps an outside driver host-prohibited on Linux under Strict, and admits it on macOS, where it is confined", () => {
+  it("admits a confined outside driver on macOS and Linux even under Strict", () => {
     expect(resolve(packageState(), { platform: "linux", strict: true })).toEqual({
-      kind: "blocked",
-      reason: "host-prohibited",
+      kind: "effective",
     });
     expect(resolve(packageState(), { platform: "linux", strict: false })).toEqual({
       kind: "effective",
@@ -340,9 +339,9 @@ describe("outside driver activation for a provider instance", () => {
     });
   });
 
-  it("runs an outside driver confined on macOS, unconfined on Linux, and not at all on Windows", () => {
+  it("runs an outside driver confined on macOS and Linux, and not at all on Windows", () => {
     expect(outsideDriverHostLaunch("darwin")).toBe("confined");
-    expect(outsideDriverHostLaunch("linux")).toBe("unconfined");
+    expect(outsideDriverHostLaunch("linux")).toBe("confined");
     expect(outsideDriverHostLaunch("win32")).toBe("prohibited");
   });
 
@@ -696,7 +695,7 @@ describe("stored cloud machine target activation", () => {
       diagnostics: [],
     });
 
-  it("admits a stored cloud machine target only on macOS where it is confined, and requires install, trust, and enablement", () => {
+  it("admits a stored cloud machine target on macOS and Linux where it is confined, refuses Windows, and requires install, trust, and enablement", () => {
     expect(
       resolveStoredCloudMachineTargetActivation({
         platform: "darwin",
@@ -710,7 +709,7 @@ describe("stored cloud machine target activation", () => {
         packageState: pkg(),
         componentId: "cloud-machine",
       }),
-    ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    ).toEqual({ kind: "effective" });
     expect(
       resolveStoredCloudMachineTargetActivation({
         platform: "win32",

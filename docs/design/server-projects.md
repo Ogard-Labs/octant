@@ -1164,27 +1164,27 @@ cannot stand in for the person's answer.
   agent turn, suspend/resume, destroy) stays separate from the recorded-API
   unit tests.
 
-- **Out-of-process confinement for third-party packages (macOS).** A stored
-  third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
+- **Out-of-process confinement for third-party packages (macOS and Linux).** A
+  stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
   declaring `cloudMachineTarget: { targetId, hosts }` and one non-executable
-  ESM entry module) never loads into the server process. On macOS, each act
-  runs in one finite worker under the deny-default Seatbelt profile
-  (`networkEgress: "none"`, `allowProcessExec: false`, `allowProcessFork: false`,
-  read-only package folder, private scratch folder, clean environment with no
-  secrets or broker coordinates). Its `CloudMachineHttpsPort` travels over
-  bounded JSON-lines stdio (`cloud-machine-worker/1`) to the host's
-  `CloudMachineHttpsPort`, which enforces the manifest's declared hosts and
-  attaches the single-act credential handle on the host side. Disabling,
-  untrusting, or uninstalling the plugin kills any running worker immediately,
-  and worker crashes/timeouts throw so creation is recorded `creation-uncertain`.
-  Linux and Windows keep stored third-party `cloud-machine-target` packages
-  `host-prohibited` until those platforms have an equivalent confined launch
-  class.
+  ESM entry module) never loads into the server process. On macOS (Seatbelt)
+  and Linux (Bubblewrap + Landlock + process-deny seccomp), each act runs in
+  one finite worker under the deny-default profile (`networkEgress: "none"`,
+  `allowProcessExec: false`, `allowProcessFork: false`, read-only package
+  folder, private scratch folder, clean environment with no secrets or broker
+  coordinates). Its `CloudMachineHttpsPort` travels over bounded JSON-lines
+  stdio (`cloud-machine-worker/1`) to the host's `CloudMachineHttpsPort`, which
+  enforces the manifest's declared hosts and attaches the single-act credential
+  handle on the host side. Disabling, untrusting, or uninstalling the plugin
+  kills any running worker immediately, and worker crashes/timeouts throw so
+  creation is recorded `creation-uncertain`. Windows keeps stored third-party
+  `cloud-machine-target` packages `host-prohibited` until it has an equivalent
+  confined launch class.
 
 **Not built yet** (next slice):
 
 - Out-of-process launch confinement for third-party `cloud-machine-target`
-  packages on Linux and Windows (macOS Seatbelt worker is built).
+  packages on Windows (macOS Seatbelt and Linux Bubblewrap workers are built).
 
 ## Person-operated dev-server previews
 

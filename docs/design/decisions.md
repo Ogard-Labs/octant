@@ -1411,7 +1411,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- Third-party stored `cloud-machine-target` packages (`octant-cloud-machine.json`) run out-of-process on macOS under deny-default Seatbelt (`networkEgress: "none"`, no exec/fork) with host-mediated `CloudMachineHttpsPort` IPC; Linux/Windows stay `host-prohibited` until confined. The bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Third-party stored `cloud-machine-target` packages (`octant-cloud-machine.json`) run out-of-process on macOS (Seatbelt) and Linux (Bubblewrap + Landlock + process-deny seccomp) with `networkEgress: "none"`, no exec/fork, and host-mediated `CloudMachineHttpsPort` IPC; Windows stays `host-prohibited` until confined. The bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
@@ -1841,8 +1841,7 @@ Status: Built. Since: 2026-11-21. Detail: [Provider runtimes: Probe before a pro
 Octant's tools reach OpenCode and ACP agents on Linux as on macOS, and outside provider drivers run on Linux (maintainer decision, 2026-11-16).
 
 - OpenCode and ACP agents get Octant's tools on Windows too, under [Windows below Full access](#windows-below-full-access): a launch there has no Octant sandbox and reaches the loopback bridge directly. A live check on a real Windows machine is owed.
-- An outside driver on Linux takes the same install, trust and enablement steps and runs unconfined, labelled so, until Linux extension-process confinement exists. Windows stays `host-prohibited`.
-- Strict keeps an outside driver `host-prohibited` on Linux, read at each listing, admission and use ([Windows below Full access](#windows-below-full-access)).
+- An outside driver on Linux takes the same install, trust and enablement steps and runs confined under Bubblewrap + process-deny seccomp (including under Strict), matching macOS Seatbelt. Windows stays `host-prohibited`.
 
 Status: Built. Since: 2026-11-16. Detail: [Provider runtimes: What an ACP agent cannot do](provider-runtimes.md#what-an-acp-agent-cannot-do) and [Outside provider drivers: Maintainer decisions](outside-provider-drivers.md#maintainer-decisions).
 
@@ -2081,7 +2080,6 @@ A component is active only when its package is installed, its source trusted, th
 
 Not built yet:
 
-- Plugin MCP servers and Canvas export workers on Linux: the extension supervisor has only a macOS Seatbelt launch class and no Bubblewrap one, so they are refused there ("Extension process sandbox is unavailable on this host"). An outside provider driver runs on Linux unconfined and labelled (maintainer decision, 2026-11-16). Language servers and debug adapters use the shared confinement port, which confines them on Linux.
 - Every extension process on Windows: no Windows extension confinement exists.
 
 Status: Partly built. Detail: [Architecture: Extensions and skills](extensions.md#extensions-and-skills-1).
@@ -2173,7 +2171,7 @@ A Canvas export reaches a destination only after the person approves a card show
 - A call without confirmation never overwrites a file. A rendered document that fails the secret-and-path filter is refused.
 - Saving or copying the HTML file, and in-app sharing, are not destinations and send nothing off the host.
 - An approved export journals its intent before calling the destination and is never resent; an intent with no outcome reads as unconfirmed until a later export or the person's Dismiss from a local window retires it.
-- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. Linux and Windows run no destination worker until their native confinement is verified.
+- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. macOS (Seatbelt) and Linux (Bubblewrap + process-deny seccomp) confine destination workers; Windows runs no destination worker until its native confinement is verified.
 
 Status: Built. Detail: [Architecture: Extensions and skills](canvas.md#canvas-export-destinations).
 

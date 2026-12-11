@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PassThrough } from "node:stream";
 import {
   decodeProviderInstanceId,
@@ -184,7 +184,7 @@ describe("outside driver processes", () => {
     expect(await readdir(context.root)).toEqual([]);
   });
 
-  it("starts a driver on Linux under the same driver launch, which the process port runs without confinement", async () => {
+  it("starts a driver on Linux under the same driver launch, which the process port confines with Bubblewrap", async () => {
     const context = await processes({ platform: "linux" });
 
     expect((await context.start()).status).toBe("started");
@@ -283,7 +283,7 @@ describe("outside driver processes", () => {
     );
     expect(new Set(folders).size).toBe(2);
     expect((await readdir(context.root)).sort()).toEqual(
-      folders.map((folder) => folder.slice(context.root.length + 1)).sort(),
+      folders.map((folder) => basename(folder)).sort(),
     );
 
     await context.owner.stop(instanceA);

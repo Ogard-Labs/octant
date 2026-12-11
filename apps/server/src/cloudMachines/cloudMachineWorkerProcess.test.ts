@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -163,7 +164,7 @@ describe("confined out-of-process cloud machine target plugins", () => {
         handles,
         snapshot: () => snapshot(),
       }),
-    ).toEqual([]);
+    ).toHaveLength(1);
     expect(
       cloudMachinePluginTargets({
         worker: { ...baseWorker, platform: "win32" },
@@ -296,10 +297,10 @@ describe("confined out-of-process cloud machine target plugins", () => {
     });
     if (handle === undefined) throw new Error("Expected handle");
 
-    // Non-macOS and inactive authority fail before launching any process.
+    // Unsupported platforms (Windows) and inactive authority fail before launching any process.
     expect(
       await runCloudMachineWorker(
-        { ...options, platform: "linux" },
+        { ...options, platform: "win32" },
         {
           reference,
           componentId: "cloud-machine",
@@ -486,9 +487,17 @@ describe("confined out-of-process cloud machine target plugins", () => {
     handles.release(handle);
   });
 
-  it.runIf(process.platform === "darwin")(
-    "confines a stored cloud machine target under macOS Seatbelt with no direct network, exec, or host reads while mediating HTTPS and credentials on the host",
+  it.runIf(
+    process.platform === "darwin" ||
+      (process.platform === "linux" &&
+        (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+          spawnSync("/usr/bin/bwrap", ["--version"]).status === 0)),
+  )(
+    "confines a stored cloud machine target under native OS confinement (Seatbelt on macOS, Bubblewrap on Linux) with no direct network, exec, or host reads while mediating HTTPS and credentials on the host",
     async () => {
+      if (process.platform === "linux" && process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
       const detectedBun = spawnSync("which", ["bun"], { encoding: "utf8" });
       const runtime =
         resolveOutsideDriverRuntime({
@@ -498,7 +507,12 @@ describe("confined out-of-process cloud machine target plugins", () => {
         (detectedBun.status === 0 && detectedBun.stdout.trim().length > 0
           ? { kind: "bun" as const, path: detectedBun.stdout.trim() }
           : undefined);
-      if (runtime === undefined) return;
+      if (runtime === undefined) {
+        if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+          throw new Error("Expected Bun runtime for Linux cloud-machine confinement probe.");
+        }
+        return;
+      }
       if (spawnSync("/usr/bin/true").status !== 0) {
         throw new Error("Expected /usr/bin/true outside confinement.");
       }
@@ -582,9 +596,15 @@ describe("confined out-of-process cloud machine target plugins", () => {
             }),
         };
 
+        const linuxFalseElfBase64 =
+          process.platform === "linux" && runtime.kind === "bun"
+            ? readFileSync(existsSync("/usr/bin/false") ? "/usr/bin/false" : "/bin/false").toString(
+                "base64",
+              )
+            : "";
         const moduleSource = `
-import { readFileSync, writeFileSync } from "node:fs";
-import { PassThrough } from "node:stream";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createConnection } from "node:net";
 
@@ -596,8 +616,10 @@ export function createCloudMachineTarget({ https }) {
         packageRead: readFileSync(process.argv[2], "utf8").length > 0,
         hostRead: false,
         hostWrite: false,
+        packageWrite: false,
         privateWrite: false,
         child: false,
+        directExecScratchRefused: ${linuxFalseElfBase64 === "" ? "true" : "false"},
         socketDenied: false,
         fetchDenied: false,
         undeclaredHostRefused: false,
@@ -606,15 +628,32 @@ export function createCloudMachineTarget({ https }) {
       };
       try { readFileSync(${JSON.stringify(forbiddenRead)}); probe.hostRead = true; } catch {}
       try { writeFileSync(${JSON.stringify(forbiddenWrite)}, "bad"); probe.hostWrite = true; } catch {}
+      try { writeFileSync(join(dirname(process.argv[2]), "planted.txt"), "bad"); probe.packageWrite = true; } catch {}
       try { writeFileSync(process.env.TMPDIR + "/worker-scratch", "ok"); probe.privateWrite = true; } catch {}
       try { const child = spawnSync("/usr/bin/true"); probe.child = child.status === 0; } catch {}
+      const elfBase64 = ${JSON.stringify(linuxFalseElfBase64)};
+      if (elfBase64 !== "") {
+        const { dlopen, FFIType, ptr, read } = await import("bun:ffi");
+        const libc = dlopen("libc.so.6", {
+          execv: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+          __errno_location: { args: [], returns: FFIType.ptr },
+        });
+        const scratchElf = join(process.env.TMPDIR, "scratch-elf");
+        writeFileSync(scratchElf, Buffer.from(elfBase64, "base64"));
+        chmodSync(scratchElf, 0o700);
+        const pathBytes = Buffer.from(scratchElf + "\\0");
+        const argv = new BigUint64Array([BigInt(ptr(pathBytes)), 0n]);
+        const rc = libc.symbols.execv(ptr(pathBytes), ptr(argv));
+        const errno = read.i32(libc.symbols.__errno_location(), 0);
+        probe.directExecScratchRefused = rc === -1 && errno === 13;
+      }
       probe.socketDenied = await new Promise((resolve) => {
         const socket = createConnection({ host: "127.0.0.1", port: ${address.port} });
         const timer = setTimeout(() => { socket.destroy(); resolve(false); }, 1000);
         socket.on("connect", () => { clearTimeout(timer); socket.destroy(); resolve(false); });
         socket.on("error", (error) => {
           clearTimeout(timer);
-          resolve(["EPERM", "EACCES", "ECONNREFUSED"].includes(error.code));
+          resolve(["EPERM", "EACCES", "ECONNREFUSED", "ENETUNREACH"].includes(error.code));
         });
       });
       try { await fetch("https://api.example.test/direct"); } catch { probe.fetchDenied = true; }
@@ -641,8 +680,10 @@ export function createCloudMachineTarget({ https }) {
         !probe.packageRead ||
         probe.hostRead ||
         probe.hostWrite ||
+        probe.packageWrite ||
         !probe.privateWrite ||
         probe.child ||
+        !probe.directExecScratchRefused ||
         !probe.socketDenied ||
         !probe.fetchDenied ||
         !probe.undeclaredHostRefused ||
@@ -700,7 +741,7 @@ export function createCloudMachineTarget({ https }) {
             supervisor,
             runtime,
             workerEntryPoint: WORKER_ENTRY_POINT,
-            platform: "darwin",
+            platform: process.platform,
           },
           handles: wrappedHandles,
           snapshot,
@@ -724,6 +765,7 @@ export function createCloudMachineTarget({ https }) {
         handles.release(handle);
 
         await controlConnection();
+        expect(existsSync(forbiddenWrite)).toBe(false);
         expect(connections).toBe(2);
         expect(seenUrls).toEqual(["https://api.example.test/v1/machines"]);
         expect(seenAuthHeaders).toEqual([`Bearer ${secretValue}`]);

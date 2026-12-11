@@ -56,6 +56,7 @@ export interface ExtensionProcessStartInput {
 
 export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
+  | ExtensionBubblewrapSandbox
   | OutsideDriverProcessSandbox
   | CanvasExportProcessSandbox
   | CloudMachineProcessSandbox;
@@ -66,7 +67,7 @@ export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSan
   readonly workerEntryPoint: string;
 }
 
-/** A host-owned cloud machine worker: deny-default offline Seatbelt, provider HTTPS via host IPC. */
+/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap, provider HTTPS via host IPC. */
 export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "cloud-machine";
   readonly workerEntryPoint: string;
@@ -90,6 +91,20 @@ export interface ExtensionSeatbeltSandbox {
    * is what limits a process to its listed hosts.
    */
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
+}
+
+export interface ExtensionBubblewrapSandbox {
+  readonly kind: "linux-bubblewrap";
+  readonly scope: ExtensionSeatbeltSandbox["scope"];
+  readonly allowRead: ReadonlyArray<string>;
+  readonly allowWrite: ReadonlyArray<string>;
+  readonly allowNetwork: boolean;
+  /**
+   * Private host Unix socket for a CONNECT allow-list proxy. Inside the
+   * capsule's private network namespace, the egress forwarder exposes this
+   * proxy on loopback (`LINUX_EGRESS_FORWARDER_PORT`) and nothing else.
+   */
+  readonly egressProxySocketPath?: string;
 }
 
 /**

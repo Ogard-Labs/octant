@@ -587,9 +587,13 @@ rl.on("line", (line) => {
 });
 
 describe("Agent Plugin MCP session manager", () => {
-  async function launchWithEgress(egress: ReadonlyArray<string> | undefined) {
+  async function launchWithEgress(
+    egress: ReadonlyArray<string> | undefined,
+    platform: NodeJS.Platform = "darwin",
+  ) {
     let started: { env: Record<string, string>; sandbox: Record<string, unknown> } | undefined;
     const manager = new AgentPluginMcpSessionManager({
+      platform,
       store: {
         contentRoot: () => "/tmp/plugin",
         pluginDataRoot: () => "/tmp/plugin-data",
@@ -700,19 +704,32 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
-  it("gives a stdio server only a loopback proxy port when its catalog entry lists hosts", async () => {
-    const started = await launchWithEgress(["*.example.com"]);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
-    const ports = started?.sandbox["allowLoopbackPorts"] as ReadonlyArray<number>;
+  it("gives a stdio server only a loopback proxy port on macOS and a Unix-socket proxy on Linux when its catalog entry lists hosts", async () => {
+    const macos = await launchWithEgress(["*.example.com"], "darwin");
+    expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
+    const ports = macos?.sandbox["allowLoopbackPorts"] as ReadonlyArray<number>;
     expect(ports).toHaveLength(1);
-    expect(started?.env["HTTPS_PROXY"]).toBe(`http://127.0.0.1:${String(ports[0])}`);
+    expect(macos?.env["HTTPS_PROXY"]).toBe(`http://127.0.0.1:${String(ports[0])}`);
+
+    const linux = await launchWithEgress(["*.example.com"], "linux");
+    expect(linux?.sandbox).toMatchObject({ kind: "linux-bubblewrap", allowNetwork: false });
+    expect(linux?.sandbox["egressProxySocketPath"]).toEqual(
+      expect.stringMatching(/octant-mcp-proxy-.*proxy\.sock$/),
+    );
+    expect(linux?.sandbox).not.toHaveProperty("allowLoopbackPorts");
+    expect(linux?.env["HTTPS_PROXY"]).toBe("http://127.0.0.1:3128");
   });
 
   it("starts a stdio server with no network and no proxy when no hosts are listed", async () => {
-    const started = await launchWithEgress(undefined);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
-    expect(started?.sandbox).not.toHaveProperty("allowLoopbackPorts");
-    expect(started?.env).not.toHaveProperty("HTTPS_PROXY");
+    const macos = await launchWithEgress(undefined, "darwin");
+    expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
+    expect(macos?.sandbox).not.toHaveProperty("allowLoopbackPorts");
+    expect(macos?.env).not.toHaveProperty("HTTPS_PROXY");
+
+    const linux = await launchWithEgress(undefined, "linux");
+    expect(linux?.sandbox).toMatchObject({ kind: "linux-bubblewrap", allowNetwork: false });
+    expect(linux?.sandbox).not.toHaveProperty("egressProxySocketPath");
+    expect(linux?.env).not.toHaveProperty("HTTPS_PROXY");
   });
 
   it("preserves oversized MCP catalogues for the downstream fail-closed capacity check", async () => {
@@ -1896,7 +1913,7 @@ describe("Agent Plugin MCP session manager", () => {
         PLUGIN_ROOT: "/tmp/plugin",
       }),
       sandbox: {
-        kind: "macos-seatbelt",
+        kind: process.platform === "linux" ? "linux-bubblewrap" : "macos-seatbelt",
         scope: effective.scope,
         allowRead: expect.arrayContaining([
           "/tmp/plugin",
