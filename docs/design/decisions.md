@@ -58,7 +58,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
-| [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
+| [Design system](#design-system)                                                       | 12        | 12      | 0            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **239** | **98**       | **2**               |
+| **All areas**                                                                         | **339**   | **240** | **97**       | **2**               |
 
 ## Principles and hard lines
 
@@ -1411,7 +1411,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- An out-of-process launch class for third-party cloud machine packages: not written yet; the bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Third-party stored `cloud-machine-target` packages (`octant-cloud-machine.json`) run out-of-process on macOS (Seatbelt) and Linux (Bubblewrap + Landlock + process-deny seccomp) with `networkEgress: "none"`, no exec/fork, and host-mediated `CloudMachineHttpsPort` IPC; Windows stays `host-prohibited` until confined. The bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, per-machine `octant-key` sign-in, and wake-on-open for suspended cloud machines are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
@@ -1841,8 +1841,7 @@ Status: Built. Since: 2026-11-21. Detail: [Provider runtimes: Probe before a pro
 Octant's tools reach OpenCode and ACP agents on Linux as on macOS, and outside provider drivers run on Linux (maintainer decision, 2026-11-16).
 
 - OpenCode and ACP agents get Octant's tools on Windows too, under [Windows below Full access](#windows-below-full-access): a launch there has no Octant sandbox and reaches the loopback bridge directly. A live check on a real Windows machine is owed.
-- An outside driver on Linux takes the same install, trust and enablement steps and runs unconfined, labelled so, until Linux extension-process confinement exists. Windows stays `host-prohibited`.
-- Strict keeps an outside driver `host-prohibited` on Linux, read at each listing, admission and use ([Windows below Full access](#windows-below-full-access)).
+- An outside driver on Linux takes the same install, trust and enablement steps and runs confined under Bubblewrap + process-deny seccomp (including under Strict), matching macOS Seatbelt. Windows stays `host-prohibited`.
 
 Status: Built. Since: 2026-11-16. Detail: [Provider runtimes: What an ACP agent cannot do](provider-runtimes.md#what-an-acp-agent-cannot-do) and [Outside provider drivers: Maintainer decisions](outside-provider-drivers.md#maintainer-decisions).
 
@@ -2081,7 +2080,6 @@ A component is active only when its package is installed, its source trusted, th
 
 Not built yet:
 
-- Plugin MCP servers and Canvas export workers on Linux: the extension supervisor has only a macOS Seatbelt launch class and no Bubblewrap one, so they are refused there ("Extension process sandbox is unavailable on this host"). An outside provider driver runs on Linux unconfined and labelled (maintainer decision, 2026-11-16). Language servers and debug adapters use the shared confinement port, which confines them on Linux.
 - Every extension process on Windows: no Windows extension confinement exists.
 
 Status: Partly built. Detail: [Architecture: Extensions and skills](extensions.md#extensions-and-skills-1).
@@ -2173,7 +2171,7 @@ A Canvas export reaches a destination only after the person approves a card show
 - A call without confirmation never overwrites a file. A rendered document that fails the secret-and-path filter is refused.
 - Saving or copying the HTML file, and in-app sharing, are not destinations and send nothing off the host.
 - An approved export journals its intent before calling the destination and is never resent; an intent with no outcome reads as unconfirmed until a later export or the person's Dismiss from a local window retires it.
-- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. Linux and Windows run no destination worker until their native confinement is verified.
+- Destination workers inherit no host configuration or keys, and changed activation or package identity invalidates approval. macOS (Seatbelt) and Linux (Bubblewrap + process-deny seccomp) confine destination workers; Windows runs no destination worker until its native confinement is verified.
 
 Status: Built. Detail: [Architecture: Extensions and skills](canvas.md#canvas-export-destinations).
 
@@ -3044,11 +3042,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - On the wide layout the sidebar holds only the wordmark, the list with its filter pills, and a search field floating at its foot; the stage's bar holds the sidebar button and the title; and a trailing column with no rail or border holds New and More (the open page's actions, list modes and arrangement, Go to anything, To-dos) at the top with the open thread's everyday action under them, and Threads, Pull requests, Inbox and Settings in one vertical glass capsule at the foot, a computer that needs attention marked by a dot on Settings. With no thread open the stage is Home's overview.
 - New thread is a page of its own, pushed over the place on a phone and on the stage of the workbench, with the composer an open thread has, and never a sheet (maintainer request, 2026-11-30). The sidebar slides, and slides over the stage where the stage would keep less than a phone's 360 points, starting closed there and coming back when a place is chosen (maintainer request, 2026-11-30); a thread's bar floats over its fading transcript; sidebar rows lead with the state's glyph and mark unread threads; Command-K opens Go to anything; a thread can open beside another where the stage has 760 points; and the iPad pointer highlights the controls and rows (maintainer request, 2026-11-29). Detail: [Mobile maturity](mobile-maturity.md#exists-today).
 
-Not built yet:
-
-- Forced colours in the code editor and the terminal: under forced colours a pane's scrollbar falls back to the system's, but the editor's and terminal's thumbs keep the theme's roles, because neither library offers a forced-colours option and no override rule exists in `styles/code.css`.
-
-Status: Partly built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
+Status: Built. Detail: [DESIGN.md: Product character](../../DESIGN.md#product-character), [Voice](../../DESIGN.md#voice), [Type](../../DESIGN.md#type), [Icons](../../DESIGN.md#icons), [Depth and material](../../DESIGN.md#depth-and-material), [Translucency](../../DESIGN.md#translucency), [Window frame](../../DESIGN.md#window-frame), [Motion](../../DESIGN.md#motion), [Components](../../DESIGN.md#components), [Workspace: Code editor and terminal scrollbars](workspace.md#code-editor-and-terminal-scrollbars), [Application ground](application-ground.md) and the [mobile design system](../../apps/mobile/design-system/README.md).
 
 ### The composer
 
@@ -4415,7 +4409,7 @@ Not built yet:
 
 - The rest of hub coordination, beyond guests and windows reaching spokes directly: designed, not built.
 - Image attachments in a session on another computer: not built.
-- The hub telling its own window about a spoke or standby it added: not built. A real phone is a maintainer check.
+- Real-phone push delivery for new-device alerts: maintainer check still owed (hub window and connected-device alerts for added spokes, standbys, windows, and direct pairings are built).
 - The load level beside the roster in a window: not built.
 
 Status: Partly built. Since: 2026-11-19. Detail: [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work) and [decisions](hub-and-spokes.md#decisions).

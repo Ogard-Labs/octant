@@ -1426,6 +1426,9 @@ export function wireCanvas(deps: CanvasDependencies) {
         name: project.name,
         type: project.type,
         lifecycle: project.lifecycle,
+        ...(project.type === "work" && project.origin !== undefined
+          ? { origin: project.origin }
+          : {}),
       })),
     liveShares: () => canvasShareService.liveShareCanvasIds(),
     tags: (canvasId) => canvasTagService.tags(canvasId),

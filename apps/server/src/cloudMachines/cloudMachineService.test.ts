@@ -1,8 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLOUD_MACHINES_AGGREGATE,
   CLOUD_MACHINES_EVENT_NAMES,
@@ -14,6 +23,11 @@ import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/
 import { ServerProject } from "@octant/contracts/server-projects";
 import { Schema } from "effect";
 import {
+  CredentialStoreFailure,
+  startCredentialBroker,
+  type CredentialStore,
+} from "@octant/host-runtime";
+import {
   cloudMachineHostDeclared,
   type CloudMachineHttpsPort,
   type CloudMachineTarget,
@@ -21,6 +35,7 @@ import {
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
 import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { TerminalService } from "../code/terminalService";
 import { Journal } from "../persistence/journal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import {
@@ -29,7 +44,15 @@ import {
   BOAT_CLOUD_MACHINE_TARGET_ID,
   createBoatCloudMachineTarget,
 } from "../plugins/boatCloudMachine/boatCloudMachineTarget";
+import { RemoteSetupChecks } from "../serverProjects/remoteSetupChecks";
+import { ServerConnection } from "../serverProjects/serverConnection";
+import { ServerPreviewTunnels } from "../serverProjects/serverPreviewTunnel";
 import { createServerProjectRouteHandler } from "../serverProjects/serverProjectRoutes";
+import { serverTerminalLogin } from "../serverProjects/serverTerminal";
+import {
+  canRunThrowawaySshd,
+  startThrowawaySshd,
+} from "../serverProjects/throwawaySshd.test-support";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createCloudMachineRouteHandler } from "./cloudMachineRoutes";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -37,7 +60,12 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import {
+  keptKeyServerConnection,
+  openKeptKeyAgentForServer,
+} from "../shield/keptKeyServerConnection";
 import { ShieldServerStore } from "../shield/shieldServerStore";
+import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { CLOUD_MACHINE_SUSPENDED_MESSAGE, CloudMachineService } from "./cloudMachineService";
 import { fakeCloudMachineTarget } from "./fakeCloudMachineTarget.test-support";
 
@@ -848,6 +876,451 @@ describe("machines in the person's cloud account", () => {
     expect(deletedKeys).toEqual([machineId]);
     expect(releasedHandles).toEqual(["h-1", "h-2", "h-3", "h-4"]);
   });
+
+  it("auto-binds a newly created Boat.dev octant-key cloud machine as a Server Project through keptKeyServerConnection", async () => {
+    const journal = openJournal();
+    const mintedKeys = new Map<string, string>();
+    const authorizedPublicKeys: string[] = [];
+    const seenIdentityAgents: Array<string | undefined> = [];
+    const agentOpenDuringRun: boolean[] = [];
+
+    const boatHttps: CloudMachineHttpsPort = {
+      request: async (req) => {
+        const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+        const body =
+          typeof req.body === "string" && req.body.length > 0
+            ? (JSON.parse(req.body) as Record<string, unknown>)
+            : undefined;
+        const json = (status: number, payload: unknown) => ({
+          status: "answered" as const,
+          httpStatus: status,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(JSON.stringify(payload)),
+        });
+        if (req.method === "POST" && path === "/sandboxes") {
+          return json(202, {
+            ok: true,
+            sandbox: { id: "bx_boatbind1", name: "Boat dev box", state: "ready" },
+          });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_boatbind1/sshkey") {
+          if (typeof body?.key === "string") authorizedPublicKeys.push(body.key);
+          return json(200, {
+            ok: true,
+            success: true,
+            machineIp: "203.0.113.55",
+            sshUser: "user",
+            hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatHostKeyPin1234567890 root@boat",
+          });
+        }
+        return json(404, { ok: false });
+      },
+    };
+    const boatTarget = createBoatCloudMachineTarget({
+      https: boatHttps,
+      idempotencyKey: randomUUID,
+    });
+
+    const servers = new ShieldServerStore({
+      journal,
+      personActor: person,
+      hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+    });
+    servers.load();
+
+    const sshKeys = {
+      ensure: async (serverId: string) => {
+        const line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA==";
+        mintedKeys.set(serverId, line);
+        return line;
+      },
+      publicKey: async (serverId: string) => mintedKeys.get(serverId),
+      signLogin: async () => undefined,
+      delete: async (serverId: string) => mintedKeys.delete(serverId),
+    };
+
+    const connection = keptKeyServerConnection({
+      connection: {
+        run: async (_server, input) => {
+          seenIdentityAgents.push(input.identityAgent);
+          agentOpenDuringRun.push(
+            input.identityAgent !== undefined && existsSync(input.identityAgent),
+          );
+          return {
+            status: "ran",
+            exitCode: 0,
+            output: Buffer.from(`${input.args?.[0] ?? ""}\n`),
+            truncated: false,
+            errorOutput: "",
+          };
+        },
+      },
+      servers: () => servers.servers(),
+      keys: sshKeys,
+    });
+
+    const projects = new ServerProjectStore({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      servers: () => servers.servers(),
+      connection,
+      supportsKeptKey: true,
+    });
+    projects.load();
+
+    const machines = new CloudMachineService({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+      targets: () =>
+        offeredCloudMachineTargets([
+          {
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            displayName: "Boat.dev",
+            facts: { installed: true, trusted: true, enabled: true },
+            target: boatTarget,
+          },
+        ]),
+      credentialHandle: async () => ({ handleId: "boat-handle-1" }),
+      sshKeys,
+      servers,
+      projects,
+    });
+    machines.load();
+
+    const created = await machines.create({
+      targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+      name: "Boat dev box",
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+      credentialReference: randomUUID(),
+      folder: "/home/user",
+      principal: "local-window",
+    });
+
+    expect(created.kind).toBe("changed");
+    if (created.kind !== "changed" || created.machine === undefined) {
+      throw new Error("Expected Boat.dev cloud machine to be created");
+    }
+    // Auto-binding succeeded cleanly with no `kept-key-unsupported` error message.
+    expect(created.message).toBeUndefined();
+    expect(created.machine.projectId).toBeDefined();
+    expect(created.machine.serverId).toBe(created.machine.id);
+    expect(authorizedPublicKeys).toEqual(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA=="]);
+    expect(servers.servers()).toEqual([
+      expect.objectContaining({
+        serverId: created.machine.id,
+        alias: "203.0.113.55",
+        user: "user",
+        signIn: "octant-key",
+      }),
+    ]);
+    expect(projects.projects()).toEqual([
+      expect.objectContaining({
+        id: created.machine.projectId,
+        name: "Boat dev box",
+        serverId: created.machine.id,
+        folder: "/home/user",
+      }),
+    ]);
+    expect(seenIdentityAgents).toHaveLength(1);
+    expect(seenIdentityAgents[0]).toContain("/octant-ssh-key-");
+    expect(agentOpenDuringRun).toEqual([true]);
+    expect(existsSync(seenIdentityAgents[0] ?? "")).toBe(false);
+
+    // Setup check also passes for the Boat.dev octant-key server without a personal SSH agent.
+    const setupChecks = new RemoteSetupChecks({
+      servers: () => servers.servers(),
+      agentAvailable: () => false,
+      connection,
+      supportsKeptKey: true,
+    });
+    expect(
+      await setupChecks.check({
+        serverId: created.machine.id,
+        runtime: "octant-harness",
+        folder: "/home/user",
+      }),
+    ).toEqual({
+      status: "connected",
+      reason: "ready",
+      folder: "/home/user",
+    });
+  });
+
+  it.skipIf(!canRunThrowawaySshd)(
+    "binds, checks, streams, and opens a terminal on a Boat.dev octant-key machine over real SSH with no personal SSH agent",
+    async () => {
+      const memoryStore = (): CredentialStore => {
+        const entries = new Map<string, string>();
+        return {
+          set: async (id, value) => void entries.set(id, value),
+          has: async (id) => entries.has(id),
+          resolve: async (id) => {
+            const value = entries.get(id);
+            if (value === undefined) throw new CredentialStoreFailure("missing");
+            return value;
+          },
+          delete: async (id) => void entries.delete(id),
+        };
+      };
+
+      const sshd = await startThrowawaySshd();
+      const broker = await startCredentialBroker(
+        memoryStore(),
+        undefined,
+        undefined,
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        undefined,
+        memoryStore(),
+      );
+      const workspace = join(sshd.root, "boat-workspace");
+      mkdirSync(workspace);
+      const hostKey = readFileSync(join(sshd.root, "hostkey.pub"), "utf8")
+        .split(" ")
+        .slice(0, 2)
+        .join(" ");
+
+      try {
+        const journal = openJournal();
+        const sshKeys = makeServerSshKeysBrokerClient({ url: broker.url, token: broker.token });
+        const servers = new ShieldServerStore({
+          journal,
+          personActor: person,
+          hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+        });
+        servers.load();
+
+        let pinHostKeys:
+          | ((server: {
+              readonly alias: string;
+              readonly user: string;
+            }) => ReadonlyArray<string> | undefined)
+          | undefined;
+        // No personal SSH agent socket is provided: every SSH operation must sign
+        // exclusively through Octant's broker-kept Ed25519 key and pinned host key.
+        const rawConnection = new ServerConnection({
+          agentSocket: () => undefined,
+          configFile: sshd.configFile,
+          pinnedHostKeys: (server) => pinHostKeys?.(server),
+        });
+        const connection = keptKeyServerConnection({
+          connection: rawConnection,
+          servers: () => servers.servers(),
+          keys: sshKeys,
+        });
+        const projects = new ServerProjectStore({
+          journal,
+          personActor: person,
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+          servers: () => servers.servers(),
+          connection,
+          supportsKeptKey: true,
+        });
+        projects.load();
+
+        const boatHttps: CloudMachineHttpsPort = {
+          request: async (req) => {
+            const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+            const body =
+              typeof req.body === "string" && req.body.length > 0
+                ? (JSON.parse(req.body) as Record<string, unknown>)
+                : undefined;
+            const json = (status: number, payload: unknown) => ({
+              status: "answered" as const,
+              httpStatus: status,
+              headers: { "content-type": "application/json" },
+              body: new TextEncoder().encode(JSON.stringify(payload)),
+            });
+            if (req.method === "POST" && path === "/sandboxes") {
+              return json(202, {
+                ok: true,
+                sandbox: { id: "bx_realssh1", name: "Boat live SSH", state: "ready" },
+              });
+            }
+            if (req.method === "POST" && path === "/sandboxes/bx_realssh1/sshkey") {
+              // Replace authorized_keys so only the broker-minted octant-key can log in.
+              writeFileSync(join(sshd.root, "authorized_keys"), `${String(body?.key)}\n`, {
+                mode: 0o600,
+              });
+              return json(200, {
+                ok: true,
+                success: true,
+                // Use the stranger alias whose known_hosts is empty, proving the API host key pin works too.
+                machineIp: sshd.unknownHostAlias,
+                sshUser: sshd.user,
+                hostKey,
+              });
+            }
+            return json(404, { ok: false });
+          },
+        };
+        const boatTarget = createBoatCloudMachineTarget({
+          https: boatHttps,
+          idempotencyKey: randomUUID,
+        });
+        const machines = new CloudMachineService({
+          journal,
+          personActor: person,
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+          now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+          targets: () =>
+            offeredCloudMachineTargets([
+              {
+                targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+                displayName: "Boat.dev",
+                facts: { installed: true, trusted: true, enabled: true },
+                target: boatTarget,
+              },
+            ]),
+          credentialHandle: async () => ({ handleId: "boat-live-handle" }),
+          sshKeys,
+          servers,
+          projects,
+        });
+        machines.load();
+        pinHostKeys = (server) => machines.pinnedHostKeys(server);
+
+        const created = await machines.create({
+          targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+          name: "Boat live SSH",
+          recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+          credentialReference: randomUUID(),
+          folder: workspace,
+          principal: "local-window",
+        });
+        expect(created.kind).toBe("changed");
+        if (created.kind !== "changed" || created.machine === undefined) {
+          throw new Error("Expected Boat.dev cloud machine to be created");
+        }
+        expect(created.message).toBeUndefined();
+        expect(created.machine.projectId).toBeDefined();
+        expect(projects.projects()).toEqual([
+          expect.objectContaining({
+            id: created.machine.projectId,
+            folder: workspace,
+          }),
+        ]);
+
+        // Read-only setup probe works over octant-key without a personal SSH agent.
+        const setupChecks = new RemoteSetupChecks({
+          servers: () => servers.servers(),
+          agentAvailable: () => false,
+          connection,
+          supportsKeptKey: true,
+        });
+        expect(
+          await setupChecks.check({
+            serverId: created.machine.id,
+            runtime: "octant-harness",
+            folder: workspace,
+          }),
+        ).toEqual({
+          status: "connected",
+          reason: "ready",
+          folder: workspace,
+        });
+
+        // Long-running SSH stream (used by Codex / Claude Code on the server) works over octant-key.
+        const address = { alias: sshd.unknownHostAlias, user: sshd.user };
+        const stream = connection.openStream(address, {
+          script: 'printf "stream-ok\\n"; exec cat',
+        });
+        if (stream.status !== "open") throw new Error(stream.message);
+        const chunks: Buffer[] = [];
+        stream.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+        stream.stdin.write("ping\n");
+        stream.stop();
+        expect(await stream.exited).toEqual({ exitCode: 0 });
+        expect(Buffer.concat(chunks).toString("utf8")).toBe("stream-ok\nping\n");
+
+        // Interactive server terminal opens via scoped kept-key IdentityAgent.
+        const login = serverTerminalLogin(connection, address, workspace);
+        if ("kind" in login) throw new Error(login.message);
+        const terminals = new TerminalService({
+          port: { start: vi.fn() } as never,
+          inheritedEnvironment: {},
+          credentials: { resolve: async () => "never" },
+        });
+        await terminals.launch({
+          terminalId: "boat-octant-key-term",
+          shell: "/bin/sh",
+          cwd: workspace,
+          stateScope: "server",
+          columns: 100,
+          rows: 30,
+          credentialReferences: [],
+          server: login,
+        });
+        terminals.write("boat-octant-key-term", "pwd -P; echo boat-key-ok\n");
+        await vi.waitFor(
+          () =>
+            expect(terminals.attach("boat-octant-key-term").transcript.chunks.join("")).toContain(
+              "boat-key-ok",
+            ),
+          { timeout: 15_000 },
+        );
+        await terminals.terminate("boat-octant-key-term");
+
+        // Dev-server preview forwards HTTP over `ssh -W` using the scoped octant-key agent.
+        const remoteApp = createHttpServer((_req, res) => res.end("boat-preview-ok"));
+        await new Promise<void>((resolve) => remoteApp.listen(0, "127.0.0.1", resolve));
+        const appAddress = remoteApp.address();
+        if (appAddress === null || typeof appAddress === "string") {
+          throw new Error("Expected remote app port");
+        }
+        const tunnels = new ServerPreviewTunnels({
+          now: () => Date.now(),
+          address: () => ({ server: address, identity: "boat-preview" }),
+          ownerCurrent: () => true,
+          agentSocket: () => undefined,
+          configFile: sshd.configFile,
+          pinnedKnownHosts: (server) => connection.pinnedKnownHostsFile(server),
+          openKeptKeyAgent: (server) =>
+            openKeptKeyAgentForServer({
+              server,
+              servers: () => servers.servers(),
+              keys: sshKeys,
+            }),
+          record: () => true,
+        });
+        try {
+          const opened = await tunnels.start(
+            String(created.machine.projectId),
+            "local-window",
+            appAddress.port,
+            0,
+          );
+          if (opened.kind !== "tunnel") {
+            throw new Error(`Expected preview tunnel, got ${opened.reason}`);
+          }
+          expect(await (await fetch(opened.view.endpoint)).text()).toBe("boat-preview-ok");
+        } finally {
+          await tunnels.close();
+          remoteApp.closeAllConnections();
+          await new Promise<void>((resolve) => remoteApp.close(() => resolve()));
+        }
+      } finally {
+        await broker.close();
+        sshd.stop();
+      }
+    },
+    30_000,
+  );
 
   it("wakes a suspended machine when the person opens its Project, deduplicates concurrent wakes, and refuses non-person principals", async () => {
     const journal = openJournal();

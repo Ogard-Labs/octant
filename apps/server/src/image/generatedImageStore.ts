@@ -9,7 +9,6 @@ import {
 import {
   MAX_MANAGED_ATTACHMENT_DISPLAY_NAME_LENGTH,
   ManagedAttachmentStore,
-  sanitizeManagedAttachmentDisplayName,
 } from "../attachments/managedAttachmentStore";
 
 export { MAX_GENERATED_IMAGE_BYTES };
@@ -173,13 +172,6 @@ function generatedImageManagedStore(dataDirectory: string): ManagedAttachmentSto
     empty: () => new GeneratedImageInvalid("Generated image must not be empty."),
     invalidDisplayName: (message) => new GeneratedImageInvalid(message),
   });
-}
-
-export function sanitizeGeneratedImageDisplayName(name: string): string {
-  return sanitizeManagedAttachmentDisplayName(
-    name,
-    (message) => new GeneratedImageInvalid(message),
-  );
 }
 
 /**

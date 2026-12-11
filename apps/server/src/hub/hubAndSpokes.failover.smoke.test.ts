@@ -372,6 +372,9 @@ describe("a hub that stops and comes back", () => {
     const newcomerLink = newcomer.state.load().link;
     expect(String(newcomerLink?.hubMemberId)).toBe(hub.hostId);
     expect(newcomerLink?.hubSignedRoster?.signedBy.kind).toBe("hub");
+    const standbyAfterJoin = standby.spoke.status();
+    if (standbyAfterJoin.membership !== "member") throw new Error("Standby is not a member.");
+    expect(standbyAfterJoin.alerts.map((alert) => alert.name)).toContain("Desk");
     await vi.waitFor(() => expect(names(roster(member))).toContain("Desk"));
 
     // The standby removes the laptop; the laptop learns of it from the roster.
@@ -390,6 +393,8 @@ describe("a hub that stops and comes back", () => {
     expect(merged.roster.standbyOrder.map(String)).toEqual([standby.hostId]);
     expect(hub.hub.memberKey(newcomer.hostId)).toBeDefined();
     expect(hub.hub.memberKey(member.hostId)).toBeUndefined();
+    expect(hub.hub.status().alerts.map((alert) => alert.name)).toContain("Desk");
+    expect(hub.hub.status().alerts.map((alert) => alert.name)).not.toContain("Laptop");
 
     // The standby stepped down and holds the hub's roster again.
     expect(standby.failover.standingIn()).toBe(false);
@@ -420,6 +425,49 @@ describe("a hub that stops and comes back", () => {
     expect(hub.records.map((record) => record.change)).toEqual(
       expect.arrayContaining(["standby-order-changed", "stand-in-merged"]),
     );
+  });
+
+  it("revokes the stand-in paired device when Remove is triggered on its promoted new-member alert", async () => {
+    const { network, hub, standby } = await startFamily();
+    const newcomer = await start(network, "Desk", 109);
+    standby.spoke.setGrant(standbyGrant, window);
+    const ordered = await hub.hub.setStandbyOrder([decodeMemberId(standby.hostId)], window);
+    expect(ordered.status).toBe("ordered");
+
+    await standby.failover.tick();
+    network.stop(hub.address);
+    await standby.failover.tick();
+    await pause(FAILOVER_AFTER_MS + 40);
+    await standby.failover.tick();
+    expect(standby.failover.standingIn()).toBe(true);
+
+    const minted = standby.failover.mintJoinCode();
+    if (minted.status !== "minted") throw new Error(minted.status);
+    const started = await newcomer.spoke.startJoin({ code: minted.code });
+    if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
+    const [pending] = standby.administration.listPendingPairings();
+    if (pending === undefined) throw new Error("expected pending pairing");
+    standby.administration.approvePairing({ ticketId: pending.ticketId });
+    const joined = await newcomer.spoke.finishJoin(window);
+    expect(joined.status).toBe("joined");
+
+    const addedDevice = standby.state.load().link?.standIn?.added[0]?.deviceId;
+    expect(addedDevice).toBeDefined();
+    expect(
+      standby.administration.listDevices().some((device) => device.deviceId === addedDevice),
+    ).toBe(true);
+
+    const status = standby.spoke.status();
+    if (status.membership !== "member") throw new Error("expected member status");
+    const alert = status.alerts.find((entry) => entry.name === "Desk");
+    if (alert === undefined) throw new Error("expected promoted new-member alert");
+
+    const outcome = standby.spoke.removeFromAlert(String(alert.alertId), window);
+    expect(outcome).toEqual({ status: "removed", alertId: String(alert.alertId) });
+    expect(
+      standby.administration.listDevices().find((device) => device.deviceId === addedDevice)
+        ?.revokedAt,
+    ).toBeDefined();
   });
 });
 

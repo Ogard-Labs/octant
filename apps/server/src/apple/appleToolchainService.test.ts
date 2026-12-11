@@ -49,6 +49,7 @@ type ServiceConstructor = new (options: Record<string, unknown>) => {
     | { readonly kind: "unavailable"; readonly message: string }
     | { readonly kind: "unauthorized"; readonly message: string }
   >;
+  readLogArtifact(reference: string, context: ExecutionContext): Promise<string | undefined>;
 };
 
 let AppleToolchainService: ServiceConstructor;
@@ -3565,5 +3566,330 @@ describe("AppleToolchainService Simulator input", () => {
     const next = appendNote(filled as never);
     expect(next.diagnostics).toHaveLength(64);
     expect(next.diagnostics.at(-1)?.message).toContain("Issue a new actionId");
+  });
+
+  it("describes the Simulator screen as bounded text under Plan mode and marks 300-element truncation", async () => {
+    const artifacts = new Map<string, Uint8Array>();
+    const elements = [
+      {
+        role: "Button",
+        identifier: "com.example.signIn",
+        label: "Sign in",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 48, y: 880, width: 1110, height: 156 },
+        center: { x: 603, y: 958 },
+      },
+      {
+        role: "TextField",
+        identifier: "",
+        label: "Email",
+        title: "",
+        value: "ada@example.test",
+        enabled: false,
+        frame: { x: 48, y: 600, width: 1110, height: 120 },
+        center: { x: 603, y: 660 },
+      },
+    ];
+    let payload = { elements, total: elements.length, truncated: false };
+    const injectSimulatorInput = vi.fn(async () => processResult(JSON.stringify(payload)));
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async (reference: string, bytes: Uint8Array) => {
+        artifacts.set(reference, bytes);
+      },
+      readArtifact: async (reference: string) => artifacts.get(reference),
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    const plan = { ...context, executionPolicy: "plan" as const, approvalValid: false };
+    await service.discover(discoveryRequest, plan);
+
+    const described = await service.execute(
+      simulatorRequest({
+        kind: "describe-ui",
+        bundleIdentifier: undefined,
+        approval: { kind: "not-required" },
+      }),
+      plan,
+    );
+    expect(described.outcome).toBe("succeeded");
+    expect(described.truncated).toBe(false);
+    expect(described.diagnostics).toEqual([
+      { severity: "note", message: "describe-ui listed 2 elements" },
+    ]);
+    const logRef = (
+      described.artifacts as ReadonlyArray<{ readonly kind: string; readonly reference: string }>
+    ).find((artifact) => artifact.kind === "log")?.reference;
+    const text = logRef === undefined ? undefined : await service.readLogArtifact(logRef, plan);
+    expect(text).toContain(
+      'Button id="com.example.signIn" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
+    );
+    expect(text).toContain(
+      'TextField label="Email" value="ada@example.test" center=(603,660) frame=(48,600,1110x120) disabled',
+    );
+
+    payload = {
+      elements: Array.from({ length: 300 }, (_, index) => ({
+        role: "Button",
+        identifier: `item-${String(index)}`,
+        label: `Item ${String(index)}`,
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 0, y: index * 10, width: 100, height: 10 },
+        center: { x: 50, y: index * 10 + 5 },
+      })),
+      total: 350,
+      truncated: true,
+    };
+    const capped = await service.execute(
+      simulatorRequest({
+        actionId: "30000000-0000-4000-8000-000000000099" as never,
+        kind: "describe-ui",
+        bundleIdentifier: undefined,
+        approval: { kind: "not-required" },
+      }),
+      plan,
+    );
+    expect(capped.outcome).toBe("succeeded");
+    expect(capped.truncated).toBe(true);
+    expect(capped.diagnostics[0]?.message).toBe("describe-ui listed 300 of 350 elements");
+  });
+
+  it("taps a Simulator element by exact priority (identifier, label, title, value) and refuses 0 or multiple matches", async () => {
+    const screenElements = [
+      {
+        role: "Button",
+        identifier: "continue",
+        label: "Secondary",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 200, width: 200, height: 80 },
+        center: { x: 200, y: 240 },
+      },
+      {
+        role: "Button",
+        identifier: "other-btn",
+        label: "continue",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 300, width: 200, height: 80 },
+        center: { x: 200, y: 340 },
+      },
+      {
+        role: "Button",
+        identifier: "",
+        label: "Save",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 400, width: 200, height: 80 },
+        center: { x: 200, y: 440 },
+      },
+      {
+        role: "Button",
+        identifier: "",
+        label: "Duplicate",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 500, width: 200, height: 80 },
+        center: { x: 200, y: 540 },
+      },
+      {
+        role: "Button",
+        identifier: "",
+        label: "Duplicate",
+        title: "",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 600, width: 200, height: 80 },
+        center: { x: 200, y: 640 },
+      },
+      {
+        role: "StaticText",
+        identifier: "",
+        label: "",
+        title: "DetailsTitle",
+        value: "",
+        enabled: true,
+        frame: { x: 100, y: 700, width: 200, height: 80 },
+        center: { x: 200, y: 740 },
+      },
+      {
+        role: "TextField",
+        identifier: "",
+        label: "",
+        title: "",
+        value: "QueryText",
+        enabled: true,
+        frame: { x: 100, y: 800, width: 200, height: 80 },
+        center: { x: 200, y: 840 },
+      },
+    ];
+    const injectSimulatorInput = vi.fn(async (request: { readonly kind: string }) =>
+      request.kind === "describe-ui"
+        ? processResult(
+            JSON.stringify({
+              elements: screenElements,
+              total: screenElements.length,
+              truncated: false,
+            }),
+          )
+        : processResult(""),
+    );
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+
+    const runTap = (actionId: string, target: string) =>
+      service.execute(
+        simulatorRequest({
+          actionId: actionId as never,
+          kind: "tap",
+          bundleIdentifier: undefined,
+          requestedBy: actor,
+          target,
+          approval: { kind: "approved", approvalId: ids.approval as never },
+        }),
+        context,
+      );
+
+    // Identifier beats label even when another element carries the same label.
+    const byId = await runTap("30000000-0000-4000-8000-000000000041", "continue");
+    expect(byId.outcome).toBe("succeeded");
+    expect(byId.diagnostics[0]?.message).toBe("tap completed (target=continue, x=200, y=240)");
+    expect(injectSimulatorInput.mock.calls[1]?.[0]).toMatchObject({
+      kind: "tap",
+      point: { x: 200, y: 240 },
+    });
+    expect(
+      (injectSimulatorInput.mock.calls[1]?.[0] as Record<string, unknown>).target,
+    ).toBeUndefined();
+
+    // Label, title, and value each resolve when higher tiers have no match.
+    const byLabel = await runTap("30000000-0000-4000-8000-000000000042", "Save");
+    expect(byLabel.outcome).toBe("succeeded");
+    expect(byLabel.diagnostics[0]?.message).toBe("tap completed (target=Save, x=200, y=440)");
+
+    const byTitle = await runTap("30000000-0000-4000-8000-000000000043", "DetailsTitle");
+    expect(byTitle.outcome).toBe("succeeded");
+    expect(byTitle.diagnostics[0]?.message).toBe(
+      "tap completed (target=DetailsTitle, x=200, y=740)",
+    );
+
+    const byValue = await runTap("30000000-0000-4000-8000-000000000044", "QueryText");
+    expect(byValue.outcome).toBe("succeeded");
+    expect(byValue.diagnostics[0]?.message).toBe("tap completed (target=QueryText, x=200, y=840)");
+
+    const tapsBeforeRefusals = injectSimulatorInput.mock.calls.filter(
+      ([req]) => req.kind === "tap",
+    ).length;
+    expect(tapsBeforeRefusals).toBe(4);
+
+    // Zero matches -> target-not-found with 0 matches, nothing tapped.
+    const missing = await runTap("30000000-0000-4000-8000-000000000045", "Missing");
+    expect(missing.outcome).toBe("failed");
+    expect(missing.diagnostics[0]?.message).toContain("target-not-found");
+    expect(missing.diagnostics[0]?.message).toContain("0 matches");
+
+    // Multiple matches -> target-ambiguous with exact count, nothing tapped.
+    const ambiguous = await runTap("30000000-0000-4000-8000-000000000046", "Duplicate");
+    expect(ambiguous.outcome).toBe("failed");
+    expect(ambiguous.diagnostics[0]?.message).toContain("target-ambiguous");
+    expect(ambiguous.diagnostics[0]?.message).toContain("2 elements");
+
+    const tapsAfterRefusals = injectSimulatorInput.mock.calls.filter(
+      ([req]) => req.kind === "tap",
+    ).length;
+    expect(tapsAfterRefusals).toBe(4);
+  });
+
+  it("refuses target-based Simulator tap without tapping when describe-ui returns a truncated hierarchy", async () => {
+    const injectSimulatorInput = vi.fn(async (request: { readonly kind: string }) =>
+      request.kind === "describe-ui"
+        ? processResult(
+            JSON.stringify({
+              elements: [
+                {
+                  role: "Button",
+                  identifier: "",
+                  label: "Continue",
+                  title: "",
+                  value: "",
+                  enabled: true,
+                  frame: { x: 100, y: 200, width: 200, height: 80 },
+                  center: { x: 200, y: 240 },
+                },
+              ],
+              total: 320,
+              truncated: true,
+            }),
+          )
+        : processResult(""),
+    );
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+
+    const refused = await service.execute(
+      simulatorRequest({
+        actionId: "30000000-0000-4000-8000-000000000047" as never,
+        kind: "tap",
+        bundleIdentifier: undefined,
+        requestedBy: actor,
+        target: "Continue",
+        approval: { kind: "approved", approvalId: ids.approval as never },
+      }),
+      context,
+    );
+
+    expect(refused.outcome).toBe("failed");
+    expect(refused.truncated).toBe(true);
+    expect(refused.diagnostics[0]?.message).toContain("target-truncated");
+    expect(refused.diagnostics[0]?.message).toContain("1 of 320 elements returned");
+    expect(injectSimulatorInput.mock.calls.filter(([req]) => req.kind === "tap")).toHaveLength(0);
+  });
+
+  it("fails closed as unavailable for describe-ui when no desktop device helper is wired", async () => {
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      platform: "darwin",
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+
+    const evidence = await service.execute(
+      simulatorRequest({
+        kind: "describe-ui",
+        bundleIdentifier: undefined,
+        approval: { kind: "not-required" },
+      }),
+      context,
+    );
+    expect(evidence.outcome).toBe("unavailable");
+    expect(evidence.diagnostics[0]?.message).toContain("device helper");
+    expect(evidence.diagnostics[0]?.message).toContain("never activates Simulator.app");
   });
 });

@@ -31,7 +31,6 @@ import type {
 } from "@octant/contracts/thread-retention";
 import type { WindowId } from "@octant/contracts";
 import {
-  assembleHostExportBundle,
   authorizeHostExport,
   hostExportOmissions,
   hostExportPageLimit,
@@ -607,14 +606,6 @@ export function createLiveHostExportService(input: HostExportLiveDependencies): 
       },
     },
   });
-}
-
-export async function collectHostExportPages(
-  pages: AsyncIterable<HostExportPage>,
-): Promise<ReturnType<typeof assembleHostExportBundle>> {
-  const collected: HostExportPage[] = [];
-  for await (const page of pages) collected.push(page);
-  return assembleHostExportBundle(collected);
 }
 
 function offsetOf(cursor: string | undefined): number {

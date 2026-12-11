@@ -1,22 +1,15 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
-import type { ProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useContext, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import {
   ServerCodeProjectsContext,
   type ServerCodeProjects,
 } from "../projects/serverProjectEntries";
-import {
-  StartQuickTools,
-  StartQuickToolsContext,
-  StartQuickToolsPlacementContext,
-  StartQuickToolsPlacementProvider,
-} from "./StartQuickTools";
+import { StartQuickTools, StartQuickToolsContext } from "./StartQuickTools";
 
 // fish asks which terminal this is as it starts, and waits for the answer.
 const { ATTRIBUTES_ANSWER, ATTRIBUTES_QUESTION, engine } = vi.hoisted(() => ({
@@ -57,34 +50,6 @@ vi.mock("../code/xtermRuntime", () => {
 });
 
 const projectId = decodeProjectId("30000000-0000-4000-8000-000000000001");
-const otherProjectId = decodeProjectId("30000000-0000-4000-8000-000000000002");
-
-/** Registers a start screen's Project the way a Code draft does. */
-function DraftRegistration(props: { readonly scope: string; readonly projectId: ProjectId }) {
-  const chooseProject = useContext(StartQuickToolsPlacementContext)?.chooseProject;
-  useEffect(() => {
-    chooseProject?.(props.scope, props.projectId);
-    return () => chooseProject?.(props.scope, undefined);
-  }, [chooseProject, props.scope, props.projectId]);
-  return null;
-}
-
-function DockProject() {
-  const placement = useContext(StartQuickToolsPlacementContext);
-  return <output aria-label="Dock Project">{String(placement?.projectId ?? "none")}</output>;
-}
-
-function SplitDrafts(props: { readonly active: string; readonly withSecond: boolean }) {
-  return (
-    <StartQuickToolsPlacementProvider activeDraftScope={props.active}>
-      <DraftRegistration projectId={projectId} scope="code:left" />
-      {props.withSecond ? (
-        <DraftRegistration projectId={otherProjectId} scope="code:right" />
-      ) : null}
-      <DockProject />
-    </StartQuickToolsPlacementProvider>
-  );
-}
 
 function renderTools(
   execute: ReturnType<typeof vi.fn>,
@@ -263,100 +228,6 @@ describe("StartQuickTools", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("keeps each split pane's start-screen Project when the other draft becomes a thread", () => {
-    const { rerender } = render(<SplitDrafts active="code:right" withSecond />);
-    const dock = screen.getByRole("status", { name: "Dock Project" });
-    expect(dock).toHaveTextContent(String(otherProjectId));
-
-    rerender(<SplitDrafts active="code:left" withSecond />);
-    expect(dock).toHaveTextContent(String(projectId));
-
-    // The right draft starts its task and leaves; the left keeps its Project.
-    rerender(<SplitDrafts active="code:left" withSecond={false} />);
-    expect(dock).toHaveTextContent(String(projectId));
-  });
-
-  it("opens straight into the Project terminal or browser the header button asked for, and reports which is open", async () => {
-    const execute = vi.fn(async (command: { readonly kind: string }) =>
-      command.kind === "start"
-        ? { kind: "project-terminal", terminal: { state: "running" } }
-        : { kind: "project-terminal", terminal: { state: "exited" } },
-    );
-    const services = {
-      hostId: LOCAL_HOST_ID,
-      projectTerminalClient: { execute } as never,
-      projectBrowserClient: { execute: vi.fn() } as never,
-    };
-    const open = vi.fn();
-    const consume = vi.fn();
-    const placement = (request?: { tool: "terminal" | "browser"; nonce: number }) => (
-      <StartQuickToolsContext.Provider value={services}>
-        <StartQuickToolsPlacementContext.Provider
-          value={{
-            projectId,
-            chooseProject: vi.fn(),
-            request,
-            consumeRequest: consume,
-            reportOpen: open,
-          }}
-        >
-          <StartQuickTools projectId={projectId} />
-        </StartQuickToolsPlacementContext.Provider>
-      </StartQuickToolsContext.Provider>
-    );
-    const { rerender } = render(placement({ tool: "terminal", nonce: 1 }));
-    expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
-    // The panel renders before the effect that reports it open, so wait for the report.
-    await waitFor(() => expect(consume).toHaveBeenCalled());
-    await waitFor(() => expect(open).toHaveBeenLastCalledWith("terminal"));
-
-    rerender(placement({ tool: "browser", nonce: 2 }));
-    expect(await screen.findByRole("complementary", { name: "Project browser" })).toBeVisible();
-    await waitFor(() => expect(open).toHaveBeenLastCalledWith("browser"));
-    await waitFor(() =>
-      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "stop", projectId })),
-    );
-  });
-
-  it("starts one shell when the header button is pressed twice before the first has started", async () => {
-    let finishStart: (() => void) | undefined;
-    const execute = vi.fn((command: { readonly kind: string }) =>
-      command.kind === "start"
-        ? new Promise((resolve) => {
-            finishStart = () =>
-              resolve({ kind: "project-terminal", terminal: { state: "running" } });
-          })
-        : Promise.resolve({ kind: "project-terminal", terminal: { state: "exited" } }),
-    );
-    const services = {
-      hostId: LOCAL_HOST_ID,
-      projectTerminalClient: { execute } as never,
-      projectBrowserClient: { execute: vi.fn() } as never,
-    };
-    const placement = (nonce: number) => (
-      <StartQuickToolsContext.Provider value={services}>
-        <StartQuickToolsPlacementContext.Provider
-          value={{
-            projectId,
-            chooseProject: vi.fn(),
-            request: { tool: "terminal", nonce },
-            consumeRequest: vi.fn(),
-            reportOpen: vi.fn(),
-          }}
-        >
-          <StartQuickTools projectId={projectId} />
-        </StartQuickToolsPlacementContext.Provider>
-      </StartQuickToolsContext.Provider>
-    );
-    const { rerender } = render(placement(1));
-    rerender(placement(2));
-    rerender(placement(3));
-    finishStart?.();
-
-    expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
-    expect(execute.mock.calls.filter(([command]) => command.kind === "start")).toHaveLength(1);
-  });
-
   it("stops a shell that finishes starting after the panel has gone", async () => {
     let finishStart: (() => void) | undefined;
     const execute = vi.fn((command: { readonly kind: string }) =>
@@ -393,7 +264,8 @@ describe("StartQuickTools", () => {
     );
   });
 
-  it("replays a header Project terminal request once a waking cloud machine reaches running", async () => {
+  it("wakes a suspended cloud-machine Project and enables Terminal once running", async () => {
+    const user = userEvent.setup();
     const execute = vi.fn(async (command: { readonly kind: string }) =>
       command.kind === "list-running"
         ? { kind: "project-shells-running", projectId, shells: [] }
@@ -404,7 +276,6 @@ describe("StartQuickTools", () => {
       projectTerminalClient: { execute } as never,
       projectBrowserClient: { execute: vi.fn() } as never,
     };
-    const consume = vi.fn();
     const wakeCloudMachine = vi.fn();
     const serverCatalog = (state: "suspended" | "running"): ServerCodeProjects => ({
       catalog: "ready",
@@ -428,40 +299,27 @@ describe("StartQuickTools", () => {
       wakeCloudMachine,
       cloudMachineWake: state === "suspended" ? { [String(projectId)]: { kind: "waking" } } : {},
     });
-    const viewFor = (
-      state: "suspended" | "running",
-      request?: { readonly tool: "terminal"; readonly nonce: number },
-    ) => (
+    const viewFor = (state: "suspended" | "running") => (
       <ServerCodeProjectsContext.Provider value={serverCatalog(state)}>
         <StartQuickToolsContext.Provider value={services}>
-          <StartQuickToolsPlacementContext.Provider
-            value={{
-              projectId,
-              chooseProject: vi.fn(),
-              request,
-              consumeRequest: consume,
-              reportOpen: vi.fn(),
-            }}
-          >
-            <StartQuickTools projectId={projectId} />
-          </StartQuickToolsPlacementContext.Provider>
+          <StartQuickTools projectId={projectId} />
         </StartQuickToolsContext.Provider>
       </ServerCodeProjectsContext.Provider>
     );
 
-    const { rerender } = render(viewFor("suspended", { tool: "terminal", nonce: 1 }));
-    await waitFor(() => expect(consume).toHaveBeenCalledOnce());
+    const { rerender } = render(viewFor("suspended"));
     await waitFor(() =>
       expect(wakeCloudMachine).toHaveBeenCalledWith(projectId, {
         observedAt: "2026-12-11T12:00:00.000Z",
       }),
     );
+    expect(screen.getByRole("button", { name: "Waking…" })).toBeDisabled();
     expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "start" }));
 
-    // Placement clears the consumed request while the machine is still waking;
-    // once running arrives, the queued terminal opens automatically.
-    rerender(viewFor("suspended", undefined));
-    rerender(viewFor("running", undefined));
+    rerender(viewFor("running"));
+    const terminalButton = await screen.findByRole("button", { name: "Terminal" });
+    expect(terminalButton).toBeEnabled();
+    await user.click(terminalButton);
 
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start", projectId })),

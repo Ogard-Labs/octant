@@ -103,6 +103,7 @@ import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { WorkThreadService } from "../work/workThreadService";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
@@ -1272,6 +1273,24 @@ export function wireWork(deps: WorkDependencies) {
         workThreadService.recordAdoptedSession(thread, adopted, history, actor),
       readImportedSessionHistory: (threadId) =>
         readJournaledSessionHistory(persistence.journal, String(threadId), "work"),
+      readImportedConversationHistory: (threadId) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal: persistence.journal,
+          threadId: String(threadId),
+          mode: "work",
+          readThread: (candidateId) => {
+            const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+            return candidate === undefined
+              ? undefined
+              : {
+                  id: String(candidate.id),
+                  projectId: String(candidate.projectId),
+                  ...(candidate.forkedFrom === undefined
+                    ? {}
+                    : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                };
+          },
+        }),
       // A compaction stops the session kept past the thread's last turn.
       stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
       turnRuntime: new WorkTurnRuntime({
@@ -2260,6 +2279,24 @@ export function wireWork(deps: WorkDependencies) {
           ).externalContentIngested,
           readThread: (id) => workThreadProjection.read(id),
           readTurns: (id) => workTurnProjection.listForThread(id),
+          readImportedHistory: (id) =>
+            readImportedConversationHistoryWithForkAncestors({
+              journal: persistence.journal,
+              threadId: String(id),
+              mode: "work",
+              readThread: (candidateId) => {
+                const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+                return candidate === undefined
+                  ? undefined
+                  : {
+                      id: String(candidate.id),
+                      projectId: String(candidate.projectId),
+                      ...(candidate.forkedFrom === undefined
+                        ? {}
+                        : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                    };
+              },
+            }),
         }),
       ...(imageDescriber === undefined
         ? {}
