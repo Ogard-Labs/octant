@@ -47,6 +47,13 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
       readonly observation: ReturnType<GitEnvironmentPort["observe"]>;
     }
   >();
+  readonly #commitsBehindCache = new Map<
+    string,
+    {
+      readonly expiresAt: number | undefined;
+      readonly count: Promise<number | undefined>;
+    }
+  >();
   readonly #now: () => number;
   readonly #cacheMs: number;
   readonly #maxCachedRoots: number;
@@ -221,7 +228,10 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
       const remote = countBehind === undefined ? undefined : thread.deliveryTarget.remoteName;
       const commitsBehind =
         countBehind !== undefined && remote !== undefined && result.branch.kind === "named"
-          ? await countBehind.call(this.options.git, root, remote, result.branch.name, signal)
+          ? await waitForCachedRead(
+              this.#observeCommitsBehind(countBehind, root, remote, result.branch.name, fresh),
+              signal,
+            )
           : undefined;
       const stopped = this.options.backgroundFetchStopped?.(project.id);
       return {
@@ -289,6 +299,54 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     );
     return observation;
   }
+
+  #observeCommitsBehind(
+    countBehind: NonNullable<GitEnvironmentPort["commitsBehind"]>,
+    root: string,
+    remote: string,
+    branch: string,
+    fresh = false,
+  ): Promise<number | undefined> {
+    const now = this.#now();
+    for (const [cachedKey, entry] of this.#commitsBehindCache) {
+      if (entry.expiresAt !== undefined && entry.expiresAt <= now) {
+        this.#commitsBehindCache.delete(cachedKey);
+      }
+    }
+    const key = `${root}\0${remote}\0${branch}`;
+    const cached = this.#commitsBehindCache.get(key);
+    if (
+      !fresh &&
+      cached !== undefined &&
+      (cached.expiresAt === undefined || cached.expiresAt > now)
+    ) {
+      return cached.count;
+    }
+    this.#commitsBehindCache.delete(key);
+    while (this.#commitsBehindCache.size >= this.#maxCachedRoots) {
+      const oldestKey = this.#commitsBehindCache.keys().next().value;
+      if (typeof oldestKey !== "string") break;
+      this.#commitsBehindCache.delete(oldestKey);
+    }
+    const count = countBehind.call(this.options.git, root, remote, branch, undefined);
+    this.#commitsBehindCache.set(key, { expiresAt: undefined, count });
+    void count.then(
+      () => {
+        if (this.#commitsBehindCache.get(key)?.count === count) {
+          this.#commitsBehindCache.set(key, {
+            expiresAt: this.#now() + this.#cacheMs,
+            count,
+          });
+        }
+      },
+      () => {
+        if (this.#commitsBehindCache.get(key)?.count === count) {
+          this.#commitsBehindCache.delete(key);
+        }
+      },
+    );
+    return count;
+  }
 }
 
 /** The observation as the strict Environment contract carries it. */
@@ -303,7 +361,11 @@ function waitForGitObservation(
   observation: ReturnType<GitEnvironmentPort["observe"]>,
   signal?: AbortSignal,
 ): ReturnType<GitEnvironmentPort["observe"]> {
-  if (signal === undefined) return observation;
+  return waitForCachedRead(observation, signal);
+}
+
+function waitForCachedRead<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return promise;
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
     const abort = () => {
@@ -311,7 +373,7 @@ function waitForGitObservation(
       reject(signal.reason);
     };
     signal.addEventListener("abort", abort, { once: true });
-    observation.then(
+    promise.then(
       (result) => {
         signal.removeEventListener("abort", abort);
         resolve(result);

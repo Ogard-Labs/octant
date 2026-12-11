@@ -162,6 +162,14 @@ export class GitService {
   readonly #observation: ObservationPort;
   readonly #mutation: MutationPort;
   readonly #queues = new Map<string, Promise<void>>();
+  readonly #inFlightObservations = new Map<
+    string,
+    {
+      readonly controller: AbortController;
+      readonly promise: Promise<GitObservationResult>;
+      participants: number;
+    }
+  >();
 
   constructor(
     observation: ObservationPort | GitObservationPort,
@@ -176,7 +184,58 @@ export class GitService {
     signal?: AbortSignal,
     options?: GitDiffOptions & { readonly untrackedFiles?: "all" },
   ): Promise<GitObservationResult> {
-    return this.#observation.observe(root, signal, options);
+    if (signal?.aborted === true) {
+      return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    const key = [
+      root,
+      options?.untrackedFiles ?? "",
+      options?.ignoreWhitespace === true ? "w" : "",
+    ].join("\0");
+    let shared = this.#inFlightObservations.get(key);
+    if (shared === undefined) {
+      const controller = new AbortController();
+      const promise = this.#observation.observe(root, controller.signal, options);
+      shared = { controller, promise, participants: 0 };
+      this.#inFlightObservations.set(key, shared);
+      void promise
+        .finally(() => {
+          if (this.#inFlightObservations.get(key) === shared) {
+            this.#inFlightObservations.delete(key);
+          }
+        })
+        .catch(() => undefined);
+    }
+    const entry = shared;
+    entry.participants += 1;
+    const leave = () => {
+      entry.participants -= 1;
+      if (entry.participants === 0 && this.#inFlightObservations.get(key) === entry) {
+        this.#inFlightObservations.delete(key);
+        entry.controller.abort();
+      }
+    };
+    if (signal === undefined) {
+      return entry.promise.finally(leave);
+    }
+    return new Promise<GitObservationResult>((resolve, reject) => {
+      let settled = false;
+      const finish = (outcome: () => void) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        leave();
+        outcome();
+      };
+      const onAbort = () => {
+        finish(() => reject(signal.reason ?? new DOMException("Aborted", "AbortError")));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      entry.promise.then(
+        (result) => finish(() => resolve(result)),
+        (error) => finish(() => reject(error)),
+      );
+    });
   }
 
   observeRemotes(
