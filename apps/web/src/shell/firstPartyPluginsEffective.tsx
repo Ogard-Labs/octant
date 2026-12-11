@@ -44,23 +44,37 @@ export function useHostFirstPartyPluginsEffective(
   );
 }
 
-const inFlightExtensionSnapshots = new WeakMap<ExtensionClient, Promise<ExtensionSnapshot>>();
+interface InFlightExtensionSnapshot {
+  readonly revision: number | undefined;
+  readonly promise: Promise<ExtensionSnapshot>;
+}
+
+const inFlightExtensionSnapshots = new WeakMap<ExtensionClient, InFlightExtensionSnapshot>();
 
 /**
  * Coalesces simultaneous `client.snapshot()` reads from sibling shell hooks
  * (first-party plugins, contributed themes, grounds/widgets, command skills)
- * into a single in-flight RPC without caching stale results across updates.
+ * within the same change revision without returning a pre-change read after
+ * `changeRevision` advances.
  */
-export function readSharedExtensionSnapshot(client: ExtensionClient): Promise<ExtensionSnapshot> {
+export function readSharedExtensionSnapshot(
+  client: ExtensionClient,
+  revision?: number,
+): Promise<ExtensionSnapshot> {
   const existing = inFlightExtensionSnapshots.get(client);
-  if (existing !== undefined) return existing;
-  const pending = client.snapshot().finally(() => {
-    if (inFlightExtensionSnapshots.get(client) === pending) {
-      inFlightExtensionSnapshots.delete(client);
-    }
-  });
-  inFlightExtensionSnapshots.set(client, pending);
-  return pending;
+  if (existing !== undefined && (revision === undefined || existing.revision === revision)) {
+    return existing.promise;
+  }
+  const entry: InFlightExtensionSnapshot = {
+    revision,
+    promise: client.snapshot().finally(() => {
+      if (inFlightExtensionSnapshots.get(client) === entry) {
+        inFlightExtensionSnapshots.delete(client);
+      }
+    }),
+  };
+  inFlightExtensionSnapshots.set(client, entry);
+  return entry.promise;
 }
 
 /**
@@ -84,7 +98,7 @@ export function useHostExtensionSnapshotReading<T>(
     const load = async () => {
       if (!documentIsVisible()) return;
       try {
-        const next = read(await readSharedExtensionSnapshot(client));
+        const next = read(await readSharedExtensionSnapshot(client, changeRevision));
         if (active) setValue((current) => settle(current, next));
       } catch {
         // Keep the last answer: an unreachable extension service is not a
