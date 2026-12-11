@@ -5,14 +5,16 @@
  *
  * The driver reads what its runtime already stores; the host bounds it here
  * and journals it once, in the same unit as the adoption, under its own
- * aggregate keyed by the thread. No turn, handoff, or usage read folds that
- * aggregate, so the imported messages are the thread's record only: the
- * provider already holds them and is never sent them again, and they cost
- * nothing. Replay and thread search read the journaled record.
+ * aggregate keyed by the thread. Ordinary follow-up turns in the same native
+ * session never re-send it, and usage reads ignore it; fork, provider-switch,
+ * and rewind handoffs read it with imported provenance so the earlier
+ * conversation is not dropped when leaving the original session. Replay and
+ * thread search read the journaled record.
  */
 import {
   type ImportedSessionHistory,
   type ImportedSessionMessage,
+  type NativeSessionHistoryImported,
   MAX_IMPORTED_SESSION_BYTES,
   MAX_IMPORTED_SESSION_MESSAGE_BYTES,
   MAX_IMPORTED_SESSION_MESSAGE_TOOLS,
@@ -180,6 +182,41 @@ export function nativeSessionHistoryAppend(input: {
 }
 
 /**
+ * The full journaled import record for a thread of this mode, including its
+ * source provider instance and native session identifier for honest handoff
+ * provenance.
+ */
+export function readJournaledSessionHistoryRecord(
+  journal: {
+    readonly latestAggregateEvent: (input: {
+      readonly aggregateType: string;
+      readonly aggregateId: string;
+    }) =>
+      | { readonly eventName: string; readonly eventVersion: number; readonly payload: unknown }
+      | undefined;
+  },
+  threadId: string,
+  mode: "work" | "code",
+): NativeSessionHistoryImported | undefined {
+  try {
+    const envelope = journal.latestAggregateEvent({
+      aggregateType: NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
+      aggregateId: threadId,
+    });
+    if (
+      envelope === undefined ||
+      envelope.eventName !== NATIVE_SESSION_HISTORY_IMPORTED_EVENT ||
+      envelope.eventVersion !== 1
+    )
+      return undefined;
+    const recorded = decodeNativeSessionHistoryImported(envelope.payload);
+    return recorded.threadId === threadId && recorded.mode === mode ? recorded : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The imported history the journal holds for a thread of this mode, or
  * undefined for a thread adopted before history was imported, or one never
  * adopted.
@@ -196,20 +233,5 @@ export function readJournaledSessionHistory(
   threadId: string,
   mode: "work" | "code",
 ): ImportedSessionHistory | undefined {
-  try {
-    const envelope = journal.latestAggregateEvent({
-      aggregateType: NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
-      aggregateId: threadId,
-    });
-    if (
-      envelope === undefined ||
-      envelope.eventName !== NATIVE_SESSION_HISTORY_IMPORTED_EVENT ||
-      envelope.eventVersion !== 1
-    )
-      return undefined;
-    const recorded = decodeNativeSessionHistoryImported(envelope.payload);
-    return recorded.threadId === threadId && recorded.mode === mode ? recorded.history : undefined;
-  } catch {
-    return undefined;
-  }
+  return readJournaledSessionHistoryRecord(journal, threadId, mode)?.history;
 }

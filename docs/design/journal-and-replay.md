@@ -321,11 +321,13 @@ or .zip>` write the same files, built by one host command
   crash-safe
   append, explicit terminal reasons for turns, tools, terminals, and subagents,
   preservation of partial provider output, and recovery of outstanding
-  approvals after restart. A parked provider question is the exception: the
-  session that would consume the answer died with the process, so an answer
-  submitted after restart settles the attempt interrupted — naming the outcome
-  and leaving the turn retryable — instead of holding an undeliverable card
-  forever. Multi-host Settings uses the
+  approvals after restart. A parked Chat question stays waiting across restart:
+  a recoverable non-secret question remains listed as awaiting input, and
+  answering it records the answer and continues cleanly in a new turn carrying
+  the person's exact choice (resuming a provider-owned session from its cursor
+  or rebuilding a host-owned conversation), while a secret question or an
+  unresumable provider session still fails closed as `unavailable` and settles
+  interrupted instead of holding an undeliverable card forever. Multi-host Settings uses the
   same rule per registered host: reconnect renews from that host's device key;
   only a revoked, expired, lost, or host-changed credential forces a new pair.
   Revoke-self drops that host's sessions and streams before the client clears
@@ -641,7 +643,8 @@ ls-remote` against the thread's remote and the GitHub reads they already
   thread id, which is unique across modes); its provider keeps its own
   conversation and the cut-off turn carries no resume cursor; the Work turn was
   still only accepted, or the Chat answer's provider-owned session had not
-  replied yet, so its message may never have reached the provider; its native
+  replied, run a tool step, or asked a question yet, so its message may never
+  have reached the provider; its native
   harness session's restart recovery is blocked (the host lifts it first,
   through the same blockers a person's Resume checks, because admission refuses
   a session still recovery-required); or admission refuses the send. Chat and
@@ -652,8 +655,11 @@ ls-remote` against the thread's remote and the GitHub reads they already
   recovery, above); for the rest the
   continuation message tells the agent to inspect before repeating. Queued
   messages follow the continuation under the same release as Code. A Chat
-  attempt already waiting on a question or approval at the restart is retained
-  as before, and answering it still settles it interrupted.
+  attempt already waiting on a question at the restart is retained: a
+  recoverable non-secret question remains answerable and continues cleanly with
+  the person's answer (while sending a new message supersedes the old waiting
+  card, and a secret question or unresumable provider session still fails closed
+  and settles interrupted).
 
   A Work goal loop is journaled frame by frame (started, each round's start,
   what a running round has charged at most every five seconds, each round with

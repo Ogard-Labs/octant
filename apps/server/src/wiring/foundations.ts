@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { keepUncleanStopCrashRecord } from "@octant/host-runtime";
 import {
+  decodeCodeThreadId,
   type CodeThreadId,
   LOCAL_HOST_ID,
   type ProviderInstance,
@@ -39,6 +40,7 @@ import {
   admittedParentCodeContext,
   type AdmittedParentCodeContextInput,
 } from "../agentRun/agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import {
   hydrateWorkThreadProjectionFromJournal,
   WorkThreadProjection,
@@ -245,6 +247,28 @@ export function wireFoundations(deps: FoundationsDependencies) {
           .find((activity) => String(activity.threadId) === String(id)),
       conversation: (input) => codeBoardEventStore.conversation(input),
       readEvidence: (reference) => codeEvidence.read(reference),
+      readImportedHistory: (id) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal: persistence.journal,
+          threadId: String(id),
+          mode: "code",
+          readThread: (candidateId) => {
+            const candidate = persistence.readCodeThread(decodeCodeThreadId(candidateId));
+            return candidate === undefined
+              ? undefined
+              : {
+                  id: String(candidate.id),
+                  projectId: String(candidate.projectId),
+                  ...(candidate.forkedFrom === undefined
+                    ? {}
+                    : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                };
+          },
+          ...(selection.inherited === undefined ||
+          String(id) === String(selection.inherited.threadId)
+            ? {}
+            : { stopAtThreadId: String(selection.inherited.threadId) }),
+        }),
       // A provider switch's handoff is read by the model it switches to, so
       // its bound comes from that model's context window when the probe
       // reported it. Other purposes keep the fixed bound.

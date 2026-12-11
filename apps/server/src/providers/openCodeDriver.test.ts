@@ -8,7 +8,15 @@ import {
 } from "@octant/contracts";
 import type { Event, PermissionV2Ruleset, Provider, Session } from "@opencode-ai/sdk/v2/types";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5314,6 +5322,323 @@ describe("OpenCode driver", () => {
         delta: "hello",
       },
     });
+  });
+
+  it("reuses a retained OpenCode server and its tool bridge across consecutive turns with matching posture, and reaps it on close", async () => {
+    let closedScopes = 0;
+    const tool = { name: "octant_browser", inputSchema: { type: "object" } } as const;
+    const fixture = driverFixture({
+      events: [textEvent("provider-session", "ok"), idleEvent("provider-session")],
+      process: {
+        start: () =>
+          Effect.acquireRelease(
+            Effect.succeed({
+              url: new URL("http://127.0.0.1:4096"),
+              authorization: "Basic redacted",
+              pid: process.pid,
+              version: "2.4.1",
+              isolatedConfiguration: true,
+            }),
+            () =>
+              Effect.sync(() => {
+                closedScopes += 1;
+              }),
+          ),
+      },
+    });
+    try {
+      const resumeCursor = await Effect.runPromise(
+        Effect.scoped(
+          fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+            Effect.flatMap((connection) =>
+              Effect.gen(function* () {
+                const stream = yield* connection.subscribe;
+                const done = yield* Effect.forkChild(
+                  Stream.runCollect(
+                    stream.pipe(Stream.takeUntil((event) => event.kind === "completed")),
+                  ),
+                );
+                const handle = yield* connection.start({
+                  sessionId,
+                  modelId,
+                  executionPolicy: "approval-gated",
+                  tools: [tool],
+                });
+                yield* connection.send({
+                  sessionId,
+                  prompt: "first turn",
+                  attachments: [],
+                  tools: [tool],
+                });
+                yield* Fiber.join(done);
+                return handle.resumeCursor;
+              }),
+            ),
+          ),
+        ),
+      );
+      expect(resumeCursor).toBeDefined();
+      expect(fixture.processInputs).toHaveLength(1);
+      expect(closedScopes).toBe(0);
+      expect(fixture.calls.filter((call) => call.startsWith("mcp.add:"))).toHaveLength(1);
+      expect(fixture.calls.filter((call) => call.startsWith("mcp.disconnect:"))).toHaveLength(0);
+
+      await Effect.runPromise(
+        Effect.scoped(
+          fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+            Effect.flatMap((connection) =>
+              Effect.gen(function* () {
+                const stream = yield* connection.subscribe;
+                const done = yield* Effect.forkChild(
+                  Stream.runCollect(
+                    stream.pipe(Stream.takeUntil((event) => event.kind === "completed")),
+                  ),
+                );
+                yield* connection.resume({
+                  sessionId,
+                  resumeCursor: resumeCursor ?? {
+                    driverKind: "opencode",
+                    value: "provider-session",
+                  },
+                  executionPolicy: "approval-gated",
+                  tools: [tool],
+                });
+                yield* connection.send({
+                  sessionId,
+                  prompt: "second turn",
+                  attachments: [],
+                  tools: [tool],
+                });
+                yield* Fiber.join(done);
+              }),
+            ),
+          ),
+        ),
+      );
+
+      // Consecutive turn with identical posture reuses the exact warm server and tool bridge.
+      expect(fixture.processInputs).toHaveLength(1);
+      expect(closedScopes).toBe(0);
+      expect(fixture.calls.filter((call) => call.startsWith("mcp.add:"))).toHaveLength(1);
+
+      await fixture.registry.closeAll();
+      expect(closedScopes).toBe(1);
+      expect(fixture.calls.filter((call) => call.startsWith("mcp.disconnect:"))).toHaveLength(1);
+    } finally {
+      await fixture.registry.closeAll();
+    }
+  });
+
+  it("tears down and respawns immediately when confinement posture, folder, or tool catalog changes on resume", async () => {
+    let closedScopes = 0;
+    const toolA = { name: "octant_browser", inputSchema: { type: "object" } } as const;
+    const toolB = { name: "octant_canvas", inputSchema: { type: "object" } } as const;
+    const fixture = driverFixture({
+      events: [textEvent("provider-session", "ok"), idleEvent("provider-session")],
+      process: {
+        start: () =>
+          Effect.acquireRelease(
+            Effect.succeed({
+              url: new URL("http://127.0.0.1:4096"),
+              authorization: "Basic redacted",
+              pid: process.pid,
+              version: "2.4.1",
+              isolatedConfiguration: true,
+            }),
+            () =>
+              Effect.sync(() => {
+                closedScopes += 1;
+              }),
+          ),
+      },
+    });
+    try {
+      const runTurn = (input: {
+        readonly cursor?: ProviderResumeCursor;
+        readonly executionPolicy: "approval-gated" | "plan";
+        readonly tools: ReadonlyArray<typeof toolA | typeof toolB>;
+      }) =>
+        Effect.runPromise(
+          Effect.scoped(
+            fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+              Effect.flatMap((connection) =>
+                Effect.gen(function* () {
+                  const stream = yield* connection.subscribe;
+                  const done = yield* Effect.forkChild(
+                    Stream.runCollect(
+                      stream.pipe(Stream.takeUntil((event) => event.kind === "completed")),
+                    ),
+                  );
+                  const handle =
+                    input.cursor === undefined
+                      ? yield* connection.start({
+                          sessionId,
+                          modelId,
+                          executionPolicy: input.executionPolicy,
+                          tools: input.tools,
+                        })
+                      : yield* connection.resume({
+                          sessionId,
+                          resumeCursor: input.cursor,
+                          executionPolicy: input.executionPolicy,
+                          tools: input.tools,
+                        });
+                  yield* connection.send({
+                    sessionId,
+                    prompt: "turn",
+                    attachments: [],
+                    tools: input.tools,
+                  });
+                  yield* Fiber.join(done);
+                  return handle.resumeCursor;
+                }),
+              ),
+            ),
+          ),
+        );
+
+      const cursor = await runTurn({ executionPolicy: "approval-gated", tools: [toolA] });
+      expect(fixture.processInputs).toHaveLength(1);
+      expect(closedScopes).toBe(0);
+
+      // Narrowing executionPolicy to plan forces immediate teardown of the old server and a fresh launch.
+      await runTurn({
+        ...(cursor === undefined ? {} : { cursor }),
+        executionPolicy: "plan",
+        tools: [toolA],
+      });
+      expect(closedScopes).toBe(1);
+      expect(fixture.processInputs).toHaveLength(2);
+
+      // Changing tool catalog also tears down and respawns cleanly.
+      await runTurn({
+        ...(cursor === undefined ? {} : { cursor }),
+        executionPolicy: "plan",
+        tools: [toolB],
+      });
+      expect(closedScopes).toBe(2);
+      expect(fixture.processInputs).toHaveLength(3);
+
+      // Idle release (e.g. thread archive) reaps the remaining parked server immediately.
+      await fixture.registry.releaseIdle();
+      expect(closedScopes).toBe(3);
+    } finally {
+      await fixture.registry.closeAll();
+    }
+  });
+
+  it("reaps a real spawned OpenCode server cleanly across reuse, posture change, and host shutdown", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-opencode-warm-real-")));
+    const pidFile = join(root, ".fake-opencode-pids");
+    const readPids = () =>
+      existsSync(pidFile)
+        ? readFileSync(pidFile, "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => Number(line))
+        : [];
+    const alive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const binaryPath = join(root, "opencode-fixture");
+    writeFileSync(binaryPath, `#!/bin/sh\nexec '${fakeCliPath}' "$@"\n`);
+    chmodSync(binaryPath, 0o755);
+    const live = makeOpenCodeProcessLive({
+      platform: "win32",
+      runtimeConfigResolver: async () => undefined,
+      startupTimeoutMs: 10_000,
+      windowsCatalogUnconfined: () => true,
+    });
+    const fixture = driverFixture({
+      platform: "win32",
+      sessionDirectory: root,
+      events: [textEvent("provider-session", "ok"), idleEvent("provider-session")],
+      process: { start: (input) => live.start({ ...input, binaryPath }) },
+    });
+    try {
+      const runTurn = (input: {
+        readonly cursor?: ProviderResumeCursor;
+        readonly executionPolicy: "approval-gated" | "plan";
+      }) =>
+        Effect.runPromise(
+          Effect.scoped(
+            fixture.driver.acquire({ instanceId, projectRoot: root, mode: "code" }).pipe(
+              Effect.flatMap((connection) =>
+                Effect.gen(function* () {
+                  const stream = yield* connection.subscribe;
+                  const done = yield* Effect.forkChild(
+                    Stream.runCollect(
+                      stream.pipe(Stream.takeUntil((event) => event.kind === "completed")),
+                    ),
+                  );
+                  const handle =
+                    input.cursor === undefined
+                      ? yield* connection.start({
+                          sessionId,
+                          modelId,
+                          executionPolicy: input.executionPolicy,
+                          strict: false,
+                        })
+                      : yield* connection.resume({
+                          sessionId,
+                          resumeCursor: input.cursor,
+                          executionPolicy: input.executionPolicy,
+                          strict: false,
+                        });
+                  yield* connection.send({
+                    sessionId,
+                    prompt: "turn",
+                    attachments: [],
+                    tools: [],
+                  });
+                  yield* Fiber.join(done);
+                  return handle.resumeCursor;
+                }),
+              ),
+            ),
+          ),
+        );
+
+      const cursor = await runTurn({ executionPolicy: "approval-gated" });
+      const afterFirst = readPids();
+      expect(afterFirst).toHaveLength(1);
+      const firstPid = afterFirst[0];
+      expect(firstPid).toBeDefined();
+      if (firstPid !== undefined) expect(alive(firstPid)).toBe(true);
+
+      // Same posture reuses the same live child PID.
+      await runTurn({
+        ...(cursor === undefined ? {} : { cursor }),
+        executionPolicy: "approval-gated",
+      });
+      expect(readPids()).toEqual(afterFirst);
+
+      // Changing executionPolicy kills the first PID and starts a second PID.
+      await runTurn({
+        ...(cursor === undefined ? {} : { cursor }),
+        executionPolicy: "plan",
+      });
+      const afterSwitch = readPids();
+      expect(afterSwitch).toHaveLength(2);
+      if (firstPid !== undefined) {
+        await expect.poll(() => alive(firstPid), { timeout: 3_000 }).toBe(false);
+      }
+
+      // Host shutdown reaps the second PID cleanly.
+      await fixture.registry.closeAll();
+      for (const pid of afterSwitch) {
+        await expect.poll(() => alive(pid), { timeout: 3_000 }).toBe(false);
+      }
+    } finally {
+      await fixture.registry.closeAll();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,4 +1,57 @@
-import type { ProviderToolDefinition } from "@octant/contracts";
+import type { ProviderExecutionPolicy, ProviderToolDefinition } from "@octant/contracts";
+import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+
+/** Registry identity for a warm OpenCode server parked for one native session. */
+export function openCodeRetainedRuntimeKey(nativeSessionId: string): string {
+  return JSON.stringify(["opencode-native", nativeSessionId]);
+}
+
+/**
+ * Every immutable launch, confinement, configuration, and tool-bridge input
+ * baked into a running OpenCode server process. Any change forces teardown of
+ * the parked server and a fresh launch so posture never drifts across turns.
+ */
+export interface OpenCodeRetainedPostureInput {
+  readonly binaryPath: string;
+  readonly projectRoot: string;
+  readonly extraFolders: ReadonlyArray<string>;
+  readonly readOnlyFolders: ReadonlyArray<string>;
+  readonly mode: "chat" | "work" | "code";
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly fullAccessSandbox: boolean;
+  readonly sandboxPolicy: SandboxPolicySelection | undefined;
+  readonly strict: boolean;
+  readonly ownSkills: boolean;
+  readonly ownSetupKey: string;
+  readonly blockedTools: ReadonlyArray<string>;
+  readonly ownChannelsKey: string;
+  readonly protectedPaths: ReadonlyArray<string>;
+  readonly platform: NodeJS.Platform;
+  readonly threadDecidesPersistence: boolean;
+  readonly toolsCatalogKey: string;
+}
+
+export function openCodeRetainedPostureKey(input: OpenCodeRetainedPostureInput): string {
+  return JSON.stringify({
+    binaryPath: input.binaryPath,
+    projectRoot: input.projectRoot,
+    extraFolders: input.extraFolders,
+    readOnlyFolders: input.readOnlyFolders,
+    mode: input.mode,
+    executionPolicy: input.executionPolicy,
+    fullAccessSandbox: input.fullAccessSandbox,
+    sandboxPolicy: input.sandboxPolicy ?? null,
+    strict: input.strict,
+    ownSkills: input.ownSkills,
+    ownSetupKey: input.ownSetupKey,
+    blockedTools: input.blockedTools,
+    ownChannelsKey: input.ownChannelsKey,
+    protectedPaths: input.protectedPaths,
+    platform: input.platform,
+    threadDecidesPersistence: input.threadDecidesPersistence,
+    toolsCatalogKey: input.toolsCatalogKey,
+  });
+}
 
 /**
  * How many resumed-session tool catalogues one driver keeps at once. A

@@ -97,14 +97,95 @@ if (selectedMode === "non-loopback") {
   const username = process.env.OPENCODE_SERVER_USERNAME;
   const password = process.env.OPENCODE_SERVER_PASSWORD;
   const expectedAuthorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+  const seededMessages: ReadonlyArray<Readonly<Record<string, unknown>>> = [
+    {
+      id: "msg_1",
+      role: "user",
+      parts: [
+        { type: "text", text: "Review the retry loop." },
+        { type: "text", text: "hidden context", synthetic: true },
+      ],
+    },
+    {
+      id: "msg_2",
+      type: "assistant",
+      parts: [
+        { type: "reasoning", text: "checking backoff math" },
+        { type: "tool", tool: "read" },
+        { type: "text", text: "The jitter bound can underflow." },
+      ],
+    },
+    {
+      id: "msg_3",
+      info: { role: "user" },
+      parts: [{ type: "text", text: "Patch it and add a test." }],
+    },
+    {
+      id: "msg_4",
+      role: "assistant",
+      parts: [{ type: "text", text: "Patched and verified." }],
+    },
+  ];
   const server = Bun.serve({
     hostname: "127.0.0.1",
     // OpenCode rejects port 0, so the launch passes the port it reserved.
     port: requestedPort,
     fetch(request) {
-      return request.headers.get("authorization") === expectedAuthorization
-        ? new Response("ok")
-        : new Response("unauthorized", { status: 401 });
+      if (request.headers.get("authorization") !== expectedAuthorization) {
+        return new Response("unauthorized", { status: 401 });
+      }
+      if (selectedMode !== "session-server") {
+        return new Response("ok");
+      }
+      const url = new URL(request.url);
+      const segments = url.pathname.split("/").filter(Boolean);
+      const isSessionApi = segments[0] === "api" && segments[1] === "session";
+      if (request.method === "GET" && isSessionApi && segments.length === 2) {
+        const directory = url.searchParams.get("directory") ?? process.cwd();
+        return Response.json({
+          data: [
+            {
+              id: "ses_seeded",
+              directory,
+              title: "Seeded CLI session",
+              time: { updated: 1_700_000_000_000 },
+            },
+          ],
+        });
+      }
+      if (
+        request.method === "GET" &&
+        isSessionApi &&
+        segments.length === 3 &&
+        segments[2] === "ses_seeded"
+      ) {
+        const headerDir = request.headers.get("x-opencode-directory");
+        const directory = headerDir === null ? process.cwd() : decodeURIComponent(headerDir);
+        return Response.json({ id: "ses_seeded", directory });
+      }
+      if (
+        request.method === "GET" &&
+        isSessionApi &&
+        segments.length === 4 &&
+        segments[2] === "ses_seeded" &&
+        segments[3] === "message"
+      ) {
+        const cursor = url.searchParams.get("cursor");
+        const newestFirst = [...seededMessages].reverse();
+        if (cursor === null) {
+          return Response.json({
+            data: newestFirst.slice(0, 2),
+            cursor: { next: "page-2" },
+          });
+        }
+        if (cursor === "page-2") {
+          return Response.json({
+            data: newestFirst.slice(2),
+          });
+        }
+        return Response.json({ data: [] });
+      }
+      return new Response("ok");
     },
   });
   console.log(`server listening on http://127.0.0.1:${server.port}`);
