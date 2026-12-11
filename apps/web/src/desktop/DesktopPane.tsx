@@ -27,6 +27,7 @@ import { DeviceSpinner } from "../device/DeviceStage";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { notifyDesktopLeasesChanged } from "../composer/ComposerDesktopDestination";
 import { HostDisplayPane } from "./HostDisplayPane";
 import { DesktopPreview } from "./DesktopPreview";
 import {
@@ -221,6 +222,13 @@ export function DesktopPane(props: {
       } finally {
         if (mounted.current) setPending(undefined);
         void refresh();
+        if (
+          request.kind === "acquire" ||
+          request.kind === "release" ||
+          request.kind === "retry-release"
+        ) {
+          notifyDesktopLeasesChanged(threadId);
+        }
       }
     },
     [ask, refresh],

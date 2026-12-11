@@ -25,6 +25,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import { ShipApprovalStore } from "./shipApprovalStore";
@@ -129,8 +130,16 @@ function setupRealGitFixture() {
   });
 
   const uuid = makeUuidSequence("00000000-0000-4000-9000-");
-  const gitObservationPort = new GitObservationPort();
-  const processPort = new RepositoryTestProcessPort();
+  const fakeConfinement = createFakeSandboxConfinement("octant-ship-seatbelt-fake-");
+  tempDirs.push(fakeConfinement.root);
+  const gitObservationPort = new GitObservationPort({
+    confinement: fakeConfinement.confinement,
+    temporaryDirectory: fakeConfinement.temporaryDirectory,
+  });
+  const processPort = new RepositoryTestProcessPort({
+    confinement: fakeConfinement.confinement,
+    temporaryDirectory: fakeConfinement.temporaryDirectory,
+  });
 
   const threadRecord = {
     id: THREAD_ID,

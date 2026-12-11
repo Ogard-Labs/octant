@@ -273,11 +273,6 @@ export function createHostLocalDesktopProvider(launch: DesktopLaunchPort): Deskt
     status: async () => launch.readiness(HOST_LOCAL_DESKTOP_PROGRAMS),
     acquire: async (request) => {
       if (request.signal.aborted) return { status: "cancelled" };
-      // A shared network namespace would reach the host's loopback, and with
-      // it the Octant server. Until a desktop gets egress that keeps its own
-      // namespace, a recipe that allows the network is refused.
-      if (request.recipe.network !== "none")
-        return { status: "refused", reason: "network-allow-unsupported" };
       const { screen } = request.recipe;
       let channel: DesktopStreamChannel | undefined;
       // Output that arrives while the host is still recording the launch;
@@ -296,6 +291,7 @@ export function createHostLocalDesktopProvider(launch: DesktopLaunchPort): Deskt
           String(screen.width),
           String(screen.height),
         ],
+        network: request.recipe.network,
         output: (chunk) => {
           if (channel !== undefined) {
             channel.receive(chunk);

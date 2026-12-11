@@ -1007,6 +1007,7 @@ export function startOctantServer(
       contextHarness,
       contributeChildTools,
       effectiveSkills,
+      extensionApiService,
       externalContentIngestionStore,
       goalService,
       nativeHarnessLeadFallback,

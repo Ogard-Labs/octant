@@ -9,6 +9,7 @@ import type {
   ApprovalDeclineReasonOutcome,
   CodePullRequestLineNotesSource,
   CodeReviewFindingReference,
+  ComputerUseDestinationSelection,
   CoordinatorBounds,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
@@ -3054,6 +3055,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly attachmentIds?: ReadonlyArray<CodeAttachmentId>;
       readonly fileMentionPaths?: ReadonlyArray<string>;
       readonly computerUseSelection?: ExtensionSelection;
+      readonly computerUseDestination?: ComputerUseDestinationSelection;
       readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
       readonly toolCatalogHandoff?: boolean;
       /** The person typed this message into the composer; a button's text is not. */
@@ -3086,6 +3088,9 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(input.computerUseSelection === undefined
           ? {}
           : { computerUseSelection: input.computerUseSelection }),
+        ...(input.computerUseDestination === undefined
+          ? {}
+          : { computerUseDestination: input.computerUseDestination }),
         ...(input.extensionSelections === undefined || input.extensionSelections.length === 0
           ? {}
           : { extensionSelections: [...input.extensionSelections] }),
@@ -3124,6 +3129,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly attachmentIds?: ReadonlyArray<CodeAttachmentId>;
       readonly fileMentionPaths?: ReadonlyArray<string>;
       readonly computerUseSelection?: ExtensionSelection;
+      readonly computerUseDestination?: ComputerUseDestinationSelection;
       readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
       /** The person typed the prompt where it was written; it keeps the claim if it is put back. */
       readonly typedByPerson?: true;
@@ -3740,6 +3746,7 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly pullRequestLineNotesSource?: CodePullRequestLineNotesSource;
       },
       onQuoteSend?: (messageId: string | null, prompt: string) => void,
+      computerUseDestination?: ComputerUseDestinationSelection,
     ): Promise<boolean> => {
       const outsideComposer = fromOutsideComposer !== undefined;
       const trimmed = prompt.trim();
@@ -3846,6 +3853,7 @@ export function useCodeController(options: CodeControllerOptions) {
           attachmentIds: attachments.map((attachment) => attachment.attachmentId),
           fileMentionPaths,
           ...(computerUseSelection === undefined ? {} : { computerUseSelection }),
+          ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
           ...(extensionSelections === undefined || extensionSelections.length === 0
             ? {}
             : { extensionSelections: [...extensionSelections] }),

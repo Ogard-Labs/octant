@@ -2171,6 +2171,7 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     createDesktopBrowserCredentialFill({ stores: linkedStores, surface: () => browserSurfaceHost }),
     backend.webSearchCredentials,
     backend.threadSecretCredentials,
+    backend.cloudMachineCredentials,
   );
 }
 

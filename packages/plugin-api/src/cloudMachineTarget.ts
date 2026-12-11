@@ -81,18 +81,129 @@ export type CloudMachineActResult =
 export interface CloudMachineActInput {
   readonly providerMachineId: string;
   readonly credential: CloudCredentialHandle;
+  /**
+   * The machine's Octant-kept OpenSSH public key line, when the host made one
+   * for this machine. Passed on `resume` and `describe` so a provider that
+   * boots a fresh instance on resume (including one that finishes booting
+   * asynchronously after `resume` returns) can install this key again before
+   * reporting the machine running.
+   */
+  readonly sshPublicKey?: string;
 }
 
 export interface CloudMachineTarget {
   readonly kind: CloudMachineTargetContributionKind;
+  /**
+   * HTTPS host names the target's provider API lives on (exact host or
+   * `*.domain`). The host's HTTPS port refuses every call to any other host
+   * before resolving a credential handle.
+   */
+  readonly hosts?: ReadonlyArray<string>;
   readonly create: (input: {
     readonly name: string;
     readonly recipe: CloudMachineRecipe;
     readonly credential: CloudCredentialHandle;
+    /**
+     * An OpenSSH public key line (`ssh-ed25519 ...`) the host made for this
+     * machine when the credential broker's SSH key namespace is available.
+     * Targets that install SSH keys via their provider API should authorize
+     * this key so the machine connects with `octant-key` sign-in without
+     * requiring the person's local SSH agent.
+     */
+    readonly sshPublicKey?: string;
   }) => Promise<CloudMachineCreateResult>;
   readonly describe: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
   readonly suspend: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
   readonly resume: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
   /** Irreversible, and ends what the person's account pays for. */
   readonly destroy: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
+}
+
+/**
+ * How the host attaches a cloud account's credential to one HTTPS call. The
+ * target names only the purpose-scoped handle it received for the current act
+ * and the header its provider reads; the host resolves the value from the
+ * broker and sets it, so the target never sees the secret.
+ */
+export interface CloudMachineHttpsCredential {
+  readonly handle: CloudCredentialHandle;
+  readonly header: string;
+  readonly scheme?: "Bearer";
+}
+
+export interface CloudMachineHttpsRequest {
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly url: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: string | Uint8Array;
+  readonly credential?: CloudMachineHttpsCredential;
+  /** The most response bytes this call needs. The host's own bound still applies. */
+  readonly maxResponseBytes: number;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * `answered` is any HTTP status, error statuses included; the body is read
+ * whole and bounded. `refused` is the host declining before anything left:
+ * a host the target did not declare, a handle not active for this target, a
+ * missing credential, a body over the bound, or a header or method the host
+ * will not send.
+ */
+export type CloudMachineHttpsResult =
+  | {
+      readonly status: "answered";
+      readonly httpStatus: number;
+      /** Response headers, names lower-cased. */
+      readonly headers: Readonly<Record<string, string>>;
+      readonly body: Uint8Array;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "host-not-declared"
+        | "credential-not-permitted"
+        | "credential-missing"
+        | "request-too-large"
+        | "request-invalid";
+    }
+  | {
+      readonly status: "failed";
+      readonly reason: "unreachable" | "timed-out" | "redirected" | "response-too-large";
+    }
+  | { readonly status: "cancelled" };
+
+/**
+ * The capability-scoped port a cloud machine target receives in place of
+ * network access. It reaches only HTTPS on the default port of a host the
+ * target declares, never follows a redirect, bounds every call in time and
+ * bytes, and attaches a credential only for an active handle issued to this
+ * target. A target imports no network module of its own.
+ */
+export interface CloudMachineHttpsPort {
+  readonly request: (request: CloudMachineHttpsRequest) => Promise<CloudMachineHttpsResult>;
+}
+
+/**
+ * Whether a call may go to `url`: HTTPS, on the default port, with no
+ * credentials in the URL, to one of `hosts`. `*.example.com` matches every
+ * subdomain of `example.com`, never `example.com` itself.
+ */
+export function cloudMachineHostDeclared(url: string, hosts: ReadonlyArray<string>): boolean {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return false;
+  }
+  if (target.protocol !== "https:" || target.port !== "") return false;
+  if (target.username !== "" || target.password !== "") return false;
+  const hostname = target.hostname.toLowerCase();
+  return hosts.some((entry) => {
+    const host = entry.toLowerCase();
+    if (host.startsWith("*.")) {
+      const domain = host.slice(2);
+      return hostname.endsWith(`.${domain}`);
+    }
+    return hostname === host;
+  });
 }
