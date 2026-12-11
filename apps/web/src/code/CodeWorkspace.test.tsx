@@ -133,6 +133,81 @@ describe("CodeWorkspace", () => {
     }
   });
 
+  it("wakes a suspended cloud-machine server Project when opening its Git or Terminal tab and loads automatically once awake", async () => {
+    const client = codeClient();
+    const serverProjectId = "77777777-7777-4777-8777-777777777777" as ProjectId;
+    const wakeCloudMachine = vi.fn();
+    const base = controller("approval-gated") as {
+      readonly activeView: { readonly checkout: object; readonly thread: object };
+    };
+    const server = {
+      ...base,
+      activeView: {
+        ...base.activeView,
+        checkout: { ...base.activeView.checkout, kind: "remote-root", head: { kind: "none" } },
+        thread: { ...base.activeView.thread, projectId: serverProjectId },
+      },
+    } as never;
+    const providerValue = (state: "suspended" | "running") => ({
+      refresh: () => undefined,
+      workProjects: [],
+      wakeCloudMachine,
+      cloudMachineWake:
+        state === "suspended" ? { [String(serverProjectId)]: { kind: "waking" as const } } : {},
+      projects: [
+        {
+          projectId: serverProjectId,
+          name: "Boat Box",
+          location: "203.0.113.55:/home/user",
+          cloudMachine: {
+            machineId: "88888888-8888-4888-8888-888888888888" as never,
+            targetId: "octant.boat/cloud-machine" as never,
+            state,
+            stateObservedAt: "2026-12-11T12:00:00.000Z" as never,
+          },
+        },
+      ],
+    });
+
+    const rendered = render(
+      <ServerCodeProjectsContext.Provider value={providerValue("suspended")}>
+        <CodeWorkspace
+          client={client}
+          controller={server}
+          createUuid={uuidFactory()}
+          tab={tab("code-git", "Git")}
+        />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(wakeCloudMachine).toHaveBeenCalledWith(serverProjectId, {
+        observedAt: "2026-12-11T12:00:00.000Z",
+      }),
+    );
+    expect(screen.getByText("Waking Boat Box…")).toBeVisible();
+    // Does not race observe-git against the still-suspended machine.
+    expect(client.executeOperation).not.toHaveBeenCalled();
+
+    rendered.rerender(
+      <ServerCodeProjectsContext.Provider value={providerValue("running")}>
+        <CodeWorkspace
+          client={client}
+          controller={server}
+          createUuid={uuidFactory()}
+          tab={tab("code-git", "Git")}
+        />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "observe-git" }),
+      ),
+    );
+    expect(screen.queryByText("Waking Boat Box…")).toBeNull();
+  });
+
   it("says a retired remote thread's Git and terminal tabs are no longer supported, and asks the host nothing", () => {
     const client = codeClient();
     const base = controller("approval-gated") as {

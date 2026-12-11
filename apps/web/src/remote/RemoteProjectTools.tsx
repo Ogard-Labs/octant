@@ -4,8 +4,12 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ServerProjectEntry } from "@octant/contracts/server-projects";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import {
+  ServerCodeProjectsContext,
+  useServerCodeProjects,
+  useServerCodeProjectsSource,
+} from "../projects/serverProjectEntries";
 import { useProjectController } from "../projects/useProjectController";
 import { StartQuickTools, StartQuickToolsContext } from "../shell/StartQuickTools";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -15,7 +19,7 @@ export interface RemoteProjectToolsProps {
   readonly projectClient: ProjectClient;
   readonly projectTerminalClient: ProjectTerminalClient;
   readonly projectBrowserClient: ProjectBrowserClient;
-  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read">;
+  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand">;
 }
 
 /**
@@ -31,33 +35,35 @@ export interface RemoteProjectToolsProps {
  */
 export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
-  const [serverProjects, setServerProjects] = useState<ReadonlyArray<ServerProjectEntry>>([]);
-  useEffect(() => {
-    const reader = props.serverProjectsClient;
-    if (reader === undefined) {
-      setServerProjects([]);
-      return;
-    }
-    const abort = new AbortController();
-    void reader
-      .read(abort.signal)
-      .then((view) => {
-        if (!abort.signal.aborted) setServerProjects(view.projects);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setServerProjects([]);
-      });
-    return () => abort.abort();
-  }, [props.serverProjectsClient]);
+  const contextServerProjects = useServerCodeProjects();
+  const standaloneServerProjects = useServerCodeProjectsSource(
+    props.serverProjectsClient,
+    undefined,
+  );
+  const serverProjects =
+    props.serverProjectsClient === undefined ? contextServerProjects : standaloneServerProjects;
   const choices = useMemo(() => {
     const local = projects.projects
       .filter((project) => project.type === props.mode && project.lifecycle === "active")
       .map((project) => ({ id: project.id, label: project.name }));
-    const onServer = serverProjects
-      .filter((project) => (project.mode ?? "code") === props.mode)
-      .map((project) => ({ id: project.id, label: `${project.name} (Server)` }));
+    const modeServerProjects =
+      serverProjects.allProjects !== undefined
+        ? serverProjects.allProjects.filter((project) => project.mode === props.mode)
+        : props.mode === "work"
+          ? serverProjects.workProjects
+          : serverProjects.projects;
+    const onServer = modeServerProjects.map((project) => ({
+      id: project.projectId,
+      label: `${project.name} (Server)`,
+    }));
     return [...local, ...onServer];
-  }, [projects.projects, props.mode, serverProjects]);
+  }, [
+    projects.projects,
+    props.mode,
+    serverProjects.allProjects,
+    serverProjects.projects,
+    serverProjects.workProjects,
+  ]);
   const [chosen, setChosen] = useState<ProjectId>();
   const projectId = choices.find((project) => project.id === chosen)?.id ?? choices[0]?.id;
   const services = useMemo(
@@ -70,6 +76,17 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     [props.projectTerminalClient, props.projectBrowserClient],
   );
   if (choices.length === 0) return null;
+
+  const quickTools =
+    projectId === undefined ? null : (
+      <StartQuickToolsContext.Provider value={services}>
+        <StartQuickTools
+          key={String(projectId)}
+          note="A terminal keeps running when you close it here. Stop terminal ends it."
+          projectId={projectId}
+        />
+      </StartQuickToolsContext.Provider>
+    );
 
   return (
     <section aria-label="Project tools" className="remote-shell__device-panel">
@@ -86,14 +103,12 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
         options={choices.map((project) => ({ id: String(project.id), label: project.label }))}
         value={projectId === undefined ? "" : String(projectId)}
       />
-      {projectId === undefined ? null : (
-        <StartQuickToolsContext.Provider value={services}>
-          <StartQuickTools
-            key={String(projectId)}
-            note="A terminal keeps running when you close it here. Stop terminal ends it."
-            projectId={projectId}
-          />
-        </StartQuickToolsContext.Provider>
+      {props.serverProjectsClient === undefined ? (
+        quickTools
+      ) : (
+        <ServerCodeProjectsContext.Provider value={standaloneServerProjects}>
+          {quickTools}
+        </ServerCodeProjectsContext.Provider>
       )}
     </section>
   );
