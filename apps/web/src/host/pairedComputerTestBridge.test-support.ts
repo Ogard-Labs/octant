@@ -34,10 +34,19 @@ export async function readyPairedBridge(
   options: {
     readonly actsAsHostPerson?: boolean;
     readonly wrapFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
+    readonly handleProductRequest?: (request: {
+      readonly method: string;
+      readonly path: string;
+      readonly headers: Headers;
+      readonly body: unknown;
+    }) => Response | undefined;
   } = {},
 ): Promise<RemoteSessionBridge> {
   const server = createFakeRemoteServer({
-    handleProductRequest: ({ method, path, headers }) => {
+    handleProductRequest: (request) => {
+      const handled = options.handleProductRequest?.(request);
+      if (handled !== undefined) return handled;
+      const { method, path, headers } = request;
       if (path === "/api/video/jobs") return Response.json({ jobs: [] });
       if (path === "/api/video/clip") {
         if (method === "POST") {

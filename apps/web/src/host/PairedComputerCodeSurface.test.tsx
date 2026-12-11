@@ -7,6 +7,7 @@ import {
   decodeVideoJobId,
 } from "@octant/contracts";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
+import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import { useContext, type ContextType } from "react";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
 import type { RemoteCodeSurfaceProps } from "../remote/RemoteWorkspace";
@@ -33,11 +34,22 @@ const hosts: ReadonlyArray<HostIdentity> = [
   { hostId: LAPTOP, displayName: "Laptop", health: "healthy", capabilities: ["code"] },
 ];
 
-async function surfaceFor(actsAsHostPerson: boolean, sent: URL[] = []) {
+async function surfaceFor(
+  actsAsHostPerson: boolean,
+  sent: URL[] = [],
+  handleProductRequest?: Parameters<typeof readyPairedBridge>[1] extends infer O
+    ? O extends { readonly handleProductRequest?: infer H }
+      ? H
+      : never
+    : never,
+) {
   surfaces.length = 0;
   videoClients.length = 0;
   draftScopes.length = 0;
-  const bridge = await readyPairedBridge(sent, { actsAsHostPerson });
+  const bridge = await readyPairedBridge(sent, {
+    actsAsHostPerson,
+    ...(handleProductRequest === undefined ? {} : { handleProductRequest }),
+  });
   const thisComputer = { list: vi.fn(), clipUrl: vi.fn() };
   render(
     <VideoClientContext.Provider value={thisComputer}>
@@ -119,15 +131,42 @@ describe("a paired computer's Code start screen", () => {
   });
 
   it("restores a cleaned-up worktree through the paired computer's session, for the person's own device only", async () => {
+    const threadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
+    const staleThreadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000002");
     const sent: URL[] = [];
-    await surfaceFor(true, sent);
+    await surfaceFor(true, sent, ({ method, path, body }) => {
+      if (method !== "POST" || path !== "/api/code/cleaned-up-worktrees/restore") return undefined;
+      const parsed =
+        typeof body === "object" && body !== null
+          ? (body as { readonly threadId?: string })
+          : undefined;
+      if (parsed?.threadId === String(staleThreadId)) {
+        return Response.json(
+          {
+            kind: "cleaned-up-worktree-refused",
+            reason: "branch-changed",
+            message: "The branch moved since cleanup.",
+          },
+          { status: 409 },
+        );
+      }
+      return Response.json({ kind: "cleaned-up-worktree-restored", threadId });
+    });
     await waitFor(() => expect(surfaces.at(-1)?.actsAsHostPerson).toBe(true));
     const port = surfaces.at(-1)?.worktreePort;
     expect(port).toBeDefined();
     if (port === undefined) throw new Error("no worktree port");
-    await createArchivedWorktreesClient(port)
-      .restore(decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000001"))
-      .catch(() => undefined);
+
+    const client = createArchivedWorktreesClient(port);
+    await expect(client.restore(threadId)).resolves.toEqual({
+      kind: "cleaned-up-worktree-restored",
+      threadId,
+    });
+    await expect(client.restore(staleThreadId)).resolves.toEqual({
+      kind: "cleaned-up-worktree-refused",
+      reason: "branch-changed",
+      message: "The branch moved since cleanup.",
+    });
     const restore = sent.find((url) => url.pathname === "/api/code/cleaned-up-worktrees/restore");
     expect(restore?.origin).toBe(ORIGIN);
 
@@ -135,6 +174,37 @@ describe("a paired computer's Code start screen", () => {
     await waitFor(() => expect(surfaces.length).toBeGreaterThan(0));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(surfaces.every((props) => props.worktreePort === undefined)).toBe(true);
+  });
+
+  it("lists and answers a thread's secret cards through the paired computer's session", async () => {
+    const threadId = "a1b2c3d4-0000-4000-8000-000000000011";
+    const sent: URL[] = [];
+    await surfaceFor(true, sent, ({ method, path, body }) => {
+      if (method !== "POST" || path !== "/api/thread-secrets/paired") return undefined;
+      const parsed =
+        typeof body === "object" && body !== null
+          ? (body as { readonly kind?: string })
+          : undefined;
+      return parsed?.kind === "list"
+        ? Response.json({ requests: [], active: [] })
+        : Response.json({ status: "accepted" });
+    });
+    await waitFor(() => expect(surfaces.at(-1)?.actsAsHostPerson).toBe(true));
+    const secretsPort = surfaces.at(-1)?.clients.threadSecrets;
+    expect(secretsPort).toBeDefined();
+    if (secretsPort === undefined) throw new Error("no thread secrets port");
+
+    const secrets = createPairedThreadSecretsClient(secretsPort);
+    await expect(secrets.read(threadId)).resolves.toEqual({ requests: [], active: [] });
+    await expect(
+      secrets.answer(threadId, {
+        id: "a1b2c3d4-0000-4000-8000-000000000015",
+        action: "decline",
+      }),
+    ).resolves.toEqual({ status: "accepted" });
+    expect(
+      sent.filter((url) => url.pathname === "/api/thread-secrets/paired").map((url) => url.origin),
+    ).toEqual([ORIGIN, ORIGIN]);
   });
 
   it("reads confirmed purges from a computer that paired this device at Full", async () => {
