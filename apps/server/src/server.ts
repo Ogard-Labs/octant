@@ -2015,6 +2015,7 @@ export function startOctantServer(
       codeWorkingDirectoryProbePath,
       computerToolsFor,
       computerUseTools,
+      threadDesktopDestination,
       configuredDriverOptions,
       consumeCreateFromIssueFramed,
       contextHarness,

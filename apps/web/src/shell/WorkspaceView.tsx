@@ -2972,6 +2972,9 @@ function renderNonCodeTab(
                     {...(props.browserAutomationClient === undefined
                       ? {}
                       : { browserAutomationClient: props.browserAutomationClient })}
+                    {...(props.desktopPaneClient === undefined
+                      ? {}
+                      : { desktopPaneClient: props.desktopPaneClient })}
                     {...(props.workChangeRevision === undefined
                       ? {}
                       : { changeRevision: props.workChangeRevision })}

@@ -1,5 +1,6 @@
 import {
   decodeCodeProjectDesktopRecipeChanged,
+  decodeWorkProjectDesktopRecipeChanged,
   type DesktopCredentialRef,
   type DesktopLease,
   type DesktopRecipe,
@@ -228,22 +229,35 @@ export function credentialRefsRecipesNamed(
   journal: Pick<Journal, "replayAggregateType">,
 ): ReadonlyArray<DesktopRecipeKeyNaming> {
   const named = new Map<string, DesktopRecipeKeyNaming>();
-  let afterSequence = 0;
-  for (;;) {
-    const batch = journal.replayAggregateType({
-      aggregateType: "project",
+  const eventSources = [
+    {
       eventName: "project.code-desktop-recipe-changed@1",
-      afterSequence,
-      limit: RECIPE_HISTORY_BATCH,
-    });
-    for (const envelope of batch) {
-      afterSequence = envelope.globalSequence;
-      const { project } = decodeCodeProjectDesktopRecipeChanged(envelope.payload);
-      const credentialRef = project.desktopRecipe?.credentialRef;
-      if (credentialRef !== undefined) {
-        named.set(String(credentialRef), { credentialRef, projectId: project.id });
+      decode: (payload: unknown) => decodeCodeProjectDesktopRecipeChanged(payload).project,
+    },
+    {
+      eventName: "project.work-desktop-recipe-changed@1",
+      decode: (payload: unknown) => decodeWorkProjectDesktopRecipeChanged(payload).project,
+    },
+  ] as const;
+  for (const source of eventSources) {
+    let afterSequence = 0;
+    for (;;) {
+      const batch = journal.replayAggregateType({
+        aggregateType: "project",
+        eventName: source.eventName,
+        afterSequence,
+        limit: RECIPE_HISTORY_BATCH,
+      });
+      for (const envelope of batch) {
+        afterSequence = envelope.globalSequence;
+        const project = source.decode(envelope.payload);
+        const credentialRef = project.desktopRecipe?.credentialRef;
+        if (credentialRef !== undefined) {
+          named.set(String(credentialRef), { credentialRef, projectId: project.id });
+        }
       }
+      if (batch.length < RECIPE_HISTORY_BATCH) break;
     }
-    if (batch.length < RECIPE_HISTORY_BATCH) return [...named.values()];
   }
+  return [...named.values()];
 }

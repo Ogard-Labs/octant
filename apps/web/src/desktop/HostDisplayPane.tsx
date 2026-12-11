@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
-import type { DesktopViewId, HostDisplayRequest } from "@octant/contracts";
+import type { DesktopLeaseMode, DesktopViewId, HostDisplayRequest } from "@octant/contracts";
 import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -40,10 +40,13 @@ const namedKeys = new Set([
 export function HostDisplayPane({
   client,
   threadId,
+  mode,
 }: {
   readonly client: DesktopPaneClient;
   readonly threadId: string;
+  readonly mode?: DesktopLeaseMode;
 }) {
+  const modeField = mode === "work" ? { mode: "work" as const } : {};
   const [view, setView] = useState<DesktopViewId>();
   const [control, setControl] = useState(false);
   const [pending, setPending] = useState(false);
@@ -70,14 +73,14 @@ export function HostDisplayPane({
     lastClick.current = undefined;
     if (viewId)
       void client
-        .request({ kind: "host-display", action: "close", threadId, viewId })
+        .request({ kind: "host-display", action: "close", threadId, ...modeField, viewId })
         .catch(() => undefined);
     if (alive.current) {
       setView(undefined);
       setControl(false);
       setPicture(undefined);
     }
-  }, [client, threadId]);
+  }, [client, threadId, mode]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -92,7 +95,7 @@ export function HostDisplayPane({
     const read = async () => {
       try {
         const answer = await client.request(
-          { kind: "host-display", action: "frame", threadId, viewId: view },
+          { kind: "host-display", action: "frame", threadId, ...modeField, viewId: view },
           abort.signal,
         );
         if (abort.signal.aborted || active.current !== view) return;
@@ -118,11 +121,22 @@ export function HostDisplayPane({
     setPending(true);
     setNotice("");
     try {
-      const answer = await client.request({ kind: "host-display", action: "open", threadId });
+      const answer = await client.request({
+        kind: "host-display",
+        action: "open",
+        threadId,
+        ...modeField,
+      });
       if (answer.status !== "viewing") throw new Error();
       if (!alive.current) {
         void client
-          .request({ kind: "host-display", action: "close", threadId, viewId: answer.viewId })
+          .request({
+            kind: "host-display",
+            action: "close",
+            threadId,
+            ...modeField,
+            viewId: answer.viewId,
+          })
           .catch(() => undefined);
         return;
       }
@@ -148,6 +162,7 @@ export function HostDisplayPane({
         kind: "host-display",
         action: control ? "hand-back" : "take-control",
         threadId,
+        ...modeField,
         viewId: view,
       });
       if (answer.status !== "delivered") throw new Error();
@@ -176,6 +191,7 @@ export function HostDisplayPane({
             kind: "host-display",
             action: "input",
             threadId,
+            ...modeField,
             viewId: view,
             geometry: frameGeometry,
             event,

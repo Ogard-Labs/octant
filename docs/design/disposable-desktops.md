@@ -62,14 +62,15 @@ accepted on 2026-10-28 behind a monthly spend cap: Cua's AWS, Google Cloud,
 and Modal placements, the cap, and the per-lease estimate are built against
 recorded and fake providers only
 ([Built in Cua sub-slice 4](#built-in-cua-sub-slice-4)).
-Core readiness gaps are also built: host-local Linux desktops support
+The follow-up readiness gaps are also built: host-local Linux desktops support
 optional per-recipe filtered outbound network through the host's egress proxy
 (`hostLocalDesktopEgress.ts`) while keeping their isolated network namespace,
-macOS hosts transfer checkout files through `openConfinedPath`
-(`O_NOFOLLOW_ANY`), the Code composer exposes a per-send desktop destination
-picker (`ComposerDesktopDestination.tsx`), the paired browser and phone expose
-the monthly spend cap and Project desktop recipe settings for Full host-person
-paired devices, the recipe editor preserves
+macOS hosts transfer checkout and Work folder files through `openConfinedPath`
+(`O_NOFOLLOW_ANY`), Code and Work composers expose a per-send desktop
+destination picker (`ComposerDesktopDestination.tsx`), Work Projects and Work
+threads lease disposable desktops under Work's own folder rules, the paired
+browser and phone expose the monthly spend cap and Project desktop recipe
+settings for Full host-person paired devices, the recipe editor preserves
 existing network posture instead of overwriting it, the cloud smoke script
 configures hourly rate/cap and requires a kill marker for crash recovery (and
 covers `cua-aws`, `cua-gcp`, and `cua-modal`), and the Linux CI job installs
@@ -2729,8 +2730,8 @@ live smokes remain the evidence for what the recordings cannot show.
   Cua placement runs (`cua-aws`, `cua-gcp`, `cua-modal`), and a live
   image-capable model turn driving `octant_computer` against a disposable
   desktop. All automated tests for macOS `O_NOFOLLOW_ANY` artifact transfer,
-  host-local filtered egress, Code composer destination selection, paired
-  browser and mobile spend-cap/recipe controls, and provable smoke
+  host-local filtered egress, composer destination selection, paired browser
+  and mobile spend-cap/recipe controls, Work-mode leasing, and provable smoke
   crash-recovery pass, and hosted Linux CI enforces
   `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
 
