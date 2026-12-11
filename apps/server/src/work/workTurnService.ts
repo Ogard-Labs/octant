@@ -51,7 +51,10 @@ import {
 } from "../context/contextHarnessService";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import { observeWorkContext } from "./workContextInspection";
-import type { AgentRunParentContextSelection } from "../agentRun/agentRunParentContext";
+import type {
+  AgentRunParentContextSelection,
+  ImportedConversationHistory,
+} from "../agentRun/agentRunParentContext";
 import {
   conversationHandoffRefusalMessage,
   providerSwitchHandoffRecord,
@@ -134,6 +137,8 @@ import {
   type WorkThreadAdoptedSession,
   decodeThreadWorkingDirectory,
   ProviderNativeSessionId,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   personalSignInRefusals,
   type ImportedSessionHistory,
   type EventActor,
@@ -497,6 +502,14 @@ export interface WorkTurnServiceDependencies {
   readonly readImportedSessionHistory?: (
     threadId: WorkThreadId,
   ) => ImportedSessionHistory | undefined;
+  /**
+   * Reads imported session messages (terminal session or adopted native
+   * session, including across same-Project fork ancestors) so host-managed
+   * follow-ups, forks, and switches do not lose imported conversation history.
+   */
+  readonly readImportedConversationHistory?: (
+    threadId: WorkThreadId,
+  ) => ImportedConversationHistory | undefined;
   /**
    * Stops the thread's session the host kept past its last turn, and every
    * background task in it. Absent, no Work session is kept.
@@ -890,6 +903,7 @@ export class WorkTurnService {
   readonly #adoptingThreads = new Set<string>();
   readonly #recordAdoptedSession: WorkTurnServiceDependencies["recordAdoptedSession"];
   readonly #readImportedSessionHistory: WorkTurnServiceDependencies["readImportedSessionHistory"];
+  readonly #readImportedConversationHistory: WorkTurnServiceDependencies["readImportedConversationHistory"];
   readonly #stopKeptSession: WorkTurnServiceDependencies["stopKeptSession"];
   readonly #restartCutOffNotes: WorkTurnServiceDependencies["restartCutOffNotes"];
   /**
@@ -1015,6 +1029,7 @@ export class WorkTurnService {
     this.#forgeChanges = dependencies.forgeChanges;
     this.#recordAdoptedSession = dependencies.recordAdoptedSession;
     this.#readImportedSessionHistory = dependencies.readImportedSessionHistory;
+    this.#readImportedConversationHistory = dependencies.readImportedConversationHistory;
     this.#stopKeptSession = dependencies.stopKeptSession;
     this.#restartCutOffNotes = dependencies.restartCutOffNotes;
     this.#onRequestSettled = dependencies.onRequestSettled;
@@ -2630,8 +2645,11 @@ export class WorkTurnService {
               supportsImages: this.#modelReadsImages(command.authority),
               current: options?.admissionCurrent ?? (() => true),
             });
+      const issueContext = this.#issueContextContribution(command.threadId);
       const priorTranscript =
-        nativeConversation || fresh ? [] : this.#priorTranscriptContributions(command.threadId);
+        nativeConversation || fresh
+          ? []
+          : this.#priorTranscriptContributions(command.threadId, issueContext.length === 0);
       // A sibling Work thread's messages reach this thread's next turn, as a
       // Code thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
@@ -2763,7 +2781,7 @@ export class WorkTurnService {
           authenticatedWindowId,
           command.threadId,
         )),
-        ...this.#issueContextContribution(command.threadId),
+        ...issueContext,
         ...restartNoteContribution,
         ...agentMessages.map(
           (message): WorkTurnContextContribution => ({
@@ -4524,7 +4542,13 @@ export class WorkTurnService {
    */
   #priorTranscriptContributions(
     threadId: WorkThreadId,
+    includeImported = false,
   ): ReadonlyArray<WorkTurnContextContribution> {
+    const imported = includeImported
+      ? this.#readImportedConversationHistory?.(threadId)
+      : undefined;
+    const importedContributions =
+      imported === undefined ? [] : importedWorkTranscriptContributions(imported, threadId);
     const messages = this.sessionCompactionConversation(threadId);
     const compacted = this.#contextHarness?.compactedConversation(
       decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
@@ -4549,6 +4573,7 @@ export class WorkTurnService {
         }),
       );
     return [
+      ...importedContributions,
       ...summaries,
       ...messages.map((message): WorkTurnContextContribution => {
         const summaryId = compacted?.summarizedSourceKeys.get(contextSourceKey(message.source));
@@ -5335,4 +5360,61 @@ function sessionTermsOption(
 ): { readonly sessionTerms?: string } {
   const terms = thread === undefined ? undefined : workSessionTerms(thread, project);
   return terms === undefined ? {} : { sessionTerms: terms };
+}
+
+/**
+ * Projects imported session messages ahead of native turns for host-managed
+ * Work turns (bounded and tagged with honest imported provenance, matching the
+ * provider-switch and fork handoff limits).
+ */
+function importedWorkTranscriptContributions(
+  imported: ImportedConversationHistory,
+  threadId: WorkThreadId,
+): ReadonlyArray<WorkTurnContextContribution> {
+  const maxMessages = MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS - 1;
+  const nonEmpty = imported.messages
+    .map((message, index) => ({ message, index }))
+    .filter(({ message }) => message.text.trim().length > 0);
+  const kept = nonEmpty.slice(-maxMessages);
+  const label =
+    imported.sourceThreadId !== undefined && imported.sourceThreadId !== String(threadId)
+      ? "Forked imported session source"
+      : "Imported session source";
+  const sourceId = imported.sourceThreadId ?? String(threadId);
+  return kept.map(({ message, index }): WorkTurnContextContribution => {
+    const provenance = {
+      origin: imported.origin,
+      ...(imported.sourceThreadId === undefined ? {} : { threadId: imported.sourceThreadId }),
+      ...(imported.provider === undefined ? {} : { provider: imported.provider }),
+      ...(imported.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: imported.providerInstanceId }),
+      ...(imported.sessionId === undefined
+        ? {}
+        : imported.origin === "imported-terminal-session"
+          ? { terminalSessionId: imported.sessionId }
+          : { nativeSessionId: imported.sessionId }),
+      messageIndex: index,
+      role: message.role,
+    };
+    const prefix = `${label}: ${JSON.stringify(provenance)}\n`;
+    const budget = Math.max(0, MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS - prefix.length);
+    let body = message.text;
+    if (body.length > budget) {
+      const length = Math.max(0, budget - 72);
+      body = `${body.slice(0, length)}\n[${body.length - length} characters omitted]`;
+    }
+    const text = `${prefix}${body}`;
+    return {
+      text,
+      sourceKind: "message",
+      referenceId: `imported-session:${sourceId}:${index}`,
+      category: "conversation",
+      posture: "compressible",
+      block: {
+        kind: message.role === "assistant" ? "assistant-message" : "user-message",
+        text,
+      },
+    };
+  });
 }
