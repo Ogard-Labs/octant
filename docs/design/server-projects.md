@@ -1109,13 +1109,20 @@ service stays out of scope
   known hosts to decide, as for any registered server. This is the one file
   Octant writes for SSH; it holds only public keys the person's own
   provider reported.
-- **A suspended machine refuses by name.** While a machine's last reported
-  state is `suspended`, a turn in its Project is refused before it launches,
-  and every call, terminal and preview stream to its server is refused
-  before ssh starts, with "This
-  machine is suspended; resume it first in Settings › Permissions ›
-  Servers." instead of failing as an unreachable server. The Project's row
-  in Settings › Permissions › Servers says so and offers Resume there.
+- **A suspended machine wakes when opened, and refuses calls until awake.**
+  While a machine's last reported state is `suspended`, a turn in its Project
+  is refused before it launches, and every call, terminal and preview stream
+  to its server is refused before ssh starts, with "This machine is suspended;
+  resume it first in Settings › Permissions › Servers." instead of failing as
+  an unreachable server. Opening that server Project (a new draft or an
+  existing Code or Work thread) at a local window or a person-paired device
+  sends `wake-cloud-machine-for-project` once per observed suspension, shows a
+  live waking notice above the composer (with Check status while the provider
+  finishes resuming, or Try again on refusal), and refreshes the catalog once
+  awake; concurrent opens of the same Project share one provider call, and
+  agents, routines, and restricted devices are refused `needs-person`. The
+  Project's row in Settings › Permissions › Servers also says so and offers
+  Resume there.
 - **Reported cost only.** A target may report the provider's own hourly
   cost (`costPerHour`: the amount as the provider wrote it, an ISO 4217
   currency, and the provider record it came from), with creation or any
@@ -1161,7 +1168,6 @@ cannot stand in for the person's answer.
 
 - A launch class that confines third-party stored packages needing a cloud
   provider's network.
-- Waking a suspended machine when the person opens its Project.
 
 ## Person-operated dev-server previews
 

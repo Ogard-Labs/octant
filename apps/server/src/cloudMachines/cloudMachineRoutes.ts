@@ -30,6 +30,7 @@ export interface CloudMachineRouteDependencies {
     | "refresh"
     | "suspend"
     | "resume"
+    | "wakeForProject"
     | "requestDestroy"
     | "destroy"
   >;
@@ -176,6 +177,8 @@ function run(
       return service.suspend({ machineId: String(command.machineId), principal });
     case "resume-cloud-machine":
       return service.resume({ machineId: String(command.machineId), principal });
+    case "wake-cloud-machine-for-project":
+      return service.wakeForProject({ projectId: String(command.projectId), principal });
     case "request-cloud-machine-destroy":
       return service.requestDestroy({ machineId: String(command.machineId), principal });
     case "destroy-cloud-machine":
