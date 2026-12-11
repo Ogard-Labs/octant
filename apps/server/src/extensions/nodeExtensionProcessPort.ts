@@ -615,6 +615,27 @@ async function assertWindowsTemporaryDirectoryOnDisk(
   }
 }
 
+/**
+ * Node.js (and Electron under `ELECTRON_RUN_AS_NODE=1`) resolves its entry
+ * script with `fs.realpathSync`, which calls `lstat("C:\\")` up to the drive
+ * root and fails with `EPERM` inside a deny-by-default Windows AppContainer.
+ * Paths have already been canonicalized and verified link-free on the host by
+ * `octant-windows-confine.exe`, so prepending `--preserve-symlinks` and
+ * `--preserve-symlinks-main` prevents the forbidden ancestor walk.
+ */
+function windowsNodeAppContainerArgs(
+  executable: string,
+  args: ReadonlyArray<string>,
+  electronRunAsNode: boolean,
+): ReadonlyArray<string> {
+  const isNode = electronRunAsNode || win32.basename(executable).toLowerCase() === "node.exe";
+  if (!isNode) return args;
+  const prefix: string[] = [];
+  if (!args.includes("--preserve-symlinks")) prefix.push("--preserve-symlinks");
+  if (!args.includes("--preserve-symlinks-main")) prefix.push("--preserve-symlinks-main");
+  return prefix.length === 0 ? args : [...prefix, ...args];
+}
+
 async function prepareWindowsMcpLaunch(
   input: ExtensionProcessStartInput,
   sandbox: ExtensionWindowsAppContainerSandbox,
@@ -634,7 +655,7 @@ async function prepareWindowsMcpLaunch(
   const confined = prepareWindowsMcpConfinedLaunch(
     {
       executable: runtime,
-      args: input.args,
+      args: windowsNodeAppContainerArgs(runtime, input.args, false),
       cwd: input.cwd,
       allowRead: sandbox.allowRead,
       allowWrite: sandbox.allowWrite,
@@ -697,7 +718,11 @@ async function prepareWindowsCanvasExportLaunch(
   const confined = prepareWindowsCanvasExportConfinedLaunch(
     {
       executable: runtime,
-      args: [stagedWorker, ...input.args.slice(1)],
+      args: windowsNodeAppContainerArgs(
+        runtime,
+        [stagedWorker, ...input.args.slice(1)],
+        sandbox.runtime === "electron-node",
+      ),
       packageRoot: sandbox.packageRoot,
       temporaryDirectory: temporary,
       ...(effectiveConfinement.homeDirectory === undefined

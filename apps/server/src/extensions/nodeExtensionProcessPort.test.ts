@@ -1229,6 +1229,8 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       fixture.pluginRoot,
       "--",
       fixture.nodeExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
       `${fixture.pluginRoot}\\server.mjs`,
     ]);
     expect(observed?.args).not.toContain("--capability");
@@ -1362,6 +1364,8 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       fixture.exportPackageRoot,
       "--",
       fixture.electronExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
       stagedBootstrap,
       `${fixture.exportPackageRoot}\\export.mjs`,
     ]);
