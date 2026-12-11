@@ -118,6 +118,10 @@ describe.skipIf(!shouldBuildDeviceHelper())("device helper protocol", () => {
       { op: "key", usage: 40.9 },
       { op: "key", usage: 40, modifiers: "shift" },
       { op: "key", usage: 40, modifiers: [225.5] },
+      { op: "describe-ui", maxElements: 0 },
+      { op: "describe-ui", maxElements: 301 },
+      { op: "describe-ui", maxElements: true },
+      { op: "describe-ui", timeoutMs: 500 },
     ];
     for (const [index, request] of malformed.entries()) {
       child.stdin.write(frame({ id: 100 + index, ...request }));

@@ -230,6 +230,31 @@ describe("managed simulator streams", () => {
     }
   });
 
+  it("sends describe-ui straight to the native helper without starting serve-sim", async () => {
+    const native = nativeHelpers();
+    const ui = { elements: [], total: 0, truncated: false };
+    native.send.mockResolvedValue({ status: "delivered", ui });
+    const managed = tools();
+    const helpers = createManagedSimulatorHelpers(native, managed, {
+      fetch: fetchStream,
+      inputConnection: connected,
+    });
+    try {
+      await expect(
+        helpers.send(udid, { op: "describe-ui", timeoutMs: 8_000 }, 2_000),
+      ).resolves.toEqual({ status: "delivered", ui });
+      expect(native.send).toHaveBeenCalledWith(
+        udid,
+        { op: "describe-ui", timeoutMs: 8_000 },
+        2_000,
+        undefined,
+      );
+      expect(managed.commands).toEqual([]);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
   it("sends input Device Hub took through the native helper instead of serve-sim", async () => {
     const native = nativeHelpers();
     const managed = tools();

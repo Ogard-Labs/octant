@@ -206,6 +206,44 @@ describe("Simulator device helpers", () => {
     helpers.dispose();
   });
 
+  it("decodes a describe-ui reply and refuses an unreadable element list", async () => {
+    const fake = fakeChild();
+    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+
+    const described = helpers.send(simulator, { op: "describe-ui", timeoutMs: 8_000 }, 5_000);
+    fake.answer({
+      id: 1,
+      ok: true,
+      elements: [
+        {
+          role: "Button",
+          identifier: "com.example.login",
+          label: "Sign in",
+          title: "",
+          value: "",
+          enabled: true,
+          frame: { x: 48, y: 880, width: 1110, height: 156 },
+          center: { x: 603, y: 958 },
+        },
+      ],
+      total: 1,
+      truncated: false,
+    });
+    await expect(described).resolves.toMatchObject({
+      status: "delivered",
+      ui: {
+        total: 1,
+        truncated: false,
+        elements: [{ identifier: "com.example.login", center: { x: 603, y: 958 } }],
+      },
+    });
+
+    const malformed = helpers.send(simulator, { op: "describe-ui" }, 5_000);
+    fake.answer({ id: 2, ok: true, elements: "not-an-array" });
+    await expect(malformed).resolves.toMatchObject({ status: "unavailable" });
+    helpers.dispose();
+  });
+
   it("refuses an identifier that is not a Simulator's without starting anything", async () => {
     const spawn = vi.fn();
     const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn });

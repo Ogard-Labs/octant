@@ -3637,15 +3637,102 @@ describe("the Apple capability as an agent tool", () => {
     );
   });
 
-  it("says in its usage that tapping an element by name and describing the UI are Android-only", async () => {
+  it("describes the Simulator screen under Plan without asking and returns the text itself", async () => {
+    const request = vi.fn();
+    const readLog = vi.fn(
+      async () => 'Button id="sign-in" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
+    );
+    const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
+      ...(appleEvidence() as unknown as Record<string, unknown>),
+      kind: "describe-ui",
+      truncated: true,
+      artifacts: [{ kind: "log", reference: "apple-log-ui-1" }],
+    }));
+    const { tools } = appleTools(
+      { execute, readLog } as never,
+      { executionPolicy: "plan" } as never,
+      { request },
+    );
+
+    const outcome = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "describe-ui", simulatorId }),
+    });
+
+    expect(request).not.toHaveBeenCalled();
+    expect(execute.mock.calls[0]?.[1]).toMatchObject({
+      kind: "describe-ui",
+      simulatorId,
+      approval: { kind: "not-required" },
+    });
+    expect(outcome).toMatchObject({
+      isError: false,
+      result: {
+        truncated: true,
+        text: 'Button id="sign-in" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
+      },
+    });
+    expect(readLog).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ threadId, checkoutId }),
+      "apple-log-ui-1",
+    );
+  });
+
+  it("gates tap by element target like coordinate tap and refuses combining target with x/y", async () => {
+    const approvalId = "d0000000-0000-4000-8000-000000000011";
+    const request = vi.fn(async (_effect: unknown) => ({
+      status: "approved" as const,
+      approvalId: approvalId as never,
+    }));
+    const { execute, tools } = appleTools({}, { executionPolicy: "approval-gated" } as never, {
+      request,
+    });
+
+    const combined = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", simulatorId, target: "Sign in", x: 10, y: 20 }),
+    });
+    expect(combined).toMatchObject({ isError: true, result: { error: "invalid-apple-input" } });
+    expect(request).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+
+    await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", simulatorId, target: "Sign in" }),
+    });
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      kind: "apple-action",
+      request: { kind: "tap", target: "Sign in" },
+    });
+    const sent = execute.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(sent).toMatchObject({ kind: "tap", target: "Sign in", approval: { approvalId } });
+    expect(sent.point).toBeUndefined();
+
+    const planTools = appleTools({}, { executionPolicy: "plan" } as never, { request: vi.fn() });
+    const refusedInPlan = await planTools.tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", simulatorId, target: "Sign in" }),
+    });
+    expect(refusedInPlan).toMatchObject({
+      isError: true,
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(planTools.execute).not.toHaveBeenCalled();
+  });
+
+  it("documents describe-ui and tap by target in its usage help", async () => {
     const { tools } = appleTools();
     const outcome = await tools.execute({
       name: "octant_apple",
       inputJson: JSON.stringify({ operation: "help" }),
     });
-    expect((outcome.result as { help: string }).help).toContain(
-      "Tapping an element by name (target) and describing the UI are Android-only for now",
+    const help = (outcome.result as { help: string }).help;
+    expect(help).toContain("describe-ui lists the labelled elements on screen");
+    expect(help).toContain(
+      "or a target: an element's accessibility identifier, label, title, or value",
     );
+    expect(help).not.toContain("Android-only for now");
   });
   it.each(["plan", "approval-gated"] as const)(
     "shows an already-booted Simulator's pane under %s without asking, since nothing on the device changes",

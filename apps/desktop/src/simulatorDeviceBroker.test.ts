@@ -238,6 +238,34 @@ describe("Simulator input delivery", () => {
     expect(send.mock.calls.map(([, sent]) => sent)).toEqual([{ op: "orientation" }]);
   });
 
+  it("asks the helpers for describe-ui directly without looking up the screen and returns the elements", async () => {
+    const ui = {
+      elements: [
+        {
+          role: "Button",
+          identifier: "sign-in",
+          label: "Sign in",
+          title: "",
+          value: "",
+          enabled: true,
+          frame: { x: 48, y: 880, width: 1110, height: 156 },
+          center: { x: 603, y: 958 },
+        },
+      ],
+      total: 1,
+      truncated: false,
+    };
+    const { fake, send } = helpers(() => ({ status: "delivered", ui }));
+
+    await expect(
+      createSimulatorInputDelivery(fake)({ kind: "describe-ui", udid, budgetMs: 30_000 }),
+    ).resolves.toEqual({ kind: "delivered", ui });
+
+    expect(send.mock.calls.map(([, sent]) => sent)).toEqual([
+      { op: "describe-ui", timeoutMs: 15_000 },
+    ]);
+  });
+
   it("passes on which way the Simulator sits after a rotation", async () => {
     const { fake } = helpers(() => ({ status: "delivered", orientation: "landscape" }));
 
