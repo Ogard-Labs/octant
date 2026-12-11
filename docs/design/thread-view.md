@@ -1215,7 +1215,7 @@ applies in every composer of Chat, Work and Code, the start screens and an
 agent's own composer, and to no other field. An Enter that commits an input
 method's text never sends, and an open typeahead menu takes Enter first, under
 every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
-(Ctrl+Shift+Enter): the Code start composer starts and stays on it, and Work
+(Ctrl+Shift+Enter): the Chat, Work and Code start composers start and stay on it, and Work
 and Code threads send one message the opposite way to While a turn runs
 (maintainer decisions, 2026-12-07). The other send is **Send the other way** in
 Settings › Keybindings; a chord the person records there is used as recorded
@@ -1460,21 +1460,20 @@ title is made from them.
 
 ### Start and stay, and one prompt on several models
 
-On the Code start composer, the other send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends;
-[Composer behavior](#composer-behavior)) starts the thread and stays: the
-thread is created and its first turn started in the background, the window does
-not open it, and the composer is the next draft at once, keeping its Project,
-workspace and base branch, with a fresh branch name (maintainer decision,
-2026-11-26). Starts the composer stays on run one after another, and each
-adds its outcome to the list under the composer, with **Open** once the window
-lists the thread; a start that created nothing puts the prompt and its files
-back, while a thread that exists keeps its prompt in its own draft. A refused
-coordinator start does not open the thread either. Only the window's own Code
-start screen offers this (and several models, below), because only its create
-path can start a thread without opening it, on a named model; the paired
-to-do draft does not. The Chat and Work start composers do not start and stay
-yet: their create path opens the new thread and resets the draft as part of
-creating it, so ⌘↩ there sends as Enter does.
+On the Chat, Work and Code start composers, the other send (⌘↩, or ⌘⇧↩ whenever
+⌘↩ sends; [Composer behavior](#composer-behavior)) starts the thread and stays:
+the thread is created and its first turn started in the background, the window
+does not open it, and the composer is the next draft at once, keeping its
+Project (and, in Work, its working folder; in Code, its workspace and base
+branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
+composer stays on run one after another, and each adds its outcome to the list
+above the composer, with **Open** once the window lists the thread; a start
+that created nothing puts the prompt and its files back while the next draft has
+not begun, while a thread that exists keeps its prompt in its own draft. A
+refused coordinator start does not open the thread either. Only the window's own
+Chat, Work and Code start screens offer this (and several models in Code,
+below), because only their create paths start a thread without opening it; the
+paired to-do draft does not.
 
 Shift-click (or Shift+Enter or Shift+Space on a focused row) in the Code
 start composer's model picker adds a model beside the chosen one, up to four

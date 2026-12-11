@@ -1,4 +1,9 @@
 import { branchNameTaken, type ModelPickerSelection } from "@octant/domain";
+import {
+  DEFAULT_START_REFUSAL_REASON,
+  type DraftStartOutcome,
+  type DraftStartResult,
+} from "../../composer/draftStartStay";
 
 /**
  * One prompt started on several models, each in a thread and a new worktree of
@@ -9,15 +14,9 @@ import { branchNameTaken, type ModelPickerSelection } from "@octant/domain";
 export const MAX_FAN_OUT_MODELS = 4;
 
 /** What one start reached, as the create path reports it to a composer that stays. */
-export type CodeDraftStartOutcome =
-  | { readonly status: "started"; readonly threadId?: string }
-  | { readonly status: "refused"; readonly reason: string; readonly threadId?: string };
+export type CodeDraftStartOutcome = DraftStartOutcome;
 
-export interface CodeFanOutResult {
-  /** Absent for a start on the composer's own model when none was chosen. */
-  readonly selection: ModelPickerSelection | undefined;
-  readonly outcome: CodeDraftStartOutcome;
-}
+export type CodeFanOutResult = DraftStartResult;
 
 function sameModel(left: ModelPickerSelection, right: ModelPickerSelection): boolean {
   return (
@@ -94,7 +93,7 @@ export async function startEachModel(
         reason:
           error instanceof Error && error.message !== ""
             ? error.message
-            : "The thread could not be started.",
+            : DEFAULT_START_REFUSAL_REASON,
       };
     }
     results.push({ selection, outcome });

@@ -1,33 +1,37 @@
-import { OctantButton } from "../../ui/base/OctantButton";
-import { useThreadReferences } from "../../threadReferences/useThreadReferences";
-import type { CodeFanOutResult } from "./codeFanOut";
-import "./code-start-results.css";
+import { OctantButton } from "../ui/base/OctantButton";
+import { useThreadReferences } from "../threadReferences/useThreadReferences";
+import type { DraftStartOutcome } from "./draftStartStay";
+import "./draft-start-results.css";
 
-export interface CodeStartResultsProps {
-  readonly results: ReadonlyArray<CodeFanOutResult>;
-  readonly label: (result: CodeFanOutResult) => string;
+export interface DraftStartResultRow {
+  readonly label: string;
+  readonly outcome: DraftStartOutcome;
+}
+
+export interface DraftStartResultsProps {
+  readonly results: ReadonlyArray<DraftStartResultRow>;
 }
 
 /**
- * What each start reached, one row per model: a started thread can be opened
+ * What each start a composer stayed on reached: a started thread can be opened
  * from here once the window lists it, and a refusal says why. Threads that
  * started stay started whatever happened to the others.
  */
-export function CodeStartResults(props: CodeStartResultsProps) {
+export function DraftStartResults(props: DraftStartResultsProps) {
   const references = useThreadReferences();
   return (
-    <ul className="code-start-results">
+    <ul className="draft-start-results">
       {props.results.map((result, index) => {
         const { outcome } = result;
         const threadId = outcome.threadId;
         const reference = threadId === undefined ? undefined : references.find(threadId);
         const open = references.open;
         return (
-          <li className="code-start-results__row" key={`${String(index)}:${props.label(result)}`}>
+          <li className="draft-start-results__row" key={`${String(index)}:${result.label}`}>
             <span>
               {outcome.status === "started"
-                ? `${props.label(result)}: started.`
-                : `${props.label(result)}: ${outcome.reason}`}
+                ? `${result.label}: started.`
+                : `${result.label}: ${outcome.reason}`}
             </span>
             {reference === undefined || open === undefined ? null : (
               <OctantButton onClick={() => open(reference)} size="sm" type="button" variant="link">

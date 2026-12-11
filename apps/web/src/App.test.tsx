@@ -3364,6 +3364,78 @@ describe("App", () => {
     expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Keep going");
   });
 
+  it("starts a Chat thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    const execute = vi.mocked(chatApi.execute);
+    const baseExecute = execute.getMockImplementation();
+    if (baseExecute === undefined) throw new Error("Expected a chat fixture");
+    let sendCount = 0;
+    execute.mockImplementation(async (command) => {
+      if (command.kind === "send-chat-turn") {
+        sendCount += 1;
+        if (sendCount === 2) {
+          throw new Error("Chat model is temporarily unavailable.");
+        }
+      }
+      return await baseExecute(command);
+    });
+    const shellApi = client(chatShellBootstrap());
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+    await backFromLaunchHome(user);
+
+    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const prompt = within(welcome).getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on chat");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "create-chat-thread", title: "Stay on chat" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "send-chat-turn", prompt: "Stay on chat" }),
+      ),
+    );
+    expect(await within(welcome).findByText(/: started\./)).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second chat fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(
+      await within(welcome).findByText(/Chat model is temporarily unavailable\./),
+    ).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Second chat fails");
+  });
+
   it("applies the selected Chat provider and model before starting the first turn", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
@@ -4231,6 +4303,97 @@ describe("App", () => {
         }),
       }),
     );
+  });
+
+  it("starts a Work thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const shellApi = client(workDraftShellBootstrap());
+    const secondWorkThreadId = "77777777-7777-4777-8777-777777777772";
+    let createCount = 0;
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [] })),
+      execute: vi.fn(async (command: { readonly title?: string }) => {
+        createCount += 1;
+        return {
+          kind: "thread-created" as const,
+          thread: decodeWorkThread({
+            id: createCount === 1 ? workThreadId : secondWorkThreadId,
+            projectId: workProjectId,
+            title: command.title ?? "Background work",
+            lifecycle: "active",
+            providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+            modelId: "gpt-5" as never,
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+            workingDirectory: "." as never,
+            version: 1,
+            createdAt: "2026-07-26T09:45:00.000Z" as never,
+            updatedAt: "2026-07-26T09:45:00.000Z" as never,
+          }),
+        };
+      }),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi
+        .fn()
+        .mockResolvedValueOnce({ kind: "accepted", turn: { status: "accepted" } })
+        .mockResolvedValueOnce({
+          kind: "not-created",
+          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+          message: "Provider quota reached.",
+        }),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shellApi}
+      />,
+    );
+
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on work");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("GPT-5: started.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByRole("region", { name: "Workspace pane: Stay on work" })).toBeNull();
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second work fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(await screen.findByText("GPT-5: Provider quota reached.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("work", secondWorkThreadId)?.text).toBe("Second work fails");
   });
 
   it("preserves the Work draft tab when create fails before a first turn", async () => {

@@ -483,7 +483,8 @@ export interface WorkspaceViewProps {
     paneId?: PaneId,
     extensionSelections?: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>,
     attachments?: ReadonlyArray<File>,
-  ) => Promise<boolean | void> | void;
+    stay?: import("../composer/draftStartStay").DraftStartStay,
+  ) => Promise<boolean | void> | boolean | void;
   readonly onCreateChatProjectThread?: (
     projectId: ProjectId,
     draft: string,
@@ -861,6 +862,7 @@ export interface WorkspaceViewProps {
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
+    stay?: import("../composer/draftStartStay").DraftStartStay,
   ) => boolean | void | Promise<boolean | void>;
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
@@ -2715,6 +2717,7 @@ function renderNonCodeTab(
           {...(props.projectWindowCapability === undefined
             ? {}
             : { windowCapability: props.projectWindowCapability })}
+          {...(props.onDraftCreateThread === undefined ? {} : { startsInBackground: true })}
           onCreateThread={(
             prompt,
             folderSelection,
@@ -2730,6 +2733,7 @@ function renderNonCodeTab(
             modelOptionValues,
             terminalSession,
             workingFolder,
+            stay,
           ) => {
             // Returning quietly here made a wired-up composer look dead: the user
             // pressed Create thread and nothing happened anywhere. A missing
@@ -2755,8 +2759,9 @@ function renderNonCodeTab(
               paneId,
               terminalSession,
               workingFolder,
+              ...(stay === undefined ? ([] as const) : ([stay] as const)),
             );
-            return dropOnceCreated(created, submittedGeneration);
+            return stay === undefined ? dropOnceCreated(created, submittedGeneration) : created;
           }}
           {...(props.onCreateProject === undefined
             ? {}
@@ -3580,6 +3585,7 @@ function renderNonCodeTab(
         }
       >
         <ChatWelcome
+          startsInBackground
           {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
           {...(props.selectedCreateHostId === undefined
@@ -3605,7 +3611,17 @@ function renderNonCodeTab(
           {...(props.extensionClient === undefined
             ? {}
             : { extensionClient: props.extensionClient })}
-          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments) => {
+          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments, stay) => {
+            if (stay !== undefined) {
+              return props.onCreateChat(
+                prompt,
+                modelOptionValues,
+                paneId,
+                extensionSelections,
+                attachments,
+                stay,
+              );
+            }
             if (attachments !== undefined) {
               return props.onCreateChat(
                 prompt,
@@ -3615,9 +3631,9 @@ function renderNonCodeTab(
                 attachments,
               );
             } else if (extensionSelections === undefined) {
-              props.onCreateChat(prompt, modelOptionValues, paneId);
+              return props.onCreateChat(prompt, modelOptionValues, paneId);
             } else {
-              props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
+              return props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
             }
           }}
           providerGroups={props.draftProviderGroups ?? []}

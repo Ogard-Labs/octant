@@ -1119,10 +1119,16 @@ export function useChatController(options: ChatControllerOptions) {
   ]);
 
   const execute = useCallback(
-    async (command: ChatCommand): Promise<ChatCommandResult | undefined> => {
+    async (
+      command: ChatCommand,
+      options?: { readonly silent?: boolean },
+    ): Promise<ChatCommandResult | undefined> => {
+      const silent = options?.silent === true;
       const commandThreadId = "threadId" in command ? String(command.threadId) : undefined;
-      setErrorMessage(undefined);
-      setToolCatalogHandoffRequired(false);
+      if (!silent) {
+        setErrorMessage(undefined);
+        setToolCatalogHandoffRequired(false);
+      }
       lastExecuteError.current = undefined;
       if (command.kind === "update-chat-settings") setSettingsMessage(undefined);
       try {
@@ -1216,6 +1222,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
+        if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
           String(activeThreadIdRef.current ?? "") !== commandThreadId
