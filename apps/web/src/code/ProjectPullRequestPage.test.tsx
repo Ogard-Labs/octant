@@ -319,6 +319,43 @@ describe("the pull-request reading pane", () => {
     );
   });
 
+  it("reports truncated detail checks counts and offers View all on GitHub", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const truncatedView = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: Array.from({ length: 500 }, (_, index) => ({
+          name: `job-${String(index)}`,
+          state: "pending" as const,
+        })),
+        checkCounts: { passed: 0, total: 600 },
+        checksTruncated: true,
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => truncatedView}
+          query={query}
+          refresh={async () => truncatedView}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 500+ of 600 running" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("500+ of 600 running")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "View all on GitHub" }));
+    expect(openExternal).toHaveBeenCalledWith(`${baseView.detail.url}/checks`);
+  });
+
   it("hides the description when the Description disclosure is closed", async () => {
     const user = userEvent.setup();
     renderPage();

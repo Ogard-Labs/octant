@@ -169,6 +169,7 @@ export type ForgePullRequestReviewResult =
         state: "success" | "failure" | "pending" | "neutral" | "unknown";
         detailsUrl?: string;
       }>[];
+      checksTruncated?: boolean;
       reviews: readonly Readonly<{
         id?: string;
         author: string;

@@ -1187,6 +1187,10 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
   commits: boundedReviewArray(CodePullRequestReviewCommit),
   files: boundedReviewArray(CodePullRequestReviewChangedFile),
   checks: boundedReviewArray(CodePullRequestReviewCheck),
+  /** Counted checks (`passed`/`total`) from the full rollup when available. */
+  checkCounts: Schema.optional(PullRequestCheckCounts),
+  /** Set when the host capped `checks` from a larger rollup. */
+  checksTruncated: Schema.optional(Schema.Boolean),
   reviews: boundedReviewArray(CodePullRequestReviewOpinion),
   comments: boundedReviewArray(CodePullRequestReviewComment),
 });

@@ -496,6 +496,7 @@ describe("GhPullRequestPort.observeReview", () => {
         author: "octocat",
         mergeability: "mergeable",
         matchesDeliveryBranch: true,
+        checkCounts: { passed: 1, total: 2 },
         pullRequestNodeId: "PR_kwDO175",
         baseRepositoryNodeId: "R_kgDOOctantBase",
       },
@@ -567,6 +568,32 @@ describe("GhPullRequestPort.observeReview", () => {
       },
       { name: "bad-url", state: "failure" },
     ]);
+  });
+
+  it("marks checksTruncated and preserves full checkCounts when a detail rollup exceeds 500 checks", async () => {
+    const sixHundredPending = Array.from({ length: 600 }, (_, index) => ({
+      __typename: "CheckRun",
+      name: `run-${String(index).padStart(3, "0")}`,
+      status: "IN_PROGRESS",
+      conclusion: null,
+    }));
+    const largeDetail = JSON.stringify({
+      ...JSON.parse(detailJson),
+      statusCheckRollup: sixHundredPending,
+    });
+    const { port } = fixture([
+      listResult([{ ...pullRequest, id: "PR_kwDO175" }]),
+      repoIdentityResult(),
+      { exitCode: 0, stdout: largeDetail },
+      { exitCode: 0, stdout: diffText },
+    ]);
+
+    const result = await port.observeReview(reviewRequest, new AbortController().signal);
+    expect(result.status).toBe("observed");
+    if (result.status !== "observed") return;
+    expect(result.checks).toHaveLength(500);
+    expect(result.checksTruncated).toBe(true);
+    expect(result.pullRequest.checkCounts).toEqual({ passed: 0, total: 600 });
   });
 
   it("labels detail sections stale and stays ambiguous when gh pr view fails", async () => {

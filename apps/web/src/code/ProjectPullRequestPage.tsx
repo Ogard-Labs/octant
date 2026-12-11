@@ -187,7 +187,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
   const status = mergeStatusLine(detail);
   const checks = [...detail.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
-  const summary = checksSummary(checks);
+  const summary = checksSummary(checks, {
+    checkCounts: detail.checkCounts,
+    truncated: detail.checksTruncated,
+  });
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   // The latest word of each reviewer is what the pull request stands on.
   const reviewers = [...new Map(detail.reviews.map((review) => [review.author, review])).values()];
@@ -549,9 +552,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 <PullRequestChecksPopover
                   align="end"
                   allChecksUrl={githubUrl === undefined ? undefined : `${githubUrl}/checks`}
+                  checkCounts={detail.checkCounts}
                   checks={checks}
                   side="bottom"
                   stale={stale("checks")}
+                  truncated={detail.checksTruncated}
                   trigger={
                     <>
                       <CheckIcon size={12} state={summary.state} />

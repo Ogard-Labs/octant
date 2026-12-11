@@ -2441,7 +2441,8 @@ export class CodeProjectPullRequestService {
         ? {}
         : {
             checkRuns: prioritizeCheckRuns(observed.checks),
-            ...(observed.checks.length > MAX_PULL_REQUEST_CHECK_RUNS
+            ...(observed.checksTruncated === true ||
+            observed.checks.length > MAX_PULL_REQUEST_CHECK_RUNS
               ? { checkRunsTruncated: true }
               : {}),
           }),
@@ -2672,6 +2673,10 @@ export class CodeProjectPullRequestService {
       commits: observed.commits.map((commit) => ({ ...commit })),
       files: observed.files.map((file) => ({ ...file })),
       checks: observed.checks.map((check) => ({ ...check })),
+      ...(observed.pullRequest.checkCounts === undefined
+        ? {}
+        : { checkCounts: observed.pullRequest.checkCounts }),
+      ...(observed.checksTruncated === true ? { checksTruncated: true } : {}),
       reviews: observed.reviews.map((review) => ({
         ...review,
         ...(review.reactions === undefined

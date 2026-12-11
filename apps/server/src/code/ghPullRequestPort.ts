@@ -497,6 +497,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           ? {}
           : { closingIssueNumbers: detail.closingIssues }),
         matchesDeliveryBranch: true,
+        ...(detail?.checkCounts === undefined ? {} : { checkCounts: detail.checkCounts }),
         ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
         ...(identity.baseRepositoryNodeId === undefined
           ? {}
@@ -508,6 +509,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
       commits: detail?.commits ?? [],
       files: detail?.files ?? [],
       checks: detail?.checks ?? [],
+      ...(detail?.checksTruncated === true ? { checksTruncated: true } : {}),
       reviews: detail?.reviews ?? [],
       comments: detail?.comments ?? [],
     };
@@ -613,6 +615,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
       commits: detail?.commits ?? [],
       files: detail?.files ?? [],
       checks: detail?.checks ?? [],
+      ...(detail?.checksTruncated === true ? { checksTruncated: true } : {}),
       reviews: mergedReviews,
       comments: mergedComments,
     };
@@ -1429,6 +1432,7 @@ interface GhPullRequestReviewDetail {
   readonly additions?: number;
   readonly deletions?: number;
   readonly checkCounts?: PullRequestCheckCounts;
+  readonly checksTruncated?: boolean;
   readonly merging?: PullRequestMerging;
 }
 
@@ -1473,6 +1477,7 @@ function decodeReviewDetail(output: string): GhPullRequestReviewDetail | undefin
     return undefined;
   }
   const pullRequestNodeId = validNodeId(value.id);
+  const checks = decodeChecks(value.statusCheckRollup);
   return {
     ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
     url,
@@ -1491,7 +1496,8 @@ function decodeReviewDetail(output: string): GhPullRequestReviewDetail | undefin
     description: clampBytes(value.body, MAX_PR_DESCRIPTION_BYTES),
     commits: decodeCommits(value.commits),
     files: decodeFiles(value.files),
-    checks: decodeChecks(value.statusCheckRollup),
+    checks: checks.items,
+    ...(checks.truncated ? { checksTruncated: true } : {}),
     reviews: decodeReviews(value.reviews),
     comments: decodeComments(value.comments),
     ...optionalFacts(value, state),
@@ -1971,10 +1977,18 @@ function decodeCheckRuns(value: unknown):
   };
 }
 
-function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
+function decodeChecks(value: unknown): {
+  readonly items: GhPullRequestReviewDetail["checks"];
+  readonly truncated: boolean;
+} {
   const decoded = decodeAllChecks(value);
-  if (decoded.length <= MAX_PR_REVIEW_ITEMS) return decoded;
-  return decoded.sort(compareChecksByPriority).slice(0, MAX_PR_REVIEW_ITEMS);
+  if (decoded.length <= MAX_PR_REVIEW_ITEMS) {
+    return { items: decoded, truncated: false };
+  }
+  return {
+    items: decoded.sort(compareChecksByPriority).slice(0, MAX_PR_REVIEW_ITEMS),
+    truncated: true,
+  };
 }
 
 interface GhReactionNodeExtra {
