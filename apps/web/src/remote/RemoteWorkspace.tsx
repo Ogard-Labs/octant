@@ -729,6 +729,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     if (requestedCode !== undefined) setActiveThreadId(decodeCodeThreadId(requestedCode));
     else if (initialThreadId !== undefined) setActiveThreadId(initialThreadId);
   }, [requestedCode, initialThreadId, initialThreadRequest]);
+  const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
   const [actProjectIds, setActProjectIds] = useState<ReadonlySet<string>>();
   useEffect(() => {
     if (props.actsAsHostPerson || props.readOnly === true || !props.connected) {
@@ -974,6 +975,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               key={activeThread.id}
               threadId={activeThread.id}
               client={props.clients.desktop}
+              onOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
             />
           )}
           {activeThread === undefined ? null : (
@@ -1019,7 +1021,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
-              {...(props.clients.desktop === undefined
+              {...(props.clients.desktop === undefined ||
+              !props.connected ||
+              threadReadOnly ||
+              desktopOpenedThreadId !== String(activeThreadId)
                 ? {}
                 : { desktopPaneClient: props.clients.desktop })}
               {...serviceOfferProps(props)}
@@ -1111,11 +1116,21 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
 function RemoteThreadDesktop(props: {
   readonly threadId: CodeThreadId;
   readonly client: NonNullable<RemoteProductClients["desktop"]>;
+  readonly onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <OctantButton aria-expanded={open} onClick={() => setOpen(!open)} variant="outline" size="sm">
+      <OctantButton
+        aria-expanded={open}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next) props.onOpen?.();
+        }}
+        variant="outline"
+        size="sm"
+      >
         Desktop
       </OctantButton>
       {open && (

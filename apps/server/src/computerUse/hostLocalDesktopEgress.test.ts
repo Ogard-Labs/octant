@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeDesktopLeaseId } from "@octant/contracts";
-import { startHostLocalDesktopEgress } from "./hostLocalDesktopEgress";
+import { normalizeIpAddress, startHostLocalDesktopEgress } from "./hostLocalDesktopEgress";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -60,6 +60,16 @@ async function sendProxyGet(options: {
 }
 
 describe("host-local desktop filtered egress proxy", () => {
+  it("canonicalizes hexadecimal and dotted IPv4-mapped IPv6 and expanded IPv6 spellings identically", () => {
+    expect(normalizeIpAddress("::ffff:5db8:d823")).toBe("93.184.216.35");
+    expect(normalizeIpAddress("[::ffff:5db8:d823]")).toBe("93.184.216.35");
+    expect(normalizeIpAddress("0:0:0:0:0:ffff:5db8:d823")).toBe("93.184.216.35");
+    expect(normalizeIpAddress("::ffff:93.184.216.35")).toBe("93.184.216.35");
+    expect(normalizeIpAddress("2606:2800:0220:0001::1946")).toBe(
+      normalizeIpAddress("2606:2800:220:1:0:0:0:1946"),
+    );
+  });
+
   it("forwards public destinations, refuses loopback, private, and host interface addresses, and stops on close", async () => {
     const parent = mkdtempSync(join(tmpdir(), "octant-desktop-egress-"));
     cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
@@ -70,13 +80,15 @@ describe("host-local desktop filtered egress proxy", () => {
       parentDirectory: parent,
       leaseId: decodeDesktopLeaseId(randomUUID()),
       endpoint: "loopback",
-      hostAddresses: () => new Set(["198.51.100.7"]),
+      hostAddresses: () => new Set(["93.184.216.35", "2606:2800:220:1::1946"]),
       resolveAll: async (host) => {
         if (host === "allowed.example") return ["93.184.216.34"];
         if (host === "private.example") return ["10.0.0.5"];
         if (host === "metadata.example") return ["169.254.169.254"];
         if (host === "loopback.example") return ["127.0.0.1"];
-        if (host === "host-self.example") return ["198.51.100.7"];
+        if (host === "host-self.example") return ["93.184.216.35"];
+        if (host === "host-self-mapped.example") return ["::ffff:5db8:d823"];
+        if (host === "host-self-v6.example") return ["2606:2800:0220:0001:0000:0000:0000:1946"];
         return [];
       },
       connect: ({ address }) => {
@@ -117,9 +129,18 @@ describe("host-local desktop filtered egress proxy", () => {
       { url: "http://metadata.example/", hostHeader: "metadata.example" },
       { url: "http://loopback.example/", hostHeader: "loopback.example" },
       { url: "http://host-self.example/", hostHeader: "host-self.example" },
+      { url: "http://host-self-mapped.example/", hostHeader: "host-self-mapped.example" },
+      { url: "http://host-self-v6.example/", hostHeader: "host-self-v6.example" },
       { url: "http://127.0.0.1:8080/", hostHeader: "127.0.0.1:8080" },
       { url: "http://10.0.0.1/", hostHeader: "10.0.0.1" },
-      { url: "http://198.51.100.7/", hostHeader: "198.51.100.7" },
+      { url: "http://93.184.216.35/", hostHeader: "93.184.216.35" },
+      { url: "http://[::ffff:5db8:d823]/", hostHeader: "[::ffff:5db8:d823]" },
+      { url: "http://[0:0:0:0:0:ffff:5db8:d823]/", hostHeader: "[0:0:0:0:0:ffff:5db8:d823]" },
+      { url: "http://[::ffff:93.184.216.35]/", hostHeader: "[::ffff:93.184.216.35]" },
+      {
+        url: "http://[2606:2800:0220:0001:0000:0000:0000:1946]/",
+        hostHeader: "[2606:2800:0220:0001:0000:0000:0000:1946]",
+      },
       { url: "http://localhost:8080/", hostHeader: "localhost:8080" },
     ]) {
       const refused = await sendProxyGet({

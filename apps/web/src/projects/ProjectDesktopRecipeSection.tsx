@@ -872,7 +872,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
           <p className="project-provider-policy__hint">
             {draft.network === "allow"
               ? (draftPlacement?.locality ?? draftProvider?.locality) === "host-local"
-                ? "Network: filtered outbound only (loopback, private, and host addresses are blocked)."
+                ? "Network: filtered outbound only (loopback, private, and this computer's addresses are blocked)."
                 : "Network: allowed."
               : "Network: none."}{" "}
             A person can extend a running desktop up to its longest time; an agent cannot.

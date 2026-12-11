@@ -5,6 +5,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { AggregateId, ToolEgressLaunchId, type DesktopLeaseId } from "@octant/contracts";
+import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 import { canonicalToolEgressHost } from "@octant/domain/tool-egress-policy";
 import {
   startToolEgressProxy,
@@ -21,16 +22,23 @@ const decodeLaunchId = Schema.decodeUnknownSync(ToolEgressLaunchId);
 /** Maximum `sun_path` budget leaving room for `egress-XXXXXX/proxy.sock` (~25 bytes). */
 const MAX_SOCKET_PARENT_BYTES = 76;
 
-/** Normalizes an IPv4 or IPv6 address (strips brackets, zone id, and IPv4-mapped prefix). */
+/**
+ * Canonicalizes an IPv4 or IPv6 address by parsed value rather than spelling,
+ * collapsing every IPv4-mapped IPv6 form (dotted or hexadecimal, compressed or
+ * expanded) into its canonical IPv4 string and every IPv6 form into 8
+ * lowercase hex groups.
+ */
 export function normalizeIpAddress(raw: string): string {
-  const unbracketed = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
-  const withoutZone = unbracketed.split("%")[0] ?? unbracketed;
-  const lower = withoutZone.toLowerCase();
-  if (lower.startsWith("::ffff:")) {
-    const tail = lower.slice("::ffff:".length);
-    if (isIP(tail) === 4) return tail;
+  const trimmed = raw.trim();
+  const parsed = parseNetworkAddress(trimmed);
+  if (parsed === undefined) return trimmed.toLowerCase();
+  if (parsed.family === 4) return parsed.bytes.join(".");
+  const groups: Array<string> = [];
+  for (let index = 0; index < 16; index += 2) {
+    const word = ((parsed.bytes[index] ?? 0) << 8) | (parsed.bytes[index + 1] ?? 0);
+    groups.push(word.toString(16));
   }
-  return lower;
+  return groups.join(":");
 }
 
 /** Collects every local address currently assigned to this host's network interfaces. */
@@ -41,7 +49,8 @@ export function collectHostInterfaceAddresses(): ReadonlySet<string> {
     if (entries === undefined) continue;
     for (const entry of entries) {
       if (entry.address.length > 0) {
-        addresses.add(normalizeIpAddress(entry.address));
+        const withoutZone = entry.address.split("%")[0] ?? entry.address;
+        addresses.add(normalizeIpAddress(withoutZone));
       }
     }
   }
@@ -103,9 +112,15 @@ export async function startHostLocalDesktopEgress(
   const resolveUpstream = options.resolveAll ?? defaultResolveAll;
   const readHostAddresses = options.hostAddresses ?? collectHostInterfaceAddresses;
   const isBlockedAddress = (address: string): boolean => {
-    const normalized = normalizeIpAddress(address);
+    const trimmed = address.trim();
+    if (isPrivateAddress(trimmed)) return true;
+    const normalized = normalizeIpAddress(trimmed);
     if (isPrivateAddress(normalized)) return true;
-    return readHostAddresses().has(normalized);
+    for (const hostAddress of readHostAddresses()) {
+      const withoutZone = hostAddress.split("%")[0] ?? hostAddress;
+      if (normalizeIpAddress(withoutZone) === normalized) return true;
+    }
+    return false;
   };
 
   const decider: ProviderRuntimeEgressDecider = {
@@ -124,8 +139,9 @@ export async function startHostLocalDesktopEgress(
         };
       }
       if (canonical.reason === "ip-literal") {
-        const normalized = normalizeIpAddress(host.trim());
-        if (isIP(normalized) !== 0 && !isBlockedAddress(normalized)) {
+        const trimmed = host.trim();
+        const normalized = normalizeIpAddress(trimmed);
+        if (isIP(normalized) !== 0 && !isBlockedAddress(trimmed)) {
           return {
             kind: "allow",
             host: normalized,
