@@ -13,9 +13,6 @@ const LazyRemoteChangeNotices = lazy(async () => ({
 const LazyRemoteActiveWork = lazy(async () => ({
   default: (await import("./RemoteActiveWork")).RemoteActiveWork,
 }));
-const LazyRemoteHostSyncAndMirror = lazy(async () => ({
-  default: (await import("../shell/SettingsView")).RemoteHostSyncAndMirror,
-}));
 const LazyRemoteArtifactLibraryDialog = lazy(async () => ({
   default: (await import("./RemoteArtifactLibraryDialog")).RemoteArtifactLibraryDialog,
 }));
@@ -47,8 +44,10 @@ import {
   createRemotePairedDeviceAdministrationClient,
   createRemoteProductClients,
   createRemoteProviderCredentialClient,
+  createRemoteProviderDeviceSignIn,
   createRemoteProviderOAuth,
   remoteProductPort,
+  replicaMembershipClientFor,
 } from "./remoteProductClients";
 import { NewDeviceAlerts } from "../host/NewDeviceAlerts";
 import { RemoteHostSettings } from "./RemoteHostSettings";
@@ -153,12 +152,22 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     () => createRemoteProviderCredentialClient(props.bridge),
     [props.bridge],
   );
+  const readOnly = standing.accessLevel === "read-only";
+  const canAdministerHost = standing.actsAsHostPerson && !readOnly;
   const personPort = useMemo(
-    () => (standing.actsAsHostPerson ? remoteProductPort(props.bridge) : undefined),
-    [props.bridge, standing.actsAsHostPerson],
+    () => (canAdministerHost ? remoteProductPort(props.bridge) : undefined),
+    [props.bridge, canAdministerHost],
+  );
+  const replicaMembership = useMemo(
+    () => replicaMembershipClientFor(clients, canAdministerHost),
+    [clients, canAdministerHost],
   );
   const personCanvasClient = useMemo(() => canvasClientFor(clients, true), [clients]);
   const providerOAuth = useMemo(() => createRemoteProviderOAuth(props.bridge), [props.bridge]);
+  const providerDeviceSignIn = useMemo(
+    () => (canAdministerHost ? createRemoteProviderDeviceSignIn(props.bridge) : undefined),
+    [props.bridge, canAdministerHost],
+  );
   const agentGrants = useMemo(() => createRemoteAgentGrantClient(props.bridge), [props.bridge]);
   const diagnosticsClient = useMemo(
     () => createRemoteDiagnosticsExportClient(props.bridge),
@@ -428,6 +437,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}
         extensionClient={extensionClient}
+        folderBrowse={clients.folderBrowse}
         origin={origin}
         pairedDevices={pairedDevices}
         projectClient={clients.project}
@@ -435,11 +445,14 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         {...(clients.code.providerCloudSessions === undefined
           ? {}
           : { providerCloudSessionClient: clients.code.providerCloudSessions })}
+        {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
         providerKeys={providerKeys}
         {...(personPort === undefined ? {} : { personPort })}
         providerOAuth={providerOAuth}
         reachable={reachableSettings}
-        readOnly={standing.accessLevel === "read-only"}
+        readOnly={readOnly}
+        {...(replicaMembership === undefined ? {} : { replicaMembership })}
+        syncStatus={clients.syncStatus}
       />
 
       <RemoteDeviceSelfPanel
@@ -456,21 +469,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         standing={standing}
       />
 
-      {personPort !== undefined ? (
-        <Suspense
-          fallback={
-            <div className="settings-section-stack">
-              <SyncStatusReadOnly client={clients.syncStatus} />
-            </div>
-          }
-        >
-          <LazyRemoteHostSyncAndMirror
-            folderBrowse={clients.folderBrowse}
-            port={personPort}
-            syncStatus={clients.syncStatus}
-          />
-        </Suspense>
-      ) : (
+      {canAdministerHost ? null : (
         <div className="settings-section-stack">
           <SyncStatusReadOnly client={clients.syncStatus} />
         </div>

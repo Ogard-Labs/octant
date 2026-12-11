@@ -192,8 +192,11 @@ them in.
   that holds them starts with no replica identity.
 - **Commands.** The host serves create a replica, write a join request,
   approve a join, confirm a join, preview a revoke, revoke, pull, and leave
-  on the `/api/replica-membership/commands` route (host-only today; a paired
-  device too once built, maintainer decision, 2026-11-12). Creating a
+  on the `/api/replica-membership/commands` route for a local window or a
+  Full host-person paired device (maintainer decision, 2026-11-12; restricted,
+  read-only, approve-and-steer, hub-introduced, and agent-grant devices are
+  refused with `403`, and paired-device changes are journaled with the device
+  as actor). Creating a
   replica or asking to join creates a new device key, and the id comes from
   it, so asking again - after a request went stale, a revocation, a cut that
   removed this computer's approval, or leaving - is always a new identity. Approving
@@ -247,8 +250,9 @@ them in.
   publish; when the subject's lands and a later one stops, the result is
   revoked-in-part and names the computers that were not revoked. Pull is
   allowed to any computer with an identity. Settings › Sync reads a
-  membership view from the journal alone, on the same host-only route
-  family (`/api/replica-membership/state`): this computer's standing, the
+  membership view from the journal alone on `/api/replica-membership/state`
+  for a local window or a Full host-person paired device (refusing restricted,
+  read-only, approve-and-steer, hub-introduced, and agent-grant devices): this computer's standing, the
   admitted computers with their approver, whether each is revoked and
   whether this computer may revoke it, fresh join requests with their
   matching codes, and, on a joining computer, each member in good standing
@@ -720,9 +724,9 @@ Tests beside the implementation in `apps/server/src/replica/`:
   a fact; only an admitted computer's entries within its cut are imported, and
   an import enters no thread until a person binds it under that thread's
   authority; store selection, membership commands, and binding are the
-  person's, from a local window or a paired device (maintainer decision, 2026-11-12;
-  not built yet: today they refuse a paired device, which may read only the
-  status view under `project.overview.read`); store credentials and device keys live in their own
+  person's, from a local window or a Full host-person paired device (maintainer
+  decision, 2026-11-12; restricted, read-only, and hub-introduced devices are
+  refused with `403` and read only the status view under `project.overview.read`); store credentials and device keys live in their own
   credential-store namespaces and never leave the host; and with sync off, no
   store chosen, or Plan mode, no store call is made.
 
@@ -759,8 +763,9 @@ Tests beside the implementation in `apps/server/src/replica/`:
   revoke it. A member leaves by signing a left record with its own key, which
   cuts it just before that record; it then forgets its identity and deletes
   its device key. Store setup, joining, revoking, and leaving are done by the
-  person at a local window or a paired device (maintainer decision, 2026-11-12;
-  not built yet: today never from a paired phone). Store credentials live in the host credential store — macOS
+  person at a local window or a Full host-person paired browser or desktop
+  session (maintainer decision, 2026-11-12; restricted, read-only, and
+  hub-introduced devices are refused). Store credentials live in the host credential store — macOS
   Keychain or freedesktop Secret Service — and are not written into the
   replica. An S3-compatible store is contacted only over authenticated TLS. A
   plaintext endpoint is refused, and store credentials are not sent on it.

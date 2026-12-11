@@ -6862,9 +6862,11 @@ only, with no telemetry and no copy kept by the shell.
   went quiet was considered and rejected, because a command started from the
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
-  and devices. Worktree setup stays at a window. The host answers a
-  device's saved-action run and its shell in a server Project as it answers a
-  window's, and no phone or paired-browser screen offers either yet. A device the hub's
+  and devices. Worktree setup stays at a window. The host answers a Full
+  host-person device's saved-action run and its shell in a server Project as it
+  answers a window's, and the paired browser's Project tools surfaces both
+  (Work Projects only when Developer tools are enabled; restricted, read-only,
+  and hub-introduced sessions are refused). A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain

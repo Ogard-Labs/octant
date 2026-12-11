@@ -1,25 +1,20 @@
-// Host-local organization sign-in with a device code: from the host's
-// terminal, for a host without the desktop app, or from a local desktop
-// window, whose main process holds the bridge secret and calls these routes
-// for it.
+// Organization sign-in with a device code: from the host's terminal, from a
+// local desktop window (whose main process holds the bridge secret and calls
+// `/api/desktop/provider-sign-in/*`), or from a Full host-person paired device
+// over its authenticated session (`/api/providers/device-sign-in/*`).
 //
-// The desktop and a browser sign an Azure AI Foundry endpoint in on a loopback
-// redirect, which a person at another device cannot reach. A headless host's
-// owner runs `octant provider sign-in <instance>` instead, and these routes
-// begin a device-code sign-in for an instance the person opted in. They take
-// the same callers the provider key routes take, and only those: a process
+// The host-local `/api/desktop/provider-sign-in/*` routes take only a process
 // holding the desktop bridge secret, with no `Origin` header, on a loopback
-// address, under a registered window capability. The private listener never
-// forwards `/api/desktop`, so a paired device cannot reach them, and a browser
-// page on the host never holds the bridge secret. A device code is never shown
-// to a paired device or a browser: the flow is the easier one to phish, so it
-// begins only on the host itself, where the person typed the command or
-// pressed Sign in in a local desktop window.
+// address, under a registered window capability; the private listener never
+// forwards `/api/desktop`. The paired-device `/api/providers/device-sign-in/*`
+// routes sit on the shared authenticated product chain and admit only a
+// `remote-device` principal for whom `principalActsAsHostPerson` is true
+// (refusing restricted, read-only, approve-and-steer, hub-introduced, and
+// agent-grant sessions with 403), journaling the device as the actor.
 //
-// An Amazon Bedrock instance signs in only this way: its cloud's single
-// sign-on is a device authorization at the organization's portal, so these
-// routes are the only place one begins, for the same callers and with the
-// same warning beside the code.
+// An Amazon Bedrock instance signs in only with a device code (or AWS profile /
+// access keys), and an Azure AI Foundry instance opted into `deviceCodeSignIn`
+// uses the same route family.
 //
 // Once a code is issued the server follows the attempt itself until the
 // directory answers, so a sign-in the person finishes after the command
@@ -27,7 +22,7 @@
 // meanwhile is forgotten, instead of leaving a grant in the broker that
 // nothing names.
 
-import type { ProviderInstance, ProviderInstanceId } from "@octant/contracts";
+import type { EventActor, ProviderInstance, ProviderInstanceId } from "@octant/contracts";
 import type { HostOAuthDescriptor } from "@octant/contracts/host-oauth";
 import {
   AMAZON_BEDROCK_CLOUD_IAM_SIGN_IN,
@@ -35,6 +30,10 @@ import {
   azureFoundryDirectoryDescriptor,
   type CloudIamSignInDescriptor,
 } from "@octant/domain";
+import type { PrincipalKind } from "@octant/domain/remote-access-policy";
+import { principalActsAsHostPerson, principalAuthorityKind } from "../../clientPrincipal";
+import { eventActorForPrincipal } from "../../principalEventActor";
+import { readPrincipalRouteContext } from "../../principalRouteContext";
 import { isLoopbackHostname } from "../../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../../windowAuthorityStore";
 import { resolveInstance, secretsEqual } from "../providerCredentialRoutes";
@@ -58,6 +57,25 @@ const ROUTES = {
 
 type Route = (typeof ROUTES)[keyof typeof ROUTES];
 
+const DESKTOP_ROUTE_PREFIX = "/api/desktop/provider-sign-in/";
+const PAIRED_DEVICE_ROUTE_PREFIX = "/api/providers/device-sign-in/";
+
+/**
+ * The device-code sign-in paths a Full host-person paired device reaches over
+ * its authenticated session. The private listener forwards exactly these paths,
+ * and every non-host-person device is refused before reaching the handler.
+ */
+export const PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS: ReadonlyArray<string> = [
+  ROUTES.begin,
+  ROUTES.poll,
+].map((route) => `${PAIRED_DEVICE_ROUTE_PREFIX}${route.slice(DESKTOP_ROUTE_PREFIX.length)}`);
+
+function pairedDeviceRoute(pathname: string): Route | undefined {
+  if (!PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS.includes(pathname)) return undefined;
+  const route = `${DESKTOP_ROUTE_PREFIX}${pathname.slice(PAIRED_DEVICE_ROUTE_PREFIX.length)}`;
+  return Object.values(ROUTES).find((candidate) => candidate === route);
+}
+
 const MAX_BODY_BYTES = 4 * 1_024;
 const MAX_INSTANCE_REFERENCE_LENGTH = 256;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -74,6 +92,7 @@ const SETTLED_RETENTION_MS = 5 * 60_000;
 
 export type ProviderDeviceSignInRefusal =
   | "unauthorized"
+  | "forbidden"
   | "invalid"
   | "not-found"
   | "ambiguous"
@@ -85,6 +104,7 @@ export type ProviderDeviceSignInRefusal =
 
 const REFUSAL_STATUS: Readonly<Record<ProviderDeviceSignInRefusal, number>> = {
   unauthorized: 401,
+  forbidden: 403,
   invalid: 400,
   "not-found": 404,
   ambiguous: 409,
@@ -97,7 +117,8 @@ const REFUSAL_STATUS: Readonly<Record<ProviderDeviceSignInRefusal, number>> = {
 
 const REFUSAL_MESSAGE: Readonly<Record<ProviderDeviceSignInRefusal, string>> = {
   unauthorized:
-    "Device-code sign-in can be started only on the host: by the octant command or a local desktop window.",
+    "Device-code sign-in can be started only on the host: by the octant command, a local desktop window, or a Full paired device.",
+  forbidden: "Device-code sign-in requires full access on this computer.",
   invalid: "The sign-in request is invalid.",
   "not-found": "No provider has that id or name.",
   ambiguous: "More than one provider has that name.",
@@ -128,6 +149,8 @@ interface FollowedAttempt {
   readonly attemptId: string;
   readonly windowId: string;
   readonly instanceId: ProviderInstanceId;
+  readonly principal: PrincipalKind;
+  readonly actor?: EventActor | undefined;
   readonly expiresAt: number;
   view: ProviderOAuthView;
   settledAt: number | undefined;
@@ -168,6 +191,7 @@ export function createProviderDeviceSignInRouteHandler(
         instanceId: attempt.instanceId,
         descriptor,
         attemptId: attempt.attemptId,
+        ...(attempt.actor === undefined ? {} : { actor: attempt.actor }),
       });
       if (settled.kind === "waiting") continue;
       attempt.view = cloudView(settled);
@@ -198,7 +222,8 @@ export function createProviderDeviceSignInRouteHandler(
       // The broker's own answer first, from the descriptor the attempt began
       // with: it settles the attempt even if the instance is gone by then.
       const state = await dependencies.service.status({
-        principalKind: "local-window",
+        principalKind: attempt.principal,
+        ...(attempt.actor === undefined ? {} : { actor: attempt.actor }),
         attemptId: attempt.attemptId,
         descriptor,
       });
@@ -207,8 +232,9 @@ export function createProviderDeviceSignInRouteHandler(
         attempt.view = await dispatchDirectorySignIn({
           dependencies,
           command,
-          principal: "local-window",
+          principal: attempt.principal,
           actorId: attempt.windowId,
+          ...(attempt.actor === undefined ? {} : { actor: attempt.actor }),
         });
       } catch {
         // Storing the pointer failed after the directory finished; the
@@ -223,7 +249,8 @@ export function createProviderDeviceSignInRouteHandler(
       if (state.kind === "signed-in" && attempt.view.kind !== "signed-in") {
         await dependencies.service
           .signOut({
-            principalKind: "local-window",
+            principalKind: attempt.principal,
+            ...(attempt.actor === undefined ? {} : { actor: attempt.actor }),
             descriptor,
             credentialRef: state.credentialRef,
             forgetWhenNotRevoked: true,
@@ -236,30 +263,50 @@ export function createProviderDeviceSignInRouteHandler(
 
   return async (request) => {
     const url = new URL(request.url);
-    if (!Object.values(ROUTES).includes(url.pathname as Route)) return undefined;
-    const route = url.pathname as Route;
-    if (
-      options.desktopBridgeSecret === undefined ||
-      !isLoopbackHostname(url.hostname) ||
-      request.headers.has("origin") ||
-      !secretsEqual(
-        options.desktopBridgeSecret,
-        request.headers.get("x-octant-desktop-secret") ?? "",
-      )
-    ) {
-      return refuse("unauthorized");
-    }
+    const pairedRoute = pairedDeviceRoute(url.pathname);
+    const route =
+      pairedRoute ??
+      (Object.values(ROUTES).includes(url.pathname as Route) ? (url.pathname as Route) : undefined);
+    if (route === undefined) return undefined;
     let windowId: string;
-    try {
-      windowId = String(
-        options.windowAuthorityStore.authenticate(
-          request.headers.get("x-octant-window-capability") ?? "",
-          now(),
-        ),
-      );
-    } catch (error) {
-      if (error instanceof WindowAuthorityError) return refuse("unauthorized");
-      throw error;
+    let principal: PrincipalKind = "local-window";
+    let actor: EventActor | undefined;
+    if (pairedRoute !== undefined) {
+      if (!isLoopbackHostname(url.hostname)) return refuse("unauthorized");
+      const context = readPrincipalRouteContext(request);
+      if (context === undefined) return refuse("unauthorized");
+      if (
+        context.principal.kind !== "remote-device" ||
+        !principalActsAsHostPerson(context.principal)
+      ) {
+        return refuse("forbidden");
+      }
+      windowId = String(context.scopeId);
+      principal = principalAuthorityKind(context.principal);
+      actor = eventActorForPrincipal(context.principal);
+    } else {
+      if (
+        options.desktopBridgeSecret === undefined ||
+        !isLoopbackHostname(url.hostname) ||
+        request.headers.has("origin") ||
+        !secretsEqual(
+          options.desktopBridgeSecret,
+          request.headers.get("x-octant-desktop-secret") ?? "",
+        )
+      ) {
+        return refuse("unauthorized");
+      }
+      try {
+        windowId = String(
+          options.windowAuthorityStore.authenticate(
+            request.headers.get("x-octant-window-capability") ?? "",
+            now(),
+          ),
+        );
+      } catch (error) {
+        if (error instanceof WindowAuthorityError) return refuse("unauthorized");
+        throw error;
+      }
     }
     if (request.method !== "POST" || url.search !== "") return refuse("invalid");
     if (request.headers.get("content-type")?.split(";", 1)[0]?.trim() !== "application/json") {
@@ -305,8 +352,9 @@ export function createProviderDeviceSignInRouteHandler(
       const begun = await beginCloudIamSignIn({
         dependencies: cloud,
         instanceId: instance.id,
-        principal: "local-window",
+        principal,
         actorId: windowId,
+        ...(actor === undefined ? {} : { actor }),
         acknowledgeTerms: decoded.acknowledgeTerms,
       });
       if (begun.view.kind === "terms-required") {
@@ -322,6 +370,8 @@ export function createProviderDeviceSignInRouteHandler(
         attemptId: view.attemptId,
         windowId,
         instanceId: instance.id,
+        principal,
+        ...(actor === undefined ? {} : { actor }),
         expiresAt: Date.parse(view.expiresAt),
         view: {
           kind: "awaiting-consent",
@@ -381,16 +431,18 @@ export function createProviderDeviceSignInRouteHandler(
         const acknowledged = await dispatchDirectorySignIn({
           dependencies,
           command: command("acknowledge"),
-          principal: "local-window",
+          principal,
           actorId: windowId,
+          ...(actor === undefined ? {} : { actor }),
         });
         if (acknowledged.kind === "refused") return answerView(acknowledged, named);
       }
       const view = await dispatchDirectorySignIn({
         dependencies,
         command: command("begin"),
-        principal: "local-window",
+        principal,
         actorId: windowId,
+        ...(actor === undefined ? {} : { actor }),
       });
       if (view.kind === "refused" && view.reason === "terms-required") {
         return Response.json({
@@ -406,6 +458,8 @@ export function createProviderDeviceSignInRouteHandler(
         attemptId: view.attemptId,
         windowId,
         instanceId: instance.id,
+        principal,
+        ...(actor === undefined ? {} : { actor }),
         expiresAt: Date.parse(view.expiresAt),
         view,
         settledAt: undefined,

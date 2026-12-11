@@ -127,7 +127,31 @@ describe("replica membership routes", () => {
       view: () => emptyView,
       windowAuthorityStore: windowStore(),
     });
-    for (const admittedBy of [undefined, "hub-roster"] as const) {
+    for (const overrides of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+    ]) {
+      const stateRequest = new Request("http://127.0.0.1:13773/api/replica-membership/state");
+      bindPrincipalRouteContext(stateRequest, {
+        principal: {
+          kind: "remote-device",
+          deviceId: Schema.decodeUnknownSync(DeviceId)("00000000-0000-4000-8000-00000000c001"),
+          hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-00000000c002"),
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
+            "00000000-0000-4000-8000-00000000c003",
+          ),
+          ...overrides,
+        },
+        scopeId: decodeWindowId("00000000-0000-4000-8000-00000000c001"),
+      });
+      expect((await handler(stateRequest))?.status).toBe(403);
+
       const request = makeRequest({
         kind: "revoke",
         subject: "11111111-1111-4111-8111-111111111111",
@@ -144,7 +168,7 @@ describe("replica membership routes", () => {
           sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
             "00000000-0000-4000-8000-00000000c003",
           ),
-          ...(admittedBy === undefined ? {} : { admittedBy }),
+          ...overrides,
         },
         scopeId: decodeWindowId("00000000-0000-4000-8000-00000000c001"),
       });
@@ -152,6 +176,25 @@ describe("replica membership routes", () => {
       expect(response?.status).toBe(403);
     }
     expect(calls.length).toBe(0);
+
+    const pairedState = new Request("http://127.0.0.1:13773/api/replica-membership/state");
+    bindPrincipalRouteContext(pairedState, {
+      principal: {
+        kind: "remote-device",
+        deviceId: Schema.decodeUnknownSync(DeviceId)("00000000-0000-4000-8000-00000000c001"),
+        hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-00000000c002"),
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
+          "00000000-0000-4000-8000-00000000c003",
+        ),
+        admittedBy: "host-person",
+      },
+      scopeId: decodeWindowId("00000000-0000-4000-8000-00000000c001"),
+    });
+    expect((await handler(pairedState))?.status).toBe(200);
 
     const paired = makeRequest({
       kind: "revoke",
