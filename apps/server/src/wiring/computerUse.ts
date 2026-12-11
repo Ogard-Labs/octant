@@ -87,6 +87,11 @@ import {
   E2B_DESKTOP_PROVIDER_ID,
 } from "../plugins/e2bDesktop/e2bDesktopProvider";
 import {
+  BOAT_DESKTOP_HOSTS,
+  BOAT_DESKTOP_PROVIDER_ID,
+  createBoatDesktopProvider,
+} from "../plugins/boatDesktop/boatDesktopProvider";
+import {
   createCuaDesktopProvider,
   CUA_DESKTOP_DAEMON,
 } from "../plugins/cuaDesktop/cuaDesktopProvider";
@@ -257,12 +262,15 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           ),
       credential: async (ref) => desktopProviderCredentials?.resolve(String(ref)),
     });
-  // The bundled E2B driver is loaded and offered on every host. Offering is
-  // not enabling: a person opts in by saving a recipe that names it with
-  // their own key, and a host with no credential store lists it as needing
-  // setup. Every billed start still asks the person first.
+  // Bundled cloud desktop drivers (E2B and Boat.dev) are loaded and offered on
+  // every host. Offering is not enabling: a person opts in by saving a recipe
+  // that names one with their own key, and a host with no credential store
+  // lists them as needing setup. Every billed start still asks the person first.
   const e2bDesktop = createE2bDesktopProvider(
     cloudDesktopPort(E2B_DESKTOP_PROVIDER_ID, E2B_DESKTOP_HOSTS),
+  );
+  const boatDesktop = createBoatDesktopProvider(
+    cloudDesktopPort(BOAT_DESKTOP_PROVIDER_ID, BOAT_DESKTOP_HOSTS),
   );
   // The bundled Cua Spaces driver reaches the person's own `cua daemon` only
   // through the host's daemon port, on the socket and methods it declares.
@@ -285,7 +293,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
   refreshCuaDaemonReady();
   const desktopProviders = bundledDesktopProviders({
     ...(hostLocalDesktop === undefined ? {} : { hostLocal: hostLocalDesktop }),
-    cloud: e2bDesktop,
+    cloud: [e2bDesktop, boatDesktop],
     ...(cuaDesktop === undefined ? {} : { daemon: cuaDesktop }),
     credentialStore: () => desktopProviderCredentials !== undefined,
     daemonReady: () => cuaDaemonReady,
