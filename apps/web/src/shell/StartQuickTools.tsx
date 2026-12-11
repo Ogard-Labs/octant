@@ -152,6 +152,7 @@ export function StartQuickTools(props: {
   const services = useContext(StartQuickToolsContext);
   const [open, setOpen] = useState<OpenTool>();
   const [starting, setStarting] = useState(false);
+  const [queuedTerminalAfterWake, setQueuedTerminalAfterWake] = useState(false);
   const [message, setMessage] = useState<string>();
   const [runningShells, setRunningShells] = useState<ReadonlyArray<RunningProjectShell>>([]);
   const runningTerminal = useRef<CodeTerminalId | undefined>(undefined);
@@ -201,6 +202,7 @@ export function StartQuickTools(props: {
       if (stopsOnClose && client !== undefined && terminalId !== undefined) {
         void client.execute({ kind: "stop", projectId, terminalId }).catch(() => undefined);
       }
+      setQueuedTerminalAfterWake(false);
       setOpen(undefined);
     };
   }, [props.projectId, services?.projectTerminalClient, stopsOnClose]);
@@ -261,11 +263,19 @@ export function StartQuickTools(props: {
   const openRef = useRef(open);
   openRef.current = open;
   const takeRequest = useRef<(tool: QuickToolKind) => void>(() => undefined);
+  const startQueuedTerminal = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (request === undefined || services === undefined) return;
     consumeRequest?.();
     takeRequest.current(request.tool);
   }, [consumeRequest, request, services]);
+  useEffect(() => {
+    if (!queuedTerminalAfterWake || machineWaking) return;
+    setQueuedTerminalAfterWake(false);
+    if (wakeStatus === undefined && openRef.current === undefined) {
+      startQueuedTerminal.current();
+    }
+  }, [machineWaking, queuedTerminalAfterWake, wakeStatus]);
 
   if (services === undefined) return null;
   const { projectTerminalClient } = services;
@@ -314,6 +324,10 @@ export function StartQuickTools(props: {
     }
   }
 
+  startQueuedTerminal.current = () => {
+    void openTerminal();
+  };
+
   takeRequest.current = (tool) => {
     // A request that lands while a shell is starting is dropped: the tool it
     // asks for is either that shell or one the person can ask for again.
@@ -321,8 +335,16 @@ export function StartQuickTools(props: {
     if (openRef.current?.kind === tool) return;
     if (openRef.current !== undefined) close();
     if (tool === "browser") {
+      setQueuedTerminalAfterWake(false);
       if (!onServer) setOpen({ kind: "browser" });
-    } else void openTerminal();
+    } else if (machineWaking) {
+      // Hold the header's Project terminal request until the cloud machine
+      // finishes waking, then open the shell automatically.
+      setQueuedTerminalAfterWake(true);
+    } else {
+      setQueuedTerminalAfterWake(false);
+      void openTerminal();
+    }
   };
 
   function close(): void {

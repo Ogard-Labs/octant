@@ -37,6 +37,11 @@ import type { CodeController } from "./useCodeController";
 export function useCodeEditorFile(options: {
   readonly client: CodeClient;
   readonly enabled: boolean;
+  /**
+   * Defers opening an unopened file while its cloud machine is still waking,
+   * without clearing a file that is already mounted (and may hold a draft).
+   */
+  readonly waitUntilReady?: boolean;
   readonly relativePath?: CodeRelativePath;
   readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
   readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
@@ -51,7 +56,8 @@ export function useCodeEditorFile(options: {
   const [openError, setOpenError] = useState<string>();
   const [refreshGeneration, setRefreshGeneration] = useState(0);
   const openedScope = useRef<string | undefined>(undefined);
-  const { client, enabled, relativePath, threadId, checkoutId, executionPolicy } = options;
+  const { client, enabled, waitUntilReady, relativePath, threadId, checkoutId, executionPolicy } =
+    options;
   const refresh = useCallback(() => setRefreshGeneration((generation) => generation + 1), []);
 
   useEffect(() => {
@@ -67,7 +73,6 @@ export function useCodeEditorFile(options: {
       setOpenError(undefined);
       return;
     }
-    let active = true;
     // A policy change re-reads the file but does not clear it. The open pane
     // holds the unsaved draft together with the revision that draft was based
     // on, and that pairing is what makes a change underneath it a conflict
@@ -75,6 +80,14 @@ export function useCodeEditorFile(options: {
     // the anchor away and let Save carry the new revision's digest.
     const scope = `${threadId}/${checkoutId}/${relativePath}`;
     const scopeChanged = openedScope.current !== scope;
+    if (waitUntilReady) {
+      if (scopeChanged) {
+        setFile(undefined);
+        setOpenError(undefined);
+      }
+      return;
+    }
+    let active = true;
     if (scopeChanged) {
       openedScope.current = scope;
       setFile(undefined);
@@ -110,7 +123,16 @@ export function useCodeEditorFile(options: {
         if (scopeChanged) setFile(undefined);
       });
     return () => void (active = false);
-  }, [checkoutId, client, enabled, executionPolicy, refreshGeneration, relativePath, threadId]);
+  }, [
+    checkoutId,
+    client,
+    enabled,
+    executionPolicy,
+    refreshGeneration,
+    relativePath,
+    threadId,
+    waitUntilReady,
+  ]);
 
   // The posture is re-applied to whatever is already open, so a thread that
   // drops to Plan mode stops offering Save now rather than when the reopen
