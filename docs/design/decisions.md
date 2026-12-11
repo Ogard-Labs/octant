@@ -63,7 +63,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 8       | 4            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
-| [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
+| [Browser](#browser)                                                                   | 12        | 9       | 3            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **242** | **95**       | **2**               |
+| **All areas**                                                                         | **339**   | **243** | **94**       | **2**               |
 
 ## Principles and hard lines
 
@@ -3802,13 +3802,9 @@ Only an explicit screenshot or recording is kept, and it stays with the thread.
 - Bytes live under the data directory, never a Project; the journal holds metadata and a hash. The person sets how many a thread keeps (maintainer request, 2026-11-12). Captures leave the host only in the owner's thread or data export.
 - Steps never keep typed text, field values or secret query values.
 - "Pick element" keeps nothing, never reads form values or scripts, and marks the thread as holding outside content (maintainer decision, 2026-11-14). It names the React, Vue 3 or Svelte component and source a development build reports, by listing properties with no host code run in the page's world, within two Settings › Limits values; enters http or https child frames, in another process through the frame's own session; reads any http or https top page while a note keeps the origin check; and a sign-in field refuses it only under Strict (maintainer decision, 2026-12-07). Where a React 19 creation stack has no recorded frames, as on the desktop, a file and line are read from its stack text (maintainer decision, 2026-12-08). [Picking an element](browser-captures.md#picking-an-element).
-- Proof reaches a pull request only when the person chooses "Include Browser proof". Screenshots are saved to a folder picked at a local window, never uploaded.
+- Proof reaches a pull request only when the person chooses "Include Browser proof", from a local window or a Full paired device's Code Pull request tool. Screenshots are saved to a folder picked at a local window, never uploaded.
 
-Not built yet:
-
-- Attaching Browser proof from a paired device: the host reads the proof for a Full device, but the paired shell has no pull-request form.
-
-Status: Partly built. Detail: [Browser captures](browser-captures.md): [What is kept](browser-captures.md#what-is-kept), [Retention](browser-captures.md#retention), [Proof](browser-captures.md#proof), [Recordings](browser-captures.md#recordings) and [Picking an element](browser-captures.md#picking-an-element).
+Status: Built. Detail: [Browser captures](browser-captures.md): [What is kept](browser-captures.md#what-is-kept), [Retention](browser-captures.md#retention), [Proof](browser-captures.md#proof), [Recordings](browser-captures.md#recordings) and [Picking an element](browser-captures.md#picking-an-element).
 
 ### Browser for agents
 

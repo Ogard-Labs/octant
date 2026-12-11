@@ -31,6 +31,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
 
@@ -613,6 +614,240 @@ describe("RemoteWorkspace", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("attaches Browser proof to a pull request from a Full paired browser and withholds proof from unauthorized sessions", async () => {
+    const { clients, code, coordinator } = coordinatorFixture();
+    const fullAccessThread = { ...coordinator, executionPolicy: "full-access" as const };
+    const createdCommands: Array<Record<string, unknown>> = [];
+    const executeOperation = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.kind === "observe-pull-request") {
+        return { kind: "pull-request-review", state: "none" };
+      }
+      if (command.kind === "observe-git") {
+        return {
+          kind: "git-observed",
+          operationId: command.operationId,
+          status: [],
+          head: { kind: "branch", name: "octant/backlog" },
+        };
+      }
+      if (command.kind === "create-pull-request") {
+        createdCommands.push(command);
+        return {
+          kind: "pull-request-state",
+          operationId: command.operationId,
+          state: "created",
+          number: 42,
+          url: "https://github.com/octant/octant/pull/42",
+          headRepository: "octant/octant",
+          headBranch: "octant/backlog",
+          baseRepository: "octant/octant",
+          baseBranch: "main",
+        };
+      }
+      return { kind: "provider-turn-state", operationId: command.operationId, state: "running" };
+    });
+    const prCode = {
+      ...code,
+      bootstrap: vi.fn(async () => ({
+        ...(await code.bootstrap()),
+        threads: [fullAccessThread],
+      })),
+      navigation: vi.fn(async () => ({ threads: [fullAccessThread], activity: [], runtime: [] })),
+      thread: vi.fn(async () => ({
+        ...(await code.thread(coordinator.id)),
+        thread: fullAccessThread,
+      })),
+      executeOperation,
+    } as unknown as CodeClient;
+    const captureId = "c2000000-0000-4000-8000-000000000001";
+    const listSteps = vi.fn(async () => ({
+      steps: [
+        {
+          stepId: "c3000000-0000-4000-8000-000000000001",
+          threadId: String(coordinator.id),
+          operation: "click",
+          element: { role: "button", name: "Save" },
+          origin: "https://example.com",
+          path: "/settings",
+          changed: "The page's text changed.",
+          recordedAt: "2026-10-12T09:00:01.000Z",
+        },
+        {
+          stepId: "c3000000-0000-4000-8000-000000000002",
+          threadId: String(coordinator.id),
+          operation: "screenshot",
+          captureId,
+          origin: "https://example.com",
+          path: "/settings",
+          recordedAt: "2026-10-12T09:00:02.000Z",
+        },
+      ],
+    }));
+    const listCaptures = vi.fn(async () => ({
+      captures: [
+        {
+          captureId,
+          threadId: String(coordinator.id),
+          origin: "https://example.com",
+          url: "https://example.com/settings",
+          hash: "a".repeat(64),
+          size: 8,
+          mime: "image/png",
+          capturedAt: "2026-10-12T09:00:02.000Z",
+        },
+      ],
+    }));
+    const browserAutomation = {
+      listSteps,
+      listCaptures,
+      listPendingPrompts: vi.fn(async () => ({ prompts: [] })),
+    } as unknown as NonNullable<RemoteProductClients["browserAutomation"]>;
+
+    const { rerender } = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, code: prCode, browserAutomation }}
+        connected
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    fireEvent.click(within(tools).getByRole("button", { name: "Pull request" }));
+    const panel = await screen.findByRole("region", { name: "Pull request" });
+
+    const proofCheckbox = await within(panel).findByRole(
+      "checkbox",
+      { name: "Include Browser proof" },
+      { timeout: 5_000 },
+    );
+    fireEvent.click(proofCheckbox);
+    expect(
+      await within(panel).findByText(/Adds a “Browser check” section with 2 steps/),
+    ).toBeVisible();
+    // No desktop bridge in a paired browser, so saving screenshots to disk stays local-only.
+    expect(within(panel).queryByRole("button", { name: /Save screenshots/ })).toBeNull();
+
+    fireEvent.change(within(panel).getByLabelText("Pull request title"), {
+      target: { value: "Attach paired Browser proof" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Pull request body"), {
+      target: { value: "Verified remotely." },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create pull request" }));
+    await waitFor(() => expect(createdCommands).toHaveLength(1));
+    expect(createdCommands[0]?.body).toContain("Verified remotely.\n\n## Browser check\n");
+    expect(createdCommands[0]?.body).toContain(
+      '1. click button "Save" on https://example.com/settings',
+    );
+    expect(createdCommands[0]?.body).toContain("   - Screenshot: browser-check-01.png");
+
+    // An Approve-and-steer device can open Pull request on its Project but sees
+    // no Browser proof choice and makes no proof reads.
+    listSteps.mockClear();
+    listCaptures.mockClear();
+    const steerProjects = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [
+          {
+            id: coordinator.projectId,
+            type: "code",
+            name: "Backlog",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            binding: { canonicalRoot: "/repositories/backlog" },
+            bindingRevisionId: coordinator.bindingRevisionId,
+            codeAccessPersistence: "current-session",
+          },
+        ],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    rerender(
+      <RemoteWorkspace
+        clients={{ ...clients, project: steerProjects, code: prCode, browserAutomation }}
+        confirmsOwnActions
+        connected
+        mode="code"
+      />,
+    );
+    const restrictedPanel = await screen.findByRole("region", { name: "Pull request" });
+    await within(restrictedPanel).findByLabelText("Pull request title", undefined, {
+      timeout: 5_000,
+    });
+    expect(
+      within(restrictedPanel).queryByRole("checkbox", { name: "Include Browser proof" }),
+    ).toBeNull();
+    expect(listSteps).not.toHaveBeenCalled();
+    expect(listCaptures).not.toHaveBeenCalled();
+
+    // A read-only session is not offered the Pull request creation tool.
+    rerender(
+      <RemoteWorkspace
+        clients={{ ...clients, code: prCode, browserAutomation }}
+        connected
+        mode="code"
+        readOnly
+      />,
+    );
+    const readOnlyTools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    expect(within(readOnlyTools).queryByRole("button", { name: "Pull request" })).toBeNull();
+  });
+
+  it("keeps the paired Pull request draft intact when activeView refreshes without changing thread or checkout", async () => {
+    const { coordinator } = coordinatorFixture();
+    let observeCalls = 0;
+    const executeOperation = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.kind === "observe-pull-request") {
+        observeCalls += 1;
+        return { kind: "pull-request-review", state: "none" };
+      }
+      return {
+        kind: "git-observed",
+        operationId: command.operationId,
+        status: [],
+        head: { kind: "branch", name: "feature/paired-pr" },
+      };
+    });
+    const client = { executeOperation };
+    const controllerFor = (title: string) =>
+      ({
+        client,
+        activeView: {
+          thread: { ...coordinator, title, executionPolicy: "full-access" },
+          checkout: {
+            id: coordinator.checkoutId,
+            kind: "worktree",
+            head: { kind: "branch", name: "feature/paired-pr" },
+          },
+          extraRepositories: [],
+        },
+      }) as never;
+
+    const { rerender } = render(
+      <RemoteCodePullRequest controller={controllerFor("Initial title")} />,
+    );
+    const titleInput = (await screen.findByLabelText("Pull request title", undefined, {
+      timeout: 5_000,
+    })) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Keep this PR draft" } });
+
+    rerender(<RemoteCodePullRequest controller={controllerFor("Renamed elsewhere")} />);
+
+    expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe(
+      "Keep this PR draft",
+    );
+    expect(observeCalls).toBe(1);
   });
 
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {

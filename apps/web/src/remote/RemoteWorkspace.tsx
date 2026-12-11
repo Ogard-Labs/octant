@@ -25,6 +25,7 @@ import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import {
+  RemoteCodePullRequest,
   RemoteCodeReview,
   RemoteCodeSimulator,
   RemotePortForwardsPanel,
@@ -1080,6 +1081,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 [
                   ["files", "Files", listingClient !== undefined],
                   ["review", "Review", true],
+                  ["pull-request", "Pull request", !threadReadOnly],
                   [
                     "simulator",
                     "Simulator",
@@ -1173,6 +1175,21 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   key={activeThread.id}
                   {...(listingClient === undefined ? {} : { listingClient })}
                   {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}
+                  {...(deviceApprovals.operation === undefined
+                    ? {}
+                    : { requestApproval: deviceApprovals.operation })}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "pull-request" && !threadReadOnly && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Pull request">
+                {deviceApprovals.prompt}
+                <RemoteCodePullRequest
+                  controller={controller}
+                  key={activeThread.id}
+                  {...(browserClient === undefined
+                    ? {}
+                    : { browserAutomationClient: browserClient })}
                   {...(deviceApprovals.operation === undefined
                     ? {}
                     : { requestApproval: deviceApprovals.operation })}
