@@ -133,4 +133,34 @@ describe("a message waking a Work thread", () => {
     await h.settle();
     expect(h.started).toHaveLength(31);
   });
+
+  it("wakes a Work worker for its own coordinator by default, skips when coordinatorWakeOff is set, and skips Plan threads", async () => {
+    const h = harness();
+    // Worker with messageWake off still wakes for its own coordinator.
+    h.threads.set(B, idle({ messageWake: false, coordinatorThreadId: A }));
+    h.wake.onCommittedEvents([sent(A, B)]);
+    await h.settle();
+    expect(h.started).toHaveLength(1);
+    expect(h.started[0]?.threadId).toBe(B);
+
+    // Turning off Wake for coordinator prevents the wake.
+    h.threads.set(
+      B,
+      idle({ messageWake: false, coordinatorThreadId: A, coordinatorWakeOff: true }),
+    );
+    h.wake.onCommittedEvents([sent(A, B)]);
+    await h.settle();
+    expect(h.started).toHaveLength(1);
+
+    // A Plan thread is never woken by a message or a worker notice.
+    h.threads.set(B, idle({ messageWake: true, access: "plan" }));
+    h.wake.onCommittedEvents([sent(A, B)]);
+    await h.wake.wakeForWorkerNotice({
+      coordinatorThreadId: B,
+      workerThreadId: A,
+      state: "idle",
+    });
+    await h.settle();
+    expect(h.started).toHaveLength(1);
+  });
 });

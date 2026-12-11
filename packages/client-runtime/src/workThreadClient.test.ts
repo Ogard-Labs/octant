@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  decodeUtcTimestamp,
+  decodeWorkCoordinatorProposalId,
   decodeWorkThread,
   decodeWorkThreadCommandResult,
   decodeWorkThreadId,
   decodeProjectId,
+  type WorkCoordinatorView,
   type WorkThreadCommand,
 } from "@octant/contracts";
 import { WorkThreadClientFailure, createWorkThreadClient } from "./workThreadClient";
@@ -207,6 +210,99 @@ describe("createWorkThreadClient", () => {
       status: 401,
       message: "unauthorized",
     } satisfies Partial<WorkThreadClientFailure>);
+  });
+
+  it("reads and executes Work coordinator designation and proposal commands", async () => {
+    const proposalId = decodeWorkCoordinatorProposalId("21000000-0000-4000-8000-000000000099");
+    const ts = decodeUtcTimestamp("2026-12-11T12:00:00.000Z");
+    const view: WorkCoordinatorView = {
+      designation: {
+        kind: "designated",
+        projectId,
+        coordinatorThreadId: threadId,
+        designatedAt: ts,
+      },
+      designationVersion: 1 as never,
+      proposals: [],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(view), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status: "designated",
+            designation: view.designation,
+            designationVersion: 1,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status: "declined",
+            proposal: {
+              id: proposalId,
+              projectId,
+              coordinatorThreadId: threadId,
+              title: "Draft memo",
+              intent: "Draft the memo",
+              status: "declined",
+              proposedAt: ts,
+              resolvedAt: ts,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    const client = createWorkThreadClient({ baseUrl, fetch, windowCapability: capability });
+    if (
+      client.readCoordinator === undefined ||
+      client.executeCoordinator === undefined ||
+      client.executeCoordinatorProposal === undefined
+    ) {
+      throw new Error("expected coordinator methods on WorkThreadClient");
+    }
+
+    await expect(client.readCoordinator(projectId)).resolves.toEqual(view);
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      `${baseUrl}/api/work/coordinator/${projectId}`,
+      expect.objectContaining({ method: "GET" }),
+    );
+
+    await expect(
+      client.executeCoordinator({
+        kind: "designate-work-coordinator-thread",
+        projectId,
+        threadId,
+        expectedVersion: 0 as never,
+      }),
+    ).resolves.toMatchObject({ status: "designated" });
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      `${baseUrl}/api/work/coordinator/commands`,
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    await expect(
+      client.executeCoordinatorProposal({
+        kind: "decline-work-coordinator-proposal",
+        proposalId,
+        expectedVersion: 1 as never,
+      }),
+    ).resolves.toMatchObject({ status: "declined" });
+    expect(fetch).toHaveBeenNthCalledWith(
+      3,
+      `${baseUrl}/api/work/coordinator/proposals/commands`,
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });
 

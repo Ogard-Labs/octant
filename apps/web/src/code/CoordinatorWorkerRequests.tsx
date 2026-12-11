@@ -24,6 +24,7 @@ export interface CoordinatorWorker {
 export type CoordinatorWorkerRequestSource = Omit<PendingRequestRowsSource, "now">;
 
 const CODE_MODE = ["code"] as const;
+const WORK_MODE = ["work"] as const;
 
 /** The requests whose card names a permission; the rest ask a question. */
 const APPROVAL_KINDS: ReadonlySet<PendingRequest["kind"]> = new Set([
@@ -38,9 +39,13 @@ const APPROVAL_KINDS: ReadonlySet<PendingRequest["kind"]> = new Set([
  * A decision is the ask a finished worker turn closed with, not something the
  * worker waits on, so it stays in Needs you and the worker.
  */
-function isWorkerRequest(request: PendingRequest, workers: ReadonlyMap<string, string>): boolean {
+function isWorkerRequest(
+  request: PendingRequest,
+  workers: ReadonlyMap<string, string>,
+  mode: "code" | "work",
+): boolean {
   return (
-    request.mode === "code" && request.kind !== "decision" && workers.has(String(request.threadId))
+    request.mode === mode && request.kind !== "decision" && workers.has(String(request.threadId))
   );
 }
 
@@ -53,17 +58,19 @@ function isWorkerRequest(request: PendingRequest, workers: ReadonlyMap<string, s
  * the worker answers. The coordinator agent has no part in it.
  */
 export function CoordinatorWorkerRequests(props: {
+  readonly mode?: "code" | "work";
   readonly source: CoordinatorWorkerRequestSource;
   readonly workers: ReadonlyArray<CoordinatorWorker>;
   readonly onOpenWorker: (worker: CoordinatorWorker) => void;
 }) {
+  const mode = props.mode ?? "code";
   // The thread already says its host connection is lost; the region keeps the
   // request in view and offers no answer, as a child run's request does.
   const connectionLost = useContext(ThreadConnectionLostContext);
   const now = useMinuteTick().getTime();
   const source = useMemo<PendingRequestRowsSource>(
-    () => ({ ...props.source, modes: CODE_MODE, now }),
-    [props.source, now],
+    () => ({ ...props.source, modes: mode === "work" ? WORK_MODE : CODE_MODE, now }),
+    [props.source, mode, now],
   );
   const { rows, answer } = usePendingRequestRows(source);
   const [selected, setSelected] = useState<string>();
@@ -71,7 +78,7 @@ export function CoordinatorWorkerRequests(props: {
     () => new Map(props.workers.map((worker) => [worker.threadId, worker.title])),
     [props.workers],
   );
-  const waiting = (rows ?? []).filter((entry) => isWorkerRequest(entry.request, workers));
+  const waiting = (rows ?? []).filter((entry) => isWorkerRequest(entry.request, workers, mode));
   const entry =
     waiting.find((candidate) => pendingRequestKey(candidate.request) === selected) ?? waiting[0];
   if (entry === undefined) return null;
@@ -172,15 +179,17 @@ const LEFT_THE_LIST = "No longer waiting: answered elsewhere or its turn ended";
  * coordinator agent has no part in it.
  */
 export function CoordinatorWorkerAskRows(props: {
+  readonly mode?: "code" | "work";
   readonly source: CoordinatorWorkerRequestSource;
   readonly workers: ReadonlyArray<CoordinatorWorker>;
   readonly onOpenWorker: (worker: CoordinatorWorker) => void;
 }) {
+  const mode = props.mode ?? "code";
   const connectionLost = useContext(ThreadConnectionLostContext);
   const now = useMinuteTick().getTime();
   const source = useMemo<PendingRequestRowsSource>(
-    () => ({ ...props.source, modes: CODE_MODE, now }),
-    [props.source, now],
+    () => ({ ...props.source, modes: mode === "work" ? WORK_MODE : CODE_MODE, now }),
+    [props.source, mode, now],
   );
   const { rows, answer } = usePendingRequestRows(source);
   const workers = useMemo(
@@ -188,8 +197,8 @@ export function CoordinatorWorkerAskRows(props: {
     [props.workers],
   );
   const waiting = useMemo(
-    () => (rows ?? []).filter((entry) => isWorkerRequest(entry.request, workers)),
-    [rows, workers],
+    () => (rows ?? []).filter((entry) => isWorkerRequest(entry.request, workers, mode)),
+    [rows, workers, mode],
   );
   // Every worker request this view has shown, in arrival order, so one that
   // leaves the list keeps its row and can read how it left.

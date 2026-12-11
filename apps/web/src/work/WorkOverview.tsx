@@ -76,6 +76,8 @@ export interface WorkOverviewModel {
 }
 
 export interface WorkOverviewProps {
+  /** Work Project coordinator designation, workers, and pending proposals. */
+  readonly coordinator?: ReactNode;
   /** Authoritative research provenance surface, composed by the workspace. */
   readonly research?: ReactNode;
   readonly createStarterArtifactAvailable?: boolean;
@@ -383,6 +385,8 @@ export function WorkOverview(props: WorkOverviewProps) {
           );
         })}
       </div>
+
+      {props.coordinator}
 
       {props.research}
 

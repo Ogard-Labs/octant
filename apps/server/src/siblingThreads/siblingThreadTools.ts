@@ -1071,6 +1071,13 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
 };
 
+const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
+
+function helpLineFor(operation: ThreadsToolOperation, mode: "code" | "work" | "chat"): string {
+  if (operation === "start" && mode === "work") return WORK_START_HELP_LINE;
+  return HELP_LINES[operation];
+}
+
 /**
  * The threads tool's definition for one turn: its enum and its description
  * name exactly the operations this turn is offered, so a model never meets an
@@ -1080,6 +1087,7 @@ export function threadsToolDefinition(
   operations: ReadonlyArray<ThreadsToolOperation>,
   /** Navigator's conversation follows the person's work in every Project, not one. */
   view: "project" | "host" = "project",
+  mode: "code" | "work" | "chat" = "code",
 ): ProviderToolDefinition {
   const offers = new Set(operations);
   const reading = offers.has("read");
@@ -1130,7 +1138,7 @@ export function threadsToolDefinition(
             : []),
           ...operations
             .filter((operation) => operation !== "help")
-            .map((operation) => HELP_LINES[operation]),
+            .map((operation) => helpLineFor(operation, mode)),
           ...(reading ? ["list and read mark this thread as having read outside content."] : []),
           offers.has("start")
             ? "Nothing here steers, completes, or stops another thread."
@@ -1185,75 +1193,112 @@ export function threadsToolDefinition(
             }
           : {}),
         ...(offers.has("start")
-          ? {
-              title: {
-                type: "string",
-                maxLength: MAX_COORDINATOR_WORKER_TITLE_LENGTH,
-                description: "For start: the worker thread's title.",
-              },
-              prompt: {
-                type: "string",
-                maxLength: MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
-                description: "For start: the worker's first message.",
-              },
-              task: {
-                type: "string",
-                enum: ["small-fix", "feature", "ui", "tests", "docs", "review"],
-                description: "For start: the kind of work; required when the turn has a role card.",
-              },
-              size: {
-                type: "string",
-                enum: ["quick", "normal", "hard"],
-                description:
-                  "For start: how hard the work is (Quick edit, Builder, Hard problems); required with a role card.",
-              },
-              retries: {
-                type: "string",
-                description: "For start: the reference of your worker this one retries.",
-              },
-              reviews: {
-                type: "string",
-                description: "For start: the reference of your worker a review reviews.",
-              },
-              risk: {
-                type: "string",
-                enum: ["high"],
-                description: "For start: a review that should use the top tier.",
-              },
-              role: {
-                type: "string",
-                enum: ["quick-edit", "builder", "hard-problems", "reviewer"],
-                description: "For start: overrides the role size picks; needs why.",
-              },
-              model: {
-                type: "string",
-                description: "For start: a handle from the role card (b1, b2, ...); needs why.",
-              },
-              needsImages: {
-                type: "boolean",
-                description: "For start: the work needs reading screenshots or design files.",
-              },
-              why: {
-                type: "string",
-                maxLength: MAX_COORDINATOR_START_WHY_LENGTH,
-                description: "For start: why you override the role or model.",
-              },
-              providerInstanceId: {
-                type: "string",
-                description:
-                  "For start, only without a role card: a provider instance; omit to use yours.",
-              },
-              modelId: {
-                type: "string",
-                description:
-                  "For start, only without a role card: a model of that provider; omit to use yours.",
-              },
-              level: {
-                type: "string",
-                enum: ["approval-gated", "auto-accept-edits", "full-access"],
-                description: "For start: the worker's guardrail level; omit to use yours.",
-              },
-            }
+          ? mode === "work"
+            ? {
+                title: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_WORKER_TITLE_LENGTH,
+                  description: "For start: the worker thread's title.",
+                },
+                prompt: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
+                  description: "For start: the worker's first message.",
+                },
+                rationale: {
+                  type: "string",
+                  maxLength: 1_024,
+                  description: "For start: brief rationale shown when proposed for approval.",
+                },
+                workingDirectory: {
+                  type: "string",
+                  description:
+                    "For start: optional relative subfolder inside this Work Project's folder.",
+                },
+                providerInstanceId: {
+                  type: "string",
+                  description: "For start: optional provider instance; omit to use yours.",
+                },
+                modelId: {
+                  type: "string",
+                  description: "For start: optional model of that provider; omit to use yours.",
+                },
+                level: {
+                  type: "string",
+                  enum: ["ask-first", "auto-accept-edits", "auto", "full-access"],
+                  description: "For start: the worker's guardrail level; omit to use yours.",
+                },
+              }
+            : {
+                title: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_WORKER_TITLE_LENGTH,
+                  description: "For start: the worker thread's title.",
+                },
+                prompt: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
+                  description: "For start: the worker's first message.",
+                },
+                task: {
+                  type: "string",
+                  enum: ["small-fix", "feature", "ui", "tests", "docs", "review"],
+                  description:
+                    "For start: the kind of work; required when the turn has a role card.",
+                },
+                size: {
+                  type: "string",
+                  enum: ["quick", "normal", "hard"],
+                  description:
+                    "For start: how hard the work is (Quick edit, Builder, Hard problems); required with a role card.",
+                },
+                retries: {
+                  type: "string",
+                  description: "For start: the reference of your worker this one retries.",
+                },
+                reviews: {
+                  type: "string",
+                  description: "For start: the reference of your worker a review reviews.",
+                },
+                risk: {
+                  type: "string",
+                  enum: ["high"],
+                  description: "For start: a review that should use the top tier.",
+                },
+                role: {
+                  type: "string",
+                  enum: ["quick-edit", "builder", "hard-problems", "reviewer"],
+                  description: "For start: overrides the role size picks; needs why.",
+                },
+                model: {
+                  type: "string",
+                  description: "For start: a handle from the role card (b1, b2, ...); needs why.",
+                },
+                needsImages: {
+                  type: "boolean",
+                  description: "For start: the work needs reading screenshots or design files.",
+                },
+                why: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_START_WHY_LENGTH,
+                  description: "For start: why you override the role or model.",
+                },
+                providerInstanceId: {
+                  type: "string",
+                  description:
+                    "For start, only without a role card: a provider instance; omit to use yours.",
+                },
+                modelId: {
+                  type: "string",
+                  description:
+                    "For start, only without a role card: a model of that provider; omit to use yours.",
+                },
+                level: {
+                  type: "string",
+                  enum: ["approval-gated", "auto-accept-edits", "full-access"],
+                  description: "For start: the worker's guardrail level; omit to use yours.",
+                },
+              }
           : {}),
         ...(offers.has("move-to-worktree")
           ? {
@@ -1507,7 +1552,9 @@ export function createThreadsTools(input: {
     input.planner?.isPlannerThread(decodeCodeThreadId(String(callerThreadId))) === true;
   /** The caller's stored level while it is a coordinator, re-read on every call. */
   const coordinatorLevel = () =>
-    input.mode === "code" ? input.coordinator?.levelOf(String(callerThreadId)) : undefined;
+    input.mode === "code" || input.mode === "work"
+      ? input.coordinator?.levelOf(String(callerThreadId))
+      : undefined;
   const offeredNow = () => {
     const level = coordinatorLevel();
     return threadsToolOperations({
@@ -1592,7 +1639,13 @@ export function createThreadsTools(input: {
     definitions:
       operations.length === 0
         ? []
-        : [threadsToolDefinition(operations, input.hostConversation === true ? "host" : "project")],
+        : [
+            threadsToolDefinition(
+              operations,
+              input.hostConversation === true ? "host" : "project",
+              input.mode,
+            ),
+          ],
     execute: async ({ name, inputJson, signal, toolCallId }) => {
       if (signal?.aborted === true) return policy(CANCELLED);
       let raw: unknown;
@@ -2209,7 +2262,7 @@ export function createThreadsTools(input: {
         // The role is re-read on every call, so Stop coordinating takes
         // effect mid-turn.
         if (
-          input.mode !== "code" ||
+          (input.mode !== "code" && input.mode !== "work") ||
           input.coordinator === undefined ||
           coordinatorLevel() === undefined
         ) {
@@ -2586,7 +2639,9 @@ export function createThreadsTools(input: {
     },
   };
   return withToolFamilyHelp(tools, {
-    [SIBLING_THREADS_TOOL_NAME]: operations.map((operation) => HELP_LINES[operation]).join(" "),
+    [SIBLING_THREADS_TOOL_NAME]: operations
+      .map((operation) => helpLineFor(operation, input.mode))
+      .join(" "),
   });
 }
 

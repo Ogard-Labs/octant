@@ -93,14 +93,23 @@ unanswered request until the person answers it.
   arrives** switch. The planner's `board` read and board offers keep working;
   since the board leaves coordinators out, that read no longer lists the
   planner's own card.
-- **Code only.** A Work thread may message a sibling (maintainer request,
-  2026-11-12), a Work turn carries the messages left for it, and a message
-  wakes an idle Work thread whose **Wake when a message arrives** switch is
-  on, under the same bounds as Code (maintainer decision, 2026-11-13;
-  [Architecture: modes](../architecture.md#modes-chat-work-and-code)). That
-  removes what kept a Work coordinator from hearing back while idle. The
-  role itself (`start`, the roster, Strict's read-only gate, state notices) is
-  still Code's: Work coordinators are not built.
+- **Code and Work.** Both Code Projects and Work Projects support coordinator
+  threads while preserving strict mode and Project boundaries
+  ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
+  Project allows multiple coordinators (up to Settings › Limits › Coordinators
+  per Project) with Code worktree/checkout and model-role options. A Work
+  Project allows one designated coordinator thread at a time (person-designated
+  or cleared on the Project overview), coordinating sibling Work threads only
+  inside that Work Project's confined folder(s) — never converting thread kinds
+  (`Work` ↔ `Code`) and never acquiring Code Git/worktree or pull-request
+  authority. A Work coordinator below Full access always creates pending worker
+  proposals that have no side effects until a person approves them (with
+  idempotent creation identity); at Full access it follows the same
+  server-enforced start setting (`start-without-asking` vs
+  `propose-for-approval`), access ceiling, open-worker and hourly bounds,
+  outside-content taint cap, Strict read-only coordinator turn gate, roster
+  context, state notices, and worker wake policy (`Wake for coordinator`) as
+  Code.
 
 Rationale: a role on an existing thread, rather than a fourth thread kind, keeps
 the mode's authority and the thread's posture exactly as they were, which
@@ -876,8 +885,8 @@ a worker whose model cannot read one
 
 - A coordinator cannot stop, steer mid-turn, complete, settle, archive, or
   delete a worker; it has `send`, and the person has the ordinary controls.
-- Coordinators in Work, coordinators across a hub's members, and phone or CLI
-  surfaces for the role or the start setting.
+- Coordinators across a hub's members, and phone or CLI surfaces for the role
+  or the start setting.
 - A Canvas that collects a person's choice and returns it to the thread; inline
   questionnaires through `ask-user` cover choices in the thread.
 

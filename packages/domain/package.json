@@ -94,6 +94,7 @@
     "./model-context-window": "./src/modelContextWindow.ts",
     "./diagnostics-policy": "./src/diagnosticsPolicy.ts",
     "./work-confinement-policy": "./src/workConfinementPolicy.ts",
+    "./work-coordinator-policy": "./src/workCoordinatorPolicy.ts",
     "./work-delivery-policy": "./src/workDeliveryPolicy.ts",
     "./work-promotion-policy": "./src/workPromotionPolicy.ts",
     "./work-project-status-policy": "./src/workProjectStatusPolicy.ts",

@@ -145,6 +145,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     WorkWiring,
     | "observeWorkThreadRuntime"
     | "workflowService"
+    | "workCoordinatorService"
     | "workThreadService"
     | "workThreadServiceWithWorkflows"
   > &
@@ -186,6 +187,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     routeCodeService,
     windowAuthorityStore,
     workArtifactProjection,
+    workCoordinatorService,
     workflowService,
     workProjectStatusReader,
     workRequestService,
@@ -725,6 +727,12 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       navigation: (windowId) => workThreadServiceWithWorkflows.navigation(windowId),
       execute: (windowId, command, context) =>
         workThreadServiceWithWorkflows.execute(windowId, command, context),
+      readCoordinator: (windowId, projectId) =>
+        workCoordinatorService.readView(windowId, projectId),
+      executeCoordinator: (windowId, command, actor) =>
+        workCoordinatorService.execute(windowId, command, actor),
+      executeCoordinatorProposal: (windowId, command, actor) =>
+        workCoordinatorService.resolveProposal(windowId, command, actor),
       searchTranscript: (windowId, query) => workThreadService.searchTranscript(windowId, query),
       queryBoard: async (windowId, query) => {
         const bootstrap = await workThreadServiceWithWorkflows.bootstrap(windowId);

@@ -136,6 +136,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   ...[
     "/api/chat/commands",
     "/api/work/threads/commands",
+    "/api/work/coordinator/commands",
+    "/api/work/coordinator/proposals/commands",
     "/api/work/turns",
     "/api/work/turns/cancel",
     "/api/work/turns/rewind",
@@ -154,6 +156,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/turns/transcript/:id",
     "/api/work/turns/window/:id",
     "/api/work/turns/stream/:id",
+    "/api/work/coordinator/:id",
     "/api/code/content/:id",
     "/api/chat/attachments/:id",
   ].map((path) => ({ method: "GET" as const, path })),

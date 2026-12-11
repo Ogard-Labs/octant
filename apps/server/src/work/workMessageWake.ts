@@ -1,7 +1,9 @@
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
+  type CoordinatorWorkerState,
   type EventEnvelope,
+  type WorkAccess,
 } from "@octant/contracts";
 import { decideMessageWake, type MessageWakeDefaults } from "@octant/domain";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
@@ -14,6 +16,12 @@ export interface WorkMessageWakeThread {
   /** The thread's Wake when a message arrives switch. */
   readonly messageWake: boolean;
   readonly completed: boolean;
+  /** The thread's Work access level; Plan threads are never woken. */
+  readonly access?: WorkAccess;
+  /** Present on a Work worker: the coordinator thread that started it. */
+  readonly coordinatorThreadId?: string;
+  /** Present when a person turned off Wake for coordinator on a Work worker. */
+  readonly coordinatorWakeOff?: boolean;
 }
 
 export interface WorkMessageWakePorts {
@@ -82,6 +90,50 @@ export class WorkMessageWake {
     }
   }
 
+  /**
+   * Wakes an idle Work coordinator when one of its workers settles, waits for
+   * the person, or finishes, under the exact same wake bounds and hop tracking.
+   */
+  async wakeForWorkerNotice(input: {
+    readonly coordinatorThreadId: string;
+    readonly workerThreadId: string;
+    readonly state: CoordinatorWorkerState;
+  }): Promise<void> {
+    const recipient = this.#ports.readThread(input.coordinatorThreadId);
+    if (recipient === undefined) return;
+    const now = this.#ports.now();
+    const hop = this.#hopFrom(input.workerThreadId);
+    const decision = decideMessageWake({
+      recipient: {
+        messageWake: recipient.messageWake,
+        coordinatorThreadId: undefined,
+        coordinatorWakeOff: false,
+        idle:
+          recipient.lifecycle === "active" &&
+          !recipient.completed &&
+          recipient.access !== "plan" &&
+          !this.#ports.turnActive(input.coordinatorThreadId),
+      },
+      senderThreadId: input.workerThreadId,
+      hop,
+      wakeTurnRunning: false,
+      wakeTurnsInLastHour: this.#ports.counts.wakesSince(input.coordinatorThreadId, now - HOUR_MS),
+      defaults: this.#ports.messageWakeDefaults?.(),
+    });
+    if (decision.status !== "wake") return;
+    this.#ports.counts.recordWake(input.coordinatorThreadId, now);
+    const turn = await this.#ports.startHostTurn(
+      input.coordinatorThreadId,
+      `Octant started this turn because worker thread ${input.workerThreadId} became ${input.state}.`,
+    );
+    if (turn.status === "started") {
+      this.#ports.counts.recordHostTurn(input.coordinatorThreadId, {
+        operationId: turn.turnId,
+        hop,
+      });
+    }
+  }
+
   async #maybeWake(recipientId: string, senderId: string): Promise<void> {
     const recipient = this.#ports.readThread(recipientId);
     if (recipient === undefined) return;
@@ -90,12 +142,12 @@ export class WorkMessageWake {
     const decision = decideMessageWake({
       recipient: {
         messageWake: recipient.messageWake,
-        // Work has no coordinators, so nothing wakes a thread without its switch.
-        coordinatorThreadId: undefined,
-        coordinatorWakeOff: false,
+        coordinatorThreadId: recipient.coordinatorThreadId,
+        coordinatorWakeOff: recipient.coordinatorWakeOff === true,
         idle:
           recipient.lifecycle === "active" &&
           !recipient.completed &&
+          recipient.access !== "plan" &&
           !this.#ports.turnActive(recipientId),
       },
       senderThreadId: senderId,
