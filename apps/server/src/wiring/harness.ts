@@ -158,7 +158,9 @@ import {
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { CloudMachineService } from "../cloudMachines/cloudMachineService";
 import { createCloudMachineCredentialHandles } from "../cloudMachines/cloudMachineHttpsPort";
+import { cloudMachinePluginTargets } from "../cloudMachines/cloudMachinePluginTargets";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
+import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
@@ -206,6 +208,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkspaceWiring, "contextHarness" | "goalService"> &
   Pick<
     ProvidersWiring,
+    | "cloudMachineWorkerOptions"
     | "configuredDriverOptions"
     | "effectiveSkills"
     | "extensionApiService"
@@ -258,6 +261,7 @@ export function wireHarness(deps: HarnessDependencies) {
     safeNetworkStore,
     agentRunInteractions,
     cloudMachineServers,
+    cloudMachineWorkerOptions,
     serverAttachmentCleanup,
     serverConnection,
     serverProjectStore,
@@ -436,25 +440,41 @@ export function wireHarness(deps: HarnessDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     now: Date.now,
-    targets: () =>
-      boatCloudMachineTarget === undefined
-        ? []
-        : offeredCloudMachineTargets([
-            {
-              targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
-              displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
-              facts: {
-                installed: true,
-                trusted: true,
-                enabled: isFirstPartyIntegrationEffective(
-                  extensionApiService.snapshot(),
-                  BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
-                  { missingRow: "effective" },
-                ),
+    targets: () => {
+      if (cloudMachineHandles === undefined) return [];
+      const bundled =
+        boatCloudMachineTarget === undefined
+          ? []
+          : [
+              {
+                targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+                displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+                facts: {
+                  installed: true,
+                  trusted: true,
+                  enabled: isFirstPartyIntegrationEffective(
+                    extensionApiService.snapshot(),
+                    BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+                    { missingRow: "effective" },
+                  ),
+                },
+                target: boatCloudMachineTarget,
               },
-              target: boatCloudMachineTarget,
-            },
-          ]),
+            ];
+      const appVersion = options.version ?? "0.0.0-dev";
+      const plugins = cloudMachinePluginTargets({
+        worker: cloudMachineWorkerOptions,
+        handles: cloudMachineHandles,
+        snapshot: () => extensionApiService.snapshot(),
+        compatibility: (packageState) =>
+          isExtensionCompatibilityCompatible(
+            packageState.compatibility,
+            appVersion,
+            cloudMachineWorkerOptions.platform,
+          ),
+      });
+      return offeredCloudMachineTargets([...bundled, ...plugins]);
+    },
     credentialHandle: async (input) => cloudMachineHandles?.issue(input),
     ...(cloudMachineHandles === undefined
       ? {}

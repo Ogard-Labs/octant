@@ -1314,4 +1314,134 @@ describe("machines in the person's cloud account", () => {
     },
     30_000,
   );
+
+  it("wakes a suspended machine when the person opens its Project, deduplicates concurrent wakes, and refuses non-person principals", async () => {
+    const journal = openJournal();
+    let resumeStarted!: () => void;
+    const resumeReached = new Promise<void>((resolve) => {
+      resumeStarted = resolve;
+    });
+    let releaseResume: (() => void) | undefined;
+    let resumeCalls = 0;
+    const base = fakeCloudMachineTarget();
+    const target: CloudMachineTarget = {
+      ...base.target,
+      resume: async (input) => {
+        resumeCalls += 1;
+        resumeStarted();
+        await new Promise<void>((resolve) => {
+          releaseResume = resolve;
+        });
+        return base.target.resume(input);
+      },
+    };
+    const { machines } = host(journal, target);
+    const created = await machines.create({ ...createInput, principal: "local-window" });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected bound machine");
+    }
+    const machineId = String(created.machine.id);
+    const projectId = String(created.machine.projectId);
+
+    // Already running: waking is an idempotent no-op without calling the provider.
+    expect(await machines.wakeForProject({ projectId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+      machine: { state: "running" },
+    });
+    expect(resumeCalls).toBe(0);
+
+    await machines.suspend({ machineId, principal: "local-window" });
+
+    // Non-person principals are refused before the target is asked.
+    for (const principal of ["agent", "routine", "remote-device"] as const) {
+      expect(await machines.wakeForProject({ projectId, principal })).toEqual({
+        kind: "refused",
+        reason: "needs-person",
+      });
+    }
+    expect(resumeCalls).toBe(0);
+
+    // Two panes opening the same suspended Project share one provider resume call.
+    const first = machines.wakeForProject({ projectId, principal: "local-window" });
+    await resumeReached;
+    const second = machines.wakeForProject({
+      projectId,
+      principal: {
+        kind: "person-paired-device",
+        deviceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        sessionId: "ssssssss-ssss-4sss-8sss-ssssssssssss",
+        credentialGeneration: 1,
+        actor: person,
+      },
+    });
+    // An agent still cannot join an in-flight person wake.
+    expect(await machines.wakeForProject({ projectId, principal: "agent" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    releaseResume?.();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(resumeCalls).toBe(1);
+    expect(firstResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(secondResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(
+      machines.suspendedRefusal({ alias: "build.machines.test", user: "build" }),
+    ).toBeUndefined();
+
+    // Unbound or unknown Project is refused honestly.
+    expect(
+      await machines.wakeForProject({
+        projectId: "99999999-9999-4999-8999-999999999999",
+        principal: "local-window",
+      }),
+    ).toEqual({ kind: "refused", reason: "machine-not-found" });
+  });
+
+  it("wakes a suspended Project through /api/cloud-machines for a local window and refuses restricted devices", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget();
+    const { machines } = host(journal, fake.target);
+    const created = await machines.create({ ...createInput, principal: "local-window" });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected bound machine");
+    }
+    await machines.suspend({ machineId: String(created.machine.id), principal: "local-window" });
+    const windowId = decodeWindowId("00000000-0000-4000-8000-000000000936");
+    const capability = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA";
+    const windows = new WindowAuthorityStore();
+    windows.register({ windowId, capability, now: 0 });
+    const route = createCloudMachineRouteHandler({
+      service: machines,
+      windowAuthorityStore: windows,
+      now: () => 1,
+    });
+    const body = JSON.stringify({
+      kind: "wake-cloud-machine-for-project",
+      projectId: created.machine.projectId,
+    });
+
+    const remote = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
+    bindPrincipalRouteContext(remote, {
+      principal: {
+        kind: "remote-device",
+        deviceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      } as never,
+      scopeId: windowId,
+    });
+    expect((await route(remote))?.status).toBe(403);
+    expect(machines.machineForProject(String(created.machine.projectId))?.state).toBe("suspended");
+
+    const local = await route(
+      new Request("http://127.0.0.1/api/cloud-machines", {
+        method: "POST",
+        body,
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+    expect(local?.status).toBe(200);
+    expect(await local?.json()).toMatchObject({
+      kind: "cloud-machines-updated",
+      view: { machines: [{ state: "running" }] },
+    });
+  });
 });
