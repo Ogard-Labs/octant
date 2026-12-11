@@ -18,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type ReactNode,
 } from "react";
 import type { CodeController } from "../code/useCodeController";
@@ -25,9 +26,15 @@ import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
 import { BrowserDownloadsPanel } from "../browser/BrowserDownloadsPanel";
+import type {
+  ActivePortForward,
+  RemoteForwardCloseOutcome,
+  RemoteForwardListOutcome,
+} from "../home/runningServices";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
 import { X } from "../ui/icons";
 import { dockTabIds } from "../dockModules/workspaceDockTab";
 import type { DeviceApprovals } from "./deviceApprovals";
@@ -49,7 +56,18 @@ const CodeTerminalPane = lazy(() =>
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
 /** The tools a thread opens beside its conversation in a paired browser. */
-export type RemoteThreadTool = "files" | "review" | "simulator" | "browser" | "terminal";
+export type RemoteThreadTool = "files" | "review" | "simulator" | "browser" | "terminal" | "ports";
+
+export interface RemoteThreadPortForwards {
+  readonly open: (
+    port: number,
+  ) => Promise<
+    | { readonly kind: "opened"; readonly port: number }
+    | { readonly kind: "refused"; readonly message: string }
+  >;
+  readonly list: () => Promise<RemoteForwardListOutcome>;
+  readonly close: (forwardId: string) => Promise<RemoteForwardCloseOutcome>;
+}
 
 /**
  * One tool beside a thread's conversation in a paired browser: a titled
@@ -446,5 +464,121 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         scope={{ checkoutId: view.checkout.id, threadId: view.thread.id }}
       />
     </Suspense>
+  );
+}
+
+/**
+ * Loopback port-forward grants on the paired computer for a Full-access thread:
+ * list active grants, open a loopback port grant, and stop any active grant.
+ */
+export function RemotePortForwardsPanel(props: {
+  readonly hostName: string;
+  readonly portForwards: RemoteThreadPortForwards;
+}) {
+  const { portForwards } = props;
+  const [forwards, setForwards] = useState<ReadonlyArray<ActivePortForward>>([]);
+  const [portInput, setPortInput] = useState("");
+  const [busy, setBusy] = useState<string>();
+  const [message, setMessage] = useState<string>();
+
+  const refresh = useCallback(async () => {
+    const listed = await portForwards.list();
+    if (listed.kind === "listed") {
+      setForwards(listed.forwards);
+    } else {
+      setMessage(listed.message);
+    }
+  }, [portForwards]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const openPort = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = Number(portInput.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {
+      setMessage("Enter a port between 1 and 65535.");
+      return;
+    }
+    setBusy("open");
+    setMessage(undefined);
+    try {
+      const outcome = await portForwards.open(parsed);
+      if (outcome.kind === "refused") {
+        setMessage(outcome.message);
+      } else {
+        setPortInput("");
+        setMessage(
+          `Opened a port forward for loopback port ${String(outcome.port)} on ${props.hostName}.`,
+        );
+        await refresh();
+      }
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const stopForward = async (forwardId: string) => {
+    setBusy(`close:${forwardId}`);
+    setMessage(undefined);
+    try {
+      const outcome = await portForwards.close(forwardId);
+      if (outcome.kind === "refused") {
+        setMessage(outcome.message);
+      } else {
+        setForwards((current) => current.filter((item) => item.forwardId !== forwardId));
+        setMessage("Stopped port forward.");
+      }
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  return (
+    <div className="local-servers__forwards">
+      <form className="local-servers__row" noValidate onSubmit={(event) => void openPort(event)}>
+        <OctantInput
+          aria-label={`Loopback port on ${props.hostName}`}
+          disabled={busy !== undefined}
+          inputMode="numeric"
+          onChange={(event) => setPortInput(event.target.value)}
+          placeholder="Loopback port (1–65535)"
+          value={portInput}
+        />
+        <OctantButton disabled={busy !== undefined} size="sm" type="submit" variant="ghost">
+          {busy === "open" ? "Forwarding…" : "Forward port"}
+        </OctantButton>
+      </form>
+      {forwards.length === 0 ? (
+        <p className="local-servers__state">No active port forwards on {props.hostName}.</p>
+      ) : (
+        <ul
+          aria-label={`Active port forwards on ${props.hostName}`}
+          className="local-servers__list"
+        >
+          {forwards.map((forward) => (
+            <li className="local-servers__row" key={forward.forwardId}>
+              <span>{`Port ${String(forward.remotePort)} on ${props.hostName}`}</span>
+              <OctantButton
+                aria-label={`Stop forwarding port ${String(forward.remotePort)}`}
+                disabled={busy !== undefined}
+                onClick={() => void stopForward(forward.forwardId)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {busy === `close:${forward.forwardId}` ? "Stopping…" : "Stop forward"}
+              </OctantButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {message === undefined ? null : (
+        <p className="local-servers__state" role="status">
+          {message}
+        </p>
+      )}
+    </div>
   );
 }

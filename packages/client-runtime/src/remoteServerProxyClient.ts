@@ -16,9 +16,12 @@
 
 import {
   decodeHostAnswer,
+  RemotePortForwardCloseResult,
+  RemotePortForwardListResult,
   RemotePortForwardResult,
   RemoteServerGrantResult,
   type RemotePortForward,
+  type RemotePortForwardListItem,
   type RemoteServerGrant,
   type RemoteServerGrantRefusalReason,
   type RemoteServerGrantSource,
@@ -35,7 +38,9 @@ const PROXY_SESSION_COOKIE = "__Secure-octant-server-proxy-session";
 const PROXY_ROUTE_PREFIX = "/api/server-proxy/";
 const GRANTS_PATH = "/api/server-proxy/grants";
 const FORWARDS_PATH = "/api/server-proxy/forwards";
+const FORWARDS_CLOSE_PATH = "/api/server-proxy/forwards/close";
 const GRANT_ID_PATTERN = /^rsg_[0-9a-f]{64}$/;
+const FORWARD_ID_PATTERN = /^rpf_[0-9a-f]{64}$/;
 const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 const METHOD_PATTERN = /^[A-Z][A-Z0-9-]{0,15}$/;
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
@@ -121,6 +126,23 @@ export type RemoteServerProxyAdoption =
       readonly message: string;
     };
 
+export type RemotePortForwardListing =
+  | { readonly status: "listed"; readonly forwards: ReadonlyArray<RemotePortForwardListItem> }
+  | {
+      readonly status: "refused";
+      readonly reason: RemoteServerProxyRefusalReason;
+      readonly message: string;
+    };
+
+export type RemotePortForwardClosing =
+  | { readonly status: "closed"; readonly forwardId: string }
+  | { readonly status: "not-found"; readonly forwardId: string }
+  | {
+      readonly status: "refused";
+      readonly reason: RemoteServerProxyRefusalReason | "invalid-forward";
+      readonly message: string;
+    };
+
 export interface RemoteServerProxyClient {
   /** Asks the host for a grant to one listed server, minting a proxy session first when needed. */
   readonly openGrant: (
@@ -137,6 +159,13 @@ export interface RemoteServerProxyClient {
     target: number | RemoteServerGrantSource,
     signal?: AbortSignal,
   ) => Promise<RemotePortForwardOpening>;
+  /** Lists active port forwards belonging to this device's current proxy session. */
+  readonly listForwards: (signal?: AbortSignal) => Promise<RemotePortForwardListing>;
+  /** Stops one active port forward belonging to this device's current proxy session. */
+  readonly closeForward: (
+    forwardId: string,
+    signal?: AbortSignal,
+  ) => Promise<RemotePortForwardClosing>;
   /**
    * Registers a server-Project preview grant minted by `/api/server-project-preview`
    * under this client's proxy session so the forwarder can sign its requests.
@@ -231,11 +260,12 @@ export function createRemoteServerProxyClient(
   };
 
   /**
-   * Posts one signed request to a proxy route and decodes the host's answer.
+   * Sends one signed request to a proxy route and decodes the host's answer.
    * A session the host has forgotten (idle expiry, a host restart) answers
    * 401 once; a fresh one is minted and the request asked again, once.
    */
   const askHost = async <T>(
+    method: "GET" | "POST",
     path: string,
     payload: unknown,
     decode: (value: unknown) => T,
@@ -257,14 +287,15 @@ export function createRemoteServerProxyClient(
           ? revoked()
           : unreachable();
       }
-      const body = new TextEncoder().encode(JSON.stringify(payload));
+      const body =
+        method === "GET" ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(payload));
       let response: Response;
       try {
-        const headers = await signedHeaders(current.facts, "POST", path, await sha256Hex(body));
+        const headers = await signedHeaders(current.facts, method, path, await sha256Hex(body));
         response = await fetch(new URL(path, current.facts.origin).toString(), {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          body,
+          method,
+          headers: method === "GET" ? headers : { ...headers, "content-type": "application/json" },
+          ...(method === "GET" ? {} : { body }),
           credentials: "include",
           ...(signal === undefined ? {} : { signal }),
         });
@@ -276,6 +307,7 @@ export function createRemoteServerProxyClient(
         if ((await reasonCode(response)) !== undefined || attempt === 1) return revoked();
         continue;
       }
+      if (response.status === 403) return revoked();
       if (response.status === 429 || response.status === 503) return busy();
       if (!response.ok) return unreachable();
       try {
@@ -292,6 +324,7 @@ export function createRemoteServerProxyClient(
     signal?: AbortSignal,
   ): Promise<RemoteServerProxyOpening> => {
     const answer = await askHost(
+      "POST",
       GRANTS_PATH,
       { kind: "open-remote-server-grant", requestId: randomUuid(), source },
       decodeHostAnswer(RemoteServerGrantResult),
@@ -311,6 +344,7 @@ export function createRemoteServerProxyClient(
     signal?: AbortSignal,
   ): Promise<RemotePortForwardOpening> => {
     const answer = await askHost(
+      "POST",
       FORWARDS_PATH,
       typeof target === "number"
         ? { kind: "open-remote-port-forward", requestId: randomUuid(), port: target }
@@ -325,6 +359,47 @@ export function createRemoteServerProxyClient(
     }
     answer.session.forwards.add(String(result.forward.forwardId));
     return { status: "opened", forward: result.forward };
+  };
+
+  const listForwards = async (signal?: AbortSignal): Promise<RemotePortForwardListing> => {
+    const answer = await askHost(
+      "GET",
+      FORWARDS_PATH,
+      undefined,
+      decodeHostAnswer(RemotePortForwardListResult),
+      signal,
+    );
+    if (answer.status === "refused") return answer;
+    for (const forward of answer.result.forwards) {
+      answer.session.forwards.add(String(forward.forwardId));
+    }
+    return { status: "listed", forwards: answer.result.forwards };
+  };
+
+  const closeForward = async (
+    forwardId: string,
+    signal?: AbortSignal,
+  ): Promise<RemotePortForwardClosing> => {
+    if (!FORWARD_ID_PATTERN.test(forwardId)) {
+      return {
+        status: "refused",
+        reason: "invalid-forward",
+        message: "That port forward identifier is invalid.",
+      };
+    }
+    const answer = await askHost(
+      "POST",
+      FORWARDS_CLOSE_PATH,
+      { kind: "close-remote-port-forward", forwardId },
+      decodeHostAnswer(RemotePortForwardCloseResult),
+      signal,
+    );
+    if (answer.status === "refused") return answer;
+    answer.session.forwards.delete(forwardId);
+    if (answer.result.kind === "remote-port-forward-not-found") {
+      return { status: "not-found", forwardId };
+    }
+    return { status: "closed", forwardId };
   };
 
   const signRelayRequest = async (
@@ -396,6 +471,8 @@ export function createRemoteServerProxyClient(
   return {
     openGrant,
     openForward,
+    listForwards,
+    closeForward,
     adoptGrant,
     signRelayRequest,
     forget: () => {

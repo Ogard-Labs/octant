@@ -1,4 +1,7 @@
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
+import type { ThreadPlanAggregate } from "@octant/domain";
+import { PlanService } from "../plan/planService";
+import { PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
@@ -9784,6 +9787,364 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("proposes a structured ThreadPlan via octant_propose_plan in Plan, handles Request changes feedback, and enforces person-only approval to leave Plan", async () => {
+    const planRows = new Map<string, ThreadPlanAggregate>();
+    let planTick = 0;
+    const planService = new PlanService({
+      store: {
+        read: (id) => planRows.get(id) ?? { plan: null, history: [] },
+        write: (id, aggregate) => {
+          planRows.set(id, aggregate);
+        },
+      },
+      clock: () => `2026-12-11T14:00:${String(planTick++).padStart(2, "0")}.000Z`,
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const changeThreadLevel = vi.fn(async () => true);
+    const onPlanApproved = vi.fn(async () => undefined);
+    const recordDeclineReason = vi.fn();
+    let allowWindow = false;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      supportsAppManagedTools: true,
+      changeThreadLevel,
+      onPlanApproved,
+      recordDeclineReason,
+      resolveStrict: () => false,
+      actsAsPerson: () => allowWindow,
+    });
+    // Even if planReturnPolicy was somehow Full access, leaving Plan must clamp to approval-gated.
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "auto-accept-edits",
+      }),
+    );
+    const turn = operationId(1421);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const offeredTools =
+        vi.mocked(connection.send).mock.calls[0]?.[0]?.tools?.map((tool) => tool.name) ?? [];
+      expect(offeredTools).toContain(PROPOSE_PLAN_TOOL_NAME);
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "propose-1",
+            toolName: PROPOSE_PLAN_TOOL_NAME,
+            inputJson: JSON.stringify({
+              title: "Ship passkey cleanup",
+              summary: "Confines passkey removal to the deleted Browser profile.",
+              steps: [
+                {
+                  title: "Strip partition WebAuthn secret",
+                  rationale: "Keeps sibling profiles intact.",
+                },
+              ],
+            }),
+          }),
+        ),
+      );
+      let firstApprovalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asked = (await operationEvents(fixture.runtime, turn)).find(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asked).toMatchObject({
+          kind: "approval-requested",
+          action: "level-change",
+          levelChange: { to: "auto-accept-edits" },
+          answers: { reason: true },
+        });
+        if (asked?.kind === "approval-requested") firstApprovalId = asked.approvalId;
+      });
+      // Plan mode stays read-only and ThreadPlan stays proposed while waiting on the card.
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+
+      // Requesting changes delivers feedback to the tool and keeps the thread in Plan.
+      const requestedChanges = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1422),
+        threadId,
+        checkoutId,
+        approvalId: firstApprovalId as CodeApprovalId,
+        decision: "denied",
+        reason: "Add a test for partial failure reporting.",
+      });
+      expect(requestedChanges).toMatchObject({
+        kind: "provider-turn-state",
+        declineReason: "delivered",
+      });
+      expect(recordDeclineReason).toHaveBeenCalledWith(
+        expect.objectContaining({ body: "Add a test for partial failure reporting." }),
+      );
+      await vi.waitFor(() =>
+        expect(connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "propose-1",
+            isError: false,
+            resultJson: expect.stringContaining("changes-requested"),
+          }),
+        ),
+      );
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      // Agent revises and re-proposes the plan.
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "propose-2",
+            toolName: PROPOSE_PLAN_TOOL_NAME,
+            inputJson: JSON.stringify({
+              title: "Ship passkey cleanup (v2)",
+              steps: [
+                { title: "Strip partition WebAuthn secret" },
+                { title: "Report partial failure honestly in tests" },
+              ],
+            }),
+          }),
+        ),
+      );
+      let secondApprovalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asks = (await operationEvents(fixture.runtime, turn)).filter(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asks).toHaveLength(2);
+        const latest = asks[1];
+        if (latest?.kind === "approval-requested") secondApprovalId = latest.approvalId;
+      });
+
+      // A window that does not act as the host's person cannot approve leaving Plan.
+      const refusedNonPerson = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1423),
+        threadId,
+        checkoutId,
+        approvalId: secondApprovalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(refusedNonPerson).toMatchObject({ state: "failed" });
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      // Once the person approves, ThreadPlan is approved and the thread leaves Plan.
+      allowWindow = true;
+      const approved = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1424),
+        threadId,
+        checkoutId,
+        approvalId: secondApprovalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(approved).toMatchObject({ state: "interrupted" });
+      expect(changeThreadLevel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          threadId,
+          executionPolicy: "auto-accept-edits",
+        }),
+      );
+      expect(planService.read(String(threadId)).plan?.status).toBe("approved");
+      expect(planService.read(String(threadId)).plan?.steps).toHaveLength(2);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+      await vi.waitFor(() => expect(onPlanApproved).toHaveBeenCalledWith(threadId));
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("records and approves structuredPlan on a driver exit-plan approval and withholds octant_propose_plan from providers without app-managed tools", async () => {
+    const planRows = new Map<string, ThreadPlanAggregate>();
+    let planTick = 0;
+    const planService = new PlanService({
+      store: {
+        read: (id) => planRows.get(id) ?? { plan: null, history: [] },
+        write: (id, aggregate) => {
+          planRows.set(id, aggregate);
+        },
+      },
+      clock: () => `2026-12-11T15:00:${String(planTick++).padStart(2, "0")}.000Z`,
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const changeThreadLevel = vi.fn(async () => true);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      changeThreadLevel,
+      supportsAppManagedTools: false,
+    });
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "full-access",
+      }),
+    );
+    const turn = operationId(1425);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const offeredTools =
+        vi.mocked(connection.send).mock.calls[0]?.[0]?.tools?.map((tool) => tool.name) ?? [];
+      expect(offeredTools).not.toContain(PROPOSE_PLAN_TOOL_NAME);
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "structured-exit",
+            action: "ExitPlanMode",
+            description: "Review structured plan.",
+            levelChange: {
+              kind: "exit-plan",
+              structuredPlan: {
+                title: "Refactor endpoint checks",
+                steps: [{ title: "Add unit test" }, { title: "Verify typecheck" }],
+              },
+            },
+          }),
+        ),
+      );
+      let approvalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asked = (await operationEvents(fixture.runtime, turn)).find(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asked).toMatchObject({
+          kind: "approval-requested",
+          action: "level-change",
+          levelChange: { to: "approval-gated" },
+          answers: { reason: true },
+        });
+        if (asked?.kind === "approval-requested") approvalId = asked.approvalId;
+      });
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      const approved = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1426),
+        threadId,
+        checkoutId,
+        approvalId: approvalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(approved).toMatchObject({ state: "interrupted" });
+      // Never returns to Full access — clamps to approval-gated.
+      expect(changeThreadLevel).toHaveBeenCalledWith(
+        expect.objectContaining({ executionPolicy: "approval-gated" }),
+      );
+      expect(planService.read(String(threadId)).plan?.status).toBe("approved");
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("declines a driver structured exit-plan request instead of opening an untracked card when recording the ThreadPlan fails", async () => {
+    const planService = new PlanService({
+      store: {
+        read: () => ({ plan: null, history: [] }),
+        write: () => {
+          throw new Error("disk full");
+        },
+      },
+      clock: () => "2026-12-11T15:05:00.000Z",
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      supportsAppManagedTools: false,
+    });
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "approval-gated",
+      }),
+    );
+    const turn = operationId(1427);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "structured-exit-fail",
+            action: "ExitPlanMode",
+            description: "Review structured plan.",
+            levelChange: {
+              kind: "exit-plan",
+              structuredPlan: {
+                title: "Cannot persist plan",
+                steps: [{ title: "Step one" }],
+              },
+            },
+          }),
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(connection.answerApproval).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "structured-exit-fail",
+            approved: false,
+            scope: "once",
+            reason: expect.any(String),
+          }),
+        ),
+      );
+      const events = await operationEvents(fixture.runtime, turn);
+      expect(events.some((event) => event.kind === "approval-requested")).toBe(false);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("returns the plan to the level the person lowered the thread to while the ask to plan was open", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -15929,6 +16290,7 @@ function runtimeFixture(options: {
   supportsAppManagedTools?: boolean;
   moveThreadToWorktree?: Parameters<typeof createCodeOperationRuntime>[0]["moveThreadToWorktree"];
   actsAsPerson?: Parameters<typeof createCodeOperationRuntime>[0]["actsAsPerson"];
+  planService?: Parameters<typeof createCodeOperationRuntime>[0]["planService"];
   pullRequestExtended?: Parameters<typeof createCodeOperationRuntime>[0]["pullRequestExtended"];
   /** Whether the provider natively serves ACP client capabilities. */
   supportsAcpClientCapabilities?: boolean;
@@ -16422,6 +16784,7 @@ function runtimeFixture(options: {
       ? {}
       : { moveThreadToWorktree: options.moveThreadToWorktree }),
     ...(options.actsAsPerson === undefined ? {} : { actsAsPerson: options.actsAsPerson }),
+    ...(options.planService === undefined ? {} : { planService: options.planService }),
     ...(options.pullRequestExtended === undefined
       ? {}
       : { pullRequestExtended: options.pullRequestExtended }),

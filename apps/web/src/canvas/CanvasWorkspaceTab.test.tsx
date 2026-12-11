@@ -18,6 +18,9 @@ import {
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
 import { quietPanel } from "../shell/sidePanel.test-support";
+import { useState } from "react";
+import type { HomeCardCustomization } from "@octant/contracts/shell";
+import { HomePinningContext, useHomePinningPort } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
@@ -3883,5 +3886,80 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     expect(screen.getByTestId("design-studio-layer-list").textContent).not.toContain(
       "Saved v3 Headline",
     );
+  });
+
+  it("pins displayable Canvas blocks to Home, updates to Pinned to Home, and omits pinning on structural blocks or without a pinning port", async () => {
+    const user = userEvent.setup();
+    const onCustomizationChange = vi.fn<(next: HomeCardCustomization) => void>();
+
+    function PinningHarness() {
+      const [homeCards, setHomeCards] = useState<HomeCardCustomization>({
+        order: [],
+        visibility: [],
+        board: [{ id: "working-now", size: "small" }],
+      });
+      const homePinning = useHomePinningPort({
+        customization: homeCards,
+        continuesHandovers: false,
+        onCustomizationChange: (next) => {
+          setHomeCards(next);
+          onCustomizationChange(next);
+        },
+      });
+      return (
+        <HomePinningContext.Provider value={homePinning}>
+          <CanvasWorkspaceTab client={createCanvasClient(readyVersion)} tab={canvasTab} />
+        </HomePinningContext.Provider>
+      );
+    }
+
+    const withPinning = render(<PinningHarness />);
+    const metricSection = await waitFor(() => {
+      const el = withPinning.container.querySelector<HTMLElement>('[data-block-id="metric-1"]');
+      if (el === null) throw new Error("metric-1 not mounted yet");
+      return el;
+    });
+    // Structural blocks (heading, divider) never offer Pin to Home.
+    const headingSection = withPinning.container.querySelector<HTMLElement>(
+      '[data-block-id="heading-1"]',
+    );
+    expect(headingSection).not.toBeNull();
+    expect(
+      within(headingSection as HTMLElement).queryByRole("button", { name: /Pin .* to Home/ }),
+    ).toBeNull();
+
+    const pinButton = within(metricSection).getByRole("button", { name: /Pin .* to Home/ });
+    expect(pinButton).toHaveTextContent("Pin to Home");
+
+    await user.click(pinButton);
+
+    expect(
+      within(metricSection).getByRole("button", { name: /Pinned .* to Home/ }),
+    ).toHaveTextContent("Pinned to Home");
+    const saved = onCustomizationChange.mock.lastCall?.[0];
+    expect(saved?.customWidgets).toHaveLength(1);
+    expect(saved?.customWidgets?.[0]).toMatchObject({
+      kind: "canvas-block",
+      title: "Volume",
+      canvasId: quarterlyCanvasId,
+      blockId: "metric-1",
+      sourceLabel: "Signed Q3 report",
+      defaultSize: "small",
+    });
+    expect(saved?.board?.map((entry) => entry.id)).toContain(saved?.customWidgets?.[0]?.id);
+
+    // Pinning the same block a second time deduplicates instead of creating a duplicate widget.
+    await user.click(within(metricSection).getByRole("button", { name: /Pinned .* to Home/ }));
+    expect(onCustomizationChange.mock.lastCall?.[0]?.customWidgets).toHaveLength(1);
+    withPinning.unmount();
+
+    // Without a HomePinningPort (e.g. unpinned preview), Pin to Home is omitted.
+    const withoutPinning = render(
+      <CanvasWorkspaceTab client={createCanvasClient(readyVersion)} tab={canvasTab} />,
+    );
+    await waitFor(() => {
+      expect(withoutPinning.container.querySelector('[data-block-id="metric-1"]')).not.toBeNull();
+    });
+    expect(screen.queryByRole("button", { name: /Pin .* to Home/ })).toBeNull();
   });
 });

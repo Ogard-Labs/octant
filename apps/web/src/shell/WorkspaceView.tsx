@@ -485,7 +485,8 @@ export interface WorkspaceViewProps {
     paneId?: PaneId,
     extensionSelections?: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>,
     attachments?: ReadonlyArray<File>,
-  ) => Promise<boolean | void> | void;
+    stay?: import("../composer/draftStartStay").DraftStartStay,
+  ) => Promise<boolean | void> | boolean | void;
   readonly onCreateChatProjectThread?: (
     projectId: ProjectId,
     draft: string,
@@ -510,6 +511,7 @@ export interface WorkspaceViewProps {
   readonly goalClient?: GoalClient;
   readonly goalLoopClient?: GoalLoopClient;
   readonly planClient?: PlanClient;
+  readonly shipClient?: import("@octant/client-runtime/ship-client").ShipClient;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
@@ -534,7 +536,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
-  readonly onOpenCitedFile?: (threadId: CodeThreadId, file: CitedFile) => void;
+  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -864,6 +866,7 @@ export interface WorkspaceViewProps {
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
+    stay?: import("../composer/draftStartStay").DraftStartStay,
   ) => boolean | void | Promise<boolean | void>;
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
@@ -1359,7 +1362,10 @@ function SurfaceLinkActionsProvider(props: {
     () =>
       onOpenCitedFile === undefined || terminalThreadId === undefined
         ? undefined
-        : { openCitedFile: (file: CitedFile) => onOpenCitedFile(terminalThreadId, file) },
+        : {
+            openCitedFile: (file: CitedFile) =>
+              onOpenCitedFile(String(terminalThreadId), file, "code"),
+          },
     [onOpenCitedFile, terminalThreadId],
   );
   return (
@@ -2143,7 +2149,8 @@ function renderCodeTab(
         {...(props.onOpenCitedFile === undefined
           ? {}
           : {
-              onOpenCitedFile: (file: CitedFile) => props.onOpenCitedFile?.(tab.threadId, file),
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "code"),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined
@@ -2269,6 +2276,7 @@ function renderCodeTab(
                 ? {}
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
+              {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
               {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
                 ? {}
                 : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
@@ -2733,6 +2741,7 @@ function renderNonCodeTab(
           {...(props.projectWindowCapability === undefined
             ? {}
             : { windowCapability: props.projectWindowCapability })}
+          {...(props.onDraftCreateThread === undefined ? {} : { startsInBackground: true })}
           onCreateThread={(
             prompt,
             folderSelection,
@@ -2748,6 +2757,7 @@ function renderNonCodeTab(
             modelOptionValues,
             terminalSession,
             workingFolder,
+            stay,
           ) => {
             // Returning quietly here made a wired-up composer look dead: the user
             // pressed Create thread and nothing happened anywhere. A missing
@@ -2773,8 +2783,9 @@ function renderNonCodeTab(
               paneId,
               terminalSession,
               workingFolder,
+              ...(stay === undefined ? ([] as const) : ([stay] as const)),
             );
-            return dropOnceCreated(created, submittedGeneration);
+            return stay === undefined ? dropOnceCreated(created, submittedGeneration) : created;
           }}
           {...(props.onCreateProject === undefined
             ? {}
@@ -2884,6 +2895,12 @@ function renderNonCodeTab(
         {...(props.onOpenCanvasReference === undefined
           ? {}
           : { onOpenCanvasReference: props.onOpenCanvasReference })}
+        {...(props.onOpenCitedFile === undefined
+          ? {}
+          : {
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "chat"),
+            })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : {
@@ -3036,6 +3053,12 @@ function renderNonCodeTab(
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
+                    {...(props.onOpenCitedFile === undefined
+                      ? {}
+                      : {
+                          onOpenCitedFile: (file: CitedFile) =>
+                            props.onOpenCitedFile?.(String(tab.threadId), file, "work"),
+                        })}
                     {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
                     {...(props.projectServerUrl === undefined
                       ? {}
@@ -3607,6 +3630,7 @@ function renderNonCodeTab(
         }
       >
         <ChatWelcome
+          startsInBackground
           {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
           {...(props.selectedCreateHostId === undefined
@@ -3632,7 +3656,17 @@ function renderNonCodeTab(
           {...(props.extensionClient === undefined
             ? {}
             : { extensionClient: props.extensionClient })}
-          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments) => {
+          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments, stay) => {
+            if (stay !== undefined) {
+              return props.onCreateChat(
+                prompt,
+                modelOptionValues,
+                paneId,
+                extensionSelections,
+                attachments,
+                stay,
+              );
+            }
             if (attachments !== undefined) {
               return props.onCreateChat(
                 prompt,
@@ -3642,9 +3676,9 @@ function renderNonCodeTab(
                 attachments,
               );
             } else if (extensionSelections === undefined) {
-              props.onCreateChat(prompt, modelOptionValues, paneId);
+              return props.onCreateChat(prompt, modelOptionValues, paneId);
             } else {
-              props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
+              return props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
             }
           }}
           providerGroups={props.draftProviderGroups ?? []}
@@ -4022,6 +4056,7 @@ function ChatThreadWorkspace(props: {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly onCanvasReferencesObserved?: (
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
@@ -4151,6 +4186,9 @@ function ChatThreadWorkspace(props: {
             {...(props.onOpenCanvasReference === undefined
               ? {}
               : { onOpenCanvas: props.onOpenCanvasReference })}
+            {...(props.onOpenCitedFile === undefined
+              ? {}
+              : { onOpenCitedFile: props.onOpenCitedFile })}
             {...(props.onCanvasReferencesObserved === undefined
               ? {}
               : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}

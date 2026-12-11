@@ -304,4 +304,50 @@ describe("provider approval prompt", () => {
     expect(onAllowForSession).toHaveBeenCalledOnce();
     expect(onAnswer).not.toHaveBeenCalled();
   });
+
+  it("offers Request changes on an exit-plan card with feedback, and omits it when entering Plan", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        levelChange={{ to: "plan" }}
+        onAnswer={onAnswer}
+        summary="Agent asks to plan first."
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
+
+    rerender(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        levelChange={{
+          to: "auto-accept-edits",
+          plan: "Roll out plan\n\n1. Read the files.\n2. Update tests.",
+        }}
+        onAnswer={onAnswer}
+        summary="Approve plan: Roll out plan"
+      />,
+    );
+    const card = screen.getByRole("group", { name: "Approve the plan" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Keep planning", "way-out"],
+      ["Request changes", "quiet"],
+      ["Approve plan · Auto-accept edits", "proceed"],
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Request changes" }));
+    expect(screen.getByLabelText("Proposed plan").textContent).toContain("1. Read the files.");
+    const field = screen.getByLabelText("What should change in the plan");
+    expect(document.activeElement).toBe(field);
+    await user.type(field, "  Cover error rollback too.  ");
+    await user.click(screen.getByRole("button", { name: "Request changes" }));
+    expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Cover error rollback too.");
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
 });

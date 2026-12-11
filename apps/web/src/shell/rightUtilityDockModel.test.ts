@@ -231,7 +231,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "files",
         label: "Files",
-        modes: ["work", "code"],
+        modes: ["chat", "work", "code"],
         scope: "thread",
       },
       {
@@ -396,7 +396,7 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({ kind: "closed", reason: "mode-invalid" });
   });
 
-  it("offers Agents, Navigator, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
+  it("offers Agents, Navigator, Files, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
     for (const { id } of RIGHT_UTILITY_DOCK_SURFACES) {
       expect(
         resolveRightUtilityDockSurface({
@@ -409,6 +409,7 @@ describe("resolving what the right utility dock shows", () => {
       ).toEqual(
         id === "agents" ||
           id === "navigator" ||
+          id === "files" ||
           id === "tasks" ||
           id === "artifacts" ||
           id === "pull-request"

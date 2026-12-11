@@ -77,6 +77,9 @@ describe("effective extension activation", () => {
     ["chat", "pull-request-guide-writer", [], false],
     ["work", "pull-request-guide-writer", [], false],
     ["code", "pull-request-guide-writer", [], true],
+    ["chat", "ship-target", ["network", "credentials"], false],
+    ["work", "ship-target", ["network", "credentials"], false],
+    ["code", "ship-target", ["network", "credentials"], true],
     // Home is one board in every mode, and a widget is data the host draws.
     ["chat", "home-widget", [], true],
     ["work", "home-widget", [], true],
@@ -115,6 +118,9 @@ describe("effective extension activation", () => {
     ["darwin", "pull-request-guide-writer", false],
     ["linux", "pull-request-guide-writer", false],
     ["win32", "pull-request-guide-writer", false],
+    ["darwin", "ship-target", false],
+    ["linux", "ship-target", false],
+    ["win32", "ship-target", false],
     ["linux", "mcp-server", true],
     // A widget runs no process, so every host may offer one.
     ["darwin", "home-widget", true],
@@ -133,6 +139,43 @@ describe("effective extension activation", () => {
       ).toBe(expected);
     },
   );
+
+  it("admits a Canvas export target on Windows only when native Windows confinement is available", () => {
+    const canvasExport = {
+      id: "export" as never,
+      kind: "canvas-export-target" as const,
+      displayName: "Export",
+      declaredCapabilities: [],
+    };
+    const outsideDriver = {
+      id: "driver" as never,
+      kind: "provider-driver" as const,
+      displayName: "Driver",
+      declaredCapabilities: [],
+    };
+    expect(isExtensionComponentHostAdmitted("win32", canvasExport)).toBe(false);
+    expect(
+      isExtensionComponentHostAdmitted("win32", canvasExport, {
+        windowsConfinementAvailable: false,
+      }),
+    ).toBe(false);
+    expect(
+      isExtensionComponentHostAdmitted("win32", canvasExport, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(true);
+    expect(
+      isExtensionComponentHostAdmitted("win32", outsideDriver, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(false);
+    expect(isExtensionComponentHostAdmitted("linux", canvasExport)).toBe(true);
+    expect(
+      isExtensionComponentHostAdmitted("freebsd", canvasExport, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(false);
+  });
 
   it.each([
     ["host-prohibited", { hostAllowed: false }],

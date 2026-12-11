@@ -103,6 +103,7 @@ import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { WorkThreadService } from "../work/workThreadService";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
@@ -113,6 +114,7 @@ import { WorkflowProjection } from "../work/workflowProjection";
 import { WorkflowService } from "../work/workflowService";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { createPlanProposalTools } from "../plan/planProposalTools";
 import { createGoalLoopRouteHandler } from "../goal/goalLoopRoutes";
 import { GoalLoopEventStore } from "../goal/goalLoopEventStore";
 import { GoalLoopService } from "../goal/goalLoopService";
@@ -348,6 +350,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "planService"
     | "projectMemoryAccess"
     | "projectService"
     | "workProjectStatusFiles"
@@ -538,6 +541,7 @@ export function wireWork(deps: WorkDependencies) {
     declineReasonHolder,
     workRequestRuntime,
     workRequestService,
+    planService,
     workThreadProjection,
     workTurnProjection,
     personMemoryAccess,
@@ -1272,6 +1276,24 @@ export function wireWork(deps: WorkDependencies) {
         workThreadService.recordAdoptedSession(thread, adopted, history, actor),
       readImportedSessionHistory: (threadId) =>
         readJournaledSessionHistory(persistence.journal, String(threadId), "work"),
+      readImportedConversationHistory: (threadId) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal: persistence.journal,
+          threadId: String(threadId),
+          mode: "work",
+          readThread: (candidateId) => {
+            const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+            return candidate === undefined
+              ? undefined
+              : {
+                  id: String(candidate.id),
+                  projectId: String(candidate.projectId),
+                  ...(candidate.forkedFrom === undefined
+                    ? {}
+                    : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                };
+          },
+        }),
       // A compaction stops the session kept past the thread's last turn.
       stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
       turnRuntime: new WorkTurnRuntime({
@@ -2177,12 +2199,38 @@ export function wireWork(deps: WorkDependencies) {
                       : computer !== undefined),
               }),
             });
+        const planProposalTools =
+          !browserSupported ||
+          workThreadAccessOf(input.thread.access).executionPolicy !== "plan" ||
+          input.routineRun !== undefined ||
+          isRoutineHostScope(input.windowId)
+            ? undefined
+            : createPlanProposalTools({
+                mode: "work",
+                threadId: String(input.thread.id),
+                readPosture: () => runningLevel().posture,
+                isUnattended: () =>
+                  input.routineRun !== undefined || isRoutineHostScope(input.windowId),
+                planService,
+                askPlanApproval: (request, signal) =>
+                  workRequestRuntime.askToolPlanApproval({
+                    projectId: input.thread.projectId,
+                    threadId: input.thread.id,
+                    providerInstanceId: input.thread.providerInstanceId,
+                    title: request.title,
+                    formattedPlan: request.formattedPlan,
+                    planRef: request.planRef,
+                    ...(signal === undefined ? {} : { signal }),
+                  }),
+                uuid: randomUUID,
+              });
         if (
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
           reportFinishedTools === undefined &&
           secretTools === undefined &&
           terminalTools === undefined &&
+          planProposalTools === undefined &&
           native === undefined &&
           browser === undefined &&
           sideTaskTools === undefined &&
@@ -2219,6 +2267,7 @@ export function wireWork(deps: WorkDependencies) {
           reportFinishedTools,
           secretTools,
           terminalTools,
+          planProposalTools,
         );
       },
       nativeHarness: nativeHarnessHooks,
@@ -2260,6 +2309,24 @@ export function wireWork(deps: WorkDependencies) {
           ).externalContentIngested,
           readThread: (id) => workThreadProjection.read(id),
           readTurns: (id) => workTurnProjection.listForThread(id),
+          readImportedHistory: (id) =>
+            readImportedConversationHistoryWithForkAncestors({
+              journal: persistence.journal,
+              threadId: String(id),
+              mode: "work",
+              readThread: (candidateId) => {
+                const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+                return candidate === undefined
+                  ? undefined
+                  : {
+                      id: String(candidate.id),
+                      projectId: String(candidate.projectId),
+                      ...(candidate.forkedFrom === undefined
+                        ? {}
+                        : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                    };
+              },
+            }),
         }),
       ...(imageDescriber === undefined
         ? {}

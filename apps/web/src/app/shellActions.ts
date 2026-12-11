@@ -23,7 +23,6 @@ import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
-import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -145,13 +144,7 @@ export type ShellActions = {
   readonly completeChatThread: ChatController["completeThread"];
   readonly completeCodeFollowUp: CodeController["completeFollowUp"];
   readonly completeCodeThread: CodeController["completeThread"];
-  readonly createChat: (
-    prompt?: string,
-    modelOptionValues?: ProviderModelOptionValues,
-    paneId?: PaneId,
-    extensionSelections?: ReadonlyArray<ExtensionSelection>,
-    attachments?: ReadonlyArray<File>,
-  ) => void;
+  readonly createChat: WorkspaceViewProps["onCreateChat"];
   readonly createProject: ProjectController["create"];
   readonly dismissCrossContextOffer: ShellController["dismissCrossContextOffer"];
   readonly ensureDefaultProject: ProjectController["ensureDefault"];
@@ -264,8 +257,8 @@ export type ShellActions = {
   readonly openPullRequests: () => void;
   readonly openReview: () => void;
   readonly openReviewForThread: (threadId: string, request?: CodeReviewFileRequest) => void;
-  /** Opens a file a Code thread's reply cited in that thread's Files tool. */
-  readonly openCitedFileForThread: (threadId: string, file: CitedFile) => void;
+  /** Opens a file a thread's reply cited in that thread's Files tool. */
+  readonly openCitedFileForThread: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   readonly openRunningService: (
     service: RunningService,
     target: LocalServerOpenTarget,

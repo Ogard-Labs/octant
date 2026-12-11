@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,7 @@ import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowMenu } from "./ThreadRowMenu";
@@ -111,9 +112,32 @@ export const ThreadRow = memo(function ThreadRow(props: {
     [selected, themeColors],
   );
   const { transports } = useMobileSession();
-  const { hostLabel, projectName, provider: providerOf, refresh, settled } = useMobileThreads();
+  const {
+    hostLabel,
+    isScratchProject,
+    lastStanding,
+    projectFor,
+    projectName,
+    provider: providerOf,
+    refresh,
+    settled,
+  } = useMobileThreads();
+  const [promoteOpen, setPromoteOpen] = useState(false);
   const transport = transports.find((entry) => entry.hostId === row.hostId);
   const project = projectName(row);
+  const scratchProject =
+    row.projectId !== undefined &&
+    typeof isScratchProject === "function" &&
+    isScratchProject(row) &&
+    typeof projectFor === "function"
+      ? projectFor(row.hostId, row.projectId)
+      : undefined;
+  const hostStanding = typeof lastStanding === "function" ? lastStanding(row.hostId) : undefined;
+  const canPromoteScratch =
+    scratchProject !== undefined &&
+    transport !== undefined &&
+    hostStanding?.actsAsHostPerson === true &&
+    hostStanding.accessLevel !== "read-only";
   const provider = providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
   const now = new Date();
@@ -304,7 +328,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
       surfaceColor={inset ? colors.sidebar : undefined}
       trailing={trailing}
     >
-      <ThreadRowMenu onChanged={() => void refresh()} row={row} transport={transport}>
+      <ThreadRowMenu
+        onChanged={() => void refresh()}
+        onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
+        row={row}
+        transport={transport}
+      >
         {({ onLongPress, onOffer }) => (
           <Pressable
             accessibilityActions={[{ name: "longpress", label: "Thread actions" }]}
@@ -436,6 +465,17 @@ export const ThreadRow = memo(function ThreadRow(props: {
           </Pressable>
         )}
       </ThreadRowMenu>
+      {canPromoteScratch && scratchProject !== undefined && transport !== undefined ? (
+        <PromoteScratchProjectSheet
+          expectedVersion={scratchProject.version}
+          initialName={row.title}
+          onClose={() => setPromoteOpen(false)}
+          onPromoted={() => void refresh()}
+          projectId={scratchProject.projectId}
+          transport={transport}
+          visible={promoteOpen}
+        />
+      ) : null}
     </ThreadRowSwipe>
   );
 });

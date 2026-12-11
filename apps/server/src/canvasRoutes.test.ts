@@ -5668,4 +5668,117 @@ describe("canvas network routes", () => {
     });
     expect((await answer(withMap, hubRequest)).status).toBe(403);
   });
+
+  it("admits Canvas board revisions for a host-person paired device with device actor attribution and refuses hub-introduced and restricted devices", async () => {
+    const projection = new CanvasProjection();
+    let capturedJournal: Journal | undefined;
+    const planBlock = {
+      blockId: "plan-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "plan" as const,
+      title: "Launch board",
+      view: "kanban" as const,
+      phases: [{ phaseId: "phase-1", title: "Ready" }],
+      tasks: [
+        {
+          taskId: "task-1",
+          phaseId: "phase-1",
+          title: "Write release note",
+          status: "todo" as const,
+        },
+      ],
+    };
+    const threadReadAuthority = createThreadReadAuthority({
+      chat: (id) => {
+        if (String(id) !== threadId) throw new Error("Chat thread was not found.");
+        return { projectId };
+      },
+      work: async () => undefined,
+      code: async () => undefined,
+    });
+    const route = createRevisionRoute(projection, {
+      extraBlocks: [planBlock],
+      threadReadAuthority,
+      activeContextResolver: async (readerId) =>
+        String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined,
+      journal: (journal) => {
+        capturedJournal = journal;
+      },
+    });
+    const body = {
+      kind: "canvas-document-revise",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: String(canvasId),
+      versionId: "00000000-0000-4000-8000-000000000777",
+      expectedSequence: 1,
+      actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+      issuedAt: "2026-11-24T12:00:00.000Z",
+      blocks: [
+        {
+          ...planBlock,
+          phases: [...planBlock.phases, { phaseId: "phase-2", title: "Done" }],
+          tasks: [
+            {
+              taskId: "task-1",
+              phaseId: "phase-2",
+              title: "Write release note",
+              status: "done" as const,
+            },
+          ],
+        },
+      ],
+    };
+    const makeRequest = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel?: "full" | "read-only" | "approve-and-steer",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/document-revise", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+          admittedBy,
+          ...(accessLevel === undefined ? {} : { accessLevel }),
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return request;
+    };
+
+    for (const denied of [
+      makeRequest("hub-roster"),
+      makeRequest("host-person", "read-only"),
+      makeRequest("host-person", "approve-and-steer"),
+    ]) {
+      expect(await (await answer(route, denied)).json()).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+    }
+
+    expect(await (await answer(route, makeRequest("host-person", "full"))).json()).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+    const replayed = capturedJournal?.replayAggregate({
+      aggregateType: "canvas",
+      aggregateId: String(canvasId),
+      afterVersion: 0,
+      limit: 100,
+    });
+    expect(replayed?.at(-1)?.actor).toEqual({
+      kind: "remote-device",
+      actorId: remoteDeviceId,
+      deviceId: remoteDeviceId,
+    });
+  });
 });

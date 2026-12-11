@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   type AuthenticodeReport,
+  createPackagedWindowsInstallerPort,
+  createWindowsInstallerPort,
   isPortableExecutable,
   judgeAuthenticode,
   OCTANT_WINDOWS_PUBLISHER,
@@ -176,6 +178,217 @@ describe("Windows installer updates", () => {
 
     expect(result).toEqual({ kind: "launch-failed" });
     expect(memory.removed).toHaveLength(1);
+  });
+
+  it("stops the owned host only after digest and Authenticode checks pass, and before launching the installer", async () => {
+    const order: string[] = [];
+    const memory = memoryFiles();
+    const bytes = portableExecutable();
+    const result = await runVerifiedInstaller({
+      bytes,
+      expectedSha256: sha256(bytes),
+      publisher: OCTANT_WINDOWS_PUBLISHER,
+      files: memory.files,
+      readSignature: async () => {
+        order.push("read-signature");
+        return SIGNED_BY_OCTANT;
+      },
+      beforeLaunch: async () => {
+        order.push("stop-host");
+      },
+      launch: async (_path, args) => {
+        order.push(`launch:${args.join(" ")}`);
+      },
+    });
+
+    expect(result).toEqual({ kind: "launched" });
+    expect(order).toEqual(["read-signature", "stop-host", "launch:/S /relaunch"]);
+  });
+
+  it("never stops the owned host when an unsigned or tampered installer is refused", async () => {
+    let hostStopped = false;
+    const memory = memoryFiles();
+    const bytes = portableExecutable();
+    const unsigned = await runVerifiedInstaller({
+      bytes,
+      expectedSha256: sha256(bytes),
+      publisher: OCTANT_WINDOWS_PUBLISHER,
+      files: memory.files,
+      readSignature: async () => ({ kind: "read", status: "NotSigned", publisher: null }),
+      beforeLaunch: async () => {
+        hostStopped = true;
+      },
+      launch: async () => {
+        throw new Error("Unsigned installer must not launch.");
+      },
+    });
+
+    expect(unsigned).toEqual({ kind: "untrusted-publisher", reason: "unsigned" });
+    expect(hostStopped).toBe(false);
+    expect(memory.removed).toHaveLength(1);
+  });
+
+  it("removes the staged installer and never launches when stopping the host fails", async () => {
+    const memory = memoryFiles();
+    const bytes = portableExecutable();
+    let launched = false;
+    const result = await runVerifiedInstaller({
+      bytes,
+      expectedSha256: sha256(bytes),
+      publisher: OCTANT_WINDOWS_PUBLISHER,
+      files: memory.files,
+      readSignature: async () => SIGNED_BY_OCTANT,
+      beforeLaunch: async () => {
+        throw new Error("host busy");
+      },
+      launch: async () => {
+        launched = true;
+      },
+    });
+
+    expect(result).toEqual({ kind: "host-stop-failed" });
+    expect(launched).toBe(false);
+    expect(memory.removed).toHaveLength(1);
+  });
+
+  it("releases the host-start hold and removes the staged installer if launching fails", async () => {
+    const memory = memoryFiles();
+    const bytes = portableExecutable();
+    let released = false;
+    const result = await runVerifiedInstaller({
+      bytes,
+      expectedSha256: sha256(bytes),
+      publisher: OCTANT_WINDOWS_PUBLISHER,
+      files: memory.files,
+      readSignature: async () => SIGNED_BY_OCTANT,
+      beforeLaunch: async () => () => {
+        released = true;
+      },
+      launch: async () => {
+        throw new Error("spawn EACCES");
+      },
+    });
+
+    expect(result).toEqual({ kind: "launch-failed" });
+    expect(released).toBe(true);
+    expect(memory.removed).toHaveLength(1);
+  });
+});
+
+describe("packaged Windows installer port wiring", () => {
+  it("constructs the installer port only for packaged Windows builds and leaves macOS, Linux, and dev builds untouched", () => {
+    const base = {
+      productName: "Octant",
+      quit: () => undefined,
+    };
+    expect(
+      createPackagedWindowsInstallerPort({ ...base, platform: "darwin", packaged: true }),
+    ).toBeUndefined();
+    expect(
+      createPackagedWindowsInstallerPort({ ...base, platform: "linux", packaged: true }),
+    ).toBeUndefined();
+    expect(
+      createPackagedWindowsInstallerPort({ ...base, platform: "win32", packaged: false }),
+    ).toBeUndefined();
+    expect(
+      createPackagedWindowsInstallerPort({ ...base, platform: "win32", packaged: true }),
+    ).toBeDefined();
+  });
+
+  it("verifies location, digest, and Authenticode, stops the host, launches detached, and then quits", async () => {
+    const localAppData = "C:\\Users\\person\\AppData\\Local";
+    const installDir = windowsInstallDirectory(localAppData, "Octant");
+    const bytes = portableExecutable("octant-0.4.0");
+    const memory = memoryFiles();
+    const order: string[] = [];
+    const port = createWindowsInstallerPort({
+      productName: "Octant",
+      executablePath: `${installDir}\\Octant.exe`,
+      environment: { LOCALAPPDATA: localAppData },
+      exists: async (path) =>
+        path.toLowerCase() === `${installDir}\\uninstall octant.exe`.toLowerCase(),
+      files: memory.files,
+      readSignature: async () => {
+        order.push("verify-authenticode");
+        return SIGNED_BY_OCTANT;
+      },
+      beforeLaunch: async () => {
+        order.push("stop-host");
+      },
+      launch: async (_path, args) => {
+        order.push(`launch:${args.join(" ")}`);
+      },
+      quit: () => {
+        order.push("quit");
+      },
+    });
+
+    expect(await port.locate()).toEqual({ kind: "installed", installDirectory: installDir });
+    expect(await port.verifyAndRun(bytes, sha256(bytes))).toEqual({ kind: "launched" });
+    expect(order).toEqual(["verify-authenticode", "stop-host", "launch:/S /relaunch", "quit"]);
+  });
+
+  it("defers installation without launching or quitting when work starts during Authenticode verification", async () => {
+    const localAppData = "C:\\Users\\person\\AppData\\Local";
+    const installDir = windowsInstallDirectory(localAppData, "Octant");
+    const bytes = portableExecutable("octant-0.4.0");
+    const memory = memoryFiles();
+    let launched = false;
+    let quitCalled = false;
+    const port = createWindowsInstallerPort({
+      productName: "Octant",
+      executablePath: `${installDir}\\Octant.exe`,
+      environment: { LOCALAPPDATA: localAppData },
+      exists: async (path) =>
+        path.toLowerCase() === `${installDir}\\uninstall octant.exe`.toLowerCase(),
+      files: memory.files,
+      readSignature: async () => SIGNED_BY_OCTANT,
+      beforeLaunch: async () => ({
+        kind: "wait",
+        activeAgentCount: 1,
+        activityUnconfirmed: false,
+      }),
+      launch: async () => {
+        launched = true;
+      },
+      quit: () => {
+        quitCalled = true;
+      },
+    });
+
+    expect(await port.verifyAndRun(bytes, sha256(bytes))).toEqual({
+      kind: "wait",
+      activeAgentCount: 1,
+      activityUnconfirmed: false,
+    });
+    expect(launched).toBe(false);
+    expect(quitCalled).toBe(false);
+    expect(memory.removed).toHaveLength(1);
+  });
+
+  it("refuses an unpacked QA archive copy without touching staging files or quitting", async () => {
+    const bytes = portableExecutable("octant-0.4.0");
+    const memory = memoryFiles();
+    let quitCalled = false;
+    const port = createWindowsInstallerPort({
+      productName: "Octant",
+      executablePath: "C:\\Users\\person\\Downloads\\Octant-win32-x64\\Octant.exe",
+      environment: { LOCALAPPDATA: "C:\\Users\\person\\AppData\\Local" },
+      exists: async () => true,
+      files: memory.files,
+      readSignature: async () => SIGNED_BY_OCTANT,
+      launch: async () => {
+        throw new Error("QA archive must not launch an installer.");
+      },
+      quit: () => {
+        quitCalled = true;
+      },
+    });
+
+    expect(await port.locate()).toEqual({ kind: "not-installed" });
+    expect(await port.verifyAndRun(bytes, sha256(bytes))).toEqual({ kind: "not-installed" });
+    expect(memory.written.size).toBe(0);
+    expect(quitCalled).toBe(false);
   });
 });
 

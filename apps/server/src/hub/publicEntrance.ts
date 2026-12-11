@@ -158,6 +158,8 @@ export interface PublicEntranceOptions {
   readonly handlers: PublicEntranceHandlers | (() => PublicEntranceHandlers);
   /** Hands an admitted request to the acting hub; undefined when it could not be reached. */
   readonly forward?: (envelope: PublicForwardEnvelope) => Promise<PublicForwardAnswer | undefined>;
+  /** Hands an admitted `/relay/v1` WebSocket upgrade to the acting hub while `role() === "forward"`. */
+  readonly forwardRelay?: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   readonly requestsPerMinute?: number;
   readonly now?: () => number;
   /**
@@ -524,14 +526,13 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (incoming.url ?? "/").split("?")[0] ?? "/";
     const match = matchPublicRoute(incoming.method ?? "GET", path);
-    const relay = handlers().relay;
-    if (
-      match.status !== "route" ||
-      match.name !== "relay" ||
-      relay === undefined ||
-      options.role() !== "serve" ||
-      !cap.take()
-    ) {
+    const role = options.role();
+    if (match.status !== "route" || match.name !== "relay" || role === "closed" || !cap.take()) {
+      socket.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+      return;
+    }
+    const relay = role === "serve" ? handlers().relay : options.forwardRelay;
+    if (relay === undefined) {
       socket.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
       return;
     }

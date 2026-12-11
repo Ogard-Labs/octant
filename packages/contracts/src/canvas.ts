@@ -4557,6 +4557,10 @@ export const decodeCanvasPlanTaskId = Schema.decodeUnknownSync(
   CanvasPlanTaskId,
   STRICT_DECODE_OPTIONS,
 );
+export const decodeCanvasPlanPhaseId = Schema.decodeUnknownSync(
+  CanvasPlanPhaseId,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeCanvasNodeId = Schema.decodeUnknownSync(CanvasNodeId, STRICT_DECODE_OPTIONS);
 export const decodeCanvasDesignAssetMarks = Schema.decodeUnknownSync(
   CanvasDesignAssetMarks,

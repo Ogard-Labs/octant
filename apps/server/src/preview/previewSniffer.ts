@@ -1,4 +1,5 @@
 import type { PreviewKind } from "@octant/contracts/previews";
+import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import { readWorkZip } from "../work/workZipPort";
 
 export interface PreviewSniffBudget {
@@ -40,18 +41,10 @@ export function sniffPreviewKind(
     return { ok: true, kind: "pdf", mediaType: "application/pdf" };
   }
 
-  // Images
-  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
-    return { ok: true, kind: "image", mediaType: "image/png" };
-  }
-  if (startsWith(bytes, [0xff, 0xd8, 0xff])) {
-    return { ok: true, kind: "image", mediaType: "image/jpeg" };
-  }
-  if (startsWith(bytes, "GIF87a") || startsWith(bytes, "GIF89a")) {
-    return { ok: true, kind: "image", mediaType: "image/gif" };
-  }
-  if (startsWith(bytes, "RIFF") && bytes.length >= 12 && startsWith(bytes, "WEBP", 8)) {
-    return { ok: true, kind: "image", mediaType: "image/webp" };
+  // Images (PNG, JPEG, GIF, WebP, AVIF, ICO)
+  const imageMediaType = sniffBinaryImageMediaType(bytes, fileName);
+  if (imageMediaType !== undefined) {
+    return { ok: true, kind: "image", mediaType: imageMediaType };
   }
 
   // Office OOXML containers: a ZIP whose `[Content_Types].xml` declares

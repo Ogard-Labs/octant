@@ -951,7 +951,8 @@
       `/api/remote/auth/server-proxy-session`, `/api/remote/auth/sign-out`,
       `/api/remote/auth/rotate-key`, `/api/remote/auth/revoke-self`;
       `GET /api/remote/auth/device`; `POST /api/server-proxy/grants`;
-      `POST /api/server-proxy/forwards`;
+      `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
+      `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
       `GET /api/todos` and `POST /api/todos/commands`; and the Code routes a
       window needs to start a thread on that computer and follow it there:
@@ -961,8 +962,8 @@
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
-      `GET /api/projects/bootstrap`, `/api/providers/bootstrap` and
-      `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
+      `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
+      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
@@ -1091,9 +1092,14 @@
       phone's unreachable pairing message says to allow local network access
       and try again. Android needs no
       permission beyond network access for a private address.
-- **Adding a computer in one step.** Partly built: the host certificate,
-  pairing code, client trust rule, desktop and phone pinning above, and the
-  one-line start. Key rotation is planned.
+- **Adding a computer in one step.** Built: the host certificate,
+  pairing code, client trust rule, desktop and phone pinning above, the
+  one-line start, and atomic one-step device key rotation (`POST /api/remote/auth/rotate-key`
+  authenticates the live session, verifies fresh-key possession, rejects
+  same-key rotation, advances `credentialGeneration` in one journaled transition
+  attributed to the `remote-device` actor, invalidates the superseded key and
+  active relay sessions immediately, and lets the client persist the new key
+  and resume with one click).
   - **One-line start.** `octant server install --artifact <path> --pair` and
     `octant server start --pair` install and start the service as without
     the flag, then make only the loopback administration calls

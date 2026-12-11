@@ -40,6 +40,7 @@ export interface ExtensionScopeAuthorityPort {
 export function createLocalExtensionActivationPolicy(
   authority: ExtensionScopeAuthorityPort,
   platform: string = process.platform,
+  options?: { readonly windowsConfinementAvailable?: boolean },
 ): ExtensionActivationPolicyPort {
   return {
     resolve: ({ scope, packageState, component }) => {
@@ -50,7 +51,8 @@ export function createLocalExtensionActivationPolicy(
         projectRevision: project.revision,
         threadRevision: thread.revision,
         hostAllowed:
-          scope.hostId === LOCAL_HOST_ID && isExtensionComponentHostAdmitted(platform, component),
+          scope.hostId === LOCAL_HOST_ID &&
+          isExtensionComponentHostAdmitted(platform, component, options),
         modeAllowed:
           packageState.compatibility.modes.includes(scope.mode) &&
           isExtensionComponentModeSafe(scope.mode, component),

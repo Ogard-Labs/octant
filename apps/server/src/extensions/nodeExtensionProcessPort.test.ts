@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessGroupWitnesses } from "../process/nodeOwnedProcessReceipt";
+import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import { ExtensionSupervisor } from "./extensionSupervisor";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
@@ -1457,4 +1458,547 @@ it("stages only the trusted Canvas bootstrap without exposing its host directory
   expect(profile).not.toContain("(allow network");
   expect(profile).not.toContain("(allow process-fork)");
   expect(profile).not.toContain("(allow process-exec)");
+});
+
+describe("Windows extension confinement in nodeExtensionProcessPort", () => {
+  function windowsScope(threadId: string) {
+    return {
+      hostId: "local",
+      mode: "code" as const,
+      projectId: null,
+      threadId,
+      providerFamily: "openai-compatible",
+    };
+  }
+
+  async function createWindowsFixture(prefix: string) {
+    const scratch = await mkdtemp(join(tmpdir(), prefix));
+    receiptDirectories.push(scratch);
+    const leaseDirectory = join(scratch, "leases");
+    if (process.platform !== "win32") {
+      return {
+        scratch,
+        leaseDirectory,
+        homeDirectory: "C:\\Users\\alice",
+        launcherPath: "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
+        nodeExe: "C:\\Program Files\\nodejs\\node.exe",
+        electronExe: "C:\\Program Files\\Octant\\Octant.exe",
+        pluginRoot: "C:\\Plugins\\demo-mcp",
+        pluginData: "C:\\OctantData\\plugin-data\\demo-mcp",
+        temporaryDirectory: "C:\\OctantTemp\\mcp-scratch",
+        exportPackageRoot: "C:\\Plugins\\export-target",
+        exportTemporaryDirectory: "C:\\OctantTemp\\export-scratch",
+        exportWorkerEntry: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
+      };
+    }
+    const nativeRoot = realpathSync.native(scratch);
+    const homeDirectory = join(nativeRoot, "home");
+    const nativeDir = join(nativeRoot, "native");
+    const launcherPath = join(nativeDir, "octant-windows-confine.exe");
+    const pluginRoot = join(nativeRoot, "plugins", "demo-mcp");
+    const pluginData = join(nativeRoot, "data", "demo-mcp");
+    const temporaryDirectory = join(nativeRoot, "mcp-scratch");
+    const exportPackageRoot = join(nativeRoot, "plugins", "export-target");
+    const exportTemporaryDirectory = join(nativeRoot, "export-scratch");
+    const exportWorkerEntry = join(nativeRoot, "canvasExportWorker.mjs");
+    await Promise.all(
+      [
+        homeDirectory,
+        nativeDir,
+        pluginRoot,
+        pluginData,
+        temporaryDirectory,
+        exportPackageRoot,
+        exportTemporaryDirectory,
+      ].map((directory) => mkdir(directory, { recursive: true })),
+    );
+    await writeFile(launcherPath, "");
+    await writeFile(exportWorkerEntry, "// trusted bootstrap\n");
+    const nodeExe = realpathSync.native(process.execPath);
+    return {
+      scratch,
+      leaseDirectory: realpathSync.native(leaseDirectory),
+      homeDirectory,
+      launcherPath,
+      nodeExe,
+      electronExe: nodeExe,
+      pluginRoot,
+      pluginData,
+      temporaryDirectory,
+      exportPackageRoot,
+      exportTemporaryDirectory,
+      exportWorkerEntry,
+    };
+  }
+
+  function makeDummySpawn(
+    scratch: string,
+    onSpawn: (command: string, args: ReadonlyArray<string>, options: SpawnOptions) => void,
+  ): typeof nodeSpawn {
+    return ((...call: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = call;
+      onSpawn(command, Array.isArray(args) ? args : [], options ?? {});
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], {
+        cwd: scratch,
+        detached: process.platform !== "win32",
+        shell: false,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    }) as typeof nodeSpawn;
+  }
+
+  it("confines a Windows stdio MCP server via octant-windows-confine.exe with minimal ACLs, no network by default, stripped env, and durable lease cleanup", async () => {
+    const fixture = await createWindowsFixture("octant-win-mcp-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "0123456789abcdef0123456789abcdef",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        OPENAI_API_KEY: "sk-host-secret",
+        GH_TOKEN: "ghp-host-secret",
+        OCTANT_BRIDGE_SECRET: "bridge-secret",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.nodeExe,
+      args: [`${fixture.pluginRoot}\\server.mjs`],
+      cwd: fixture.pluginRoot,
+      env: {
+        PLUGIN_ROOT: fixture.pluginRoot,
+        PLUGIN_DATA: fixture.pluginData,
+        CUSTOM_PLUGIN_FLAG: "enabled",
+        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+        ELECTRON_RUN_AS_NODE: "1",
+        OCTANT_INTERNAL_TOKEN: "must-be-stripped",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "windows-appcontainer",
+        scope: windowsScope("thread-win-1"),
+        allowRead: [fixture.pluginRoot],
+        allowWrite: [fixture.pluginData],
+        temporaryDirectory: fixture.temporaryDirectory,
+        allowNetwork: false,
+      },
+    });
+
+    const activeLeases = await readdir(fixture.leaseDirectory);
+    expect(activeLeases).toEqual(["0123456789abcdef0123456789abcdef.json"]);
+    const leaseRecord = JSON.parse(
+      await readFile(join(fixture.leaseDirectory, "0123456789abcdef0123456789abcdef.json"), "utf8"),
+    ) as { readonly launcherPid?: number };
+    expect(leaseRecord.launcherPid).toBe(child.pid);
+    await child.stop();
+
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.0123456789abcdef0123456789abcdef",
+      "--grant-read",
+      fixture.pluginRoot,
+      "--grant-modify",
+      fixture.temporaryDirectory,
+      "--grant-modify",
+      fixture.pluginData,
+      "--grant-read",
+      fixture.nodeExe.slice(0, fixture.nodeExe.lastIndexOf("\\")),
+      "--cwd",
+      fixture.pluginRoot,
+      "--",
+      fixture.nodeExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      `${fixture.pluginRoot}\\server.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.options.env).toEqual({
+      PLUGIN_ROOT: fixture.pluginRoot,
+      PLUGIN_DATA: fixture.pluginData,
+      CUSTOM_PLUGIN_FLAG: "enabled",
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.temporaryDirectory,
+      TMP: fixture.temporaryDirectory,
+      HOME: fixture.pluginData,
+      USERPROFILE: fixture.pluginData,
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("grants AppContainer network capabilities to a Windows MCP server only when allowNetwork is true", async () => {
+    const fixture = await createWindowsFixture("octant-win-mcp-net-");
+    let observedArgs: ReadonlyArray<string> = [];
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "abcdef0123456789abcdef0123456789",
+        readDirectory: () => [],
+      },
+      spawn: makeDummySpawn(fixture.scratch, (_command, args) => {
+        observedArgs = args;
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.nodeExe,
+      args: [`${fixture.pluginRoot}\\server.mjs`],
+      cwd: fixture.pluginRoot,
+      env: { PLUGIN_ROOT: fixture.pluginRoot, PLUGIN_DATA: fixture.pluginData },
+      readiness: "spawn",
+      sandbox: {
+        kind: "windows-appcontainer",
+        scope: windowsScope("thread-win-net"),
+        allowRead: [fixture.pluginRoot],
+        allowWrite: [fixture.pluginData],
+        temporaryDirectory: fixture.temporaryDirectory,
+        allowNetwork: true,
+      },
+    });
+    await child.stop();
+
+    expect(observedArgs).toContain("--capability");
+    expect(observedArgs).toContain("internetClient");
+    expect(observedArgs).toContain("privateNetworkClientServer");
+  });
+
+  it("confines a Windows Canvas export worker with active-process-limit 1, zero network, staged bootstrap, and stripped env", async () => {
+    const fixture = await createWindowsFixture("octant-win-export-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "11111111222222223333333344444444",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        OPENAI_API_KEY: "sk-must-not-leak",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.electronExe,
+      args: [fixture.exportWorkerEntry, `${fixture.exportPackageRoot}\\export.mjs`],
+      cwd: fixture.exportPackageRoot,
+      env: {
+        SECRET_FROM_CALLER: "must-be-dropped",
+        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "canvas-export",
+        runtime: "electron-node",
+        instanceId: "export-win-1",
+        packageRoot: fixture.exportPackageRoot,
+        temporaryDirectory: fixture.exportTemporaryDirectory,
+        workerEntryPoint: fixture.exportWorkerEntry,
+      },
+    });
+    await child.stop();
+
+    const stagedBootstrap = `${fixture.exportTemporaryDirectory}\\canvas-export-bootstrap.mjs`;
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.11111111222222223333333344444444",
+      "--grant-read",
+      fixture.exportPackageRoot,
+      "--grant-modify",
+      fixture.exportTemporaryDirectory,
+      "--grant-read",
+      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
+      "--active-process-limit",
+      "1",
+      "--cwd",
+      fixture.exportPackageRoot,
+      "--",
+      fixture.electronExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      stagedBootstrap,
+      `${fixture.exportPackageRoot}\\export.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.args).not.toContain(fixture.exportWorkerEntry);
+    expect(observed?.options.env).toEqual({
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.exportTemporaryDirectory,
+      TMP: fixture.exportTemporaryDirectory,
+      HOME: fixture.exportTemporaryDirectory,
+      USERPROFILE: fixture.exportTemporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed on Windows without calling spawn when confinement is missing, sandbox is omitted or unsupported, or grants violate boundaries", async () => {
+    const fixture = await createWindowsFixture("octant-win-refusal-");
+    let spawnCalls = 0;
+    const spawn: typeof nodeSpawn = () => {
+      spawnCalls += 1;
+      throw new Error("spawn must never run on a refused Windows launch");
+    };
+
+    const noConfinementPort = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      spawn,
+    });
+    await expect(
+      noConfinementPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-1"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    const confinedPort = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        readDirectory: () => [],
+      },
+      spawn,
+    });
+
+    // Omitted sandbox fails closed (never falls back to unwrapped spawn).
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // macos-seatbelt and outside-driver are refused on Windows.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "macos-seatbelt",
+          scope: windowsScope("t-2"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.exportPackageRoot}\\driver.mjs`],
+        cwd: fixture.exportPackageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "outside-driver",
+          runtime: "bun",
+          instanceId: "driver-1",
+          packageRoot: fixture.exportPackageRoot,
+          temporaryDirectory: fixture.exportTemporaryDirectory,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // .cmd shim is refused on Windows.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: "C:\\Plugins\\demo-mcp\\run.cmd",
+        args: [],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-3"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Host loopback proxy ports are refused on Windows AppContainer.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-4"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+          allowLoopbackPorts: [43123],
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Protected secret-guard location is refused.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-5"),
+          allowRead: [fixture.pluginRoot, `${fixture.homeDirectory}\\.ssh`],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Writable grant overlapping read-only plugin bundle is refused.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-6"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginRoot],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    expect(spawnCalls).toBe(0);
+  });
+
+  it("releases a recorded Windows confinement lease when spawning the launcher throws", async () => {
+    const fixture = await createWindowsFixture("octant-win-spawn-fail-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    const throwingSpawn = (() => {
+      throw new Error("ENOENT");
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "fedcba9876543210fedcba9876543210",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      spawn: throwingSpawn,
+    });
+
+    await expect(
+      port.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-spawn-fail"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
 });

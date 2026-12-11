@@ -7,6 +7,7 @@ import {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import {
   createNewTaskDrafts,
   discardNewThreadDraft,
@@ -2012,5 +2013,96 @@ describe("Chat draft reasoning", () => {
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenCalledExactlyOnceWith("Hello");
+  });
+
+  it("⌘↩ on a Chat draft starts the thread with its Project and leaves a fresh draft in that Project", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
+      const stay = args[14] as DraftStartStay | undefined;
+      stay?.report({
+        status: "started",
+        threadId: `chat-${String(onCreateThread.mock.calls.length)}`,
+      });
+      return true;
+    });
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="chat"
+        onCreateThread={onCreateThread}
+        projectId={chatProjectId}
+        projectName="Audit Chat"
+        projects={projects}
+        startsInBackground
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "First chat question");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("First chat question");
+    expect(onCreateThread.mock.calls[0]?.[1]).toBe(chatProjectId);
+    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+    expect(
+      screen.getByRole("heading", { name: "What should we build in Audit Chat?" }),
+    ).toBeVisible();
+    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+
+    // Normal Send still omits the stay callback so the window navigates to the thread.
+    await user.type(prompt, "Open this chat");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).toHaveBeenCalledTimes(2);
+    expect(onCreateThread).toHaveBeenLastCalledWith("Open this chat");
+  });
+
+  it("forwards startsInBackground on Work drafts and passes stay with the Create from source once", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
+      const stay = args[14] as DraftStartStay | undefined;
+      stay?.report({
+        status: "started",
+        threadId: `work-${String(onCreateThread.mock.calls.length)}`,
+      });
+      return true;
+    });
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        codeHome={{
+          pendingCreateFrom: {
+            kind: "linear",
+            request: { id: "lin-1" },
+            label: "ENG-42",
+          },
+          onPendingCreateFromConsumed: vi.fn(),
+        }}
+        mode="work"
+        onCreateThread={onCreateThread}
+        projectId={workProjectId}
+        projectName="Knowledge"
+        projects={projects}
+        startsInBackground
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Work on ENG-42");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("Work on ENG-42");
+    expect(onCreateThread.mock.calls[0]?.[1]).toBe(workProjectId);
+    expect(onCreateThread.mock.calls[0]?.[6]).toEqual({ id: "lin-1" });
+    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+
+    await user.type(prompt, "Unrelated work task");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    expect(onCreateThread.mock.calls[1]?.[6]).toBeUndefined();
+    expect(onCreateThread.mock.calls[1]?.[14]).toMatchObject({ report: expect.any(Function) });
   });
 });

@@ -1,7 +1,6 @@
 import { ProviderUsageLimitsSnapshot, decodeHostAnswer } from "@octant/contracts";
 import type { ProviderInstance, ProviderUsageLimitsEntry } from "@octant/contracts";
-import type { HostId } from "@octant/contracts/host";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { decodeHostId, LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import { isEnvironmentSelected, type EnvironmentSelection } from "./environmentSelection";
 import {
   freshnessFromTransportState,
@@ -30,6 +29,22 @@ export interface PairedProviderLimits {
   readonly hostDisplayName: string;
   readonly freshness: FederatedHostReadFreshness;
   readonly accounts: ReadonlyArray<ProviderLimitAccount>;
+  /** Present when this computer's reading comes from a hub membership rather than direct pairing. */
+  readonly through?: "hub";
+}
+
+export interface HubMemberUsageProviderSummary {
+  readonly id: string;
+  readonly displayName: string;
+  readonly driverKind: ProviderInstance["driverKind"];
+}
+
+export interface HubMemberUsageSnapshotReading {
+  readonly memberId: string;
+  readonly name: string;
+  readonly freshness: "ready" | "stale" | "refused" | "unavailable";
+  readonly limits?: ProviderUsageLimitsSnapshot;
+  readonly providers?: ReadonlyArray<HubMemberUsageProviderSummary>;
 }
 
 /** One view of the selected computers, with accounts still keyed by their owning computer. */
@@ -52,7 +67,11 @@ export function mergeProviderLimitAccounts(
 export function providerLimitAccounts(
   hostId: HostId,
   snapshot: ProviderUsageLimitsSnapshot | undefined,
-  instances: ReadonlyArray<Pick<ProviderInstance, "id" | "displayName" | "driverKind">>,
+  instances: ReadonlyArray<{
+    readonly id: string;
+    readonly displayName: string;
+    readonly driverKind: ProviderInstance["driverKind"];
+  }>,
   hostDisplayName?: string,
 ): ReadonlyArray<ProviderLimitAccount> {
   const names = new Map(instances.map((instance) => [String(instance.id), instance]));
@@ -95,12 +114,17 @@ async function readHostLimits(host: FederatedRemoteTransport) {
   return { status: "read", snapshot, instances } as const;
 }
 
-/** Read each paired computer using its own authority and keep stale readings
- * only for the same pairing. The list call reads observations already held
- * by those hosts, so a disconnect or filter change never refreshes a provider. */
+/**
+ * Read each paired computer and connected hub member using its own authority
+ * and keep stale readings only for the same pairing. When this computer is the
+ * hub, `readHubMembersUsage` also reads spokes that granted Usage, and any
+ * computer present in both sources is deduplicated cleanly by host id.
+ */
 export function createPairedProviderUsageLimits(options: {
   readonly registry: Pick<ClientHostRegistry, "list">;
   readonly transports: Pick<HostFederationTransports, "get" | "remoteTransportFor">;
+  /** Optional hub-role reader (`GET /api/desktop/hub/usage`) for spokes that granted Usage. */
+  readonly readHubMembersUsage?: () => Promise<ReadonlyArray<HubMemberUsageSnapshotReading>>;
 }): () => Promise<ReadonlyArray<PairedProviderLimits>> {
   type CachedReading = {
     readonly pairing: string;
@@ -114,67 +138,146 @@ export function createPairedProviderUsageLimits(options: {
     const previous = cache;
     const next = new Map<string, CachedReading>();
     const registrations = (await options.registry.list()).filter(
-      (host) => host.kind === "remote" && host.enabled && host.through === undefined,
+      (host) => host.kind === "remote" && host.enabled,
     );
-    const readings = await Promise.all(
-      registrations.map(async (registration): Promise<PairedProviderLimits> => {
-        const { hostId, displayName: hostDisplayName, credential } = registration;
-        const key = String(hostId);
-        const pairing = JSON.stringify([
-          registration.origin,
-          credential?.keyId,
-          credential?.credentialGeneration,
-          credential?.hostKeyFingerprint,
-        ]);
-        const cached = previous.get(key);
-        const slot = options.transports.get(hostId);
-        let freshness =
-          slot === undefined ? "unavailable" : freshnessFromTransportState(slot.state);
-        const transport = options.transports.remoteTransportFor(hostId);
-        if (transport !== undefined) {
-          const observation = await readHostLimits(transport).catch((error: unknown) => ({
-            status:
-              (error instanceof RemoteConnectionError &&
-                (error.category === "unauthorized" || error.category === "host-changed")) ||
-              (error instanceof MobileInboxFailure && error.category === "rejected")
-                ? ("refused" as const)
-                : ("unavailable" as const),
-          }));
-          if (observation.status === "read") {
-            const { snapshot, instances } = observation;
-            next.set(key, { pairing, snapshot, instances });
-            return {
-              hostId,
-              hostDisplayName,
-              freshness: "ready",
-              accounts: providerLimitAccounts(hostId, snapshot, instances, hostDisplayName),
-            };
+    const [directReadings, hubMemberReadings] = await Promise.all([
+      Promise.all(
+        registrations.map(async (registration): Promise<PairedProviderLimits> => {
+          const { hostId, displayName: hostDisplayName, credential, through } = registration;
+          const throughField = through === undefined ? {} : { through };
+          const key = String(hostId);
+          const pairing = JSON.stringify([
+            registration.origin,
+            credential?.keyId,
+            credential?.credentialGeneration,
+            credential?.hostKeyFingerprint,
+          ]);
+          const cached = previous.get(key);
+          const slot = options.transports.get(hostId);
+          let freshness =
+            slot === undefined ? "unavailable" : freshnessFromTransportState(slot.state);
+          const transport = options.transports.remoteTransportFor(hostId);
+          if (transport !== undefined) {
+            const observation = await readHostLimits(transport).catch((error: unknown) => ({
+              status:
+                (error instanceof RemoteConnectionError &&
+                  (error.category === "unauthorized" || error.category === "host-changed")) ||
+                (error instanceof MobileInboxFailure && error.category === "rejected")
+                  ? ("refused" as const)
+                  : ("unavailable" as const),
+            }));
+            if (observation.status === "read") {
+              const { snapshot, instances } = observation;
+              next.set(key, { pairing, snapshot, instances });
+              return {
+                hostId,
+                hostDisplayName,
+                freshness: "ready",
+                accounts: providerLimitAccounts(hostId, snapshot, instances, hostDisplayName),
+                ...throughField,
+              };
+            }
+            freshness = observation.status === "refused" ? "unauthorized" : "unavailable";
           }
-          freshness = observation.status === "refused" ? "unauthorized" : "unavailable";
-        }
-        if (freshness === "ready") freshness = "unavailable";
-        if (
-          freshness === "unauthorized" ||
-          freshness === "incompatible" ||
-          cached?.pairing !== pairing
-        ) {
-          return { hostId, hostDisplayName, freshness, accounts: [] };
-        }
-        next.set(key, cached);
-        return {
-          hostId,
-          hostDisplayName,
-          freshness: "stale",
-          accounts: providerLimitAccounts(
+          if (freshness === "ready") freshness = "unavailable";
+          if (
+            freshness === "unauthorized" ||
+            freshness === "incompatible" ||
+            cached?.pairing !== pairing
+          ) {
+            return { hostId, hostDisplayName, freshness, accounts: [], ...throughField };
+          }
+          next.set(key, cached);
+          return {
             hostId,
-            cached.snapshot,
-            cached.instances,
             hostDisplayName,
-          ).map((account) => ({ ...account, stale: true })),
-        };
-      }),
-    );
+            freshness: "stale",
+            accounts: providerLimitAccounts(
+              hostId,
+              cached.snapshot,
+              cached.instances,
+              hostDisplayName,
+            ).map((account) => ({ ...account, stale: true })),
+            ...throughField,
+          };
+        }),
+      ),
+      options.readHubMembersUsage === undefined
+        ? Promise.resolve<ReadonlyArray<HubMemberUsageSnapshotReading>>([])
+        : options.readHubMembersUsage().catch(() => []),
+    ]);
     if (request === sequence) cache = next;
-    return readings;
+    const hubLimits: ReadonlyArray<PairedProviderLimits> = hubMemberReadings.map((member) => {
+      const hostId = decodeHostId(member.memberId);
+      const freshness: FederatedHostReadFreshness =
+        member.freshness === "refused" ? "unauthorized" : member.freshness;
+      const accounts =
+        (freshness === "ready" || freshness === "stale") && member.limits !== undefined
+          ? providerLimitAccounts(hostId, member.limits, member.providers ?? [], member.name).map(
+              (account) => (freshness === "stale" ? { ...account, stale: true } : account),
+            )
+          : [];
+      return {
+        hostId,
+        hostDisplayName: member.name,
+        freshness,
+        accounts,
+        through: "hub",
+      };
+    });
+    return deduplicateHostReadings(directReadings, hubLimits);
   };
+}
+
+function freshnessRank(host: PairedProviderLimits): number {
+  switch (host.freshness) {
+    case "ready":
+      return 4;
+    case "stale":
+      return 3;
+    case "connecting":
+      return 2;
+    case "unavailable":
+      return 1;
+    case "unauthorized":
+    case "incompatible":
+      return 0;
+  }
+}
+
+/**
+ * Combines directly paired / federated host readings with hub-role spoke
+ * readings so a computer reachable through both appears once, preferring the
+ * live reading over a refusal or stale fallback.
+ */
+function deduplicateHostReadings(
+  federated: ReadonlyArray<PairedProviderLimits>,
+  hubMembers: ReadonlyArray<PairedProviderLimits>,
+): ReadonlyArray<PairedProviderLimits> {
+  if (hubMembers.length === 0) return federated;
+  const merged = new Map<string, PairedProviderLimits>();
+  const order: string[] = [];
+  const consider = (candidate: PairedProviderLimits) => {
+    const key = String(candidate.hostId);
+    const existing = merged.get(key);
+    if (existing === undefined) {
+      merged.set(key, candidate);
+      order.push(key);
+      return;
+    }
+    const existingRank = freshnessRank(existing);
+    const candidateRank = freshnessRank(candidate);
+    if (
+      candidateRank > existingRank ||
+      (candidateRank === existingRank && candidate.accounts.length > existing.accounts.length)
+    ) {
+      merged.set(key, candidate);
+    }
+  };
+  for (const host of federated) consider(host);
+  for (const host of hubMembers) consider(host);
+  return order.flatMap((key) => {
+    const entry = merged.get(key);
+    return entry === undefined ? [] : [entry];
+  });
 }

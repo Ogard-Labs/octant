@@ -248,13 +248,14 @@ works is verified only after a real release, not by the workflow's tests.
   waits, for at most a minute, until that process has exited (on Linux, exited but
   not yet reaped counts) before it asks for
   the single-instance lock, so it never starts a host while the old one is
-  still stopping; the old instance keeps its lock until it exits. A Windows
-  copy updates only through the signed installer, after its Authenticode
-  signature names Octant's publisher
-  ([Windows installer and signing](windows-platform.md#windows-installer-and-signing)); that hand-off
-  is not wired in yet. A platform with no signed channel
-  (`supportsSignedDesktopUpdateChannel`: macOS and Linux today, Windows only
-  once its installer hand-off is wired in) refuses with "untrusted-signature".
+  still stopping; the old instance keeps its lock until it exits. A packaged
+  Windows copy updates only through the signed installer, after feed signature,
+  SHA-256, disk re-hash and Authenticode publisher verification succeed and the
+  desktop stops its own desktop-owned host before hand-off
+  ([Windows installer and signing](windows-platform.md#windows-installer-and-signing));
+  unpacked Windows builds leave that hand-off absent. A platform or build with
+  no wired signed channel (`supportsSignedDesktopUpdateChannel`) refuses with
+  "untrusted-signature".
 - Unverifiable is refused, never downgraded: an unparseable feed, unknown key,
   version that is not strictly newer, wrong app, platform or ring, unreachable
   service, or mismatched artifact yields no install, no override, and a

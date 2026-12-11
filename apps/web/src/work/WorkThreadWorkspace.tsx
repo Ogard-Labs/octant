@@ -235,6 +235,8 @@ import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import {
   documentIsVisible,
   scheduleVisibleInterval,
@@ -905,6 +907,8 @@ export interface WorkThreadWorkspaceProps {
   readonly onThreadUpdated?: (thread: WorkThread) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
+  /** Opens a file cited in a reply in this thread's Files tool. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly draftStore?: ComposerThreadDraftStore;
 }
 
@@ -1234,6 +1238,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const fileActions = useMemo(
+    () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
+    [onOpenCitedFile],
+  );
   const cloudMachineWakeNotice = useCloudMachineProjectWake({
     project: serverWorkProject,
     autoWake: !readOnly,
@@ -3966,7 +3975,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           />
                         )}
                         {row.entry.text === "" ? null : (
-                          <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          <MarkdownFileActionsContext.Provider value={fileActions}>
+                            <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          </MarkdownFileActionsContext.Provider>
                         )}
                         {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
                         row.entry

@@ -14,6 +14,7 @@ import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { WorkThread } from "@octant/contracts/work-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { useChatController } from "../chat/useChatController";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
@@ -27,8 +28,10 @@ import {
   RemoteCodeReview,
   RemoteCodeSimulator,
   RemoteCodeTerminal,
+  RemotePortForwardsPanel,
   RemoteThreadBrowser,
   RemoteThreadToolPanel,
+  type RemoteThreadPortForwards,
   type RemoteThreadTool,
 } from "./RemoteThreadTools";
 import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
@@ -116,6 +119,9 @@ export interface RemoteWorkspaceProps {
    * built where it is used, so a first load carries none.
    */
   readonly worktreePort?: RemoteProductPort;
+  /** Port-forward controls for a paired Full-access browser thread. */
+  readonly portForwards?: RemoteThreadPortForwards;
+  readonly hostName?: string;
 }
 
 /**
@@ -322,6 +328,8 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
         <RemoteCodeSurface
           clients={props.clients}
           {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
+          {...(props.portForwards === undefined ? {} : { portForwards: props.portForwards })}
+          {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
           initialThread={props.initialThread}
           {...(props.initialThreadRequest === undefined
             ? {}
@@ -378,18 +386,20 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
         canvas.client !== props.clients.canvas ||
         canvas.card.scope.mode !== props.mode ? null : (
           <OctantDialog label={canvas.card.title} onClose={() => setCanvas(undefined)} open>
-            <CanvasWorkspaceTab
-              key={String(canvas.card.canvasId)}
-              client={canvas.client}
-              tab={{
-                kind: "canvas",
-                id: canvas.tabId,
-                mode: canvas.card.scope.mode,
-                title: canvas.card.title,
-                canvasId: canvas.card.canvasId,
-                projectId: canvas.card.scope.workspace.projectId,
-              }}
-            />
+            <HomePinningContext.Provider value={undefined}>
+              <CanvasWorkspaceTab
+                key={String(canvas.card.canvasId)}
+                client={canvas.client}
+                tab={{
+                  kind: "canvas",
+                  id: canvas.tabId,
+                  mode: canvas.card.scope.mode,
+                  title: canvas.card.title,
+                  canvasId: canvas.card.canvasId,
+                  projectId: canvas.card.scope.workspace.projectId,
+                }}
+              />
+            </HomePinningContext.Provider>
           </OctantDialog>
         )}
       </OctantDialogPresence>
@@ -784,6 +794,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   ) => ReactNode;
   readonly onCloneFromThisComputer?: () => void;
   readonly hostName?: string;
+  /** Port-forward controls for a paired Full-access browser thread. */
+  readonly portForwards?: RemoteThreadPortForwards;
   /** Starts direct pairing from the Watching bar when this window lacks write authority. */
   readonly onConnectToReply?: () => void;
   readonly selectProjectRequest?: Readonly<{
@@ -1088,6 +1100,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   ],
                   ["browser", "Browser", browserClient !== undefined],
                   ["terminal", "Terminal", canOpenTerminal],
+                  [
+                    "ports",
+                    "Port forwards",
+                    props.actsAsHostPerson && !threadReadOnly && props.portForwards !== undefined,
+                  ],
                 ] as const
               ).map(([id, label, offered]) =>
                 offered ? (
@@ -1208,6 +1225,18 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             {tool === "terminal" && canOpenTerminal && activeThread !== undefined ? (
               <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Terminal">
                 <RemoteCodeTerminal controller={controller} key={activeThread.id} />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "ports" &&
+            props.actsAsHostPerson &&
+            !threadReadOnly &&
+            props.portForwards !== undefined &&
+            activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Port forwards">
+                <RemotePortForwardsPanel
+                  hostName={props.hostName ?? "this computer"}
+                  portForwards={props.portForwards}
+                />
               </RemoteThreadToolPanel>
             ) : null}
           </div>

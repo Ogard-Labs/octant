@@ -10,7 +10,9 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, win32 } from "node:path";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
+import { approvedWindowsMcpHostDirectories } from "./agentPluginMcpRuntime";
 import type { ExtensionProcessSandbox, OutsideDriverRuntime } from "./extensionSupervisor";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import { calculateExtensionPackageDigest, type ExtensionArchiveEntry } from "./packageInspector";
@@ -487,8 +489,7 @@ export class ExtensionPackageStore {
       if (configurationReference === undefined) return false;
       if (
         input.entryPoint === safeContentPath(contentRoot, configurationReference) &&
-        isAbsolute(input.command) &&
-        APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(input.command))
+        isApprovedHostExecutable(input.command, this.#outsideDriverRuntime)
       ) {
         return cwdAllowed;
       }
@@ -892,4 +893,24 @@ async function mode(path: string): Promise<number> {
 
 function opaqueVersionId(extensionId: string, packageId: string, version: string): string {
   return `${extensionId.slice(0, 8)}:${packageId.slice(0, 8)}:${version.slice(0, 24)}`;
+}
+
+function isApprovedHostExecutable(
+  command: string,
+  outsideDriverRuntime: OutsideDriverRuntime | undefined,
+): boolean {
+  if (isAbsolute(command) && APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(command))) {
+    return true;
+  }
+  const windowsCommand = windowsNativePath(command);
+  if (windowsCommand === undefined || !/\.exe$/iu.test(windowsCommand)) return false;
+  if (outsideDriverRuntime !== undefined) {
+    const runtimePath = windowsNativePath(outsideDriverRuntime.path);
+    if (runtimePath !== undefined && windowsCommand.toLowerCase() === runtimePath.toLowerCase()) {
+      return true;
+    }
+  }
+  const directory = win32.dirname(windowsCommand).toLowerCase();
+  const approved = new Set(approvedWindowsMcpHostDirectories().map((entry) => entry.toLowerCase()));
+  return approved.has(directory);
 }
