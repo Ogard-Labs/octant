@@ -1083,10 +1083,11 @@ describe("WorkRequestRuntime", () => {
         planService,
       });
       runtimeHolder.runtime = runtime;
+      const answerApproval = vi.fn(() => Effect.void);
       const detach = runtime.register({
         connection: {
           subscribe: Effect.succeed(Stream.empty),
-          answerApproval: () => Effect.void,
+          answerApproval,
           answerUserInput: () => Effect.void,
           interrupt: () => Effect.void,
         },
@@ -1100,6 +1101,7 @@ describe("WorkRequestRuntime", () => {
         projection,
         service,
         runtime,
+        answerApproval,
         change,
         endTurn,
         getAccess: () => currentAccess,
@@ -1249,6 +1251,52 @@ describe("WorkRequestRuntime", () => {
         expect(h.getAccess()).toBe("plan");
         expect(h.change).not.toHaveBeenCalled();
         expect(h.planService.read(String(threadId)).plan?.status).toBe("proposed");
+      } finally {
+        h.detach();
+      }
+    });
+
+    it("declines a Work structured exit-plan request instead of opening an untracked card when recording the ThreadPlan fails", async () => {
+      const h = createWorkPlanHarness();
+      try {
+        const oversizedSteps = Array.from({ length: 40 }, (_, index) => ({
+          title: `Step ${String(index + 1)}`,
+          rationale: "z".repeat(2_000),
+        }));
+        await Effect.runPromise(
+          h.runtime.observe(
+            { projectId, threadId, providerInstanceId, sessionId },
+            {
+              kind: "approval-request",
+              instanceId: providerInstanceId,
+              sessionId,
+              correlationId: decodeCorrelationId("50000000-0000-4000-8000-000000000010"),
+              sequence: 2,
+              occurredAt: decodeTimestamp("2026-12-11T13:05:00.000Z"),
+              requestId: "structured-plan-too-large",
+              action: "PlanProposal",
+              description: "Review oversized structured plan.",
+              levelChange: {
+                kind: "exit-plan",
+                structuredPlan: {
+                  title: "Oversized structured plan",
+                  steps: oversizedSteps,
+                },
+              },
+            },
+          ),
+        );
+        expect(h.projection.listPending(projectId)).toHaveLength(0);
+        expect(h.planService.read(String(threadId)).plan).toBeNull();
+        expect(h.answerApproval).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sessionId,
+            requestId: "structured-plan-too-large",
+            approved: false,
+            scope: "once",
+            reason: expect.stringContaining("review limit"),
+          }),
+        );
       } finally {
         h.detach();
       }

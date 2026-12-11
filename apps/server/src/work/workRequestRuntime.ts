@@ -191,20 +191,67 @@ export class WorkRequestRuntime {
       event.kind === "approval-request" && event.levelChange?.kind === "exit-plan"
         ? event.levelChange.structuredPlan
         : undefined;
-    const planService = this.#planService;
-    const recordPlanRef: Effect.Effect<RecordedThreadPlanRef | undefined> =
-      structuredPlan !== undefined && planService !== undefined
-        ? Effect.promise(() =>
-            recordProviderProposedThreadPlan(planService, {
-              threadId: String(input.threadId),
-              plan: structuredPlan,
-              uuid: this.#uuid,
-            }).then((recorded) => (recorded.status === "recorded" ? recorded.planRef : undefined)),
-          )
-        : Effect.succeed(undefined);
+    if (structuredPlan !== undefined) {
+      const planService = this.#planService;
+      const declineStructuredPlan = (reason: string): Effect.Effect<void, ProviderFailure> => {
+        const connection = this.#connections.get(String(input.sessionId));
+        if (connection === undefined) {
+          return Effect.fail(requestRuntimeFailure(`Proposed plan was refused: ${reason}`));
+        }
+        return connection
+          .answerApproval({
+            sessionId: input.sessionId,
+            requestId: event.requestId,
+            approved: false,
+            scope: "once",
+            reason,
+          })
+          .pipe(
+            Effect.asVoid,
+            Effect.catch(() =>
+              this.#interruptProviderWait(input.sessionId).pipe(
+                Effect.andThen(
+                  Effect.fail(requestRuntimeFailure(`Proposed plan was refused: ${reason}`)),
+                ),
+              ),
+            ),
+          );
+      };
+      if (planService === undefined) {
+        return declineStructuredPlan(
+          "Structured thread plan storage is unavailable; stay in Plan mode.",
+        );
+      }
+      return Effect.promise(() =>
+        recordProviderProposedThreadPlan(planService, {
+          threadId: String(input.threadId),
+          plan: structuredPlan,
+          uuid: this.#uuid,
+        }),
+      ).pipe(
+        Effect.flatMap((recorded) => {
+          if (recorded.status !== "recorded") {
+            return declineStructuredPlan(recorded.message);
+          }
+          return Effect.sync(() =>
+            this.#record(input, event, recorded.planRef, recorded.formattedPlan),
+          ).pipe(
+            Effect.flatMap((result) => {
+              if (result.status === "ok") return Effect.void;
+              return this.#interruptProviderWait(input.sessionId).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    requestRuntimeFailure(`Work request could not be recorded: ${result.message}`),
+                  ),
+                ),
+              );
+            }),
+          );
+        }),
+      );
+    }
 
-    return recordPlanRef.pipe(
-      Effect.flatMap((planRef) => Effect.sync(() => this.#record(input, event, planRef))),
+    return Effect.sync(() => this.#record(input, event)).pipe(
       Effect.flatMap((result) => {
         if (result.status === "ok") return Effect.void;
         return this.#interruptProviderWait(input.sessionId).pipe(
@@ -615,6 +662,7 @@ export class WorkRequestRuntime {
       { readonly kind: "approval-request" | "user-input-request" }
     >,
     planRef?: RecordedThreadPlanRef,
+    formattedPlan?: string,
   ): { readonly status: "ok" } | { readonly status: "failure"; readonly message: string } {
     try {
       const providerCallbackId = normalizedProviderCallbackId(event.requestId);
@@ -654,6 +702,7 @@ export class WorkRequestRuntime {
                       levelChange: workLevelChangeRequest(
                         event.levelChange,
                         this.#readThread?.(input.threadId),
+                        formattedPlan,
                       ),
                       ...(event.levelChange.kind === "exit-plan" &&
                       event.levelChange.structuredPlan !== undefined
@@ -847,11 +896,13 @@ export function sanitizeRequestText(value: string, fallback: string): string {
 function workLevelChangeRequest(
   asked: ProviderLevelChangeRequest,
   thread: Pick<WorkThread, "access" | "planReturnAccess"> | undefined,
+  formattedPlan?: string,
 ): WorkLevelChangeRequest {
   if (asked.kind === "enter-plan") return { to: "plan" };
   const to = workLevelChangeTarget(thread ?? { access: "plan" }, "exit-plan").to;
   const rawPlan =
     asked.plan ??
+    formattedPlan ??
     (asked.structuredPlan === undefined ? "" : formatProviderProposedPlan(asked.structuredPlan));
   const plan = Array.from(redactHostSecrets(rawPlan), (character) =>
     isPlanLayoutOrPrintable(character) ? character : " ",

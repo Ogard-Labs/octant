@@ -2158,6 +2158,7 @@ export function wireWork(deps: WorkDependencies) {
           isRoutineHostScope(input.windowId)
             ? undefined
             : createPlanProposalTools({
+                mode: "work",
                 threadId: String(input.thread.id),
                 readPosture: () => runningLevel().posture,
                 isUnattended: () =>

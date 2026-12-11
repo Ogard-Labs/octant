@@ -10071,6 +10071,80 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("declines a driver structured exit-plan request instead of opening an untracked card when recording the ThreadPlan fails", async () => {
+    const planService = new PlanService({
+      store: {
+        read: () => ({ plan: null, history: [] }),
+        write: () => {
+          throw new Error("disk full");
+        },
+      },
+      clock: () => "2026-12-11T15:05:00.000Z",
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      supportsAppManagedTools: false,
+    });
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "approval-gated",
+      }),
+    );
+    const turn = operationId(1427);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "structured-exit-fail",
+            action: "ExitPlanMode",
+            description: "Review structured plan.",
+            levelChange: {
+              kind: "exit-plan",
+              structuredPlan: {
+                title: "Cannot persist plan",
+                steps: [{ title: "Step one" }],
+              },
+            },
+          }),
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(connection.answerApproval).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "structured-exit-fail",
+            approved: false,
+            scope: "once",
+            reason: expect.any(String),
+          }),
+        ),
+      );
+      const events = await operationEvents(fixture.runtime, turn);
+      expect(events.some((event) => event.kind === "approval-requested")).toBe(false);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("returns the plan to the level the person lowered the thread to while the ask to plan was open", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

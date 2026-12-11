@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { MAX_PROVIDER_PLAN_CHARACTERS } from "@octant/contracts";
 import type { ThreadPlanAggregate } from "@octant/domain";
 import { PlanService, type PlanStore } from "./planService";
 import {
   approveRecordedThreadPlan,
   createPlanProposalTools,
   formatProviderProposedPlan,
+  formatProviderProposedPlanChecked,
   isRecordedThreadPlanCurrent,
   PROPOSE_PLAN_TOOL_NAME,
   recordProviderProposedThreadPlan,
@@ -199,5 +201,44 @@ describe("provider-proposed thread plan tools", () => {
     expect((await approveRecordedThreadPlan(planService, first.planRef)).status).toBe("refused");
     expect(planService.read(THREAD_ID).plan?.status).toBe("proposed");
     expect(formatProviderProposedPlan({ title: "T", steps: [{ title: "S" }] })).toBe("T\n\n1. S");
+  });
+
+  it("rejects oversized proposals before recording a ThreadPlan or opening an approval card", async () => {
+    const planService = inMemoryPlanService();
+    const askPlanApproval = vi.fn(async () => ({ status: "approved" as const, nextLevel: "auto" }));
+    const tools = createPlanProposalTools({
+      threadId: THREAD_ID,
+      readPosture: () => "plan",
+      planService,
+      askPlanApproval,
+      uuid: deterministicUuid(),
+    });
+    const oversizedSteps = Array.from({ length: 40 }, (_, index) => ({
+      title: `Step ${String(index + 1)}`,
+      rationale: "x".repeat(2_000),
+    }));
+    const checked = formatProviderProposedPlanChecked({
+      title: "Oversized plan",
+      steps: oversizedSteps,
+    });
+    expect(checked.status).toBe("too-large");
+    if (checked.status === "too-large") {
+      expect(checked.length).toBeGreaterThan(MAX_PROVIDER_PLAN_CHARACTERS);
+    }
+
+    const outcome = await tools.execute({
+      name: PROPOSE_PLAN_TOOL_NAME,
+      inputJson: JSON.stringify({
+        title: "Oversized plan",
+        steps: oversizedSteps,
+      }),
+    });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.result).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining(String(MAX_PROVIDER_PLAN_CHARACTERS)),
+    });
+    expect(askPlanApproval).not.toHaveBeenCalled();
+    expect(planService.read(THREAD_ID).plan).toBeNull();
   });
 });

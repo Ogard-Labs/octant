@@ -6158,15 +6158,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const shield = this.#options.shield;
     const requestId = event.requestId;
     if (requestId === undefined || active.connection === undefined) {
+      if (
+        event.levelChange?.kind === "exit-plan" &&
+        event.levelChange.structuredPlan !== undefined
+      ) {
+        return;
+      }
       this.#persistNormalized(active, event);
       return;
     }
+    const connection = active.connection;
     // A runtime that has not yet answered a Stop can keep working and ask for
     // more. The person asked for the turn to end, so nothing new is put to
     // them; the request is declined and the turn waits for the runtime.
     if (active.abort.signal.aborted) {
       await Effect.runPromise(
-        active.connection
+        connection
           .answerApproval({
             sessionId: active.sessionId as never,
             requestId,
@@ -6180,19 +6187,50 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // A level change is the person's alone: no reviewer answers it.
     if (event.levelChange !== undefined || event.requiresUser === true) {
       let planRef: RecordedThreadPlanRef | undefined;
+      let formattedPlan: string | undefined;
       if (
         event.levelChange?.kind === "exit-plan" &&
-        event.levelChange.structuredPlan !== undefined &&
-        this.#options.planService !== undefined
+        event.levelChange.structuredPlan !== undefined
       ) {
+        const declineStructuredPlan = async (reason: string) => {
+          await Effect.runPromise(
+            connection
+              .answerApproval({
+                sessionId: active.sessionId as never,
+                requestId,
+                approved: false,
+                scope: "once",
+                reason,
+              })
+              .pipe(Effect.catch(() => Effect.void)),
+          );
+        };
+        if (this.#options.planService === undefined) {
+          await declineStructuredPlan(
+            "Structured thread plan storage is unavailable; stay in Plan mode.",
+          );
+          return;
+        }
         const recorded = await recordProviderProposedThreadPlan(this.#options.planService, {
           threadId: String(active.thread.id),
           plan: event.levelChange.structuredPlan,
           uuid: this.#options.uuid,
         });
-        if (recorded.status === "recorded") planRef = recorded.planRef;
+        if (recorded.status !== "recorded") {
+          await declineStructuredPlan(recorded.message);
+          return;
+        }
+        if (
+          active.abort.signal.aborted ||
+          (active.state !== "running" && active.state !== "waiting")
+        ) {
+          await declineStructuredPlan("The turn stopped before the plan could be reviewed.");
+          return;
+        }
+        planRef = recorded.planRef;
+        formattedPlan = recorded.formattedPlan;
       }
-      this.#persistNormalized(active, event, planRef);
+      this.#persistNormalized(active, event, planRef, formattedPlan);
       return;
     }
     const restore = (text: string | undefined) =>
@@ -8478,6 +8516,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           !isRoutineHostScope(active.windowId) &&
           this.#options.planService !== undefined
           ? createPlanProposalTools({
+              mode: "code",
               threadId: String(active.thread.id),
               readPosture: () =>
                 activeTurnLevel(
@@ -9350,6 +9389,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active: ActiveTurn,
     event: CodeTurnEvent,
     planRef?: RecordedThreadPlanRef,
+    formattedPlan?: string,
   ): void {
     this.#observeTurnTiming(active, event);
     if (event.category === "message" || event.category === "reasoning") {
@@ -9362,6 +9402,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.evidence,
       this.#options.uuid,
       planRef,
+      formattedPlan,
     );
     if (operationEvent === undefined) return;
     const provenance = event.synthesized === true ? "synthesized" : "live";
@@ -10311,6 +10352,7 @@ function normalizedOperationEvent(
   evidence: CodeOperationEvidencePort,
   uuid: () => string,
   planRef?: RecordedThreadPlanRef,
+  formattedPlan?: string,
 ): CodeOperationEvent | undefined {
   if (event.category === "message" || event.category === "reasoning") {
     return {
@@ -10331,6 +10373,7 @@ function normalizedOperationEvent(
       });
       const planText =
         event.levelChange.plan ??
+        formattedPlan ??
         (event.levelChange.structuredPlan === undefined
           ? undefined
           : formatProviderProposedPlan(event.levelChange.structuredPlan));

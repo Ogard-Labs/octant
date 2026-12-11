@@ -7,60 +7,27 @@ import {
   MAX_THREAD_PLAN_STEPS,
   type ProviderExecutionPolicy,
   type ProviderProposedPlan,
-  type ProviderToolDefinition,
   type ThreadPlanId,
   type ThreadPlanRevisionId,
 } from "@octant/contracts";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
+import type {
+  PlatformPlanProposalHostPort,
+  PlatformToolHostPort,
+} from "@octant/plugin-api/platform-tools";
+import {
+  builtinPlanProposalToolPlugin,
+  composeBuiltinPlatformToolSet,
+  PROPOSE_PLAN_TOOL_DEFINITION,
+  PROPOSE_PLAN_TOOL_NAME,
+} from "@octant/plugin-host/platform-tools";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { PlanServiceError, type PlanService } from "./planService";
 
-export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan";
+export { PROPOSE_PLAN_TOOL_DEFINITION, PROPOSE_PLAN_TOOL_NAME };
 
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
-
-export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
-  name: PROPOSE_PLAN_TOOL_NAME,
-  description:
-    "Propose a structured thread plan while in Plan mode and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
-  inputSchema: {
-    type: "object",
-    additionalProperties: false,
-    required: ["title", "steps"],
-    properties: {
-      title: {
-        type: "string",
-        description: "Short, clear title for the proposed plan (1 to 512 characters).",
-      },
-      summary: {
-        type: "string",
-        description: "Optional brief overview of the approach shown above the numbered steps.",
-      },
-      steps: {
-        type: "array",
-        minItems: 1,
-        maxItems: MAX_THREAD_PLAN_STEPS,
-        description: "Ordered steps the thread will carry out once the person approves the plan.",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["title"],
-          properties: {
-            title: {
-              type: "string",
-              description: "Actionable step title (1 to 512 characters).",
-            },
-            rationale: {
-              type: "string",
-              description: "Optional brief explanation of why this step is needed.",
-            },
-          },
-        },
-      },
-    },
-  },
-};
 
 /** Identifies the exact proposed ThreadPlan revision shown on an approval card. */
 export interface RecordedThreadPlanRef {
@@ -77,7 +44,7 @@ export type PlanApprovalOutcome =
   | { readonly status: "cancelled" }
   | { readonly status: "unavailable"; readonly message: string };
 
-export interface PlanProposalToolOptions {
+export interface PlanProposalHostPortOptions {
   readonly threadId: string;
   readonly readPosture: () => ProviderExecutionPolicy;
   readonly isUnattended?: () => boolean;
@@ -91,6 +58,10 @@ export interface PlanProposalToolOptions {
     signal?: AbortSignal,
   ) => Promise<PlanApprovalOutcome>;
   readonly uuid: () => string;
+}
+
+export interface PlanProposalToolOptions extends PlanProposalHostPortOptions {
+  readonly mode?: "code" | "work";
 }
 
 function isPlanLayoutOrPrintable(character: string): boolean {
@@ -121,13 +92,7 @@ function sanitizeProposedPlan(plan: ProviderProposedPlan): ProviderProposedPlan 
   });
 }
 
-/**
- * Formats a structured plan into plain, secret-redacted text for the Approve
- * plan card. Bounded to `MAX_PROVIDER_PLAN_CHARACTERS` so the evidence and
- * Work request schemas always accept it.
- */
-export function formatProviderProposedPlan(plan: ProviderProposedPlan, summary?: string): string {
-  const sanitized = sanitizeProposedPlan(plan);
+function renderSanitizedProposedPlan(sanitized: ProviderProposedPlan, summary?: string): string {
   const lines: string[] = [sanitized.title];
   if (summary !== undefined) {
     const cleanSummary = sanitizePlanText(summary).slice(0, MAX_PLAN_SUMMARY_CHARACTERS).trim();
@@ -142,24 +107,69 @@ export function formatProviderProposedPlan(plan: ProviderProposedPlan, summary?:
       lines.push(`   ${step.rationale}`);
     }
   }
-  return lines.join("\n").slice(0, MAX_PROVIDER_PLAN_CHARACTERS).trim();
+  return lines.join("\n").trim();
+}
+
+export type FormattedProviderPlanResult =
+  | { readonly status: "ok"; readonly text: string }
+  | {
+      readonly status: "too-large";
+      readonly length: number;
+      readonly maxLength: number;
+      readonly message: string;
+    };
+
+/**
+ * Formats a structured plan into plain, secret-redacted text for the Approve
+ * plan card without truncating steps. Rejects proposals whose complete
+ * formatted representation exceeds `MAX_PROVIDER_PLAN_CHARACTERS` so the
+ * person never approves hidden steps.
+ */
+export function formatProviderProposedPlanChecked(
+  plan: ProviderProposedPlan,
+  summary?: string,
+): FormattedProviderPlanResult {
+  const formatted = renderSanitizedProposedPlan(sanitizeProposedPlan(plan), summary);
+  if (formatted.length > MAX_PROVIDER_PLAN_CHARACTERS) {
+    return {
+      status: "too-large",
+      length: formatted.length,
+      maxLength: MAX_PROVIDER_PLAN_CHARACTERS,
+      message: `The formatted plan is ${String(formatted.length)} characters, which exceeds the ${String(MAX_PROVIDER_PLAN_CHARACTERS)}-character review limit. Shorten the plan title, summary, or step rationales and propose it again.`,
+    };
+  }
+  return { status: "ok", text: formatted };
+}
+
+/**
+ * Formats a structured plan into plain, secret-redacted text without dropping
+ * steps. Callers that record or open an approval card validate bounds through
+ * {@link formatProviderProposedPlanChecked} first.
+ */
+export function formatProviderProposedPlan(plan: ProviderProposedPlan, summary?: string): string {
+  return renderSanitizedProposedPlan(sanitizeProposedPlan(plan), summary);
 }
 
 /**
  * Records a provider's structured proposal into the thread's durable ThreadPlan
  * as `proposed` (proposing when no active plan exists, revising otherwise). It
- * never approves the plan: approval happens only when the person accepts the
- * card.
+ * validates the full formatted review size before writing anything and never
+ * approves the plan: approval happens only when the person accepts the card.
  */
 export async function recordProviderProposedThreadPlan(
   planService: Pick<PlanService, "read" | "execute">,
   input: {
     readonly threadId: string;
     readonly plan: ProviderProposedPlan;
+    readonly summary?: string;
     readonly uuid: () => string;
   },
 ): Promise<
-  | { readonly status: "recorded"; readonly planRef: RecordedThreadPlanRef }
+  | {
+      readonly status: "recorded";
+      readonly planRef: RecordedThreadPlanRef;
+      readonly formattedPlan: string;
+    }
   | { readonly status: "failed"; readonly message: string }
 > {
   let sanitized: ProviderProposedPlan;
@@ -167,6 +177,10 @@ export async function recordProviderProposedThreadPlan(
     sanitized = sanitizeProposedPlan(input.plan);
   } catch {
     return { status: "failed", message: "The proposed plan is invalid." };
+  }
+  const formatted = formatProviderProposedPlanChecked(sanitized, input.summary);
+  if (formatted.status === "too-large") {
+    return { status: "failed", message: formatted.message };
   }
   const current = planService.read(input.threadId);
   const revisionId = decodeThreadPlanRevisionId(input.uuid());
@@ -208,6 +222,7 @@ export async function recordProviderProposedThreadPlan(
         revisionId: updated.plan.revisionId,
         expectedVersion: updated.plan.version,
       },
+      formattedPlan: formatted.text,
     };
   } catch (error) {
     return {
@@ -270,168 +285,118 @@ export async function approveRecordedThreadPlan(
   }
 }
 
-function parsePlanProposalInput(
-  inputJson: string,
-):
-  | { readonly status: "ok"; readonly plan: ProviderProposedPlan; readonly summary?: string }
-  | { readonly status: "invalid"; readonly message: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(inputJson);
-  } catch {
-    return { status: "invalid", message: "Plan proposal input must be valid JSON." };
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { status: "invalid", message: "Plan proposal input must be a JSON object." };
-  }
-  const record = raw as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    if (key !== "title" && key !== "steps" && key !== "summary") {
-      return { status: "invalid", message: `Unknown plan proposal field "${key}".` };
-    }
-  }
-  let summary: string | undefined;
-  if (record.summary !== undefined) {
-    if (typeof record.summary !== "string") {
-      return { status: "invalid", message: "Plan summary must be a string." };
-    }
-    const trimmed = record.summary.trim();
-    if (trimmed.length > MAX_PLAN_SUMMARY_CHARACTERS) {
-      return {
-        status: "invalid",
-        message: `Plan summary must be at most ${String(MAX_PLAN_SUMMARY_CHARACTERS)} characters.`,
-      };
-    }
-    if (trimmed.length > 0) summary = trimmed;
-  }
-  try {
-    const plan = decodeProviderProposedPlan({
-      title: record.title,
-      steps: record.steps,
-    });
-    return summary === undefined ? { status: "ok", plan } : { status: "ok", plan, summary };
-  } catch {
-    return {
-      status: "invalid",
-      message: `Plan proposal requires a non-empty title and 1 to ${String(MAX_THREAD_PLAN_STEPS)} steps with non-empty titles.`,
-    };
-  }
-}
-
 /**
- * Plan-mode-only app-managed tool that lets any tool-capable provider submit a
- * structured plan to Octant's ThreadPlan and wait on the person's Approve plan
- * card. Authority is re-checked on every call: unattended turns and turns not
- * in Plan are refused, and leaving Plan only happens when the person approves
- * the card.
+ * Host-side capability adapter for `PlatformPlanProposalHostPort`.
+ * Enforces Plan posture, unattended turn refusal, schema validation, secret
+ * redaction, full review-size bounds, durable ThreadPlan recording, and the
+ * Approve plan card on the server; built-in and third-party platform tools
+ * access only this capability port.
  */
-export function createPlanProposalTools(options: PlanProposalToolOptions): AppManagedToolSet {
+export function createPlanProposalHostPort(
+  options: PlanProposalHostPortOptions,
+): PlatformPlanProposalHostPort {
   return {
-    definitions: [PROPOSE_PLAN_TOOL_DEFINITION],
-    execute: async ({ name, inputJson, signal }) => {
-      if (name !== PROPOSE_PLAN_TOOL_NAME) {
-        return {
-          isError: true,
-          result: { status: "refused", message: `Unknown tool "${name}".` },
-        };
-      }
+    propose: async (input, signal) => {
       if (options.isUnattended?.() === true) {
         return {
-          isError: true,
-          result: {
-            status: "refused",
-            message: "Unattended turns cannot ask the person to leave Plan.",
-          },
+          status: "refused",
+          message: "Unattended turns cannot ask the person to leave Plan.",
         };
       }
       if (options.readPosture() !== "plan") {
         return {
-          isError: true,
-          result: {
-            status: "refused",
-            message: "Plan proposals are only accepted while the thread is in Plan mode.",
-          },
+          status: "refused",
+          message: "Plan proposals are only accepted while the thread is in Plan mode.",
         };
       }
-      const parsed = parsePlanProposalInput(inputJson);
-      if (parsed.status === "invalid") {
+      let summary: string | undefined;
+      if (input.summary !== undefined) {
+        const trimmed = input.summary.trim();
+        if (trimmed.length > MAX_PLAN_SUMMARY_CHARACTERS) {
+          return {
+            status: "invalid",
+            message: `Plan summary must be at most ${String(MAX_PLAN_SUMMARY_CHARACTERS)} characters.`,
+          };
+        }
+        if (trimmed.length > 0) summary = trimmed;
+      }
+      let plan: ProviderProposedPlan;
+      try {
+        plan = decodeProviderProposedPlan({
+          title: input.title,
+          steps: input.steps,
+        });
+      } catch {
         return {
-          isError: true,
-          result: { status: "invalid", message: parsed.message },
+          status: "invalid",
+          message: `Plan proposal requires a non-empty title and 1 to ${String(MAX_THREAD_PLAN_STEPS)} steps with non-empty titles.`,
         };
       }
       const recorded = await recordProviderProposedThreadPlan(options.planService, {
         threadId: options.threadId,
-        plan: parsed.plan,
+        plan,
+        ...(summary === undefined ? {} : { summary }),
         uuid: options.uuid,
       });
       if (recorded.status === "failed") {
-        return {
-          isError: true,
-          result: { status: "failed", message: recorded.message },
-        };
+        return { status: "failed", message: recorded.message };
       }
-      const formattedPlan = formatProviderProposedPlan(parsed.plan, parsed.summary);
       const outcome = await options.askPlanApproval(
         {
-          title: sanitizePlanText(parsed.plan.title).slice(0, 512).trim(),
-          formattedPlan,
+          title: sanitizePlanText(plan.title).slice(0, 512).trim(),
+          formattedPlan: recorded.formattedPlan,
           planRef: recorded.planRef,
         },
         signal,
       );
+      const planId = String(recorded.planRef.planId);
+      const revisionId = String(recorded.planRef.revisionId);
       switch (outcome.status) {
         case "approved":
-          return {
-            result: {
-              status: "approved",
-              planId: String(recorded.planRef.planId),
-              revisionId: String(recorded.planRef.revisionId),
-              nextLevel: outcome.nextLevel,
-              message: `The person approved the plan and moved the thread out of Plan to ${outcome.nextLevel}. This turn ends so the next turn can carry the plan out.`,
-            },
-          };
+          return { status: "approved", planId, revisionId, nextLevel: outcome.nextLevel };
         case "changes-requested":
-          return {
-            result: {
-              status: "changes-requested",
-              planId: String(recorded.planRef.planId),
-              revisionId: String(recorded.planRef.revisionId),
-              feedback: outcome.feedback,
-              message:
-                "The person kept the thread in Plan and requested changes to the plan. Update your plan to address their feedback and propose it again.",
-            },
-          };
+          return { status: "changes-requested", planId, revisionId, feedback: outcome.feedback };
         case "declined":
-          return {
-            result: {
-              status: "declined",
-              planId: String(recorded.planRef.planId),
-              revisionId: String(recorded.planRef.revisionId),
-              message:
-                "The person chose to keep planning. Stay in Plan mode, refine the plan with them, and propose it again when ready.",
-            },
-          };
+          return { status: "declined", planId, revisionId };
         case "cancelled":
-          return {
-            result: {
-              status: "cancelled",
-              planId: String(recorded.planRef.planId),
-              revisionId: String(recorded.planRef.revisionId),
-              message: "The plan approval card was closed before it was answered.",
-            },
-          };
+          return { status: "cancelled", planId, revisionId };
         case "unavailable":
-          return {
-            isError: true,
-            result: {
-              status: "unavailable",
-              planId: String(recorded.planRef.planId),
-              revisionId: String(recorded.planRef.revisionId),
-              message: outcome.message,
-            },
-          };
+          return { status: "unavailable", planId, revisionId, message: outcome.message };
       }
+    },
+  };
+}
+
+/**
+ * Plan-mode-only platform tool composed strictly through
+ * `@octant/plugin-host/platform-tools` over `PlatformPlanProposalHostPort`.
+ * Authority, persistence, and approval stay inside the host adapter.
+ */
+export function createPlanProposalTools(options: PlanProposalToolOptions): AppManagedToolSet {
+  const port: PlatformToolHostPort = {
+    turn: {
+      mode: options.mode ?? "code",
+      inPlan: () => options.readPosture() === "plan",
+      fullAccess: () => options.readPosture() === "full-access",
+      allowed: () => true,
+    },
+    planProposal: createPlanProposalHostPort(options),
+  };
+  const set = composeBuiltinPlatformToolSet({
+    plugins: [builtinPlanProposalToolPlugin],
+    port,
+  });
+  return {
+    definitions: set.definitions,
+    execute: async ({ name, inputJson, signal }) => {
+      const outcome = await set.execute({
+        name,
+        inputJson,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      return outcome.isError === true
+        ? { result: outcome.result, isError: true }
+        : { result: outcome.result };
     },
   };
 }
