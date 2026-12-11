@@ -362,6 +362,10 @@ describe("Apple runtime contracts", () => {
       },
     };
     expect(decode({ ...base, kind: "tap", point: { x: 1, y: 2 } }).kind).toBe("tap");
+    expect(decode({ ...base, kind: "tap", target: "Sign in" }).target).toBe("Sign in");
+    expect(() =>
+      decode({ ...base, kind: "tap", point: { x: 1, y: 2 }, target: "Sign in" }),
+    ).toThrow();
     expect(decode({ ...base, kind: "type-text", text: "hello" }).text).toBe("hello");
     expect(decode({ ...base, kind: "type-text", text: " spaced " }).text).toBe(" spaced ");
     expect(decode({ ...base, kind: "key-press", key: "return" }).key).toBe("return");
@@ -645,6 +649,7 @@ describe("Apple runtime contracts", () => {
     };
 
     expect(decode(request).kind).toBe("screenshot");
+    expect(decode({ ...request, kind: "describe-ui" }).kind).toBe("describe-ui");
     // Terminating an app or reading its logs still has to name one.
     expect(() => decode({ ...request, kind: "logs" })).toThrow();
   });

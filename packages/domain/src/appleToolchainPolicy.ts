@@ -140,14 +140,17 @@ export function evaluateAppleSimulatorRequest(
   scope: AppleExecutionScope,
   simulators: ReadonlyArray<AppleSimulatorRecord>,
 ): AppleToolchainPolicyDecision {
-  // Reading a running Simulator's logs or its screen changes nothing, so both
-  // stay available under a read-only posture. Booting, shutting down,
-  // terminating an app, and injecting tap/text/keys do change it, and go
-  // through approval like any other Code effect.
+  // Reading a running Simulator's screen hierarchy, logs, or picture changes
+  // nothing, so all three stay available under a read-only posture. Booting,
+  // shutting down, terminating an app, and injecting tap/text/keys do change
+  // it, and go through approval like any other Code effect.
   // Stopping a recording ends what a person already approved starting, so it
   // never asks again; starting one writes the screen to disk and does.
   const readOnly =
-    request.kind === "logs" || request.kind === "screenshot" || request.kind === "stop-recording";
+    request.kind === "describe-ui" ||
+    request.kind === "logs" ||
+    request.kind === "screenshot" ||
+    request.kind === "stop-recording";
   const scoped = evaluateScope(
     request,
     scope,
@@ -193,6 +196,7 @@ export function evaluateAppleSimulatorRequest(
   if (
     (request.kind === "shutdown" ||
       request.kind === "terminate" ||
+      request.kind === "describe-ui" ||
       request.kind === "logs" ||
       request.kind === "screenshot" ||
       request.kind === "open-url" ||
@@ -276,6 +280,12 @@ export function redactedAppleInputDiagnostic(
     return {
       severity: "note",
       message: `key-press completed (key=${request.key ?? "unknown"})`,
+    };
+  }
+  if (request.target !== undefined && request.point !== undefined) {
+    return {
+      severity: "note",
+      message: `tap completed (target=${request.target}, x=${request.point.x}, y=${request.point.y})`,
     };
   }
   if (request.target !== undefined) {

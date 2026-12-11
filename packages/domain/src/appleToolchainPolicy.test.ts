@@ -551,6 +551,39 @@ describe("Simulator frame input", () => {
     }
   });
 
+  it("allows describe-ui as a read under Plan on a booted Simulator and refuses it when shut down", () => {
+    const { point: _point, requestedBy: _requestedBy, ...readBase } = tap;
+    const describeUi = {
+      ...readBase,
+      kind: "describe-ui" as const,
+      approval: { kind: "not-required" as const },
+    };
+    expect(
+      evaluateAppleSimulatorRequest(
+        describeUi,
+        { ...scope, executionPolicy: "plan", approvalValid: false },
+        [booted],
+      ),
+    ).toEqual({ kind: "allowed" });
+    expect(
+      evaluateAppleSimulatorRequest(
+        describeUi,
+        { ...scope, executionPolicy: "plan", approvalValid: false },
+        [{ ...booted, state: "shutdown" }],
+      ),
+    ).toEqual({ kind: "denied", reason: "destination-not-booted" });
+  });
+
+  it("names both the target and resolved point in tap diagnostics when both are recorded", () => {
+    expect(
+      redactedAppleInputDiagnostic({
+        kind: "tap",
+        target: "Sign in",
+        point: { x: 603, y: 958 },
+      }).message,
+    ).toBe("tap completed (target=Sign in, x=603, y=958)");
+  });
+
   it("redacts typed characters from durable diagnostic copy", () => {
     expect(
       redactedAppleInputDiagnostic({

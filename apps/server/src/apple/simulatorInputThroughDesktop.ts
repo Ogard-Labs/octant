@@ -19,8 +19,12 @@ export function simulatorInputThroughDesktop(
     if (input.kind === "unavailable") return unavailable(input.message);
     try {
       const result = await desktop.deliver(input.input, signal);
-      // A rotate says which way the Simulator sits now, as its output.
-      if (result.kind === "delivered") return exited(0, "", result.orientation ?? "");
+      // A describe-ui returns its structured elements as JSON; a rotate says
+      // which way the Simulator sits now.
+      if (result.kind === "delivered") {
+        if (result.ui !== undefined) return exited(0, "", JSON.stringify(result.ui));
+        return exited(0, "", result.orientation ?? "");
+      }
       return result.kind === "refused"
         ? exited(1, `${result.reason}: ${result.message}`)
         : unavailable(`${result.reason}: ${result.message}`);
@@ -43,6 +47,9 @@ export function simulatorDeviceInput(
   }
   // A Simulator's identifier is its device UDID; `simctl` is already given it.
   const destination = { udid: String(request.simulatorId), budgetMs: timeoutMs };
+  if (request.kind === "describe-ui") {
+    return { kind: "input", input: { kind: "describe-ui", ...destination } };
+  }
   if (request.kind === "type-text" && request.text !== undefined) {
     return { kind: "input", input: { kind: "type-text", ...destination, text: request.text } };
   }
@@ -81,12 +88,13 @@ export function simulatorDeviceInput(
   }
   // A named element comes first. A tap that names one and also carries a point
   // asked for the element; tapping the point would record a tap on the element
-  // while something else received it.
+  // while something else received it. Element targets are resolved through
+  // `describe-ui` in `AppleToolchainService` before reaching the helper.
   if (request.kind === "tap" && request.target !== undefined) {
     return {
       kind: "unavailable",
       message:
-        "The device helper taps a point on a captured screen; it cannot find an element by name yet.",
+        "The device helper taps a point on a captured screen; resolve an element target through describe-ui before delivery.",
     };
   }
   if (request.kind === "tap" && request.point !== undefined) {

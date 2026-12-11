@@ -19,6 +19,7 @@ export const DEVICE_HELPER_SOURCES = [
   "SimulatorBridge.swift",
   "GuestInputConnection.swift",
   "DisplayStream.swift",
+  "AccessibilityTree.swift",
   "KeyUsages.swift",
   "vendor/simulator-hid/DTUHIDModels.swift",
   "vendor/simulator-hid/XPCEncoder.swift",

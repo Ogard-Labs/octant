@@ -128,6 +128,7 @@ export const AppleSimulatorActionKind = Schema.Literals([
   "boot",
   "shutdown",
   "terminate",
+  "describe-ui",
   "logs",
   "screenshot",
   "open-input",
@@ -152,6 +153,7 @@ export const AppleActionKind = Schema.Literals([
   "boot",
   "shutdown",
   "terminate",
+  "describe-ui",
   "logs",
   "screenshot",
   "open-input",
@@ -256,9 +258,10 @@ export const AppleSimulatorRequest = Schema.Struct({
       return request.requestedBy !== undefined;
     }
     if (request.kind === "tap") {
+      // A point or an element, never both: either one alone says where.
       return (
         request.requestedBy !== undefined &&
-        (request.target !== undefined || request.point !== undefined)
+        (request.point === undefined) !== (request.target === undefined)
       );
     }
     if (request.kind === "swipe") {
@@ -368,7 +371,7 @@ export const AppleBuildEvidence = Schema.Struct({
   diagnostics: Schema.Array(AppleDiagnostic).check(Schema.isMaxLength(64)),
   artifacts: Schema.Array(AppleEvidenceArtifact).check(Schema.isMaxLength(16)),
   cleanup: AppleCleanupState,
-  /** Set by `logs` when the host kept only part of what it read. */
+  /** Set by `describe-ui` and `logs` when the host kept only part of what it read. */
   truncated: Schema.optional(Schema.Boolean),
   durationMs: NonNegativeInt,
   completedAt: UtcTimestamp,
