@@ -119,4 +119,48 @@ describe("the ship API", () => {
 
     expect(await handle(new Request("http://127.0.0.1/api/goals?threadId=x"))).toBeUndefined();
   });
+
+  it("keeps builds, approvals, and commands local-window-only and lists receipts for authorized targets", async () => {
+    const shipService = service();
+    const remoteHandle = createShipRouteHandler({
+      service: shipService,
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+      isLocalWindow: () => false,
+    });
+
+    for (const [pathname, body] of [
+      ["/api/ship/builds", { targetId, threadId }],
+      [
+        "/api/ship/approvals",
+        {
+          targetId,
+          threadId,
+          revision: "1".repeat(40),
+          artifactDigest: `sha256:${"a".repeat(64)}`,
+        },
+      ],
+      ["/api/ship/commands", { kind: "plan-ship", targetId, threadId }],
+    ] as const) {
+      const response = await remoteHandle(
+        new Request(`http://127.0.0.1${pathname}`, {
+          method: "POST",
+          headers: capability,
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(response?.status).toBe(403);
+    }
+
+    const localHandle = createShipRouteHandler({
+      service: shipService,
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+    });
+    const receiptsResponse = await localHandle(
+      new Request("http://127.0.0.1/api/ship/receipts", { headers: capability }),
+    );
+    expect(receiptsResponse?.status).toBe(200);
+    expect(await receiptsResponse?.json()).toEqual({ receipts: [] });
+  });
 });

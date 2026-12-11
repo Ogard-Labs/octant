@@ -28,6 +28,7 @@ describe("first-party plugin catalog", () => {
       "board",
       "pull-request-reviewer",
       "pull-request-guide-writer",
+      "git-branch-delivery",
       "github",
       "linear",
       "azure-arm",

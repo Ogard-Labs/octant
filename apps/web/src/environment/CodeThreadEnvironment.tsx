@@ -8,6 +8,7 @@ import type {
 } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
+import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeCheckoutIdentity,
@@ -44,6 +45,7 @@ import {
   RefreshCw,
   HostTower,
   Target,
+  Truck,
   Upload,
   Worktree,
 } from "../ui/icons";
@@ -96,6 +98,10 @@ const MoveToWorktreeDialog = lazy(() =>
 // So is linking an issue by hand; the row is all the first frame carries.
 const LinkedIssuesDialog = lazy(() =>
   import("./LinkedIssuesDialog").then((module) => ({ default: module.LinkedIssuesDialog })),
+);
+// Configuring user-owned delivery destinations loads only when opened.
+const ShipPanel = lazy(() =>
+  import("../ship/ShipPanel").then((module) => ({ default: module.ShipPanel })),
 );
 import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
@@ -242,6 +248,8 @@ export interface CodeThreadEnvironmentProps {
   readonly agentRunClient?: AgentRunClient;
   /** Reads the thread's goal; absent leaves the Goal row out. */
   readonly goalClient?: GoalClient;
+  /** Configures and runs delivery to a user-owned Git branch destination. */
+  readonly shipClient?: ShipClient;
   /**
    * What this thread has to produce before it may be called Done. Absent when
    * the caller has no thread record to read it from.
@@ -426,6 +434,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
   const fetchLocalRefs = useCallback(async (): Promise<ReadonlyArray<CodeWorktreeRef>> => {
     if (onExecute === undefined || project === undefined) return [];
@@ -579,6 +588,16 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             label: "Link an issue…",
             icon: <Link aria-hidden="true" size={16} />,
             run: () => setLinkedIssuesOpen(true),
+          },
+        ]),
+    ...(props.shipClient === undefined || !localCheckout || checkoutUnusable
+      ? []
+      : [
+          {
+            value: "delivery-destinations",
+            label: "Delivery destinations…",
+            icon: <Truck aria-hidden="true" size={16} />,
+            run: () => setDeliveryOpen(true),
           },
         ]),
     ...(project === undefined || onNewThreadInProject === undefined || checkoutUnusable
@@ -1177,6 +1196,17 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             threadId={props.tab.threadId}
             workerProviderInstanceId={props.workerProviderInstanceId}
           />
+        </OctantDialog>
+      ) : null}
+      {deliveryOpen && props.shipClient !== undefined ? (
+        <OctantDialog label="Delivery destinations" onClose={() => setDeliveryOpen(false)} open>
+          <Suspense fallback={null}>
+            <ShipPanel
+              allowConfiguration
+              client={props.shipClient}
+              threadId={String(props.tab.threadId)}
+            />
+          </Suspense>
         </OctantDialog>
       ) : null}
     </div>

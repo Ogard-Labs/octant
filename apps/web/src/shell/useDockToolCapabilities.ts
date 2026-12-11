@@ -98,6 +98,11 @@ export function useDockToolCapabilities(
         ? current
         : { client: shipClient, value: "unknown" },
     );
+    const unsubscribe = shipClient.subscribeTargetsChanged?.((targets) => {
+      if (alive) {
+        setDeliveryState({ client: shipClient, value: hasActionableDelivery({ targets }) });
+      }
+    });
     void shipClient
       .targets()
       .then((targets) => {
@@ -109,6 +114,7 @@ export function useDockToolCapabilities(
       });
     return () => {
       alive = false;
+      unsubscribe?.();
     };
   }, [enabled, shipClient]);
   const delivery: ThreadFlag = !enabled

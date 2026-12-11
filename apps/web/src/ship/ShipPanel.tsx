@@ -1,13 +1,26 @@
 import "../styles/ship-panel.css";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import { InfoTip, PaneBar } from "../shell/PaneBar";
-import type { ShipPlan, ShipTarget } from "@octant/contracts";
+import {
+  GIT_HOST_CREDENTIAL_REFERENCE,
+  type ShipBuildObservation,
+  type ShipPlan,
+  type ShipReceipt,
+  type ShipTarget,
+} from "@octant/contracts";
 import { useCallback, useEffect, useState } from "react";
+import { InfoTip, PaneBar } from "../shell/PaneBar";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 
 export interface ShipPanelProps {
   readonly client?: ShipClient;
   readonly threadId: string;
+  /**
+   * Lets the person register, bind credentials for, and enable delivery
+   * destinations even before any destination is enabled.
+   */
+  readonly allowConfiguration?: boolean;
 }
 
 export function deliveryToolIsPresent(
@@ -29,16 +42,29 @@ export function deliveryToolIsPresent(
  * words rather than re-derived here.
  */
 export function ShipPanel(props: ShipPanelProps) {
-  const { client, threadId } = props;
+  const { allowConfiguration = false, client, threadId } = props;
   const [targets, setTargets] = useState<ReadonlyArray<ShipTarget>>([]);
+  const [receipts, setReceipts] = useState<ReadonlyArray<ShipReceipt>>([]);
   const [plan, setPlan] = useState<ShipPlan | undefined>(undefined);
+  const [lastBuild, setLastBuild] = useState<ShipBuildObservation | undefined>(undefined);
+  const [lastReceipt, setLastReceipt] = useState<ShipReceipt | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+
+  const [displayName, setDisplayName] = useState("");
+  const [remoteName, setRemoteName] = useState("origin");
+  const [branch, setBranch] = useState("");
+  const [artifactDirectory, setArtifactDirectory] = useState("dist");
 
   const reload = useCallback(async () => {
     if (client === undefined) return;
     try {
-      setTargets(await client.targets());
+      const nextTargets = await client.targets();
+      setTargets(nextTargets);
+      if (client.receipts !== undefined) {
+        const nextReceipts = await client.receipts().catch(() => []);
+        setReceipts(nextReceipts);
+      }
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : "Delivery destinations could not be loaded.",
@@ -52,8 +78,10 @@ export function ShipPanel(props: ShipPanelProps) {
 
   if (client === undefined) return null;
 
-  const enabled = targets.filter((target) => target.enabled);
-  if (!deliveryToolIsPresent(targets, plan) && notice === undefined) return null;
+  const visibleTargets = allowConfiguration ? targets : targets.filter((target) => target.enabled);
+  if (!allowConfiguration && !deliveryToolIsPresent(targets, plan) && notice === undefined) {
+    return null;
+  }
 
   const run = async (command: Parameters<ShipClient["execute"]>[0]) => {
     setBusy(true);
@@ -71,6 +99,8 @@ export function ShipPanel(props: ShipPanelProps) {
       }
       if (result.kind === "ship-receipt") {
         setPlan(undefined);
+        setLastReceipt(result.receipt);
+        setReceipts((current) => [...current, result.receipt]);
         setNotice(
           result.receipt.outcome === "published"
             ? "Delivered."
@@ -78,14 +108,119 @@ export function ShipPanel(props: ShipPanelProps) {
         );
         return;
       }
-      setTargets(result.targets);
+      await reload();
       setNotice(undefined);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "The ship command failed.");
+      setNotice(error instanceof Error ? error.message : "The delivery command failed.");
     } finally {
       setBusy(false);
     }
   };
+
+  const runBuild = async (target: ShipTarget) => {
+    if (client.observeBuild === undefined) {
+      setNotice("Watched builds are unavailable right now.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await client.observeBuild({
+        targetId: target.id,
+        threadId: threadId as never,
+      });
+      if (result.kind === "ship-refused") {
+        setNotice(result.message);
+        return;
+      }
+      setLastBuild(result.observation);
+      setNotice(`Build observed (${result.observation.producedByRunId.slice(0, 8)}).`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The watched build failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveAndDeliver = async (currentPlan: ShipPlan) => {
+    if (client.approve === undefined) {
+      setNotice("Single-act delivery approval is unavailable right now.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const approved = await client.approve({
+        targetId: currentPlan.targetId,
+        threadId: threadId as never,
+        revision: currentPlan.revision,
+        artifactDigest: currentPlan.artifactDigest,
+      });
+      if (approved.kind === "ship-refused") {
+        setPlan(undefined);
+        setNotice(approved.message);
+        return;
+      }
+      const result = await client.execute({
+        kind: "ship",
+        targetId: currentPlan.targetId,
+        threadId: threadId as never,
+        approvalId: approved.approval.approvalId,
+        revision: approved.approval.revision,
+        artifactDigest: approved.approval.artifactDigest,
+      });
+      if (result.kind === "ship-refused") {
+        setPlan(undefined);
+        setNotice(result.message);
+        return;
+      }
+      if (result.kind === "ship-receipt") {
+        setPlan(undefined);
+        setLastReceipt(result.receipt);
+        setReceipts((current) => [...current, result.receipt]);
+        setNotice(
+          result.receipt.outcome === "published"
+            ? "Delivered."
+            : (result.receipt.detail ?? "That delivery did not happen."),
+        );
+        return;
+      }
+      await reload();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Delivery could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const registerDestination = async () => {
+    const trimmedName = displayName.trim();
+    const trimmedRemote = remoteName.trim();
+    const trimmedBranch = branch.trim();
+    const trimmedArtifactDir = artifactDirectory.trim();
+    if (
+      trimmedName.length === 0 ||
+      trimmedRemote.length === 0 ||
+      trimmedBranch.length === 0 ||
+      trimmedArtifactDir.length === 0
+    ) {
+      setNotice("Fill in name, Git remote, branch, and build output folder first.");
+      return;
+    }
+    await run({
+      kind: "register-ship-target",
+      threadId: threadId as never,
+      displayName: trimmedName,
+      destination: {
+        kind: "git-branch",
+        remoteName: trimmedRemote,
+        branch: trimmedBranch,
+        artifactDirectory: trimmedArtifactDir,
+      },
+    });
+    setDisplayName("");
+    setBranch("");
+  };
+
+  const recentReceipts = [...receipts].reverse().slice(0, 5);
 
   return (
     <section aria-label="Delivery" className="ship-panel">
@@ -93,33 +228,98 @@ export function ShipPanel(props: ShipPanelProps) {
         <InfoTip text="Octant delivers to a destination you already own and runs none of its own. Nothing is routed through Octant, and each delivery is approved on its own." />
       </PaneBar>
 
-      {enabled.length === 0 ? null : (
+      {visibleTargets.length === 0 ? (
+        allowConfiguration ? (
+          <p className="ship-panel__empty">No delivery destinations configured yet.</p>
+        ) : null
+      ) : (
         <ul className="ship-panel__targets">
-          {enabled.map((target) => (
+          {visibleTargets.map((target) => (
             <li className="ship-panel__target" key={String(target.id)}>
-              <span className="ship-panel__target-name">{target.displayName}</span>
+              <div className="ship-panel__target-header">
+                <span className="ship-panel__target-name">{target.displayName}</span>
+                {allowConfiguration ? (
+                  <OctantSwitch
+                    checked={target.enabled}
+                    disabled={busy}
+                    label={`Enable ${target.displayName}`}
+                    onCheckedChange={(enabled) =>
+                      void run({
+                        kind: "enable-ship-target",
+                        targetId: target.id,
+                        expectedVersion: target.version,
+                        enabled,
+                      })
+                    }
+                  />
+                ) : null}
+              </div>
               <span className="ship-panel__target-where">
-                {`${target.destination.remoteName}/${target.destination.branch}`}
+                {`${target.destination.remoteName}/${target.destination.branch} · ${target.destination.artifactDirectory}`}
               </span>
               <span className="ship-panel__target-state">
-                Enabled
+                {target.enabled ? "Enabled" : "Disabled"}
                 {target.credentialReference === undefined
                   ? " · No credential"
                   : " · Credential bound"}
               </span>
-              <OctantButton
-                disabled={busy}
-                onClick={() =>
-                  void run({ kind: "plan-ship", targetId: target.id, threadId: threadId as never })
-                }
-                type="button"
-                variant="secondary"
-              >
-                Review delivery
-              </OctantButton>
+              <div className="ship-panel__actions">
+                {allowConfiguration && target.credentialReference === undefined ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() =>
+                      void run({
+                        kind: "bind-ship-credential",
+                        targetId: target.id,
+                        expectedVersion: target.version,
+                        credentialReference: GIT_HOST_CREDENTIAL_REFERENCE,
+                      })
+                    }
+                    type="button"
+                    variant="secondary"
+                  >
+                    Bind Git credentials
+                  </OctantButton>
+                ) : null}
+                {target.enabled && client.observeBuild !== undefined ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void runBuild(target)}
+                    type="button"
+                    variant="secondary"
+                  >
+                    Run build
+                  </OctantButton>
+                ) : null}
+                {target.enabled ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() =>
+                      void run({
+                        kind: "plan-ship",
+                        targetId: target.id,
+                        threadId: threadId as never,
+                      })
+                    }
+                    type="button"
+                    variant="secondary"
+                  >
+                    Review delivery
+                  </OctantButton>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {lastBuild === undefined ? null : (
+        <div className="ship-panel__build">
+          <p className="ship-panel__meta-line">
+            {`Watched build ${lastBuild.producedByRunId} at ${lastBuild.revision.slice(0, 12)}`}
+          </p>
+          <p className="ship-panel__plan-digest">{lastBuild.artifactDigest}</p>
+        </div>
       )}
 
       {plan === undefined ? null : (
@@ -127,7 +327,9 @@ export function ShipPanel(props: ShipPanelProps) {
           <p className="ship-panel__plan-line">
             {`Deliver ${plan.revision.slice(0, 12)} to ${plan.destination.remoteName}/${plan.destination.branch}`}
           </p>
+          <p className="ship-panel__plan-line ship-panel__plan-digest">{plan.revision}</p>
           <p className="ship-panel__plan-line ship-panel__plan-digest">{plan.artifactDigest}</p>
+          <p className="ship-panel__meta-line">{`Build run ${plan.producedByRunId}`}</p>
           <p className="ship-panel__note">
             This makes the change visible to people outside this computer, and no checkpoint here
             undoes that.
@@ -143,22 +345,86 @@ export function ShipPanel(props: ShipPanelProps) {
             </OctantButton>
             <OctantButton
               disabled={busy}
-              onClick={() =>
-                void run({
-                  kind: "ship",
-                  targetId: plan.targetId,
-                  threadId: threadId as never,
-                  approvalId: crypto.randomUUID(),
-                  revision: plan.revision,
-                  artifactDigest: plan.artifactDigest,
-                })
-              }
+              onClick={() => void approveAndDeliver(plan)}
               type="button"
               variant="default"
             >
               Approve delivery
             </OctantButton>
           </div>
+        </div>
+      )}
+
+      {lastReceipt === undefined ? null : (
+        <div className="ship-panel__receipt">
+          <p className="ship-panel__plan-line">
+            {lastReceipt.outcome === "published"
+              ? `Published ${lastReceipt.revision.slice(0, 12)} to ${lastReceipt.destination.remoteName}/${lastReceipt.destination.branch}`
+              : `${lastReceipt.outcome === "refused" ? "Refused" : "Failed"}: ${lastReceipt.detail ?? "Delivery did not complete."}`}
+          </p>
+          <p className="ship-panel__plan-digest">{lastReceipt.artifactDigest}</p>
+        </div>
+      )}
+
+      {allowConfiguration ? (
+        <div className="ship-panel__form">
+          <p className="ship-panel__title">Add destination</p>
+          <OctantInput
+            aria-label="Destination name"
+            disabled={busy}
+            onChange={(event) => setDisplayName(event.target.value)}
+            placeholder="Public site"
+            value={displayName}
+          />
+          <OctantInput
+            aria-label="Git remote"
+            disabled={busy}
+            onChange={(event) => setRemoteName(event.target.value)}
+            placeholder="origin"
+            value={remoteName}
+          />
+          <OctantInput
+            aria-label="Destination branch"
+            disabled={busy}
+            onChange={(event) => setBranch(event.target.value)}
+            placeholder="published"
+            value={branch}
+          />
+          <OctantInput
+            aria-label="Build output folder"
+            disabled={busy}
+            onChange={(event) => setArtifactDirectory(event.target.value)}
+            placeholder="dist"
+            value={artifactDirectory}
+          />
+          <div className="ship-panel__actions">
+            <OctantButton
+              disabled={busy}
+              onClick={() => void registerDestination()}
+              type="button"
+              variant="secondary"
+            >
+              Add destination
+            </OctantButton>
+          </div>
+        </div>
+      ) : null}
+
+      {recentReceipts.length === 0 ? null : (
+        <div className="ship-panel__history">
+          <p className="ship-panel__title">Recent deliveries</p>
+          <ul className="ship-panel__targets">
+            {recentReceipts.map((receipt) => (
+              <li className="ship-panel__target" key={String(receipt.receiptId)}>
+                <span className="ship-panel__target-where">
+                  {`${receipt.destination.remoteName}/${receipt.destination.branch} · ${receipt.revision.slice(0, 12)} · ${receipt.outcome}`}
+                </span>
+                {receipt.detail === undefined ? null : (
+                  <span className="ship-panel__target-state">{receipt.detail}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

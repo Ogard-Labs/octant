@@ -1333,6 +1333,15 @@ export interface CodeOperationRuntime {
     command: unknown,
     options?: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult>;
+  /** Subscribe to repository test runs that exit 0 with verdict `passed`. */
+  readonly onRepositoryTestPassed?: (
+    listener: (input: {
+      readonly threadId: string;
+      readonly checkoutRoot: string;
+      readonly revision: string;
+      readonly runId: string;
+    }) => Promise<void> | void,
+  ) => () => void;
   /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
   pullProjectFolder?: CodeOperationService["pullProjectFolder"];
   inspectTerminal(
@@ -1743,6 +1752,14 @@ export function createCodeOperationRuntime(
     options.readThreadExtraFolders !== undefined
       ? await options.readThreadExtraFolders(thread)
       : extraFoldersOf(thread.projectId);
+  const repositoryTestPassedListeners = new Set<
+    (input: {
+      readonly threadId: string;
+      readonly checkoutRoot: string;
+      readonly revision: string;
+      readonly runId: string;
+    }) => Promise<void> | void
+  >();
   const repositoryTests = {
     discover: (input: {
       readonly checkoutId: string;
@@ -1768,11 +1785,24 @@ export function createCodeOperationRuntime(
           testThread === undefined
             ? extraFoldersOf(input.projectId)
             : await extraFoldersForThread(testThread);
-        return await testRunner.run({
+        const run = await testRunner.run({
           ...input,
           extraFolders: testExtraFolders,
           signal: controller.signal,
         });
+        if (run.verdict === "passed" && run.termination === "exited" && run.exitCode === 0) {
+          for (const listener of repositoryTestPassedListeners) {
+            await Promise.resolve(
+              listener({
+                threadId: String(run.threadId),
+                checkoutRoot: input.checkoutRoot,
+                revision: run.checkoutRevision,
+                runId: String(run.id),
+              }),
+            ).catch(() => undefined);
+          }
+        }
+        return run;
       } finally {
         activeTests.delete(input.runId);
         markDone();
@@ -2491,6 +2521,12 @@ export function createCodeOperationRuntime(
   };
   const runtime: CodeOperationRuntime = {
     ownerApprovals: () => turns.ownerApprovals(),
+    onRepositoryTestPassed: (listener) => {
+      repositoryTestPassedListeners.add(listener);
+      return () => {
+        repositoryTestPassedListeners.delete(listener);
+      };
+    },
     terminals: terminal,
     readProviderFileReview,
     prepareApproval: async (windowId, rawRequest) => {

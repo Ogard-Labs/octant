@@ -63,6 +63,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "debug-adapter",
     "pull-request-reviewer",
     "pull-request-guide-writer",
+    "ship-target",
     "canvas-export-target",
     ...rendererKinds,
     ...providerDriverKind,
@@ -118,6 +119,7 @@ export function isExtensionComponentHostAdmitted(
   // launch class yet.
   if (
     component.kind === "cloud-machine-target" ||
+    component.kind === "ship-target" ||
     component.kind === "pull-request-reviewer" ||
     component.kind === "pull-request-guide-writer"
   ) {

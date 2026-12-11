@@ -604,6 +604,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     nativeHarnessClient,
     planClient,
     previewClient,
+    shipClient,
     sideTaskClient,
     finishedReceiptClient,
     spendCeilingClient,
@@ -909,6 +910,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     goalClient={goalClient}
                     goalLoopClient={goalLoopClient}
                     planClient={planClient}
+                    {...(shipClient === undefined ? {} : { shipClient })}
                     onOpenCodeFile={({ threadId, relativePath }) => {
                       void openCodeSurface({
                         kind: "code-file",
