@@ -1411,7 +1411,7 @@ Octant runs no deployment infrastructure and offers no ship target of its own. E
 Not built yet:
 
 - Delivery itself: no target source, build observer or per-act approval bound to target, revision and build is wired, so delivery stays out of the interface until all three are.
-- A cloud machine target plugin, a per-machine key and wake-on-open: not written yet ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
+- Wake-on-open for suspended cloud machines and an out-of-process launch class for third-party cloud machine packages: not written yet; the bundled Boat.dev target (`octant.boat/cloud-machine`), `cloud-machine-credential` broker namespace, and per-machine `octant-key` sign-in are built, with live account validation pending ([Server Projects](server-projects.md#machines-in-the-persons-cloud-account)).
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
