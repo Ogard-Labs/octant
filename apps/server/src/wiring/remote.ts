@@ -14,8 +14,6 @@ import { MemberInstallService, MemberServerWork } from "../shield/memberInstall"
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
 import { hubMemberAt, readMemberHello, rosterListsListener } from "../hub/memberHello";
-import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
-import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import {
   type AgentRunId,
   AgentRunParentThreadId,
@@ -1020,6 +1018,14 @@ export function wireRemote(deps: RemoteDependencies) {
       newDeviceId: alert.deviceId,
     });
   };
+  // A spoke or stand-in join first approves a pairing ticket (which raises a
+  // direct-pairing alert and pushes phones), then immediately promotes that
+  // device to a hub-member alert. Tracking cleared devices keeps one alert and
+  // one phone push per joining computer while preserving direct-pairing alerts.
+  const promotedJoinDevices = new Set<string>();
+  const promoteJoinedDeviceAlert = (deviceId: string): void => {
+    if (pairedDeviceAlerts.dropDevice(deviceId)) promotedJoinDevices.add(deviceId);
+  };
   let ownerBrowserAuthorityChanged: (() => void) | undefined;
   const writeHubMembership = createHubMembershipJournal({
     journal: persistence.journal,
@@ -1035,20 +1041,33 @@ export function wireRemote(deps: RemoteDependencies) {
     } finally {
       ownerBrowserAuthorityChanged?.();
     }
-    // A spoke raised an alert for a member a newer roster added; every phone
-    // paired here hears of it, from this spoke's own alert, never the hub's word.
+    // A hub or spoke raised an alert for a newly added member; every phone
+    // paired here hears of it, except when the direct-pairing step of the same
+    // join already pushed that device.
     if (change.change === "new-member-alerted") {
-      const status = spokeLinkService.status();
-      const alert =
-        status.membership === "member"
-          ? status.alerts.find((entry) => String(entry.memberId) === String(change.memberId))
+      const promotedDeviceId =
+        change.actingPrincipal.kind === "remote-device"
+          ? String(change.actingPrincipal.deviceId)
           : undefined;
-      if (alert !== undefined) {
-        deps.threadNotifications.notifyDeviceJoined({
-          alertId: String(alert.alertId),
-          deviceName: alert.name,
-          joined: "hub",
-        });
+      const alreadyPushed =
+        promotedDeviceId !== undefined && promotedJoinDevices.delete(promotedDeviceId);
+      if (!alreadyPushed) {
+        const hubStatus = hubService.status();
+        const spokeStatus = spokeLinkService.status();
+        const alerts = hubStatus.enabled
+          ? hubStatus.alerts
+          : spokeStatus.membership === "member"
+            ? spokeStatus.alerts
+            : [];
+        const alert = alerts.find((entry) => String(entry.memberId) === String(change.memberId));
+        if (alert !== undefined) {
+          deps.threadNotifications.notifyDeviceJoined({
+            alertId: String(alert.alertId),
+            deviceName: alert.name,
+            joined: "hub",
+            ...(promotedDeviceId === undefined ? {} : { newDeviceId: promotedDeviceId }),
+          });
+        }
       }
     }
   };
@@ -1090,6 +1109,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     record: recordHubMembership,
     onWindowAdmitted: alertNewDevice,
+    onMemberJoinedDevice: promoteJoinedDeviceAlert,
     now: Date.now,
   });
   // Making a registered server an Octant computer: installed over its SSH
@@ -1107,22 +1127,11 @@ export function wireRemote(deps: RemoteDependencies) {
     ...(headlessFeed === undefined ? {} : { feed: headlessFeed }),
   });
   const memberServerWork = new MemberServerWork();
-  // A server that signs in with a key Octant keeps is reached with that key
-  // alone, as the harness's own SSH access does, never the person's agent.
-  const memberServerConnection = keptKeyServerConnection({
-    connection: deps.serverConnection,
-    servers: () => deps.shieldServerStore.servers(),
-    keys:
-      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-        ? undefined
-        : makeServerSshKeysBrokerClient({
-            url: options.credentialBrokerUrl,
-            token: options.credentialBrokerToken,
-          }),
-  });
+  // `deps.serverConnection` already wraps `octant-key` servers with
+  // `keptKeyServerConnection`, never falling back to the person's agent.
   const memberInstalls = new MemberInstallService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     work: memberServerWork,
     hub: {
@@ -1216,7 +1225,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ) === true;
   const memberUpkeep = new MemberUpkeepService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     hub: {
       listed: (listener) => rosterListsListener(hubStateStore, listener),
@@ -1310,6 +1319,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     spoke: spokeLinkService,
     record: recordHubMembership,
+    onMemberJoinedDevice: promoteJoinedDeviceAlert,
     now: Date.now,
     noteHubWakeGeneration: (generation) => spokeWakeService.noteHubWakeGeneration(generation),
     // Bound below, once the webhook receipt exists; a step-down before then has nothing queued.
@@ -1546,6 +1556,8 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const newDeviceAlertRoutes = createNewDeviceAlertRouteHandler({
     memberAlerts: () => {
+      const hubStatus = hubService.status();
+      if (hubStatus.enabled) return hubStatus.alerts;
       const status = spokeLinkService.status();
       return status.membership === "member" ? status.alerts : [];
     },

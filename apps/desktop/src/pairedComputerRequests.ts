@@ -176,6 +176,13 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/commands" },
   { method: "POST", path: "/api/code/evidence/batch" },
   { method: "PUT", path: "/api/code/evidence" },
+  // Restoring a cleaned-up worktree before the next turn on a paired Code
+  // thread; the remote host admits only its own person's device.
+  { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
+  // Coordinator proposals on a paired Code thread: reading a Project's pending
+  // proposals (keyed by Project UUID) and approving or declining one.
+  { method: "GET", path: "/api/code/planner/:id" },
+  { method: "POST", path: "/api/code/planner/proposals/commands" },
   { method: "GET", path: "/api/projects/bootstrap" },
   // Choosing a folder on that computer and making a Code Project from it, as
   // its own person; the host refuses any other device.
@@ -187,6 +194,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
   { method: "GET", path: "/api/providers/bootstrap" },
+  // Reading already-observed provider usage limits from a directly paired
+  // computer for the pooled Limits view; never triggers a remote refresh.
   { method: "GET", path: "/api/provider-usage-limits" },
   // Provider CLI updates and version checks on person-paired computers; the
   // remote host refuses every restricted or hub-introduced device itself.
@@ -198,11 +207,18 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Intent-only host-owned Octant updates on person-paired computers; the
   // remote host refuses every restricted, hub-introduced, or agent session.
   { method: "POST", path: "/api/host-control/update" },
+  // Reading confirmed thread-purge tombstones so locally stashed drafts and
+  // attachments are cleared when their remote source thread is purged; writing
+  // retention policy or requesting purges remains refused here.
+  { method: "GET", path: "/api/host-control/thread-retention" },
   { method: "GET", path: "/api/pending-requests" },
   { method: "GET", path: "/api/active-work" },
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },
+  // Listing and answering a thread's secret cards from a paired computer; the
+  // host admits only its own person's device and keeps linked stores off it.
+  { method: "POST", path: "/api/thread-secrets/paired" },
   { method: "POST", path: "/api/hub/guest", hubMemberOnly: true },
 ];
 

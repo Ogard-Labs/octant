@@ -3,12 +3,14 @@ import {
   decodeDesktopMachineId,
   decodeDesktopPlacementId,
   decodeDesktopProviderId,
+  type DesktopNetworkPosture,
   type DesktopPaneAnswer,
   type DesktopRecipe,
   type DesktopRecipeKeyChange,
   type LeasableDesktopProvider,
 } from "@octant/contracts/desktop-lease";
 import type { ProjectSummary } from "@octant/contracts/projects";
+import { desktopNetworkAllowed } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
 import {
   CUA_SPACES_URL,
@@ -26,10 +28,10 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
 export interface ProjectDesktopRecipeSectionProps {
-  readonly project: CodeProjectSummary;
+  readonly project: DesktopRecipeProjectSummary;
   /** Asks the host which providers a recipe may name; absent when this window has no route to it. */
   readonly client?: Pick<DesktopPaneClient, "request">;
   /**
@@ -107,6 +109,7 @@ interface RecipeDraft {
   readonly machineId: string;
   readonly machineName: string;
   readonly screen: string;
+  readonly network: DesktopNetworkPosture;
   readonly leaseMinutes: number;
   readonly maximumLeaseMinutes: number;
   readonly idleMinutes: number;
@@ -183,6 +186,7 @@ function draftOf(
       machineId: "",
       machineName: "",
       screen: DEFAULT_SCREEN,
+      network: "none",
       ...DEFAULT_LIMITS,
       hourlyCost: "",
     };
@@ -193,6 +197,7 @@ function draftOf(
     machineId: String(saved.machine?.machineId ?? ""),
     machineName: saved.machine?.displayName ?? "",
     screen: screenId(saved.screen),
+    network: saved.network,
     leaseMinutes: saved.leaseMinutes,
     maximumLeaseMinutes: saved.maximumLeaseMinutes,
     idleMinutes: saved.idleMinutes,
@@ -206,6 +211,7 @@ function sameDraft(left: RecipeDraft, right: RecipeDraft): boolean {
     left.placementId === right.placementId &&
     left.machineId === right.machineId &&
     left.screen === right.screen &&
+    left.network === right.network &&
     left.leaseMinutes === right.leaseMinutes &&
     left.maximumLeaseMinutes === right.maximumLeaseMinutes &&
     left.idleMinutes === right.idleMinutes &&
@@ -214,12 +220,12 @@ function sameDraft(left: RecipeDraft, right: RecipeDraft): boolean {
 }
 
 /**
- * The recipe a draft saves. The network is always off: a desktop on this host
- * gets network only by sharing the host's own, which the host refuses. An
- * image and a credential belong to cloud providers, which this editor does
- * not offer yet, so a saved recipe keeps whatever it already had. A provider
- * whose daemon holds the person's sign-in takes its placement in place of a
- * credential, so none is kept for it.
+ * The recipe a draft saves. Preserves the chosen network posture rather than
+ * silently turning off network when editing unrelated fields. An image and a
+ * credential belong to cloud providers, so a saved recipe keeps whatever it
+ * already had while staying on that provider. A provider whose daemon holds
+ * the person's sign-in takes its placement in place of a credential, so none
+ * is kept for it.
  */
 function recipeOf(
   draft: RecipeDraft,
@@ -255,7 +261,7 @@ function recipeOf(
           },
         }),
     screen: { width: width ?? 1280, height: height ?? 800 },
-    network: "none",
+    network: draft.network,
     leaseMinutes: draft.leaseMinutes,
     maximumLeaseMinutes: draft.maximumLeaseMinutes,
     idleMinutes: draft.idleMinutes,
@@ -560,6 +566,27 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
               : `No key saved. Desktops can't start until you enter your ${providerName} API key.`;
   const keyReleasing = savedKey.status === "loaded" && savedKey.releasing;
   const keyReady = !takesKey || keyCarries || keyTyped;
+  const draftPlacement = placements.find(
+    (placement) => String(placement.placementId) === draft.placementId,
+  );
+  const networkSupported =
+    draftProvider !== undefined &&
+    desktopNetworkAllowed({
+      locality: draftPlacement?.locality ?? draftProvider.locality,
+      placed: draftPlacement !== undefined,
+    });
+  const networkOptions: ReadonlyArray<OctantSelectOption> = [
+    { id: "none", label: "None (offline)" },
+    {
+      id: "allow",
+      label: networkSupported ? "Allowed" : "Allowed (not supported here)",
+      ...(networkSupported ? {} : { disabled: true }),
+    },
+  ];
+  const networkRefusal =
+    draft.network === "allow" && !networkSupported
+      ? `${providerName} does not support network access. Change Network to None (offline) before saving.`
+      : undefined;
   const limitsRefusal =
     draft.leaseMinutes > draft.maximumLeaseMinutes
       ? "A desktop can't start with longer than its longest run."
@@ -581,6 +608,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
     providerSetUp &&
     placementOffered &&
     machineOffered &&
+    networkRefusal === undefined &&
     limitsRefusal === undefined &&
     costReady &&
     keyReady &&
@@ -611,8 +639,9 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
           <h2 id={headingId}>Disposable desktop</h2>
           <p>
             The throwaway Linux desktop this Project's Code threads start from the Desktop tool. It
-            has no network and none of this computer's files, only what an agent sends it. Removing
-            the recipe or changing its provider ends this Project's running desktops.
+            holds none of this computer's files, only what an agent sends it, and starts offline
+            unless network is allowed. Removing the recipe or changing its provider ends this
+            Project's running desktops.
           </p>
         </div>
       </div>
@@ -750,6 +779,22 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
               value={draft.screen}
             />
           </label>
+          {networkSupported || draft.network === "allow" ? (
+            <label className="project-provider-policy__mode">
+              <span>Network</span>
+              <OctantSelectField
+                aria-label="Desktop network access"
+                disabled={disabled}
+                onValueChange={(value) => {
+                  if (value === "none" || value === "allow") {
+                    setDraft((current) => ({ ...current, network: value }));
+                  }
+                }}
+                options={networkOptions}
+                value={draft.network}
+              />
+            </label>
+          ) : null}
           {MINUTE_FIELDS.map((field) => (
             <label className="project-provider-policy__mode" key={field.key}>
               <span>{field.label}</span>
@@ -817,13 +862,20 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
               </p>
             </>
           ) : null}
+          {networkRefusal === undefined ? null : (
+            <OctantFieldError>{networkRefusal}</OctantFieldError>
+          )}
           {costRefusal === undefined ? null : <OctantFieldError>{costRefusal}</OctantFieldError>}
           {limitsRefusal === undefined ? null : (
             <OctantFieldError>{limitsRefusal}</OctantFieldError>
           )}
           <p className="project-provider-policy__hint">
-            Network: none. A person can extend a running desktop up to its longest time; an agent
-            cannot.
+            {draft.network === "allow"
+              ? (draftPlacement?.locality ?? draftProvider?.locality) === "host-local"
+                ? "Network: filtered outbound only (loopback, private, and this computer's addresses are blocked)."
+                : "Network: allowed."
+              : "Network: none."}{" "}
+            A person can extend a running desktop up to its longest time; an agent cannot.
           </p>
         </>
       )}

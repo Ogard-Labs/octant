@@ -125,6 +125,7 @@ import {
   type ProviderAttachmentInput,
   type ProviderCapabilitySupport,
   type ProviderContextBlock,
+  type ProviderDriverKind,
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -179,6 +180,7 @@ import {
   type MultiModelPool,
   type MultiModelPoolCandidate,
 } from "@octant/contracts/multi-model-pool";
+import { estimateModelCostRank } from "@octant/domain/local-usage-pricing";
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   ChatPolicyRejected,
@@ -551,6 +553,20 @@ const CHAT_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<ChatProviderCapabilityName>
 
 function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
   return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
+}
+
+/**
+ * Comparable standard-API cost rank for one pooled candidate, derived from the
+ * checked-in pricing table. Local Ollama models and unpriced/custom models stay
+ * `undefined` so fallback fails closed as `cost-not-comparable` unless the pool
+ * explicitly allows higher-cost fallback.
+ */
+function poolCandidateCostRank(
+  driverKind: ProviderDriverKind,
+  modelId: string,
+): number | undefined {
+  if (driverKind === "ollama") return undefined;
+  return estimateModelCostRank(modelId);
 }
 
 /**
@@ -1023,10 +1039,11 @@ export interface ChatServiceOptions {
   /**
    * Gathers per-candidate runtime facts for multi-model pool routing.
    * Injectable so tests can supply synthetic facts directly; the production
-   * default probes each candidate's configured provider instance. Composer
-   * capability selection is not yet supported, so `requiredCapabilities`
-   * is always empty and `supportedCapabilities`/`costRank` are not yet
-   * wired to real catalogs or accounting.
+   * default probes each candidate's configured provider instance and derives
+   * `costRank` from the checked-in standard API pricing table (leaving unknown
+   * or local models undefined so fallback fails closed unless opted in).
+   * Composer capability selection is not yet supported, so
+   * `requiredCapabilities` and `supportedCapabilities` stay empty.
    */
   readonly issueContext?: GithubIssueContextPort;
   readonly linearIssueContext?: LinearIssueContextPort;
@@ -1592,10 +1609,12 @@ export class ChatService {
    * same way single-provider Chat does, but never throws: an unconfigured,
    * disabled, or unreachable candidate is reported as ineligible runtime
    * facts rather than failing the whole resolution, so the pure policy
-   * (`resolveMultiModelRoute`) can fail closed per-candidate. Composer
-   * capability/cost selection is not yet supported, so
-   * `supportedCapabilities` is always empty and `costRank` is always
-   * undefined (documented residual — see the PR description).
+   * (`resolveMultiModelRoute`) can fail closed per-candidate. `costRank`
+   * is derived from the checked-in standard API pricing table for known
+   * models and left undefined for local or unknown models so fallback
+   * never silently escalates spend when `higherCostFallbackAllowed` is
+   * false. Composer capability selection is not yet supported, so
+   * `supportedCapabilities` stays empty.
    */
   async #probeMultiModelRuntimeFacts(
     pool: MultiModelPool,
@@ -1634,6 +1653,7 @@ export class ChatService {
       };
     }
     const routingVendorId = decodeMultiModelRoutingVendorId(instance.driverKind);
+    const baseCostRank = poolCandidateCostRank(instance.driverKind, String(candidate.modelId));
     if (personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting !== undefined) {
       return {
         candidate,
@@ -1646,6 +1666,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: false,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
     if (!instance.enabled) {
@@ -1663,6 +1684,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: false,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
     try {
@@ -1676,19 +1698,28 @@ export class ChatService {
       }
       const probe = await probePromise;
       if (probe === undefined) throw new Error("Provider probe failed.");
+      const probedModel = probe.models.find(
+        (model) => String(model.id) === String(candidate.modelId),
+      );
+      // Prefer the endpoint's observed servedModelId when present (leaving
+      // costRank undefined if that identity is unpriced) so a cheaper-sounding
+      // deployment alias cannot masquerade as a lower-cost fallback.
+      const costRank =
+        probedModel?.servedModelId !== undefined
+          ? poolCandidateCostRank(instance.driverKind, probedModel.servedModelId)
+          : baseCostRank;
       return {
         candidate,
         routingVendorId,
         configured: true,
         readiness: probe.readiness,
-        modelAvailable: probe.models.some(
-          (model) => String(model.id) === String(candidate.modelId),
-        ),
+        modelAvailable: probedModel !== undefined,
         compatibleModes: ["chat"],
         projectAllowed: true,
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: instance.enabled,
+        ...(costRank === undefined ? {} : { costRank }),
       };
     } catch {
       return {
@@ -1702,6 +1733,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: instance.enabled,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
   }

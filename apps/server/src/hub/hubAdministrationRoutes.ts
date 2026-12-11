@@ -461,11 +461,19 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.alertDismiss: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? options.hub.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.alertRemove: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? await options.hub.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.grant: {
           return outcome(

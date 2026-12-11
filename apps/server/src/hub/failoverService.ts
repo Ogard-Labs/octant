@@ -7,9 +7,12 @@
 // standby order or promotes anyone (decisions H10 and H11); the hub's window
 // owns the order, and promotion is the standby's own window's act.
 
+import { randomUUID } from "node:crypto";
 import {
   EventActorDeviceId,
   HubMemberId,
+  NewMemberAlertId,
+  UtcTimestamp,
   decodeHubHeartbeatResponse,
   decodeHubStandInHandbackResponse,
   encodeSignedHubRoster,
@@ -19,10 +22,16 @@ import {
   type HubJoinResponse,
   type HubMembershipChangedPayload,
   type HubStandInHandback,
+  type NewMemberAlert,
   type RosterMember,
   type SignedHubRoster,
 } from "@octant/contracts";
-import { buildPairingCode, decideStandIn, hubRosterSigningPayload } from "@octant/domain";
+import {
+  buildPairingCode,
+  decideStandIn,
+  hubRosterSigningPayload,
+  newDevicePrivateAddress,
+} from "@octant/domain";
 import { Schema } from "effect";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import { listenerPinFromDigest, publicKeyFingerprint } from "./hubCrypto";
@@ -36,7 +45,10 @@ import { hubSignedAnchor, type SpokeLinkService } from "./spokeLinkService";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const decodeDeviceId = Schema.decodeUnknownSync(EventActorDeviceId);
+const decodeAlertId = Schema.decodeUnknownSync(NewMemberAlertId);
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const DEFAULT_FAILOVER_AFTER_MS = 300_000;
+const MAX_ALERTS = 64;
 
 export interface FailoverOptions {
   readonly state: HubStatePort;
@@ -61,6 +73,8 @@ export interface FailoverOptions {
   readonly handBackPublic?: (link: HubLinkState) => Promise<boolean>;
   /** Called immediately when step-down freezes stand-in authority so live stand-in relays tear down. */
   readonly onStandInFrozen?: () => void;
+  /** Replaces a preliminary direct-pairing alert when a stand-in join promotes that device to a hub member. */
+  readonly onMemberJoinedDevice?: (deviceId: string) => void;
 }
 
 export type StandInJoinCodeOutcome =
@@ -267,11 +281,22 @@ export class FailoverService {
       sequence: roster.sequence + 1,
       members: [...roster.members, member],
     });
+    const privateAddress = newDevicePrivateAddress(member.addresses);
+    const alert: NewMemberAlert = {
+      alertId: decodeAlertId(randomUUID()),
+      memberId: member.memberId,
+      name: member.name,
+      role: member.role,
+      identityKeyFingerprint: member.identityKeyFingerprint,
+      raisedAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
+      ...(privateAddress === undefined ? {} : { privateAddress }),
+    };
     this.#options.state.save({
       ...state,
       link: {
         ...link,
         roster: signed,
+        alerts: [...(link.alerts ?? []), alert].slice(-MAX_ALERTS),
         standIn: {
           ...standIn,
           joinTickets: standIn.joinTickets.filter((ticketId) => ticketId !== request.ticketId),
@@ -287,8 +312,15 @@ export class FailoverService {
         },
       },
     });
+    this.#options.onMemberJoinedDevice?.(deviceId);
     this.#options.record({
       change: "member-added",
+      actingPrincipal: { kind: "remote-device", deviceId: decodeDeviceId(deviceId) },
+      memberId: member.memberId,
+      sequence: signed.roster.sequence,
+    });
+    this.#options.record({
+      change: "new-member-alerted",
       actingPrincipal: { kind: "remote-device", deviceId: decodeDeviceId(deviceId) },
       memberId: member.memberId,
       sequence: signed.roster.sequence,
@@ -357,6 +389,9 @@ export class FailoverService {
       link: {
         ...link,
         roster: signed,
+        ...(link.alerts === undefined
+          ? {}
+          : { alerts: link.alerts.filter((alert) => String(alert.memberId) !== memberId) }),
         standIn: { ...standIn, removed: [...standIn.removed, entry.memberId] },
       },
     });

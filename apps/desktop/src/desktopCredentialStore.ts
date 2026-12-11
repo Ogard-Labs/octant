@@ -35,6 +35,8 @@ export type DesktopCredentialBackend =
       readonly webSearchCredentials: CredentialStore;
       /** Secrets a person asked Octant to remember for threads, in their own Keychain service. */
       readonly threadSecretCredentials: CredentialStore;
+      /** Cloud machine target API keys, in their own Keychain service. */
+      readonly cloudMachineCredentials: CredentialStore;
     }
   | {
       readonly kind: "secret-service";
@@ -58,6 +60,8 @@ export type DesktopCredentialBackend =
       readonly webSearchCredentials: CredentialStore;
       /** Secrets a person asked Octant to remember for threads, under their own attribute. */
       readonly threadSecretCredentials: CredentialStore;
+      /** Cloud machine target API keys, under their own attribute. */
+      readonly cloudMachineCredentials: CredentialStore;
     }
   | {
       readonly kind: "credential-manager";
@@ -72,6 +76,7 @@ export type DesktopCredentialBackend =
       readonly sshKeys: CredentialStore;
       readonly webSearchCredentials: CredentialStore;
       readonly threadSecretCredentials: CredentialStore;
+      readonly cloudMachineCredentials: CredentialStore;
     }
   | {
       readonly kind: "unavailable";
@@ -86,6 +91,7 @@ export type DesktopCredentialBackend =
       readonly sshKeys?: undefined;
       readonly webSearchCredentials?: undefined;
       readonly threadSecretCredentials?: undefined;
+      readonly cloudMachineCredentials?: undefined;
     };
 
 /**
@@ -150,6 +156,10 @@ export async function resolveDesktopCredentialBackend(options: {
         ...keychain,
         namespace: "thread-secret-credential",
       }),
+      cloudMachineCredentials: makeKeychainCredentialStore(options.keychainHelperPath, {
+        ...keychain,
+        namespace: "cloud-machine-credential",
+      }),
     };
   }
   if (options.platform === "linux") {
@@ -169,6 +179,7 @@ export async function resolveDesktopCredentialBackend(options: {
       sshKeys: store("ssh-key"),
       webSearchCredentials: store("web-search-credential"),
       threadSecretCredentials: store("thread-secret-credential"),
+      cloudMachineCredentials: store("cloud-machine-credential"),
     };
   }
   if (options.platform === "win32" && options.windowsCredentialHelperPath !== undefined) {
@@ -192,6 +203,7 @@ export async function resolveDesktopCredentialBackend(options: {
       sshKeys: store("ssh-key"),
       webSearchCredentials: store("web-search-credential"),
       threadSecretCredentials: store("thread-secret-credential"),
+      cloudMachineCredentials: store("cloud-machine-credential"),
     };
   }
   return { kind: "unavailable" };

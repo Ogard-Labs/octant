@@ -204,6 +204,34 @@ describe("RemoteSessionBridge", () => {
     await waitUntil(() => bridge.getState().kind === "ready");
   });
 
+  it("fails closed with lost-key on reconnect when the persisted device key is deleted", async () => {
+    const server = createFakeRemoteServer({});
+    const pairingStore = createInMemoryDeviceKeyStore();
+    const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
+    const bridge = createRemoteSessionBridge({
+      fetch: server.fetch,
+      deviceKeyStore: pairingStore,
+    });
+
+    bridge.connect({
+      ticketId: TICKET_ID,
+      hostId,
+      deviceId,
+      credentialGeneration: 1,
+      deviceKeyId,
+      origin: ORIGIN,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    await waitUntil(() => bridge.getState().kind === "ready");
+
+    await pairingStore.remove(deviceKeyId);
+
+    bridge.reconnect();
+    await waitUntil(() => bridge.getState().kind !== "reconnecting", 2000);
+    expect(bridge.getState()).toMatchObject({ kind: "unauthorized", reasonCode: "lost-key" });
+  });
+
   it("rehydrates a known device on a fresh bridge without pairing", async () => {
     const server = createFakeRemoteServer({});
     const pairingStore = createInMemoryDeviceKeyStore();

@@ -3,7 +3,6 @@ import {
   decodeBenchmarkSuite,
   decodeBenchmarkSuiteSaveRequest,
   DEFAULT_BENCHMARK_PASS_THRESHOLD,
-  MAX_BENCHMARK_CELLS,
   type BenchmarkCase,
   type BenchmarkCellState,
   type BenchmarkCheck,
@@ -359,10 +358,6 @@ export function estimateRunCost(input: {
     usd = (usd ?? 0) + (row.costUsd / priced) * perContender;
   }
   return { cells: perContender * input.contenders.length, usd, unpriced };
-}
-
-export function cellCountWithinLimit(cells: number): boolean {
-  return cells <= MAX_BENCHMARK_CELLS;
 }
 
 // ── Suite drafts ───────────────────────────────────────────────────────────
