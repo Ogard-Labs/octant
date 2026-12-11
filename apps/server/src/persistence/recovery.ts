@@ -431,20 +431,20 @@ function verifiedTailAggregateCount(
     `)
     .get();
   if (staleHead !== undefined) return undefined;
-  const headCount = numberValue(
-    connection.prepare("SELECT count(*) AS value FROM aggregate_heads").get(),
+  const headSummary = connection
+    .prepare(
+      "SELECT count(*) AS count, COALESCE(SUM(aggregate_version), 0) AS total_events FROM aggregate_heads",
+    )
+    .get() as { readonly count: number; readonly total_events: number };
+  // Every head names an existing row of its own aggregate (checked above), no
+  // aggregate exceeds its head, and every verified/tail aggregate has
+  // contiguous versions 1..head, so matching total event counts mean no
+  // aggregate lacks a head without scanning DISTINCT over the whole journal.
+  const eventCount = numberValue(
+    connection.prepare("SELECT count(*) AS value FROM event_journal").get(),
   );
-  // Every head names an existing row of its own aggregate (checked above) and
-  // heads are unique per aggregate, so equal counts mean no aggregate lacks one.
-  const aggregateCount = numberValue(
-    connection
-      .prepare(
-        "SELECT count(*) AS value FROM (SELECT DISTINCT aggregate_type, aggregate_id FROM event_journal)",
-      )
-      .get(),
-  );
-  if (aggregateCount !== headCount) return undefined;
-  return headCount;
+  if (headSummary.total_events !== eventCount) return undefined;
+  return headSummary.count;
 }
 
 /**

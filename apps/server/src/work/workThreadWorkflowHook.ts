@@ -34,11 +34,24 @@ export interface WorkThreadWorkflowHookDependencies {
 export function withWorkflowLifecycle(
   dependencies: WorkThreadWorkflowHookDependencies,
 ): WorkThreadRouteService {
+  const { listActiveThreads, runningThreads } = dependencies.threads;
   return {
     bootstrap: (authenticatedWindowId: WindowId) =>
       dependencies.threads.bootstrap(authenticatedWindowId),
     navigation: (authenticatedWindowId: WindowId) =>
       dependencies.threads.navigation(authenticatedWindowId),
+    ...(listActiveThreads === undefined
+      ? {}
+      : {
+          listActiveThreads: (authenticatedWindowId: WindowId) =>
+            listActiveThreads(authenticatedWindowId),
+        }),
+    ...(runningThreads === undefined
+      ? {}
+      : {
+          runningThreads: (authenticatedWindowId: WindowId) =>
+            runningThreads(authenticatedWindowId),
+        }),
     async execute(
       authenticatedWindowId: WindowId,
       input: unknown,

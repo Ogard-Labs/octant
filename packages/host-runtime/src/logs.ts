@@ -1,6 +1,7 @@
 import type { WindowsAuthorityStateFile } from "./windowsAuthorityState";
 import { readPrivateFileText, replacePrivateFileText } from "./privateFileText";
-import { chmod, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { redactHostRuntimeValue, redactHostRuntimeText } from "./redaction";
@@ -96,14 +97,17 @@ export class BoundedHostLogStore {
     const lines = [...state.lines, encoded];
     const lineBytes = [...state.lineBytes, encodedBytes];
     let totalBytes = state.totalBytes + (state.lines.length > 0 ? 1 : 0) + encodedBytes;
+    let trimmed = false;
     while (entries.length > MAX_LOG_ENTRIES || (entries.length > 1 && totalBytes > MAX_LOG_BYTES)) {
       entries.shift();
       lines.shift();
       const dropped = lineBytes.shift() ?? 0;
       totalBytes -= dropped + (lines.length > 0 ? 1 : 0);
+      trimmed = true;
     }
-    const bounded = totalBytes > MAX_LOG_BYTES ? trimBytes(entries) : lines.join("\n");
+    const overByteLimit = totalBytes > MAX_LOG_BYTES;
     if (this.#privateFile !== undefined) {
+      const bounded = overByteLimit ? trimBytes(entries) : lines.join("\n");
       if (
         replacePrivateFileText(this.#privateFile, bounded === "" ? "" : `${bounded}\n`).status !==
         "committed"
@@ -116,6 +120,23 @@ export class BoundedHostLogStore {
     const directory = dirname(this.#path);
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await assertOwnerOnlyDirectory(directory, this.#uid);
+    // Incremental append fast-path when the existing log is still under its
+    // entry/byte caps and untouched since #loadState(), avoiding a full rewrite
+    // + temp file + rename on every log entry.
+    if (!trimmed && !overByteLimit && state.fileIdentity !== "") {
+      const appendedIdentity = await this.#tryAppendLine(encoded, state.fileIdentity);
+      if (appendedIdentity !== undefined) {
+        this.#cache = {
+          fileIdentity: appendedIdentity,
+          entries,
+          lines,
+          lineBytes,
+          totalBytes,
+        };
+        return;
+      }
+    }
+    const bounded = overByteLimit ? trimBytes(entries) : lines.join("\n");
     await assertExistingLogSafe(this.#path, this.#uid);
     const temporary = join(directory, `.service-log-${randomUUID()}.tmp`);
     await writeFile(temporary, bounded === "" ? "" : `${bounded}\n`, {
@@ -130,7 +151,7 @@ export class BoundedHostLogStore {
       metadata.isFile() &&
       metadata.uid === this.#uid &&
       (metadata.mode & 0o077) === 0 &&
-      totalBytes <= MAX_LOG_BYTES
+      !overByteLimit
     ) {
       this.#cache = {
         fileIdentity: fileIdentityOf(metadata),
@@ -141,6 +162,42 @@ export class BoundedHostLogStore {
       };
     } else {
       this.#cache = undefined;
+    }
+  }
+
+  async #tryAppendLine(encoded: string, expectedIdentity: string): Promise<string | undefined> {
+    let handle;
+    try {
+      handle = await open(
+        this.#path,
+        constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW,
+        0o600,
+      );
+    } catch (error) {
+      if (isMissing(error)) return undefined;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ELOOP") {
+        this.#cache = undefined;
+        throw new HostLogStoreError("Service log is not an owner-only file.");
+      }
+      return undefined;
+    }
+    try {
+      const before = await handle.stat();
+      if (!before.isFile() || before.uid !== this.#uid || (before.mode & 0o077) !== 0) {
+        this.#cache = undefined;
+        throw new HostLogStoreError("Service log is not an owner-only file.");
+      }
+      if (fileIdentityOf(before) !== expectedIdentity) return undefined;
+      await handle.writeFile(`${encoded}\n`, "utf8");
+      const after = await handle.stat();
+      if (!after.isFile() || after.uid !== this.#uid || (after.mode & 0o077) !== 0) {
+        this.#cache = undefined;
+        return undefined;
+      }
+      return fileIdentityOf(after);
+    } finally {
+      await handle.close().catch(() => undefined);
     }
   }
 

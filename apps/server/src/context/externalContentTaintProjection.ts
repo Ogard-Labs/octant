@@ -47,6 +47,7 @@ interface TaintRow {
 export class ExternalContentTaintProjection implements Projection {
   readonly name = THREAD_EXTERNAL_CONTENT_TAINT_PROJECTION;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [THREAD_EXTERNAL_CONTENT_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec(`

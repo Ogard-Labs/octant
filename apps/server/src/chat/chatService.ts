@@ -1753,6 +1753,43 @@ export class ChatService {
   }
 
   /**
+   * Running Chat threads for lightweight fleet/status polling without computing
+   * subagent counts or formatting idle rows.
+   */
+  runningThreads(): ReadonlyArray<{
+    readonly threadId: string;
+    readonly title: string;
+    readonly projectId?: NonNullable<ChatNavigationThread["projectId"]>;
+    readonly turnStartedAt?: string;
+  }> {
+    this.#assertReady();
+    const hidden = this.#hiddenThreadIds();
+    const rows = this.#persistence
+      .readChatNavigation()
+      .filter((thread) => !hidden.has(String(thread.id)))
+      .slice(0, MAX_CHAT_NAVIGATION_THREADS);
+    const running: Array<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId?: NonNullable<ChatNavigationThread["projectId"]>;
+      readonly turnStartedAt?: string;
+    }> = [];
+    for (const thread of rows) {
+      if (!thread.executing) continue;
+      if (this.#awaitsHarnessApproval?.(String(thread.id)) === true) continue;
+      const live = this.#liveTurns?.read(String(thread.id));
+      const turnStartedAt = live?.turnStartedAt ?? thread.turnStartedAt;
+      running.push({
+        threadId: String(thread.id),
+        title: thread.title,
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+        ...(turnStartedAt === undefined ? {} : { turnStartedAt }),
+      });
+    }
+    return running;
+  }
+
+  /**
    * One active thread's sidebar row, past the bound a listing keeps. Absent
    * for a thread that is archived, deleted or gone.
    */

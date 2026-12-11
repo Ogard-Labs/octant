@@ -110,6 +110,15 @@ function decodeRow(row: UsageResumeRow): UsageResumeThreadState | undefined {
   });
 }
 
+export function decodeUsageResumeRow(row: {
+  readonly resume_json: string | null;
+  readonly status: string | null;
+  readonly detail: string | null;
+}): UsageResumeThreadState | undefined {
+  if (row.resume_json === null || row.status === null) return undefined;
+  return decodeRow({ resume_json: row.resume_json, status: row.status, detail: row.detail });
+}
+
 /** The thread's latest recovery state, as surfaces present it; `undefined` when none exists. */
 export function readUsageResumeState(
   connection: SqliteConnection,
