@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { OutsideProviderDriverReference, ProviderInstanceId } from "@octant/contracts";
@@ -152,9 +152,8 @@ export class OutsideDriverProcesses {
   }
 
   async start(input: OutsideDriverProcessStartInput): Promise<OutsideDriverProcessStart> {
-    // Decided before any folder or process exists. Linux has no confinement
-    // for a driver and runs it without one, as its provider row says; a host
-    // that runs none (Windows) never starts one.
+    // Decided before any folder or process exists: macOS Seatbelt and Linux
+    // Bubblewrap confine drivers; Windows runs none and refuses here.
     if (outsideDriverHostLaunch(this.#platform) === "prohibited") return refused("host-prohibited");
     const runtime = this.#runtime;
     if (runtime === undefined || !isAbsolute(runtime.path)) return refused("runtime-unavailable");
@@ -211,7 +210,8 @@ export class OutsideDriverProcesses {
     this.#running.set(instanceKey, running);
 
     try {
-      const folder = await mkdtemp(join(this.#temporaryRoot, "octant-driver-"));
+      const temporaryRoot = await realpath(this.#temporaryRoot).catch(() => this.#temporaryRoot);
+      const folder = await mkdtemp(join(temporaryRoot, "octant-driver-"));
       // A stop during that await already ran the cleanup, before this folder
       // or any process existed; starting now would leave both with no owner.
       if (stopRequested) {

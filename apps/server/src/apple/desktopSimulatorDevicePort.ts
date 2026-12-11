@@ -32,7 +32,9 @@ export interface DesktopSimulatorDevicePort {
 }
 
 const PATH = "/v1/simulator-device";
-const MAX_RESULT_BYTES = 64 * 1024;
+// Matches `MAXIMUM_REPLY_BYTES` in the desktop device helper so a full
+// 300-element `describe-ui` reply reaches the server intact.
+const MAX_RESULT_BYTES = 256 * 1024;
 
 /**
  * Present only when the desktop started this server and handed it a broker

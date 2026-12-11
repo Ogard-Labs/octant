@@ -542,7 +542,12 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       onAsked: onWaitingAsk,
     });
     onWindowRevoked((windowId) => projectMemoryAccess.proposals.revokeWindow(windowId));
-    onThreadArchived((threadId) => projectMemoryAccess.proposals.withdrawThread(threadId));
+    onThreadArchived((threadId) => {
+      projectMemoryAccess.proposals.withdrawThread(threadId);
+      // Reap idle parked provider servers (such as warm OpenCode servers)
+      // when a thread is archived without touching any active running turn.
+      void providerRuntimeRegistry.releaseIdle().catch(() => undefined);
+    });
     // The answer route checks thread access before the host's command path
     // journals the choice on the Project with the answering person's actor.
     const keptImageChoices = createKeptImageGenerationChoices({

@@ -1,4 +1,5 @@
 import { readCanvasExportPackage, type CanvasExportPackageInput } from "./canvasExportPackage";
+import { readCloudMachinePackage, type CloudMachinePackageInput } from "./cloudMachinePackage";
 import type { ExtensionCatalogEntry, ExtensionCommand } from "@octant/contracts/extension-rpc";
 import type { ExtensionCatalogId, ExtensionSource } from "@octant/contracts/extensions";
 import { isAgentPluginsManifest } from "@octant/plugin-host/agent-plugins";
@@ -48,7 +49,8 @@ export type PluginPackageInput =
   | LanguageServerPackageInput
   | OutsideProviderDriverPackageInput
   | DebugAdapterPackageInput
-  | CanvasExportPackageInput;
+  | CanvasExportPackageInput
+  | CloudMachinePackageInput;
 
 /**
  * A live Agent Plugins catalog source (today npm) that the resolver can search
@@ -265,6 +267,12 @@ function normalizePluginPackage(input: PluginPackageInput): ResolvedExtensionPac
       const reading = readCanvasExportPackage(input);
       if (reading.status === "refused")
         throw new Error(`Canvas export package refused: ${reading.reason}.`);
+      return reading.resolved;
+    }
+    if (input.layout === "cloud-machine-package") {
+      const reading = readCloudMachinePackage(input);
+      if (reading.status === "refused")
+        throw new Error(`Cloud machine package refused: ${reading.reason}.`);
       return reading.resolved;
     }
     if (input.layout === "debug-adapter-package") {

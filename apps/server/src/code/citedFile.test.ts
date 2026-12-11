@@ -2,7 +2,12 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { locateCitedFile, readCitedHostFile } from "./citedFile";
+import {
+  locateCitedFile,
+  locateHostOnlyCitedFile,
+  locateWorkCitedFile,
+  readCitedHostFile,
+} from "./citedFile";
 
 let base: string;
 let checkout: string;
@@ -136,5 +141,132 @@ describe("reading a file outside the checkout", () => {
         protectedRefusal: unprotected,
       }),
     ).toMatchObject({ status: "refused" });
+  });
+
+  it("reads verified raster images within the size limit and rejects oversized or non-image binaries", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const webpBytes = new TextEncoder().encode("RIFF\x10\x00\x00\x00WEBP");
+    const avifBytes = new Uint8Array([
+      0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ]);
+    const icoBytes = new Uint8Array([0x00, 0x00, 0x01, 0x00, 0x01, 0x00]);
+    await writeFile(join(outside, "diagram.png"), pngBytes);
+    await writeFile(join(outside, "photo.jpg"), jpegBytes);
+    await writeFile(join(outside, "banner.webp"), webpBytes);
+    await writeFile(join(outside, "hero.avif"), avifBytes);
+    await writeFile(join(outside, "favicon.ico"), icoBytes);
+    await writeFile(
+      join(outside, "blob.bin"),
+      new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01]),
+    );
+
+    const readPng = await readCitedHostFile(join(outside, "diagram.png"), {
+      maximumBytes: 1024,
+      protectedRefusal: unprotected,
+    });
+    expect(readPng).toMatchObject({ status: "image", mediaType: "image/png" });
+    if (readPng.status === "image") expect(Buffer.compare(readPng.bytes, pngBytes)).toBe(0);
+
+    expect(
+      await readCitedHostFile(join(outside, "photo.jpg"), {
+        maximumBytes: 1024,
+        protectedRefusal: unprotected,
+      }),
+    ).toMatchObject({ status: "image", mediaType: "image/jpeg" });
+    expect(
+      await readCitedHostFile(join(outside, "banner.webp"), {
+        maximumBytes: 1024,
+        protectedRefusal: unprotected,
+      }),
+    ).toMatchObject({ status: "image", mediaType: "image/webp" });
+    expect(
+      await readCitedHostFile(join(outside, "hero.avif"), {
+        maximumBytes: 1024,
+        protectedRefusal: unprotected,
+      }),
+    ).toMatchObject({ status: "image", mediaType: "image/avif" });
+    expect(
+      await readCitedHostFile(join(outside, "favicon.ico"), {
+        maximumBytes: 1024,
+        protectedRefusal: unprotected,
+      }),
+    ).toMatchObject({ status: "image", mediaType: "image/x-icon" });
+
+    // Oversized image returns read-only oversized without staging bytes.
+    expect(
+      await readCitedHostFile(join(outside, "diagram.png"), {
+        maximumBytes: 4,
+        protectedRefusal: unprotected,
+      }),
+    ).toEqual({ status: "read-only", byteLength: pngBytes.byteLength, reason: "oversized" });
+
+    // Non-image binary stays behind the read-only binary notice.
+    expect(
+      await readCitedHostFile(join(outside, "blob.bin"), {
+        maximumBytes: 1024,
+        protectedRefusal: unprotected,
+      }),
+    ).toEqual({ status: "read-only", byteLength: 6, reason: "binary" });
+  });
+});
+
+describe("placing cited paths for Work and Chat", () => {
+  it("places Work cited paths inside main or extra folders as project files and links outside as host files", async () => {
+    const extra = join(base, "extra-notes");
+    await mkdir(extra, { recursive: true });
+    await writeFile(join(extra, "brief.md"), "# Brief\n");
+    await symlink(join(outside, "concepts.html"), join(checkout, "escape.html"));
+
+    expect(
+      await locateWorkCitedFile({
+        mainRoot: checkout,
+        written: "src/app.ts",
+        extraFolders: [extra],
+      }),
+    ).toEqual({
+      kind: "project",
+      workPath: "src/app.ts",
+      canonicalPath: join(checkout, "src", "app.ts"),
+    });
+    expect(
+      await locateWorkCitedFile({
+        mainRoot: checkout,
+        written: join(extra, "brief.md"),
+        extraFolders: [extra],
+      }),
+    ).toEqual({
+      kind: "project",
+      workPath: join(extra, "brief.md"),
+      canonicalPath: join(extra, "brief.md"),
+    });
+    expect(
+      await locateWorkCitedFile({
+        mainRoot: checkout,
+        written: "escape.html",
+        extraFolders: [extra],
+      }),
+    ).toEqual({
+      kind: "host",
+      path: join(outside, "concepts.html"),
+    });
+  });
+
+  it("refuses relative paths for Chat threads and canonicalizes absolute and tilde paths", async () => {
+    expect(await locateHostOnlyCitedFile("notes/plan.md", outside)).toEqual({
+      kind: "no-folder",
+    });
+    expect(await locateHostOnlyCitedFile("./concepts.html", outside)).toEqual({
+      kind: "no-folder",
+    });
+    expect(await locateHostOnlyCitedFile("~/concepts.html", outside)).toEqual({
+      kind: "host",
+      path: join(outside, "concepts.html"),
+    });
+    expect(await locateHostOnlyCitedFile(join(outside, "gone.md"), outside)).toEqual({
+      kind: "missing",
+    });
   });
 });

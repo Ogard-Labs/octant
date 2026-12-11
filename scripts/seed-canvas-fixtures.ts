@@ -637,13 +637,10 @@ async function seedInto(input: {
       ambiguousReservationTtlMs: 60_000,
     }),
     researchRouter: new ResearchRouter({
-      searxngClient: {
+      webSearch: {
         search: async () => {
           throw new Error("Seeding makes no network calls.");
         },
-      },
-      providerNativeExecute: async () => {
-        throw new Error("Seeding makes no network calls.");
       },
     }),
     turnTimeoutMs: 10_000,

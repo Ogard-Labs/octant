@@ -35,6 +35,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
+import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import {
@@ -398,7 +399,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       hostId: String(LOCAL_HOST_ID),
       hostLabel: automationCatalogSource.localHostDisplayName ?? localHostDisplayName(),
       actorId: String(automationCatalogSource.actorId),
-      projects: allProjects,
+      projects: listedProjects(allProjects),
       profiles: automationCatalogSource.agentProfiles,
       providerChoicesByMode: {
         chat: automationCatalogSource.chatProviderChoices.map((choice) => ({
@@ -700,7 +701,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     [codeThreads, workThreads],
   );
   const archiveProjects = useMemo(
-    () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
+    () =>
+      listedProjects(allProjects).map((project) => ({
+        id: String(project.id),
+        name: project.name,
+      })),
     [allProjects],
   );
 
@@ -867,7 +872,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               : {})}
             onBack={() => actions.setProjectsListOpen(false)}
             onOpenProject={(project) => void openSelectedProject(project)}
-            projects={allProjects}
+            projects={listedProjects(allProjects)}
             {...(activeProjectId === undefined ? {} : { selectedProjectId: activeProjectId })}
           />
         </div>

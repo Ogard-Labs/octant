@@ -12,6 +12,11 @@ interface RemoteSetupChecksOptions {
   readonly servers: () => ReadonlyArray<ShieldServer>;
   readonly agentAvailable: () => boolean;
   readonly connection: Pick<ServerConnection, "run">;
+  /**
+   * Whether the wired connection signs `octant-key` servers through Octant's
+   * credential broker. Absent or false fails closed with `kept-key-unsupported`.
+   */
+  readonly supportsKeptKey?: boolean;
 }
 
 export class RemoteSetupChecks {
@@ -32,9 +37,13 @@ export class RemoteSetupChecks {
     if (server === undefined) return { status: "stopped", reason: "server-not-registered" };
     if (input.runtime !== "octant-harness")
       return { status: "stopped", reason: "unsupported-runtime" };
-    if (server.signIn === "octant-key")
-      return { status: "stopped", reason: "kept-key-unsupported" };
-    if (!this.#options.agentAvailable()) return { status: "stopped", reason: "missing-agent" };
+    if (server.signIn === "octant-key") {
+      if (this.#options.supportsKeptKey !== true) {
+        return { status: "stopped", reason: "kept-key-unsupported" };
+      }
+    } else if (!this.#options.agentAvailable()) {
+      return { status: "stopped", reason: "missing-agent" };
+    }
     if (this.#running >= 4) return { status: "stopped", reason: "busy" };
     this.#running++;
     try {
@@ -72,7 +81,9 @@ export class RemoteSetupChecks {
               ? "unknown-identity"
               : options?.pairedDevice === true && sshNeedsHostKeyConfirmation(error)
                 ? "key-confirmation-required"
-                : /Permission denied|sign_and_send_pubkey|agent refused operation/i.test(error)
+                : /Permission denied|sign_and_send_pubkey|agent refused operation|Octant holds no key for/i.test(
+                      error,
+                    )
                   ? "authentication-refused"
                   : "host-unavailable";
         return { status: "disconnected", reason };

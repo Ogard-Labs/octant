@@ -32,6 +32,8 @@ interface OpenFile {
   readonly path: CodeRelativePath;
   /** A preview tab is replaced by the next single click; keeping it makes it stay. */
   readonly preview: boolean;
+  /** Initial view for previewable docs; cited opens without a line default to rendered preview. */
+  readonly defaultView?: "preview" | "source";
 }
 
 /** A file a reply cited from outside the checkout, open read-only by its host path. */
@@ -114,19 +116,33 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   }, []);
 
   const open = useCallback(
-    (path: CodeRelativePath, keep: boolean, fromTree = false) => {
+    (
+      path: CodeRelativePath,
+      keep: boolean,
+      fromTree = false,
+      defaultView?: "preview" | "source",
+    ) => {
       setFiles((current) => {
         const existing = current.find((file) => file.path === path);
         if (existing !== undefined) {
           return keep && existing.preview
-            ? current.map((file) => (file === existing ? { path, preview: false } : file))
+            ? current.map((file) =>
+                file === existing
+                  ? { path, preview: false, ...(defaultView === undefined ? {} : { defaultView }) }
+                  : file,
+              )
             : current;
         }
-        if (keep) return [...current, { path, preview: false }];
+        const entry: OpenFile = {
+          path,
+          preview: !keep,
+          ...(defaultView === undefined ? {} : { defaultView }),
+        };
+        if (keep) return [...current, entry];
         const previewAt = current.findIndex((file) => file.preview);
         return previewAt < 0
-          ? [...current, { path, preview: true }]
-          : current.map((file, index) => (index === previewAt ? { path, preview: true } : file));
+          ? [...current, entry]
+          : current.map((file, index) => (index === previewAt ? entry : file));
       });
       setActive(path);
       setActiveHost(undefined);
@@ -223,7 +239,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       .then((answer) => {
         if (!current) return;
         if (answer.status === "checkout") {
-          open(answer.relativePath, true);
+          open(answer.relativePath, true, false, at === undefined ? "preview" : "source");
           setRevealAt(at === undefined ? undefined : { path: answer.relativePath, at });
           return;
         }
@@ -275,6 +291,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     files[0]?.path ??
     (hostFiles[0] === undefined ? undefined : `${HOST_TAB_PREFIX}${hostFiles[0].answer.path}`);
   const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
+  const activeDefaultView = files.find((entry) => entry.path === active)?.defaultView;
   useDockBarControls(
     placement === undefined || unavailable
       ? []
@@ -393,6 +410,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
                 {...(props.onOpenInMainArea === undefined
                   ? {}
                   : { onOpenInMainArea: () => props.onOpenInMainArea?.(active) })}
+                {...(activeDefaultView === undefined ? {} : { defaultView: activeDefaultView })}
                 path={active}
                 {...(props.readOnly === true ? { readOnly: true } : {})}
                 refreshRef={refreshActive}
@@ -429,6 +447,7 @@ function ActiveFile(props: {
   readonly onEditorKey: (key: string) => void;
   readonly onOpen: (path: CodeRelativePath) => void;
   readonly onOpenInMainArea?: () => void;
+  readonly defaultView?: "preview" | "source";
   readonly path: CodeRelativePath;
   readonly readOnly?: boolean;
   readonly refreshRef: { current: (() => void) | undefined };
@@ -514,6 +533,7 @@ function ActiveFile(props: {
           ? {}
           : { onOpenInMainArea: props.onOpenInMainArea })}
         onRequestRefresh={refresh}
+        {...(props.defaultView === undefined ? {} : { defaultView: props.defaultView })}
         {...(props.readOnly === true ? { readOnly: true } : {})}
         {...(props.revealAt === undefined ? {} : { revealAt: props.revealAt })}
         {...(response === undefined ? {} : { agentResponse: response.text })}

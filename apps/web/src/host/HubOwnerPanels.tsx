@@ -280,6 +280,73 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
   );
 }
 
+/** Unsettled new-member alerts shown in a hub or spoke window, with Remove and Dismiss. */
+export function NewMemberAlertsList(props: {
+  readonly alerts: ReadonlyArray<NewMemberAlertRow>;
+  readonly scope: "hub" | "spoke";
+  readonly awaitingIds?: ReadonlySet<string>;
+  readonly busy: boolean;
+  readonly onConfirm?: (memberId: string, name: string) => void;
+  readonly onDismiss: (alert: NewMemberAlertRow) => void;
+  readonly onRemove: (alert: NewMemberAlertRow) => void;
+}) {
+  if (props.alerts.length === 0) return null;
+  return (
+    <ul aria-label="New member alerts" className="setgroup">
+      {props.alerts.map((alert) => (
+        <li className="setrow" key={alert.alertId}>
+          <span className="setrow-label">{alert.name} joined the hub</span>
+          <p className="setrow-hint">
+            {alert.privateAddress === undefined ? null : `${alert.privateAddress} · `}
+            {alert.role} · device key {fingerprint(alert.identityKeyFingerprint)}.{" "}
+            {props.scope === "hub"
+              ? "If you did not add it, choose Remove."
+              : "If you did not add it, choose Remove, then check the hub."}
+          </p>
+          <div className="setrow-control">
+            <OctantButton
+              aria-label={
+                props.scope === "hub"
+                  ? `Remove ${alert.name} from this hub`
+                  : `Remove ${alert.name} from this computer`
+              }
+              disabled={props.busy}
+              onClick={() => props.onRemove(alert)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Remove
+            </OctantButton>
+            {props.onConfirm !== undefined && props.awaitingIds?.has(alert.memberId) ? (
+              <OctantButton
+                aria-label={`Confirm ${alert.name} from the alert`}
+                disabled={props.busy}
+                onClick={() => props.onConfirm?.(alert.memberId, alert.name)}
+                size="sm"
+                type="button"
+                variant="default"
+              >
+                Confirm
+              </OctantButton>
+            ) : null}
+            <OctantButton
+              aria-label={`Dismiss the alert about ${alert.name}`}
+              disabled={props.busy}
+              onClick={() => props.onDismiss(alert)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Dismiss
+            </OctantButton>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Confirm new members, the members held for it, and the alerts newer rosters raised. */
 export function NewMemberChecks(props: {
   readonly confirmNewMembers: boolean;
@@ -335,54 +402,15 @@ export function NewMemberChecks(props: {
           ))}
         </ul>
       )}
-      {props.alerts.length === 0 ? null : (
-        <ul aria-label="New member alerts" className="setgroup">
-          {props.alerts.map((alert) => (
-            <li className="setrow" key={alert.alertId}>
-              <span className="setrow-label">{alert.name} joined the hub</span>
-              <p className="setrow-hint">
-                {alert.privateAddress === undefined ? null : `${alert.privateAddress} · `}
-                {alert.role} · device key {fingerprint(alert.identityKeyFingerprint)}. If you did
-                not add it, choose Remove, then check the hub.
-              </p>
-              <div className="setrow-control">
-                <OctantButton
-                  aria-label={`Remove ${alert.name} from this computer`}
-                  disabled={props.busy}
-                  onClick={() => props.onRemove(alert)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Remove
-                </OctantButton>
-                {awaitingIds.has(alert.memberId) ? (
-                  <OctantButton
-                    aria-label={`Confirm ${alert.name} from the alert`}
-                    disabled={props.busy}
-                    onClick={() => props.onConfirm(alert.memberId, alert.name)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    Confirm
-                  </OctantButton>
-                ) : null}
-                <OctantButton
-                  aria-label={`Dismiss the alert about ${alert.name}`}
-                  disabled={props.busy}
-                  onClick={() => props.onDismiss(alert)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Dismiss
-                </OctantButton>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NewMemberAlertsList
+        alerts={props.alerts}
+        awaitingIds={awaitingIds}
+        busy={props.busy}
+        onConfirm={props.onConfirm}
+        onDismiss={props.onDismiss}
+        onRemove={props.onRemove}
+        scope="spoke"
+      />
     </div>
   );
 }
