@@ -598,6 +598,11 @@ export const WorkProject = Schema.Struct({
    * Settings. Absent follows Settings.
    */
   autoReviewer: Schema.optional(AutoReviewer),
+  /**
+   * The disposable desktop this Project's threads lease from. Absent means no
+   * recipe, so every lease command refuses `no-provider-configured`.
+   */
+  desktopRecipe: Schema.optional(DesktopRecipe),
   /** Named commands for the Project terminal. Absent means none were defined. */
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
@@ -686,6 +691,7 @@ const WorkProjectSummary = Schema.Struct({
   /** Strict for threads here that did not choose; absent follows Settings. */
   defaultStrict: Schema.optional(Schema.Boolean),
   autoReviewer: Schema.optional(AutoReviewer),
+  desktopRecipe: Schema.optional(DesktopRecipe),
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
   designSystem: Schema.optional(DesignSystemChoice),
@@ -1142,6 +1148,18 @@ export const ProjectCommand = Schema.Union([
      */
     key: Schema.optional(DesktopRecipeKeyChange),
   }),
+  Schema.Struct({
+    kind: Schema.Literal("change-work-project-desktop-recipe"),
+    ...ProjectCommandFields,
+    /** `null` removes the recipe. */
+    recipe: Schema.NullOr(DesktopRecipe),
+    /**
+     * The key a cloud recipe's provider reads, entered or removed with this
+     * save. The host stores an entered key in its credential store and
+     * journals only the reference.
+     */
+    key: Schema.optional(DesktopRecipeKeyChange),
+  }),
 ]);
 export type ProjectCommand = typeof ProjectCommand.Type;
 
@@ -1281,6 +1299,10 @@ export const ProjectCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-project-desktop-recipe-changed"),
     project: CodeProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("work-project-desktop-recipe-changed"),
+    project: WorkProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-design-system-changed"),
@@ -1590,6 +1612,11 @@ export const CodeProjectDesktopRecipeChanged = Schema.Struct({
   project: CodeProject,
 });
 export type CodeProjectDesktopRecipeChanged = typeof CodeProjectDesktopRecipeChanged.Type;
+/** Journaled once per person's save or removal; the lease service reads the Work Project it leaves. */
+export const WorkProjectDesktopRecipeChanged = Schema.Struct({
+  project: WorkProject,
+});
+export type WorkProjectDesktopRecipeChanged = typeof WorkProjectDesktopRecipeChanged.Type;
 
 export const MemoryEntryCreated = Schema.Struct({ entry: ActiveMemoryEntry });
 export type MemoryEntryCreated = typeof MemoryEntryCreated.Type;
@@ -1820,6 +1847,10 @@ export const decodeProjectLinearTargetChanged = Schema.decodeUnknownSync(
 );
 export const decodeCodeProjectDesktopRecipeChanged = Schema.decodeUnknownSync(
   CodeProjectDesktopRecipeChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeWorkProjectDesktopRecipeChanged = Schema.decodeUnknownSync(
+  WorkProjectDesktopRecipeChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeMemoryEntryCreated = Schema.decodeUnknownSync(

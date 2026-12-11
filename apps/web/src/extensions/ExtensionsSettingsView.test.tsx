@@ -2928,4 +2928,237 @@ describe("Sign in to a server you added", () => {
     await screen.findByRole("button", { name: "Build Helper" });
     expect(screen.queryByRole("button", { name: "Claude and Codex" })).toBeNull();
   });
+
+  it("discloses a plugin home widget's name and declared read in the trust review dialog before trusting", async () => {
+    const user = userEvent.setup();
+    const base = installedSnapshot();
+    const pkg = base.packages[0];
+    if (pkg === undefined) throw new Error("Expected installed package fixture");
+    const snapshot: ExtensionSnapshot = {
+      ...base,
+      packages: [
+        {
+          ...pkg,
+          displayName: "Ops Dashboard",
+          components: [
+            {
+              component: {
+                id: "triage-queue" as never,
+                kind: "home-widget",
+                displayName: "Triage queue",
+                declaredCapabilities: [],
+                homeWidget: {
+                  glyph: "request",
+                  sizes: ["wide", "large"],
+                  defaultSize: "wide",
+                  read: "waiting-requests",
+                  view: { piece: "list" },
+                },
+              },
+              activation: pkg.activation,
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+            {
+              component: {
+                id: "unpushed" as never,
+                kind: "home-widget",
+                displayName: "Unpushed branches",
+                declaredCapabilities: [],
+                homeWidget: {
+                  glyph: "branch",
+                  sizes: ["wide", "large"],
+                  defaultSize: "wide",
+                  read: "branches-to-push",
+                  view: { piece: "list" },
+                },
+              },
+              activation: pkg.activation,
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+          ],
+        },
+      ],
+    };
+    const c = client({ snapshot });
+
+    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    await screen.findByText("Ops Dashboard");
+
+    // Clicking Trust source opens the trust review dialog rather than trusting immediately.
+    await user.click(screen.getByRole("button", { name: "Trust source" }));
+    expect(c.calls.some((command) => command.kind === "set-source-trust")).toBe(false);
+
+    const dialog = await screen.findByRole("dialog", { name: "Trust Ops Dashboard?" });
+    expect(within(dialog).getByText("Triage queue")).toBeVisible();
+    expect(within(dialog).getByText(/Needs you/)).toBeVisible();
+    expect(
+      within(dialog).getByText(/Shows Octant's Approve, Deny, and Answer controls on its tile\./),
+    ).toBeVisible();
+    expect(within(dialog).getByText("Unpushed branches")).toBeVisible();
+    expect(within(dialog).getByText(/Branches with work to push/)).toBeVisible();
+
+    // Confirming inside the trust dialog dispatches set-source-trust.
+    await user.click(within(dialog).getByRole("button", { name: "Trust source" }));
+    await waitFor(() =>
+      expect(c.calls).toContainEqual(
+        expect.objectContaining({ kind: "set-source-trust", trusted: true }),
+      ),
+    );
+  });
+
+  it("scopes the no-code assurance to Home widgets when trusting a mixed plugin package", async () => {
+    const user = userEvent.setup();
+    const base = installedSnapshot();
+    const pkg = base.packages[0];
+    if (pkg === undefined) throw new Error("Expected installed package fixture");
+    const firstComponent = pkg.components[0];
+    if (firstComponent === undefined) throw new Error("Expected component fixture");
+    const snapshot: ExtensionSnapshot = {
+      ...base,
+      packages: [
+        {
+          ...pkg,
+          displayName: "Mixed Toolkit",
+          activation: { ...pkg.activation, trusted: false },
+          components: [
+            firstComponent,
+            {
+              component: {
+                id: "triage" as never,
+                kind: "home-widget",
+                displayName: "Triage queue",
+                declaredCapabilities: [],
+                homeWidget: {
+                  glyph: "request",
+                  sizes: ["wide"],
+                  defaultSize: "wide",
+                  read: "waiting-requests",
+                  view: { piece: "list" },
+                },
+              },
+              activation: pkg.activation,
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+          ],
+        },
+      ],
+    };
+    const c = client({ snapshot });
+
+    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    await screen.findByText("Mixed Toolkit");
+    await user.click(screen.getByRole("button", { name: "Trust source" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Trust Mixed Toolkit?" });
+    expect(
+      within(dialog).getByText(/Trusting this source also trusts the plugin's other components\./),
+    ).toBeVisible();
+  });
+
+  it("shows a plugin home widget's read in the Library trust dialog before trusting", async () => {
+    const user = userEvent.setup();
+    const base = installedSnapshot();
+    const pkg = base.packages[0];
+    if (pkg === undefined) throw new Error("Expected installed package fixture");
+    const snapshot: ExtensionSnapshot = {
+      ...base,
+      packages: [
+        {
+          ...pkg,
+          displayName: "Team Pulse",
+          components: [
+            {
+              component: {
+                id: "active-work" as never,
+                kind: "home-widget",
+                displayName: "Team active threads",
+                declaredCapabilities: [],
+                homeWidget: {
+                  glyph: "running",
+                  sizes: ["small", "wide", "large"],
+                  defaultSize: "small",
+                  read: "working-threads",
+                  view: { piece: "list" },
+                },
+              },
+              activation: pkg.activation,
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+          ],
+        },
+      ],
+    };
+    const c = client({ snapshot });
+
+    render(<ExtensionsSettingsView client={c} scope={scope} />);
+    await user.click(await screen.findByRole("button", { name: "Team Pulse" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Team Pulse" });
+    const homeWidgetsList = within(dialog).getByRole("list", { name: "Home widgets" });
+    expect(within(homeWidgetsList).getByText("Team active threads")).toBeVisible();
+    expect(within(homeWidgetsList).getByText(/Working now/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Trust this source" })).toBeVisible();
+  });
+
+  it("shows a plugin home widget's declared read in the Marketplace inspection preview before Install and trust", async () => {
+    const user = userEvent.setup();
+    const c = client();
+    const baseExecute = c.execute;
+    c.execute = vi.fn(async (command: ExtensionCommand) => {
+      if (command.kind === "inspect-package") {
+        const result: ExtensionCommandResult = {
+          kind: "package-inspected",
+          preview: {
+            entry: {
+              extensionId: extensionId as never,
+              packageId: packageId as never,
+              slug: "build-helper" as never,
+              displayName: "Build Helper",
+              version: "1.2.0" as never,
+              digest: digest as never,
+              source: {
+                kind: "plugin-package",
+                sourceRef: "catalog:octant:build-helper" as never,
+              },
+            },
+            review: previewReview({
+              declaredCapabilities: [],
+              components: [
+                {
+                  id: "pr-watch",
+                  kind: "home-widget",
+                  displayName: "Review queue",
+                  declaredCapabilities: [],
+                  homeWidget: {
+                    glyph: "pull-request",
+                    sizes: ["wide", "large"],
+                    defaultSize: "wide",
+                    read: "pull-requests",
+                    view: { piece: "list" },
+                  },
+                },
+              ],
+            } as never),
+            diagnostics: [],
+          },
+        };
+        c.calls.push(command);
+        return result;
+      }
+      return baseExecute(command);
+    });
+
+    render(<ExtensionsSettingsView initialView="marketplace" client={c} scope={scope} />);
+    await user.type(await screen.findByRole("searchbox", { name: /search marketplace/i }), "build");
+    await user.click(screen.getByRole("button", { name: /run search/i }));
+    await user.click(await screen.findByRole("button", { name: /inspect build helper/i }));
+
+    const preview = await screen.findByLabelText("Package inspection preview");
+    expect(within(preview).getByText("Review queue")).toBeVisible();
+    expect(within(preview).getByText("Your pull requests")).toBeVisible();
+    expect(
+      within(preview).getByText("Open pull requests from you or waiting on your review"),
+    ).toBeVisible();
+    expect(within(preview).getByRole("button", { name: "Install and trust" })).toBeVisible();
+  });
 });

@@ -103,6 +103,7 @@ import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { WorkThreadService, WorkThreadServiceError } from "../work/workThreadService";
 import { WorkCoordinatorService } from "../work/workCoordinatorService";
@@ -344,7 +345,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "terminalSessionImports"
     | "threadOutsideContentMarks"
   > &
-  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools"> &
+  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools" | "threadDesktopDestination"> &
   Pick<
     WorkspaceWiring,
     | "authorizeWorkThreadForWindow"
@@ -474,6 +475,7 @@ export function wireWork(deps: WorkDependencies) {
     codeWorkingDirectoryProbePath,
     computerToolsFor,
     computerUseTools,
+    threadDesktopDestination,
     configuredDriverOptions,
     consumeCreateFromIssueFramed,
     contextHarness,
@@ -1279,6 +1281,24 @@ export function wireWork(deps: WorkDependencies) {
         workThreadService.recordAdoptedSession(thread, adopted, history, actor),
       readImportedSessionHistory: (threadId) =>
         readJournaledSessionHistory(persistence.journal, String(threadId), "work"),
+      readImportedConversationHistory: (threadId) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal: persistence.journal,
+          threadId: String(threadId),
+          mode: "work",
+          readThread: (candidateId) => {
+            const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+            return candidate === undefined
+              ? undefined
+              : {
+                  id: String(candidate.id),
+                  projectId: String(candidate.projectId),
+                  ...(candidate.forkedFrom === undefined
+                    ? {}
+                    : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                };
+          },
+        }),
       // A compaction stops the session kept past the thread's last turn.
       stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
       turnRuntime: new WorkTurnRuntime({
@@ -1496,6 +1516,26 @@ export function wireWork(deps: WorkDependencies) {
                 ),
               };
         },
+      },
+      threadDesktopDestination: (thread) => threadDesktopDestination(thread, "work"),
+      admitsComputerUseDestination: ({ windowId, thread, turnAccess, destination, routineRun }) => {
+        if (routineRun !== undefined) return false;
+        const policy = workThreadAccessOf(turnAccess).executionPolicy;
+        return (
+          computerToolsFor(
+            decodeComputerUseOwner({
+              windowId,
+              threadId: thread.id,
+              mode: "work",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+              executionPolicy: policy,
+              leaseId: destination.leaseId,
+            }),
+            () => Promise.resolve("cancelled"),
+            appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
+          ) !== undefined
+        );
       },
       resolveAppManagedTools: (input) => {
         // Plan in Work is Code's Plan (see `workTurnToolLevel`): the families
@@ -1948,10 +1988,18 @@ export function wireWork(deps: WorkDependencies) {
           modelId: input.thread.modelId,
           // Plan refuses every Computer action, as in Code.
           executionPolicy: composedPolicy,
+          ...(input.computerUseDestination === undefined
+            ? {}
+            : { leaseId: input.computerUseDestination.leaseId }),
         });
+        const computerAsk =
+          input.computerUseDestination === undefined || input.routineRun !== undefined
+            ? undefined
+            : (summary: string, signal?: AbortSignal) =>
+                askOnWorkThread(input.thread)(summary, signal);
         const computer = computerToolsFor(
           computerOwner,
-          undefined,
+          computerAsk,
           appToolLevelForThread(
             persistence,
             input.thread,
@@ -2244,6 +2292,24 @@ export function wireWork(deps: WorkDependencies) {
           ).externalContentIngested,
           readThread: (id) => workThreadProjection.read(id),
           readTurns: (id) => workTurnProjection.listForThread(id),
+          readImportedHistory: (id) =>
+            readImportedConversationHistoryWithForkAncestors({
+              journal: persistence.journal,
+              threadId: String(id),
+              mode: "work",
+              readThread: (candidateId) => {
+                const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+                return candidate === undefined
+                  ? undefined
+                  : {
+                      id: String(candidate.id),
+                      projectId: String(candidate.projectId),
+                      ...(candidate.forkedFrom === undefined
+                        ? {}
+                        : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                    };
+              },
+            }),
         }),
       ...(imageDescriber === undefined
         ? {}

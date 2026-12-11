@@ -51,7 +51,10 @@ import {
 } from "../context/contextHarnessService";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import { observeWorkContext } from "./workContextInspection";
-import type { AgentRunParentContextSelection } from "../agentRun/agentRunParentContext";
+import type {
+  AgentRunParentContextSelection,
+  ImportedConversationHistory,
+} from "../agentRun/agentRunParentContext";
 import {
   conversationHandoffRefusalMessage,
   providerSwitchHandoffRecord,
@@ -98,6 +101,7 @@ import {
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
   type WorkAccess,
+  type ComputerUseDestinationSelection,
   type WorkThread,
   type WorkThreadId,
   type WorkThreadTranscript,
@@ -133,6 +137,8 @@ import {
   type WorkThreadAdoptedSession,
   decodeThreadWorkingDirectory,
   ProviderNativeSessionId,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   personalSignInRefusals,
   type ImportedSessionHistory,
   type EventActor,
@@ -498,6 +504,14 @@ export interface WorkTurnServiceDependencies {
     threadId: WorkThreadId,
   ) => ImportedSessionHistory | undefined;
   /**
+   * Reads imported session messages (terminal session or adopted native
+   * session, including across same-Project fork ancestors) so host-managed
+   * follow-ups, forks, and switches do not lose imported conversation history.
+   */
+  readonly readImportedConversationHistory?: (
+    threadId: WorkThreadId,
+  ) => ImportedConversationHistory | undefined;
+  /**
    * Stops the thread's session the host kept past its last turn, and every
    * background task in it. Absent, no Work session is kept.
    */
@@ -621,7 +635,21 @@ export interface WorkTurnServiceDependencies {
     readonly turnId: StartWorkThreadTurnCommand["turnId"];
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    /** The disposable desktop lease bound to Computer for this turn, if any. */
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
   }) => AppManagedToolSet | undefined;
+  /** The Work thread's sole running desktop when the host has no screen of its own. */
+  readonly threadDesktopDestination?: (
+    thread: WorkThread,
+  ) => ComputerUseDestinationSelection | undefined;
+  /** Whether this turn can bind Computer to the selected disposable desktop lease. */
+  readonly admitsComputerUseDestination?: (input: {
+    readonly windowId: WindowId;
+    readonly thread: WorkThread;
+    readonly turnAccess: WorkAccess;
+    readonly destination: ComputerUseDestinationSelection;
+    readonly routineRun?: AutomationRunReference;
+  }) => boolean;
   /** Work threads in a Project on a registered server, whose turns act there. */
   readonly serverProjects?: ServerWorkTurns;
   /** The harness around a turn: stable instructions in front, the reply observed after. */
@@ -883,6 +911,7 @@ export class WorkTurnService {
   readonly #adoptingThreads = new Set<string>();
   readonly #recordAdoptedSession: WorkTurnServiceDependencies["recordAdoptedSession"];
   readonly #readImportedSessionHistory: WorkTurnServiceDependencies["readImportedSessionHistory"];
+  readonly #readImportedConversationHistory: WorkTurnServiceDependencies["readImportedConversationHistory"];
   readonly #stopKeptSession: WorkTurnServiceDependencies["stopKeptSession"];
   readonly #restartCutOffNotes: WorkTurnServiceDependencies["restartCutOffNotes"];
   /**
@@ -918,6 +947,8 @@ export class WorkTurnService {
   readonly #forgeChanges: RuntimeForgeChangeObserver | undefined;
   readonly #onRequestSettled: WorkTurnServiceDependencies["onRequestSettled"];
   readonly #resolveAppManagedTools: WorkTurnServiceDependencies["resolveAppManagedTools"];
+  readonly #threadDesktopDestination: WorkTurnServiceDependencies["threadDesktopDestination"];
+  readonly #admitsComputerUseDestination: WorkTurnServiceDependencies["admitsComputerUseDestination"];
   readonly #serverProjects: ServerWorkTurns | undefined;
   readonly #nativeHarness: WorkTurnServiceDependencies["nativeHarness"];
   readonly #personMemoryBlock: WorkTurnServiceDependencies["personMemoryBlock"];
@@ -1008,10 +1039,13 @@ export class WorkTurnService {
     this.#forgeChanges = dependencies.forgeChanges;
     this.#recordAdoptedSession = dependencies.recordAdoptedSession;
     this.#readImportedSessionHistory = dependencies.readImportedSessionHistory;
+    this.#readImportedConversationHistory = dependencies.readImportedConversationHistory;
     this.#stopKeptSession = dependencies.stopKeptSession;
     this.#restartCutOffNotes = dependencies.restartCutOffNotes;
     this.#onRequestSettled = dependencies.onRequestSettled;
     this.#resolveAppManagedTools = dependencies.resolveAppManagedTools;
+    this.#threadDesktopDestination = dependencies.threadDesktopDestination;
+    this.#admitsComputerUseDestination = dependencies.admitsComputerUseDestination;
     this.#serverProjects = dependencies.serverProjects;
     this.#nativeHarness = dependencies.nativeHarness;
     this.#personMemoryBlock = dependencies.personMemoryBlock;
@@ -2248,6 +2282,47 @@ export class WorkTurnService {
       await extensionTools.close?.().catch(() => undefined);
       extensionTools = undefined;
     }
+    if (
+      server !== undefined &&
+      (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
+    ) {
+      throw this.#failure(
+        "unsupported",
+        "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",
+      );
+    }
+    const admitsDesktopDestination = (destination: ComputerUseDestinationSelection): boolean =>
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      this.#admitsComputerUseDestination?.({
+        windowId: authenticatedWindowId,
+        thread,
+        turnAccess,
+        destination,
+        ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+      }) === true;
+    const implicitDestination =
+      server === undefined &&
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      command.computerUseDestination === undefined
+        ? this.#threadDesktopDestination?.(thread)
+        : undefined;
+    if (
+      command.computerUseDestination !== undefined &&
+      !admitsDesktopDestination(command.computerUseDestination)
+    ) {
+      await extensionTools?.close?.().catch(() => undefined);
+      throw this.#failure(
+        "invalid",
+        "The selected desktop is not this thread's running desktop, or this provider cannot carry Octant's Computer tool. Choose a running desktop of this thread and retry.",
+      );
+    }
+    const computerUseDestination =
+      command.computerUseDestination ??
+      (implicitDestination !== undefined && admitsDesktopDestination(implicitDestination)
+        ? implicitDestination
+        : undefined);
     const hostTools =
       server !== undefined
         ? server.tools
@@ -2260,6 +2335,7 @@ export class WorkTurnService {
               windowId: authenticatedWindowId,
               turnId: command.turnId,
               ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+              ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             });
     const preparedTools = windowsStrictLocal
       ? undefined
@@ -2586,8 +2662,11 @@ export class WorkTurnService {
               supportsImages: this.#modelReadsImages(command.authority),
               current: options?.admissionCurrent ?? (() => true),
             });
+      const issueContext = this.#issueContextContribution(command.threadId);
       const priorTranscript =
-        nativeConversation || fresh ? [] : this.#priorTranscriptContributions(command.threadId);
+        nativeConversation || fresh
+          ? []
+          : this.#priorTranscriptContributions(command.threadId, issueContext.length === 0);
       // A sibling Work thread's messages reach this thread's next turn, as a
       // Code thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
@@ -2737,7 +2816,7 @@ export class WorkTurnService {
           authenticatedWindowId,
           command.threadId,
         )),
-        ...this.#issueContextContribution(command.threadId),
+        ...issueContext,
         ...restartNoteContribution,
         ...agentMessages.map(
           (message): WorkTurnContextContribution => ({
@@ -4498,7 +4577,13 @@ export class WorkTurnService {
    */
   #priorTranscriptContributions(
     threadId: WorkThreadId,
+    includeImported = false,
   ): ReadonlyArray<WorkTurnContextContribution> {
+    const imported = includeImported
+      ? this.#readImportedConversationHistory?.(threadId)
+      : undefined;
+    const importedContributions =
+      imported === undefined ? [] : importedWorkTranscriptContributions(imported, threadId);
     const messages = this.sessionCompactionConversation(threadId);
     const compacted = this.#contextHarness?.compactedConversation(
       decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
@@ -4523,6 +4608,7 @@ export class WorkTurnService {
         }),
       );
     return [
+      ...importedContributions,
       ...summaries,
       ...messages.map((message): WorkTurnContextContribution => {
         const summaryId = compacted?.summarizedSourceKeys.get(contextSourceKey(message.source));
@@ -5309,4 +5395,61 @@ function sessionTermsOption(
 ): { readonly sessionTerms?: string } {
   const terms = thread === undefined ? undefined : workSessionTerms(thread, project);
   return terms === undefined ? {} : { sessionTerms: terms };
+}
+
+/**
+ * Projects imported session messages ahead of native turns for host-managed
+ * Work turns (bounded and tagged with honest imported provenance, matching the
+ * provider-switch and fork handoff limits).
+ */
+function importedWorkTranscriptContributions(
+  imported: ImportedConversationHistory,
+  threadId: WorkThreadId,
+): ReadonlyArray<WorkTurnContextContribution> {
+  const maxMessages = MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS - 1;
+  const nonEmpty = imported.messages
+    .map((message, index) => ({ message, index }))
+    .filter(({ message }) => message.text.trim().length > 0);
+  const kept = nonEmpty.slice(-maxMessages);
+  const label =
+    imported.sourceThreadId !== undefined && imported.sourceThreadId !== String(threadId)
+      ? "Forked imported session source"
+      : "Imported session source";
+  const sourceId = imported.sourceThreadId ?? String(threadId);
+  return kept.map(({ message, index }): WorkTurnContextContribution => {
+    const provenance = {
+      origin: imported.origin,
+      ...(imported.sourceThreadId === undefined ? {} : { threadId: imported.sourceThreadId }),
+      ...(imported.provider === undefined ? {} : { provider: imported.provider }),
+      ...(imported.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: imported.providerInstanceId }),
+      ...(imported.sessionId === undefined
+        ? {}
+        : imported.origin === "imported-terminal-session"
+          ? { terminalSessionId: imported.sessionId }
+          : { nativeSessionId: imported.sessionId }),
+      messageIndex: index,
+      role: message.role,
+    };
+    const prefix = `${label}: ${JSON.stringify(provenance)}\n`;
+    const budget = Math.max(0, MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS - prefix.length);
+    let body = message.text;
+    if (body.length > budget) {
+      const length = Math.max(0, budget - 72);
+      body = `${body.slice(0, length)}\n[${body.length - length} characters omitted]`;
+    }
+    const text = `${prefix}${body}`;
+    return {
+      text,
+      sourceKind: "message",
+      referenceId: `imported-session:${sourceId}:${index}`,
+      category: "conversation",
+      posture: "compressible",
+      block: {
+        kind: message.role === "assistant" ? "assistant-message" : "user-message",
+        text,
+      },
+    };
+  });
 }

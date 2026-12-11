@@ -5,7 +5,13 @@ import {
   type PtyProcess,
   type TerminalProcessHandle,
 } from "../code/terminalProcessPort";
-import { serverRemoteCommand, type ServerAddress, type ServerConnection } from "./serverConnection";
+import {
+  serverRemoteCommand,
+  type ServerAddress,
+  type ServerConnection,
+  type ServerLoginCommand,
+  type ServerLoginRefusal,
+} from "./serverConnection";
 
 /**
  * A terminal in a server Project: an interactive login on the server, in the
@@ -17,18 +23,19 @@ import { serverRemoteCommand, type ServerAddress, type ServerConnection } from "
  * with it; nothing restarts it here.
  */
 
-export interface ServerTerminalLogin {
-  readonly command: string;
-  readonly args: ReadonlyArray<string>;
-  readonly environment: NodeJS.ProcessEnv;
-}
+export type ServerTerminalLogin = ServerLoginCommand;
 
 const CLOSE_GRACE_MS = 2_000;
 
 /** Why no terminal may log in to the server now, such as its machine being suspended. */
-export interface ServerTerminalRefusal {
-  readonly kind: "refused";
-  readonly message: string;
+export type ServerTerminalRefusal = ServerLoginRefusal;
+
+/** Raised when a prepared server terminal login refuses before spawning `ssh`. */
+export class ServerTerminalRefusalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ServerTerminalRefusalError";
+  }
 }
 
 /**
@@ -51,30 +58,64 @@ export function serverTerminalLogin(
   );
 }
 
-export function startServerTerminal(
+export async function startServerTerminal(
   login: ServerTerminalLogin,
-  geometry: { readonly columns: number; readonly rows: number },
+  geometry: {
+    readonly columns: number;
+    readonly rows: number;
+    readonly admit?: (() => boolean) | undefined;
+  },
   spawn: (
     command: string,
     args: readonly string[],
     options: Parameters<typeof spawnHostPty>[2],
   ) => PtyProcess = spawnHostPty,
-): TerminalProcessHandle {
+): Promise<TerminalProcessHandle> {
+  let command = login.command;
+  let args = login.args;
+  let loginEnvironment = login.environment;
+  let closeAgent: (() => Promise<void>) | undefined;
+  if (login.prepare !== undefined) {
+    const prepared = await login.prepare();
+    if ("kind" in prepared) {
+      throw new ServerTerminalRefusalError(prepared.message);
+    }
+    if (geometry.admit !== undefined && !geometry.admit()) {
+      await prepared.close().catch(() => undefined);
+      throw new Error("Terminal authority changed before launch.");
+    }
+    command = prepared.command;
+    args = prepared.args;
+    loginEnvironment = prepared.environment;
+    closeAgent = prepared.close;
+  }
+  let agentClosed: Promise<void> | undefined;
+  const releaseAgent = (): Promise<void> => {
+    agentClosed ??= (closeAgent?.() ?? Promise.resolve()).catch(() => undefined);
+    return agentClosed;
+  };
   const environment: Record<string, string> = { TERM: "xterm-256color" };
-  for (const [name, value] of Object.entries(login.environment)) {
+  for (const [name, value] of Object.entries(loginEnvironment)) {
     if (value !== undefined) environment[name] = value;
   }
-  const pty = spawn(login.command, login.args, {
-    name: "xterm-256color",
-    cwd: homedir(),
-    env: environment,
-    cols: geometry.columns,
-    rows: geometry.rows,
-  });
+  let pty: PtyProcess;
+  try {
+    pty = spawn(command, args, {
+      name: "xterm-256color",
+      cwd: homedir(),
+      env: environment,
+      cols: geometry.columns,
+      rows: geometry.rows,
+    });
+  } catch (error) {
+    await releaseAgent();
+    throw error;
+  }
   let exited = false;
   const exit = new Promise<void>((resolve) => {
     pty.onExit(() => {
       exited = true;
+      void releaseAgent();
       resolve();
     });
   });
@@ -97,22 +138,26 @@ export function startServerTerminal(
     pause: () => pty.pause(),
     resume: () => pty.resume(),
     close: async () => {
-      if (exited) return;
       try {
-        process.kill(pty.pid, "SIGTERM");
-      } catch {
-        return;
-      }
-      const ended = await Promise.race([
-        exit.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CLOSE_GRACE_MS)),
-      ]);
-      if (!ended) {
+        if (exited) return;
         try {
-          process.kill(pty.pid, "SIGKILL");
+          process.kill(pty.pid, "SIGTERM");
         } catch {
-          // Already gone.
+          return;
         }
+        const ended = await Promise.race([
+          exit.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CLOSE_GRACE_MS)),
+        ]);
+        if (!ended) {
+          try {
+            process.kill(pty.pid, "SIGKILL");
+          } catch {
+            // Already gone.
+          }
+        }
+      } finally {
+        await releaseAgent();
       }
     },
   };

@@ -2,6 +2,7 @@ import type { ThreadMoveClient } from "../environment/threadMove/threadMoveClien
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
@@ -76,6 +77,7 @@ export interface HomeStartInput {
     | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
     | "openAutomationCenter"
+    | "openCanvas"
     | "openCodeSurface"
     | "openDraftThread"
     | "openInbox"
@@ -111,6 +113,7 @@ export interface HomeStartInput {
   readonly activePaneId: PaneId | undefined;
   readonly agentRunClient: AgentRunClient;
   readonly browserAutomationClient: BrowserAutomationClient | undefined;
+  readonly canvasClient?: CanvasClient | undefined;
   readonly chatClient: ChatClient;
   readonly codeCheckouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly codeClient: CodeClient;
@@ -680,6 +683,13 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
             },
             ...(input.onOpenExternal === undefined ? {} : { onOpenExternal: input.onOpenExternal }),
           },
+    canvas: {
+      client: input.canvasClient,
+      onOpenCanvas: (request) => {
+        actions.closeWorkspaceReaders();
+        void actions.openCanvas(request);
+      },
+    },
     onOpenUsage: () => void actions.openSettings({ section: "usage" }),
   };
 }

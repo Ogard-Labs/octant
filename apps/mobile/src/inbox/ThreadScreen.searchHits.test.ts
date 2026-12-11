@@ -14,6 +14,8 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 
+vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {

@@ -4,7 +4,7 @@ import {
   boundPrincipalIsHubIntroduced,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import {
   decodeImportProviderFoldersRequest,
   decodeMemoryCommand,
@@ -570,7 +570,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // the host's own person (a local window or a device they paired at Full)
       // sets or removes it; hub-introduced and restricted devices are refused.
       if (
-        command.kind === "change-code-project-desktop-recipe" &&
+        (command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe") &&
         boundPrincipalIsRestricted(request)
       ) {
         return response(
@@ -616,17 +617,19 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         );
       }
       // A scratch folder is a new place on this computer where a thread gets
-      // file and shell tools, so only a local window makes or promotes one
-      // for now. Whether a device the person paired may is its own decision.
+      // file and shell tools, so only the host's own person (at a local window
+      // or a non-read-only device they paired, never a restricted,
+      // hub-introduced, or agent-grant session) may make or promote one.
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
         principal !== undefined &&
-        principal.kind !== "local-window"
+        (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal))
       ) {
         return response(
           {
             category: "unauthorized",
-            message: "A thread's own folder is made at a window on this computer.",
+            message:
+              "Only you can create or promote a thread's own folder, from a window on this computer or a device you paired.",
           },
           403,
           origin,
@@ -733,12 +736,25 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
+      const personPairedScratch =
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        principal !== undefined &&
+        principal.kind === "remote-device" &&
+        principalActsAsHostPerson(principal) &&
+        !isAgentGrantSession(principal);
       return response(
-        await dependencies.service.executeProject(
-          windowId,
-          command,
-          eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
-        ),
+        personPairedScratch
+          ? await dependencies.service.executeProject(
+              windowId,
+              command,
+              eventActorForPrincipal(principal),
+              { actsAsHostPerson: true },
+            )
+          : await dependencies.service.executeProject(
+              windowId,
+              command,
+              eventActorForPrincipal(principal),
+            ),
         200,
         origin,
       );

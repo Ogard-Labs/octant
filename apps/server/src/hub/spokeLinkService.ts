@@ -1001,9 +1001,21 @@ export class SpokeLinkService {
     principal: AuditActingPrincipal,
   ): void {
     const memberId = String(member);
-    const devices = (link.guestDevices ?? []).filter(
+    const guestDevices = (link.guestDevices ?? []).filter(
       (entry) => String(entry.memberId) === memberId,
     );
+    // A spoke that joined during a stand-in holds a paired device recorded on
+    // `link.standIn.added` rather than `guestDevices`; revoke it alongside any
+    // guest device and mark the member removed for stand-in hand-back.
+    const standInDevices = (link.standIn?.added ?? []).filter(
+      (entry) => String(entry.member.memberId) === memberId,
+    );
+    const deviceIds = [
+      ...new Set([
+        ...guestDevices.map((entry) => entry.deviceId),
+        ...standInDevices.map((entry) => entry.deviceId),
+      ]),
+    ];
     const rejected = link.rejectedMemberIds ?? [];
     this.#options.state.save({
       ...state,
@@ -1014,6 +1026,16 @@ export class SpokeLinkService {
           (entry) => String(entry.memberId) !== memberId,
         ),
         alerts: (link.alerts ?? []).filter((entry) => String(entry.memberId) !== memberId),
+        ...(link.standIn === undefined || standInDevices.length === 0
+          ? {}
+          : {
+              standIn: {
+                ...link.standIn,
+                removed: link.standIn.removed.some((id) => String(id) === memberId)
+                  ? link.standIn.removed
+                  : [...link.standIn.removed, member],
+              },
+            }),
         // A member this spoke refuses loses any owner entry here with it.
         ...(link.owners === undefined ? {} : { owners: withoutOwner(link.owners, memberId) }),
         rejectedMemberIds: rejected.some((id) => String(id) === memberId)
@@ -1021,7 +1043,7 @@ export class SpokeLinkService {
           : [...rejected, member],
       },
     });
-    this.#revokeOrKeepDevices(devices.map((entry) => entry.deviceId));
+    this.#revokeOrKeepDevices(deviceIds);
     this.#options.record({
       change: "new-member-removed",
       actingPrincipal: principal,

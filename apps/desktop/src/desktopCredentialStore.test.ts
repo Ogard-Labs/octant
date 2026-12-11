@@ -34,6 +34,7 @@ describe("resolveDesktopCredentialBackend", () => {
       sshKeys: expect.any(Object),
       webSearchCredentials: expect.any(Object),
       threadSecretCredentials: expect.any(Object),
+      cloudMachineCredentials: expect.any(Object),
     });
     expect(backend.purgeStore).toBeUndefined();
   });
@@ -57,6 +58,7 @@ describe("resolveDesktopCredentialBackend", () => {
       sshKeys: expect.any(Object),
       webSearchCredentials: expect.any(Object),
       threadSecretCredentials: expect.any(Object),
+      cloudMachineCredentials: expect.any(Object),
     });
   });
 });

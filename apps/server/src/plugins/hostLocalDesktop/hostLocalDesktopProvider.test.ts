@@ -260,19 +260,33 @@ describe("host-local desktop provider", () => {
     expect(asked).toEqual([HOST_LOCAL_DESKTOP_PROGRAMS]);
   });
 
-  it("refuses a recipe that allows the network without launching anything", async () => {
-    const { port, desktops } = fakeLaunchPort();
-    const provider = createHostLocalDesktopProvider(port);
-    await expect(
-      provider.acquire({
-        leaseId: freshLease(),
-        hostTag,
-        recipe: { ...recipe, network: "allow" },
-        expiresAt: later,
-        signal: new AbortController().signal,
-      }),
-    ).resolves.toEqual({ status: "refused", reason: "network-allow-unsupported" });
-    expect(desktops.size).toBe(0);
+  it("passes the recipe network posture to the confined launch port", async () => {
+    const { port } = fakeLaunchPort();
+    const seenNetworks: Array<string | undefined> = [];
+    const provider = createHostLocalDesktopProvider({
+      ...port,
+      launch: async (request) => {
+        seenNetworks.push(request.network);
+        return port.launch(request);
+      },
+    });
+    const offline = await provider.acquire({
+      leaseId: freshLease(),
+      hostTag,
+      recipe,
+      expiresAt: later,
+      signal: new AbortController().signal,
+    });
+    expect(offline.status).toBe("acquired");
+    const online = await provider.acquire({
+      leaseId: freshLease(),
+      hostTag,
+      recipe: { ...recipe, network: "allow" },
+      expiresAt: later,
+      signal: new AbortController().signal,
+    });
+    expect(online.status).toBe("acquired");
+    expect(seenNetworks).toEqual(["none", "allow"]);
   });
 
   it("stops a desktop still starting when its acquisition is cancelled", async () => {

@@ -388,9 +388,11 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
+    // In Chat, Files opens only when the person clicks a file a reply cited;
+    // the generic tool launcher never offers an empty Files tab there.
     id: "files",
     label: "Files",
-    modes: ["work", "code"],
+    modes: ["chat", "work", "code"],
     scope: "thread",
   },
   {
@@ -467,11 +469,10 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
-    // A thread's disposable desktops. Code is delivered first; Work threads
-    // do not lease yet.
+    // A thread's disposable desktops for Code and Work threads.
     id: "desktop",
     label: "Desktop",
-    modes: ["code"],
+    modes: ["work", "code"],
     scope: "thread",
   },
   {

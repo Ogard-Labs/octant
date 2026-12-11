@@ -15,7 +15,6 @@ import {
   type SpendCeilingCommand,
   type SpendCeilingCommandResult,
   type SpendCeilingNotMeasuredProvider,
-  type SpendCeilingRefusal,
   type SpendCeilingRemaining,
   type SpendCeilingReservationId,
   type SpendCeilingScope,
@@ -1059,10 +1058,6 @@ function sumUsageTokens(
   }
   if (!Number.isSafeInteger(tokens) || tokens < 0) return { status: "unknowable" };
   return { status: "known", tokens };
-}
-
-export function formatSpendCeilingRefusal(refusal: SpendCeilingRefusal): string {
-  return refusal.message;
 }
 
 export { decodeSpendCeilingReservationId };

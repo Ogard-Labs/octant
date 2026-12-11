@@ -42,6 +42,70 @@ export const CredentialReference = Schema.Trimmed.check(
 export type CredentialReference = typeof CredentialReference.Type;
 
 /**
+ * Well-known credential reference that instructs the host to use the person's
+ * existing Git credential helper / SSH agent configured on this computer,
+ * without storing or copying any secret into Octant.
+ */
+export const GIT_HOST_CREDENTIAL_REFERENCE = "git:host-helper" as const;
+
+export function isValidShipRemoteName(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 128 &&
+    !value.startsWith("-") &&
+    /^[A-Za-z0-9._-]+$/.test(value)
+  );
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function isValidShipBranchName(value: string): boolean {
+  if (value.length === 0 || value.length > 255) return false;
+  if (
+    value.startsWith("-") ||
+    value.startsWith("/") ||
+    value.endsWith("/") ||
+    value.startsWith(".") ||
+    value.endsWith(".") ||
+    value.endsWith(".lock")
+  ) {
+    return false;
+  }
+  if (
+    value.includes("..") ||
+    value.includes("//") ||
+    value.includes("@{") ||
+    value.includes("\\") ||
+    hasControlCharacter(value) ||
+    /[\s~^:?*[\]]/.test(value)
+  ) {
+    return false;
+  }
+  return value.split("/").every((segment) => segment.length > 0 && !segment.startsWith("."));
+}
+
+export function isValidShipArtifactDirectory(value: string): boolean {
+  if (value.length === 0 || value.length > 512) return false;
+  if (
+    value.startsWith("/") ||
+    value.includes("..") ||
+    value.includes("\\") ||
+    hasControlCharacter(value)
+  ) {
+    return false;
+  }
+  const segments = value.split("/");
+  if (segments.includes(".git")) return false;
+  return segments.every((segment) => segment.length > 0 && segment !== ".");
+}
+
+/**
  * Where a ship puts things.
  *
  * One kind today: a branch on a Git remote the person already has. Bytes go
@@ -51,13 +115,15 @@ export type CredentialReference = typeof CredentialReference.Type;
 export const ShipDestination = Schema.Struct({
   kind: Schema.Literal("git-branch"),
   /** A remote already configured on the checkout, by name. */
-  remoteName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  remoteName: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(128),
+    Schema.makeFilter(isValidShipRemoteName),
+  ),
   branch: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(255),
-    Schema.makeFilter(
-      (value) => !value.startsWith("-") && !value.includes("..") && !value.includes(" "),
-    ),
+    Schema.makeFilter(isValidShipBranchName),
   ),
   /**
    * The directory the build writes, relative to the checkout root.
@@ -69,13 +135,7 @@ export const ShipDestination = Schema.Struct({
   artifactDirectory: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(512),
-    Schema.makeFilter(
-      (value) =>
-        !value.startsWith("/") &&
-        !value.includes("..") &&
-        !value.includes("\\") &&
-        !value.split("/").includes(".git"),
-    ),
+    Schema.makeFilter(isValidShipArtifactDirectory),
   ),
 });
 export type ShipDestination = typeof ShipDestination.Type;
@@ -84,6 +144,8 @@ export const ShipTarget = Schema.Struct({
   id: ShipTargetId,
   /** The extension that contributed this target; core contributes none. */
   extensionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  /** The Code Project this target was configured for, when scoped to one. */
+  projectId: Schema.optional(GuidString),
   displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
   destination: ShipDestination,
   /**
@@ -152,6 +214,16 @@ export type ShipReceipt = typeof ShipReceipt.Type;
 
 export const ShipCommand = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("register-ship-target"),
+    threadId: GuidString,
+    displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+    destination: ShipDestination,
+    extensionId: Schema.optional(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    ),
+    credentialReference: Schema.optional(CredentialReference),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("bind-ship-credential"),
     targetId: ShipTargetId,
     expectedVersion: AggregateVersion,
@@ -195,6 +267,70 @@ export const ShipResult = Schema.Union([
 ]);
 export type ShipResult = typeof ShipResult.Type;
 
+export const ShipBuildRequest = Schema.Struct({
+  targetId: ShipTargetId,
+  threadId: GuidString,
+});
+export type ShipBuildRequest = typeof ShipBuildRequest.Type;
+
+export const ShipBuildObservation = Schema.Struct({
+  targetId: ShipTargetId,
+  revision: GitRevision,
+  artifactDirectory: ShipDestination.fields.artifactDirectory,
+  artifactDigest: ArtifactDigest,
+  producedByRunId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  observedAt: UtcTimestamp,
+});
+export type ShipBuildObservation = typeof ShipBuildObservation.Type;
+
+export const ShipBuildResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ship-build-observed"),
+    observation: ShipBuildObservation,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ship-refused"),
+    reason: ShipRefusalReason,
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type ShipBuildResult = typeof ShipBuildResult.Type;
+
+export const ShipApprovalRequest = Schema.Struct({
+  targetId: ShipTargetId,
+  threadId: GuidString,
+  revision: GitRevision,
+  artifactDigest: ArtifactDigest,
+});
+export type ShipApprovalRequest = typeof ShipApprovalRequest.Type;
+
+export const ShipApprovalGrant = Schema.Struct({
+  approvalId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  targetId: ShipTargetId,
+  revision: GitRevision,
+  artifactDigest: ArtifactDigest,
+  expiresAt: UtcTimestamp,
+});
+export type ShipApprovalGrant = typeof ShipApprovalGrant.Type;
+
+export const ShipApprovalResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ship-approved"),
+    approval: ShipApprovalGrant,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ship-refused"),
+    reason: ShipRefusalReason,
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type ShipApprovalResult = typeof ShipApprovalResult.Type;
+
+export const ShipReceiptList = Schema.Struct({
+  receipts: Schema.Array(ShipReceipt),
+});
+export type ShipReceiptList = typeof ShipReceiptList.Type;
+
 export const SHIP_AGGREGATE_TYPE = "ship-target";
 export const SHIP_EVENT_NAMES = {
   targetChanged: "ship-target-changed@1",
@@ -206,3 +342,31 @@ export const decodeShipPlan = Schema.decodeUnknownSync(ShipPlan, STRICT_DECODE_O
 export const decodeShipReceipt = Schema.decodeUnknownSync(ShipReceipt, STRICT_DECODE_OPTIONS);
 export const decodeShipCommand = Schema.decodeUnknownSync(ShipCommand, STRICT_DECODE_OPTIONS);
 export const decodeShipResult = Schema.decodeUnknownSync(ShipResult, STRICT_DECODE_OPTIONS);
+export const decodeShipBuildRequest = Schema.decodeUnknownSync(
+  ShipBuildRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipBuildObservation = Schema.decodeUnknownSync(
+  ShipBuildObservation,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipBuildResult = Schema.decodeUnknownSync(
+  ShipBuildResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipApprovalRequest = Schema.decodeUnknownSync(
+  ShipApprovalRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipApprovalGrant = Schema.decodeUnknownSync(
+  ShipApprovalGrant,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipApprovalResult = Schema.decodeUnknownSync(
+  ShipApprovalResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShipReceiptList = Schema.decodeUnknownSync(
+  ShipReceiptList,
+  STRICT_DECODE_OPTIONS,
+);

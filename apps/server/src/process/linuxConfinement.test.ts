@@ -814,6 +814,69 @@ describe("Linux Bubblewrap confinement", () => {
     expect(launch.args).not.toContain("--seccomp");
   });
 
+  it("mounts the exec-only Landlock helper, remounts /tmp read-only, unsets requested env vars, and omits nested read denies under an already-masked tmpfs", () => {
+    const { boundRoot, temporaryDirectory, bwrapPath, root } = fixture();
+    const helperPath = join(root, "octant-sandbox-launch");
+    writeFileSync(helperPath, "#!/bin/sh\n", { mode: 0o700 });
+    chmodSync(helperPath, 0o700);
+    const launch = buildBubblewrapLaunch(
+      {
+        executable: "/bin/true",
+        args: ["--flag"],
+        boundRoot,
+        temporaryDirectory,
+        networkEgress: "none",
+        writeBoundRoot: false,
+        readOnlySharedTemporaryRoots: true,
+        unsetEnv: ["PWD"],
+        additionalDenyReadPaths: ["/etc/ssl"],
+        allowProcessExec: false,
+        allowProcessFork: false,
+      },
+      { bwrapPath, execOnlyHelperPath: helperPath },
+    );
+
+    expect(boundPairs(launch.args, "--ro-bind")).toContainEqual([
+      realpathSync(helperPath),
+      "/octant-exec-only",
+    ]);
+    const boundary = launch.args.indexOf("--");
+    expect(launch.args.slice(boundary + 1)).toEqual([
+      "/octant-exec-only",
+      "--exec-only",
+      "--unsetenv",
+      "PWD",
+      "--",
+      "/bin/true",
+      "--flag",
+    ]);
+    expect(
+      launch.args.some((arg, index) => arg === "--remount-ro" && launch.args[index + 1] === "/tmp"),
+    ).toBe(true);
+    expect(
+      launch.args.some((arg, index) => arg === "--unsetenv" && launch.args[index + 1] === "PWD"),
+    ).toBe(true);
+    // `/etc/ssl` is already overlaid with an empty read-only tmpfs, so `/etc/ssl/private`
+    // is not mounted inside it as an extra empty directory.
+    expect(tmpfsTargets(launch.args)).toContain("/etc/ssl");
+    expect(tmpfsTargets(launch.args)).not.toContain("/etc/ssl/private");
+
+    expect(() =>
+      buildBubblewrapLaunch(
+        {
+          executable: "/bin/true",
+          args: [],
+          boundRoot,
+          temporaryDirectory,
+          networkEgress: "none",
+          allowProcessExec: false,
+          allowProcessFork: false,
+        },
+        { bwrapPath, execOnlyHelperPath: join(root, "missing-helper") },
+      ),
+    ).toThrow(ProcessConfinementError);
+  });
+
   it("fails closed when Plan process denial runs on an unsupported architecture", () => {
     const { boundRoot, temporaryDirectory, bwrapPath } = fixture();
     expect(() =>

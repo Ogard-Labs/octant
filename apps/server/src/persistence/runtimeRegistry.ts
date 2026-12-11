@@ -136,6 +136,7 @@ import {
   ProjectExtraFolderAdded,
   ProjectExtraFolderRemoved,
   CodeProjectDesktopRecipeChanged,
+  WorkProjectDesktopRecipeChanged,
   CodeCheckoutObserved,
   CodeCheckoutRemoved,
   CODE_THREAD_MOVED_TO_WORKTREE,
@@ -767,6 +768,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("project.extra-folder-added@1", 1, ProjectExtraFolderAdded)
     .register("project.extra-folder-removed@1", 1, ProjectExtraFolderRemoved)
     .register("project.code-desktop-recipe-changed@1", 1, CodeProjectDesktopRecipeChanged)
+    .register("project.work-desktop-recipe-changed@1", 1, WorkProjectDesktopRecipeChanged)
     .register("memory.entry-created@1", 1, MemoryEntryCreated)
     .register("memory.entry-superseded@1", 1, MemoryEntrySuperseded)
     .register("memory.entry-retracted@1", 1, MemoryEntryRetracted)

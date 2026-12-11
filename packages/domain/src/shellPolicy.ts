@@ -812,6 +812,10 @@ export function replaceShellSettings(
       ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
         ? {}
         : { board: current.homeCards.board }),
+      ...(replacement.homeCards.customWidgets !== undefined ||
+      current.homeCards.customWidgets === undefined
+        ? {}
+        : { customWidgets: current.homeCards.customWidgets }),
     },
     firstRunOnboarding: resolveFirstRunOnboarding(
       current.firstRunOnboarding,

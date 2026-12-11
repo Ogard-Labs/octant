@@ -2,7 +2,7 @@ import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNotDo } from "../shell/windowNotice";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
 import { decodeWorkThreadId } from "@octant/contracts";
@@ -32,6 +32,7 @@ import {
   SidebarRowPropertiesContext,
 } from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { isScratchProject } from "../projects/scratchProject";
 import { orchestratorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
@@ -132,6 +133,7 @@ export interface SidebarContainerProps {
     | "reopenChatThread"
     | "reopenCodeThread"
     | "requestMoveToProject"
+    | "requestPromoteScratchProject"
     | "retryActiveModeThreads"
     | "retryChat"
     | "retryProjects"
@@ -540,6 +542,23 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onMoveToProject: (threadId, title, projectId) => {
         if (projectId !== undefined) setMoveRequest({ mode: "work", threadId, title, projectId });
       },
+      onTurnIntoProject: (_threadId, title, projectId) => {
+        if (projectId === undefined) return;
+        const project = allProjectsRef.current.find(
+          (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
+        );
+        if (project !== undefined) {
+          actions.requestPromoteScratchProject({
+            projectId: decodeProjectId(projectId),
+            threadTitle: title,
+          });
+        }
+      },
+      canTurnIntoProject: (_threadId, projectId) =>
+        projectId !== undefined &&
+        allProjectsRef.current.some(
+          (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
+        ),
     };
     return { chat, code, work };
   }, [
@@ -560,7 +579,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () =>
       allProjects.filter(
         (project) =>
-          (project.type === "chat" || project.type === "work") && project.lifecycle === "active",
+          (project.type === "chat" || project.type === "work") &&
+          project.lifecycle === "active" &&
+          !isScratchProject(project),
       ),
     [allProjects],
   );
@@ -573,7 +594,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const railPinnedProjects = useMemo(() => {
     return resolveRailPins(
       railPinnedSetting,
-      allProjects.filter((project) => project.lifecycle === "active"),
+      allProjects.filter((project) => project.lifecycle === "active" && !isScratchProject(project)),
     );
   }, [allProjects, railPinnedSetting]);
   // The Project list starts empty and is replaced wholesale on each load, so
@@ -582,7 +603,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const completeProjectIds = useMemo(
     () =>
       projectStatus === "ready"
-        ? new Set<string>(allProjects.map((project) => project.id))
+        ? new Set<string>(
+            allProjects
+              .filter((project) => !isScratchProject(project))
+              .map((project) => project.id),
+          )
         : undefined,
     [projectStatus, allProjects],
   );
@@ -595,7 +620,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () =>
       allProjects.filter(
         (project) =>
-          (project.type === "chat" || project.type === "work") && project.lifecycle !== "active",
+          (project.type === "chat" || project.type === "work") &&
+          project.lifecycle !== "active" &&
+          !isScratchProject(project),
       ),
     [allProjects],
   );
@@ -695,7 +722,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     minLength: 2,
   });
   const searchProjects = useMemo(
-    () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
+    () =>
+      allProjects
+        .filter((project) => !isScratchProject(project))
+        .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
   const buildSearchResults = useSidebarSearchBuilder(sidebarFilterQuery.trim() !== "");

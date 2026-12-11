@@ -400,9 +400,6 @@ function openFixture(options?: {
     /** The outcome of the n-th turn the provider is sent, counting from zero. */
     | ((turnIndex: number) => "completed" | "waiting" | "interrupted" | "limited" | "failed");
   readonly usageLimitResetsAt?: string;
-  readonly providerNativeExecute?: (
-    input: import("./research/researchRouter").ResearchExecuteInput,
-  ) => Promise<import("./research/researchRouter").ProviderNativeResearchResultSet>;
   readonly resolveAppManagedTools?: (input: {
     readonly windowId: WindowId;
     readonly thread: ChatThread;
@@ -818,9 +815,6 @@ function openFixture(options?: {
   };
   const researchRouter = new ResearchRouter({
     webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-    ...(options?.providerNativeExecute === undefined
-      ? {}
-      : { providerNativeExecute: options.providerNativeExecute }),
   });
   const threadWork = new ThreadWorkService({
     persistence,
@@ -7786,14 +7780,7 @@ describe("ChatService", () => {
           answerTool: () => Effect.void,
         }),
     } as unknown as ProviderDriver;
-    const { service, persistence } = openFixture({
-      driver,
-      providerNativeExecute: async () => ({
-        query: "x",
-        backend: "provider-native",
-        results: [],
-      }),
-    });
+    const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -11014,6 +11001,369 @@ describe("ChatService", () => {
       });
       if (restored.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
       expect(restored.thread.multiModelPool).toBeUndefined();
+    });
+
+    it("falls back cleanly to a ready equal- or lower-cost known model using the production probe without requiring higher-cost opt-in", async () => {
+      const backupProvider = "84000000-0000-4000-8000-000000000041";
+      const pricedModel = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service, fakeDriver } = openFixture({
+        probeFor: (id) => {
+          if (id === ids.provider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(ids.provider),
+              readiness: "unavailable",
+              models: [pricedModel("gpt-5.4", "GPT-5.4")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === backupProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(backupProvider),
+              readiness: "ready",
+              models: [pricedModel("gpt-5.4-mini", "GPT-5.4 Mini")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return undefined;
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Priced fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: backupProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: updated.thread.id,
+        expectedVersion: updated.thread.version,
+        prompt: "Fall back to mini",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const view = service.read(updated.thread.id);
+      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
+      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
+      const receipt = view.routeDecisions?.[0]?.decision;
+      expect(receipt?.kind).toBe("selected");
+      if (receipt?.kind === "selected") {
+        expect(receipt.selectionKind).toBe("fallback");
+        expect(receipt.selectedCandidate.modelId).toBe("gpt-5.4-mini");
+        expect(receipt.eligibility[0]?.costRank).toBeGreaterThan(
+          receipt.eligibility[1]?.costRank ?? Number.POSITIVE_INFINITY,
+        );
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+    });
+
+    it("blocks pricier or unpriced fallback on the production probe while higher-cost fallback is off, and succeeds once opted in", async () => {
+      const pricierProvider = "84000000-0000-4000-8000-000000000042";
+      const customProvider = "84000000-0000-4000-8000-000000000043";
+      const modelEntry = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service, fakeDriver } = openFixture({
+        driverKindFor: (id) => (id === customProvider ? "ollama" : "openai-compatible"),
+        probeFor: (id) => {
+          if (id === ids.provider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(ids.provider),
+              readiness: "unavailable",
+              models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === pricierProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(pricierProvider),
+              readiness: "ready",
+              models: [modelEntry("gpt-5.4", "GPT-5.4")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === customProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(customProvider),
+              readiness: "ready",
+              models: [modelEntry("gpt-5.4-nano", "Local Alias")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return undefined;
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Guarded fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const pricierCandidate = {
+        hostId: "local" as HostId,
+        providerInstanceId: pricierProvider,
+        modelId: "gpt-5.4",
+      } as MultiModelPoolCandidate;
+      const ollamaCandidate = {
+        hostId: "local" as HostId,
+        providerInstanceId: customProvider,
+        modelId: "gpt-5.4-nano",
+      } as MultiModelPoolCandidate;
+
+      const blockedPool = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (blockedPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      await expect(
+        service.execute({
+          kind: "send-chat-turn",
+          threadId: blockedPool.thread.id,
+          expectedVersion: blockedPool.thread.version,
+          prompt: "Should wait without opt-in",
+        }),
+      ).rejects.toMatchObject({ failure: { category: "waiting" } });
+
+      const afterBlocked = service.read(blockedPool.thread.id);
+      const blockedDecision = afterBlocked.routeDecisions?.[0]?.decision;
+      expect(blockedDecision?.kind).toBe("waiting");
+      if (blockedDecision?.kind === "waiting") {
+        expect(blockedDecision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+        // Ollama models never inherit cloud API pricing even if a local alias matches a cloud name.
+        expect(blockedDecision.eligibility[2]?.costRank).toBeUndefined();
+        expect(blockedDecision.eligibility[2]?.reasons).toContain("cost-not-comparable");
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(0);
+
+      // Once the user opts into higher-cost fallback, the ready backup serves the turn.
+      const optedInPool = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: blockedPool.thread.id,
+        expectedVersion: afterBlocked.thread.version,
+        pool: pool({
+          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
+          higherCostFallbackAllowed: true,
+        }),
+      });
+      if (optedInPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: optedInPool.thread.id,
+        expectedVersion: optedInPool.thread.version,
+        prompt: "Now allowed",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(optedInPool.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const afterOptIn = service.read(optedInPool.thread.id);
+      expect(String(afterOptIn.turns[0]?.attempts[0]?.providerInstanceId)).toBe(pricierProvider);
+      expect(afterOptIn.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4");
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+    });
+
+    it("still compares known model cost ranks when the primary provider is disabled so a cheaper ready backup can serve the turn", async () => {
+      const backupProvider = "84000000-0000-4000-8000-000000000044";
+      const modelEntry = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service } = openFixture({
+        providerEnabledFor: (id) => id !== ids.provider,
+        probeFor: (id) =>
+          id === backupProvider
+            ? probeFixture({
+                instanceId: decodeProviderInstanceId(backupProvider),
+                readiness: "ready",
+                models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
+              } as unknown as Partial<ProviderProbeResult>)
+            : undefined,
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Disabled primary fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: backupProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: updated.thread.id,
+        expectedVersion: updated.thread.version,
+        prompt: "Primary disabled",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const view = service.read(updated.thread.id);
+      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
+      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
+      expect(view.routeDecisions?.[0]?.decision).toMatchObject({
+        kind: "selected",
+        selectionKind: "fallback",
+      });
+    });
+
+    it("prices a deployment by its observed servedModelId rather than a cheaper-sounding alias", async () => {
+      const pricierAliasedProvider = "44444444-4444-4444-8444-444444444447" as ProviderInstanceId;
+      const unpricedAliasedProvider = "44444444-4444-4444-8444-444444444448" as ProviderInstanceId;
+      const { service, fakeDriver } = openFixture({
+        probeFor: (id) => {
+          if (id === pricierAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(pricierAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-mini"),
+                  servedModelId: "gpt-5.4-pro",
+                  displayName: "Aliased Pro Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === unpricedAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(unpricedAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-nano"),
+                  servedModelId: "custom-unpriced-v1",
+                  displayName: "Aliased Custom Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return probeFixture({
+            instanceId: decodeProviderInstanceId(ids.provider),
+            readiness: "unavailable",
+            models: [],
+          } as unknown as Partial<ProviderProbeResult>);
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Observed servedModelId cost rank",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: pricierAliasedProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: unpricedAliasedProvider,
+              modelId: "gpt-5.4-nano",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      await expect(
+        service.execute({
+          kind: "send-chat-turn",
+          threadId: updated.thread.id,
+          expectedVersion: updated.thread.version,
+          prompt: "Must block pricier and unpriced served models",
+        }),
+      ).rejects.toMatchObject({ failure: { category: "waiting" } });
+
+      const decision = service.read(updated.thread.id).routeDecisions?.[0]?.decision;
+      expect(decision?.kind).toBe("waiting");
+      if (decision?.kind === "waiting") {
+        expect(decision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+        expect(decision.eligibility[2]?.costRank).toBeUndefined();
+        expect(decision.eligibility[2]?.reasons).toContain("cost-not-comparable");
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(0);
     });
   });
 

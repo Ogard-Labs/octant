@@ -14,7 +14,8 @@ import {
 } from "node:fs";
 import { PNG } from "pngjs";
 import { spawn, spawnSync } from "node:child_process";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer as createHttpServer } from "node:http";
+import { connect as netConnect, createServer, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -186,6 +187,15 @@ function namespaceMembers(namespace: string): number {
 }
 
 describe("host-local desktop capsule under real Bubblewrap", () => {
+  it("requires its Bubblewrap, virtual display, and GUI input prerequisites in the hosted proof job", () => {
+    if (process.env.OCTANT_REQUIRE_HOST_LOCAL_DESKTOP === "1") {
+      expect(canRunBwrap).toBe(true);
+      expect(canRunBash).toBe(true);
+      expect(canRunDesktop).toBe(true);
+      expect(executable("/usr/bin/xev")).toBe(true);
+    }
+  });
+
   it.runIf(canRunBwrap)(
     "keeps the checkout, home, keyring, session bus, SSH agent, and OCTANT values out of a desktop",
     async () => {
@@ -271,6 +281,105 @@ describe("host-local desktop capsule under real Bubblewrap", () => {
       server.close();
     }
   });
+
+  it.runIf(canRunBwrap && executable("/usr/bin/python3"))(
+    "routes allowed host-local desktop network through the filtered egress proxy while blocking loopback, private, and host addresses",
+    async () => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-host-desktop-egress-")));
+      directories.push(root);
+      const directory = join(root, "data", "desktop-leases");
+      const allowedServer = createHttpServer((_request, response) => {
+        response.writeHead(200, { "content-type": "text/plain", "content-length": "9" });
+        response.end("public-ok");
+      });
+      await new Promise<void>((resolve) => allowedServer.listen(0, "127.0.0.1", () => resolve()));
+      const allowedPort = (allowedServer.address() as AddressInfo).port;
+      const hostOnlyServer = createServer((socket) => socket.end("host-secret"));
+      await new Promise<void>((resolve) => hostOnlyServer.listen(0, "127.0.0.1", () => resolve()));
+      const hostOnlyPort = (hostOnlyServer.address() as AddressInfo).port;
+
+      const port = createHostLocalDesktopLaunch({
+        directory,
+        hostTag,
+        platform: "linux",
+        provisioning: () => true,
+        stopTimeoutMs: 2_000,
+        egress: {
+          hostAddresses: () => new Set(["198.51.100.7"]),
+          resolveAll: async (host) => {
+            if (host === "allowed.example") return ["93.184.216.34"];
+            if (host === "private.example") return ["10.0.0.5"];
+            if (host === "loopback.example") return ["127.0.0.1"];
+            if (host === "host-self.example") return ["198.51.100.7"];
+            return [];
+          },
+          connect: () => netConnect({ host: "127.0.0.1", port: allowedPort, allowHalfOpen: true }),
+        },
+      });
+      const leaseId = decodeDesktopLeaseId(randomUUID());
+      let output = "";
+      try {
+        const launched = await port.launch({
+          leaseId,
+          hostTag,
+          program: "python3",
+          args: [
+            "-c",
+            `import os, socket, sys, urllib.error, urllib.request
+sys.stdin.readline()
+host_port = int(sys.argv[1])
+def direct_host():
+    try:
+        s = socket.create_connection(("127.0.0.1", host_port), timeout=1)
+        s.close()
+        return "connected"
+    except Exception:
+        return "blocked"
+def fetch(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            return f"{r.status}:{r.read().decode()}"
+    except urllib.error.HTTPError as e:
+        return f"http-{e.code}"
+    except Exception as e:
+        return f"err:{type(e).__name__}"
+print("direct=" + direct_host())
+print("no_proxy=" + os.environ.get("NO_PROXY", ""))
+print("allowed=" + fetch("http://allowed.example/"))
+print("private=" + fetch("http://private.example/"))
+print("loopback=" + fetch("http://loopback.example/"))
+print("host_self=" + fetch("http://host-self.example/"))
+print("raw_loopback=" + fetch(f"http://127.0.0.1:{host_port}/"))
+sys.stdout.flush()
+`,
+            String(hostOnlyPort),
+          ],
+          network: "allow",
+          output: (chunk) => {
+            output += Buffer.from(chunk).toString("utf8");
+          },
+          signal: new AbortController().signal,
+        });
+        expect(launched.status).toBe("launched");
+        if (launched.status !== "launched") return;
+        await launched.desktop.write(new TextEncoder().encode("go\n"));
+        await launched.desktop.exited;
+        expect(output).toContain("direct=blocked");
+        expect(output).toContain("no_proxy=127.0.0.1,localhost,::1");
+        expect(output).toContain("allowed=200:public-ok");
+        expect(output).toContain("private=http-403");
+        expect(output).toContain("loopback=http-403");
+        expect(output).toContain("host_self=http-403");
+        // Direct raw loopback bypasses proxy via NO_PROXY into the isolated netns, where hostOnlyPort is unreachable.
+        expect(output).toMatch(/raw_loopback=(err:|http-403)/);
+      } finally {
+        await port.stop(leaseId);
+        allowedServer.close();
+        hostOnlyServer.close();
+      }
+      expect(existsSync(join(directory, "desktops", String(leaseId)))).toBe(false);
+    },
+  );
 
   it.runIf(canRunBwrap)(
     "never stops a process in another namespace that reuses a dead desktop's namespace number",
