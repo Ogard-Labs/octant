@@ -6,17 +6,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { MIN_ZEN_RESEARCH_DOCK_WIDTH } from "@octant/contracts/zen";
 import { ArrowLeft, Globe, Terminal, type IconComponent } from "../ui/icons";
-import {
-  createContext,
-  Suspense,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { ZenProjectResearchDock, ZenProjectTerminalCard } from "./deferredSurfaces";
 import type { OctantHostBridge } from "./hostBridge";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
@@ -44,83 +34,6 @@ export interface StartQuickToolsServices {
 }
 
 export const StartQuickToolsContext = createContext<StartQuickToolsServices | undefined>(undefined);
-
-/**
- * The Project a Code start screen chose, handed to the right dock, which
- * holds that Project's quick tools while the new task waits for its thread.
- * They once stood as a 320px column beside the start screen as well, which
- * pushed the composer off centre and contradicted the dock.
- *
- * Each start screen registers under its own draft scope and the dock reads
- * only the active pane's. With one shared value, two Code start screens in
- * split panes overwrote each other, and a draft that became a thread cleared
- * the other's Project, so its dock said the tools waited for the task.
- */
-export interface StartQuickToolsPlacement {
-  /** The active Code draft's chosen Project. */
-  readonly projectId: ProjectId | undefined;
-  readonly chooseProject: (draftScope: string, projectId: ProjectId | undefined) => void;
-  /** A press on the header's Project terminal or Project browser button, waiting for the dock. */
-  readonly request?: QuickToolRequest | undefined;
-  /** The dock took the request: a later mount must not replay it. */
-  readonly consumeRequest?: (() => void) | undefined;
-  /** Which tool the dock has open, so the header's button reads pressed. */
-  readonly reportOpen?: ((tool: QuickToolKind | undefined) => void) | undefined;
-}
-
-export type QuickToolKind = "terminal" | "browser";
-
-/** The header button asks the dock for a tool; the nonce tells two presses apart. */
-export interface QuickToolRequest {
-  readonly tool: QuickToolKind;
-  readonly nonce: number;
-}
-
-export const StartQuickToolsPlacementContext = createContext<StartQuickToolsPlacement | undefined>(
-  undefined,
-);
-
-export function StartQuickToolsPlacementProvider(props: {
-  /** The draft scope of the active pane's Code start screen, if it has one. */
-  readonly activeDraftScope: string | undefined;
-  readonly children: ReactNode;
-  readonly request?: QuickToolRequest | undefined;
-  readonly onConsumeRequest?: () => void;
-  readonly onOpenChange?: (tool: QuickToolKind | undefined) => void;
-  /** The active draft's chosen Project, for the header's Project tool buttons. */
-  readonly onProjectChange?: (projectId: ProjectId | undefined) => void;
-}) {
-  const [chosen, setChosen] = useState<ReadonlyMap<string, ProjectId>>(() => new Map());
-  const chooseProject = useCallback((draftScope: string, projectId: ProjectId | undefined) => {
-    setChosen((current) => {
-      if (current.get(draftScope) === projectId) return current;
-      const next = new Map(current);
-      if (projectId === undefined) next.delete(draftScope);
-      else next.set(draftScope, projectId);
-      return next;
-    });
-  }, []);
-  const projectId =
-    props.activeDraftScope === undefined ? undefined : chosen.get(props.activeDraftScope);
-  const onProjectChange = props.onProjectChange;
-  useEffect(() => onProjectChange?.(projectId), [onProjectChange, projectId]);
-  const { request, onConsumeRequest, onOpenChange } = props;
-  const placement = useMemo<StartQuickToolsPlacement>(
-    () => ({
-      projectId,
-      chooseProject,
-      request,
-      consumeRequest: onConsumeRequest,
-      reportOpen: onOpenChange,
-    }),
-    [projectId, chooseProject, request, onConsumeRequest, onOpenChange],
-  );
-  return (
-    <StartQuickToolsPlacementContext.Provider value={placement}>
-      {props.children}
-    </StartQuickToolsPlacementContext.Provider>
-  );
-}
 
 type OpenTool =
   | {
@@ -162,10 +75,6 @@ export function StartQuickTools(props: {
   // Which panel-and-Project a start belongs to. A shell that finishes starting
   // after the panel left or the Project changed is stopped, not adopted.
   const generation = useRef(0);
-  const placement = useContext(StartQuickToolsPlacementContext);
-  const reportOpen = placement?.reportOpen;
-  const request = placement?.request;
-  const consumeRequest = placement?.consumeRequest;
   // A server Project's terminal is a login on its server. It has no other
   // folder here, and the browser would be this computer's, so neither is offered.
   const onServer =
@@ -230,25 +139,6 @@ export function StartQuickTools(props: {
     };
   }, [listShown, props.projectId, services?.projectTerminalClient]);
 
-  useEffect(() => {
-    reportOpen?.(open?.kind);
-  }, [open?.kind, reportOpen]);
-  // Leaving the dock leaves nothing open for the header's buttons to claim.
-  useEffect(() => () => reportOpen?.(undefined), [reportOpen]);
-
-  // The header's Project terminal and Project browser buttons ask for a tool
-  // by request, so the dock opens straight into it. A request that arrived
-  // before this dock mounted is taken on mount, then cleared, so it never
-  // replays when the dock is shown again.
-  const openRef = useRef(open);
-  openRef.current = open;
-  const takeRequest = useRef<(tool: QuickToolKind) => void>(() => undefined);
-  useEffect(() => {
-    if (request === undefined || services === undefined) return;
-    consumeRequest?.();
-    takeRequest.current(request.tool);
-  }, [consumeRequest, request, services]);
-
   if (services === undefined) return null;
   const { projectTerminalClient } = services;
 
@@ -295,17 +185,6 @@ export function StartQuickTools(props: {
       setStarting(false);
     }
   }
-
-  takeRequest.current = (tool) => {
-    // A request that lands while a shell is starting is dropped: the tool it
-    // asks for is either that shell or one the person can ask for again.
-    if (startInFlight.current) return;
-    if (openRef.current?.kind === tool) return;
-    if (openRef.current !== undefined) close();
-    if (tool === "browser") {
-      if (!onServer) setOpen({ kind: "browser" });
-    } else void openTerminal();
-  };
 
   function close(): void {
     const terminalId = runningTerminal.current;

@@ -400,9 +400,6 @@ function openFixture(options?: {
     /** The outcome of the n-th turn the provider is sent, counting from zero. */
     | ((turnIndex: number) => "completed" | "waiting" | "interrupted" | "limited" | "failed");
   readonly usageLimitResetsAt?: string;
-  readonly providerNativeExecute?: (
-    input: import("./research/researchRouter").ResearchExecuteInput,
-  ) => Promise<import("./research/researchRouter").ProviderNativeResearchResultSet>;
   readonly resolveAppManagedTools?: (input: {
     readonly windowId: WindowId;
     readonly thread: ChatThread;
@@ -818,9 +815,6 @@ function openFixture(options?: {
   };
   const researchRouter = new ResearchRouter({
     webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-    ...(options?.providerNativeExecute === undefined
-      ? {}
-      : { providerNativeExecute: options.providerNativeExecute }),
   });
   const threadWork = new ThreadWorkService({
     persistence,
@@ -7786,14 +7780,7 @@ describe("ChatService", () => {
           answerTool: () => Effect.void,
         }),
     } as unknown as ProviderDriver;
-    const { service, persistence } = openFixture({
-      driver,
-      providerNativeExecute: async () => ({
-        query: "x",
-        backend: "provider-native",
-        results: [],
-      }),
-    });
+    const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",

@@ -295,15 +295,6 @@ export function readAgentThreadAttributions(
   });
 }
 
-/** The name of the agent that started a thread, if one did. */
-export function readAgentThreadName(
-  connection: SqliteConnection,
-  threadId: string,
-): string | undefined {
-  const thread = readAgentThread(connection, threadId);
-  return thread === undefined ? undefined : readAgentGrant(connection, thread.grantId)?.name;
-}
-
 /**
  * The newest turns outside agents sent, each named by its grant as the grant
  * reads now, at most as many as one attribution read carries.

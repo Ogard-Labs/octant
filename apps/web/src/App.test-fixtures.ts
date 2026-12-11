@@ -20,7 +20,6 @@ import {
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import {
@@ -54,7 +53,6 @@ import {
   decodeCodeThread,
   decodeCodeThreadId,
 } from "@octant/contracts/code";
-import { decodeComputerUseSessionView } from "@octant/contracts/computer-use";
 
 /**
  * Shell settings for a host that has already resolved first run. These suites
@@ -681,46 +679,6 @@ export function providersWithChatOnlyModel(): ProviderClient {
     })),
     execute: vi.fn(),
     probe: vi.fn(),
-  };
-}
-
-export function computerUseClientWithSession(): ComputerUseClient {
-  const session = decodeComputerUseSessionView({
-    sessionId: "10000000-0000-4000-8000-000000000001",
-    threadId: String(codeThreadId),
-    requestedBy: {
-      kind: "local-user",
-      actorId: "30000000-0000-4000-8000-000000000001",
-    },
-    authority: {
-      hostId: "40000000-0000-4000-8000-000000000001",
-      mode: "code",
-      projectId: String(projectId),
-      providerInstanceId: "60000000-0000-4000-8000-000000000001",
-      extension: { kind: "core" },
-    },
-    state: "waiting-for-approval",
-    sequence: 1,
-    pendingApproval: {
-      approvalId: "70000000-0000-4000-8000-000000000001",
-      actionId: "80000000-0000-4000-8000-000000000001",
-      expiresAt: "2026-07-27T21:01:00.000Z",
-      summary: "click in Preview",
-    },
-    events: [
-      {
-        sequence: 1,
-        kind: "approval-requested",
-        occurredAt: "2026-07-27T21:00:00.000Z",
-        detail: "One-time approval is required.",
-      },
-    ],
-  });
-  return {
-    list: vi.fn(async () => [session]),
-    inspect: vi.fn(async () => session),
-    decide: vi.fn(async () => session),
-    stop: vi.fn(async () => session),
   };
 }
 

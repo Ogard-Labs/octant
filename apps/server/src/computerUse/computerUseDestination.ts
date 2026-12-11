@@ -1,4 +1,3 @@
-import { execSync } from "node:child_process";
 import type { LeasableDesktopProvider } from "@octant/contracts";
 
 /**
@@ -62,25 +61,6 @@ export function refuseComputerUseDestination(
     kind: "unavailable",
     reason: destination.status === "leasable" ? "no-destination" : destination.kind,
   };
-}
-
-/**
- * Detect whether the macOS host has a usable screen. Returns `false` on
- * headless Darwin (SSH, CI runners without a WindowServer session). The
- * check asks WindowServer for the main display via osascript; failure is
- * treated as no screen so the caller never throws.
- */
-export function detectMacOsScreen(): boolean {
-  try {
-    const result = execSync(
-      '/usr/bin/osascript -l JavaScript -e "ObjC.import(\\"CoreGraphics\\"); $.CGMainDisplayID()"',
-      { timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] },
-    );
-    const id = Number.parseInt(String(result).trim(), 10);
-    return Number.isFinite(id) && id > 0;
-  } catch {
-    return false;
-  }
 }
 
 export function isComputerUseDestinationRefusal(

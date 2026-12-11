@@ -1,9 +1,6 @@
 import type { CanvasId } from "@octant/contracts/canvas";
 import { canvasExportFolderRefusalText, judgeCanvasExportFolder } from "@octant/domain";
-import {
-  offerCanvasExportTargets,
-  type CanvasExportActivationFacts,
-} from "@octant/plugin-host/canvas-export-contributions";
+import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { CanvasExportFilePort } from "./canvasExportFilePort";
 import type { CanvasExportTargetBinding } from "./canvasExportService";
 import { isInsideHomeDirectory } from "./artifactMirrorFilePort";
@@ -92,19 +89,6 @@ export function canvasExportTargetBindings(
       ? []
       : [{ facts: publicLinkActivationFacts(links), target: createPublicLinkExportTarget(links) }]),
   ];
-}
-
-/** The offered list for one Canvas, through the same policy every destination passes. */
-export function offeredCanvasExportTargets(
-  registration: CanvasExportTargetRegistration,
-  canvasId: CanvasId,
-) {
-  return offerCanvasExportTargets(
-    canvasExportTargetBindings(registration, canvasId).map((binding) => ({
-      contribution: binding.target.contribution,
-      facts: binding.facts,
-    })),
-  );
 }
 
 /**

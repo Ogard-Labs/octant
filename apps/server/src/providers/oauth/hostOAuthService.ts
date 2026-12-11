@@ -1,6 +1,5 @@
 import type { EventActor } from "@octant/contracts";
 import {
-  decodeHostOAuthDescriptor,
   decodeHostOAuthJournalRecord,
   decodeHostOAuthSignInOffer,
   decodeHostOAuthSignInState,
@@ -18,7 +17,7 @@ import {
   type PrincipalKind,
 } from "@octant/domain/remote-access-policy";
 import { deriveHostRuntimeHostId } from "@octant/host-runtime";
-import { makeHostOAuthBrokerClient, type HostOAuthBrokerPort } from "./hostOAuthBrokerClient";
+import type { HostOAuthBrokerPort } from "./hostOAuthBrokerClient";
 
 const termsKey = (descriptorId: string, termsId: string) => `${descriptorId}\n${termsId}`;
 
@@ -592,36 +591,6 @@ export function createHostOAuthService(options: {
     revokesOnSignOut: (descriptor) => descriptor.dialect === "chatgpt-plan-siwc",
   };
   return service;
-}
-
-export function openHostOAuthService(options: {
-  readonly brokerUrl: string;
-  readonly brokerToken: string;
-  readonly journal: {
-    readonly append: (record: HostOAuthJournalRecord, actor?: EventActor) => void;
-    /** Who the journal says began an attempt; asked once this process no longer remembers. */
-    readonly startedBy?: (attemptId: string) => EventActor | undefined;
-  };
-  readonly fetch?: typeof fetch;
-  readonly now?: () => Date;
-}): HostOAuthService {
-  return createHostOAuthService({
-    journal: options.journal,
-    broker: makeHostOAuthBrokerClient({
-      url: options.brokerUrl,
-      token: options.brokerToken,
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-    }),
-    ...(options.now === undefined ? {} : { now: options.now }),
-  });
-}
-
-export function readHostOAuthDescriptor(value: unknown): HostOAuthDescriptor | undefined {
-  try {
-    return decodeHostOAuthDescriptor(value);
-  } catch {
-    return undefined;
-  }
 }
 
 function wireDescriptor(

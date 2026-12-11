@@ -7,17 +7,7 @@ import type { WebSearchAnswer, WebSearchInput } from "../../webSearch/webSearchB
 
 export type ResearchExecuteInput = WebSearchInput;
 
-export interface ProviderNativeResearchResultSet {
-  readonly query: string;
-  readonly backend: "provider-native";
-  readonly results: ReadonlyArray<{
-    readonly title: string;
-    readonly url: string;
-    readonly snippet: string;
-  }>;
-}
-
-export type ResearchExecutionResult = WebSearchAnswer | ProviderNativeResearchResultSet;
+export type ResearchExecutionResult = WebSearchAnswer;
 
 export type ResearchRouteDecision =
   | ResearchBackendDecision
@@ -40,10 +30,6 @@ export interface WebSearchLike {
 
 export interface ResearchRouterDependencies {
   readonly webSearch: WebSearchLike;
-  /** @deprecated Provider-native research executes inside the selected provider adapter. */
-  readonly providerNativeExecute?: (
-    input: ResearchExecuteInput,
-  ) => Promise<ProviderNativeResearchResultSet>;
 }
 
 export class ResearchRouter {

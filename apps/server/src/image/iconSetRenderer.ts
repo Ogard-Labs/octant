@@ -318,11 +318,6 @@ export async function renderIconSet(input: {
   return renderIconSetWithResizer({ ...input, resizer: sipsIconResizer(input.run) });
 }
 
-/** The file count a target writes, `Contents.json` included. */
-export function iconSetFileCount(target: MediaIconSetTarget): number {
-  return ICON_SET_SPECS[target].length + (iconSetContentsJson(target) === undefined ? 0 : 1);
-}
-
 function sipsProperty(stdout: string, name: string): string | undefined {
   for (const line of stdout.split("\n")) {
     const match = /^\s*([A-Za-z]+):\s*(.*?)\s*$/u.exec(line);

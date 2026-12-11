@@ -7,7 +7,6 @@ import {
   renameSync,
   rmSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawn } from "node:child_process";
@@ -1239,55 +1238,4 @@ export function makeAntigravityStatusLineUsageFacts(options: {
     },
     ...(limitsCapture === undefined ? {} : { limitsCapture }),
   };
-}
-
-/**
- * Builds a self-cleaning interactive Terminal launch script for `agy` on macOS.
- * Never passes headless `-p` / `--print` flags.
- */
-export function buildInteractiveAgyLaunchScript(binaryPath: string): string {
-  const command =
-    binaryPath.startsWith("/") && !binaryPath.includes("\0")
-      ? shellQuotePosix(binaryPath)
-      : `"\${SHELL:-/bin/zsh}" -lc 'exec agy'`;
-  return `#!/bin/sh\nrm -f -- "$0"\nexec ${command}\n`;
-}
-
-/**
- * Opens interactive `agy` in the host's terminal so its documented `statusLine`
- * hook emits a fresh quota reading within seconds. Never runs headless `agy -p`.
- */
-export function openAntigravityInteractiveTerminal(binaryPath: string): {
-  readonly opened: boolean;
-  readonly message?: string;
-} {
-  if (process.platform !== "darwin") {
-    return {
-      opened: false,
-      message:
-        "Run interactive `agy` in a terminal (or use Open Google Antigravity terminal in a thread) to capture a fresh status-line reading.",
-    };
-  }
-  const scriptPath = join(tmpdir(), `octant-agy-${randomUUID()}.command`);
-  try {
-    writeFileSync(scriptPath, buildInteractiveAgyLaunchScript(binaryPath), {
-      encoding: "utf8",
-      mode: 0o700,
-    });
-    chmodSync(scriptPath, 0o700);
-    const child = spawn("open", ["-a", "Terminal", scriptPath], {
-      detached: true,
-      stdio: "ignore",
-    });
-    child.unref();
-    return { opened: true };
-  } catch {
-    try {
-      unlinkSync(scriptPath);
-    } catch {}
-    return {
-      opened: false,
-      message: "Could not open Terminal. Run interactive `agy` in your terminal to refresh quota.",
-    };
-  }
 }
