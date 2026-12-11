@@ -32,6 +32,8 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 
 ## Summary
 
+The table counts decisions. A decision can cover several features, and one missing feature can affect more than one decision.
+
 | Area                                                                                  | Decisions | Built   | Partly built | Designed, not built |
 | ------------------------------------------------------------------------------------- | --------- | ------- | ------------ | ------------------- |
 | [Principles and hard lines](#principles-and-hard-lines)                               | 7         | 5       | 2            | 0                   |
@@ -42,13 +44,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
 | [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
-| [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 14      | 5            | 0                   |
-| [Agents and delegation](#agents-and-delegation)                                       | 7         | 5       | 2            | 0                   |
+| [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 13      | 6            | 0                   |
+| [Agents and delegation](#agents-and-delegation)                                       | 7         | 6       | 1            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
-| [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
+| [Providers](#providers)                                                               | 12        | 8       | 4            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
 | [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
 | [Extensions](#extensions)                                                             | 10        | 7       | 3            | 0                   |
@@ -56,7 +58,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 9       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
-| [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
+| [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 3       | 5            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
@@ -67,13 +69,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
-| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
+| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 7       | 2            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **237** | **100**      | **2**               |
+| **All areas**                                                                         | **339**   | **236** | **101**      | **2**               |
 
 ## Principles and hard lines
 
@@ -189,7 +191,7 @@ One setting says how much a thread's tool calls are guarded: Ask first, Accept e
 
 Not built yet:
 
-- Strict on Windows below Full access or with a provider other than Codex: it needs Octant's sandbox, which Windows does not have yet ([Windows Strict, phase 1](#windows-strict-phase-1)).
+- Strict turns on Windows below Full access or with a provider other than Codex. The only supported Strict turns are [Codex Work and Code at Full access](#windows-strict-phase-1).
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Security and authority, Guardrail levels](approvals.md#guardrail-levels-and-strict).
 
@@ -207,7 +209,7 @@ Below Full access, secret files stay out of every agent's reach by an operating-
 
 Not built yet:
 
-- The list as an operating-system rule on Windows: Windows has no confined launch yet.
+- Windows enforcement beyond the supported Codex paths. Strict Codex catalog reads use the AppContainer, and Codex's elevated sandbox denies the protected paths to commands in a supported Strict thread. Other provider turns outside Strict have no Octant OS-level guard.
 - Provider and signed-package live checks of Linux mediation: they remain explicit maintainer acceptance.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Secret guard](secret-guard.md#secret-guard).
@@ -643,7 +645,7 @@ Desktop is one product on macOS, Linux and Windows. Platform differences are fai
 
 - The sequence is the Linux shell, then the Linux AppImage with its signed feed, then Windows. Windows packaging and CI may proceed now (maintainer decision, 2026-11-06), but no Windows feed is trusted before the Linux signed feed has run on a real image.
 - The simulator and the Apple workbench stay macOS-only. Window Glass is the platform's own material where one exists: Liquid Glass or vibrancy on macOS, Mica on Windows 11 22H2 and later, and an opaque framed window on Linux ([Visual character](#visual-character-voice-and-colour)).
-- Windows follows the steps in [the Windows sequence](windows-platform.md#windows-sequence) (maintainer decision, 2026-11-14): a dormant confinement launcher, Work and Code ([Windows below Full access](#windows-below-full-access); maintainer request, 2026-11-15), the CLI, and a per-user signed installer that fails closed (maintainer request, 2026-11-15).
+- Windows follows the steps in [the Windows sequence](windows-platform.md#windows-sequence) (maintainer decision, 2026-11-14): a confinement launcher for Strict Codex catalog reads, Work and Code ([Windows below Full access](#windows-below-full-access); maintainer request, 2026-11-15), the CLI, and a per-user signed installer that fails closed (maintainer request, 2026-11-15).
 - The release workflow signs through Azure using the release environment’s GitHub OIDC identity without a subscription ID. Windows must report `Henrik Øgård` as the verified publisher of the installer (maintainer decision, 2026-11-29).
 - Each native building block admits no Windows startup, migration or thread by itself.
 
@@ -651,7 +653,7 @@ Not built yet:
 
 - The packaged app reading the Windows feed and running the installer hand-off: waiting on the Linux signed feed on a real image.
 - Ordinary Windows startup admission: it needs native packaged startup, attachment and stop evidence.
-- Strict on Windows: the confinement launcher is dormant.
+- Windows Strict outside [the supported Codex Work and Code path at Full access](#windows-strict-phase-1).
 - The first signed release with Azure federation, and the CLI on a machine without an administrator token: maintainer checks still owed.
 
 Status: Partly built. Since: 2026-10-16. Detail: [Architecture: Current Release Boundary](../architecture.md#current-release-boundary).
@@ -1063,12 +1065,12 @@ An agent reaches a remote machine with `ssh` through the thread's shell, in Work
 - Shell egress follows [Network limits](network-egress.md#provider-runtime-network), which ship off.
 - A Project may bind a folder on a registered server, in its own catalog. The connection refuses an unknown host key, forwards nothing, and fails closed with no local fallback.
 - On a server no remembered approval covers a command, Octant claims no sandbox, and Octant's file tools refuse the secret guard's list at every level. Shield treats a server thread as having read outside content.
-- A provider runtime placed on the server runs there on the server login's sign-in and the provider's sandbox; Strict refuses it (maintainer decisions, 2026-11-19 and 2026-11-20).
+- In a Code Project on a server, Claude Code and Codex run over SSH using the server login's sign-in and the provider's own execution policy. Strict refuses server placement. OpenCode, Pi and ACP agents cannot run there (maintainer decisions, 2026-11-19 and 2026-11-20). See [Providers running on the server](server-projects.md#providers-running-on-the-server).
 - The server dev-server panel is read only by a window on this computer (maintainer decision, 2026-11-20).
 
 Not built yet:
 
-- Running Claude Code or Codex itself on the server as the real CLI signed in there, with OpenCode, Pi and ACP agents still refused (maintainer decision, 2026-11-19): designed, not built ([Server Projects: Providers running on the server](server-projects.md#providers-running-on-the-server)).
+- The remote CLI choice in Work Projects, which use the Octant Harness, and Claude Code on a host that cannot probe the account's model list.
 - Stopping a child a recorded server program leaves behind: the sweep stops only the recorded program.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Server Projects](server-projects.md); [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#work-code-and-chat-authority).
@@ -1085,7 +1087,11 @@ A repository is identified by a digest of its Git common directory, not a path. 
 - Archiving removes a managed worktree only when clean, delivered (including squash/rebase-merged linked pull requests verified by PR `headSha` commit ancestry rather than timestamps), matching the configured `ignoredFiles` policy, and idle; the branch always stays. Restorable cleanup is opt-in (inactivity, settled, merged, unchanged, ignored-files policy, and manual "Run cleanup now", configurable globally or per Project with explicit `null` disablement under Settings › Worktrees) and never deletes uncommitted edits, untracked files, branches, or checkpoints (maintainer decisions, 2026-11-25 and 2026-11-29).
 - Removing other tools' worktrees is done by a local window or a person-paired device, never a hub-introduced device (maintainer decision, 2026-11-12).
 
-Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](code-worktrees.md#repository-identity); [Start screen](start-screen.md); [Workspace](workspace.md).
+Not built yet:
+
+- Restore worktree from another computer's desktop app. The button is present, but the desktop connection refuses the restore request for the cleaned-up checkout.
+
+Status: Partly built. Detail: [Architecture: Modes: Chat, Work, and Code](code-worktrees.md#repository-identity); [Start screen](start-screen.md); [Workspace](workspace.md).
 
 ### Forks, checkpoints and restore
 
@@ -1254,13 +1260,9 @@ Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads
 - Every running Work or Code turn outside Plan, routine runs, message wakes and launched threads included, gets the thread actions on its own Project's threads of its mode, and on another Project's Work and Code threads where that Project's switch is on, but none for a paired device below Full access, whose grant is its ceiling (hard line: a remote client never exceeds what the person allowed); Work gets each action it has a command for, the rest refuse (maintainer decisions, 2026-12-07; approved 2026-12-08). Plan refuses, Strict asks, otherwise only a `launch` above the caller's level asks (hard line: the journal records every lowered guardrail). One `launch` takes 1 to 20 threads; into another Code Project it takes a worktree and an output schema, a routine's run may make it (maintainer decisions, 2026-12-08); a half-named model pairs with a ready provider; a pair that cannot run is refused first ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
 - A helper of a Work or Code turn outside Plan gets `octant_threads` at its own level, acting as its parent thread and reading with its parent turn's scope, hub members only when that turn reads them, under provider rules checked against its own model; Strict is the parent's, and a helper nobody attends is refused where a card would be needed (maintainer decision, 2026-12-08) ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
 - An agent's thread on one member reads, starts, messages, steers and stops Work and Code threads on another member under its key-bound `readThreads` and `threadActions` grant, sent as a signed member request with no hub, relay or queue; the full-member grant holds both in every Project at Ask first, and the hub's **Agents from other computers** switch is on by default (maintainer decisions, 2026-12-07; amended 2026-12-08). A thread runs at most at the lower of the caller's level and the grant's, any level, the hub's on a spoke included; a higher launch or target is refused (hard line: a remote client never exceeds what the person allowed), and lowering the grant lowers every thread that member started. Below Full access an agent changes only threads its computer's agents started there, journaled on both computers; a member that does not answer fails at once ([Hub and spokes](hub-and-spokes.md#messaging-between-members)).
-- Work-to-Work messaging and wakes have not run against a real provider.
+- Work-to-Work messaging and wakes still need a real-provider check. Cross-computer thread actions have loopback coverage and still need a run between two real computers.
 
-Not built yet:
-
-- Cross-computer thread actions between two real computers: built and tested over loopback members, not yet run between two computers; a maintainer gate.
-
-Status: Partly built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
+Status: Built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
 
 ### Mentions and Side Chat
 
@@ -1293,6 +1295,7 @@ A person may make a Code thread a coordinator: a long-lived thread that starts w
 
 Not built yet:
 
+- Reviewing a proposed worker in another computer's desktop thread. The paired browser and phone have the controls, but the desktop connection refuses both the proposal read and the approval or decline.
 - Work coordinators: a Work thread can message a sibling and be woken by one (maintainer decision, 2026-11-13), but the coordinator role, `start` and state notices are Code's.
 
 Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinator-threads.md); [Workspace: Coordinators](workspace.md#coordinators).
@@ -1702,6 +1705,7 @@ Unsent drafts stay on the client that typed them. Messages sent while a turn run
 
 Not built yet:
 
+- Removing a stashed draft and its attachments after its source thread is purged on another computer. The desktop connection refuses the retention read, so the local stash keeps them.
 - Start and stay on the Chat and Work start composers: built for Code first.
 
 Status: Partly built. Detail: [Architecture: Persistence](thread-data.md#drafts-and-accepted-messages).
@@ -1752,7 +1756,11 @@ Providers are multi-instance. A thread stays on its instance until the person mo
 - **Move to account** is the only path for a same-provider account change, and only the person takes it, never while a turn runs or the model pool is on (maintainer decision, 2026-11-17). **On usage limit, hand off to** is a per-thread opt-in only the person sets.
 - The model picker, the add-account wizard and the rail's usage ring are owned by [Thread view](thread-view.md#model-picker), [Additional CLI accounts](model-endpoints.md#additional-cli-accounts) and [Workspace](workspace.md) (maintainer requests, 2026-11-14 to 2026-11-25). The picker's provider rail names each account and its state in words, never by a dot alone, dims a provider that cannot run a turn now and never hides one; its frame is one fixed size (380px by 392px) with the rail and the list scrolling inside it (maintainer request, 2026-12-09), and each model setting is one row and menu (maintainer request, 2026-12-07).
 
-Status: Built. Since: 2026-11-14. Detail: [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts).
+Not built yet:
+
+- Fallback in a Chat model pool saved from the composer. The pool permits a replacement only if its cost does not increase. The host supplies no comparable cost ranks, so the turn waits when its requested model is unavailable.
+
+Status: Partly built. Since: 2026-11-14. Detail: [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts).
 
 ### Provider credentials and sign-in
 
@@ -2687,7 +2695,7 @@ Each thread surface names one action that reads it and a separate action that ac
 
 Not built yet:
 
-- Terminal, Canvas and file preview views on the phone: it fills the conversation, the Browser and, in a Code thread, the Simulator (`threadSurfacePresentation.ts`), so it does not offer the others.
+- Terminal, Canvas and file preview as views that replace the conversation on the phone. The phone already offers a Project terminal sheet and native file preview. Its conversation switcher offers Browser and, in Code, Simulator.
 
 Status: Partly built. Detail: [Architecture: Security and authority, Remote clients](remote-client-authority.md#remote-client-authority-and-pairing).
 
@@ -2904,7 +2912,11 @@ An agent in a Code or Work thread can ask the person for a secret in a private c
 - Outside Strict, native Browser 1Password fill collapses item selection, top-frame form review, and grant+fill into one reviewed **Fill login** action (falling back to **Allow without filling** when no password form is visible yet); Strict keeps separate review, allow, form review, fill, and submit steps (maintainer decision, 2026-12-09).
 - 1Password browse exposes OTP fields with `?attribute=otp` (fetching live codes rather than the `otpauth://` seed, refusing arbitrary query parameters) and every `?attribute=otp` answer (including remembered) forces fresh-each-use with no file on disk; interactive coordinator/worker turns and attended Code/Work children outside Plan may request thread secrets with child secrets strictly isolated to the child run id (maintainer request, 2026-12-09).
 
-Status: Built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
+Not built yet:
+
+- Listing and answering the card in the desktop app when viewing another computer's Code thread. The paired browser and phone have this path, but the desktop connection refuses the card request.
+
+Status: Partly built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
 
 ### Account usage reads
 
@@ -2917,6 +2929,7 @@ Plan limits that a provider reports only from an account endpoint are read with 
 
 Not built yet:
 
+- Fresh readings from directly paired computers in the desktop Limits view. Its connection refuses the plan-limit read, so those accounts cannot contribute a fresh segment.
 - The hub's merged view of its spokes' readings, and the history totals the Usage item covers: the spoke's read is built, the hub side is not.
 
 Status: Partly built. Detail: [Architecture: Security and authority](provider-registry.md#provider-sign-in-and-account-usage) and [Settings: Models, providers, and skills](settings.md#models-providers-and-skills).
@@ -2940,7 +2953,7 @@ Each artifact replica entry is signed by a per-host device signing key, and memb
 
 Not built yet:
 
-- The paired-device interface for store setup, joining, revoking and leaving: a follow-up; server policy already admits the device.
+- The phone has no controls for store setup, joining, revoking or leaving. A browser paired as the host's person has them in Settings › Sync.
 
 Status: Partly built. Detail: [Architecture: Security and authority](artifact-replica-sync.md#replica-membership-and-endpoints) and [Artifact replica sync](artifact-replica-sync.md).
 
@@ -3400,7 +3413,7 @@ Work and Code have server-authoritative boards. Chat has none, and an agent cann
 - A sidebar row's third line reads as counted marks, the first pull request, its stack's size, and one issue chip with the thread's issue and how many other issues it wrote to ("OCT-7 +2"; one chip since 2026-12-07), all from the navigation entry with no forge or tracker call (maintainer decision, 2026-11-26).
 - A row's details card names at most five issues with the rest counted, as facts: those the thread is linked to first, marked Linked, then the others it wrote to, one line for an issue that is both, from the navigation entry with no forge or tracker call (maintainer decision, 2026-11-26).
 - A person's journaled unlink wins over all linking evidence (maintainer decision, 2026-11-24). A routine and an agent grant may not unlink; a device may as [Paired devices act as the person](#paired-devices-act-as-the-person) allows (maintainer decision, 2026-11-25).
-- Stacks are derived from the cached snapshot and never ask the forge (maintainer decision, 2026-11-25).
+- Stacks are derived from the cached snapshot and never ask the forge (maintainer decision, 2026-11-25). The phone's pull request detail shows the layers and offers Merge stack on the bottom layer.
 - A Project's pull requests live on its repository's GitHub host; a signed-out host quiets its own Projects alone, and a recognised host with no usable `gh` profile is connected and signed out, its view naming `gh auth login --hostname HOST`. Links open on that host, and none points at github.com before the host is known. A fork's remotes on one GitHub host keep the Project on that host. A Project whose remote names a host that does not connect asks no forge at all and is named in no sign-in line (maintainer decision, 2026-12-07). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 - Line notes are window-local and sent to a linked Code thread as one ordinary follow-up; nothing is posted to GitHub (maintainer decision, 2026-11-21). Notes on a pull request whose author is not the signed-in `gh` login, or is unreadable, mark the thread as having read outside content.
 - Every pull request row, chip, hover card, tile, inline mention and page header shares one `OctantContextMenu` right-click (and `…`) menu: Open in side panel (`#N` tab), Open as a tab (standalone `code-pr` tab), Open in Browser (disabled only in Chat), Open in system browser, Copy link, and Unlink from thread when linked in view (maintainer decision, 2026-12-06).
@@ -3411,7 +3424,7 @@ Not built yet:
 
 - Pull request and issue references from the OpenCode, ACP and Pi adapters: only the Claude and Codex adapters report them.
 - The host in the details card: deferred.
-- Stacks on the phone, on board cards and in the Project's list in Environment: deferred.
+- Stacks on board cards and in the Project's list in Environment: deferred.
 
 Status: Partly built. Detail: [Workspace: Boards and integrations](workspace.md#boards-and-integrations), [Pull requests and issues](workspace.md#pull-requests-and-issues) and [Sidebar](workspace.md#sidebar).
 
@@ -3994,7 +4007,7 @@ A key provider's artifact publishing is off for every account until the person e
 
 Not built yet:
 
-- Changing the switch from a paired device: today only the host's own window changes it.
+- The phone has no account switch for hosted artifacts. A browser paired as the host's person can change the switch. See [Hosted artifact publishing](#hosted-artifact-publishing).
 
 Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code](provider-runtimes.md#claude-code) and [Model endpoints: provider artifacts](model-endpoints.md#claude-artifacts).
 
@@ -4193,17 +4206,13 @@ Status: Built. Detail: [Device workbench: Open URL](device-workbench.md#open-url
 
 ### Managed device tools and the Android emulator
 
-The streaming tools behind the device panes are vendored, pinned and integrity-verified, and run unconfined under Octant's signed identity with an allowlisted environment. The Android emulator is a separate dock destination and tool.
+The device panes use vendored, pinned, integrity-verified streaming tools. The desktop runs them with an allowlisted environment in a device-scoped sandbox, Seatbelt on macOS or Bubblewrap on Linux. If it cannot prepare the sandbox, the pane keeps its native fallback. The Android emulator is a separate dock destination and tool.
 
 - Updates are off by default and activate only while idle, after a smoke launch; a failed release keeps the previous one.
 - The tools receive no provider keys, tokens or broker credentials. Octant installs only a checkout-relative APK and never stops the shared debug-bridge server.
 - Emulators cold boot by default; snapshot boot is a setting (maintainer request, 2026-11-12). Shutdown is approval-gated.
 
-Not built yet:
-
-- A confinement profile for the managed tools: not written yet, so they run unconfined.
-
-Status: Partly built. Detail: [Device workbench: managed device tools](device-workbench.md#managed-device-tools), [Android](device-workbench.md#android) and [boot](device-workbench.md#boot-from-the-android-pane).
+Status: Built. Detail: [Device workbench: managed device tools](device-workbench.md#managed-device-tools), [Android](device-workbench.md#android) and [boot](device-workbench.md#boot-from-the-android-pane).
 
 ### The phone is a remote client
 
@@ -4270,7 +4279,7 @@ Android gets internal builds of the same remote client by link. Public store pre
 
 Not built yet:
 
-- The Android build and device pass: waiting on the maintainer.
+- Delivery of the signed internal Android APK and its device pass still require the maintainer. The internal build workflow and EAS profile exist.
 - Store listing and submission: separate maintainer actions.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Mobile maturity: Android](mobile-maturity.md#phase-b-android-internal-builds-of-the-same-client) and [public stores](mobile-maturity.md#phase-e-public-store-distribution).
@@ -4372,11 +4381,12 @@ Credentials and work move between spokes only by explicit, narrowed, journaled a
 - A member takes delegated Code work into every active Code Project (maintainer decisions, 2026-11-19 and 2026-12-08). A Project its person marked keeps the delivery target they confirmed; any other delivers the delegated branch, made from its default remote and base branch. The receiving thread is outside content from its first turn and moves only under a Full access grant.
 - A helper on another member runs at the level the agent names, else the parent's, at most the parent's own and the sender's grant there; a named level above either is refused, never run lower, the grant's read from what the member says its agents may do there, and every refusal from the member reaches the agent in one sentence; Strict on the receiving Project keeps it at asking first. The agent may name a provider, model and reasoning level, sent as the provider's kind and run on the first enabled provider of that kind in the member's own order whose catalog holds the model and whose Project policy allows it, a grant that names its provider profiles keeping it on the Project's default provider (maintainer decision, 2026-12-09), and a Code helper may name no Project, which goes to the member's one Code Project bound to the same repository (maintainer decision, 2026-12-07; [Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 - Provisioning offers land as proposals, auto-apply is off by default, and a routine always asks. The wake service and push sender are each off until turned on.
+- Code delegation has three-host coverage using a simulated child. A full run through the receiving Code runtime and a real-provider run remain verification steps.
 - Agents on one member act on another member's threads only under its `threadActions` grant, at most at the grant's level and, below Full access, only on threads they started there; they are not delegation and hand over no task (maintainer decisions, 2026-12-07 and 2026-12-08; [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
 
 Not built yet:
 
-- The three-host loopback smoke for a Code delegation: not yet exercised. A real-provider run is a maintainer gate.
+- The hub has no view of copied sign-ins and no **Remove everywhere** action. Each host keeps its own copy until it is removed there.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Hub and spokes: shared sign-ins](hub-and-spokes.md#shared-sign-ins), [delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation) and [wake service](hub-and-spokes.md#wake-service).
 

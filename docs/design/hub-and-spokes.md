@@ -2041,8 +2041,9 @@ mark is built, as a `project.code-delegated-code-changed@1` event the
 host's person sets from the Project overview and a device the hub
 introduced is refused; the receiving Code thread, the listing route, a
 Code parent sending Code work, Stop reaching the remote child, and the
-refusal to move a delegated Code thread while it is limited are built; the three-host smoke
-for a Code delegation and a real-provider run are not yet exercised). A
+refusal to move a delegated Code thread while it is limited are built. The
+three-host smoke exercises the handoff with a simulated child. A run through
+the receiving Code runtime and a real-provider run remain to be verified). A
 delegated Code thread runs on the first turned-on provider in the person's
 provider order, at the first model in that provider's catalog order the
 Project's provider policy allows (whitelist and EU/ZDR tags alike), as the

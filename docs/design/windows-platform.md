@@ -30,11 +30,11 @@ native host admission and credentials remain separate prerequisites. The
 release form is the signed per-user installer of step 5 below. Windows Work and
 Code provider turns below Full access run with the provider's own approvals and
 no Octant sandbox claimed
-([Windows below Full access](windows-confinement.md#windows-below-full-access), partly built); the
-confinement port still refuses Windows unless its caller opts into the dormant
-launcher, which no production caller does, so every launch that would need
-Octant's sandbox (Strict at every level, including Octant's own terminals and
-commands, and a kept sandbox) fails closed there. Simulator and the Apple
+([Windows below Full access](windows-confinement.md#windows-below-full-access)).
+Strict Codex catalog reads use Octant's AppContainer launcher. For a supported
+Work or Code thread at Full access, [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
+uses Codex's own elevated sandbox. Other Strict launches and launches that
+require a kept Octant sandbox remain refused. Simulator and the Apple
 workbench stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and
 later) where macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed
 window ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
@@ -56,13 +56,10 @@ deliverable and keeps every gate above:
 2. A Windows confinement design for the confined launches (process, file,
    and network boundary equivalent to Seatbelt and Bubblewrap, with the
    secret guard as an OS rule), approved and documented here before any
-   guarded level is admitted. Until then every guarded level stays refused
-   on Windows.
-   Partly built: the design below is documented and its launcher is built
-   dormant (maintainer decision, 2026-11-15). It has run only on a hosted
-   Windows runner, so every confined Windows launch stays refused; provider
-   turns below Full access run unconfined with the provider's own approvals
-   instead, under [Windows below Full access](windows-confinement.md#windows-below-full-access).
+   level requiring Octant's sandbox is admitted. The launcher introduced on
+   2026-11-15 now confines Strict Codex catalog reads. Below Full access,
+   provider turns outside Strict run with the provider's own approvals under
+   [Windows below Full access](windows-confinement.md#windows-below-full-access).
 3. Work and Code at Full access on Windows. Partly built (maintainer request,
    2026-11-15: build it now, without waiting for the launcher):
    - **The level gate.** A Work turn, a Code turn and every Code operation on
