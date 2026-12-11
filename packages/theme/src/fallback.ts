@@ -1,9 +1,10 @@
 import {
   CUSTOM_THEME_PRESET_ID,
+  DEFAULT_PRESET_CONTRAST,
   type ThemeSemanticOverrideEntry,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { meetsContrast } from "./contrast";
+import { applyPresetContrast, meetsContrast } from "./contrast";
 import { parseHexColor } from "./color";
 import {
   DEFAULT_DARK_TOKENS,
@@ -135,10 +136,17 @@ export function resolveEffectiveTokens(
     custom?.status === "built"
       ? custom.tokens
       : resolveThemePresetTokens(selectedPresetId, mode, contributedPresets);
-  const base: Record<string, string> =
+  const styled: Record<string, string> =
     settings.style === "mono" || settings.increasedContrast
       ? withMonoRoles(preset, mode)
       : { ...preset };
+  const base: Record<string, string> =
+    selectedPresetId !== CUSTOM_THEME_PRESET_ID &&
+    !settings.increasedContrast &&
+    settings.presetContrast !== undefined &&
+    settings.presetContrast !== DEFAULT_PRESET_CONTRAST
+      ? applyPresetContrast(styled, settings.presetContrast)
+      : styled;
   const { tokens, droppedOverrides } = applySemanticOverrides(
     base,
     settings.semanticOverrides,

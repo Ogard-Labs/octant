@@ -466,4 +466,27 @@ describe("handing the theme to a project outside Octant", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("not-a-role");
   });
+
+  it("tunes built-in preset contrast from 0 to 100 and disables the slider under Increased contrast", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const applyPatch = vi.fn(async () => true);
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
+    );
+    const slider = screen.getByRole("slider", { name: "Preset contrast" });
+    expect(slider).toHaveValue("50");
+    expect(slider).toBeEnabled();
+
+    fireEvent.change(slider, { target: { value: "75" } });
+    expect(applyPatch).toHaveBeenLastCalledWith({ presetContrast: 75 });
+
+    const highContrast = { ...DEFAULT_THEME_SETTINGS, increasedContrast: true };
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...controller(), applyPatch, settings: highContrast, draft: highContrast }}
+      />,
+    );
+    expect(screen.getByRole("slider", { name: "Preset contrast" })).toBeDisabled();
+  });
 });

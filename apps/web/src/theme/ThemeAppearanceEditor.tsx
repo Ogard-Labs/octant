@@ -1,5 +1,6 @@
 import {
   CUSTOM_THEME_PRESET_ID,
+  DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
   type ThemeCustomContrast,
   type ThemeCustomSeeds,
@@ -20,6 +21,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
 import {
   ACCENT_SWATCHES,
@@ -110,6 +112,8 @@ export function ThemeAppearanceEditor(props: {
   }
   const shownAccent = currentAccentSwatch(draft);
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
+  const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
+  const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
   const smoothText = draft.fontSmoothing !== "off";
   const setTypography = (surface: "ui" | "editor" | "terminal", patch: Record<string, unknown>) => {
     void theme.applyPatch({
@@ -238,6 +242,35 @@ export function ThemeAppearanceEditor(props: {
                   seeds={draft.customThemeDark}
                 />
               ) : null}
+              {activePresetId === CUSTOM_THEME_PRESET_ID ? null : (
+                <SettingRow
+                  atDefault={shownContrast === DEFAULT_PRESET_CONTRAST}
+                  defaultValue="50"
+                  description="Softens or sharpens borders, controls, and quiet text on built-in presets."
+                  more={
+                    draft.increasedContrast
+                      ? "Unavailable while Increased contrast is on."
+                      : "50 keeps the preset's own tokens; text stays above WCAG contrast floors."
+                  }
+                  focused={focusedSetting === "appearance.scheme.contrast"}
+                  label="Contrast"
+                  scope="app"
+                  settingId="appearance.scheme.contrast"
+                >
+                  <SliderField
+                    aria-label="Preset contrast"
+                    disabled={draft.increasedContrast}
+                    max={100}
+                    min={0}
+                    onChange={(event) => {
+                      const next = Number(event.currentTarget.value);
+                      if (Number.isFinite(next)) void theme.applyPatch({ presetContrast: next });
+                    }}
+                    step={5}
+                    value={shownContrast}
+                  />
+                </SettingRow>
+              )}
               <SettingRow
                 atDefault={shownDensity === "comfortable"}
                 defaultValue="Comfortable"
