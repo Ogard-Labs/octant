@@ -3199,6 +3199,20 @@ describe("desktop lease service spend cap for billed desktops", () => {
       actor: "remote-device",
       payload: { monthlyCapUsdCents: 500, previousMonthlyCapUsdCents: 400 },
     });
+    // A second client reads the updated cap, and lowering it from a paired device blocks the next billed start.
+    expect(service.spend({ actor: person })).toMatchObject({
+      status: "spend",
+      summary: { monthlyCapUsdCents: 500 },
+    });
+    expect(
+      service.setSpendCap({ actor: paired, personPairedDevice: true, monthlyCapUsdCents: 50 }),
+    ).toMatchObject({
+      status: "spend",
+      summary: { monthlyCapUsdCents: 50 },
+    });
+    await expect(
+      service.acquire({ owner: code(threadA), actor: agentOf(threadA) }),
+    ).resolves.toEqual({ status: "refused", reason: "spend-cap-reached" });
     service.setSpendCap({ actor: person, monthlyCapUsdCents: 400 });
 
     // The person clearing it turns billed desktops off again, journaled as theirs.
