@@ -18,6 +18,7 @@ const ids = {
   forgotten: id(6),
   web: id(7),
   desktop: id(8),
+  cloudMachine: id(13),
 } as const;
 const SECRET_VALUE = "sk-live-never-listed";
 
@@ -116,6 +117,9 @@ function octantStore(directory: string): void {
     name: "thread-secret.forgotten",
     id: ids.forgotten,
   });
+  journal(connection, "cloud-machines", id(14), "cloud-machines.creation-requested@1", {
+    machine: { id: id(14), credentialReference: ids.cloudMachine },
+  });
   connection.close();
   const server = join(directory, "extensions", "user-added", "my-server");
   mkdirSync(server, { recursive: true });
@@ -163,6 +167,7 @@ describe("listing the credentials Octant's data references", () => {
         `thread-secret-credential:${ids.thread}`,
         `web-search-credential:${ids.web}`,
         `desktop-provider-credential:${ids.desktop}`,
+        `cloud-machine-credential:${ids.cloudMachine}`,
       ].sort(),
     );
     expect(JSON.stringify(outcome)).not.toContain(SECRET_VALUE);

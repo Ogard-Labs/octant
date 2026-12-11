@@ -596,6 +596,44 @@ describe("machines in the person's cloud account", () => {
     ).toBeTruthy();
   });
 
+  it("stores a pasted cloud account API key through the broker before creating the machine", async () => {
+    const storedRef = "0b7e5c1a-4c1e-4f3a-9d2b-7a6c5e4d3c2c" as CloudMachine["credentialReference"];
+    const { cloudMachinesCommand, user } = cloudSetup({
+      cloud: { targets: [TARGET], machines: [] },
+      answer: (sent) =>
+        sent.kind === "store-cloud-machine-credential"
+          ? { kind: "cloud-machine-credential-stored", credentialReference: storedRef }
+          : { kind: "cloud-machines-updated", view: { targets: [TARGET], machines: [MACHINE] } },
+    });
+    const form = await screen.findByRole("form", { name: "Create a cloud machine" });
+    await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
+    await user.type(within(form).getByLabelText("Folder on the machine"), "/home/user");
+    await user.type(within(form).getByLabelText("Image"), "ubuntu-24.04");
+    await user.type(within(form).getByLabelText("Size"), "default");
+    await user.type(within(form).getByLabelText("Region"), "auto");
+    await user.type(within(form).getByLabelText("Cloud account API key"), "cloud_api_key_value");
+    await user.click(within(form).getByRole("button", { name: "Create machine" }));
+
+    expect(cloudMachinesCommand).toHaveBeenNthCalledWith(1, {
+      kind: "store-cloud-machine-credential",
+      credential: "cloud_api_key_value",
+    });
+    expect(cloudMachinesCommand).toHaveBeenNthCalledWith(2, {
+      kind: "create-cloud-machine",
+      targetId: TARGET.targetId,
+      name: "Build box",
+      folder: "/home/user",
+      credentialReference: storedRef,
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+    });
+    expect((within(form).getByLabelText("Cloud account API key") as HTMLInputElement).value).toBe(
+      "",
+    );
+    expect(
+      (within(form).getByLabelText("Cloud account credential reference") as HTMLInputElement).value,
+    ).toBe(storedRef);
+  });
+
   it("names a suspended machine on its Project and resumes it from there", async () => {
     const suspended = { ...MACHINE, state: "suspended" as const, projectId: SITE.id };
     const { cloudMachinesCommand, user } = cloudSetup({

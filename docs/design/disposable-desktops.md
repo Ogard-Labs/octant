@@ -61,12 +61,25 @@ Billed cloud placements follow [decision C5](#expiry-and-teardown-when-the-daemo
 accepted on 2026-10-28 behind a monthly spend cap: Cua's AWS, Google Cloud,
 and Modal placements, the cap, and the per-lease estimate are built against
 recorded and fake providers only
-([Built in Cua sub-slice 4](#built-in-cua-sub-slice-4)). Slice 4's
-real-provider smoke, slice 6's E2B live smoke, and Cua sub-slices 2 and 3's
-live smokes are still owed by the maintainer, and so is a billed placement's
-live run; offering both providers ahead of those smokes was asked for by the
-maintainer on 2026-10-31, and the smokes stay the evidence for what a
-recording cannot show.
+([Built in Cua sub-slice 4](#built-in-cua-sub-slice-4)).
+The follow-up readiness gaps are also built: host-local Linux desktops support
+optional per-recipe filtered outbound network through the host's egress proxy
+(`hostLocalDesktopEgress.ts`) while keeping their isolated network namespace,
+macOS hosts transfer checkout and Work folder files through `openConfinedPath`
+(`O_NOFOLLOW_ANY`), Code and Work composers expose a per-send desktop
+destination picker (`ComposerDesktopDestination.tsx`), Work Projects and Work
+threads lease disposable desktops under Work's own folder rules, the paired
+browser and phone expose the monthly spend cap and Project desktop recipe
+settings for Full host-person paired devices, the recipe editor preserves
+existing network posture instead of overwriting it, the cloud smoke script
+configures hourly rate/cap and requires a kill marker for crash recovery (and
+covers `cua-aws`, `cua-gcp`, and `cua-modal`), and the Linux CI job installs
+GUI prerequisites and enforces `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
+Slice 4's real-provider model turn, slice 6's E2B live smoke, and Cua
+sub-slices 2, 3, and 4's live smokes (`cua`, `cua-other-machine`, `cua-aws`,
+`cua-gcp`, `cua-modal`) are still owed by the maintainer; offering both
+providers ahead of those smokes was asked for by the maintainer on 2026-10-31,
+and the smokes stay the evidence for what a recording cannot show.
 
 **Name.** The product calls it a _disposable desktop_. "Computer" already names
 the Mac computer-use destination and the paired-host Computers card, and a
@@ -601,8 +614,13 @@ alternatives considered and the reason for the choice follow it.
 5. **Host-local network.** A desktop retains its isolated network namespace.
    A host-local desktop gets network through a filtered egress proxy that
    refuses loopback, private, and host addresses, never by sharing the host's
-   namespace (maintainer request, 2026-11-12). Not built yet: today host-local
-   network is refused. The later accepted
+   namespace (maintainer request, 2026-11-12). Built in
+   `hostLocalDesktopEgress.ts` and `hostLocalDesktopLaunch.ts`: offline
+   (`network: "none"`) remains the default, and `network: "allow"` attaches a
+   per-lease host egress proxy over a Unix socket (`NO_PROXY` keeps the
+   capsule's own private loopback intact for explicit dev-server previews while
+   refusing host loopback, private ranges, and host interface addresses). The
+   later accepted
    [lease-bound preview](#lease-bound-dev-server-preview) is one explicitly
    approved local HTTP/WebSocket port through a private authenticated bridge,
    not a recipe network grant or access to other host ports.
@@ -771,14 +789,16 @@ Recipe storage and its Project settings editor came later
 
 Rules this slice resolved:
 
-- **Network `allow` is refused for now.** Bubblewrap gives a launch network
-  only by sharing the host's network namespace, which would reach host
-  loopback and the Octant server, against the [isolation](#isolation) rule.
-  The host-local driver refuses a recipe whose network is `allow`
-  (`network-allow-unsupported`) until a desktop gets egress that keeps its own
-  namespace, as proxied tool launches do through the host's egress proxy.
-  Decision 5's per-recipe `allow` stays the target; the host refuses to store
-  a host-local recipe that sets it ([recipe storage](#built-recipe-storage)).
+- **Network `allow` runs through the filtered egress proxy.** Bubblewrap gives
+  a launch direct network only by sharing the host's network namespace, which
+  would reach host loopback and the Octant server, against the
+  [isolation](#isolation) rule. Originally refused, host-local `network: "allow"`
+  is now served through a per-lease filtered egress proxy
+  (`apps/server/src/computerUse/hostLocalDesktopEgress.ts`) mounted into the
+  isolated `--unshare-all` namespace so public outbound requests succeed while
+  loopback, private, link-local, and host interface addresses are refused and
+  the proxy closes with the lease. Offline (`network: "none"`) remains the
+  default.
 - **Loaded for teardown, offered when ready.** The driver is loaded on every
   Linux host, so teardown and restart reconciliation can reap its desktops
   after its programs were removed. It is effective, and so leasable and
@@ -2498,14 +2518,12 @@ Rules this delivery resolved:
   `not-delivered`. A person's input is journaled before the driver refuses
   it, as any input is.
 - **Network only where a desktop can have it.** A recipe may allow network
-  only for a provider with no placements whose desktops run off this
-  computer. A host-local desktop shares the host's namespace, and every
-  placement offered is a VM whose user networking reaches the loopback of
-  the machine it runs on, so neither may. The host refuses such a recipe at
-  save, and refuses its acquire `no-provider-configured` before it journals
-  anything or asks anyone, so a recipe saved before the rule cannot start a
-  desktop. A placement that can offer network will declare it when one
-  exists.
+  for any provider with no placements: cloud providers enforce their own
+  network boundary and host-local Linux desktops route outbound HTTP/HTTPS
+  through the per-lease filtered egress proxy while keeping `--unshare-all`.
+  Placed providers (Cua VM placements whose user networking reaches host
+  loopback) still refuse `network: "allow"` at save and acquire until a
+  placement explicitly declares safe network isolation.
 
 Evidence: `desktopLeaseService.test.ts` covers a stored recipe allowing
 network on an off-machine placement refused at overview and acquire with
@@ -2706,11 +2724,16 @@ live smokes remain the evidence for what the recordings cannot show.
   recipe rule; `DesktopLeaseSettings.test.tsx`, `ProjectDesktopRecipeSection.test.tsx`,
   and `desktopPaneModel.test.ts` cover the wording, the disabled choice, and
   the plain "Get Cua Spaces" link when no daemon is found.
-- **Still owed by the maintainer.** The E2B live smoke, Cua sub-slices 2 and
-  3's live smokes (including macOS `bun run desktop:cloud:smoke cua run`,
-  `… cua kill`, `… cua restart`), and a billed Cua run, which spends money
-  (`bun run desktop:cloud:smoke`). A macOS handle-path check for artifact
-  transfer stays a follow-up.
+- **Still owed by the maintainer.** Live provider runs against real accounts
+  and daemons: the E2B live smoke (`bun run desktop:cloud:smoke e2b run|kill|restart`),
+  Cua local and other-machine live smokes (`cua`, `cua-other-machine`), billed
+  Cua placement runs (`cua-aws`, `cua-gcp`, `cua-modal`), and a live
+  image-capable model turn driving `octant_computer` against a disposable
+  desktop. All automated tests for macOS `O_NOFOLLOW_ANY` artifact transfer,
+  host-local filtered egress, composer destination selection, paired browser
+  and mobile spend-cap/recipe controls, Work-mode leasing, and provable smoke
+  crash-recovery pass, and hosted Linux CI enforces
+  `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`.
 
 ## Rationale
 

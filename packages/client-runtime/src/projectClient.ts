@@ -25,11 +25,13 @@ import {
   type ProjectMemoryProposal,
   type ProjectMemoryProposalDecision,
 } from "@octant/contracts";
+import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export interface ProjectClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
-  readonly windowCapability: string;
+  /** A window's capability; a paired device sends none and its session carries it. */
+  readonly windowCapability?: string;
 }
 
 export interface ProjectClient {
@@ -85,7 +87,10 @@ export class ProjectClientFailure extends Error {
 }
 
 export function createProjectClient(options: ProjectClientOptions): ProjectClient {
-  const headers = { "x-octant-window-capability": options.windowCapability };
+  const headers: Record<string, string> =
+    options.windowCapability === undefined || options.windowCapability === ""
+      ? {}
+      : { "x-octant-window-capability": options.windowCapability };
   return {
     bootstrap() {
       return request(
@@ -279,4 +284,25 @@ function decodeSummaryArray(value: unknown): ReadonlyArray<ProjectSummary> {
 
 function unavailable(message: string): ProjectClientFailure {
   return new ProjectClientFailure({ category: "unavailable", message });
+}
+
+/**
+ * The phone's Project client for one paired computer, carried over its signed
+ * device session without a window capability. The host enforces whether this
+ * device may mutate each Project setting.
+ */
+export function createMobileProjectClient(transport: MobileRemoteTransport): ProjectClient {
+  return createProjectClient({
+    baseUrl: "https://paired-host.invalid",
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const body = typeof init?.body === "string" ? init.body : undefined;
+      return transport.authenticatedFetch({
+        method: init?.method ?? "GET",
+        path: `${url.pathname}${url.search}`,
+        ...(body === undefined ? {} : { body, contentType: "application/json" }),
+        ...(init?.signal === undefined || init.signal === null ? {} : { signal: init.signal }),
+      });
+    },
+  });
 }

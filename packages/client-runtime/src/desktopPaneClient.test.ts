@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeDesktopFrameRequest, decodeDesktopPaneRequest } from "@octant/contracts";
-import { createDesktopPaneClient, DesktopPaneClientFailure } from "./desktopPaneClient";
+import {
+  createDesktopPaneClient,
+  createMobileDesktopPaneClient,
+  DesktopPaneClientFailure,
+} from "./desktopPaneClient";
 
 const threadId = "70000000-0000-4000-8000-000000000001";
 const leaseId = "70000000-0000-4000-8000-000000000002";
@@ -62,5 +66,28 @@ describe("desktop pane client", () => {
     await expect(
       failing.client.request(decodeDesktopPaneRequest({ kind: "overview", threadId })),
     ).rejects.toMatchObject({ status: 401, message: "Desktop request is unauthorized." });
+  });
+
+  it("sends mobile desktop requests over the paired device transport without a window capability", async () => {
+    const authenticatedFetch = vi.fn(async () =>
+      Response.json({
+        status: "spend",
+        summary: { month: "2026-12", spentUsdCents: 120, monthlyCapUsdCents: 2_500 },
+      }),
+    );
+    const mobile = createMobileDesktopPaneClient({
+      hostId: "host-1",
+      authenticatedFetch,
+    });
+    await expect(mobile.request({ kind: "spend" })).resolves.toEqual({
+      status: "spend",
+      summary: { month: "2026-12", spentUsdCents: 120, monthlyCapUsdCents: 2_500 },
+    });
+    expect(authenticatedFetch).toHaveBeenCalledWith({
+      method: "POST",
+      path: "/api/code/desktops",
+      body: JSON.stringify({ kind: "spend" }),
+      contentType: "application/json",
+    });
   });
 });
