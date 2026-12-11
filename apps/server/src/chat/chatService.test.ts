@@ -11280,6 +11280,104 @@ describe("ChatService", () => {
         selectionKind: "fallback",
       });
     });
+
+    it("prices a deployment by its observed servedModelId rather than a cheaper-sounding alias", async () => {
+      const pricierAliasedProvider = "44444444-4444-4444-8444-444444444447" as ProviderInstanceId;
+      const unpricedAliasedProvider = "44444444-4444-4444-8444-444444444448" as ProviderInstanceId;
+      const { service, fakeDriver } = openFixture({
+        probeFor: (id) => {
+          if (id === pricierAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(pricierAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-mini"),
+                  servedModelId: "gpt-5.4-pro",
+                  displayName: "Aliased Pro Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === unpricedAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(unpricedAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-nano"),
+                  servedModelId: "custom-unpriced-v1",
+                  displayName: "Aliased Custom Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return probeFixture({
+            instanceId: decodeProviderInstanceId(ids.provider),
+            readiness: "unavailable",
+            models: [],
+          } as unknown as Partial<ProviderProbeResult>);
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Observed servedModelId cost rank",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: pricierAliasedProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: unpricedAliasedProvider,
+              modelId: "gpt-5.4-nano",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      await expect(
+        service.execute({
+          kind: "send-chat-turn",
+          threadId: updated.thread.id,
+          expectedVersion: updated.thread.version,
+          prompt: "Must block pricier and unpriced served models",
+        }),
+      ).rejects.toMatchObject({ failure: { category: "waiting" } });
+
+      const decision = service.read(updated.thread.id).routeDecisions?.[0]?.decision;
+      expect(decision?.kind).toBe("waiting");
+      if (decision?.kind === "waiting") {
+        expect(decision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+        expect(decision.eligibility[2]?.costRank).toBeUndefined();
+        expect(decision.eligibility[2]?.reasons).toContain("cost-not-comparable");
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(0);
+    });
   });
 
   describe("rewinding and branching a conversation", () => {

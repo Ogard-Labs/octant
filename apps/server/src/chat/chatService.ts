@@ -1701,11 +1701,13 @@ export class ChatService {
       const probedModel = probe.models.find(
         (model) => String(model.id) === String(candidate.modelId),
       );
+      // Prefer the endpoint's observed servedModelId when present (leaving
+      // costRank undefined if that identity is unpriced) so a cheaper-sounding
+      // deployment alias cannot masquerade as a lower-cost fallback.
       const costRank =
-        baseCostRank ??
-        (probedModel?.servedModelId === undefined
-          ? undefined
-          : poolCandidateCostRank(instance.driverKind, probedModel.servedModelId));
+        probedModel?.servedModelId !== undefined
+          ? poolCandidateCostRank(instance.driverKind, probedModel.servedModelId)
+          : baseCostRank;
       return {
         candidate,
         routingVendorId,
