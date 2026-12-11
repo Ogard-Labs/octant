@@ -1419,6 +1419,32 @@ export class AppleToolchainService {
             );
           }
           lookupCleanup = screen.cleanup;
+          if (
+            screen.description.truncated ||
+            screen.description.total > screen.description.elements.length
+          ) {
+            // Matching a partial accessibility tree could hide a duplicate
+            // element or a higher-priority identifier omitted past the cap.
+            const total = Math.max(screen.description.total, screen.description.elements.length);
+            const countDetail =
+              total > screen.description.elements.length
+                ? `${screen.description.elements.length} of ${total} elements returned`
+                : `${screen.description.elements.length} elements returned before traversal limit`;
+            const message = `target-truncated: the Simulator's accessibility hierarchy was truncated (${countDetail}), so ${JSON.stringify(target)} cannot be matched uniquely; call describe-ui and tap its point`;
+            const logReference = `apple-log-${request.actionId}`;
+            await this.#writeArtifact(logReference, [new TextEncoder().encode(`${message}\n`)]);
+            this.#advance(active, "completed", "completed");
+            return evidence(
+              request,
+              "failed",
+              startedAt,
+              this.#options.now(),
+              [{ severity: "note", message }],
+              [{ kind: "log", reference: logReference }],
+              lookupCleanup,
+              true,
+            );
+          }
           const matched = matchAppleElement(screen.description.elements, target);
           if (matched.kind === "refused") {
             const logReference = `apple-log-${request.actionId}`;

@@ -453,8 +453,8 @@ the desktop's native device helper, `describe-ui` fails closed as `unavailable`.
 `describe-ui` read in priority order: `identifier`, then `label`, then `title`,
 then `value`, and the first tier any element matches decides. One match taps
 that element's pixel centre through the existing Simulator tap path, under the
-same approval and Allow input grant as any tap. No match is refused
-`target-not-found` and several `target-ambiguous`, each naming the match count,
+same approval and Allow input grant as any tap. No match is refused `target-not-found`, several `target-ambiguous` (each naming
+the match count), and a truncated accessibility hierarchy `target-truncated`,
 and nothing is tapped. The evidence note names the target and the point it
 landed on.
 

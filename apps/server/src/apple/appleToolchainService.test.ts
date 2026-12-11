@@ -3817,6 +3817,58 @@ describe("AppleToolchainService Simulator input", () => {
     expect(tapsAfterRefusals).toBe(4);
   });
 
+  it("refuses target-based Simulator tap without tapping when describe-ui returns a truncated hierarchy", async () => {
+    const injectSimulatorInput = vi.fn(async (request: { readonly kind: string }) =>
+      request.kind === "describe-ui"
+        ? processResult(
+            JSON.stringify({
+              elements: [
+                {
+                  role: "Button",
+                  identifier: "",
+                  label: "Continue",
+                  title: "",
+                  value: "",
+                  enabled: true,
+                  frame: { x: 100, y: 200, width: 200, height: 80 },
+                  center: { x: 200, y: 240 },
+                },
+              ],
+              total: 320,
+              truncated: true,
+            }),
+          )
+        : processResult(""),
+    );
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+
+    const refused = await service.execute(
+      simulatorRequest({
+        actionId: "30000000-0000-4000-8000-000000000047" as never,
+        kind: "tap",
+        bundleIdentifier: undefined,
+        requestedBy: actor,
+        target: "Continue",
+        approval: { kind: "approved", approvalId: ids.approval as never },
+      }),
+      context,
+    );
+
+    expect(refused.outcome).toBe("failed");
+    expect(refused.truncated).toBe(true);
+    expect(refused.diagnostics[0]?.message).toContain("target-truncated");
+    expect(refused.diagnostics[0]?.message).toContain("1 of 320 elements returned");
+    expect(injectSimulatorInput.mock.calls.filter(([req]) => req.kind === "tap")).toHaveLength(0);
+  });
+
   it("fails closed as unavailable for describe-ui when no desktop device helper is wired", async () => {
     const service = new AppleToolchainService({
       execute: discoveryExecutor(),

@@ -30,6 +30,7 @@ final class AccessibilityTreeInspector {
         "AXSubrole",
         "AXIdentifier",
         "AXDescription",
+        "AXTitle",
         "AXValue",
         "AXFrame",
         "AXEnabled",
