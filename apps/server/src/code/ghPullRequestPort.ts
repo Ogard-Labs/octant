@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path";
 import {
   MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS,
   MAX_PULL_REQUEST_CHECK_COUNT,
+  MAX_PULL_REQUEST_CHECK_RUNS,
   MAX_PULL_REQUEST_LINE_COUNT,
   type CodeCheckoutId,
   type CodeProjectPullRequestMergeMethod,
@@ -11,6 +12,7 @@ import {
   type CodePullRequestReactionGroup,
   type CodeThreadId,
   type PullRequestCheckCounts,
+  type PullRequestCheckItem,
   type PullRequestMerging,
 } from "@octant/contracts";
 import { childProcessEnvironment } from "../childProcessEnvironment";
@@ -1409,6 +1411,7 @@ interface GhPullRequestReviewDetail {
   readonly checks: readonly Readonly<{
     name: string;
     state: "success" | "failure" | "pending" | "neutral" | "unknown";
+    detailsUrl?: string;
   }>[];
   readonly reviews: readonly Readonly<{
     id?: string;
@@ -1588,6 +1591,7 @@ function decodeActivePullRequests(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(item.createdAt)
         ? item.createdAt
         : undefined;
+    const checkRuns = decodeCheckRuns(item.statusCheckRollup);
     rows.push({
       number,
       title,
@@ -1605,6 +1609,7 @@ function decodeActivePullRequests(
       review: summarizeReview(item.reviewDecision),
       reviewRequestedFrom: reviewRequestLogins(item.reviewRequests),
       failingChecks: decodeFailingChecks(item.statusCheckRollup),
+      ...(checkRuns === undefined ? {} : { checkRuns }),
       crossRepository: item.isCrossRepository === true,
       ...optionalFacts(item, state),
       ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
@@ -1884,16 +1889,63 @@ function decodeFiles(value: unknown): GhPullRequestReviewDetail["files"] {
   return files;
 }
 
+const CHECK_RUN_PRIORITY: Readonly<Record<PullRequestCheckItem["state"], number>> = {
+  failure: 0,
+  pending: 1,
+  unknown: 2,
+  neutral: 3,
+  success: 4,
+};
+
+function safeCheckDetailsUrl(entry: Record<string, unknown>): string | undefined {
+  const raw =
+    typeof entry.detailsUrl === "string"
+      ? entry.detailsUrl
+      : typeof entry.targetUrl === "string"
+        ? entry.targetUrl
+        : undefined;
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 2_048) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") {
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    return undefined;
+  }
+}
+
+function decodeCheckRuns(value: unknown): ReadonlyArray<PullRequestCheckItem> | undefined {
+  const decoded = decodeChecks(value);
+  if (decoded.length === 0) return undefined;
+  const sorted = [...decoded].sort((left, right) => {
+    const byState = CHECK_RUN_PRIORITY[left.state] - CHECK_RUN_PRIORITY[right.state];
+    return byState !== 0 ? byState : left.name.localeCompare(right.name);
+  });
+  return sorted.slice(0, MAX_PULL_REQUEST_CHECK_RUNS);
+}
+
 function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
   if (!Array.isArray(value)) return [];
-  const checks: { name: string; state: GhPullRequestReviewDetail["checks"][number]["state"] }[] =
-    [];
+  const checks: Array<{
+    name: string;
+    state: GhPullRequestReviewDetail["checks"][number]["state"];
+    detailsUrl?: string;
+  }> = [];
   for (const entry of value.slice(0, MAX_PR_REVIEW_ITEMS)) {
     if (!isRecord(entry)) continue;
     const rawName = typeof entry.name === "string" ? entry.name : entry.context;
     const name = clampBytes(rawName, 512).trim();
     if (name.length === 0) continue;
-    checks.push({ name, state: normalizeCheckState(entry) });
+    const detailsUrl = safeCheckDetailsUrl(entry);
+    checks.push({
+      name,
+      state: normalizeCheckState(entry),
+      ...(detailsUrl === undefined ? {} : { detailsUrl }),
+    });
   }
   return checks;
 }

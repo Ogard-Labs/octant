@@ -518,6 +518,57 @@ describe("GhPullRequestPort.observeReview", () => {
     expect(subcommands).toEqual(["pr list", "api graphql", "pr view", "pr diff"]);
   });
 
+  it("preserves HTTPS detailsUrl and targetUrl on observed checks while dropping unsafe URLs", async () => {
+    const withUrls = JSON.stringify({
+      ...JSON.parse(detailJson),
+      statusCheckRollup: [
+        {
+          __typename: "CheckRun",
+          name: "web tests",
+          status: "COMPLETED",
+          conclusion: "SUCCESS",
+          detailsUrl: "https://github.com/octant/octant/actions/runs/175/job/1",
+        },
+        {
+          __typename: "StatusContext",
+          context: "ci/build",
+          state: "PENDING",
+          targetUrl: "https://ci.example.com/builds/175",
+        },
+        {
+          __typename: "CheckRun",
+          name: "bad-url",
+          status: "COMPLETED",
+          conclusion: "FAILURE",
+          detailsUrl: "javascript:alert(1)",
+        },
+      ],
+    });
+    const { port } = fixture([
+      listResult([{ ...pullRequest, id: "PR_kwDO175" }]),
+      repoIdentityResult(),
+      { exitCode: 0, stdout: withUrls },
+      { exitCode: 0, stdout: diffText },
+    ]);
+
+    const result = await port.observeReview(reviewRequest, new AbortController().signal);
+    expect(result.status).toBe("observed");
+    if (result.status !== "observed") return;
+    expect(result.checks).toEqual([
+      {
+        name: "web tests",
+        state: "success",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/175/job/1",
+      },
+      {
+        name: "ci/build",
+        state: "pending",
+        detailsUrl: "https://ci.example.com/builds/175",
+      },
+      { name: "bad-url", state: "failure" },
+    ]);
+  });
+
   it("labels detail sections stale and stays ambiguous when gh pr view fails", async () => {
     const { port } = fixture([
       listResult([pullRequest]),
@@ -944,6 +995,7 @@ describe("GhPullRequestPort active list", () => {
           failingChecks: [],
           crossRepository: false,
           checkCounts: { passed: 1, total: 1 },
+          checkRuns: [{ name: "ci", state: "success" }],
         },
         {
           number: 13,
@@ -962,6 +1014,7 @@ describe("GhPullRequestPort active list", () => {
           failingChecks: [],
           crossRepository: false,
           checkCounts: { passed: 1, total: 1 },
+          checkRuns: [{ name: "ci", state: "success" }],
         },
       ],
     });
@@ -1076,9 +1129,77 @@ describe("GhPullRequestPort active list", () => {
     );
     if (result.status !== "ok") throw new Error("expected an ok list");
     const row = result.rows[0] ?? {};
-    for (const key of ["additions", "deletions", "checkCounts", "merging"]) {
+    for (const key of ["additions", "deletions", "checkCounts", "checkRuns", "merging"]) {
       expect(key in row).toBe(false);
     }
+  });
+
+  it("extracts HTTPS check details links, drops unsafe URLs, and orders failing and running runs first", async () => {
+    const { port } = fixture([
+      {
+        exitCode: 0,
+        stdout: JSON.stringify([
+          {
+            ...activeRow,
+            statusCheckRollup: [
+              {
+                name: "build",
+                conclusion: "SUCCESS",
+                status: "COMPLETED",
+                detailsUrl: "https://github.com/octant/octant/actions/runs/10/job/1",
+              },
+              {
+                name: "snapshot-test",
+                status: "IN_PROGRESS",
+                conclusion: "",
+                detailsUrl: "https://github.com/octant/octant/actions/runs/10/job/2",
+              },
+              {
+                context: "legacy/status",
+                state: "FAILURE",
+                targetUrl: "https://ci.example.com/builds/99",
+              },
+              {
+                name: "unsafe-link",
+                conclusion: "FAILURE",
+                status: "COMPLETED",
+                detailsUrl: "javascript:alert(1)",
+              },
+              {
+                name: "skipped-check",
+                conclusion: "SKIPPED",
+                status: "COMPLETED",
+                detailsUrl: "http://insecure.example.com/1",
+              },
+            ],
+          },
+        ]),
+      },
+    ]);
+    const result = await port.listActive(
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
+      new AbortController().signal,
+    );
+    if (result.status !== "ok") throw new Error("expected an ok list");
+    expect(result.rows[0]?.checkRuns).toEqual([
+      {
+        name: "legacy/status",
+        state: "failure",
+        detailsUrl: "https://ci.example.com/builds/99",
+      },
+      { name: "unsafe-link", state: "failure" },
+      {
+        name: "snapshot-test",
+        state: "pending",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/10/job/2",
+      },
+      { name: "skipped-check", state: "neutral" },
+      {
+        name: "build",
+        state: "success",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/10/job/1",
+      },
+    ]);
   });
 
   it("marks a pull request in the merge queue as queued, ahead of auto-merge, with one read-only query", async () => {

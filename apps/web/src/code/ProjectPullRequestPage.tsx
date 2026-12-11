@@ -25,6 +25,7 @@ import {
 } from "../ui/icons";
 import { lazy, Suspense, useContext, useId, useState, type ReactNode, type RefObject } from "react";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { Markdown } from "../markdown/Markdown";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
@@ -539,8 +540,28 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               beside them when GitHub could not refresh them. */}
           {props.loadingDetails === true && checks.length === 0 ? null : (
             <div className="pr-detail__checks-summary">
-              <CheckIcon size={12} state={summary.state} />
-              {summary.text}
+              {checks.length === 0 ? (
+                <>
+                  <CheckIcon size={12} state={summary.state} />
+                  {summary.text}
+                </>
+              ) : (
+                <PullRequestChecksPopover
+                  align="end"
+                  allChecksUrl={githubUrl === undefined ? undefined : `${githubUrl}/checks`}
+                  checks={checks}
+                  side="bottom"
+                  stale={stale("checks")}
+                  trigger={
+                    <>
+                      <CheckIcon size={12} state={summary.state} />
+                      <span>{summary.text}</span>
+                    </>
+                  }
+                  triggerClassName="pr-detail__checks-trigger"
+                  triggerLabel={`Checks: ${summary.text}`}
+                />
+              )}
               {stale("checks") ? <StaleTag section="checks" /> : null}
             </div>
           )}
@@ -665,6 +686,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       <CheckIcon state={check.state} />
                       <span className="pr-detail__name">{check.name}</span>
                       <span className="sr-only">{check.state}</span>
+                      <PullRequestCheckDetailsLink check={check} />
                     </li>
                   ))}
                 </ul>

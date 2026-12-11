@@ -20,7 +20,9 @@ import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { PullRequestLinkId } from "./pullRequestIdentity";
 import {
+  MAX_PULL_REQUEST_CHECK_RUNS,
   PullRequestCheckCounts,
+  PullRequestCheckItem,
   PullRequestLineCount,
   PullRequestMerging,
 } from "./threadBoardPullRequests";
@@ -1032,6 +1034,15 @@ export const CodeProjectPullRequestRow = Schema.Struct({
    * the rollup named no check the host counts, or was not read.
    */
   checkCounts: Schema.optional(PullRequestCheckCounts),
+  /**
+   * Individual check runs from the same rollup as `checks`, sorted failing then
+   * pending first and bounded to `MAX_PULL_REQUEST_CHECK_RUNS`. Absent on
+   * snapshots recorded before individual runs were carried or when no check was
+   * named.
+   */
+  checkRuns: Schema.optional(
+    Schema.Array(PullRequestCheckItem).check(Schema.isMaxLength(MAX_PULL_REQUEST_CHECK_RUNS)),
+  ),
   /**
    * Set only on an open pull request that is on its way in: auto-merge is on
    * (`auto-merge`) or it sits in the merge queue (`queued`; absent when the

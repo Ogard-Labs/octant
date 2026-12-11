@@ -41,6 +41,12 @@ import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { workspaceSurfaceTitle } from "./workspaceTabLifecycle";
 import { runningProgramMarkLabel, useRunningPrograms } from "../code/terminalRunningPrograms";
 import { PullRequestChip } from "../code/PullRequestChip";
+import { usePullRequestActions } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestCheckStatusIcon,
+  PullRequestChecksPopover,
+  describePullRequestChecks,
+} from "../code/PullRequestChecksPopover";
 import { PaneActionsPlaces } from "./PaneActionsPlaces";
 import { usePaneNameFold } from "./usePaneNameFold";
 import type { ThreadProviderIdentity } from "./navigationModel";
@@ -734,6 +740,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       codePaneThreadId = undefined;
     }
   }
+  const pullRequestActions = usePullRequestActions();
   const pullRequestChip =
     pullRequest === undefined ? null : (
       <PullRequestChip
@@ -749,6 +756,50 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
           ? {}
           : { onOpen: () => selectPullRequest(pullRequest.identity) })}
       />
+    );
+  const pullRequestChecks =
+    pullRequest !== undefined &&
+    (pullRequest.state === "open" || pullRequest.state === "draft") &&
+    pullRequest.checkRuns !== undefined &&
+    pullRequest.checkRuns.length > 0
+      ? pullRequest.checkRuns
+      : undefined;
+  const pullRequestChecksInfo =
+    pullRequestChecks === undefined || pullRequest === undefined
+      ? undefined
+      : describePullRequestChecks(pullRequestChecks, pullRequest.checkCounts?.total);
+  const pullRequestAddress =
+    pullRequest === undefined ? undefined : pullRequestActions?.addressOf(pullRequest.identity);
+  const pullRequestChecksChip =
+    pullRequest === undefined ||
+    pullRequestChecks === undefined ||
+    pullRequestChecksInfo === undefined ? null : (
+      // Stop pointerdown from reaching the pane header's drag grip so pressing
+      // the checks pill opens the popover instead of starting a surface drag.
+      <span
+        className="workspace-pane__pull-request-checks window-no-drag"
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <PullRequestChecksPopover
+          align="start"
+          allChecksUrl={
+            pullRequestAddress === undefined ? undefined : `${pullRequestAddress}/checks`
+          }
+          checks={pullRequestChecks}
+          side="bottom"
+          stale={pullRequest.freshness !== "fresh"}
+          totalCount={pullRequest.checkCounts?.total}
+          trigger={
+            <>
+              <PullRequestCheckStatusIcon size={12} state={pullRequestChecksInfo.triggerState} />
+              <span>{pullRequestChecksInfo.pillLabel}</span>
+            </>
+          }
+          triggerClassName="pr-checks-trigger"
+          triggerDataAttributes={{ "data-tone": pullRequestChecksInfo.tone }}
+          triggerLabel={`Checks for pull request #${String(pullRequest.identity.number)}: ${pullRequestChecksInfo.summary}`}
+        />
+      </span>
     );
   return (
     <WorkspaceContentViewContext.Provider value={contentView}>
@@ -813,6 +864,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       <>
                         {gripMark}
                         {pullRequestChip}
+                        {pullRequestChecksChip}
                       </>
                     ) : null}
                     {/* A breadcrumb: the Project the pane runs in, then what it
@@ -864,6 +916,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         )}
                         {gripMark}
                         {pullRequestChip}
+                        {pullRequestChecksChip}
                       </>
                     )}
                     {showTabs ? null : running ? (

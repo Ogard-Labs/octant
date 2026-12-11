@@ -18,6 +18,7 @@ import type {
   PullRequestBabysitRules,
   PullRequestBabysitStatus,
   PullRequestCheckCounts,
+  PullRequestCheckItem,
   PullRequestMerging,
 } from "@octant/contracts";
 
@@ -166,6 +167,7 @@ export type ForgePullRequestReviewResult =
       checks: readonly Readonly<{
         name: string;
         state: "success" | "failure" | "pending" | "neutral" | "unknown";
+        detailsUrl?: string;
       }>[];
       reviews: readonly Readonly<{
         id?: string;
@@ -232,6 +234,8 @@ export interface ForgeActivePullRequestRow {
   readonly deletions?: number;
   /** Checks passed out of counted; see `PullRequestCheckCounts`. */
   readonly checkCounts?: PullRequestCheckCounts;
+  /** Individual check runs from the same rollup, prioritized failing then pending first. */
+  readonly checkRuns?: ReadonlyArray<PullRequestCheckItem>;
   /** Set only on an open pull request that is on its way in. */
   readonly merging?: PullRequestMerging;
   /** GitHub GraphQL node ID of the pull request, when available. */

@@ -619,6 +619,51 @@ describe("CodeProjectPullRequests", () => {
     ).toBeVisible();
   });
 
+  it("opens the checks popover from a pull-request row without selecting the row", async () => {
+    const user = userEvent.setup();
+    const onSelectRow = vi.fn();
+    const base = view().rows[0];
+    if (base === undefined) throw new Error("fixture has a row");
+    const rows = [
+      {
+        ...base,
+        number: 42,
+        title: "Checks popover row",
+        checks: "pending" as const,
+        checkRuns: [
+          {
+            name: "ci/build",
+            state: "pending" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/1",
+          },
+          {
+            name: "ci/lint",
+            state: "success" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/2",
+          },
+        ],
+      },
+    ];
+    renderWorkspace({
+      load: async () => ({ ...view(), rows }),
+      onSelectRow,
+    });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Checks for pull request #42: 1 of 2 running" }),
+    );
+    expect(onSelectRow).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("1 of 2 running")).toBeVisible();
+    expect(within(dialog).getByText("ci/build")).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: "Details for ci/build" })).toHaveAttribute(
+      "href",
+      "https://github.com/octant/octant/actions/runs/42/job/1",
+    );
+  });
+
   it("guides setup instead of offering refresh and search before a Code Project exists", async () => {
     renderWorkspace({
       load: vi.fn(async () => view({ projects: [], rows: [] })),

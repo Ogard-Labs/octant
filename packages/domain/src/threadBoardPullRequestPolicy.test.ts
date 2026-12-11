@@ -307,8 +307,30 @@ describe("thread board pull-request policy", () => {
       merging: "queued",
     });
     const absent = summaries.items[1] ?? {};
-    for (const key of ["additions", "deletions", "checkCounts", "merging"]) {
+    for (const key of ["additions", "deletions", "checkCounts", "checkRuns", "merging"]) {
       expect(key in absent).toBe(false);
     }
+  });
+
+  it("carries per-check runs and details URLs from project rows into thread summaries", () => {
+    const checkRuns = [
+      {
+        name: "unit tests",
+        state: "pending" as const,
+        detailsUrl: "https://github.com/octant/octant/actions/runs/9/job/3",
+      },
+      { name: "lint", state: "success" as const },
+    ];
+    const matchedRow = { ...row({ number: 1, checks: "pending" }), checkRuns };
+    const summaries = composeThreadBoardPullRequestSummaries({
+      rows: [matchedRow],
+      snapshotFreshness: {
+        status: "fresh",
+        lastSuccessfulRefreshAt: decodeTimestamp("2026-08-22T09:00:00.000Z"),
+      },
+      githubRevoked: false,
+      matches: [{ row: matchedRow }],
+    });
+    expect(summaries.items[0]?.checkRuns).toEqual(checkRuns);
   });
 });

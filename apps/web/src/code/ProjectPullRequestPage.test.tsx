@@ -19,6 +19,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary } from "./ProjectPullRequestSupport";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
 const query: CodeProjectPullRequestDetailQuery = {
@@ -271,6 +272,51 @@ describe("the pull-request reading pane", () => {
     renderPage();
     const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
     expect(tabs.parentElement).toHaveTextContent("1 failing");
+  });
+
+  it("opens the checks popover from the tab bar and opens check Details externally", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const withUrls = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: [
+          {
+            name: "unit tests",
+            state: "failure" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/1",
+          },
+          {
+            name: "lint",
+            state: "success" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/2",
+          },
+        ],
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => withUrls}
+          query={query}
+          refresh={async () => withUrls}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 1 failing" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks were not successful",
+    });
+    expect(within(dialog).getByText("1 of 2 failing")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Details for unit tests" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      "https://github.com/octant/octant/actions/runs/12/job/1",
+    );
   });
 
   it("hides the description when the Description disclosure is closed", async () => {

@@ -10,6 +10,11 @@ import {
   PullRequestMoreMenu,
   usePullRequestActions,
 } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestCheckStatusIcon,
+  PullRequestChecksPopover,
+  describePullRequestChecks,
+} from "../code/PullRequestChecksPopover";
 import { CHECK_PRESENTATION, REVIEW_PRESENTATION } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
@@ -328,7 +333,18 @@ function ThreadPullRequestRow(props: {
   const { Icon, tone, statusTone, glyph } = leadingMark(summary);
   const checks = checksWord(summary);
   const counts = checkCountWords(summary);
+  const checkRuns =
+    (summary.state === "open" || summary.state === "draft") &&
+    summary.checkRuns !== undefined &&
+    summary.checkRuns.length > 0
+      ? summary.checkRuns
+      : undefined;
+  const checkInfo =
+    checkRuns === undefined
+      ? undefined
+      : describePullRequestChecks(checkRuns, summary.checkCounts?.total);
   const url = githubPullRequestUrl(summary.identity, props.repositoryHost);
+  const checksUrl = url ?? pullRequestActions?.addressOf(summary.identity);
   const openOnGithub = props.onOpenOnGithub;
   const onOpen =
     pullRequestActions !== undefined
@@ -360,20 +376,41 @@ function ThreadPullRequestRow(props: {
         </span>
         <RowMeta summary={summary} />
       </span>
-      {/* A row that can show checks (open or draft) keeps one width at its end,
-          with or without a count or a dot, so a count arriving moves nothing.
-          A merged or closed row never shows either and keeps the room for its
-          title. */}
-      <span
-        aria-hidden="true"
-        className="environment-thread-pr__checks-end"
-        data-reserved={summary.state === "open" || summary.state === "draft" ? "true" : undefined}
-      >
-        {/* Above the checks, not on line two: that line gives way to the next
-            step, and the place was the first thing it cut. */}
-        {summary.stack === undefined ? null : (
-          <span className="environment-thread-pr__stack">{stackPlaceWords(summary.stack)}</span>
-        )}
+    </>
+  );
+  // Kept as a sibling of the open button, never inside it, so an interactive
+  // checks popover trigger never nests inside another button.
+  const checksEnd = (
+    <span
+      aria-hidden={checkInfo === undefined ? "true" : undefined}
+      className="environment-thread-pr__checks-end"
+      data-reserved={summary.state === "open" || summary.state === "draft" ? "true" : undefined}
+    >
+      {/* Above the checks, not on line two: that line gives way to the next
+          step, and the place was the first thing it cut. */}
+      {summary.stack === undefined ? null : (
+        <span className="environment-thread-pr__stack">{stackPlaceWords(summary.stack)}</span>
+      )}
+      {checkRuns !== undefined && checkInfo !== undefined ? (
+        <PullRequestChecksPopover
+          align="end"
+          allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
+          checks={checkRuns}
+          onOpenExternal={props.onOpenExternal}
+          side="bottom"
+          stale={summary.freshness !== "fresh"}
+          totalCount={summary.checkCounts?.total}
+          trigger={
+            <>
+              <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
+              <span>{checkInfo.pillLabel}</span>
+            </>
+          }
+          triggerClassName="pr-checks-trigger"
+          triggerDataAttributes={{ "data-tone": checkInfo.tone }}
+          triggerLabel={`Checks for pull request #${number}: ${checkInfo.summary}`}
+        />
+      ) : (
         <span className="environment-thread-pr__checks-line">
           {counts === undefined ? null : (
             <span className="environment-thread-pr__check-count">{counts.short}</span>
@@ -391,8 +428,8 @@ function ThreadPullRequestRow(props: {
             />
           )}
         </span>
-      </span>
-    </>
+      )}
+    </span>
   );
   const rowChildren = (
     <>
@@ -412,6 +449,7 @@ function ThreadPullRequestRow(props: {
           {content}
         </OctantButton>
       )}
+      {checksEnd}
       {step === undefined ||
       (step.kind !== "merge" && props.onOpenExternal === undefined) ||
       (step.kind === "merge" && onOpen === undefined) ? null : (
@@ -470,6 +508,7 @@ function ThreadPullRequestRow(props: {
   );
   const liProps = {
     className: "environment-thread-pr",
+    "data-interactive-checks": checkInfo === undefined ? undefined : "true",
     "data-stack-child": summary.stack?.parent === undefined ? undefined : "true",
     "data-stacked": summary.stack === undefined ? undefined : "true",
     "data-stack-join": props.stackJoin,
