@@ -59,9 +59,16 @@ describe("WelcomeHeading", () => {
     expect(pick).toHaveBeenCalledOnce();
   });
 
-  it("draws no mark above the question: the heading comes first", () => {
+  it("places the 36px Octant aperture emblem above the question", () => {
     const { container } = render(<WelcomeHeading />);
-    expect(container.querySelector("svg")).toBeNull();
-    expect(container.firstElementChild).toBe(screen.getByRole("heading"));
+    const emblem = container.querySelector("svg.welcome__emblem");
+    expect(emblem).not.toBeNull();
+    expect(emblem?.querySelector("use")).toHaveAttribute("href", "./icons.svg#aperture");
+    expect(emblem).toHaveAttribute("width", "36");
+    expect(emblem).toHaveAttribute("height", "36");
+    const heading = screen.getByRole("heading");
+    expect(
+      emblem!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

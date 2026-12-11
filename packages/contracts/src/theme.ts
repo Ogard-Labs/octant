@@ -378,15 +378,17 @@ export const AppBackground = Schema.Union([
 export type AppBackground = typeof AppBackground.Type;
 
 // The retired pattern kind still decodes so older rows load. A new install
-// starts on the character field: a flat page made the start screens read as an
-// empty grey box, and a coloured glow behind the heading competed with it.
-// Rows saved since the ground existed carry their own choice, "none"
-// included, so this reaches fresh installs and Reset only.
+// opens on the Ridges pixel ground on welcome screens: layered silver crests
+// with a subtle accent horizon glow that keeps the sky behind the heading
+// empty, calms behind the composer, and switches to Plain in one click. Rows
+// saved since the ground existed carry their own choice, "none" included, so
+// this reaches fresh installs and Reset only.
 export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
   AppBackground,
   STRICT_DECODE_OPTIONS,
 )({
-  kind: "characters",
+  kind: "pixels",
+  scene: "ridges",
 });
 
 // What a row written before the ground existed replays as. Those people saw

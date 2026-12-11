@@ -128,6 +128,37 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
   gap: var(--oct-space-2);
 }
 
+.sidebar-row-layout-customize {
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.sidebar-row-layout-customize > summary {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.sidebar-row-layout-customize__summary {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-row-layout-customize__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3) var(--oct-space-3);
+}
+
+.sidebar-row-layout-customize__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
 .sidebar-row-layout-editor__bar {
   display: flex;
   flex-wrap: wrap;

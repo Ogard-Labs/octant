@@ -1,7 +1,39 @@
 .code-native-session {
-  padding: 0.25rem 0.75rem;
+  padding: var(--oct-space-1) var(--oct-space-3);
   font-size: var(--oct-text-xs);
   color: var(--octant-text-secondary);
+}
+/* Quiet, dismissible pill strip above an empty thread's composer so external
+   session discovery never shouts over the prompt. */
+.code-native-session--notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  margin-bottom: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-fg) 3.5%, transparent);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+.code-native-session--notice > .code-native-session__row {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.code-native-session--notice > .code-native-session__import {
+  margin: 0;
+  flex: 0 1 auto;
+}
+.code-native-session--notice > .code-native-session__import:has(.code-native-session__choices),
+.code-native-session--notice > .code-native-session__choices {
+  flex: 1 1 100%;
+}
+.code-native-session__bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  flex: none;
 }
 /* On a narrow composer the id drops below the label rather than cutting both. */
 .code-native-session__row {

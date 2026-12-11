@@ -5,8 +5,8 @@ How Settings is organised and what its particular pages hold. The kit every Sett
 ## Settings sheet
 
 Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-that takes the window less its margin, at most 1280 by 1000px (the rail, the
-920px measure and its gutters), on the float fill with the pop shadow, over the
+that takes the window less its margin, at most 1280 by 1000px (the 232px rail,
+the 760px reading column and its gutters), on the float fill with the pop shadow, over the
 sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
 a large window (maintainer request, 2026-11-30). Settings opens no second panel
 over itself for an editor: what a page edits is edited on the page. A
@@ -41,8 +41,15 @@ workspace at every width.
 
 ## Groups and pages
 
-Settings is the same shell with a 920px measure and its own
-navigation rail; the rail names each group of pages with a quiet label and
+Settings is a full-canvas two-column studio: a 232px left navigation rail parted
+by one vertical hairline from a centered 760px reading column without an inset
+outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
+illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
+active selection, full-fill Accent and custom seed swatches with hex readouts
+and one-click Reset, and a one-click Start-screen backdrop toggle; Sidebar's
+Thread rows editor surfaces Compact/Default/Detailed presets beside the live
+preview and keeps custom field zones behind a Customize fields disclosure.
+The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
 once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls

@@ -14,14 +14,13 @@ import {
   DEFAULT_CHARACTER_SET,
   cleanCharacterSet,
 } from "@octant/domain/theme-policy";
-import { Check, Image as ImageIcon, Images, Upload, X } from "../ui/icons";
+import { Check, Image as ImageIcon, Upload, X } from "../ui/icons";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsDisclosure } from "./primitives";
 import { SliderField } from "./SliderField";
-import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { usePluginGrounds } from "../theme/pluginGrounds";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
@@ -429,20 +428,27 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           scope="app"
           settingId="app-background"
         >
-          <OctantSelectField
-            aria-label="Application background"
-            className="settings-view__select"
-            onValueChange={choose}
-            options={[
-              { id: "builtin", label: "Built-in picture" },
-              { id: "photo", label: "Your photo" },
-              { id: "characters", label: "ASCII field" },
-              { id: "pixels", label: "Pixel ground" },
-              { id: "flowing", label: "Flowing" },
-              { id: "none", label: "None" },
-            ]}
-            value={choice}
-          />
+          <div className="settings-app-background__source">
+            <OctantSelectField
+              aria-label="Application background"
+              className="settings-view__select"
+              onValueChange={choose}
+              options={[
+                { id: "builtin", label: "Built-in picture" },
+                { id: "photo", label: "Your photo" },
+                { id: "characters", label: "ASCII field" },
+                { id: "pixels", label: "Pixel ground" },
+                { id: "flowing", label: "Flowing" },
+                { id: "none", label: "None" },
+              ]}
+              value={choice}
+            />
+            {choice === "none" ? null : (
+              <OctantButton onClick={() => choose("none")} size="sm" type="button" variant="ghost">
+                Plain
+              </OctantButton>
+            )}
+          </div>
         </SettingRow>
         {field ? (
           <SettingRow

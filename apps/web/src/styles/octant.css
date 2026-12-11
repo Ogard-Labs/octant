@@ -5061,6 +5061,32 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   gap: var(--oct-space-2);
   border-top: 0;
 }
+/* Integrated top context strip on start screens: separates host, project,
+   branch, and worktree/create-from controls from the prompt and bottom bar
+   with a quiet hairline inside the composer card. */
+.composer-top-context {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--oct-space-1) var(--oct-composer-inset);
+  border-bottom: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-lg) var(--oct-radius-lg) 0 0;
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+}
+.composer-top-context > .composer-tray--start {
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+.composer-top-context button,
+.composer-top-context [role="button"],
+.composer-top-context [role="combobox"] {
+  min-height: var(--oct-composer-cell);
+  height: var(--oct-composer-cell);
+  border-color: transparent;
+  border-radius: var(--oct-radius-sm);
+  box-shadow: none;
+}
+
 .thread-composer__surface > .composer-row {
   margin: var(--oct-space-1) var(--oct-composer-inset) var(--oct-composer-inset);
 }
@@ -5136,7 +5162,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   box-shadow: none;
 }
 /* An icon control in the row is a square tile with the control corner, as
-   controls on the page are. */
+   controls on the page are; Send and Stop alone take the round pill. */
 .composer-row button[data-size="icon"],
 .thread-info > button[data-size="icon"] {
   width: var(--oct-composer-cell);
@@ -5145,6 +5171,10 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   min-height: var(--oct-composer-cell);
   padding: 0;
   border-radius: var(--oct-radius-sm);
+}
+.composer-field__actions
+  > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"]) {
+  border-radius: var(--oct-radius-pill);
 }
 /* Controls riding the composer row are one treatment across Chat, Work, and
    Code; a surface may position them, never restyle them. Selects
@@ -5183,6 +5213,19 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   color: inherit;
   font-weight: var(--oct-weight-regular);
   white-space: nowrap;
+}
+.composer-row .code-composer-choice__trigger[data-mode="full-access"] {
+  background: color-mix(in oklab, var(--oct-danger-fg) 10%, transparent);
+}
+.composer-row .code-composer-choice__trigger[data-mode="full-access"]:hover:not(:disabled),
+.composer-row .code-composer-choice__trigger[data-mode="full-access"][aria-expanded="true"] {
+  background: color-mix(in oklab, var(--oct-danger-fg) 16%, transparent);
+}
+.composer-row
+  .code-composer-choice__trigger[data-mode="full-access"]:has(
+    .code-composer-choice__word[data-sandboxed="true"]
+  ) {
+  background: color-mix(in oklab, var(--oct-fg) 5%, transparent);
 }
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] .code-composer-choice__word {
   color: var(--oct-danger-fg);
@@ -5231,12 +5274,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   text-align: left;
   border-radius: var(--oct-radius-sm);
 }
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger {
+.composer-row .composer-model-picker__trigger {
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger:hover:not(:disabled),
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger[aria-expanded="true"] {
+.composer-row .composer-model-picker__trigger:hover:not(:disabled),
+.composer-row .composer-model-picker__trigger[aria-expanded="true"] {
   background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
