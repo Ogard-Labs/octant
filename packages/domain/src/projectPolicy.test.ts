@@ -31,6 +31,7 @@ import {
   changeCodeProjectAutoReviewer,
   changeWorkProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
+  changeWorkProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectAgentMerge,
   codeProjectAgentsMayComment,
@@ -953,6 +954,27 @@ describe("Project creation and lifecycle", () => {
       expect(() => changeCodeProjectDesktopRecipe(set, recipe, [hostLocal], updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
+    });
+
+    it("stores, updates, and removes a desktop recipe on a Work Project while refusing Chat and Code", () => {
+      const workProject = makeProject(ids.work, "0/1", { type: "work" });
+      const saved = changeWorkProjectDesktopRecipe(workProject, recipe, [hostLocal], updatedAt);
+      expect(saved).toMatchObject({ type: "work", desktopRecipe: recipe, version: 2 });
+      const removed = changeWorkProjectDesktopRecipe(saved, null, [], updatedAt);
+      expect(removed).not.toHaveProperty("desktopRecipe");
+      for (const [id, type] of [
+        [ids.chat, "chat"],
+        [ids.code, "code"],
+      ] as const) {
+        expect(() =>
+          changeWorkProjectDesktopRecipe(
+            makeProject(id, "0/1", { type }),
+            recipe,
+            [hostLocal],
+            updatedAt,
+          ),
+        ).toThrow(ProjectPolicyRejected);
+      }
     });
   });
 

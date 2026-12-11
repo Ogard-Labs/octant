@@ -21,7 +21,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text, TextInput } from "../ui/Text";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
 type SpendState =
   | { readonly status: "loading" }
@@ -292,7 +292,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
   }, []);
 
   // Project recipes state
-  const [projects, setProjects] = useState<ReadonlyArray<CodeProjectSummary>>([]);
+  const [projects, setProjects] = useState<ReadonlyArray<DesktopRecipeProjectSummary>>([]);
   const [providers, setProviders] = useState<ReadonlyArray<LeasableDesktopProvider>>([]);
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>();
@@ -323,11 +323,11 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           : [];
       setProviders(nextProviders);
       if (bootstrapRes.status === "fulfilled") {
-        const activeCode = bootstrapRes.value.active.filter(
-          (project): project is CodeProjectSummary =>
-            project.type === "code" && project.lifecycle === "active",
+        const activeProjects = bootstrapRes.value.active.filter(
+          (project): project is DesktopRecipeProjectSummary =>
+            (project.type === "code" || project.type === "work") && project.lifecycle === "active",
         );
-        setProjects(activeCode);
+        setProjects(activeProjects);
       }
       setRecipesLoaded(true);
     },
@@ -545,14 +545,18 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
             ? { action: "enter", key: trimmedKey }
             : undefined;
     try {
+      const isWork = activeProject.type === "work";
       const result = await projectClient.executeProject({
-        kind: "change-code-project-desktop-recipe",
+        kind: isWork ? "change-work-project-desktop-recipe" : "change-code-project-desktop-recipe",
         projectId: activeProject.id,
         expectedVersion: activeProject.version,
         recipe: nextRecipe,
         ...(keyChange === undefined ? {} : { key: keyChange }),
       });
-      if (result.kind !== "code-project-desktop-recipe-changed") {
+      if (
+        result.kind !==
+        (isWork ? "work-project-desktop-recipe-changed" : "code-project-desktop-recipe-changed")
+      ) {
         setRecipeError("This computer didn't save the recipe.");
         return;
       }
@@ -648,7 +652,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
         {!recipesLoaded ? (
           <Text style={styles.help}>Loading Projects…</Text>
         ) : activeProject === undefined ? (
-          <Text style={styles.help}>No Code Projects on this computer yet.</Text>
+          <Text style={styles.help}>No Code or Work Projects on this computer yet.</Text>
         ) : (
           <>
             {projects.length > 1 ? (

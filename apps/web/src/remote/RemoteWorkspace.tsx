@@ -579,6 +579,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
       {activeThread === undefined ? null : (
         <RemoteWorkThreadWithTools
           browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
+          desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
           projectId={activeThread.projectId}
           threadId={String(activeThread.id)}
         >
@@ -594,6 +595,9 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(props.clients.desktop === undefined
+                ? {}
+                : { desktopPaneClient: props.clients.desktop })}
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}
               canvasOpenLabel="Open Canvas"
@@ -621,28 +625,41 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
  */
 function RemoteWorkThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
+  readonly desktopClient?: RemoteProductClients["desktop"];
   readonly projectId: ProjectId;
   readonly threadId: string;
   readonly children: ReactNode;
 }) {
   const [browserOpen, setBrowserOpen] = useState(false);
-  if (props.browserClient === undefined) return <>{props.children}</>;
+  if (props.browserClient === undefined && props.desktopClient === undefined) {
+    return <>{props.children}</>;
+  }
   return (
     <>
       <div aria-label="Thread tools" className="remote-thread-tools" role="toolbar">
-        <OctantButton
-          aria-pressed={browserOpen}
-          onClick={() => setBrowserOpen(!browserOpen)}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Browser
-        </OctantButton>
+        {props.browserClient === undefined ? null : (
+          <OctantButton
+            aria-pressed={browserOpen}
+            onClick={() => setBrowserOpen(!browserOpen)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Browser
+          </OctantButton>
+        )}
+        {props.desktopClient === undefined ? null : (
+          <RemoteThreadDesktop
+            client={props.desktopClient}
+            key={props.threadId}
+            mode="work"
+            threadId={props.threadId}
+          />
+        )}
       </div>
       <div className="remote-code-thread" data-tool={browserOpen ? "open" : "closed"}>
         {props.children}
-        {browserOpen ? (
+        {browserOpen && props.browserClient !== undefined ? (
           <RemoteThreadToolPanel onClose={() => setBrowserOpen(false)} title="Browser">
             <RemoteThreadBrowser
               client={props.browserClient}
@@ -1114,7 +1131,8 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
 }
 
 function RemoteThreadDesktop(props: {
-  readonly threadId: CodeThreadId;
+  readonly threadId: string;
+  readonly mode?: "code" | "work";
   readonly client: NonNullable<RemoteProductClients["desktop"]>;
   readonly onOpen?: () => void;
 }) {
@@ -1135,7 +1153,11 @@ function RemoteThreadDesktop(props: {
       </OctantButton>
       {open && (
         <Suspense fallback={<p role="status">Opening desktop…</p>}>
-          <RemoteDesktopPane threadId={props.threadId} client={props.client} />
+          <RemoteDesktopPane
+            client={props.client}
+            {...(props.mode === undefined ? {} : { mode: props.mode })}
+            threadId={props.threadId}
+          />
         </Suspense>
       )}
     </>

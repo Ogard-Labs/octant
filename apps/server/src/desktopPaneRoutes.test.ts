@@ -516,4 +516,20 @@ describe("Desktop pane routes", () => {
       personPairedDevice: true,
     });
   });
+
+  it("forwards mode: 'work' on Work thread desktop pane and frame requests while defaulting absent mode to code", async () => {
+    const { handler, service } = routes();
+    await handler(post("/api/code/desktops", { kind: "overview", threadId, mode: "work" }));
+    expect(service.overview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ owner: { mode: "work", threadId } }),
+    );
+    await handler(post("/api/code/desktops/frame", { threadId, leaseId, viewId, mode: "work" }));
+    expect(service.frame).toHaveBeenLastCalledWith(
+      expect.objectContaining({ owner: { mode: "work", threadId }, leaseId, viewId }),
+    );
+    await handler(post("/api/code/desktops", { kind: "overview", threadId }));
+    expect(service.overview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ owner: { mode: "code", threadId } }),
+    );
+  });
 });
