@@ -5,6 +5,7 @@ import type {
   McpServerConnection,
 } from "@octant/contracts/extension-rpc";
 import type { ExtensionCapability } from "@octant/contracts/extensions";
+import { HOME_WIDGET_READ_DESCRIPTIONS } from "@octant/contracts/home-widgets";
 import {
   PAPER_LOCAL_SETUP,
   CONNECTOR_CATEGORY_LABEL,
@@ -14,6 +15,7 @@ import {
   type ConnectorAuth,
   type ConnectorCatalogEntry,
 } from "@octant/domain";
+import { homeWidgetControlsNote, type HomeWidgetTrustEntry } from "./homeWidgetReview";
 import { providerFit } from "./providerFit";
 
 export type LibraryKind = "connector" | "plugin" | "skill" | "mcp-server";
@@ -70,6 +72,8 @@ export interface LibraryItem {
   readonly steps: LibrarySteps;
   readonly abilities: ReadonlyArray<string>;
   readonly authority: LibraryAuthority;
+  /** Home widgets contributed by this package and the read each one declares. */
+  readonly homeWidgets?: ReadonlyArray<HomeWidgetTrustEntry>;
   readonly handoff: LibraryHandoff;
   /** Set for an installed package, so trust and enable can act on it. */
   readonly packageRef?: {
@@ -321,6 +325,40 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
     components.find((component) => component.description !== undefined)?.description ??
     fit.sentence;
   const abilities = abilitiesFor(capabilities);
+  const homeWidgets: ReadonlyArray<HomeWidgetTrustEntry> = components.flatMap((component) =>
+    component.kind === "home-widget" && component.homeWidget !== undefined
+      ? [
+          {
+            id: String(component.id),
+            displayName: component.displayName,
+            read: component.homeWidget.read,
+          },
+        ]
+      : [],
+  );
+  const homeWidgetAbilities = homeWidgets.map(
+    (widget) =>
+      `Adds the "${widget.displayName}" Home widget reading ${HOME_WIDGET_READ_DESCRIPTIONS[widget.read].label}`,
+  );
+  const baseAuthority = authorityFor(capabilities);
+  const homeWidgetAuthorityLines = homeWidgets.map((widget) => {
+    const read = HOME_WIDGET_READ_DESCRIPTIONS[widget.read];
+    const controls = homeWidgetControlsNote(widget.read);
+    return controls === undefined
+      ? `Reads ${read.label} on Home (${read.summary}); runs no code`
+      : `Reads ${read.label} on Home (${read.summary}). ${controls}`;
+  });
+  const combinedAbilities = [...abilities, ...homeWidgetAbilities];
+  const combinedAuthority: LibraryAuthority =
+    homeWidgetAuthorityLines.length === 0
+      ? baseAuthority
+      : {
+          level: baseAuthority.level === "none" ? "low" : baseAuthority.level,
+          lines:
+            baseAuthority.level === "none"
+              ? homeWidgetAuthorityLines
+              : [...baseAuthority.lines, ...homeWidgetAuthorityLines],
+        };
   const item: LibraryItem = {
     id: `package:${pkg.extensionId}`,
     kind,
@@ -342,8 +380,9 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
       ? { stateNote: `Blocked: ${blockedBy.effectiveState.reason.replaceAll("-", " ")}.` }
       : {}),
     steps: stepsFor(true, trusted, state === "on"),
-    abilities: abilities.length === 0 ? [fit.sentence] : abilities,
-    authority: authorityFor(capabilities),
+    abilities: combinedAbilities.length === 0 ? [fit.sentence] : combinedAbilities,
+    authority: combinedAuthority,
+    ...(homeWidgets.length === 0 ? {} : { homeWidgets }),
     handoff: "installed",
     packageRef: {
       extensionId: String(pkg.extensionId),

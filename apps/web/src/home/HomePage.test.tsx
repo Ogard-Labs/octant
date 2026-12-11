@@ -431,4 +431,78 @@ describe("Home's widget gallery", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("region", { name: "Widgets" })).toBeNull();
   });
+
+  it("creates a personal widget via Make a widget, shows it in Yours and on Home, and lets the person delete it", async () => {
+    const { onCustomizationChange, user } = renderArranging();
+    await customize(user);
+    const gallery = await openGallery(user);
+
+    await user.click(within(gallery).getByRole("button", { name: "Make a widget" }));
+    const form = within(gallery).getByRole("form", { name: "Make a widget" });
+
+    // Empty title is refused inline.
+    await user.click(within(form).getByRole("button", { name: "Create & add" }));
+    expect(within(form).getByText("Enter a widget title.")).toBeVisible();
+
+    await user.type(within(form).getByLabelText("Title"), "Active work view");
+    await user.click(within(form).getByRole("button", { name: "Wide" }));
+    await user.click(within(form).getByRole("button", { name: "Pin" }));
+    await user.click(within(form).getByRole("button", { name: "Create & add" }));
+
+    const yours = within(gallery).getByRole("list", { name: "Yours" });
+    expect(within(yours).getByText("Active work view")).toBeVisible();
+    expect(within(yours).getByText("On Home")).toBeVisible();
+
+    const saved = onCustomizationChange.mock.lastCall?.[0] as HomeCardCustomization;
+    expect(saved.customWidgets).toHaveLength(1);
+    const created = saved.customWidgets?.[0];
+    expect(created).toMatchObject({
+      kind: "read",
+      title: "Active work view",
+      icon: "pin",
+      read: "working-threads",
+      defaultSize: "wide",
+    });
+    expect(created?.id).toMatch(/^custom:/);
+    expect(boardOrder().at(-1)).toBe(created?.id);
+    expect(tileOf(created?.id ?? "")).toHaveAttribute("data-size", "wide");
+    expect(within(tileOf(created?.id ?? "")).getByText("Active work view")).toBeVisible();
+
+    // Deleting removes it from both Yours and the board.
+    await user.click(within(yours).getByRole("button", { name: "Delete Active work view" }));
+    expect(within(gallery).queryByText("Active work view")).toBeNull();
+    expect(boardOrder()).not.toContain(created?.id);
+    const afterDelete = onCustomizationChange.mock.lastCall?.[0] as HomeCardCustomization;
+    expect(afterDelete.customWidgets).toEqual([]);
+  });
+
+  it("saves a made widget to Yours without exceeding 32 tiles when the board is full", async () => {
+    const full: HomeCardCustomization = {
+      ...ARRANGED,
+      board: Array.from({ length: MAX_HOME_CARDS }, (_, index) => ({
+        id: `retired-${String(index)}`,
+        size: "small" as const,
+      })),
+    };
+    const { onCustomizationChange, user } = renderArranging({ customization: full });
+    await customize(user);
+    const gallery = await openGallery(user);
+
+    await user.click(within(gallery).getByRole("button", { name: "Make a widget" }));
+    const form = within(gallery).getByRole("form", { name: "Make a widget" });
+    await user.type(within(form).getByLabelText("Title"), "Overflow widget");
+    await user.click(within(form).getByRole("button", { name: "Create & add" }));
+
+    expect(
+      within(gallery).getByText(
+        `Saved to Yours. Home holds ${String(MAX_HOME_CARDS)} widgets — remove one to add it.`,
+      ),
+    ).toBeVisible();
+    const yours = within(gallery).getByRole("list", { name: "Yours" });
+    expect(within(yours).getByText("Overflow widget")).toBeVisible();
+    expect(within(yours).getByRole("button", { name: "Add Overflow widget" })).toBeDisabled();
+    const saved = onCustomizationChange.mock.lastCall?.[0] as HomeCardCustomization;
+    expect(saved.board).toHaveLength(MAX_HOME_CARDS);
+    expect(saved.customWidgets).toHaveLength(1);
+  });
 });

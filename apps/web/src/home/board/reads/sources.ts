@@ -1,5 +1,6 @@
 import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
@@ -7,6 +8,8 @@ import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
   decodeUtcTimestamp,
   type AutomationSummary,
+  type CanvasGetOutcome,
+  type CanvasId,
   type CodeBoardCard,
   type CodeBranchToPush,
   type CodeBranchesToPushView,
@@ -314,6 +317,18 @@ export interface ActivityReadSource {
   readonly weekStartsOn?: number;
 }
 
+export interface CanvasBlockReadSource {
+  /** Authorized Canvas reader; absent where this window cannot read Canvases. */
+  readonly client: Pick<CanvasClient, "get"> | undefined;
+  /** Closes Home and opens the source Canvas in the workspace. */
+  readonly onOpenCanvas?: (request: {
+    readonly canvasId: CanvasId;
+    readonly mode: OctantMode;
+    readonly projectId: ProjectId | null;
+    readonly title: string;
+  }) => void;
+}
+
 /**
  * Everything Home's reads read from and act through, one entry per source.
  * A widget never fetches: it names a read, and the read takes what it needs
@@ -345,6 +360,8 @@ export interface HomeBoardSources {
   readonly turns: TurnsReadSource | undefined;
   /** Absent where the host cannot read activity. */
   readonly activity: ActivityReadSource | undefined;
+  /** Authorized Canvas reader and opener for pinned Canvas block widgets. */
+  readonly canvas?: CanvasBlockReadSource | undefined;
   /** Settings › Usage, which owns plan usage and the turns' history. */
   readonly onOpenUsage: () => void;
 }
@@ -376,6 +393,8 @@ export interface HomeSharedReads {
   readonly turns: (() => Promise<TodayTurns>) | undefined;
   readonly repositories: (() => Promise<YourRepositoriesReadResult>) | undefined;
   readonly branchesToPush: (() => Promise<BranchesToPushReadResult>) | undefined;
+  /** Deduplicated per-Canvas read for pinned Canvas block tiles, refreshed per generation. */
+  readonly canvasDocument?: ((canvasId: CanvasId) => Promise<CanvasGetOutcome>) | undefined;
 }
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -422,8 +441,10 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
   localRepositoryKeysRef.current = sources.repositories.localRepositoryKeys;
   const branchesReadable = sources.branchesToPush.availability.status === "available";
   const readBranchesToPush = sources.branchesToPush.read;
-  return useMemo(
-    () => ({
+  const canvasClient = sources.canvas?.client;
+  return useMemo(() => {
+    const canvasReads = new Map<string, Promise<CanvasGetOutcome>>();
+    return {
       generation,
       pullRequests: pullRequestsReadable ? once(() => load({ version: 1 })) : undefined,
       automations:
@@ -467,23 +488,34 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
         branchesReadable && readBranchesToPush !== undefined
           ? once(() => readBranchesToPushResult(readBranchesToPush))
           : undefined,
-    }),
-    [
-      automationClient,
-      branchesReadable,
-      generation,
-      githubClient,
-      issuesReadable,
-      load,
-      loadOpenLinearIssues,
-      pullRequestsReadable,
-      readBranchesToPush,
-      repositoriesClient,
-      repositoriesCloneClient,
-      repositoriesReadable,
-      turnsClient,
-    ],
-  );
+      canvasDocument:
+        canvasClient === undefined
+          ? undefined
+          : (canvasId: CanvasId) => {
+              const key = String(canvasId);
+              const cached = canvasReads.get(key);
+              if (cached !== undefined) return cached;
+              const pending = canvasClient.get(canvasId);
+              canvasReads.set(key, pending);
+              return pending;
+            },
+    };
+  }, [
+    automationClient,
+    branchesReadable,
+    canvasClient,
+    generation,
+    githubClient,
+    issuesReadable,
+    load,
+    loadOpenLinearIssues,
+    pullRequestsReadable,
+    readBranchesToPush,
+    repositoriesClient,
+    repositoriesCloneClient,
+    repositoriesReadable,
+    turnsClient,
+  ]);
 }
 
 export type Loaded<T> =

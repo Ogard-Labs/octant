@@ -2965,6 +2965,37 @@ describe("home card activity preservation", () => {
     expect(replaceShellSettings(current, replacement).homeCards.board).toBeNull();
   });
 
+  it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {
+    const customWidgets: NonNullable<ShellSettings["homeCards"]["customWidgets"]> = [
+      {
+        id: "custom:my-work",
+        kind: "read",
+        title: "Active work",
+        icon: "running",
+        read: "working-threads",
+        sizes: ["small", "wide", "large"],
+        defaultSize: "small",
+      },
+    ];
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board, customWidgets },
+    };
+    const olderReplacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board },
+    };
+    expect(replaceShellSettings(current, olderReplacement).homeCards.customWidgets).toEqual(
+      customWidgets,
+    );
+
+    const clearedReplacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board, customWidgets: [] },
+    };
+    expect(replaceShellSettings(current, clearedReplacement).homeCards.customWidgets).toEqual([]);
+  });
+
   it("keeps saved sidebarRowLayouts when an older client rewrites the settings document", () => {
     const savedLayouts = {
       projects: {

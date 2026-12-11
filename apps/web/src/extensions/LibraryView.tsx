@@ -35,6 +35,8 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
+import { HOME_WIDGET_READ_DESCRIPTIONS } from "@octant/contracts/home-widgets";
+import { HomeWidgetTrustList, type HomeWidgetTrustEntry } from "./homeWidgetReview";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ServerConnections";
 import {
@@ -1009,6 +1011,19 @@ function LibraryDetail(props: LibraryDetailProps) {
   const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
   const preview = props.inspection?.status === "ready" ? props.inspection.preview : undefined;
+  const previewHomeWidgets: ReadonlyArray<HomeWidgetTrustEntry> =
+    preview?.review.components.flatMap((component) =>
+      component.kind === "home-widget" && component.homeWidget !== undefined
+        ? [
+            {
+              id: String(component.id),
+              displayName: component.displayName,
+              read: component.homeWidget.read,
+            },
+          ]
+        : [],
+    ) ?? [];
+  const homeWidgets = preview !== undefined ? previewHomeWidgets : (item.homeWidgets ?? []);
   const capabilities = preview?.review.declaredCapabilities;
   const authority = capabilities === undefined ? item.authority : authorityFor(capabilities);
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
@@ -1193,6 +1208,12 @@ function LibraryDetail(props: LibraryDetailProps) {
           Reading what it holds…
         </p>
       ) : null}
+      {homeWidgets.length === 0 ? null : (
+        <section aria-label="Home widgets" className="library-detail__review">
+          <h4 className="library-detail__label">Home widgets</h4>
+          <HomeWidgetTrustList widgets={homeWidgets} />
+        </section>
+      )}
       {preview === undefined ? null : (
         <section aria-label="What it holds" className="library-detail__review">
           <h4 className="library-detail__label">What it holds</h4>
@@ -1200,6 +1221,11 @@ function LibraryDetail(props: LibraryDetailProps) {
             {preview.review.components.map((component) => (
               <li key={component.id}>
                 {component.displayName} <span className="oct-meta">{component.kind}</span>
+                {component.homeWidget === undefined ? null : (
+                  <span className="oct-meta">
+                    {` · reads ${HOME_WIDGET_READ_DESCRIPTIONS[component.homeWidget.read].label}`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

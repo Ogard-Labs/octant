@@ -116,6 +116,8 @@ export interface HomeTileProps {
   readonly glyph?: HomeWidgetGlyph;
   /** The piece the widget draws and, for figures and a chart, which facts; absent while the widget is not known yet. */
   readonly view?: HomeWidgetView;
+  /** Optional read-only body (e.g. a pinned Canvas block) drawn in place of the standard piece when ready. */
+  readonly body?: ReactNode | undefined;
   readonly reading: HomeWidgetReading;
   /** The read's own sentence for a tile with nothing in it. */
   readonly emptySentence: string;
@@ -154,8 +156,10 @@ type TileState = "loading" | "ready" | "empty" | "unavailable" | "failed";
 
 function tileState(props: HomeTileProps): TileState {
   const { reading, view } = props;
-  if (view === undefined || reading.status === "loading") return "loading";
+  if (reading.status === "loading") return "loading";
   if (reading.status !== "ready") return reading.status;
+  if (props.body !== undefined) return "ready";
+  if (view === undefined) return "loading";
   switch (view.piece) {
     case "list":
       return reading.rows.length === 0 ? "empty" : "ready";
@@ -285,6 +289,7 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
     </ul>
   );
   if (reading.status === "unavailable" || reading.status === "failed") return sentence;
+  if (reading.status === "ready" && props.body !== undefined) return props.body;
   if (view?.piece === "figures") {
     if (state === "empty") return sentence;
     return (
