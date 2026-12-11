@@ -122,4 +122,26 @@ describe("useHostFirstPartyPluginsEffective", () => {
     await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText("github")).toHaveTextContent("false");
   });
+
+  it("starts a fresh snapshot read when changeRevision advances while an earlier read is still in flight", async () => {
+    let releaseFirst: (snapshot: ExtensionSnapshot) => void = () => undefined;
+    let releaseSecond: (snapshot: ExtensionSnapshot) => void = () => undefined;
+    const snapshot = vi
+      .fn<() => Promise<ExtensionSnapshot>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseSecond = resolve)));
+    const client = { snapshot } as unknown as ExtensionClient;
+
+    const view = render(<Harness client={client} revision={0} />);
+    expect(snapshot).toHaveBeenCalledTimes(1);
+
+    // An extension change arrives before the first snapshot settles.
+    view.rerender(<Harness client={client} revision={1} />);
+    expect(snapshot).toHaveBeenCalledTimes(2);
+
+    // The stale pre-change snapshot resolves first; the fresh revision-1 read must win.
+    releaseFirst(snapshotOf(bundledRow("github", true)));
+    releaseSecond(snapshotOf(bundledRow("github", false)));
+    await waitFor(() => expect(screen.getByLabelText("github")).toHaveTextContent("false"));
+  });
 });

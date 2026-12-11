@@ -19831,6 +19831,72 @@ it("binds the Computer tool to the desktop the send named and asks its approvals
   fixture.close();
 });
 
+it("routes computer input only to the chosen lease among two simultaneous leases and refuses visibly once released", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const leaseA = decodeDesktopLeaseId("95000000-0000-4000-8000-000000000011");
+  const leaseB = decodeDesktopLeaseId("95000000-0000-4000-8000-000000000012");
+  const activeLeases = new Set<string>([String(leaseA), String(leaseB)]);
+  const routed: Array<string> = [];
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    supportsAppManagedTools: true,
+    computerUseTools: (input) => {
+      if (input.destination === undefined) return undefined;
+      if (!activeLeases.has(String(input.destination.leaseId))) return undefined;
+      routed.push(String(input.destination.leaseId));
+      return {
+        definitions: [{ name: "octant_computer", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: { kind: "apps", apps: [] } }),
+      };
+    },
+  });
+
+  const started = await fixture.runtime.execute(windowId, {
+    kind: "start-provider-turn",
+    operationId: operationId(90),
+    threadId,
+    checkoutId,
+    sessionId,
+    prompt: fixture.prompt,
+    computerUseDestination: { kind: "desktop-lease", leaseId: leaseB },
+  });
+  expect(started.kind).toBe("provider-turn-state");
+  await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+  expect(routed).toEqual([String(leaseB), String(leaseB)]);
+
+  // Finish the first turn cleanly, release leaseB, then try sending with the stale leaseB selection.
+  await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+  await vi.waitFor(async () => {
+    const frames = await fixture.runtime.subscribe(windowId, threadId, operationId(90), 0, 20);
+    expect(
+      frames.some(
+        (frame) => frame.event.kind === "operation-state" && frame.event.state === "completed",
+      ),
+    ).toBe(true);
+  });
+
+  activeLeases.delete(String(leaseB));
+  const refused = await fixture.runtime.execute(windowId, {
+    kind: "start-provider-turn",
+    operationId: operationId(91),
+    threadId,
+    checkoutId,
+    sessionId: decodeProviderSessionId("96000000-0000-4000-8000-000000000091"),
+    prompt: fixture.prompt,
+    computerUseDestination: { kind: "desktop-lease", leaseId: leaseB },
+  });
+  expect(refused).toMatchObject({
+    kind: "provider-turn-state",
+    state: "failed",
+    failure: {
+      message: expect.stringContaining("The selected desktop is not this thread's running desktop"),
+    },
+  });
+  await fixture.runtime.close();
+  fixture.close();
+});
+
 it("carries a person's Remember for this Project answer only on an ask that offered it", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);

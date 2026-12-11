@@ -87,11 +87,6 @@ import {
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
-import {
-  automationServerProviderChoices,
-  automationThreadOptions,
-  buildAutomationEditorCatalog,
-} from "./automation/automationEditorCatalog";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
@@ -149,7 +144,16 @@ import {
 import { ThreadNoticeProvider, useThreadNoticeStore } from "./shell/threadNotices";
 import { HostConnectionNotice, useHostConnectionReports } from "./host/HostConnectionNotice";
 import { WindowConnectionContext } from "./transcript/ThreadConnectionNotice";
-import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
+import type {
+  PromoteScratchProjectRequest,
+  ShellActions,
+  ThreadMoveRequest,
+} from "./app/shellActions";
+import {
+  isScratchProject,
+  listedProjects,
+  projectNamesWithNoProject,
+} from "./projects/scratchProject";
 import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
@@ -242,6 +246,8 @@ import {
   type PaneId,
   type ReplyDetailLevel,
   type WindowId,
+  type WindowWorkspace,
+  type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import type { ProductSurfaceSettings } from "@octant/contracts/modes";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -255,6 +261,7 @@ import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import { LOCAL_TOOL_HOST_ID } from "@octant/contracts/tool-actions";
 import {
   decodeProjectId,
+  type BindingRevisionId,
   type ProjectAction,
   type ProjectId,
   type ProjectSummary,
@@ -914,11 +921,47 @@ const MoveThreadToProjectDialog = lazy(() =>
     default: MoveThreadToProjectDialog,
   })),
 );
+const PromoteScratchProjectDialog = lazy(() =>
+  import("./projects/PromoteScratchProjectDialog").then(({ PromoteScratchProjectDialog }) => ({
+    default: PromoteScratchProjectDialog,
+  })),
+);
 const WorktreePreparationDialog = lazy(() =>
   import("./projects/WorktreePreparationDialog").then(({ WorktreePreparationDialog }) => ({
     default: WorktreePreparationDialog,
   })),
 );
+
+function collectWorkspaceContexts(node: WorkspaceLayoutNode, contexts: Set<string>): void {
+  if (node.kind === "pane") {
+    if (node.context !== undefined) contexts.add(String(node.context));
+    return;
+  }
+  collectWorkspaceContexts(node.first, contexts);
+  collectWorkspaceContexts(node.second, contexts);
+}
+
+/**
+ * Only the contexts bound in this window affect `/api/pending-requests`.
+ * Layout splits, pane focus, and tab changes inside the same Project leave
+ * this key unchanged so they do not re-fetch pending requests.
+ */
+function pendingRequestWorkspaceScopeKey(workspace: WindowWorkspace | undefined): string {
+  if (workspace === undefined) return "";
+  const contexts = new Set<string>([
+    String(workspace.contextByMode.chat),
+    String(workspace.contextByMode.work),
+    String(workspace.contextByMode.code),
+  ]);
+  collectWorkspaceContexts(workspace.layouts.chat, contexts);
+  collectWorkspaceContexts(workspace.layouts.work, contexts);
+  collectWorkspaceContexts(workspace.layouts.code, contexts);
+  for (const stowed of workspace.stowedLayouts) {
+    contexts.add(String(stowed.context));
+    collectWorkspaceContexts(stowed.layout, contexts);
+  }
+  return [...contexts].sort().join("\0");
+}
 
 // Matches the desktop's double-press window for ⌘Q.
 const QUIT_HINT_VISIBLE_MS = 1500;
@@ -1585,6 +1628,10 @@ function LaunchedShell(
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
+  // The Turn into project request for a thread living in a scratch folder.
+  const [promoteScratchRequest, setPromoteScratchRequest] = useState<
+    PromoteScratchProjectRequest | undefined
+  >(undefined);
   // New coordinator opens an ordinary Code draft in its Project; the thread it
   // creates becomes a coordinator before its first message is sent. It holds
   // only for that Project, so choosing another one in the draft drops it.
@@ -3753,11 +3800,19 @@ function LaunchedShell(
   // tool-approvals topic. Chat navigation moves on every streaming delta, so
   // following it would re-read pending requests for every token. The sidebar's
   // Needs-you rows list from this same read instead of reading on their own.
+  const pendingRequestSettingsKey = useMemo(
+    () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
+    [controller.settings],
+  );
+  const pendingRequestWorkspaceKey = useMemo(
+    () => pendingRequestWorkspaceScopeKey(controller.workspace),
+    [controller.workspace],
+  );
   const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
     feedRevision:
       machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
-    settings: controller.settings,
-    workspace: controller.workspace,
+    settings: pendingRequestSettingsKey,
+    workspace: pendingRequestWorkspaceKey,
   });
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
@@ -4084,7 +4139,7 @@ function LaunchedShell(
   const todoProjects = useMemo(
     () =>
       projectController.allProjects
-        .filter((project) => project.lifecycle === "active")
+        .filter((project) => project.lifecycle === "active" && !isScratchProject(project))
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
@@ -4141,7 +4196,7 @@ function LaunchedShell(
         attentionSignals,
         // Every mode's Projects: the Inbox lists threads from all of them, and
         // the current mode's list alone left other modes' rows unnamed.
-        new Map(projectController.allProjects.map((project) => [String(project.id), project.name])),
+        projectNamesWithNoProject(projectController.allProjects),
         visibleModeOf(activeMode),
       ),
     [attentionSignals, projectController.allProjects, activeMode],
@@ -5154,14 +5209,14 @@ function LaunchedShell(
     hostBridge: props.hostBridge,
     firstRunVisible: firstRunController.visible,
   });
-  const firstRunProjects: ReadonlyArray<FirstRunHandoffProject> = projectController.allProjects.map(
-    (project) => ({
-      id: project.id,
-      name: project.name,
-      type: project.type,
-      lifecycle: project.lifecycle,
-    }),
-  );
+  const firstRunProjects: ReadonlyArray<FirstRunHandoffProject> = listedProjects(
+    projectController.allProjects,
+  ).map((project) => ({
+    id: project.id,
+    name: project.name,
+    type: project.type,
+    lifecycle: project.lifecycle,
+  }));
   const firstRunHostStrict =
     codeController.bootstrap?.settings.defaultStrict === true ||
     workSettings.settings?.defaultStrict === true;
@@ -5487,7 +5542,10 @@ function LaunchedShell(
   const workBoardProjects = useMemo(
     () =>
       projectController.allProjects
-        .filter((project) => project.type === "work" && project.lifecycle === "active")
+        .filter(
+          (project) =>
+            project.type === "work" && project.lifecycle === "active" && !isScratchProject(project),
+        )
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
@@ -5601,129 +5659,44 @@ function LaunchedShell(
     [codeController.bootstrap?.settings, workSettings.settings, projectController.allProjects],
   );
   const agentProfiles = useAgentProfiles(agentProfileClient);
-  // Editor catalog from Projects already loaded in App, approval-gated agent
-  // profiles, and Code bootstrap / prepared checkout receipts when present.
-  // Work Projects with a binding revision always qualify; Code Projects
-  // require complete managed or prepared checkout facts. Durable receipts are
-  // binding-revision-backed; incomplete Code binding facts stay omitted.
-  //
-  // Build synchronously from content fingerprints. `allProjects` and provider
-  // choice arrays allocate new wrappers every render; depending on those
-  // references in an effect/setState path would loop forever and hang App tests.
-  const automationCatalogProjects = projectController.allProjects;
-  const automationCatalogProfiles = agentProfiles;
-  const automationCatalogProjectKey = automationCatalogProjects
-    .map((project) => {
-      const bindingRevision =
-        "bindingRevisionId" in project ? String(project.bindingRevisionId) : "";
-      return `${String(project.id)}:${project.type}:${project.lifecycle}:${String(project.version)}:${project.name}:${bindingRevision}`;
-    })
-    .join("\0");
-  const automationCatalogProfileKey = automationCatalogProfiles
-    .map(
-      (profile) =>
-        `${String(profile.id)}:${String(profile.version)}:${profile.defaultExecutionPolicy}:${profile.compatibleModes.join(",")}:${profile.displayName}`,
-    )
-    .join("\0");
-  const automationCatalogProviderKey = [
-    "chat",
-    ...chatProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "work",
-    ...workProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "code",
-    ...codeProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "harness",
-    ...[...codeProviderGroups, ...workProviderGroups]
-      .filter((group) => group.runtime === "octant-harness")
-      .map((group) => String(group.instance.id)),
-  ].join("\0");
-  const automationCatalogCodeBootstrapKey =
-    codeController.bootstrap === undefined
-      ? ""
-      : [
-          String(codeController.bootstrap.settings.version),
-          ...codeController.bootstrap.threads.map(
-            (thread) =>
-              `${String(thread.id)}:${String(thread.projectId)}:${String(thread.checkoutId)}:${String(thread.bindingRevisionId)}:${String(thread.repositoryId)}`,
-          ),
-          ...codeController.bootstrap.checkouts.map((checkout) => {
-            const ownership =
-              checkout.kind === "managed-worktree" ? String(checkout.ownershipReceiptId) : "";
-            return `${String(checkout.id)}:${checkout.kind}:${checkout.availability}:${ownership}`;
-          }),
-        ].join("\0");
-  const automationEditorCatalog = useMemo(
+  const automationCatalogSource = useMemo(
     () =>
-      buildAutomationEditorCatalog({
-        hostId: String(LOCAL_HOST_ID),
-        hostLabel: localHost?.displayName ?? localHostDisplayName(),
-        actorId: String(props.launch.windowId),
-        projects: automationCatalogProjects,
-        profiles: automationCatalogProfiles,
-        providerChoicesByMode: {
-          chat: chatProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          work: workProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          code: codeProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-        },
-        ...(codeController.bootstrap === undefined
-          ? {}
-          : { codeBootstrap: codeController.bootstrap }),
-        // The host lists its server catalog only to its own person, so a
-        // restricted device's lists are empty and its editor offers none.
-        serverProjects: {
-          code: serverCodeProjects.projects,
-          work: serverCodeProjects.workProjects,
-        },
-        serverProviderChoicesByMode: automationServerProviderChoices(
-          [...codeProviderGroups, ...workProviderGroups],
-          { work: workProviderChoices, code: codeProviderChoices },
-        ),
-      }),
-    // Content keys keep the memo referentially stable across renders that only
-    // allocate new Project/profile/provider array wrappers with identical facts.
+      !automationCenterVisible
+        ? undefined
+        : {
+            actorId: props.launch.windowId,
+            ...(localHost?.displayName === undefined
+              ? {}
+              : { localHostDisplayName: localHost.displayName }),
+            agentProfiles,
+            chatProviderChoices,
+            workProviderChoices,
+            codeProviderChoices,
+            ...(codeController.bootstrap === undefined
+              ? {}
+              : { codeBootstrap: codeController.bootstrap }),
+            serverCodeProjects: serverCodeProjects.projects,
+            serverWorkProjects: serverCodeProjects.workProjects,
+            chatNavigationRows: chatController.navigation,
+          },
     [
-      automationCatalogCodeBootstrapKey,
-      automationCatalogProfileKey,
-      automationCatalogProjectKey,
-      automationCatalogProviderKey,
+      automationCenterVisible,
+      props.launch.windowId,
+      localHost?.displayName,
+      agentProfiles,
+      chatProviderChoices,
+      workProviderChoices,
+      codeProviderChoices,
+      codeController.bootstrap,
       serverCodeProjects.projects,
       serverCodeProjects.workProjects,
-      localHost?.displayName,
-      props.launch.windowId,
+      chatController.navigation,
     ],
-  );
-  // The threads a routine may run in come from the rows the sidebar lists,
-  // keyed by content so the catalog keeps its identity between refreshes.
-  const automationThreadChoices = automationThreadOptions({
-    chat: chatController.navigation,
-    work: workNavigation.navigation,
-    code: codeController.navigation,
-  });
-  const automationThreadChoicesKey = automationThreadChoices
-    .map((thread) => `${thread.mode}:${thread.threadId}:${thread.projectId}:${thread.title}`)
-    .join("\0");
-  const automationEditorCatalogWithThreads = useMemo(
-    () => ({ ...automationEditorCatalog, threads: automationThreadChoices }),
-    [automationEditorCatalog, automationThreadChoicesKey],
   );
   const activeWorkProject =
     projectController.activeProject?.type === "work" &&
-    projectController.activeProject.lifecycle === "active"
+    projectController.activeProject.lifecycle === "active" &&
+    !isScratchProject(projectController.activeProject)
       ? projectController.activeProject
       : undefined;
   /**
@@ -7355,8 +7328,7 @@ function LaunchedShell(
   );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
-    () =>
-      new Map(projectController.allProjects.map((project) => [String(project.id), project.name])),
+    () => projectNamesWithNoProject(projectController.allProjects),
     [projectController.allProjects],
   );
   // Only Code and Work Projects: Act governs thread starts there, and a Chat
@@ -7365,7 +7337,7 @@ function LaunchedShell(
     () =>
       new Map(
         projectController.allProjects
-          .filter((project) => project.type !== "chat")
+          .filter((project) => project.type !== "chat" && !isScratchProject(project))
           .map((project) => [String(project.id), project.name]),
       ),
     [projectController.allProjects],
@@ -7375,7 +7347,7 @@ function LaunchedShell(
     [projectController.allProjects],
   );
   const workingNowProjectNames = useMemo(
-    () => new Map(projectController.projects.map((project) => [String(project.id), project.name])),
+    () => projectNamesWithNoProject(projectController.projects),
     [projectController.projects],
   );
   // The threads waiting for review, by the one predicate every count of them
@@ -7641,6 +7613,7 @@ function LaunchedShell(
         return (slot ?? codeController).moveThread(threadId, projectId, options);
       },
       requestMoveToProject: setMoveRequest,
+      requestPromoteScratchProject: setPromoteScratchRequest,
       moveProject: projectController.move,
       noteCanvasReferences,
       noteHandedOffDocument,
@@ -8559,6 +8532,62 @@ function LaunchedShell(
     }),
     [projectController.allProjects, providerController.instances],
   );
+  const canRestoreTodoSource = useCallback(
+    (source: ComposerStashTodo): boolean =>
+      todoList.read.status === "ready" &&
+      String(todoList.read.view.hostId) === source.listHostId &&
+      todoList.read.view.todos.some(
+        (todo) => String(todo.id) === source.todoId && todo.state === "open",
+      ),
+    [todoList.read],
+  );
+  const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
+  const pendingSavedDraftProp = useMemo(
+    () =>
+      pendingSavedDraft === undefined
+        ? undefined
+        : {
+            entry: pendingSavedDraft,
+            onSettled: settlePendingSavedDraft,
+          },
+    [pendingSavedDraft, settlePendingSavedDraft],
+  );
+  const changeDraftTodoSource = useCallback(
+    (source: ComposerStashTodo | undefined) =>
+      setTodoStart(
+        source === undefined
+          ? undefined
+          : {
+              ...source,
+              mode: activeMode,
+              ...(frontDraft === undefined ? {} : { draft: frontDraft }),
+              ...(frontDraftProjectId === undefined ? {} : { projectId: frontDraftProjectId }),
+            },
+      ),
+    [activeMode, frontDraft, frontDraftProjectId],
+  );
+  const matchingTodoStart =
+    frontDraft !== undefined && todoStart?.draft === frontDraft ? todoStart : undefined;
+  const draftTodoSourceProp = useMemo(
+    () =>
+      frontDraft === undefined
+        ? undefined
+        : {
+            draft: frontDraft,
+            seed: matchingTodoStart?.seed,
+            current:
+              matchingTodoStart === undefined
+                ? undefined
+                : {
+                    todoId: matchingTodoStart.todoId,
+                    title: matchingTodoStart.title,
+                    listHostId: matchingTodoStart.listHostId,
+                  },
+            canRestore: canRestoreTodoSource,
+            change: changeDraftTodoSource,
+          },
+    [frontDraft, matchingTodoStart, canRestoreTodoSource, changeDraftTodoSource],
+  );
 
   if (controller.status === "loading") {
     return (
@@ -8699,10 +8728,10 @@ function LaunchedShell(
     archivedChatSearch.status,
   );
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
-  const threadSearchProjects = [
+  const threadSearchProjects = listedProjects([
     ...projectController.projects,
     ...projectController.archivedProjects,
-  ].map((project) => ({ id: String(project.id), name: project.name }));
+  ]).map((project) => ({ id: String(project.id), name: project.name }));
 
   const activeSurface = searchOpen
     ? "Search threads"
@@ -9279,7 +9308,7 @@ function LaunchedShell(
   /** The Projects New thread's list offers in a mode: the active ones of that mode. */
   function newThreadProjectChoices(mode: OctantMode): ReadonlyArray<NewThreadProjectChoice> {
     return projectController.allProjects.flatMap((project) =>
-      project.type !== mode || project.lifecycle !== "active"
+      project.type !== mode || project.lifecycle !== "active" || isScratchProject(project)
         ? []
         : [
             {
@@ -9333,7 +9362,9 @@ function LaunchedShell(
     const project =
       projectId === null
         ? undefined
-        : projectController.allProjects.find((candidate) => String(candidate.id) === projectId);
+        : projectController.allProjects.find(
+            (candidate) => String(candidate.id) === projectId && !isScratchProject(candidate),
+          );
     openNewThreadIn(mode, project?.id, { takeIn: entry });
   }
 
@@ -9584,7 +9615,8 @@ function LaunchedShell(
     // see Code Projects that already exist, or Switch to Code also opens an
     // unscoped draft over the Code workspace.
     const hasProject = projectController.allProjects.some(
-      (project) => project.type === mode && project.lifecycle === "active",
+      (project) =>
+        project.type === mode && project.lifecycle === "active" && !isScratchProject(project),
     );
     if (!hasProject) {
       void controller.openDraftThread(mode);
@@ -9741,16 +9773,6 @@ function LaunchedShell(
       project === undefined ? rest : { ...rest, [mode]: project.id },
     );
     await controller.openDraftThread(mode, project?.id);
-  }
-
-  function canRestoreTodoSource(source: ComposerStashTodo): boolean {
-    return (
-      todoList.read.status === "ready" &&
-      String(todoList.read.view.hostId) === source.listHostId &&
-      todoList.read.view.todos.some(
-        (todo) => String(todo.id) === source.todoId && todo.state === "open",
-      )
-    );
   }
 
   /**
@@ -10762,53 +10784,94 @@ function LaunchedShell(
           onRefuse: (reason) => setDraftError(reason),
         });
         if (destinationHostId === undefined) return false;
-        // A Work Project on a server is not in the Project catalog. Its thread
-        // is made against the binding the host derives for it, in its folder,
-        // with no issue, terminal session, or extension of this host.
-        const resolution = resolveWorkDraftProject({
-          draftProjectId,
-          serverProjects: serverCodeProjects.workProjects,
-          candidates: projectController.projects.filter(
-            (
-              candidate,
-            ): candidate is Extract<
-              (typeof projectController.projects)[number],
-              { type: "work" }
-            > => candidate.type === "work",
-          ),
-          activeProject: activeWorkProject,
-        });
-        if (resolution.kind === "unresolved-selection") {
-          setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
-          return false;
-        }
-        const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
-        const project =
-          resolution.kind === "server"
-            ? {
-                id: resolution.project.projectId,
-                bindingRevisionId: resolution.project.bindingRevisionId,
-              }
-            : resolution.project?.type === "work"
-              ? resolution.project
-              : undefined;
-        if (project === undefined) {
-          setDraftError("No active Work Project is available.");
-          return false;
-        }
         const providerInstanceId = workProviderChoice?.instanceId;
         const modelId = workProviderChoice?.modelId;
-        if (providerInstanceId === undefined || modelId === undefined) {
-          setDraftError("No provider is available. Configure a provider before starting a thread.");
-          return false;
+        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const useScratchFolder =
+          draftProjectId === undefined &&
+          String(destinationHostId) === String(LOCAL_HOST_ID) &&
+          hostPlatform !== "win32";
+        let project:
+          | { readonly id: ProjectId; readonly bindingRevisionId: BindingRevisionId }
+          | undefined;
+        let onServer = false;
+        let scratchWarning: string | undefined;
+        if (useScratchFolder) {
+          // Verify a provider is ready before making a folder on disk so a
+          // refused start never leaves an empty scratch folder behind.
+          if (providerInstanceId === undefined || modelId === undefined) {
+            setDraftError(
+              "No provider is available. Configure a provider before starting a thread.",
+            );
+            return false;
+          }
+          const createdScratch = await projectController.createScratch(title, destinationHostId);
+          if (createdScratch.status === "refused") {
+            setDraftError(createdScratch.message);
+            return false;
+          }
+          const latestRevision = createdScratch.project.bindingHistory.at(-1);
+          if (latestRevision === undefined) {
+            setDraftError("The thread's folder is not available.");
+            return false;
+          }
+          project = {
+            id: createdScratch.project.id,
+            bindingRevisionId: latestRevision.revisionId,
+          };
+          scratchWarning = createdScratch.warning;
+        } else {
+          // A Work Project on a server is not in the Project catalog. Its thread
+          // is made against the binding the host derives for it, in its folder,
+          // with no issue, terminal session, or extension of this host.
+          const resolution = resolveWorkDraftProject({
+            draftProjectId,
+            serverProjects: serverCodeProjects.workProjects,
+            candidates: projectController.projects.filter(
+              (
+                candidate,
+              ): candidate is Extract<
+                (typeof projectController.projects)[number],
+                { type: "work" }
+              > => candidate.type === "work" && !isScratchProject(candidate),
+            ),
+            activeProject: activeWorkProject,
+          });
+          if (resolution.kind === "unresolved-selection") {
+            setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+            return false;
+          }
+          const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
+          onServer = serverWorkProject !== undefined;
+          project =
+            resolution.kind === "server"
+              ? {
+                  id: resolution.project.projectId,
+                  bindingRevisionId: resolution.project.bindingRevisionId,
+                }
+              : resolution.project?.type === "work"
+                ? {
+                    id: resolution.project.id,
+                    bindingRevisionId: resolution.project.bindingRevisionId,
+                  }
+                : undefined;
+          if (project === undefined) {
+            setDraftError("No active Work Project is available.");
+            return false;
+          }
+          if (providerInstanceId === undefined || modelId === undefined) {
+            setDraftError(
+              "No provider is available. Configure a provider before starting a thread.",
+            );
+            return false;
+          }
         }
-        const onServer = serverWorkProject !== undefined;
         const bindingRevisionId = project.bindingRevisionId;
         const created = await workThreadClient.execute({
           kind: "create-work-thread",
           threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
           projectId: project.id,
-          title: prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt,
+          title,
           providerInstanceId,
           modelId,
           ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
@@ -10830,6 +10893,12 @@ function LaunchedShell(
           undefined,
           created.thread.projectId,
         );
+        if (scratchWarning !== undefined) {
+          threadNotices.say(String(created.thread.id), {
+            tone: "warning",
+            text: scratchWarning,
+          });
+        }
         await workNavigation.refresh();
         let firstTurnFailed = false;
         try {
@@ -11221,7 +11290,12 @@ function LaunchedShell(
       })),
     onOpenThread: openCommandThread,
     projects: projectController.projects
-      .filter((project) => project.lifecycle === "active" && enabledProjectTypes.has(project.type))
+      .filter(
+        (project) =>
+          project.lifecycle === "active" &&
+          enabledProjectTypes.has(project.type) &&
+          !isScratchProject(project),
+      )
       .map((project) => ({
         projectId: String(project.id),
         name: project.name,
@@ -11611,7 +11685,9 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
-                          automationEditorCatalog={automationEditorCatalogWithThreads}
+                          {...(automationCatalogSource === undefined
+                            ? {}
+                            : { automationCatalogSource })}
                           availabilityByProject={projectController.availabilityByProject}
                           boundCodeProjectId={controller.boundCodeProjectId}
                           clients={launchedClients}
@@ -11739,14 +11815,9 @@ function LaunchedShell(
                       draftProjectSelection={draftProjectSelection}
                       draftProviderGroups={draftProviderGroups}
                       draftResetRevisions={draftResetRevisions}
-                      {...(pendingSavedDraft === undefined
+                      {...(pendingSavedDraftProp === undefined
                         ? {}
-                        : {
-                            pendingSavedDraft: {
-                              entry: pendingSavedDraft,
-                              onSettled: () => setPendingSavedDraft(undefined),
-                            },
-                          })}
+                        : { pendingSavedDraft: pendingSavedDraftProp })}
                       {...(effectiveDraftModelId === undefined ? {} : { effectiveDraftModelId })}
                       {...(effectiveDraftProviderInstanceId === undefined
                         ? {}
@@ -11764,7 +11835,11 @@ function LaunchedShell(
                         ? {}
                         : { lastSelectedHealthyHostId })}
                       linearClient={linearClient}
-                      machineChanges={machineChanges}
+                      codeNavigationRevision={machineChanges.codeNavigation}
+                      workNavigationRevision={machineChanges.workNavigation}
+                      activeModeNavigationRevision={machineChanges[`${activeMode}Navigation`]}
+                      pendingRequestSettingsKey={pendingRequestSettingsKey}
+                      pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
                       navigation={navigationModel}
                       threadsNeedingYou={threadCounts.needYou}
                       threadsWorking={threadCounts.working}
@@ -11775,36 +11850,9 @@ function LaunchedShell(
                         : { pendingDraftCoordinator })}
                       pendingDraftCoordinatorChoices={pendingDraftCoordinatorChoices}
                       {...(pendingDraftPrompt === undefined ? {} : { pendingDraftPrompt })}
-                      {...(frontDraft === undefined
+                      {...(draftTodoSourceProp === undefined
                         ? {}
-                        : {
-                            draftTodoSource: {
-                              draft: frontDraft,
-                              seed: todoStart?.draft === frontDraft ? todoStart.seed : undefined,
-                              current:
-                                todoStart?.draft === frontDraft
-                                  ? {
-                                      todoId: todoStart.todoId,
-                                      title: todoStart.title,
-                                      listHostId: todoStart.listHostId,
-                                    }
-                                  : undefined,
-                              canRestore: canRestoreTodoSource,
-                              change: (source) =>
-                                setTodoStart(
-                                  source === undefined
-                                    ? undefined
-                                    : {
-                                        ...source,
-                                        mode: activeMode,
-                                        draft: frontDraft,
-                                        ...(frontDraftProjectId === undefined
-                                          ? {}
-                                          : { projectId: frontDraftProjectId }),
-                                      },
-                                ),
-                            },
-                          })}
+                        : { draftTodoSource: draftTodoSourceProp })}
                       {...(pendingIssue === undefined ? {} : { pendingIssue })}
                       {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
                       presentedLayout={controller.presentedLayout}
@@ -11918,43 +11966,52 @@ function LaunchedShell(
             </ThreadNativeSetupProvider>
           }
         >
-          {newThreadProjectList === undefined ? null : (
-            <Suspense fallback={null}>
-              <NewThreadProjectList
-                closeHint="Open draft"
-                currentProjectId={
+          {newThreadProjectList === undefined
+            ? null
+            : (() => {
+                const rawCurrentProjectId =
                   draftProjectSelection[newThreadProjectList.mode] ??
                   controller.workspace?.contextByMode[newThreadProjectList.mode].projectId ??
-                  undefined
-                }
-                offersNoProject={
-                  newThreadProjectList.mode !== "code" ||
-                  codeController.bootstrap?.settings.requireGitRepository !== true
-                }
-                onAddProject={() => {
-                  const mode = newThreadProjectList.mode;
-                  setNewThreadProjectList(undefined);
-                  setProjectCreateMode(mode);
-                  setCreateOpen(true);
-                }}
-                onClose={() =>
-                  openNewThreadIn(
-                    newThreadProjectList.mode,
-                    draftProjectSelection[newThreadProjectList.mode] ??
-                      controller.workspace?.contextByMode[newThreadProjectList.mode].projectId ??
-                      undefined,
-                    { coordinator: newThreadProjectList.coordinator },
-                  )
-                }
-                onPick={(projectId) =>
-                  openNewThreadIn(newThreadProjectList.mode, projectId, {
-                    coordinator: newThreadProjectList.coordinator,
-                  })
-                }
-                projects={newThreadProjectChoices(newThreadProjectList.mode)}
-              />
-            </Suspense>
-          )}
+                  undefined;
+                const currentProject =
+                  rawCurrentProjectId === undefined
+                    ? undefined
+                    : projectController.allProjects.find(
+                        (candidate) => String(candidate.id) === String(rawCurrentProjectId),
+                      );
+                const currentProjectId = isScratchProject(currentProject)
+                  ? undefined
+                  : rawCurrentProjectId;
+                return (
+                  <Suspense fallback={null}>
+                    <NewThreadProjectList
+                      closeHint="Open draft"
+                      currentProjectId={currentProjectId}
+                      offersNoProject={
+                        newThreadProjectList.mode !== "code" ||
+                        codeController.bootstrap?.settings.requireGitRepository !== true
+                      }
+                      onAddProject={() => {
+                        const mode = newThreadProjectList.mode;
+                        setNewThreadProjectList(undefined);
+                        setProjectCreateMode(mode);
+                        setCreateOpen(true);
+                      }}
+                      onClose={() =>
+                        openNewThreadIn(newThreadProjectList.mode, currentProjectId, {
+                          coordinator: newThreadProjectList.coordinator,
+                        })
+                      }
+                      onPick={(projectId) =>
+                        openNewThreadIn(newThreadProjectList.mode, projectId, {
+                          coordinator: newThreadProjectList.coordinator,
+                        })
+                      }
+                      projects={newThreadProjectChoices(newThreadProjectList.mode)}
+                    />
+                  </Suspense>
+                );
+              })()}
           <ShellDialogHost
             createOpen={createOpen}
             {...(projectCreateSource === undefined
@@ -12240,6 +12297,54 @@ function LaunchedShell(
             </Suspense>
           </DockModuleBoundary>
         )}
+        {promoteScratchRequest === undefined
+          ? null
+          : (() => {
+              const targetProject = projectController.allProjects.find(
+                (candidate) =>
+                  String(candidate.id) === String(promoteScratchRequest.projectId) &&
+                  isScratchProject(candidate),
+              );
+              const folderPath =
+                targetProject?.type === "work" ? targetProject.binding.canonicalRoot : undefined;
+              return (
+                <DockModuleBoundary
+                  onClose={() => setPromoteScratchRequest(undefined)}
+                  resetKey={`promote:${String(promoteScratchRequest.projectId)}`}
+                >
+                  <Suspense fallback={null}>
+                    <PromoteScratchProjectDialog
+                      {...(folderPath === undefined ? {} : { folderPath })}
+                      initialName={
+                        promoteScratchRequest.threadTitle.trim() ||
+                        targetProject?.name ||
+                        "Untitled"
+                      }
+                      onClose={() => setPromoteScratchRequest(undefined)}
+                      onPromote={async (name, initializeGit) => {
+                        if (targetProject === undefined) {
+                          return { status: "refused", message: "Project was not found." };
+                        }
+                        const outcome = await projectController.promoteScratch(
+                          targetProject.id,
+                          name,
+                          initializeGit,
+                        );
+                        if (outcome.status === "refused") return outcome;
+                        if (outcome.developerToolsWarning !== undefined) {
+                          setWindowNotice({
+                            title: "Project created, but Developer tools stayed off",
+                            detail: outcome.developerToolsWarning,
+                            tone: "warning",
+                          });
+                        }
+                        return { status: "promoted" };
+                      }}
+                    />
+                  </Suspense>
+                </DockModuleBoundary>
+              );
+            })()}
       </OctantDialogPresence>
       {(() => {
         const coordinator = codeController.bootstrap?.threads.find(

@@ -10,6 +10,7 @@ import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 
 export type WorkThreadNavigationStatus = "loading" | "ready" | "unavailable";
@@ -160,7 +161,9 @@ export function useWorkThreadNavigation(
         ) {
           return;
         }
-        setBootstrap(next);
+        setBootstrap((current) =>
+          current !== undefined && samePollingData(current, next) ? current : next,
+        );
       } catch {
         // A refresh that fails leaves the last list on screen.
       } finally {
@@ -200,7 +203,9 @@ export function useWorkThreadNavigation(
       .navigation()
       .then((next) => {
         if (!cancelled && mounted.current && request === requestGeneration.current) {
-          setBootstrap(next);
+          setBootstrap((current) =>
+            current !== undefined && samePollingData(current, next) ? current : next,
+          );
         }
       })
       .catch(() => undefined);

@@ -107,11 +107,19 @@ export interface FleetActivitySources {
   readonly work: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
   readonly code: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
   /**
+   * Optional single snapshot of persisted local window workspaces shared across
+   * `boundCodeWindows`, `boundProjectWindows`, and `offerWindows` within one
+   * `list()` pass so SQLite is not queried and decoded three times per tick.
+   */
+  readonly readWindowWorkspaces?: () => ReadonlyArray<{ readonly workspace: WindowWorkspace }>;
+  /**
    * Local windows whose persisted workspace binds a Code Project. Code reach is
    * per bound window, and the menu bar's own window binds none, so its Code
    * needs-you rows are what each of these windows could answer.
    */
-  readonly boundCodeWindows: () => ReadonlyArray<WindowId>;
+  readonly boundCodeWindows: (
+    workspaces?: ReadonlyArray<{ readonly workspace: WindowWorkspace }>,
+  ) => ReadonlyArray<WindowId>;
   /** Code approvals, questions, and decisions this window could answer. */
   readonly codePending: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
   /**
@@ -120,7 +128,9 @@ export interface FleetActivitySources {
    * and the menu bar's own window binds none, so its rows are what each of
    * these windows already lists.
    */
-  readonly boundProjectWindows: () => ReadonlyArray<WindowId>;
+  readonly boundProjectWindows: (
+    workspaces?: ReadonlyArray<{ readonly workspace: WindowWorkspace }>,
+  ) => ReadonlyArray<WindowId>;
   /** Child approvals and questions this window could open. Answering stays on the session route. */
   readonly childPending: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
   /**
@@ -131,7 +141,9 @@ export interface FleetActivitySources {
    * keyed by window, so two windows bound to the same Project are not
    * collapsed into one.
    */
-  readonly offerWindows: () => ReadonlyArray<WindowId>;
+  readonly offerWindows: (
+    workspaces?: ReadonlyArray<{ readonly workspace: WindowWorkspace }>,
+  ) => ReadonlyArray<WindowId>;
   /** Waiting service offers this local window could still open and answer. */
   readonly offerPending: (windowId: WindowId) => Promise<ReadonlyArray<WaitingAsk>>;
   readonly projectName: (projectId: ProjectId) => string | undefined;
@@ -159,22 +171,28 @@ export class FleetActivityService {
     includeOfferWindows = false,
   ): Promise<FleetActivity> {
     const modes = enabledModes(this.#sources.readSettings());
+    const localWorkspaces =
+      reader === "local-window" ? this.#sources.readWindowWorkspaces?.() : undefined;
     const [pending, boundCode, boundChildren, boundOffers, work, code] = await Promise.all([
       this.#sources.pending(windowId, reader, principal),
       reader === "local-window"
         ? Promise.all(
-            this.#sources.boundCodeWindows().map((bound) => this.#sources.codePending(bound)),
-          )
-        : [],
-      reader === "local-window"
-        ? Promise.all(
-            this.#sources.boundProjectWindows().map((bound) => this.#sources.childPending(bound)),
+            this.#sources
+              .boundCodeWindows(localWorkspaces)
+              .map((bound) => this.#sources.codePending(bound)),
           )
         : [],
       reader === "local-window"
         ? Promise.all(
             this.#sources
-              .offerWindows()
+              .boundProjectWindows(localWorkspaces)
+              .map((bound) => this.#sources.childPending(bound)),
+          )
+        : [],
+      reader === "local-window"
+        ? Promise.all(
+            this.#sources
+              .offerWindows(localWorkspaces)
               .map(async (bound) =>
                 (await this.#sources.offerPending(bound)).map((offer) => ({ offer, owner: bound })),
               ),

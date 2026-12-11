@@ -379,7 +379,7 @@ describe("window glass", () => {
     // One rule softens the window for both: Settings in every window that
     // shows it as a sheet (the Mac window's mark is absent in full screen, on
     // Windows and Linux and in a browser), a dialog where the mark is set.
-    const softened = String.raw`html:not\(([^)]*)\):is\(\s*:has\(\.octant-sheet__popup\[data-open\]\),\s*\[data-octant-native-host="true"\]:has\(\.octant-dialog__popup\[data-open\]\)\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
+    const softened = String.raw`html:not\(([^)]*)\):is\(\s*\[data-octant-sheet-open="true"\],\s*\[data-octant-native-host="true"\]\[data-octant-dialog-open="true"\]\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
     const modalFade = new RegExp(String.raw`\n${softened}`).exec(css);
     // The content layers blur past reading; the ground and frame stay.
     for (const layer of [
@@ -415,12 +415,12 @@ describe("window glass", () => {
     // rule and its system override name the open sheet, and neither names a
     // page or a mark on the sheet. The one other rule that names it draws a
     // dialog over it solid (below).
-    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(3);
+    expect(css.match(/\[data-octant-sheet-open="true"\]/g) ?? []).toHaveLength(3);
     // The sheet is not one of the layers blurred behind a dialog, so a dialog
     // opened over it cannot be the thinned fill: Settings' rows read through
     // every line of the thread rows editor at 66%.
     const overSheet =
-      /:has\(\.octant-sheet__popup\[data-open\]\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
+      /\[data-octant-sheet-open="true"\]:not\([^)]*\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
     expect(overSheet).toContain("background: var(--octant-float);");
@@ -447,7 +447,7 @@ describe("window glass", () => {
     // and carries a `:has()` more: the solid rule repeats that form, or the
     // sheet is 96% over a ground and the page's text reads through it.
     expect(css).toMatch(
-      /:has\(\.shell-frame > \.app-backdrop\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
+      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
     );
   });
 
@@ -471,7 +471,7 @@ describe("window glass", () => {
     // Where a ground is drawn a modal is the dense float, so the ground does not
     // run across its rows and swatches; the glass coat alone keeps the lighter fill.
     const dense =
-      /:has\(\.shell-frame > \.app-backdrop\)\s*:is\(\.octant-sheet__popup, \.octant-dialog__popup\)\s*\{([^}]*)\}/.exec(
+      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*:is\(\.octant-sheet__popup, \.octant-dialog__popup\)\s*\{([^}]*)\}/.exec(
         components,
       )?.[1] ?? "";
     expect(dense).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");

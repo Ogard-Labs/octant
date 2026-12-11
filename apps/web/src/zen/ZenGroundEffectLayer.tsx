@@ -65,10 +65,20 @@ export function ZenGroundEffectLayer({ src, fill, effect }: ZenGroundEffectLayer
       setPainted(drawn);
     };
     paint();
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(paint);
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const schedulePaint = () => {
+      if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeTimer = undefined;
+        paint();
+      }, 120);
+    };
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedulePaint);
     observer?.observe(target);
-    const stopPixelRatio = watchDisplayPixelRatio(paint);
+    const stopPixelRatio = watchDisplayPixelRatio(schedulePaint);
     return () => {
+      if (resizeTimer !== undefined) clearTimeout(resizeTimer);
       observer?.disconnect();
       stopPixelRatio();
     };

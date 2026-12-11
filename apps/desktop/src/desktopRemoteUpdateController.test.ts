@@ -216,4 +216,49 @@ describe("DesktopRemoteUpdateController", () => {
     controller.dispose();
     updates.dispose();
   });
+
+  it("backs off to the idle interval when no remote update is pending", async () => {
+    vi.useFakeTimers();
+    try {
+      const readPending = vi.fn(async (): Promise<DesktopHostUpdatePending> => ({ pending: null }));
+      const controller = new DesktopRemoteUpdateController({
+        readPending,
+        reportUpdate: async () => undefined,
+        updater: {
+          state: () =>
+            ({
+              currentVersion: "0.1.0",
+              ring: "stable",
+              status: "idle",
+            }) as ReturnType<
+              import("./desktopRemoteUpdateController").DesktopAppUpdaterPort["state"]
+            >,
+          check: async () => {
+            throw new Error("unused");
+          },
+          download: async () => {
+            throw new Error("unused");
+          },
+          install: async () => ({ kind: "not-ready" }),
+        },
+        readWorkInFlight: async () => ({ activeAgentCount: 0, activityUnconfirmed: false }),
+        pollIntervalMs: 2_000,
+        idlePollIntervalMs: 15_000,
+      });
+
+      controller.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readPending).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(readPending).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(readPending).toHaveBeenCalledTimes(2);
+
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

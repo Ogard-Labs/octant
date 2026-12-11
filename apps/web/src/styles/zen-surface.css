@@ -4,7 +4,6 @@
 .zen-surface__canvas {
   position: absolute;
   inset: 0;
-  will-change: transform;
   z-index: 2;
 }
 

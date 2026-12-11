@@ -718,8 +718,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    panel itself took the outline away beside the stage's. Left out of the rule,
    its conversation stood sharp behind the modal (2026-12-03). */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
-    :has(.octant-sheet__popup[data-open]),
-    [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
+    [data-octant-sheet-open="true"],
+    [data-octant-native-host="true"][data-octant-dialog-open="true"]
   )
   .shell-frame
   :is(
@@ -739,8 +739,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    window was still blurred behind a dialog. */
 @media (prefers-reduced-transparency: reduce) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
-      :has(.octant-sheet__popup[data-open]),
-      [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
+      [data-octant-sheet-open="true"],
+      [data-octant-native-host="true"][data-octant-dialog-open="true"]
     )
     .shell-frame
     :is(
@@ -757,15 +757,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* Outside the Mac window the layers have no transition of their own (rule
-   below), so the blur behind Settings would snap in while its scrim fades.
-   The sheet's presence carries one for as long as it is mounted, which
-   covers its way in and its way out. */
+   below), so the dimming behind Settings would snap in while its scrim fades.
+   Only opacity transitions so Chromium does not animate six offscreen Gaussian
+   blur render targets per frame on Retina displays. */
 @media (prefers-reduced-motion: no-preference) {
   html:not(
       [data-octant-reduced-transparency="true"],
       [data-octant-increased-contrast="true"],
       [data-octant-reduced-motion="true"]
-    ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
+    ):is([data-octant-native-host="true"], [data-octant-sheet-mounted="true"])
     .shell-frame
     :is(
       .window-controls,
@@ -775,9 +775,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .workspace-layer,
       .navigator-panel
     ) {
-    transition:
-      opacity var(--oct-motion-fast) var(--oct-ease-motion),
-      filter var(--oct-motion-fast) var(--oct-ease-motion);
+    transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
   }
 }
 
@@ -801,10 +799,10 @@ html[data-octant-native-host="true"][data-octant-theme-mode="light"]:not(
    modal surface keeps it out of its text: at 66% the pixel ground's ridges ran
    across Settings' rows and swatches. The glass coat alone, with no ground
    drawn, stays at the normal alpha above. */
-html[data-octant-native-host="true"]:not(
+html[data-octant-native-host="true"][data-octant-app-backdrop="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.shell-frame > .app-backdrop)
+  )
   :is(.octant-sheet__popup, .octant-dialog__popup) {
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
 }
@@ -813,21 +811,19 @@ html[data-octant-native-host="true"]:not(
    the apps behind it through, and no blur in the page can reach them: at 80%
    over a 28px backdrop blur, and again at 96%, another app's text stayed
    readable through Settings' rows. The doubled class wins over the modal rules
-   above whatever their order, and the second form repeats the ground rule's
-   own `:has()`: that rule carries two classes more than the plain one, so
-   with a ground drawn it won and the sheet was 96% again. Seen in the desktop
-   app over the pixel ground: the thread's text read faintly through every
-   Settings row. The window is as transparent in macOS full screen, so the
-   rule follows the desktop window's mark, not the titlebar inset's. */
+   above whatever their order, and the second form repeats the backdrop mark so
+   it wins over the backdrop-modal rule too. The window is as transparent in
+   macOS full screen, so the rule follows the desktop window's mark, not the
+   titlebar inset's. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )
   .octant-sheet__popup.octant-sheet__popup,
-html[data-octant-desktop-window="true"]:not(
+html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.shell-frame > .app-backdrop)
+  )
   .octant-sheet__popup.octant-sheet__popup {
   background: var(--octant-float);
   backdrop-filter: none;
@@ -839,10 +835,10 @@ html[data-octant-desktop-window="true"]:not(
    fill; the sheet is not one of those layers, so its rows and headings stood
    sharp behind the dialog and read through every line of it (seen in the
    desktop app, 2026-11-30: the thread rows editor over Settings › Sidebar). */
-html[data-octant-native-host="true"]:not(
+html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.octant-sheet__popup[data-open])
+  )
   .octant-dialog__popup.octant-dialog__popup {
   background: var(--octant-float);
   backdrop-filter: none;

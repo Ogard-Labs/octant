@@ -655,7 +655,9 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     // The value the caller last gave or was told; assigning `value` and then
     // firing `input`, as code does to a text field, reports the difference.
     const reportedRef = useRef(value);
-    const pendingRef = useRef<{ start: number; end: number } | undefined>(undefined);
+    const pendingRef = useRef<
+      { readonly start: number; readonly end: number; readonly fromDom?: boolean } | undefined
+    >(undefined);
     // Bumped by every explicit selection, so a focus restore queued before it
     // never overwrites it.
     const selectionGenerationRef = useRef(0);
@@ -881,6 +883,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         readonly pastedQuotes?: ReadonlyArray<string>;
         /** A selection to keep after the edit, instead of a caret at `typedCaret`. */
         readonly select?: { readonly start: number; readonly end: number };
+        /** Native browser edit where DOM selection already sits at `caret` unless rebuilt. */
+        readonly fromDom?: boolean;
       },
     ) => {
       const root = rootRef.current;
@@ -911,7 +915,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         options.select !== undefined && next === typed
           ? options.select
           : { start: caret, end: caret };
-      pendingRef.current = selected;
+      pendingRef.current =
+        options.fromDom === true && next === typed ? { ...selected, fromDom: true } : selected;
       lastSelectionRef.current = selected;
       remember({ value: next, caret, typed: true, resultQuotes }, options.typing);
       reportedRef.current = next;
@@ -1315,6 +1320,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         lastSynced.styled === (markdownDomRef.current !== undefined) &&
         !recolorRef.current &&
         pendingRef.current === undefined;
+      let rebuilt = false;
       if (!unchangedSinceSync) {
         const recolor = recolorRef.current && markdownDomRef.current !== undefined;
         recolorRef.current = false;
@@ -1332,6 +1338,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           // after writing it), and rebuilding the DOM would drop the caret.
           pendingRef.current ??= readSelection(root);
           rebuild(root);
+          rebuilt = true;
         }
         lastCanonicalRef.current = {
           value: modelRef.current,
@@ -1344,7 +1351,9 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       const pending = pendingRef.current;
       if (pending !== undefined) {
         pendingRef.current = undefined;
-        applySelection(root, pending.start, pending.end);
+        if (rebuilt || pending.fromDom !== true) {
+          applySelection(root, pending.start, pending.end);
+        }
       }
     });
 
@@ -1613,7 +1622,11 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         const start = offsetOf(root, node, 0);
         return [{ ...chip.result, start, end: start + chip.text.length }];
       });
-      emit(next, caret, { typing: !chipsChanged, resultQuotes });
+      emit(next, caret, {
+        typing: !chipsChanged,
+        resultQuotes,
+        fromDom: next === read,
+      });
     };
     const commitCompositionRef = useRef((root: ComposerInputElement) => {
       commitDomInput(root, { tickIfUnchanged: true });

@@ -21,6 +21,7 @@ import {
   CircleCheck,
   Check,
   Clock,
+  FolderPlus,
   GitBranch,
   GitFork,
   GitPullRequest,
@@ -310,6 +311,16 @@ export function ThreadRowActionsGutter(props: {
           },
           { icon: <Ban aria-hidden="true" size={16} />, label: "Deny", value: "deny" },
         ]),
+    ...(props.actions.onTurnIntoProject !== undefined &&
+    props.actions.canTurnIntoProject?.(threadId, props.thread.projectId) !== false
+      ? [
+          {
+            icon: <FolderPlus aria-hidden="true" size={16} />,
+            label: "Turn into project…",
+            value: "turn-into-project",
+          } as const,
+        ]
+      : []),
     ...(props.actions.onPinThread === undefined
       ? []
       : [
@@ -439,6 +450,13 @@ export function ThreadRowActionsGutter(props: {
           onValueChange={(value) => {
             if (answers !== undefined && (value === "allow-once" || value === "deny")) {
               void answerThreadRowAsk(answers, value === "allow-once");
+            }
+            if (value === "turn-into-project") {
+              props.actions.onTurnIntoProject?.(
+                threadId,
+                props.thread.title,
+                props.thread.projectId,
+              );
             }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
             if (value === "archive") props.actions.onArchiveThread?.(threadId);
@@ -866,7 +884,11 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   );
   if (!hasMenu) {
     return (
-      <div className="sidebar-navigation__thread-row">
+      <div
+        className="sidebar-navigation__thread-row"
+        data-has-actions={inlineActions ? "true" : undefined}
+        data-has-lineage={lineageMark === undefined ? undefined : "true"}
+      >
         {lineageMark}
         {wrappedRow}
         {inlineActions ? (
@@ -1107,7 +1129,11 @@ export function ThreadRowContextMenu(props: {
   // Each opening, so a menu that failed to load says so again when reopened.
   const [asked, setAsked] = useState(0);
   return (
-    <div className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}>
+    <div
+      className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}
+      data-has-actions={props.inlineActions ? "true" : undefined}
+      data-has-lineage={props.leading === undefined ? undefined : "true"}
+    >
       {props.leading}
       <OctantContextMenuRoot
         onOpenChange={(next) => {

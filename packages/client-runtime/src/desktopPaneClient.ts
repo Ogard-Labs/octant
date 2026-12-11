@@ -5,11 +5,13 @@ import {
   type DesktopPaneRequest,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
+import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export interface DesktopPaneClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
-  readonly windowCapability: string;
+  /** A window's capability; a paired device sends none and its session carries it. */
+  readonly windowCapability?: string;
 }
 
 /** A frame is the image the host passed on; anything else is the host's answer. */
@@ -46,6 +48,11 @@ export function createDesktopPaneClient(options: DesktopPaneClientOptions): Desk
   validateBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
 
+  const capability =
+    options.windowCapability === undefined || options.windowCapability === ""
+      ? {}
+      : { "x-octant-window-capability": options.windowCapability };
+
   async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
     let response: Response;
     try {
@@ -53,7 +60,7 @@ export function createDesktopPaneClient(options: DesktopPaneClientOptions): Desk
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-octant-window-capability": options.windowCapability,
+          ...capability,
         },
         body: JSON.stringify(body),
         ...(signal === undefined ? {} : { signal }),
@@ -110,4 +117,25 @@ function validateBaseUrl(baseUrl: string): void {
   ) {
     throw new DesktopPaneClientFailure("Desktop base URL must be loopback or an HTTPS host.", 0);
   }
+}
+
+/**
+ * The phone's desktop settings and lease client for one paired computer, over
+ * its signed device session. No window capability is sent; the host checks the
+ * paired session on every request.
+ */
+export function createMobileDesktopPaneClient(transport: MobileRemoteTransport): DesktopPaneClient {
+  return createDesktopPaneClient({
+    baseUrl: "https://paired-host.invalid",
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const body = typeof init?.body === "string" ? init.body : undefined;
+      return transport.authenticatedFetch({
+        method: init?.method ?? "POST",
+        path: url.pathname,
+        ...(body === undefined ? {} : { body, contentType: "application/json" }),
+        ...(init?.signal === undefined || init.signal === null ? {} : { signal: init.signal }),
+      });
+    },
+  });
 }

@@ -23,6 +23,7 @@ interface PinRow {
 export class ExtensionProjectPinProjection implements Projection {
   readonly name = EXTENSION_PROJECT_PIN_PROJECTION;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [EXTENSION_PROJECT_PIN_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM extension_project_pin_projection;");

@@ -17,6 +17,7 @@ import { createPairingDeviceKeyAdapter } from "./pairingDeviceKeyAdapter";
 import type { ListenerOriginTrust } from "./remoteListenerTrust";
 import {
   carriedByRelay,
+  dialledOriginOf,
   markCarriedByRelay,
   type FailedHostConnection,
 } from "./hostConnectionFailure";
@@ -362,6 +363,7 @@ export function createRemoteSessionBridge(
     if (operation !== bridgeGeneration) return;
     const facts = factsFromHello(hello);
     hostFacts = facts;
+    const helloOrigin = dialledOriginOf(helloResponse) ?? approval.origin;
 
     detachActiveConnection();
     const deviceKey = createPairingDeviceKeyAdapter(deviceKeyStore, approval.deviceKeyId);
@@ -370,6 +372,12 @@ export function createRemoteSessionBridge(
       webBuildVersion,
       fetch,
       deviceKey,
+      initialHello: {
+        hello,
+        clientNonce,
+        origin: helloOrigin,
+        carriedByRelay: carriedHello,
+      },
       ...(options.requestTimeoutMs === undefined
         ? {}
         : { requestTimeoutMs: options.requestTimeoutMs }),

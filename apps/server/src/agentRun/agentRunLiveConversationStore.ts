@@ -46,6 +46,8 @@ interface ConversationSubscriber {
 
 const MAX_SUBSCRIBERS_PER_RUN = 8;
 const MAX_PENDING_SUBSCRIBER_UPDATES = 32;
+/** Cap retained terminal snapshots in memory when backed by purgeable persistence. */
+const MAX_CACHED_PERSISTED_RUNS = 64;
 
 /**
  * Bounded child display history with optional purgeable persistence. Live
@@ -55,11 +57,19 @@ const MAX_PENDING_SUBSCRIBER_UPDATES = 32;
 export class AgentRunLiveConversationStore {
   readonly #runs = new Map<AgentRunId, ConversationState>();
   readonly #subscribers = new Map<AgentRunId, Set<ConversationSubscriber>>();
+  readonly #lastPersistedAt = new Map<AgentRunId, number>();
+  readonly #persistTimers = new Map<AgentRunId, ReturnType<typeof setTimeout>>();
   #closed = false;
   readonly #persistence: AgentRunLiveConversationPersistence | undefined;
+  readonly #persistThrottleMs: number;
 
-  constructor(options?: { readonly persistence?: AgentRunLiveConversationPersistence }) {
+  constructor(options?: {
+    readonly persistence?: AgentRunLiveConversationPersistence;
+    /** Coalesce rapid streaming persistence writes during a live run (0 = immediate). */
+    readonly persistThrottleMs?: number;
+  }) {
     this.#persistence = options?.persistence;
+    this.#persistThrottleMs = Math.max(0, options?.persistThrottleMs ?? 0);
   }
 
   begin(runId: AgentRunId, options?: { readonly resume?: boolean }): void {
@@ -184,7 +194,8 @@ export class AgentRunLiveConversationStore {
     const state = this.#state(runId);
     if (state?.status === "live") {
       state.status = "complete";
-      this.#publish(runId);
+      this.#publish(runId, true);
+      this.#evictCompleted();
     }
   }
 
@@ -199,12 +210,14 @@ export class AgentRunLiveConversationStore {
         truncated: false,
         staleReason: boundReason(reason),
       });
-      this.#persist(runId);
+      this.#persistNow(runId);
+      this.#evictCompleted();
       return;
     }
     state.status = "stale";
     state.staleReason = boundReason(reason);
-    this.#publish(runId);
+    this.#publish(runId, true);
+    this.#evictCompleted();
   }
 
   read(input: {
@@ -229,6 +242,8 @@ export class AgentRunLiveConversationStore {
   }
 
   clear(runId: AgentRunId): void {
+    this.#cancelPersistTimer(runId);
+    this.#lastPersistedAt.delete(runId);
     this.#runs.delete(runId);
     this.#persistence?.clear(runId);
     const subscribers = this.#subscribers.get(runId);
@@ -250,8 +265,12 @@ export class AgentRunLiveConversationStore {
     for (const [runId, state] of this.#runs) {
       if (state.status === "live") {
         this.markStale(runId, "The host is shutting down.");
+      } else if (this.#persistTimers.has(runId)) {
+        this.#persistNow(runId);
       }
     }
+    for (const timer of this.#persistTimers.values()) clearTimeout(timer);
+    this.#persistTimers.clear();
     for (const subscribers of this.#subscribers.values()) {
       for (const subscriber of subscribers) {
         subscriber.closed = true;
@@ -346,12 +365,63 @@ export class AgentRunLiveConversationStore {
           }),
     };
     this.#runs.set(runId, state);
+    this.#evictCompleted();
     return state;
   }
 
   #persist(runId: AgentRunId): void {
+    this.#persistNow(runId);
+  }
+
+  #persistNow(runId: AgentRunId): void {
+    this.#cancelPersistTimer(runId);
+    if (this.#persistence === undefined) return;
     const snapshot = this.read({ runId });
-    if (snapshot !== undefined) this.#persistence?.write(runId, snapshot);
+    if (snapshot !== undefined) {
+      this.#persistence.write(runId, snapshot);
+      this.#lastPersistedAt.set(runId, Date.now());
+    }
+  }
+
+  #schedulePersist(runId: AgentRunId): void {
+    if (this.#persistence === undefined) return;
+    if (this.#persistThrottleMs <= 0) {
+      this.#persistNow(runId);
+      return;
+    }
+    const now = Date.now();
+    const last = this.#lastPersistedAt.get(runId) ?? 0;
+    const remaining = this.#persistThrottleMs - (now - last);
+    if (remaining <= 0) {
+      this.#persistNow(runId);
+      return;
+    }
+    if (this.#persistTimers.has(runId)) return;
+    const timer = setTimeout(() => {
+      this.#persistTimers.delete(runId);
+      if (this.#runs.has(runId)) this.#persistNow(runId);
+    }, remaining);
+    timer.unref?.();
+    this.#persistTimers.set(runId, timer);
+  }
+
+  #cancelPersistTimer(runId: AgentRunId): void {
+    const timer = this.#persistTimers.get(runId);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.#persistTimers.delete(runId);
+  }
+
+  #evictCompleted(): void {
+    if (this.#persistence === undefined || this.#runs.size <= MAX_CACHED_PERSISTED_RUNS) return;
+    for (const [runId, state] of this.#runs) {
+      if (this.#runs.size <= MAX_CACHED_PERSISTED_RUNS) break;
+      if (state.status === "live") continue;
+      if ((this.#subscribers.get(runId)?.size ?? 0) > 0) continue;
+      if (this.#persistTimers.has(runId)) continue;
+      this.#runs.delete(runId);
+      this.#lastPersistedAt.delete(runId);
+    }
   }
 
   #trim(state: ConversationState): void {
@@ -366,8 +436,9 @@ export class AgentRunLiveConversationStore {
     }
   }
 
-  #publish(runId: AgentRunId): void {
-    this.#persist(runId);
+  #publish(runId: AgentRunId, immediatePersist = false): void {
+    if (immediatePersist) this.#persistNow(runId);
+    else this.#schedulePersist(runId);
     const subscribers = this.#subscribers.get(runId);
     if (subscribers === undefined || subscribers.size === 0) return;
     for (const subscriber of subscribers) {

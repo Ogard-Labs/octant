@@ -67,16 +67,6 @@ export interface OpenCodeUsageHistoryOptions {
   readonly readDatabase?: (path: string, sql: string) => ReadonlyArray<unknown>;
 }
 
-function readOnlyRows(path: string, sql: string): ReadonlyArray<unknown> {
-  const database = openReadOnlySqlite(path);
-  try {
-    database.exec("PRAGMA busy_timeout = 100");
-    return database.all(sql);
-  } finally {
-    database.close();
-  }
-}
-
 const TABLES_SQL =
   "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('session_message', 'message')";
 
@@ -129,7 +119,7 @@ async function readOpenCodeUsage(
   options: OpenCodeUsageHistoryOptions,
   request: LocalUsageHistoryRequest,
 ) {
-  const readDatabase = options.readDatabase ?? readOnlyRows;
+  const customReadDatabase = options.readDatabase;
   const sourceInstallationId = stableUsageId("opencode", options.dataDirectory);
   const from = Date.parse(String(request.from));
   const to = Date.parse(String(request.to));
@@ -162,8 +152,18 @@ async function readOpenCodeUsage(
   for (const name of openCodeDatabaseNames(names)) {
     const path = join(options.dataDirectory, name);
     scanned += 1;
+    let openedDatabase: ReturnType<typeof openReadOnlySqlite> | undefined;
     try {
-      const tables = readDatabase(path, TABLES_SQL).flatMap((row) => {
+      let queryRows: (sql: string) => ReadonlyArray<unknown>;
+      if (customReadDatabase !== undefined) {
+        queryRows = (sql) => customReadDatabase(path, sql);
+      } else {
+        openedDatabase = openReadOnlySqlite(path);
+        openedDatabase.exec("PRAGMA busy_timeout = 100");
+        const db = openedDatabase;
+        queryRows = (sql) => db.all(sql);
+      }
+      const tables = queryRows(TABLES_SQL).flatMap((row) => {
         const table = record(row)?.name;
         return table === "session_message"
           ? (["session_message"] as const)
@@ -177,7 +177,7 @@ async function readOpenCodeUsage(
         let tableTruncated = false;
         let after: RowsCursor | undefined;
         for (;;) {
-          const rows = readDatabase(path, rowsSql(table, from, to, after));
+          const rows = queryRows(rowsSql(table, from, to, after));
           for (const row of rows) {
             if (read >= MAX_ROWS_PER_TABLE) {
               tableTruncated = true;
@@ -204,6 +204,8 @@ async function readOpenCodeUsage(
     } catch {
       // A locked or unreadable database: the others still count.
       failed = true;
+    } finally {
+      openedDatabase?.close();
     }
   }
 

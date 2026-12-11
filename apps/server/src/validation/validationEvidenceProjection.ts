@@ -57,6 +57,7 @@ const decodeReportCompleted = Schema.decodeUnknownSync(ValidationReportCompleted
 export class ValidationEvidenceProjection implements Projection {
   readonly name = "validation-evidence";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [VALIDATION_AGGREGATE_TYPE];
 
   reset(connection: SqliteConnection): void {
     connection.exec(`DELETE FROM validation_evidence_projection;`);

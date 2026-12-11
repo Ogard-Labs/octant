@@ -27,6 +27,7 @@ import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
+import { THREAD_RETENTION_AGGREGATE } from "../persistence/threadRetentionProjection";
 import type { ThreadMessageQueueResource } from "./threadMessageQueuePort";
 
 export const THREAD_MESSAGE_QUEUE_CHANGED = "thread.message-queue-changed@1";
@@ -128,10 +129,21 @@ export function queueId(scope: ThreadMessageQueueScope): string {
     .digest("hex");
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
+const activeScopesByConnection = new WeakMap<
+  SqliteConnection,
+  Map<string, ThreadMessageQueueScope>
+>();
+
 export class ThreadMessageQueueProjection implements Projection {
   readonly name = "thread-message-queue";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat", "thread-retention"];
+  readonly aggregateTypes: ReadonlyArray<string> = [
+    "thread-message-queue",
+    THREAD_RETENTION_AGGREGATE,
+    "chat-thread",
+  ];
   reset(connection: SqliteConnection): void {
+    activeScopesByConnection.delete(connection);
     connection.exec(
       "DELETE FROM thread_message_queue_projection; DELETE FROM thread_message_queue_identity; DELETE FROM thread_message_queue_receipt; DELETE FROM thread_message_queue_deleted;",
     );
@@ -142,6 +154,7 @@ export class ThreadMessageQueueProjection implements Projection {
       event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged ||
       event.eventName === "chat.deleted@1"
     ) {
+      activeScopesByConnection.delete(connection);
       const p =
         event.eventName === "chat.deleted@1"
           ? { mode: "chat", threadId: decodeChatDeleted(event.payload).threadId }
@@ -172,6 +185,7 @@ export class ThreadMessageQueueProjection implements Projection {
     if (id !== String(event.aggregateId) || state.version !== event.aggregateVersion)
       throw new Error("Queue event identity does not match its aggregate");
     if (isQueuePurged(connection, state.scope)) return;
+    activeScopesByConnection.delete(connection);
     for (const item of state.items) {
       connection
         .prepare(`INSERT INTO thread_message_queue_identity(message_id,queue_id,status,fingerprint) VALUES(?,?,?,?)
@@ -255,18 +269,26 @@ export class ThreadMessageQueuePersistence {
       ? decodeState({ scope, version: 0, paused: false, items: [] })
       : decodeState(JSON.parse(jsonRow(row).value));
   }
+  invalidateScopes(): void {
+    activeScopesByConnection.delete(this.#connection);
+  }
   scopes(): ReadonlyArray<ThreadMessageQueueScope> {
-    return this.#connection
+    const cached = activeScopesByConnection.get(this.#connection);
+    if (cached !== undefined) return [...cached.values()];
+    const active = new Map<string, ThreadMessageQueueScope>();
+    for (const row of this.#connection
       .prepare(`SELECT queue.mode, queue.thread_id
       FROM thread_message_queue_projection AS queue
       WHERE json_array_length(queue.state_json, '$.items') > 0
          OR EXISTS (SELECT 1 FROM thread_message_queue_content AS content
                     WHERE content.queue_id = queue.queue_id)`)
-      .all()
-      .map((row) => {
-        const value = scopeRow(row);
-        return decodeThreadMessageQueueScope({ mode: value.mode, threadId: value.thread_id });
-      });
+      .all()) {
+      const value = scopeRow(row);
+      const scope = decodeThreadMessageQueueScope({ mode: value.mode, threadId: value.thread_id });
+      active.set(queueId(scope), scope);
+    }
+    activeScopesByConnection.set(this.#connection, active);
+    return [...active.values()];
   }
   identity(
     messageId: string,
@@ -354,6 +376,7 @@ export class ThreadMessageQueuePersistence {
     this.#connection
       .prepare("DELETE FROM thread_message_queue_content WHERE message_id=?")
       .run(messageId);
+    activeScopesByConnection.delete(this.#connection);
   }
   write(
     state: QueueState,
@@ -435,6 +458,7 @@ export class ThreadMessageQueuePersistence {
           },
         },
       );
+      activeScopesByConnection.delete(this.#connection);
       return "applied";
     } catch (error) {
       return error instanceof ConcurrencyConflict ? "conflict" : "unavailable";

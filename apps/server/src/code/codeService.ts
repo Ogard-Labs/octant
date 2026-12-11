@@ -1207,7 +1207,7 @@ export interface CodeLinkedIssuesPort {
 }
 
 export interface CodeNavigationTouchedIssueSource {
-  issuesFor(threadId: CodeThreadId): ReadonlyArray<ThreadTouchedIssue>;
+  issuesFor(threadId: CodeThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
   linearConnected(): boolean;
   /**
    * The host the Project's remotes last resolved, or undefined before they
@@ -1660,6 +1660,41 @@ export class CodeService {
   }
 
   /**
+   * Running Code threads for lightweight fleet/status polling without fetching
+   * PR snapshots, linked/touched issues, checkouts, planners, or conversations.
+   */
+  async runningThreads(authenticatedWindowId: WindowId): Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }>
+  > {
+    const threads = await this.#visibleThreads(authenticatedWindowId);
+    const running: Array<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }> = [];
+    for (const thread of threads) {
+      if (thread.lifecycle === "archived") continue;
+      const { executing, awaitingKind } = this.#turnActivity(thread.id);
+      if (!executing) continue;
+      const live =
+        awaitingKind !== undefined ? undefined : this.#liveTurns?.read(String(thread.id));
+      running.push({
+        threadId: String(thread.id),
+        title: thread.title,
+        projectId: thread.projectId,
+        ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
+      });
+    }
+    return running;
+  }
+
+  /**
    * Message search over the prompt and reply of each provider turn. It lists
    * exactly the threads bootstrap lists, by the same browse rule, and the
    * projection leaves out turns a rewind removed.
@@ -2046,9 +2081,17 @@ export class CodeService {
   } {
     const read = this.#persistence.readCodePlannerThreadId;
     if (read === undefined) return {};
+    const plannerByProject = new Map<string, CodeThreadId | undefined>();
     const plannerThreadIds = threads
       .filter((thread) => {
-        const planner = read(thread.projectId);
+        const key = String(thread.projectId);
+        let planner: CodeThreadId | undefined;
+        if (plannerByProject.has(key)) {
+          planner = plannerByProject.get(key);
+        } else {
+          planner = read(thread.projectId);
+          plannerByProject.set(key, planner);
+        }
         return planner !== undefined && String(planner) === String(thread.id);
       })
       .map((thread) => thread.id);
@@ -2065,12 +2108,20 @@ export class CodeService {
   }
 
   #visibleConversations(threads: ReadonlyArray<CodeThread>) {
+    const conversationByProject = new Map<string, CodeThreadId | undefined>();
     const ids = threads
-      .filter(
-        (thread) =>
-          thread.coordinator === true &&
-          projectConversationId(this.#persistence.journal, thread.projectId) === thread.id,
-      )
+      .filter((thread) => {
+        if (thread.coordinator !== true) return false;
+        const key = String(thread.projectId);
+        let conversationId: CodeThreadId | undefined;
+        if (conversationByProject.has(key)) {
+          conversationId = conversationByProject.get(key);
+        } else {
+          conversationId = projectConversationId(this.#persistence.journal, thread.projectId);
+          conversationByProject.set(key, conversationId);
+        }
+        return conversationId === thread.id;
+      })
       .map((thread) => thread.id);
     return ids.length === 0 ? {} : { projectConversationIds: ids };
   }
@@ -2117,6 +2168,7 @@ export class CodeService {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
+    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests);
     return threads.map((thread) => {
       // Read once per row: each read decodes the thread's whole work list.
       const works = this.#persistence.readCodeRuntimeWorks(thread.id);
@@ -2164,7 +2216,7 @@ export class CodeService {
         ...(parked ? { awaitingInput: true as const, awaitingKind } : {}),
         ...(checkoutChip === undefined ? {} : { checkoutChip }),
         ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
-        ...this.#touchedIssuesFor(thread, pullRequests),
+        ...this.#touchedIssuesFor(thread, touchedIssueContext),
         ...this.#linkedIssuesFor(thread),
         ...this.#limitedFact(thread, works),
         ...latestTurnFailedFact(works),
@@ -2299,34 +2351,78 @@ export class CodeService {
    * pull-request snapshot already reads, and Linear issues while Linear is
    * connected. A failing source leaves the row without them.
    */
+  #prepareTouchedIssueContext(pullRequests: ThreadBoardPullRequestSnapshot | undefined):
+    | {
+        readonly source: CodeNavigationTouchedIssueSource;
+        readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+        readonly pullRequestRepositories: ReadonlyArray<{
+          readonly host: string;
+          readonly owner: string;
+          readonly name: string;
+        }>;
+        readonly githubRevoked: boolean;
+        readonly linearConnected: boolean;
+      }
+    | undefined {
+    const source = this.#touchedIssues;
+    if (source === undefined) return undefined;
+    try {
+      const hostByProject = new Map<string, string | undefined>();
+      const hostOf = (projectId: CodeThread["projectId"]): string | undefined => {
+        if (source.repositoryHost === undefined) return "github.com";
+        const key = String(projectId);
+        if (hostByProject.has(key)) return hostByProject.get(key);
+        const host = source.repositoryHost(projectId);
+        hostByProject.set(key, host);
+        return host;
+      };
+      const pullRequestRepositories = (pullRequests?.rows ?? []).flatMap((row) => {
+        const rowHost = hostOf(row.projectId);
+        return rowHost === undefined
+          ? []
+          : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
+      });
+      return {
+        source,
+        hostOf,
+        pullRequestRepositories,
+        githubRevoked: pullRequests?.githubRevoked ?? false,
+        linearConnected: source.linearConnected(),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
   #touchedIssuesFor(
     thread: CodeThread,
-    pullRequests: ThreadBoardPullRequestSnapshot | undefined,
+    context:
+      | {
+          readonly source: CodeNavigationTouchedIssueSource;
+          readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+          readonly pullRequestRepositories: ReadonlyArray<{
+            readonly host: string;
+            readonly owner: string;
+            readonly name: string;
+          }>;
+          readonly githubRevoked: boolean;
+          readonly linearConnected: boolean;
+        }
+      | undefined,
   ): { readonly touchedIssues?: ThreadTouchedIssues } {
-    const source = this.#touchedIssues;
-    if (source === undefined) return {};
+    if (context === undefined) return {};
     try {
-      const hostOf = (projectId: CodeThread["projectId"]) =>
-        source.repositoryHost === undefined ? "github.com" : source.repositoryHost(projectId);
-      const host = hostOf(thread.projectId);
+      const host = context.hostOf(thread.projectId);
       const own = thread.deliveryTarget.proposedBaseRepository.split("/");
       const ownRepository =
         host !== undefined && own.length === 2 && own[0] !== undefined && own[1] !== undefined
           ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
-        issues: source.issuesFor(thread.id),
-        readableRepositories: [
-          ...ownRepository,
-          ...(pullRequests?.rows ?? []).flatMap((row) => {
-            const rowHost = hostOf(row.projectId);
-            return rowHost === undefined
-              ? []
-              : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
-          }),
-        ],
-        githubRevoked: pullRequests?.githubRevoked ?? false,
-        linearConnected: source.linearConnected(),
+        issues: context.source.issuesFor(thread.id, thread),
+        readableRepositories: [...ownRepository, ...context.pullRequestRepositories],
+        githubRevoked: context.githubRevoked,
+        linearConnected: context.linearConnected,
       });
       return touchedIssues === undefined ? {} : { touchedIssues };
     } catch {

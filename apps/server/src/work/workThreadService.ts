@@ -808,15 +808,54 @@ export class WorkThreadService {
    * Root validation belongs to bootstrap and command admission; performing it
    * here would turn an ordinary sidebar tick into filesystem observation.
    */
+  listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
+    this.#assertReady();
+    return this.#projection.list().filter((thread) => {
+      if (thread.lifecycle !== "active") return false;
+      if (this.#serverProjects?.holdsThread(thread) === true) return true;
+      const project = this.#persistence.readProject(thread.projectId);
+      return project?.type === "work" && project.lifecycle === "active";
+    });
+  }
+
+  /**
+   * Running Work threads for lightweight fleet/status polling without loading
+   * reminders, waits, subagent counts, or terminal counts.
+   */
+  async runningThreads(authenticatedWindowId: WindowId): Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }>
+  > {
+    this.#assertReady();
+    if (this.#observeRuntime === undefined) return [];
+    const threads = this.listActiveThreads(authenticatedWindowId);
+    const running: Array<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }> = [];
+    for (const thread of threads) {
+      const activity = await this.#observeRuntime(thread.id);
+      if (!activity.executing) continue;
+      running.push({
+        threadId: String(thread.id),
+        title: thread.title,
+        projectId: thread.projectId,
+        ...(activity.turnStartedAt === undefined ? {} : { turnStartedAt: activity.turnStartedAt }),
+      });
+    }
+    return running;
+  }
+
   async navigation(_authenticatedWindowId: WindowId): Promise<WorkThreadNavigation> {
     this.#assertReady();
     try {
-      const threads = this.#projection.list().filter((thread) => {
-        if (thread.lifecycle !== "active") return false;
-        if (this.#serverProjects?.holdsThread(thread) === true) return true;
-        const project = this.#persistence.readProject(thread.projectId);
-        return project?.type === "work" && project.lifecycle === "active";
-      });
+      const threads = this.listActiveThreads(_authenticatedWindowId);
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runningSubagents = this.#runningSubagentCounts?.();

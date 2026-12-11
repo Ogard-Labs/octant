@@ -134,6 +134,7 @@ export function splitPlainTextWithTrackerReferences(
   text: string,
   byIdentity: ReadonlyMap<string, TrackerReferenceResolution>,
 ): ReactNode {
+  if (byIdentity.size === 0 || text.length === 0) return text;
   const spans = recognizeTrackerReferences(text);
   return renderWithTrackerReferences(text, spans, byIdentity);
 }

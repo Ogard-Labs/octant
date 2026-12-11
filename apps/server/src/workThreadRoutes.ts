@@ -52,6 +52,17 @@ export interface WorkThreadRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<WorkThreadNavigation> | WorkThreadNavigation;
+  readonly listActiveThreads?: (
+    authenticatedWindowId: WindowId,
+  ) => ReadonlyArray<WorkThreadNavigation["threads"][number]>;
+  readonly runningThreads?: (authenticatedWindowId: WindowId) => Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: WorkThreadNavigation["threads"][number]["projectId"];
+      readonly turnStartedAt?: string;
+    }>
+  >;
   readonly execute: (
     authenticatedWindowId: WindowId,
     command: unknown,

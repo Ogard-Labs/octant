@@ -225,6 +225,7 @@ import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch"
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
+import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
 export { MAX_CHAT_ATTACHMENT_BYTES };
 
@@ -443,6 +444,7 @@ export function startOctantServer(
       serverConnection,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
@@ -455,6 +457,7 @@ export function startOctantServer(
       agentRunRequestOwner,
       agentRunPersistence,
       onThreadArchived,
+      options,
       persistence,
       resolveThreadStrict,
       workThreadProjection,
@@ -772,6 +775,7 @@ export function startOctantServer(
       credentialResolver,
       discoveryRoutes,
       canvasExportWorkerOptions,
+      cloudMachineWorkerOptions,
       extensionActivationService,
       extensionApiService,
       extensionLifecycleService,
@@ -980,6 +984,7 @@ export function startOctantServer(
       serverAttachmentCleanup,
       serverConnection,
       cloudMachineServers,
+      cloudMachineWorkerOptions,
       personMemory,
       conversationOwnershipSlot,
       liveTurns,
@@ -988,6 +993,7 @@ export function startOctantServer(
       agentRunInteractions,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       codeEvidence,
       providerRuntimeRegistry,
@@ -1006,6 +1012,7 @@ export function startOctantServer(
       contextHarness,
       contributeChildTools,
       effectiveSkills,
+      extensionApiService,
       externalContentIngestionStore,
       goalService,
       nativeHarnessLeadFallback,
@@ -2013,6 +2020,7 @@ export function startOctantServer(
       codeWorkingDirectoryProbePath,
       computerToolsFor,
       computerUseTools,
+      threadDesktopDestination,
       configuredDriverOptions,
       consumeCreateFromIssueFramed,
       contextHarness,
@@ -3739,6 +3747,37 @@ export function startOctantServer(
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: async () => {
+          const dispatchLoopbackAdminRoutes = createPrefixRouteDispatcher(
+            [
+              { segments: ["desktop"], handle: privateListenerAdministrationRoutes },
+              { segments: ["desktop"], handle: hubAdministrationRoutes },
+              { segments: ["desktop"], handle: pushSenderRoutes },
+              { segments: ["new-device-alerts"], handle: newDeviceAlertRoutes },
+              {
+                segments: ["access-activity", "change-notices"],
+                handle: accessActivityRoutes,
+              },
+              { segments: ["desktop"], handle: threadMoveAdministrationRoutes },
+              { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
+              { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
+              { segments: ["secret-stores"], handle: secretStoresRoutes },
+              { segments: ["secret-stores"], handle: commandRoutes },
+              {
+                segments: ["desktop", "remote"],
+                handle: localDeviceAdministrationRoutes,
+              },
+              { segments: ["shield"], handle: memberInstallRoutes },
+              { segments: ["desktop"], handle: agentAccessAdministrationRoutes },
+              { segments: ["agent-access"], handle: agentAccessLoopbackRoutes },
+              { segments: ["desktop"], handle: personQuitRoutes },
+              { segments: ["desktop"], handle: desktopAgentWorkRoutes },
+              { segments: ["desktop"], handle: desktopHostUpdateRoutes },
+              { segments: ["host-control"], handle: hostControlRoutes },
+              { segments: ["diagnostics"], handle: supportBundleRoutes },
+              { segments: ["thread-external-content"], handle: externalContentRoutes },
+            ],
+            { fallbackOnMiss: false },
+          );
           const localServer = await serve({
             hostname: options.hostname,
             port: options.port,
@@ -3794,26 +3833,7 @@ export function startOctantServer(
                 );
               }
               return (
-                (await privateListenerAdministrationRoutes(request)) ??
-                (await hubAdministrationRoutes(request)) ??
-                (await pushSenderRoutes(request)) ??
-                (await newDeviceAlertRoutes(request)) ??
-                (await accessActivityRoutes(request)) ??
-                (await threadMoveAdministrationRoutes(request)) ??
-                (await threadMoveRequestRoutes(request)) ??
-                (await providerCredentialRoutes(request)) ??
-                (await secretStoresRoutes(request)) ??
-                (await commandRoutes(request)) ??
-                (await localDeviceAdministrationRoutes(request)) ??
-                (await memberInstallRoutes(request)) ??
-                (await agentAccessAdministrationRoutes(request)) ??
-                (await agentAccessLoopbackRoutes(request)) ??
-                (await personQuitRoutes(request)) ??
-                (await desktopAgentWorkRoutes(request)) ??
-                (await desktopHostUpdateRoutes(request)) ??
-                (await hostControlRoutes(request)) ??
-                (await supportBundleRoutes(request)) ??
-                (await externalContentRoutes(request)) ??
+                (await dispatchLoopbackAdminRoutes(request, url.pathname)) ??
                 (await dispatchMeasuredProductRoutes(request)) ??
                 (await webAssets(request)) ??
                 new Response("Not Found", { status: 404 })

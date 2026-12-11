@@ -18,6 +18,7 @@ export const WEB_SEARCH_SETTINGS_AGGREGATE_ID = Schema.decodeUnknownSync(
 export class WebSearchSettingsProjection implements Projection {
   readonly name = "web-search-settings";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [WEB_SEARCH_SETTINGS_AGGREGATE_TYPE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM web_search_settings_projection;");

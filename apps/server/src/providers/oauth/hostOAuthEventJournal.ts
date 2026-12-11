@@ -84,10 +84,11 @@ function readStarter(connection: SqliteConnection, attemptId: string): EventActo
   const rows = connection
     .prepare(
       `SELECT actor_kind, actor_id, actor_json, payload_json FROM event_journal
-       WHERE event_name = ? AND instr(payload_json, ?) > 0
+       WHERE aggregate_type = ? AND aggregate_id = ? AND aggregate_version > 0
+         AND event_name = ? AND instr(payload_json, ?) > 0
        ORDER BY global_sequence DESC`,
     )
-    .all(EVENT_NAME, JSON.stringify(attemptId)) as readonly {
+    .all(AGGREGATE_TYPE, AGGREGATE_ID, EVENT_NAME, JSON.stringify(attemptId)) as readonly {
     readonly actor_kind: string;
     readonly actor_id: string;
     readonly actor_json: string | null;
@@ -114,9 +115,12 @@ function readAcknowledgments(
 ): readonly HostOAuthTermsAcknowledgment[] {
   const rows = connection
     .prepare(
-      `SELECT payload_json FROM event_journal WHERE event_name = ? ORDER BY global_sequence ASC`,
+      `SELECT payload_json FROM event_journal
+       WHERE aggregate_type = ? AND aggregate_id = ? AND aggregate_version > 0
+         AND event_name = ?
+       ORDER BY global_sequence ASC`,
     )
-    .all(EVENT_NAME) as readonly { readonly payload_json: string }[];
+    .all(AGGREGATE_TYPE, AGGREGATE_ID, EVENT_NAME) as readonly { readonly payload_json: string }[];
   const acknowledgments: HostOAuthTermsAcknowledgment[] = [];
   for (const row of rows) {
     let payload: unknown;

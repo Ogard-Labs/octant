@@ -40,6 +40,10 @@ export interface PullRequestCatalog {
   readonly entriesByKey: ReadonlyMap<string, HeldPullRequestFact>;
   /** `${projectId}:${number}` -> locally held pull request facts. */
   readonly entriesByProjectNumber: ReadonlyMap<string, HeldPullRequestFact>;
+  /** Precomputed lookup sets so Markdown prose rendering allocates zero Sets per node. */
+  readonly connectedRepositoryKeys?: ReadonlySet<string>;
+  readonly knownQualifiedKeys?: ReadonlySet<string>;
+  readonly knownNumbersByProject?: ReadonlyMap<string, ReadonlySet<number>>;
 }
 
 export interface PullRequestThreadScope {
@@ -172,7 +176,25 @@ export function buildPullRequestCatalog(input: {
     });
   }
 
-  return { connectedRepositories, entriesByKey, entriesByProjectNumber };
+  const knownNumbersByProject = new Map<string, Set<number>>();
+  for (const fact of entriesByProjectNumber.values()) {
+    const projectKey = String(fact.identity.projectId);
+    let numbers = knownNumbersByProject.get(projectKey);
+    if (numbers === undefined) {
+      numbers = new Set<number>();
+      knownNumbersByProject.set(projectKey, numbers);
+    }
+    numbers.add(fact.identity.number);
+  }
+
+  return {
+    connectedRepositories,
+    entriesByKey,
+    entriesByProjectNumber,
+    connectedRepositoryKeys: new Set(connectedRepositories.keys()),
+    knownQualifiedKeys: new Set(entriesByKey.keys()),
+    knownNumbersByProject,
+  };
 }
 
 function checksCopy(
@@ -309,6 +331,8 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
  * thread's Project) with interactive chips and delegates every other slice to
  * `renderRest`. Never triggers a network read.
  */
+const EMPTY_PR_NUMBERS: ReadonlySet<number> = new Set();
+
 export function renderTextWithPullRequestReferences(
   text: string,
   catalog: PullRequestCatalog | undefined,
@@ -316,13 +340,21 @@ export function renderTextWithPullRequestReferences(
   renderRest: (slice: string) => ReactNode,
 ): ReactNode {
   if (catalog === undefined || text.length === 0) return renderRest(text);
-  const connectedRepositories = new Set(catalog.connectedRepositories.keys());
-  const knownQualified = new Set(catalog.entriesByKey.keys());
-  const knownNumbers = new Set<number>();
+  const connectedRepositories =
+    catalog.connectedRepositoryKeys ?? new Set(catalog.connectedRepositories.keys());
+  const knownQualified = catalog.knownQualifiedKeys ?? new Set(catalog.entriesByKey.keys());
+  let knownNumbers: ReadonlySet<number> = EMPTY_PR_NUMBERS;
   if (threadScope?.projectId !== undefined) {
-    const prefix = `${String(threadScope.projectId)}:`;
-    for (const [key, fact] of catalog.entriesByProjectNumber) {
-      if (key.startsWith(prefix)) knownNumbers.add(fact.identity.number);
+    if (catalog.knownNumbersByProject !== undefined) {
+      knownNumbers =
+        catalog.knownNumbersByProject.get(String(threadScope.projectId)) ?? EMPTY_PR_NUMBERS;
+    } else {
+      const numbers = new Set<number>();
+      const prefix = `${String(threadScope.projectId)}:`;
+      for (const [key, fact] of catalog.entriesByProjectNumber) {
+        if (key.startsWith(prefix)) numbers.add(fact.identity.number);
+      }
+      knownNumbers = numbers;
     }
   }
   const spans = recognizePullRequestTextReferences(text, {

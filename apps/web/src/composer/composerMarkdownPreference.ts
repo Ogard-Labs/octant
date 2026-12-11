@@ -10,6 +10,9 @@ const STORAGE_KEY = "octant.composer.markdown-as-you-type.v1";
 const listeners = new Set<() => void>();
 /** A choice the browser would not store: it lasts for this window only. */
 let unsaved: boolean | undefined;
+/** Cached read for default `localStorage` so `useSyncExternalStore` skips IPC per render. */
+let cachedDefault: boolean | undefined;
+let cachedDefaultStore: Storage | undefined;
 
 // A browser that blocks site data throws on reading `localStorage` itself, so
 // the store is looked up inside each `try`, never as a default argument.
@@ -19,8 +22,22 @@ function localStore(): Storage | undefined {
 
 export function readMarkdownAsYouType(storage?: Pick<Storage, "getItem">): boolean {
   if (unsaved !== undefined) return unsaved;
+  if (storage === undefined) {
+    try {
+      const store = localStore();
+      if (cachedDefault !== undefined && cachedDefaultStore === store) {
+        return cachedDefault;
+      }
+      const value = store?.getItem(STORAGE_KEY) !== "off";
+      cachedDefault = value;
+      cachedDefaultStore = store;
+      return value;
+    } catch {
+      return true;
+    }
+  }
   try {
-    return (storage ?? localStore())?.getItem(STORAGE_KEY) !== "off";
+    return storage.getItem(STORAGE_KEY) !== "off";
   } catch {
     return true;
   }
@@ -28,10 +45,17 @@ export function readMarkdownAsYouType(storage?: Pick<Storage, "getItem">): boole
 
 export function writeMarkdownAsYouType(on: boolean, storage?: Pick<Storage, "setItem">): void {
   try {
-    (storage ?? localStore())?.setItem(STORAGE_KEY, on ? "on" : "off");
+    const target = storage ?? localStore();
+    target?.setItem(STORAGE_KEY, on ? "on" : "off");
     unsaved = undefined;
+    if (storage === undefined) {
+      cachedDefault = on;
+      cachedDefaultStore = target as Storage | undefined;
+    }
   } catch {
     unsaved = on;
+    cachedDefault = undefined;
+    cachedDefaultStore = undefined;
   }
   for (const listener of listeners) listener();
 }
@@ -39,7 +63,11 @@ export function writeMarkdownAsYouType(on: boolean, storage?: Pick<Storage, "set
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener();
+    if (event.key === STORAGE_KEY || event.key === null) {
+      cachedDefault = undefined;
+      cachedDefaultStore = undefined;
+      listener();
+    }
   };
   globalThis.addEventListener?.("storage", onStorage);
   return () => {

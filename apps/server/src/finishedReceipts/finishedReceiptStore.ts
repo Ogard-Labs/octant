@@ -207,16 +207,61 @@ export class ThreadFinishedReceiptStore {
   }
 
   #hydrate(): void {
+    // Phase 1: replay lightweight project, receipt, and work-thread metadata.
+    // When no thread holds a recorded finished receipt, skip replaying the
+    // high-volume code-operation, work-turn, and artifact streams altogether.
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       "project",
       THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-      "code-operation",
-      "code-file",
       "work-thread",
-      "work-turn",
-      "work-artifact",
-      TOOL_EFFECT_AGGREGATE_TYPE,
     ])) {
+      this.#applyEnvelope(envelope);
+    }
+    if (this.#threads.size === 0) return;
+
+    let minReceiptSequence = Number.POSITIVE_INFINITY;
+    for (const thread of this.#threads.values()) {
+      for (const entry of thread.receipts) {
+        if (entry.sequence < minReceiptSequence) minReceiptSequence = entry.sequence;
+      }
+    }
+    if (!Number.isFinite(minReceiptSequence)) return;
+
+    // Work threads with receipts need work-turn/work-artifact folder history
+    // folded in order with projects and receipts so folder-scoped invalidation
+    // resolves the exact binding active at each receipt.
+    if (this.#workThreadsWithReceipts.size > 0) {
+      this.#threads.clear();
+      this.#projectFolders.clear();
+      this.#workThreadFolders.clear();
+      this.#workThreadsWithReceipts.clear();
+      this.#workArtifactFolders.clear();
+      this.#pendingWriteCalls.clear();
+      for (const envelope of replayAggregateTypesInOrder(this.#journal, [
+        "project",
+        THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
+        "work-thread",
+        "work-turn",
+        "work-artifact",
+        TOOL_EFFECT_AGGREGATE_TYPE,
+      ])) {
+        this.#applyEnvelope(envelope);
+      }
+    } else {
+      for (const envelope of replayAggregateTypesInOrder(this.#journal, [
+        TOOL_EFFECT_AGGREGATE_TYPE,
+      ])) {
+        this.#applyEnvelope(envelope);
+      }
+    }
+
+    // Code file-change events at or before the earliest receipt can never mark
+    // any receipt stale and mutate no other store state, so only scan the tail.
+    for (const envelope of replayAggregateTypesInOrder(
+      this.#journal,
+      ["code-operation", "code-file"],
+      minReceiptSequence,
+    )) {
       this.#applyEnvelope(envelope);
     }
   }

@@ -66,10 +66,15 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
 
 function mutationMayAffectOverlay(records: ReadonlyArray<MutationRecord>): boolean {
   for (const record of records) {
-    if (record.type !== "childList") return true;
     const target = record.target;
     if (!(target instanceof Element)) return true;
-    if (target.closest("[data-transcript-window], .xterm, .monaco-editor") === null) return true;
+    const inIgnoredSubtree =
+      target.closest("[data-transcript-window], .xterm, .monaco-editor, .composer-input") !== null;
+    if (record.type !== "childList") {
+      if (!inIgnoredSubtree || target.matches(RENDERER_OVERLAY_SELECTOR)) return true;
+      continue;
+    }
+    if (!inIgnoredSubtree) return true;
     for (const node of record.addedNodes) {
       if (node instanceof Element && node.matches(RENDERER_OVERLAY_SELECTOR)) return true;
     }

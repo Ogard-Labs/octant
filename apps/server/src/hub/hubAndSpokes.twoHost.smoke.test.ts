@@ -83,6 +83,7 @@ describe("a hub and a spoke on two hosts", () => {
     expect(a.records.map((record) => [record.change, record.actingPrincipal.kind])).toEqual([
       ["hub-role-enabled", "local-window"],
       ["member-added", "remote-device"],
+      ["new-member-alerted", "remote-device"],
       ["member-removed", "local-window"],
     ]);
     expect(b.records.map((record) => [record.change, record.actingPrincipal.kind])).toEqual([

@@ -7,8 +7,10 @@ const another = decodeDesktopCredentialRef("e3000000-0000-4000-8000-000000000002
 const hosts = ["api.cloud.example", "*.sandbox.cloud.example"];
 
 interface Seen {
+  readonly method: string | undefined;
   readonly url: string;
   readonly headers: Headers;
+  readonly body: RequestInit["body"];
   readonly redirect: RequestRedirect | undefined;
 }
 
@@ -19,7 +21,13 @@ function harness(
   const seen: Array<Seen> = [];
   const read: Array<string> = [];
   const fetch: DesktopHttpsFetch = async (url, init) => {
-    seen.push({ url, headers: new Headers(init.headers), redirect: init.redirect });
+    seen.push({
+      method: init.method,
+      url,
+      headers: new Headers(init.headers),
+      body: init.body,
+      redirect: init.redirect,
+    });
     const signal = init.signal;
     return Promise.race([
       Promise.resolve(answer(url)),
@@ -145,6 +153,23 @@ describe("desktop HTTPS port", () => {
     });
     controller.abort();
     await expect(pending).resolves.toEqual({ status: "cancelled" });
+  });
+
+  it("forwards PATCH requests with a JSON body and brokered credential to declared hosts", async () => {
+    const { port, seen } = harness();
+    await expect(
+      port.request({
+        method: "PATCH",
+        url: "https://api.cloud.example/v1/vms/vm-1",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ttlSeconds: 900 }),
+        credential: { ref: recorded, header: "Authorization", scheme: "Bearer" },
+        maxResponseBytes: 1_024,
+      }),
+    ).resolves.toMatchObject({ status: "answered", httpStatus: 200 });
+    expect(seen[0]?.method).toBe("PATCH");
+    expect(seen[0]?.body).toBe(JSON.stringify({ ttlSeconds: 900 }));
+    expect(seen[0]?.headers.get("authorization")).toBe("Bearer the-person's-key");
   });
 
   it("answers an error status with its body, for the driver to read", async () => {

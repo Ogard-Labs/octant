@@ -42,6 +42,7 @@ export function SettingsOutlineRow(props: {
   useEffect(() => {
     const root = scrollRoot.current;
     if (root === null) return;
+    let frameId: number | undefined;
     const update = () => {
       const top = root.getBoundingClientRect().top + READ_LINE_PX;
       let found: string | undefined = entries[0]?.id;
@@ -50,26 +51,57 @@ export function SettingsOutlineRow(props: {
       }
       setCurrent(found);
     };
+    const scheduleUpdate = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        update();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        update();
+      });
+    };
     update();
-    root.addEventListener("scroll", update, { passive: true });
-    return () => root.removeEventListener("scroll", update);
+    root.addEventListener("scroll", scheduleUpdate, { passive: true });
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      root.removeEventListener("scroll", scheduleUpdate);
+    };
   }, [entries, scrollRoot]);
 
   useEffect(() => {
     const list = strip.current;
     if (list === null) return;
+    let frameId: number | undefined;
     const measure = () => {
       const before = list.scrollLeft > 1;
       const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
       setMore(before && after ? "both" : before ? "start" : after ? "end" : "none");
     };
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        measure();
+      });
+    };
     measure();
-    list.addEventListener("scroll", measure, { passive: true });
+    list.addEventListener("scroll", scheduleMeasure, { passive: true });
     const observer =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleMeasure);
     observer?.observe(list);
     return () => {
-      list.removeEventListener("scroll", measure);
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      list.removeEventListener("scroll", scheduleMeasure);
       observer?.disconnect();
     };
   }, [entries]);

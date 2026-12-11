@@ -90,7 +90,6 @@ import {
   activeFilterCount,
   activeFilterNames,
   babysitProgress,
-  blockingFact,
   filterByRepositories,
   filterPullRequests,
   groupPullRequestsByRepository,
@@ -894,11 +893,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 onSelectRow={selectRow}
                 onBabysit={watchAction}
                 qualifyRepository={qualifyRepository}
-                rows={dock ? visibleRows : visibleRows.slice(0, shown)}
+                rows={visibleRows.slice(0, shown)}
                 selectedRowKey={selectedKey}
                 stackPlaces={stackPlaces}
               />
-              {dock || visibleRows.length <= shown ? null : (
+              {visibleRows.length <= shown ? null : (
                 <OctantButton
                   variant="bare"
                   className="pr-page__more"
@@ -1721,33 +1720,6 @@ function backgroundRefreshCopy(
     return "Auto-refresh is backing off after a failed observation.";
   }
   return undefined;
-}
-
-export function checksStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "warning" | "negative" | "neutral" {
-  if (blockingFact(row) !== "checks") return "neutral";
-  if (row.checks === "failing") return "negative";
-  if (row.checks === "pending") return "warning";
-  return "neutral";
-}
-
-export function reviewStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "warning" | "negative" | "neutral" {
-  if (blockingFact(row) !== "review") return "neutral";
-  if (row.review === "changes-requested") return "negative";
-  if (row.review === "pending") return "warning";
-  return "neutral";
-}
-
-export function mergeabilityStatus(
-  row: CodeProjectPullRequestRow,
-): "positive" | "negative" | "neutral" {
-  if (row.mergeability === "conflicting") return "negative";
-  // Nothing blocks it, so this is the one row that may say so in colour.
-  if (row.mergeability === "mergeable" && blockingFact(row) === undefined) return "positive";
-  return "neutral";
 }
 
 export function truncationCopy(view: CodeProjectPullRequestView, dock: boolean): string {

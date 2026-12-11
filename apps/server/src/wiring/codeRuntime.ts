@@ -289,9 +289,13 @@ export function withCodeOperationRuntime(
   runtime: CodeOperationRuntime,
 ): CodeRouteService {
   const readEvidenceBatch = runtime.readEvidenceBatch?.bind(runtime);
+  const runningThreads = service.runningThreads;
   return {
     bootstrap: (windowId) => service.bootstrap(windowId),
     navigation: (windowId) => service.navigation(windowId),
+    ...(runningThreads === undefined
+      ? {}
+      : { runningThreads: (windowId) => runningThreads.call(service, windowId) }),
     read: (windowId, threadId, reads) => service.read(windowId, threadId, reads),
     execute: (windowId, command, signal, context) =>
       service.execute(windowId, command, signal, context),

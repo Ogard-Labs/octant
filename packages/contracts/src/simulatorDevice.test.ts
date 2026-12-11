@@ -3,6 +3,7 @@ import {
   decodeSimulatorDeviceInput,
   decodeSimulatorDeviceInputResult,
   decodeSimulatorDeviceWatch,
+  decodeSimulatorUiDescription,
 } from "./simulatorDevice";
 
 const udid = "7E29846E-F920-438E-8AB2-930C1A0F7FB7";
@@ -33,6 +34,9 @@ describe("Simulator device input", () => {
         durationMs: 250,
       }),
     ).toMatchObject({ kind: "swipe" });
+    expect(
+      decodeSimulatorDeviceInput({ kind: "describe-ui", udid, budgetMs: 30_000 }),
+    ).toMatchObject({ kind: "describe-ui" });
   });
 
   it("refuses a destination that is not a Simulator identifier", () => {
@@ -80,6 +84,43 @@ describe("Simulator device input", () => {
         message: "The device helper did not answer in time.",
       }).kind,
     ).toBe("unavailable");
+    expect(
+      decodeSimulatorDeviceInputResult({
+        kind: "delivered",
+        ui: {
+          elements: [
+            {
+              role: "Button",
+              identifier: "sign-in",
+              label: "Sign in",
+              title: "",
+              value: "",
+              enabled: true,
+              frame: { x: 48, y: 880, width: 1110, height: 156 },
+              center: { x: 603, y: 958 },
+            },
+          ],
+          total: 1,
+          truncated: false,
+        },
+      }),
+    ).toMatchObject({ kind: "delivered", ui: { total: 1, truncated: false } });
+    expect(() =>
+      decodeSimulatorUiDescription({
+        elements: Array.from({ length: 301 }, () => ({
+          role: "Button",
+          identifier: "",
+          label: "Item",
+          title: "",
+          value: "",
+          enabled: true,
+          frame: { x: 0, y: 0, width: 10, height: 10 },
+          center: { x: 5, y: 5 },
+        })),
+        total: 301,
+        truncated: true,
+      }),
+    ).toThrow();
   });
 
   it("bounds what a viewer may ask of the screen stream", () => {

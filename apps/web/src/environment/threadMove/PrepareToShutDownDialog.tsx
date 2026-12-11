@@ -673,7 +673,9 @@ export function PrepareToShutDownDialog(props: PrepareToShutDownDialogProps) {
             className="environment-move__bar"
             role="progressbar"
           >
-            <span style={{ width: `${String(progress)}%` }} />
+            <span
+              style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, progress)) / 100)})` }}
+            />
           </div>
         ) : null}
       </header>

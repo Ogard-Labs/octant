@@ -57,6 +57,11 @@ export function openBunSqlite(
     transaction: (body) => database.transaction(body),
     close: () => {
       if (closed) return;
+      try {
+        database.exec("PRAGMA optimize;");
+      } catch {
+        // Best-effort planner statistics update; never block shutdown.
+      }
       database.close(true);
       closed = true;
       admission?.close();

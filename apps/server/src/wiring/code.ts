@@ -1892,8 +1892,8 @@ export function wireCode(deps: CodeDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           touchedIssues: {
-            issuesFor: (threadId) => {
-              const thread = persistence.readCodeThread(threadId);
+            issuesFor: (threadId, givenThread) => {
+              const thread = givenThread ?? persistence.readCodeThread(threadId);
               const [owner, name, ...rest] =
                 thread?.deliveryTarget.proposedBaseRepository.split("/") ?? [];
               return touchedIssuesFromHistory(

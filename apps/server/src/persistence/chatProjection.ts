@@ -82,7 +82,7 @@ import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
 import { purgeContextSubjectContent } from "./contextProjection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
-import { readUsageResumeState } from "./usageResumeProjection";
+import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 import {
   clipTranscriptSearchSnippet,
   escapeLikePattern,
@@ -897,15 +897,31 @@ export function readChatThread(
 export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`
-      SELECT schema_version, thread_json
-      FROM chat_thread_projection
-      WHERE lifecycle != 'deleted'
-      ORDER BY updated_at DESC, thread_id ASC
+      SELECT t.schema_version, t.thread_json,
+             r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM chat_thread_projection AS t
+      LEFT JOIN usage_resume_projection AS r
+        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
+      WHERE t.lifecycle != 'deleted'
+      ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
-    .all() as ReadonlyArray<{ readonly schema_version: number; readonly thread_json: string }>;
-  return rows.map(({ schema_version, thread_json }) => {
-    assertChatProjectionSchema(schema_version);
-    return hydrateThreadUsageResume(connection, decodeChatThread(JSON.parse(thread_json)));
+    .all() as ReadonlyArray<{
+    readonly schema_version: number;
+    readonly thread_json: string;
+    readonly ur_resume_json: string | null;
+    readonly ur_status: string | null;
+    readonly ur_detail: string | null;
+  }>;
+  return rows.map((row) => {
+    assertChatProjectionSchema(row.schema_version);
+    const thread = decodeChatThread(JSON.parse(row.thread_json));
+    const usageResume = decodeUsageResumeRow({
+      resume_json: row.ur_resume_json,
+      status: row.ur_status,
+      detail: row.ur_detail,
+    });
+    const { usageResume: _embedded, ...rest } = thread;
+    return usageResume === undefined ? rest : { ...rest, usageResume };
   });
 }
 

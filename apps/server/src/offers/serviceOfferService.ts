@@ -78,6 +78,13 @@ export class ServiceOfferService<View extends OfferView, Outcome> {
       .map((pending) => pending.view);
   }
 
+  /** Windows that currently hold at least one waiting offer. */
+  pendingWindowIds(): ReadonlySet<string> {
+    const ids = new Set<string>();
+    for (const pending of this.#pending.values()) ids.add(String(pending.windowId));
+    return ids;
+  }
+
   #owned(windowId: WindowId, offerId: string): PendingOffer<View, Outcome> | undefined {
     const pending = this.#pending.get(String(offerId));
     return pending !== undefined && String(pending.windowId) === String(windowId)

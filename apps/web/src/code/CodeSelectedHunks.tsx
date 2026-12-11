@@ -9,7 +9,7 @@ import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/cod
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { MAX_CODE_SELECTED_GIT_HUNKS, type CodeGitHunkUnavailableReason } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -234,7 +234,7 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
       if (current()) setPending(false);
     }
   };
-  const files = shown === undefined ? [] : parseUnifiedDiff(shown.text);
+  const files = useMemo(() => (shown === undefined ? [] : parseUnifiedDiff(shown.text)), [shown]);
   return (
     <OctantCollapsible
       className="code-diff-pane__hunk-selection"

@@ -3189,8 +3189,11 @@ Executable exports use the portable `canvas-export/1` stdio protocol through a
 host-owned supervised worker; package modules never enter the server process.
 Each invocation gets a fresh process and private temporary directory. The OS
 profile denies ambient host data, direct network, child execution and fork.
-macOS uses the existing deny-default native process boundary; Linux and Windows
-remain host-prohibited until their corresponding boundary is implemented and
+macOS uses deny-default Seatbelt and Linux uses Bubblewrap with Landlock
+(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
+read-only package root, private temporary directory with `/tmp` remounted
+read-only, no network, no exec beyond the runtime, and no fork); Windows
+remains host-prohibited until its corresponding boundary is implemented and
 verified. A shared protocol is not evidence of platform confinement.
 
 The reference page-host example includes a local package document naming its

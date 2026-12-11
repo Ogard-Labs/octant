@@ -31,6 +31,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -632,9 +633,13 @@ function AvailableEditor(
   const cursor = useRef<MonacoEditorPosition>({ lineNumber: 1, column: 1 });
   const referenceSequence = useRef(0);
   const paneRef = useRef<HTMLElement>(null);
-  const [attributionHover, setAttributionHover] = useState<MonacoHoveredLine>();
+  const attributionHoverStore = useMemo(() => createAttributionHoverStore(), []);
   const [attributionTop, setAttributionTop] = useState(0);
   const [attribution, setAttribution] = useState<EditorLineAttributionRequest>();
+  const fileDiagnostics = useMemo(
+    () => language.diagnostics?.filter((item) => item.path === path),
+    [language.diagnostics, path],
+  );
   const readLineAttribution = path.startsWith("/") ? undefined : props.client.readLineAttribution;
   function askLineAttribution(startLine: number, endLine: number, top: number) {
     setAttributionTop(top);
@@ -1033,7 +1038,7 @@ function AvailableEditor(
     <section
       aria-label={`Code editor for ${props.file.path}`}
       className="code-editor-pane"
-      onPointerLeave={() => setAttributionHover(undefined)}
+      onPointerLeave={() => attributionHoverStore.set(undefined)}
       ref={paneRef}
       onFocus={(event) => {
         // Coming back to a file is when another file's edits may have changed
@@ -1318,28 +1323,26 @@ function AvailableEditor(
               })}
         />
       )}
-      {language.diagnostics === undefined ? null : (
+      {fileDiagnostics === undefined ? null : (
         <OctantCollapsible
           className="code-editor-pane__references"
-          summary={`Problems (${String(language.diagnostics.filter((item) => item.path === path).length)})`}
+          summary={`Problems (${String(fileDiagnostics.length)})`}
         >
-          {language.diagnostics.filter((item) => item.path === path).length === 0 ? (
+          {fileDiagnostics.length === 0 ? (
             <p>No problems reported for this file</p>
           ) : (
             <ul>
-              {language.diagnostics
-                .filter((item) => item.path === path)
-                .map((diagnostic, index) => (
-                  <li key={index}>
-                    <OctantButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
-                    >
-                      {diagnostic.range.start.line + 1}: {diagnostic.message}
-                    </OctantButton>
-                  </li>
-                ))}
+              {fileDiagnostics.map((diagnostic, index) => (
+                <li key={index}>
+                  <OctantButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
+                  >
+                    {diagnostic.range.start.line + 1}: {diagnostic.message}
+                  </OctantButton>
+                </li>
+              ))}
             </ul>
           )}
         </OctantCollapsible>
@@ -1420,10 +1423,7 @@ function AvailableEditor(
             ? {}
             : {
                 onLineAttribution: askLineAttribution,
-                onLineAttributionHover: (hover) =>
-                  setAttributionHover((current) =>
-                    current?.line === hover?.line && current?.top === hover?.top ? current : hover,
-                  ),
+                onLineAttributionHover: attributionHoverStore.set,
               })}
           onChange={(value) => {
             setAttribution(undefined);
@@ -1456,10 +1456,10 @@ function AvailableEditor(
         />
       ) : null}
       {readLineAttribution === undefined || loadState.kind !== "ready" ? null : (
-        <CodeLineAttributionPopover
+        <LiveLineAttributionPopover
+          store={attributionHoverStore}
           client={readLineAttribution}
           threadId={threadId}
-          hoveredLine={attributionHover}
           top={attributionTop}
           request={
             attribution?.kind !== "read" ||
@@ -1472,6 +1472,52 @@ function AvailableEditor(
         />
       )}
     </section>
+  );
+}
+
+interface AttributionHoverStore {
+  readonly get: () => MonacoHoveredLine | undefined;
+  readonly set: (next: MonacoHoveredLine | undefined) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+function createAttributionHoverStore(): AttributionHoverStore {
+  let value: MonacoHoveredLine | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      if (value?.line === next?.line && value?.top === next?.top) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+function LiveLineAttributionPopover(props: {
+  readonly store: AttributionHoverStore;
+  readonly client: NonNullable<CodeClient["readLineAttribution"]>;
+  readonly threadId: CodeThreadId;
+  readonly top: number;
+  readonly request: EditorLineAttributionRequest | undefined;
+  readonly onAsk: (startLine: number, endLine: number, top: number) => void;
+  readonly onClose: () => void;
+}) {
+  const hoveredLine = useSyncExternalStore(props.store.subscribe, props.store.get, props.store.get);
+  return (
+    <CodeLineAttributionPopover
+      client={props.client}
+      threadId={props.threadId}
+      hoveredLine={hoveredLine}
+      top={props.top}
+      request={props.request}
+      onAsk={props.onAsk}
+      onClose={props.onClose}
+    />
   );
 }
 

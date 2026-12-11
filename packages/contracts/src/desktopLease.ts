@@ -685,7 +685,11 @@ export const DesktopPaneRefusal = Schema.Struct({
 });
 export type DesktopPaneRefusal = typeof DesktopPaneRefusal.Type;
 
-const paneThread = { threadId: GuidString };
+const paneThread = {
+  threadId: GuidString,
+  /** The thread's mode; absent defaults to `"code"` for older callers. */
+  mode: Schema.optional(DesktopLeaseMode),
+};
 const paneLease = { ...paneThread, leaseId: DesktopLeaseId };
 const paneView = { ...paneLease, viewId: DesktopViewId };
 
@@ -871,6 +875,8 @@ export const DesktopPaneAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("overview"),
     hostDisplay: Schema.optional(Schema.Literal(true)),
+    /** Present when this host has its own Mac screen as the default Computer destination. */
+    hostScreen: Schema.optional(Schema.Literal(true)),
     /** The thread's leases that may still hold a desktop, then its most recent ended one. */
     leases: Schema.Array(DesktopLease),
     /** Every provider the host has loaded, so a lease names its provider even once it is not leasable. */

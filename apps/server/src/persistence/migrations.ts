@@ -3124,6 +3124,18 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 126,
+    name: "index_context_summary_and_search_hot_paths",
+    sql: `
+      CREATE INDEX IF NOT EXISTS context_summary_provider_model_seq_idx
+        ON context_summary_projection (provider_instance_id, model_id, last_sequence DESC, summary_id DESC);
+      CREATE INDEX IF NOT EXISTS thread_search_document_mode_field_turn_idx
+        ON thread_search_document (mode, field, turn_key);
+      CREATE INDEX IF NOT EXISTS thread_search_document_field_turn_idx
+        ON thread_search_document (field, turn_key);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

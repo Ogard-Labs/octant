@@ -2181,7 +2181,6 @@ describe("the public-block visual language", () => {
         ".code-project-views__inline",
         ".dock-browser-pages",
         ".panel-tabs",
-        ".phone-scroll",
         ".setnav",
         ".settings-view__outline ul",
         ".sidebar-rail__scroll",

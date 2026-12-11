@@ -1485,9 +1485,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 @media not ((pointer: coarse) or (max-width: 560px)) {
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-context
-    ):not(:has(.sidebar-navigation__thread-lineage))
+  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
@@ -1495,24 +1493,20 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     margin-inline-start: 0;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-context
-    ):not(:has(.sidebar-navigation__thread-lineage))
+  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
     --thread-provider-slot: 50px;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
       :has(.sidebar-navigation__thread-context),
       :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
-    ):not(:has(.sidebar-navigation__thread-lineage))
+    )
     .sidebar-navigation__thread-actions {
     right: var(--oct-nav-inset);
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-context
-    ):not(:has(.sidebar-navigation__thread-lineage)):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
       :hover,
       :focus-within,
       :has([aria-expanded="true"]),
@@ -2107,6 +2101,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   display: flex;
   align-items: center;
   gap: 2px;
+  contain: style;
 }
 
 .sidebar-navigation__thread-row > .sidebar-navigation__thread {

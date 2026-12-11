@@ -185,12 +185,15 @@ function useColorizedLines(
         return;
       }
       const seq = ++requestSeqRef.current;
+      const cacheResult = !hasPrefixRef.current;
       void import("../code/monacoRuntime")
         .then((runtime) => runtime.colorizeCode(request.code, request.language, request.colors))
         .then((html) => {
           if (unmountedRef.current || seq !== requestSeqRef.current || html === undefined) return;
           const lines = coloredLines(html);
-          writeColorizedCache(request.colors, request.cacheKey, lines);
+          // Skip inserting intermediate streaming prefixes into the shared
+          // 128-slot LRU cache so settled code blocks are not evicted.
+          if (cacheResult) writeColorizedCache(request.colors, request.cacheKey, lines);
           setColored({
             code: request.code,
             colors: request.colors,

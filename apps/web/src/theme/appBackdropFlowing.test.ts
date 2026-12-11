@@ -186,4 +186,24 @@ describe("flowing ground", () => {
     expect(calls.drawArrays.mock.calls.length).toBe(drawsBeforeHide);
     stop();
   });
+
+  it("keeps the WebGL2 context healthy when restarted on the same canvas", () => {
+    const loseContext = vi.fn();
+    const { gl, calls } = fakeWebGl2();
+    gl.getExtension = vi.fn().mockReturnValue({ loseContext });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((id) =>
+      id === "webgl2" ? (gl as WebGL2RenderingContext) : null,
+    );
+    const { root, canvas } = mount();
+
+    const firstStop = runFlowingField(canvas, root, false);
+    expect(root.dataset.engine).toBe("webgl");
+    firstStop();
+    expect(loseContext).not.toHaveBeenCalled();
+
+    const secondStop = runFlowingField(canvas, root, false);
+    expect(root.dataset.engine).toBe("webgl");
+    expect(calls.drawArrays.mock.calls.length).toBeGreaterThanOrEqual(2);
+    secondStop();
+  });
 });

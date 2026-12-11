@@ -9,6 +9,7 @@ import {
 } from "../shadcn/dialog";
 import { cn } from "../shadcn/utils";
 import { DialogPresenceContext } from "./OctantDialogPresence";
+import { useDocumentOverlayFlag } from "./documentOverlayAttributes";
 import { useLeavingFocus } from "./useLeavingFocus";
 
 export interface OctantDialogProps {
@@ -35,6 +36,7 @@ export function OctantDialog(props: OctantDialogProps) {
   // what is leaving is still there to be seen.
   const presence = useContext(DialogPresenceContext);
   const open = props.open && presence.open;
+  useDocumentOverlayFlag("octantDialogOpen", open);
   const release = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     if (open) release.current ??= presence.hold();

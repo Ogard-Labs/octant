@@ -585,13 +585,11 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   from {
     opacity: 0;
     transform: translateY(-5px) scale(0.985);
-    filter: blur(2px);
   }
 
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-    filter: blur(0);
   }
 }
 
@@ -4012,6 +4010,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   padding: var(--oct-space-2);
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-sm);
+}
+
+.composer-pool-control__fallback-cost {
+  display: grid;
+  gap: 4px;
+  padding: var(--oct-space-2) var(--oct-space-2) 0;
+  border-top: 1px solid var(--octant-border);
 }
 
 .composer-pool-control__disclosure {

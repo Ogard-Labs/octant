@@ -59,14 +59,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".st",
   ".filetab .dirty",
   ".chart-dot",
-  ".screen-live::before",
-  ".pool li::before",
-  ".ckpt::before",
   ".prov-state::before",
-  ".mrow-dot",
   // A question set's step dots: filled once answered, a ring while waiting.
   ".questionnaire__step > span",
-  ".tabitem .dot-badge",
   ".endpoint-state__dot",
   ".environment-thread-pr__checks",
   ".environment-thread-pr__meta-dot",
@@ -131,7 +126,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-history__token-swatch",
   // Meters, progress bars, and their fills.
   ".meter",
-  ".ctxmeter",
   ".zen-timer-bar",
   ".context-window-popover__meter",
   ".context-window-popover__limit-meter",
@@ -168,7 +162,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-mockup__slider-knob",
   ":where(*)::-webkit-scrollbar-thumb",
   ".monaco-scrollable-element > .scrollbar > .slider",
-  ".bsheet-grip",
 ];
 
 // The stylesheet blocks whose declaration reaches for a circle or the pill.

@@ -15,12 +15,18 @@ import { Effect, Schema, SchemaAST } from "effect";
  * still refuses the whole answer. Use this only where the input is an answer
  * from a host.
  */
+const answerDecoders = new WeakMap<SchemaAST.AST, (input: unknown) => unknown>();
+
 export function decodeHostAnswer<S extends Schema.Top & { readonly DecodingServices: never }>(
   schema: S,
 ): (input: unknown) => S["Type"] {
+  const cached = answerDecoders.get(schema.ast);
+  if (cached !== undefined) return cached as (input: unknown) => S["Type"];
   const rewritten = keepingPersonDecidesStrict(schema.ast);
   const target = rewritten === schema.ast ? schema : Schema.make<S>(rewritten);
-  return Schema.decodeUnknownSync(target);
+  const decoder = Schema.decodeUnknownSync(target);
+  answerDecoders.set(schema.ast, decoder);
+  return decoder;
 }
 
 const PERSON_DECIDES_ANNOTATION_KEY = "@octant/contracts/person-decides" as const;

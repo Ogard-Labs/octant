@@ -100,9 +100,10 @@
     browser shows these to a person session only: Host settings ›
     **Permissions** and › Diagnostics; Claude and Codex tool setup; a
     Canvas's Allow network, public link review, export approval, comments and
-    design-system switch; a thread's Browser captures and prompts, answered
-    with no live pane; each Project's switches beside its default mode (no
-    default-branch push switch, as in a window). Work and Code's **Project
+    design-system switch; a thread's outside-content mark and Review/Clear
+    dialog across Chat, Work and Code; a thread's Browser captures and prompts,
+    answered with no live pane; each Project's switches beside its default mode
+    (no default-branch push switch, as in a window). Work and Code's **Project
     tools** lists a terminal, the Project's running terminals to pick up
     (each with where it was opened) and the device's Private page (a profile
     choice there is refused with the host's sentence); a Chat thread's Canvas tools

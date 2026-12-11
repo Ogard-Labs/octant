@@ -445,7 +445,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
   if (prCatalog !== undefined) {
     const matched = parseConnectedGithubPullRequestUrl(
       props.href,
-      new Set(prCatalog.connectedRepositories.keys()),
+      prCatalog.connectedRepositoryKeys ?? new Set(prCatalog.connectedRepositories.keys()),
     );
     if (matched !== undefined) {
       const repoKey = `${matched.owner}/${matched.name}`.toLowerCase();

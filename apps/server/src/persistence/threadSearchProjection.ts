@@ -14,6 +14,7 @@ import {
   decodePersistedCodeThreadUpdated,
   decodeNativeSessionHistoryImported,
   decodeThreadMessageSteered,
+  NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
   decodeWorkThreadRewound,
   decodeWorkTurnAccepted,
@@ -26,7 +27,10 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { WorkThreadCreated, WorkThreadUpdated } from "@octant/contracts/work-threads";
 import { Schema } from "effect";
-import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
+import {
+  THREAD_MESSAGE_STEERED,
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+} from "../messageQueue/threadMessageSteeredRecord";
 import { readActiveChatTurnIds, readChatContent } from "./chatProjection";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
@@ -116,6 +120,16 @@ export class ThreadSearchProjection implements Projection {
   readonly name = "thread-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat"];
   readonly derived = true as const;
+  readonly aggregateTypes: ReadonlyArray<string> = [
+    "chat-thread",
+    "work-thread",
+    "work-turn",
+    "code-thread",
+    "code-operation",
+    "canvas",
+    THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+    NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
+  ];
   #statements = new WeakMap<SqliteConnection, Statements>();
 
   reset(connection: SqliteConnection): void {
@@ -432,13 +446,13 @@ export class ThreadSearchProjection implements Projection {
         `DELETE FROM thread_search_document WHERE mode = ? AND thread_id = ?`,
       ),
       deleteThreadParts: connection.prepare(
-        `DELETE FROM thread_search_part WHERE doc_key LIKE ? ESCAPE '\\'`,
+        `DELETE FROM thread_search_part WHERE doc_key >= ? AND doc_key < ?`,
       ),
       deleteTurn: connection.prepare(
         `DELETE FROM thread_search_document WHERE mode = ? AND thread_id = ? AND turn_key = ?`,
       ),
       deleteTurnParts: connection.prepare(
-        `DELETE FROM thread_search_part WHERE doc_key LIKE ? ESCAPE '\\'`,
+        `DELETE FROM thread_search_part WHERE doc_key >= ? AND doc_key < ?`,
       ),
       turnKeysOf: connection.prepare(`
         SELECT DISTINCT turn_key FROM thread_search_document
@@ -568,13 +582,15 @@ class SearchIndexWriter {
 
   removeThread(mode: ThreadSearchMode, threadId: string): void {
     this.#statements.deleteThread.run(mode, threadId);
-    this.#statements.deleteThreadParts.run(`${escapeLikePattern(`${mode}:${threadId}:`)}%`);
+    // ASCII ':' (58) -> ';' (59) bounds all doc_keys sharing the `${mode}:${threadId}:` prefix via B-tree range scan.
+    this.#statements.deleteThreadParts.run(`${mode}:${threadId}:`, `${mode}:${threadId};`);
   }
 
   removeTurn(mode: ThreadSearchMode, threadId: string, turnKey: string): void {
     this.#statements.deleteTurn.run(mode, threadId, turnKey);
     this.#statements.deleteTurnParts.run(
-      `${escapeLikePattern(`${mode}:${threadId}:${turnKey}:`)}%`,
+      `${mode}:${threadId}:${turnKey}:`,
+      `${mode}:${threadId}:${turnKey};`,
     );
   }
 

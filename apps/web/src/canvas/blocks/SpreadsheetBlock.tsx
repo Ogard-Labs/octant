@@ -22,6 +22,7 @@ import {
   renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
 } from "@octant/domain";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
   useCallback,
@@ -180,8 +181,20 @@ function rawCellEditorValue(cell: CanvasSpreadsheetCellValue | undefined): strin
   return String(cell);
 }
 
+const SPREADSHEET_VIRTUALIZE_THRESHOLD = 50;
+const SPREADSHEET_ROW_ESTIMATE_PX = 32;
+// Blocks returned by `evaluateCanvasSpreadsheet` inside `commitBlock` are
+// already evaluated; skip redundant formula re-evaluation when the parent
+// echoes that same reference back as `props.block`.
+const evaluatedSpreadsheetBlocks = new WeakSet<CanvasSpreadsheetBlock>();
+
 export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) {
-  const evaluated = useMemo(() => evaluateCanvasSpreadsheet(block), [block]);
+  const evaluated = useMemo(() => {
+    if (evaluatedSpreadsheetBlocks.has(block)) return block;
+    const next = evaluateCanvasSpreadsheet(block);
+    evaluatedSpreadsheetBlocks.add(next);
+    return next;
+  }, [block]);
   const [activeSheetId, setActiveSheetId] = useState<string>(() =>
     String(evaluated.sheets[0]?.sheetId ?? ""),
   );
@@ -193,21 +206,8 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const [formulaDraft, setFormulaDraft] = useState<string | undefined>(undefined);
   const [renamingSheet, setRenamingSheet] = useState<boolean>(false);
   const [sheetNameDraft, setSheetNameDraft] = useState<string>("");
+  const scrollRef = useRef<HTMLDivElement>(null);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
-
-  const focusCell = (rowIdx: number, colIdx: number) => {
-    const address = `${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`;
-    const cellEl = tbodyRef.current?.querySelector<HTMLTableCellElement>(
-      `td[data-cell="${address}"]`,
-    );
-    cellEl?.focus();
-  };
-
-  const selectAndFocus = (rowIdx: number, colIdx: number) => {
-    setSelected({ row: rowIdx, col: colIdx });
-    setFormulaDraft(undefined);
-    focusCell(rowIdx, colIdx);
-  };
 
   const activeSheet =
     evaluated.sheets.find((sheet) => String(sheet.sheetId) === activeSheetId) ??
@@ -222,9 +222,45 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const activeAddress = `${indexToColumnLetters(clampedCol)}${String(clampedRow + 1)}`;
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
 
+  const virtualizeRows = rowCount > SPREADSHEET_VIRTUALIZE_THRESHOLD;
+  const rowVirtualizer = useVirtualizer({
+    count: virtualizeRows ? rowCount : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => SPREADSHEET_ROW_ESTIMATE_PX,
+    overscan: 10,
+    rangeExtractor: (range) => {
+      const indices = defaultRangeExtractor(range);
+      if (clampedRow >= 0 && clampedRow < rowCount && !indices.includes(clampedRow)) {
+        return [...indices, clampedRow].sort((a, b) => a - b);
+      }
+      return indices;
+    },
+  });
+
+  const focusCell = (rowIdx: number, colIdx: number) => {
+    const address = `${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`;
+    const cellEl = tbodyRef.current?.querySelector<HTMLTableCellElement>(
+      `td[data-cell="${address}"]`,
+    );
+    cellEl?.focus();
+  };
+
+  const selectAndFocus = (rowIdx: number, colIdx: number) => {
+    setSelected({ row: rowIdx, col: colIdx });
+    setFormulaDraft(undefined);
+    if (virtualizeRows) {
+      rowVirtualizer.scrollToIndex(rowIdx, { align: "auto" });
+      requestAnimationFrame(() => focusCell(rowIdx, colIdx));
+    } else {
+      focusCell(rowIdx, colIdx);
+    }
+  };
+
   const commitBlock = (nextBlock: CanvasSpreadsheetBlock, coalesceKey?: string) => {
     if (editRuntime === undefined) return;
-    editRuntime.onUpdateBlock(evaluateCanvasSpreadsheet(nextBlock) as CanvasBlock, coalesceKey);
+    const nextEvaluated = evaluateCanvasSpreadsheet(nextBlock);
+    evaluatedSpreadsheetBlocks.add(nextEvaluated);
+    editRuntime.onUpdateBlock(nextEvaluated as CanvasBlock, coalesceKey);
   };
 
   const updateActiveSheet = (
@@ -497,7 +533,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         />
       </div>
 
-      <div className="canvas-spreadsheet__scroll">
+      <div className="canvas-spreadsheet__scroll" ref={scrollRef}>
         <table
           aria-label={`${evaluated.title} — ${activeSheet.name}`}
           className="canvas-spreadsheet__grid"
@@ -516,23 +552,75 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             </tr>
           </thead>
           <tbody ref={tbodyRef} onPaste={handlePaste}>
-            {activeSheet.rows.map((row, rowIdx) => (
-              <SpreadsheetRowView
-                columns={activeSheet.columns}
-                conditionalFormats={activeSheet.conditionalFormats}
-                editable={editable}
-                editingValue={rowIdx === clampedRow && editingCell ? formulaBarValue : undefined}
-                key={row.id}
-                onBeginEdit={onBeginEdit}
-                onCommitEdit={onCommitEditStable}
-                onDraftChange={onDraftChangeStable}
-                onGridKeyDown={onGridKeyDownStable}
-                onSelectCell={onSelectCell}
-                row={row}
-                rowIdx={rowIdx}
-                selectedCol={rowIdx === clampedRow ? clampedCol : undefined}
-              />
-            ))}
+            {(() => {
+              const virtualItems = virtualizeRows ? rowVirtualizer.getVirtualItems() : [];
+              const firstItem = virtualItems[0];
+              const lastItem = virtualItems[virtualItems.length - 1];
+              const colSpan = activeSheet.columns.length + 1;
+              if (virtualizeRows && firstItem !== undefined && lastItem !== undefined) {
+                const afterPx = Math.max(0, rowVirtualizer.getTotalSize() - lastItem.end);
+                return (
+                  <>
+                    {firstItem.start > 0 ? (
+                      <tr aria-hidden="true">
+                        <td
+                          colSpan={colSpan}
+                          style={{ height: `${String(firstItem.start)}px`, padding: 0, border: 0 }}
+                        />
+                      </tr>
+                    ) : null}
+                    {virtualItems.map((item) => {
+                      const row = activeSheet.rows[item.index];
+                      if (row === undefined) return null;
+                      return (
+                        <SpreadsheetRowView
+                          columns={activeSheet.columns}
+                          conditionalFormats={activeSheet.conditionalFormats}
+                          editable={editable}
+                          editingValue={
+                            item.index === clampedRow && editingCell ? formulaBarValue : undefined
+                          }
+                          key={row.id}
+                          onBeginEdit={onBeginEdit}
+                          onCommitEdit={onCommitEditStable}
+                          onDraftChange={onDraftChangeStable}
+                          onGridKeyDown={onGridKeyDownStable}
+                          onSelectCell={onSelectCell}
+                          row={row}
+                          rowIdx={item.index}
+                          selectedCol={item.index === clampedRow ? clampedCol : undefined}
+                        />
+                      );
+                    })}
+                    {afterPx > 0 ? (
+                      <tr aria-hidden="true">
+                        <td
+                          colSpan={colSpan}
+                          style={{ height: `${String(afterPx)}px`, padding: 0, border: 0 }}
+                        />
+                      </tr>
+                    ) : null}
+                  </>
+                );
+              }
+              return activeSheet.rows.map((row, rowIdx) => (
+                <SpreadsheetRowView
+                  columns={activeSheet.columns}
+                  conditionalFormats={activeSheet.conditionalFormats}
+                  editable={editable}
+                  editingValue={rowIdx === clampedRow && editingCell ? formulaBarValue : undefined}
+                  key={row.id}
+                  onBeginEdit={onBeginEdit}
+                  onCommitEdit={onCommitEditStable}
+                  onDraftChange={onDraftChangeStable}
+                  onGridKeyDown={onGridKeyDownStable}
+                  onSelectCell={onSelectCell}
+                  row={row}
+                  rowIdx={rowIdx}
+                  selectedCol={rowIdx === clampedRow ? clampedCol : undefined}
+                />
+              ));
+            })()}
           </tbody>
         </table>
       </div>

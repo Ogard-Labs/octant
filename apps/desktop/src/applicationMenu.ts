@@ -23,10 +23,6 @@ export const VIEW_MENU_COMMANDS = [
 ] as const;
 export type ViewMenuCommand = (typeof VIEW_MENU_COMMANDS)[number];
 
-export function isViewMenuCommand(value: unknown): value is ViewMenuCommand {
-  return VIEW_MENU_COMMANDS.some((command) => command === value);
-}
-
 /**
  * The chords the View menu shows: the sidebar's and the terminal's (Settings ›
  * Keybindings). Environment has none, so the menu names none rather than

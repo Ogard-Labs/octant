@@ -90,10 +90,11 @@ export function hydrateJournalProjection(
 export function* replayAggregateTypesInOrder(
   journal: Pick<Journal, "replayAggregateType">,
   aggregateTypes: ReadonlyArray<string>,
+  initialAfterSequence = 0,
 ): Generator<EventEnvelope, void, undefined> {
   const streams = aggregateTypes.map((aggregateType) => ({
     aggregateType,
-    afterSequence: 0,
+    afterSequence: initialAfterSequence,
     batch: [] as ReadonlyArray<EventEnvelope>,
     index: 0,
     exhausted: false,

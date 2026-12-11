@@ -14,6 +14,7 @@ import type {
   CanvasTagName,
   MediaArtifactTagTarget,
   ProjectId,
+  ProjectOrigin,
   UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -41,6 +42,13 @@ export interface ArtifactLibraryProjectRecord {
   readonly name: string;
   readonly type: "chat" | "work" | "code";
   readonly lifecycle: "active" | "archived";
+  readonly origin?: ProjectOrigin | undefined;
+}
+
+const SCRATCH_PROJECT_LABEL = "No Project";
+
+function isScratchLibraryProject(project: ArtifactLibraryProjectRecord): boolean {
+  return project.type === "work" && project.origin === "scratch";
 }
 
 export interface ArtifactLibraryServiceDependencies {
@@ -161,7 +169,7 @@ export class ArtifactLibraryService {
       all.push({
         canvasId: entry.canvasId as CanvasId,
         projectId: definition.provenance.projectId,
-        projectName: project.name,
+        ...(isScratchLibraryProject(project) ? {} : { projectName: project.name }),
         mode: definition.provenance.mode,
         kind: artifactKindForBlocks(definition.blocks),
         title: definition.title,
@@ -201,7 +209,11 @@ export class ArtifactLibraryService {
       }
       const project = projects.get(String(image.projectId));
       if (project === undefined) continue;
-      allImages.push({ ...image, projectName: project.name, ...tagField });
+      allImages.push({
+        ...image,
+        ...(isScratchLibraryProject(project) ? {} : { projectName: project.name }),
+        ...tagField,
+      });
     }
 
     const allVideos: ArtifactLibraryVideoEntry[] = [];
@@ -219,7 +231,11 @@ export class ArtifactLibraryService {
       }
       const project = projects.get(String(video.projectId));
       if (project === undefined) continue;
-      allVideos.push({ ...video, projectName: project.name, ...tagField });
+      allVideos.push({
+        ...video,
+        ...(isScratchLibraryProject(project) ? {} : { projectName: project.name }),
+        ...tagField,
+      });
     }
 
     const matchedImages = selectImageLibraryEntries(allImages, query);
@@ -251,7 +267,16 @@ export class ArtifactLibraryService {
     const claudePages = foldClaudePublishes(
       (this.#dependencies.claudePublishes?.() ?? []).flatMap((record) => {
         const project = projects.get(String(record.projectId));
-        return project === undefined ? [] : [{ ...record, projectName: project.name }];
+        return project === undefined
+          ? []
+          : [
+              {
+                ...record,
+                projectName: isScratchLibraryProject(project)
+                  ? SCRATCH_PROJECT_LABEL
+                  : project.name,
+              },
+            ];
       }),
       this.#dependencies.claudeAccountName,
     );
@@ -283,6 +308,7 @@ export class ArtifactLibraryService {
       ...(claudeTypes.length === 0 ? {} : { claudeTypes }),
       ...(synced.length === 0 ? {} : { synced }),
       projects: [...projects.values()]
+        .filter((project) => !isScratchLibraryProject(project))
         .map((project) => ({
           projectId: project.id,
           name: project.name,
@@ -318,7 +344,7 @@ export class ArtifactLibraryService {
     return decodeArtifactLibraryEntry({
       canvasId: held.canvasId,
       projectId: definition.provenance.projectId,
-      projectName: project.name,
+      ...(isScratchLibraryProject(project) ? {} : { projectName: project.name }),
       mode: definition.provenance.mode,
       kind: artifactKindForBlocks(definition.blocks),
       title: definition.title,

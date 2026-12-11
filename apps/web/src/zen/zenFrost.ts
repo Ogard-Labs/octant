@@ -1,5 +1,5 @@
 import type { ZenBackgroundFill } from "@octant/contracts/zen";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PhotoSize } from "../theme/appBackdropPhoto";
 import { drawZenGround } from "./zenGroundEffect";
 
@@ -78,6 +78,8 @@ export function useZenFrost(input: {
     readonly size: PhotoSize;
   } | null>(null);
   const [frost, setFrost] = useState<{ readonly src: string; readonly url: string } | null>(null);
+  const renderedSrcRef = useRef<string | undefined>(undefined);
+  renderedSrcRef.current = frost?.src;
 
   useEffect(() => {
     if (src === undefined) return;
@@ -101,35 +103,49 @@ export function useZenFrost(input: {
   useEffect(() => {
     if (picture === null || picture.src !== src || width === 0 || height === 0) return;
     let cancelled = false;
-    // A window being resized reports a size per frame; one frost per frame is
-    // all a person can see.
-    const frame = requestAnimationFrame(() => {
-      const canvas = drawZenFrost(picture.source, picture.size, { width, height }, fill, opacity);
-      if (canvas === null) return;
-      try {
-        canvas.toBlob((blob) => {
-          if (cancelled || blob === null) return;
-          const url = URL.createObjectURL(blob);
-          // Shown only once it can be drawn: swapped in undecoded, each step
-          // of a window resize blinked the panes back to their dense fill.
-          const ready = new Image();
-          ready.src = url;
-          void ready
-            .decode()
-            .catch(() => undefined)
-            .then(() => {
-              if (cancelled) URL.revokeObjectURL(url);
-              else setFrost({ src: picture.src, url });
-            });
-        });
-      } catch {
-        // A picture from another origin taints the canvas. The glass keeps its
-        // dense fill, which needs no picture.
-      }
-    });
+    let frame: number | undefined;
+    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+    const renderFrost = () => {
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        const canvas = drawZenFrost(picture.source, picture.size, { width, height }, fill, opacity);
+        if (canvas === null) return;
+        try {
+          canvas.toBlob((blob) => {
+            if (cancelled || blob === null) return;
+            const url = URL.createObjectURL(blob);
+            // Shown only once it can be drawn: swapped in undecoded, each step
+            // of a window resize blinked the panes back to their dense fill.
+            const ready = new Image();
+            ready.src = url;
+            void ready
+              .decode()
+              .catch(() => undefined)
+              .then(() => {
+                if (cancelled) URL.revokeObjectURL(url);
+                else setFrost({ src: picture.src, url });
+              });
+          });
+        } catch {
+          // A picture from another origin taints the canvas. The glass keeps its
+          // dense fill, which needs no picture.
+        }
+      });
+    };
+    // Initial frost paints on the next frame; subsequent viewport resizes
+    // debounce so window drag does not encode 60 PNGs per second.
+    if (renderedSrcRef.current === picture.src) {
+      debounceTimer = setTimeout(() => {
+        debounceTimer = undefined;
+        renderFrost();
+      }, 120);
+    } else {
+      renderFrost();
+    }
     return () => {
       cancelled = true;
-      cancelAnimationFrame(frame);
+      if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+      if (frame !== undefined) cancelAnimationFrame(frame);
     };
   }, [picture, src, fill, opacity, width, height]);
 

@@ -31,6 +31,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
+import { iterateNdjsonLines } from "./ndjsonStream";
 
 export interface WorkTurnClientOptions {
   readonly baseUrl: string;
@@ -365,18 +366,17 @@ async function* parseWorkTurnStream(
     throw new WorkTurnClientFailure("Work turn stream response is invalid.", 0);
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let buffer = "";
   let lastSequence = afterSequence;
-  const decodeLine = (line: string): WorkTurnStreamFrame => {
-    if (encoder.encode(line).byteLength > MAX_WORK_TURN_STREAM_FRAME_BYTES) {
-      throw new WorkTurnClientFailure("Work turn stream frame is too large.", 0);
-    }
+  const decodeFrame = decodeHostAnswer(WorkTurnStreamFrame);
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_WORK_TURN_STREAM_FRAME_BYTES,
+    onLineTooLarge: () => new WorkTurnClientFailure("Work turn stream frame is too large.", 0),
+  })) {
+    if (line.trim() === "") continue;
     let frame: WorkTurnStreamFrame;
     try {
-      frame = decodeHostAnswer(WorkTurnStreamFrame)(JSON.parse(line));
+      frame = decodeFrame(JSON.parse(line));
     } catch {
       throw new WorkTurnClientFailure("Work turn stream frame is invalid.", 0);
     }
@@ -386,62 +386,8 @@ async function* parseWorkTurnStream(
       throw new WorkTurnClientFailure("Work turn stream cursor is invalid.", 0);
     }
     lastSequence = frame.sequence;
-    return frame;
-  };
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readWorkStreamChunk(reader, signal);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline !== -1) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        if (line.trim() !== "") yield decodeLine(line);
-        newline = buffer.indexOf("\n");
-      }
-      if (encoder.encode(buffer).byteLength > MAX_WORK_TURN_STREAM_FRAME_BYTES) {
-        throw new WorkTurnClientFailure("Work turn stream frame is too large.", 0);
-      }
-    }
-    const trailing = buffer.trim();
-    if (trailing !== "") yield decodeLine(trailing);
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    try {
-      reader.releaseLock();
-    } catch {
-      // Cancellation may already release the reader.
-    }
+    yield frame;
   }
-}
-
-async function readWorkStreamChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reader.cancel().then(() => resolve({ done: true, value: undefined as undefined }), reject);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 // oxlint-disable-next-line require-yield -- the stream fails on first pull and never yields.

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -183,5 +183,39 @@ describe("service policy and bounded logs", () => {
 
     expect(second.entries.map((entry) => entry.event)).toEqual(["second"]);
     expect(second.nextSince).not.toBe(cursor);
+  });
+
+  it("rewrites instead of concatenating when an existing log file lacks a trailing newline", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-partial-newline-logs-"));
+    roots.push(root);
+    const logsDir = join(root, "logs");
+    const logPath = join(logsDir, "service.log");
+    await mkdir(logsDir, { recursive: true, mode: 0o700 });
+    await chmod(logsDir, 0o700);
+    await writeFile(
+      logPath,
+      JSON.stringify({
+        timestamp: "2026-08-10T10:00:00.000Z",
+        level: "info",
+        event: "first",
+        message: "first entry without trailing newline",
+        sequence: 0,
+      }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    await chmod(logPath, 0o600);
+
+    const logs = new BoundedHostLogStore({ path: logPath });
+    await logs.append({
+      timestamp: "2026-08-10T10:00:01.000Z",
+      level: "info",
+      event: "second",
+      message: "second entry",
+    });
+
+    // Reload through a fresh store to prove disk contents parse cleanly into both entries.
+    const reloaded = new BoundedHostLogStore({ path: logPath });
+    const result = await reloaded.read();
+    expect(result.entries.map((entry) => entry.event)).toEqual(["first", "second"]);
   });
 });

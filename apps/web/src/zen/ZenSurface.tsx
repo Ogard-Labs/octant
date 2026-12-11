@@ -700,6 +700,22 @@ export function ZenSurface(props: ZenSurfaceProps) {
     });
   }
 
+  const pendingPreviewRef = useRef<
+    { readonly elementId: string; readonly geometry: ZenGeometry } | undefined
+  >(undefined);
+  const previewFrameRef = useRef<number | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      if (previewFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(previewFrameRef.current);
+      }
+      previewFrameRef.current = undefined;
+      pendingPreviewRef.current = undefined;
+    },
+    [],
+  );
+
   function handlePointerMove(event: PointerEvent<HTMLElement>): void {
     if (interaction === null) return;
     const dx = event.clientX - interaction.startX;
@@ -710,18 +726,37 @@ export function ZenSurface(props: ZenSurfaceProps) {
       interaction.kind === "move"
         ? translateGeometry(interaction.element.geometry, contentDx, contentDy)
         : resizeGeometry(interaction.element.geometry, interaction.edge, contentDx, contentDy);
-    setPreviewGeometry({
+    const nextPreview = {
       elementId: interaction.element.elementId,
       geometry: clampGeometryToBounds(nextGeometry),
+    };
+    pendingPreviewRef.current = nextPreview;
+    if (typeof requestAnimationFrame !== "function") {
+      setPreviewGeometry(nextPreview);
+      return;
+    }
+    if (previewFrameRef.current !== undefined) return;
+    previewFrameRef.current = requestAnimationFrame(() => {
+      previewFrameRef.current = undefined;
+      const latest = pendingPreviewRef.current;
+      if (latest !== undefined) setPreviewGeometry(latest);
     });
   }
 
   function finishPointerInteraction(): void {
     if (interaction === null) return;
-    const geometry =
-      previewGeometry?.elementId === interaction.element.elementId
-        ? previewGeometry.geometry
-        : interaction.element.geometry;
+    if (previewFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(previewFrameRef.current);
+      previewFrameRef.current = undefined;
+    }
+    const latestPreview =
+      pendingPreviewRef.current?.elementId === interaction.element.elementId
+        ? pendingPreviewRef.current
+        : previewGeometry?.elementId === interaction.element.elementId
+          ? previewGeometry
+          : undefined;
+    pendingPreviewRef.current = undefined;
+    const geometry = latestPreview?.geometry ?? interaction.element.geometry;
     const elementId = interaction.element.elementId;
     const completion = props.onUpdateElement({ ...interaction.element, geometry });
     setInteraction(null);
@@ -729,6 +764,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       setPreviewGeometry(undefined);
       return;
     }
+    setPreviewGeometry(latestPreview);
     void completion.finally(() => {
       setPreviewGeometry((current) =>
         current?.elementId === elementId && sameGeometry(current.geometry, geometry)
@@ -847,10 +883,27 @@ export function ZenSurface(props: ZenSurfaceProps) {
     };
     const panes = place();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(place);
+    let frameId: number | undefined;
+    const schedulePlace = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        place();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        place();
+      });
+    };
+    const observer = new ResizeObserver(schedulePlace);
     observer.observe(surface);
     for (const pane of panes) observer.observe(pane);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
   }, [
     glassGround,
     manualPanel,

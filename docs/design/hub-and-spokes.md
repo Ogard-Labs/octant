@@ -1802,11 +1802,12 @@ the check that the new member is the person's own.
     whose New devices list reads every paired computer's alerts.
 
   Partly built: the addresses, the read route, the direct-pairing alert, the
-  alerts in the paired browser, the window and the phone, and the phone push
-  with its setting, and the hub telling its own devices about a member's
-  window it admitted. Not built: the hub telling its own window about a
-  spoke or standby it added. The phone push has run only in tests; a real phone is a
-  maintainer check.
+  alerts in the paired browser, the window (on both the hub and spokes) and the
+  phone, the phone push with its setting, the hub telling its own devices about
+  a member's window it admitted, and the hub alerting its own window and
+  connected devices when a spoke or standby is added (including stand-in
+  handback). The phone push has run only in tests; a real phone is a maintainer
+  check.
 
 - **Confirm new members (optional).** A spoke can turn on a setting that
   holds each new member at status-only until the person confirms it, after

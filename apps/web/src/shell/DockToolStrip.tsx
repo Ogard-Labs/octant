@@ -139,10 +139,27 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
     // targets to sit underneath the bottom-panel and sidebar controls.
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let frameId: number | undefined;
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        measure();
+      });
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(cluster ?? node);
     for (const element of node.querySelectorAll(".dock-tool-strip__tab")) observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
   }, [props.capacity, props.tabs, props.active, measuredCapacity, visible]);
 
   useEffect(() => {

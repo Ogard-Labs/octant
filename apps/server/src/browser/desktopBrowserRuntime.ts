@@ -149,6 +149,8 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
           void this.persistentOwner.release(result.leaseId);
         };
         this.#executionLeases.set(result.leaseId, { contextId, signal, abort });
+        this.#openContexts.add(contextId);
+        this.#wakeEventPoll();
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) {
           await this.persistentOwner.release(result.leaseId);
@@ -177,20 +179,21 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         const owned = this.#executionLeases.get(leaseId);
         owned?.signal.removeEventListener("abort", owned.abort);
         this.#executionLeases.delete(leaseId);
+        if (owned !== undefined) this.#openContexts.delete(owned.contextId);
         return "closed";
       } catch {
         return "unconfirmed";
       }
     },
   };
+  readonly #openContexts = new Set<BrowserContextId>();
   readonly #exitListeners = new Set<(contextIds?: ReadonlyArray<BrowserContextId>) => void>();
-  #eventPoll: ReturnType<typeof setInterval> | undefined;
   readonly #personInputListeners = new Set<(contextId: BrowserContextId) => void>();
-  #personInputPoll: ReturnType<typeof setInterval> | undefined;
   readonly #pairedReclaimedListeners = new Set<(contextId: BrowserContextId) => void>();
-  #pairedReclaimedPoll: ReturnType<typeof setInterval> | undefined;
   readonly #recordingEndedListeners = new Set<BrowserRecordingEndedListener>();
-  #recordingEndedPoll: ReturnType<typeof setInterval> | undefined;
+  #pollTimer: ReturnType<typeof setTimeout> | undefined;
+  #pollInFlight = false;
+  #idlePolls = 0;
 
   constructor(options: DesktopBrowserRuntimeOptions) {
     const url = new URL(options.brokerUrl);
@@ -356,6 +359,8 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         .catch(() => undefined);
     }
     await this.#request("/v1/contexts/create", { contextId, policy, owner }, signal);
+    this.#openContexts.add(contextId);
+    this.#wakeEventPoll();
     return "native-live";
   }
 
@@ -682,6 +687,7 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         throw new DesktopBrowserOwnerUnavailable();
       return;
     }
+    this.#openContexts.delete(contextId);
     await this.#request("/v1/contexts/close", { contextId });
   }
 
@@ -690,88 +696,137 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
     for (const owned of this.#executionLeases.values())
       owned.signal.removeEventListener("abort", owned.abort);
     this.#executionLeases.clear();
+    this.#openContexts.clear();
   }
 
   onProcessExit(listener: (contextIds?: ReadonlyArray<BrowserContextId>) => void): () => void {
     this.#exitListeners.add(listener);
-    this.#eventPoll ??= setInterval(() => void this.#pollGoneContexts(), this.#eventPollIntervalMs);
-    this.#eventPoll.unref?.();
+    this.#ensureEventPoll();
     return () => {
       this.#exitListeners.delete(listener);
-      if (this.#exitListeners.size === 0 && this.#eventPoll !== undefined) {
-        clearInterval(this.#eventPoll);
-        this.#eventPoll = undefined;
-      }
+      this.#stopEventPollIfUnused();
     };
   }
 
   onPersonInput(listener: (contextId: BrowserContextId) => void): () => void {
     this.#personInputListeners.add(listener);
-    this.#personInputPoll ??= setInterval(
-      () => void this.#pollPersonInput(),
-      this.#eventPollIntervalMs,
-    );
-    this.#personInputPoll.unref?.();
+    this.#ensureEventPoll();
     return () => {
       this.#personInputListeners.delete(listener);
-      if (this.#personInputListeners.size === 0 && this.#personInputPoll !== undefined) {
-        clearInterval(this.#personInputPoll);
-        this.#personInputPoll = undefined;
-      }
+      this.#stopEventPollIfUnused();
     };
   }
 
   onPairedControlReclaimed(listener: (contextId: BrowserContextId) => void): () => void {
     this.#pairedReclaimedListeners.add(listener);
-    this.#pairedReclaimedPoll ??= setInterval(
-      () => void this.#pollPairedReclaimed(),
-      this.#eventPollIntervalMs,
-    );
-    this.#pairedReclaimedPoll.unref?.();
+    this.#ensureEventPoll();
     return () => {
       this.#pairedReclaimedListeners.delete(listener);
-      if (this.#pairedReclaimedListeners.size === 0 && this.#pairedReclaimedPoll !== undefined) {
-        clearInterval(this.#pairedReclaimedPoll);
-        this.#pairedReclaimedPoll = undefined;
-      }
+      this.#stopEventPollIfUnused();
     };
   }
 
   onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
     this.#recordingEndedListeners.add(listener);
-    this.#recordingEndedPoll ??= setInterval(
-      () => void this.#pollRecordingEnded(),
-      this.#eventPollIntervalMs,
-    );
-    this.#recordingEndedPoll.unref?.();
+    this.#ensureEventPoll();
     return () => {
       this.#recordingEndedListeners.delete(listener);
-      if (this.#recordingEndedListeners.size === 0 && this.#recordingEndedPoll !== undefined) {
-        clearInterval(this.#recordingEndedPoll);
-        this.#recordingEndedPoll = undefined;
-      }
+      this.#stopEventPollIfUnused();
     };
   }
 
-  async #pollRecordingEnded(): Promise<void> {
+  #hasListeners(): boolean {
+    return (
+      this.#exitListeners.size > 0 ||
+      this.#personInputListeners.size > 0 ||
+      this.#pairedReclaimedListeners.size > 0 ||
+      this.#recordingEndedListeners.size > 0
+    );
+  }
+
+  #ensureEventPoll(): void {
+    if (!this.#hasListeners() || this.#pollTimer !== undefined || this.#pollInFlight) return;
+    this.#scheduleNextPoll();
+  }
+
+  #wakeEventPoll(): void {
+    this.#idlePolls = 0;
+    if (!this.#hasListeners() || this.#pollInFlight) return;
+    if (this.#pollTimer !== undefined) {
+      clearTimeout(this.#pollTimer);
+      this.#pollTimer = undefined;
+    }
+    this.#scheduleNextPoll();
+  }
+
+  #stopEventPollIfUnused(): void {
+    if (this.#hasListeners()) return;
+    if (this.#pollTimer !== undefined) {
+      clearTimeout(this.#pollTimer);
+      this.#pollTimer = undefined;
+    }
+    this.#idlePolls = 0;
+  }
+
+  #scheduleNextPoll(): void {
+    if (!this.#hasListeners() || this.#pollTimer !== undefined) return;
+    // When no browser context is open and the last poll returned nothing, back
+    // off from 250 ms to 30 s so idle hosts do not emit 16 loopback POSTs/sec.
+    const delayMs =
+      this.#openContexts.size > 0 || this.#idlePolls === 0
+        ? this.#eventPollIntervalMs
+        : Math.max(this.#eventPollIntervalMs * 120, 30_000);
+    this.#pollTimer = setTimeout(() => {
+      this.#pollTimer = undefined;
+      void this.#runPollCycle();
+    }, delayMs);
+    this.#pollTimer.unref?.();
+  }
+
+  async #runPollCycle(): Promise<void> {
+    if (this.#pollInFlight || !this.#hasListeners()) return;
+    this.#pollInFlight = true;
+    try {
+      const tasks: Promise<boolean>[] = [];
+      if (this.#exitListeners.size > 0) tasks.push(this.#pollGoneContexts());
+      if (this.#personInputListeners.size > 0) tasks.push(this.#pollPersonInput());
+      if (this.#pairedReclaimedListeners.size > 0) tasks.push(this.#pollPairedReclaimed());
+      if (this.#recordingEndedListeners.size > 0) tasks.push(this.#pollRecordingEnded());
+      const results = await Promise.all(tasks);
+      if (this.#openContexts.size > 0 || results.some(Boolean)) {
+        this.#idlePolls = 0;
+      } else {
+        this.#idlePolls += 1;
+      }
+    } finally {
+      this.#pollInFlight = false;
+      this.#scheduleNextPoll();
+    }
+  }
+
+  async #pollRecordingEnded(): Promise<boolean> {
     try {
       const payload = await this.#request<unknown>("/v1/contexts/recording-ended", {});
       // Each entry is read on its own, so one malformed entry drops only itself.
       const list = Schema.decodeUnknownOption(RecordingEndedList)(payload);
-      if (list._tag === "None") return;
+      if (list._tag === "None" || list.value.ended.length === 0) return false;
+      let delivered = false;
       for (const entry of list.value.ended) {
         const decoded = Schema.decodeUnknownOption(RecordingEndedEntry)(entry);
         if (decoded._tag === "None") continue;
+        delivered = true;
         const { contextId, reason, recordingId } = decoded.value;
         for (const listener of this.#recordingEndedListeners)
           listener(contextId as BrowserContextId, reason, recordingId);
       }
+      return delivered;
     } catch {
       // The broker may be stopping. Ordinary availability checks own recovery.
+      return false;
     }
   }
 
-  async #pollPairedReclaimed(): Promise<void> {
+  async #pollPairedReclaimed(): Promise<boolean> {
     try {
       const payload = await this.#request<unknown>("/v1/contexts/paired-control-reclaimed", {});
       if (
@@ -780,19 +835,23 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         !("contextIds" in payload) ||
         !Array.isArray(payload.contextIds)
       ) {
-        return;
+        return false;
       }
+      let delivered = false;
       for (const contextId of payload.contextIds) {
         if (typeof contextId !== "string" || !CONTEXT_ID_PATTERN.test(contextId)) continue;
+        delivered = true;
         for (const listener of this.#pairedReclaimedListeners)
           listener(contextId as BrowserContextId);
       }
+      return delivered;
     } catch {
       // The broker may be stopping. Ordinary availability checks own recovery.
+      return false;
     }
   }
 
-  async #pollPersonInput(): Promise<void> {
+  async #pollPersonInput(): Promise<boolean> {
     try {
       const payload = await this.#request<unknown>("/v1/contexts/person-input", {});
       if (
@@ -801,18 +860,22 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         !("contextIds" in payload) ||
         !Array.isArray(payload.contextIds)
       ) {
-        return;
+        return false;
       }
+      let delivered = false;
       for (const contextId of payload.contextIds) {
         if (typeof contextId !== "string" || !CONTEXT_ID_PATTERN.test(contextId)) continue;
+        delivered = true;
         for (const listener of this.#personInputListeners) listener(contextId as BrowserContextId);
       }
+      return delivered;
     } catch {
       // The broker may be stopping. Ordinary availability checks own recovery.
+      return false;
     }
   }
 
-  async #pollGoneContexts(): Promise<void> {
+  async #pollGoneContexts(): Promise<boolean> {
     try {
       const payload = await this.#request<unknown>("/v1/contexts/gone", {});
       if (
@@ -821,22 +884,25 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         !("contextIds" in payload) ||
         !Array.isArray(payload.contextIds)
       ) {
-        return;
+        return false;
       }
       const contextIds = payload.contextIds.filter(
         (value): value is BrowserContextId =>
           typeof value === "string" &&
           /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
       );
-      if (contextIds.length === 0) return;
+      if (contextIds.length === 0) return false;
+      for (const contextId of contextIds) this.#openContexts.delete(contextId);
       for (const [leaseId, held] of this.#executionLeases)
         if (contextIds.includes(held.contextId)) {
           held.signal.removeEventListener("abort", held.abort);
           this.#executionLeases.delete(leaseId);
         }
       for (const listener of this.#exitListeners) listener(contextIds);
+      return true;
     } catch {
       // The broker may be stopping. Ordinary availability checks own recovery.
+      return false;
     }
   }
 

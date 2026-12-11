@@ -2,7 +2,7 @@ import { VideoClientContext } from "../video/ThreadVideoClips";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
-import type { HostId } from "@octant/contracts/host";
+import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
@@ -42,7 +42,6 @@ import {
 import type { useContextController } from "../context/useContextController";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
-import type { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
@@ -70,7 +69,15 @@ import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
 import { RoutineOpenContext } from "../transcript/routineOpenContext";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { ThreadCoordinatorMenuItems, threadCoordinatorMenuOffers } from "../projects/ThreadRowMenu";
+import {
+  MenuContent,
+  ThreadCoordinatorMenuItems,
+  threadCoordinatorMenuOffers,
+} from "../projects/ThreadRowMenu";
+import { isScratchProject } from "../projects/scratchProject";
+import { useHostPlatform } from "../platform";
+import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
+import { FolderPlus } from "../ui/icons";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -121,6 +128,7 @@ export interface ThreadPaneContainerProps {
     | "openSelectedProject"
     | "openDraftInProject"
     | "requestMoveToProject"
+    | "requestPromoteScratchProject"
     | "openHome"
     | "openSettings"
     | "openSideChat"
@@ -252,7 +260,11 @@ export interface ThreadPaneContainerProps {
   readonly isNarrow: boolean;
   readonly lastSelectedHealthyHostId?: HostId;
   readonly linearClient: NonNullable<WorkspaceViewProps["linearClient"]>;
-  readonly machineChanges: ReturnType<typeof useMachineChangeFeed>;
+  readonly codeNavigationRevision: number;
+  readonly workNavigationRevision: number;
+  readonly activeModeNavigationRevision: number;
+  readonly pendingRequestSettingsKey: string;
+  readonly pendingRequestWorkspaceKey: string;
   readonly memoryRevision: number;
   readonly navigation: ShellNavigationModel;
   readonly pendingDraftBranch?: string;
@@ -350,7 +362,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     isNarrow,
     lastSelectedHealthyHostId,
     linearClient,
-    machineChanges,
+    codeNavigationRevision,
+    workNavigationRevision,
+    activeModeNavigationRevision,
+    pendingRequestSettingsKey,
+    pendingRequestWorkspaceKey,
     memoryRevision,
     threadsNeedingYou,
     threadsWorking,
@@ -489,8 +505,39 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   );
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
+  const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
   const threadMenuItems = (surface: WorkspaceTab): ReactNode => {
+    if (surface.kind === "work-thread") {
+      const workThread = workNavigation.bootstrap?.threads.find(
+        (candidate) => String(candidate.id) === String(surface.threadId),
+      );
+      const scratchProject =
+        workThread === undefined
+          ? undefined
+          : allProjects.find(
+              (candidate) =>
+                String(candidate.id) === String(workThread.projectId) &&
+                isScratchProject(candidate),
+            );
+      if (scratchProject === undefined || workThread === undefined) return undefined;
+      return (
+        <OctantContextMenuGroup>
+          <OctantContextMenuItem
+            className="thread-row-context-menu__item"
+            label="Turn into project…"
+            onClick={() =>
+              actions.requestPromoteScratchProject({
+                projectId: scratchProject.id,
+                threadTitle: workThread.title,
+              })
+            }
+          >
+            <MenuContent icon={FolderPlus}>Turn into project…</MenuContent>
+          </OctantContextMenuItem>
+        </OctantContextMenuGroup>
+      );
+    }
     if (surface.kind !== "code-overview") return undefined;
     const row = navigation.codeProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
@@ -585,6 +632,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     chatClient,
     computerUseClient,
     contextClient,
+    desktopPaneClient,
     extensionClient,
     folderBrowseClient,
     followUpSuggestionClient,
@@ -621,20 +669,20 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         : {
             pendingRequestClient,
             answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
-            feedRevision: machineChanges.codeNavigation,
+            feedRevision: codeNavigationRevision,
             modes: ["code"],
-            settings,
-            workspace,
+            settings: pendingRequestSettingsKey,
+            workspace: pendingRequestWorkspaceKey,
           },
     [
       chatClient,
       codeClient,
-      machineChanges.codeNavigation,
+      codeNavigationRevision,
       pendingRequestClient,
-      settings,
+      pendingRequestSettingsKey,
+      pendingRequestWorkspaceKey,
       workRequestClient,
       workTurnClient,
-      workspace,
     ],
   );
   // A draft only: the quote lands in a clean composer in the same Project and
@@ -642,13 +690,20 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const startThreadFromSelection = (request: SelectionThreadRequest) => {
     const project = allProjects.find((candidate) => candidate.id === request.projectId);
     if (project === undefined || project.lifecycle !== "active") return;
+    const targetProjectId = isScratchProject(project) ? undefined : request.projectId;
     void afterDraftKept(resetNewTaskDraft(request.mode), () => {
       closeWorkspaceReaders();
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
       setPendingDraftPrompt(request.prompt);
-      setDraftProjectSelection((current) => ({ ...current, [request.mode]: request.projectId }));
-      void openDraftThread(request.mode, request.projectId);
+      setDraftProjectSelection((current) => {
+        if (targetProjectId === undefined) {
+          const { [request.mode]: _drop, ...rest } = current;
+          return rest;
+        }
+        return { ...current, [request.mode]: targetProjectId };
+      });
+      void openDraftThread(request.mode, targetProjectId);
     });
   };
   return (
@@ -763,6 +818,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       void openDraftInProject(projectId, options)
                     }
                     onRequestMoveToProject={actions.requestMoveToProject}
+                    onRequestPromoteScratchProject={actions.requestPromoteScratchProject}
                     {...(props.draftStartFrom === undefined
                       ? {}
                       : { draftStartFrom: props.draftStartFrom })}
@@ -894,8 +950,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     workThreads={workNavigation.bootstrap?.threads ?? []}
                     onWorkThreadUpdated={workNavigation.applyThread}
                     workTurnClient={workTurnClient}
-                    workChangeRevision={machineChanges.workNavigation}
-                    sideTaskNavigationRevision={machineChanges[`${activeMode}Navigation`]}
+                    workChangeRevision={workNavigationRevision}
+                    sideTaskNavigationRevision={activeModeNavigationRevision}
                     workRequestClient={workRequestClient}
                     workOverviewClient={workOverviewClient}
                     workResearchClient={workResearchClient}
@@ -919,6 +975,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       setUsageOpen(true);
                     }}
                     browserAutomationClient={browserAutomationClient}
+                    {...(desktopPaneClient === undefined ? {} : { desktopPaneClient })}
                     computerUseClient={computerUseClient}
                     onComputerUseSessionChange={onComputerUseSessionChange}
                     isNarrow={isNarrow}
@@ -1082,7 +1139,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     waitingThreadIds={needsPersonThreadIds}
                     showProviderIcons={settings.showThreadProviderIcons}
                     environmentNames={environmentNames}
-                    {...(activeProject === undefined
+                    {...(activeProject === undefined || isScratchProject(activeProject)
                       ? {}
                       : { draftProjectName: activeProject.name })}
                     {...(pendingDraftBranch === undefined
@@ -1159,6 +1216,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     {...(settings.defaultFolder === undefined
                       ? {}
                       : { defaultFolder: settings.defaultFolder })}
+                    workScratchFolders={
+                      hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID)
+                    }
                     codeDefaultFolderThreads={
                       codeController.bootstrap?.settings.requireGitRepository !== true
                     }

@@ -2,14 +2,14 @@ import { StreamRepliesContext } from "./streamReplies";
 import type { ChatMessagePart } from "@octant/contracts/chat";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ChevronRight } from "../ui/icons";
-import { useContext, useMemo, type ToggleEvent } from "react";
+import { memo, useContext, useMemo, type ToggleEvent } from "react";
 import { ChatRichText } from "../chat/ChatRichText";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { SelectionThreadSurface } from "./SelectionThread";
 import { useEvenReveal } from "./useEvenReveal";
 
 /** The same assistant prose and inline disclosures in Chat, Work, and Code. */
-export function AssistantMessageBody(props: {
+export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
   readonly body: string;
   readonly streaming?: boolean;
 }) {
@@ -37,7 +37,7 @@ export function AssistantMessageBody(props: {
       </div>
     </SelectionThreadSurface>
   );
-}
+});
 
 function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
   const part = props.part;

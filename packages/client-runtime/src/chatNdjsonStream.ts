@@ -4,12 +4,7 @@ import {
   type ChatThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
-
-const utf8Encoder = new TextEncoder();
-
-function utf8ByteLength(value: string): number {
-  return utf8Encoder.encode(value).byteLength;
-}
+import { iterateNdjsonLines } from "./ndjsonStream";
 
 export class ChatNdjsonFailure extends Error {
   readonly category: "unavailable" | "invalid";
@@ -32,126 +27,32 @@ export async function* iterateChatEventNdjson(
   signal: AbortSignal,
 ): AsyncGenerator<ChatEventFrame> {
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let bufferByteLength = 0;
   let lastSequence = afterSequence;
-  const releaseReader = async () => {
+  const decodeFrame = decodeHostAnswer(ChatEventFrame);
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_CHAT_NDJSON_LINE_BYTES,
+    onLineTooLarge: malformedNdjson,
+  })) {
+    if (line.length === 0) continue;
+    let frame: ChatEventFrame;
     try {
-      await reader.cancel();
+      frame = decodeFrame(JSON.parse(line));
     } catch {
-      // Ignore cancellation races while tearing down the stream.
+      throw malformedNdjson();
     }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore double-release while tearing down the stream.
+    if (String(frame.threadId) !== String(threadId)) {
+      throw malformedNdjson();
     }
-  };
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      const decodedChunk = decoder.decode(next.value, { stream: true });
-      buffer += decodedChunk;
-      bufferByteLength += utf8ByteLength(decodedChunk);
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        bufferByteLength -= utf8ByteLength(line) + 1;
-        if (line.length > 0) {
-          const decoded = decodeReplayLine(
-            line,
-            threadId,
-            () => lastSequence,
-            (value) => {
-              lastSequence = value;
-            },
-          );
-          yield decoded;
-        }
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (bufferByteLength > MAX_CHAT_NDJSON_LINE_BYTES) {
-        throw malformedNdjson();
-      }
+    // Sequences are journal-wide global sequences, so per-thread frames are
+    // legitimately sparse whenever other aggregates append events in between.
+    // Only regressions and duplicates indicate a malformed replay.
+    if (frame.sequence <= lastSequence) {
+      throw malformedNdjson();
     }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) {
-      const decoded = decodeReplayLine(
-        trailing,
-        threadId,
-        () => lastSequence,
-        (value) => {
-          lastSequence = value;
-        },
-      );
-      yield decoded;
-    }
-  } finally {
-    await releaseReader();
+    lastSequence = frame.sequence;
+    yield frame;
   }
-}
-
-async function readStreamChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-    const onAbort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reader.cancel().then(
-        () => resolve({ done: true, value: undefined as undefined }),
-        (error) => reject(error),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
-function decodeReplayLine(
-  line: string,
-  threadId: ChatThreadId,
-  readLastSequence: () => number,
-  writeLastSequence: (value: number) => void,
-): ChatEventFrame {
-  if (utf8ByteLength(line) > MAX_CHAT_NDJSON_LINE_BYTES) {
-    throw malformedNdjson();
-  }
-  let frame: ChatEventFrame;
-  try {
-    frame = decodeHostAnswer(ChatEventFrame)(JSON.parse(line));
-  } catch {
-    throw malformedNdjson();
-  }
-  if (String(frame.threadId) !== String(threadId)) {
-    throw malformedNdjson();
-  }
-  // Sequences are journal-wide global sequences, so per-thread frames are
-  // legitimately sparse whenever other aggregates append events in between.
-  // Only regressions and duplicates indicate a malformed replay.
-  if (frame.sequence <= readLastSequence()) {
-    throw malformedNdjson();
-  }
-  writeLastSequence(frame.sequence);
-  return frame;
 }
 
 function malformedNdjson(): ChatNdjsonFailure {

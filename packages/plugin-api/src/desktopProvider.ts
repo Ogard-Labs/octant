@@ -17,6 +17,7 @@ import type {
   DesktopHostTag,
   DesktopInputEvent,
   DesktopLeaseId,
+  DesktopNetworkPosture,
   DesktopPlacementId,
   DesktopProviderId,
   DesktopProviderLocality,
@@ -293,6 +294,12 @@ export interface DesktopLaunchRequest {
   /** A program name the host resolves on the desktop's own search path, never a path. */
   readonly program: string;
   readonly args: ReadonlyArray<string>;
+  /**
+   * Network posture requested by the recipe. Absent or `"none"` keeps the
+   * capsule completely offline; `"allow"` attaches the host's filtered egress
+   * proxy while keeping the capsule's private network namespace.
+   */
+  readonly network?: DesktopNetworkPosture;
   readonly output: (chunk: Uint8Array) => void;
   readonly signal: AbortSignal;
 }
@@ -378,7 +385,7 @@ export interface DesktopHttpsCredential {
 }
 
 export interface DesktopHttpsRequest {
-  readonly method: "GET" | "POST" | "PUT" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string | Uint8Array;
