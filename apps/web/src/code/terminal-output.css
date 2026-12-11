@@ -6,16 +6,16 @@
   flex: none;
   margin: 0;
   padding: 0 var(--oct-space-4) var(--oct-space-1);
-  background: var(--octant-workspace);
+  background: var(--octant-terminal-well);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 
-/* Under Glass, the same grey plate as the terminal's cells and leave hint. */
+/* Under Glass, the same lifted plate as the terminal's cells and leave hint. */
 html:not([data-octant-reduced-transparency="true"])
   .shell--material-translucent
   .terminal-link-notice {
-  background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-strong) 12%);
+  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
 }
 
 /* The terminal's find bar floats over the output's top right corner, above

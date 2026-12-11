@@ -206,4 +206,22 @@ describe("which live tools the dock may offer", () => {
       isDockToolLaunchable("navigator", { ...base, hasNavigator: true, serverWork: true }),
     ).toBe(true);
   });
+
+  it("never lists Files in a Chat launcher and keeps it open only while a cited file was opened", () => {
+    const chatBase = {
+      hasPlanArtifact: false,
+      hasDelivery: false,
+      hasCanvasDocument: false,
+      hasWrittenDocument: false,
+      hasAppleSimulator: false,
+      hasChildRuns: false,
+      addAgentInvoked: false,
+      hasExistingThread: true,
+      chatMode: true,
+    } as const;
+    expect(isDockToolLaunchable("files", chatBase)).toBe(false);
+    expect(isDockToolLaunchable("files", { ...chatBase, hasCitedFile: true })).toBe(false);
+    expect(isDockToolStillOpenable("files", chatBase)).toBe(false);
+    expect(isDockToolStillOpenable("files", { ...chatBase, hasCitedFile: true })).toBe(true);
+  });
 });

@@ -3387,4 +3387,71 @@ describe("desktop lease service spend cap for billed desktops", () => {
       ],
     });
   });
+
+  it("supports Work-mode leasing end to end while refusing Plan, cross-thread/cross-mode access, and cleaning up on archive", async () => {
+    const workDir = realpathSync(mkdtempSync(join(tmpdir(), "octant-work-desktop-")));
+    try {
+      const artifact = join(workDir, "report.txt");
+      writeFileSync(artifact, "work-artifact-ok\n");
+      const fake = createFakeDesktopProvider({ id: "work-desktop" });
+      const { service, state } = host({ providers: [fake] });
+      const workOwnerA = { mode: "work" as const, threadId: threadA };
+      const workOwnerB = { mode: "work" as const, threadId: threadB };
+      state.recipes.set(threadA, recipeFor("work-desktop"));
+      state.recipes.set(threadB, recipeFor("work-desktop"));
+      state.roots.set(threadA, workDir);
+      state.threads.set(threadA, { active: true, executionPolicy: "approval-gated" });
+      state.threads.set(threadB, { active: true, executionPolicy: "plan" });
+
+      // Plan mode refuses Work acquiring a desktop before any provider call.
+      await expect(
+        service.acquire({ owner: workOwnerB, actor: person, scopeId: "win-1" }),
+      ).resolves.toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      expect(fake.backend.calls()).not.toContain("acquire");
+
+      // Active Work thread acquires a desktop and transfers a file from its Work folder.
+      const started = await service.acquire({ owner: workOwnerA, actor: person, scopeId: "win-1" });
+      expect(started).toMatchObject({ status: "acquired", lease: { owner: workOwnerA } });
+      if (started.status !== "acquired") throw new Error("expected acquired");
+      const leaseId = started.lease.leaseId;
+
+      const transfer = await service.transfer({
+        owner: workOwnerA,
+        actor: agentOf(threadA),
+        leaseId,
+        path: "report.txt",
+        turn: { executionPolicy: "approval-gated", externalContentIngested: false },
+        confirm: async () => "approved",
+      });
+      expect(transfer).toMatchObject({ status: "delivered", artifact: { name: "report.txt" } });
+
+      // Another Work thread or a Code thread naming the same threadId is refused.
+      await expect(
+        service.control({
+          owner: workOwnerB,
+          actor: agentOf(threadB),
+          leaseId,
+          command: { operation: "apps" },
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
+      await expect(
+        service.control({
+          owner: code(threadA),
+          actor: agentOf(threadA),
+          leaseId,
+          command: { operation: "apps" },
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
+
+      // Archiving the Work thread cleans up and verifies teardown on sweep.
+      state.threads.set(threadA, { active: false, executionPolicy: "approval-gated" });
+      await service.sweep();
+      expect(fake.backend.desktops()).toEqual([]);
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
 });

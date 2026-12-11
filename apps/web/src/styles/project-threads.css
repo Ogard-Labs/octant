@@ -349,14 +349,16 @@
   background: var(--oct-wash-pressed);
 }
 
-/* Selected has one look across the sidebar, on a thread, a destination and a
-   Project row alike: the neutral selected wash, a hairline edge, the small
-   corner and the strong ink (maintainer decision, 2026-12-07). Three looks for
-   one state read as three different states. */
+/* Selected has one borderless look across the sidebar, shared by threads,
+   destinations, Project rows, and rail faces. */
 .project-row[data-active="true"] {
   background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+}
+
+.project-row[data-active="true"] .project-row__copy > span {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .project-row__select {

@@ -667,6 +667,9 @@ export function createManagedSimulatorHelpers(
         };
       }
       if (request.op === "key") return native.send(simulatorId, request, timeoutMs, cancelled);
+      if (request.op === "describe-ui") {
+        return native.send(simulatorId, request, timeoutMs, cancelled);
+      }
       if (request.op === "text") return typeText(simulatorId, request.text, timeoutMs, cancelled);
       if (request.op === "repair-input") return repairInput(simulatorId, timeoutMs, cancelled);
       if (request.op === "orientation") return readOrientation(simulatorId, timeoutMs, cancelled);

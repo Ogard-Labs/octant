@@ -65,6 +65,7 @@ import type { CodeWiring } from "./code";
 import type { WorkWiring } from "./work";
 import type { ContextWiring } from "./context";
 import type { HarnessStateWiring } from "./harnessState";
+import { CitedHostContentStore } from "../fileImagePreview";
 import { createServerWorkFileListing } from "../serverProjects/serverWorkFiles";
 
 export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence"> &
@@ -98,7 +99,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   }> &
   Pick<ContextWiring, "windowCanOpenThread"> &
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
-  Pick<FoundationsWiring, "workArtifactProjection" | "workTurnProjection">;
+  Pick<FoundationsWiring, "resolveThreadStrict" | "workArtifactProjection" | "workTurnProjection">;
 
 export function wireWorkFiles(deps: WorkFilesDependencies) {
   const {
@@ -194,11 +195,17 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     pathsWrittenByTurns: (projectId) =>
       workTurnProjection.listForProject(projectId).flatMap((turn) => turn.wroteFiles?.paths ?? []),
   });
+  const workCitedHostContent = new CitedHostContentStore();
+  onWindowRevoked((windowId) => workCitedHostContent.revokeWindow(windowId));
   const workFileListingRoutes = createWorkFileListingRouteHandler({
     service: workFileListingService,
     persistence,
     projects: projectService,
     windowAuthorityStore,
+    readThread: (threadId) => workThreadProjection.read(threadId),
+    previewRefs: workFilePreviewRefs,
+    resolveStrict: deps.resolveThreadStrict,
+    citedHostContent: workCitedHostContent,
     ...(deps.projectTerminals === undefined ? {} : { projectTerminals: deps.projectTerminals }),
     server: createServerWorkFileListing({
       store: serverProjectStore,

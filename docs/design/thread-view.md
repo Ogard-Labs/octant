@@ -259,7 +259,8 @@ time at the right of the buttons, a clock time today and the date and time
 older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
 moves nothing: the thread's last reply keeps it visible at rest, an older reply
-shows it on hover or keyboard focus, and touch and increased contrast always
+fades it up gently on hover or keyboard focus (with no motion under reduced
+motion), and touch and increased contrast always
 show it (the phone keeps it to the last reply; see [Message actions](#message-actions)). A reply still working has no row. A failed or interrupted reply shows
 its time (its last update, or its start when none is journaled yet). Fork also
 stays in a turn's "…" menu. The turn header above the reply keeps only the
@@ -288,11 +289,22 @@ sits below it. The find bar sits just below the top fade so it is never dimmed;
 the fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
 `bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
-above it than the reply before it. A reply (`turn-agent`) is bare prose at the
+above it than the reply before it. Unambiguous inline prompt tokens in a sent
+message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
+inline spans (`--oct-accent-tint` for commands and file mentions,
+`--oct-skill-tint` for skills; neutral fill under Mono) while keeping the
+journal text verbatim and leaving URLs, Unix paths, email addresses, and
+currency amounts as plain text. A reply (`turn-agent`) is bare prose at the
 transcript size, its paragraphs and list items on the 1.55 reading leading in
 whole pixels (22px at the default Medium size) and its table cells on a 20px
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
-produced is boxed. Over the application ground, the conversation supplies one quiet,
+produced is boxed, and expanded tool-call disclosures stay borderless along a
+left hairline guide rather than stacking grey boxes inside the transcript. In
+Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+file-type glyph beside each path (matching the Files explorer hues under Colour
+and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
+header actions (**Undo** when the turn's checkout checkpoint can be restored,
+confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
 continuous reading veil: the sheet colour at 94%, so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
@@ -1218,7 +1230,7 @@ applies in every composer of Chat, Work and Code, the start screens and an
 agent's own composer, and to no other field. An Enter that commits an input
 method's text never sends, and an open typeahead menu takes Enter first, under
 every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
-(Ctrl+Shift+Enter): the Code start composer starts and stays on it, and Work
+(Ctrl+Shift+Enter): the Chat, Work and Code start composers start and stay on it, and Work
 and Code threads send one message the opposite way to While a turn runs
 (maintainer decisions, 2026-12-07). The other send is **Send the other way** in
 Settings › Keybindings; a chord the person records there is used as recorded
@@ -1463,21 +1475,20 @@ title is made from them.
 
 ### Start and stay, and one prompt on several models
 
-On the Code start composer, the other send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends;
-[Composer behavior](#composer-behavior)) starts the thread and stays: the
-thread is created and its first turn started in the background, the window does
-not open it, and the composer is the next draft at once, keeping its Project,
-workspace and base branch, with a fresh branch name (maintainer decision,
-2026-11-26). Starts the composer stays on run one after another, and each
-adds its outcome to the list under the composer, with **Open** once the window
-lists the thread; a start that created nothing puts the prompt and its files
-back, while a thread that exists keeps its prompt in its own draft. A refused
-coordinator start does not open the thread either. Only the window's own Code
-start screen offers this (and several models, below), because only its create
-path can start a thread without opening it, on a named model; the paired
-to-do draft does not. The Chat and Work start composers do not start and stay
-yet: their create path opens the new thread and resets the draft as part of
-creating it, so ⌘↩ there sends as Enter does.
+On the Chat, Work and Code start composers, the other send (⌘↩, or ⌘⇧↩ whenever
+⌘↩ sends; [Composer behavior](#composer-behavior)) starts the thread and stays:
+the thread is created and its first turn started in the background, the window
+does not open it, and the composer is the next draft at once, keeping its
+Project (and, in Work, its working folder; in Code, its workspace and base
+branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
+composer stays on run one after another, and each adds its outcome to the list
+above the composer, with **Open** once the window lists the thread; a start
+that created nothing puts the prompt and its files back while the next draft has
+not begun, while a thread that exists keeps its prompt in its own draft. A
+refused coordinator start does not open the thread either. Only the window's own
+Chat, Work and Code start screens offer this (and several models in Code,
+below), because only their create paths start a thread without opening it; the
+paired to-do draft does not.
 
 Shift-click (or Shift+Enter or Shift+Space on a focused row) in the Code
 start composer's model picker adds a model beside the chosen one, up to four

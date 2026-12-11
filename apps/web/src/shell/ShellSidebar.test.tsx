@@ -562,30 +562,35 @@ describe("ShellSidebar", () => {
     );
 
     const chrome = container.querySelector(".sidebar__head");
-    const search = screen.getByRole("combobox", { name: "Search threads" });
+    const searchToggle = screen.getByRole("button", { name: "Search threads" });
     const create = bandButton("New chat");
-    expect(chrome).toContainElement(search);
+    expect(chrome).toContainElement(searchToggle);
     expect(chrome).toContainElement(create);
+    expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
+    // Clicking the Search toggle expands the inline search row directly under the mode row.
+    fireEvent.click(searchToggle);
+    const search = screen.getByRole("combobox", { name: "Search threads" });
+    expect(chrome).toContainElement(search);
     expect(container.querySelector(".sidebar-search__icon")).toHaveAttribute("width", "16");
     // The header's button is the list's one New chat control: no row repeats it.
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its
-    // own glyph. The list hands it up into the head's second row, so the list
+    // own glyph. The list hands it up into the head's scope row, so the list
     // itself starts with its rows.
     const listView = screen.getByRole("button", { name: "Thread list view" });
     expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
     const [first, second] = [...container.querySelectorAll<HTMLElement>(".sidebar__head-row")];
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
     expect(first).toContainElement(search);
-    expect(first).toContainElement(create);
     expect(second).toContainElement(listView);
-    // The mode switch heads the list on its own row, above the search, and
-    // chooses the mode; Tab reaches it first.
+    // Row 1 pairs the mode switch on the left with Search and New chat on the right.
     const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
     const modeRow = container.querySelector(".sidebar__head-mode");
     expect(modeRow).toContainElement(modeSwitch);
+    expect(modeRow).toContainElement(searchToggle);
+    expect(modeRow).toContainElement(create);
     expect(chrome?.firstElementChild).toBe(modeRow);
     expect(first).not.toContainElement(modeSwitch);
     expect(second).not.toContainElement(modeSwitch);
@@ -649,20 +654,25 @@ describe("ShellSidebar", () => {
     expect(screen.getByRole("button", { name: "Board" })).toBeVisible();
   });
 
-  it("always shows the thread search at the head, whatever the stored presentation says", () => {
+  it("tucks thread search behind its header toggle at rest and expands inline on demand", async () => {
+    const user = userEvent.setup();
     const sidebar = (settings: ShellSettings) => (
       <SearchingSidebar search={vi.fn(async () => NO_HITS)} settings={settings} />
     );
     const { rerender } = render(sidebar(defaultShellSettings()));
-    // The field is the head's first control; no icon opens or closes it.
-    expect(screen.getByRole("combobox", { name: "Search threads" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
-    // The setting that once chose between an icon and a field is stored still
-    // and read no more.
+    const toggle = screen.getByRole("button", { name: "Search threads" });
+    expect(toggle).toBeVisible();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
+    // The legacy presentation setting stays stored and unread.
     for (const sidebarSearchPresentation of ["icon", "field"] as const) {
       rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation }));
-      expect(screen.getByRole("combobox", { name: "Search threads" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Search threads" })).toBeVisible();
     }
+    await user.click(toggle);
+    const field = screen.getByRole("combobox", { name: "Search threads" });
+    expect(field).toBeVisible();
+    expect(field).toHaveFocus();
   });
 
   describe("thread search", () => {
@@ -672,12 +682,18 @@ describe("ShellSidebar", () => {
       await import("./SidebarSearchResultsList");
     });
 
+    async function openSearchField(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "Search threads" }));
+      return screen.getByRole("combobox", { name: "Search threads" });
+    }
+
     it("narrows by title at once and adds message matches after a pause", async () => {
       const user = userEvent.setup();
       const search = vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }));
       render(<SearchingSidebar search={search} />);
 
-      await user.type(screen.getByRole("combobox", { name: "Search threads" }), "plan");
+      const field = await openSearchField(user);
+      await user.type(field, "plan");
       // The title match needs no answer from the host, and the list it stands
       // in for is kept but not shown.
       expect(await screen.findByRole("option", { name: /Release plan/ })).toBeVisible();
@@ -701,7 +717,7 @@ describe("ShellSidebar", () => {
           }),
       );
       render(<SearchingSidebar search={search} />);
-      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const field = await openSearchField(user);
 
       await user.type(field, "pl");
       await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
@@ -721,7 +737,7 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }))}
         />,
       );
-      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const field = await openSearchField(user);
       await user.type(field, "plan");
       const budget = await screen.findByRole("option", { name: /Budget review/ });
       const release = screen.getByRole("option", { name: /Release plan/ });
@@ -750,7 +766,7 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => NO_HITS)}
         />,
       );
-      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const field = await openSearchField(user);
 
       await user.type(field, "plan{Enter}");
       expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Release plan" }));
@@ -762,7 +778,7 @@ describe("ShellSidebar", () => {
       expect(await screen.findByText("No threads match")).toBeVisible();
     });
 
-    it("marks the field in use while it holds text and until it is empty and left, and leaves the row under it as it is", async () => {
+    it("expands on toggle, stays open while holding text, and collapses when cleared and dismissed", async () => {
       const user = userEvent.setup();
       const { container } = render(
         <SearchingSidebar
@@ -783,71 +799,57 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => NO_HITS)}
         />,
       );
-      const row = container.querySelector(".sidebar__head-row");
-      const field = screen.getByRole("combobox", { name: "Search threads" });
-      // The list's own control stands in the head's second row, which the
+      // The list's own control stands in the head's scope row, which the
       // search never takes.
       const view = screen.getByRole("button", { name: "Thread list view" });
-      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(view).toBeVisible();
+
+      const field = await openSearchField(user);
+      const row = container.querySelector('.sidebar__head-row[data-search-open="true"]');
+      expect(row).not.toBeNull();
       expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
 
       await user.type(field, "plan");
-      expect(row).toHaveAttribute("data-search-open", "true");
       expect(view).toBeVisible();
       expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 
-      // Cleared, the field keeps the keyboard and stays in use; left empty,
-      // it is at rest again.
+      // Cleared, the field keeps the keyboard and stays open; pressing Escape
+      // on the empty field collapses it back into the header toggle.
       await user.click(screen.getByRole("button", { name: "Clear search" }));
       expect(field).toHaveFocus();
-      expect(row).toHaveAttribute("data-search-open", "true");
       await user.keyboard("{Escape}");
-      expect(field).not.toHaveFocus();
-      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(view).toBeVisible();
     });
 
-    it("lets Tab pass the search at rest on to New chat and the list's view control", async () => {
+    it("lets Tab pass the collapsed search toggle cleanly to New chat and the list's view control", async () => {
       const user = userEvent.setup();
-      const { container } = render(
+      render(
         <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
       );
-      const row = container.querySelector(".sidebar__head-row");
-      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const toggle = screen.getByRole("button", { name: "Search threads" });
       const view = screen.getByRole("button", { name: "Thread list view" });
 
-      // Focus that arrives without a press, a key or typing leaves the row at rest.
-      field.focus();
-      expect(row).toHaveAttribute("data-search-open", "false");
+      toggle.focus();
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(view).toBeVisible();
       await user.tab();
       expect(bandButton("New chat")).toHaveFocus();
       await user.tab();
       expect(view).toHaveFocus();
-      await user.tab({ shift: true });
-      await user.tab({ shift: true });
-      expect(field).toHaveFocus();
-      expect(row).toHaveAttribute("data-search-open", "false");
-
-      // Typing in it is using it.
-      await user.keyboard("p");
-      expect(row).toHaveAttribute("data-search-open", "true");
     });
 
-    it("opens the head's field on a press or the thread-search key", async () => {
+    it("opens the head's field on toggle click or the thread-search key", async () => {
       const user = userEvent.setup();
-      const { container, rerender } = render(
+      const { rerender } = render(
         <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
       );
-      const row = container.querySelector(".sidebar__head-row");
-      const field = screen.getByRole("combobox", { name: "Search threads" });
 
-      await user.click(field);
+      const field = await openSearchField(user);
       expect(field).toHaveValue("");
-      expect(row).toHaveAttribute("data-search-open", "true");
       await user.keyboard("{Escape}");
-      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
 
       rerender(
         <SearchingSidebar
@@ -856,8 +858,8 @@ describe("ShellSidebar", () => {
           search={vi.fn(async () => NO_HITS)}
         />,
       );
-      expect(field).toHaveFocus();
-      expect(row).toHaveAttribute("data-search-open", "true");
+      const reopened = screen.getByRole("combobox", { name: "Search threads" });
+      expect(reopened).toHaveFocus();
     });
 
     it("gives the row back when the open field is taken away while it has the keyboard", async () => {
@@ -869,27 +871,21 @@ describe("ShellSidebar", () => {
           searchShown={searchShown}
         />
       );
-      const { container, rerender } = render(sidebar(true));
-      await user.click(screen.getByRole("combobox", { name: "Search threads" }));
-      expect(container.querySelector(".sidebar__head-row")).toHaveAttribute(
-        "data-search-open",
-        "true",
-      );
+      const { rerender } = render(sidebar(true));
+      await openSearchField(user);
+      expect(screen.getByRole("combobox", { name: "Search threads" })).toBeVisible();
 
       // Removed while focused, the field fires no blur.
       rerender(sidebar(false));
       rerender(sidebar(true));
-      expect(container.querySelector(".sidebar__head-row")).toHaveAttribute(
-        "data-search-open",
-        "false",
-      );
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Thread list view" })).toBeVisible();
     });
 
-    it("clears on the first Escape and leaves the field on the second", async () => {
+    it("clears on the first Escape and collapses the field on the second", async () => {
       const user = userEvent.setup();
       render(<SearchingSidebar search={vi.fn(async () => NO_HITS)} />);
-      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const field = await openSearchField(user);
 
       await user.type(field, "plan");
       await user.keyboard("{Escape}");
@@ -898,7 +894,19 @@ describe("ShellSidebar", () => {
       expect(screen.getByText("Project navigation")).toBeVisible();
 
       await user.keyboard("{Escape}");
-      expect(field).not.toHaveFocus();
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
+    });
+
+    it("collapses an empty focused search field when its header toggle is clicked again", async () => {
+      const user = userEvent.setup();
+      render(<SearchingSidebar search={vi.fn(async () => NO_HITS)} />);
+      const toggle = screen.getByRole("button", { name: "Search threads" });
+      await user.click(toggle);
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      expect(field).toHaveFocus();
+
+      await user.click(toggle);
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
     });
 
     it("says so when message search is unavailable", async () => {
@@ -911,7 +919,8 @@ describe("ShellSidebar", () => {
         />,
       );
 
-      await user.type(screen.getByRole("combobox", { name: "Search threads" }), "plan");
+      const field = await openSearchField(user);
+      await user.type(field, "plan");
 
       expect(await screen.findByText("Message search is unavailable.")).toBeVisible();
       expect(screen.getByRole("option", { name: /Release plan/ })).toBeVisible();
@@ -922,11 +931,10 @@ describe("ShellSidebar", () => {
         <SearchingSidebar focusRequest={focusRequest} search={vi.fn(async () => NO_HITS)} />
       );
       const { rerender } = render(sidebar(3));
-      const field = screen.getByRole("combobox", { name: "Search threads" });
-      expect(field).not.toHaveFocus();
+      expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
 
       rerender(sidebar(4));
-      expect(field).toHaveFocus();
+      expect(screen.getByRole("combobox", { name: "Search threads" })).toHaveFocus();
     });
   });
 
@@ -1529,6 +1537,57 @@ describe("ShellSidebar", () => {
     await screen.findByRole("complementary", { name: "Octant sidebar" });
     await user.unhover(home);
     await waitFor(() => expect(list()).toBeNull());
+  });
+
+  it("does not steal focus when hovering Home peeks a retained search query", async () => {
+    const user = userEvent.setup();
+    const results = buildSidebarSearchResults({
+      query: "plan",
+      threads: LISTED,
+      projects: [{ id: RELEASE_PROJECT_ID, name: "Release" }],
+      contentHits: [],
+      contentTruncated: false,
+    });
+    render(
+      <>
+        <ShellSidebar
+          chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+          home={{ active: false, onOpen: vi.fn() }}
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={<nav aria-label="Projects">Project navigation</nav>}
+          rail={{ projects: [] }}
+          settings={defaultShellSettings()}
+          threadSearch={{
+            query: "plan",
+            onQueryChange: vi.fn(),
+            results,
+            contentStatus: "idle",
+            onOpen: vi.fn(),
+            onShowAll: vi.fn(),
+          }}
+          workspace={defaultWindowWorkspace(windowId)}
+        />
+        <textarea aria-label="Composer" />
+      </>,
+    );
+
+    const composer = screen.getByRole("textbox", { name: "Composer" });
+    composer.focus();
+    expect(composer).toHaveFocus();
+
+    const home = screen.getByRole("button", { name: "Home" });
+    await user.hover(home);
+    const peeked = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    expect(within(peeked).getByRole("combobox", { name: "Search threads" })).toHaveValue("plan");
+    expect(composer).toHaveFocus();
+
+    await user.unhover(home);
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull(),
+    );
+    expect(composer).toHaveFocus();
   });
 });
 

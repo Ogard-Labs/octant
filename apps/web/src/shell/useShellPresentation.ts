@@ -306,16 +306,6 @@ export function useSidebarDrawerViewport(): boolean {
   return useViewportMatch("(max-width: 680px)");
 }
 
-/**
- * Whether Navigator's own panel fits at the window's right edge: the rail, the
- * sidebar at its 280px default, a thread at its 560px minimum and the panel,
- * which is 358px at this width. A narrower window opens Navigator as the
- * popover instead of squeezing the thread under its minimum.
- */
-export function useNavigatorPanelViewport(): boolean {
-  return useViewportMatch("(min-width: 1280px)");
-}
-
 function useViewportMatch(query: string): boolean {
   const [narrow, setNarrow] = useState(() =>
     typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,

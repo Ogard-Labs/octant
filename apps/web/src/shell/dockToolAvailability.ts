@@ -54,6 +54,10 @@ export interface DockToolCapabilities {
    * Absent for every other thread.
    */
   readonly serverWork?: boolean;
+  /** The active thread is a Chat thread (no bound Project folder). */
+  readonly chatMode?: boolean;
+  /** A cited file was opened in this thread during this session. */
+  readonly hasCitedFile?: boolean;
 }
 
 /**
@@ -104,6 +108,8 @@ export function isDockToolLaunchable(
 ): boolean {
   // One pull request opens for a named identity, never blank from the + menu.
   if (surface === "pull-request") return false;
+  // Chat has no bound Project folder, so Files opens only from a cited file.
+  if (surface === "files" && capabilities.chatMode === true) return false;
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
@@ -128,6 +134,9 @@ export function isDockToolStillOpenable(
   capabilities: DockToolCapabilities,
 ): boolean {
   if (surface === "pull-request") return true;
+  if (surface === "files" && capabilities.chatMode === true) {
+    return capabilities.hasCitedFile === true;
+  }
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;

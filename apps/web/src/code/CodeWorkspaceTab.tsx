@@ -7,11 +7,10 @@ import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { deferredCodeAdapterFor } from "./codeLeafAdapters";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeWorkspaceProps } from "./CodeWorkspace";
-import type { CodeEditorFileProjection } from "./MonacoEditorPane";
 import type { CodeController } from "./useCodeController";
 import type { CodeThreadControllers } from "./codeThreadControllers";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -210,6 +209,7 @@ export default function CodeWorkspaceTab(props: {
             : { automationClient: props.automationClient })}
           {...(approvals === undefined ? {} : { approvals })}
           {...(props.projectReport === undefined ? {} : { projectReport: props.projectReport })}
+          {...(props.project?.name === undefined ? {} : { projectName: props.project.name })}
           {...(props.coordinatorProposals === undefined
             ? {}
             : { coordinatorProposals: props.coordinatorProposals })}

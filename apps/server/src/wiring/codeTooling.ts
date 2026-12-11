@@ -76,7 +76,12 @@ import {
   createCodeDebugAgentTools,
 } from "../code/codeDebugAgentTools";
 import { CodeDebugService } from "../code/codeDebugService";
-import { DebugAdapterProcessPort } from "../code/debugAdapterProcess";
+import {
+  DEBUG_ATTACH_RECEIPT_SUPERVISOR,
+  DEBUG_SESSION_RECEIPT_SUPERVISOR,
+  DebugAdapterProcessPort,
+} from "../code/debugAdapterProcess";
+import { createLiveDebugAttachTargetInspector } from "../code/debugAttachTargetInspector";
 import { DebugConfigurationApprovalStore } from "../code/debugConfigurationApprovals";
 import { createDebugSessionEgress } from "../code/debugSessionEgress";
 import { DebugSessionRecords } from "../code/debugSessionRecords";
@@ -986,8 +991,9 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     if (debugEgressEndpoint?.kind === "unix-socket") {
       mkdirSync(debugEgressDirectory, { recursive: true, mode: 0o700 });
     }
+    const debugReceiptDirectory = join(persistence.dataDirectory, "code", "debug-session-receipts");
     const debugProcesses = new DebugAdapterProcessPort({
-      receiptDirectory: join(persistence.dataDirectory, "code", "debug-session-receipts"),
+      receiptDirectory: debugReceiptDirectory,
       ...(debugEgressEndpoint === undefined
         ? {}
         : {
@@ -1001,6 +1007,39 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               clock: () => new Date().toISOString(),
             }),
           }),
+    });
+    const octantListeningPorts = new Set<number>();
+    if (Number.isSafeInteger(options.port) && options.port > 0) {
+      octantListeningPorts.add(options.port);
+    }
+    if (options.credentialBrokerUrl !== undefined) {
+      try {
+        const brokerPort = Number(new URL(options.credentialBrokerUrl).port);
+        if (Number.isSafeInteger(brokerPort) && brokerPort > 0) {
+          octantListeningPorts.add(brokerPort);
+        }
+      } catch {
+        // Unparseable URL contributes no port; PID/ancestry checks still apply.
+      }
+    }
+    const debugAttachInspector = createLiveDebugAttachTargetInspector({
+      octantServerPids: () => new Set([process.pid]),
+      octantRootPids: () => {
+        const roots = new Set<number>([process.pid]);
+        if (process.env.OCTANT_DESKTOP_PARENT_WATCH === "1" && process.ppid > 1) {
+          roots.add(process.ppid);
+        }
+        return roots;
+      },
+      octantListeningPorts: () => octantListeningPorts,
+      receiptDirectories: [
+        { directory: debugReceiptDirectory, supervisor: DEBUG_SESSION_RECEIPT_SUPERVISOR },
+        { directory: debugReceiptDirectory, supervisor: DEBUG_ATTACH_RECEIPT_SUPERVISOR },
+        {
+          directory: join(persistence.dataDirectory, "code", "language-server-receipts"),
+          supervisor: "language-server",
+        },
+      ],
     });
     const debugStateRoot = join(persistence.dataDirectory, "code", "debug-session-state");
     const debugService = new CodeDebugService({
@@ -1023,8 +1062,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       }),
       processes: {
         launch: (input) => debugProcesses.launch(input),
+        launchAttach: (input) => debugProcesses.launchAttach(input),
         proxies: debugProcesses.proxies,
       },
+      attachInspector: debugAttachInspector,
       records: debugSessionRecords,
       platform: languageServerHostPlatform(process.platform),
       threadStrict: (threadId) => deps.resolveThreadStrict(strictThreadOf(String(threadId))),

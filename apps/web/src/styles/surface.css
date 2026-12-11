@@ -1086,12 +1086,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
   }
 
-  /* A hidden sidebar leaves no sheet (shell.css), so the ground has no corners
-     to keep to either. It keeps to the page then, even where it runs under an
-     open sidebar: under the rail it drew a wash with the old sheet's corners
-     cut out of it. */
+  /* A hidden sidebar leaves no sheet and no top bar (shell.css), so the ground
+     spans seamlessly from the window's top-left corner behind both the rail and
+     the workspace, parted only by the vertical rail hairline. */
   .shell--sidebar-collapsed.shell-frame
     > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+    top: 0;
+    left: 0;
     border-radius: 0;
   }
 }

@@ -54,6 +54,7 @@ import {
   decodeCanvasInventoryList,
   decodeCanvasOriginThreadId,
   decodeCanvasThreadReferenceCardsOutcome,
+  decodeCanvasCreateRequest,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportRequest,
   decodeCanvasHtmlImportResult,
@@ -1082,6 +1083,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               ? null
               : String(context.activeContext.projectId),
         };
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
         if (route === "design-system-apply") {
           // The host reads the chosen file itself, under the Canvas's own
           // Project, so a window names a location and never hands over tokens.
@@ -1114,6 +1117,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 authorization,
                 context.project,
                 designSystem,
+                deviceActor,
               ),
             ),
             200,
@@ -1122,19 +1126,31 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         }
         const result =
           route === "document-revise"
-            ? dependencies.canvasService.reviseDocument(body.value, authorization, context.project)
+            ? dependencies.canvasService.reviseDocument(
+                body.value,
+                authorization,
+                context.project,
+                deviceActor,
+              )
             : route === "plan-revise"
               ? dependencies.canvasService.revisePlanTask(
                   body.value,
                   authorization,
                   context.project,
+                  deviceActor,
                 )
               : route === "deck-propose"
-                ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
+                ? dependencies.canvasService.proposeDeck(
+                    body.value,
+                    authorization,
+                    context.project,
+                    deviceActor,
+                  )
                 : dependencies.canvasService.reviseDiagramLayout(
                     body.value,
                     authorization,
                     context.project,
+                    deviceActor,
                   );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
       }
@@ -1611,11 +1627,31 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         }
-        const context = await resolveCreateContext(
-          dependencies,
-          authenticatedWindowId,
-          requestedWorkspaceProjectId(body.value),
-        );
+        // A device the host's own person paired has no workspace on the host,
+        // so create names its Project in its own workspace scope, which the
+        // host checks is an active Project of that mode (or a thread-owned
+        // Chat Canvas in no Project) before anything is journaled; the journal
+        // names the device while the version keeps the person as author.
+        const pairedPerson =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal);
+        const context = pairedPerson
+          ? await resolveNamedCreateContext(dependencies, authenticatedWindowId, body.value)
+          : await resolveCreateContext(
+              dependencies,
+              authenticatedWindowId,
+              requestedWorkspaceProjectId(body.value),
+            );
+        if (context.kind === "malformed") {
+          return jsonResponse(
+            decodeCanvasCreateResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas create request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
         if (context.kind === "unauthorized") {
           return jsonResponse(
             decodeCanvasCreateResult({
@@ -1648,6 +1684,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 : String(context.activeContext.projectId),
           },
           context.project,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          pairedPerson ? eventActorForPrincipal(principal) : undefined,
         );
         return jsonResponse(decodeCanvasCreateResult(result), 200, origin);
       }
@@ -2386,7 +2427,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             "That Canvas is not available in this workspace.",
           );
         }
-        access.set(command.canvasId, command.allowed);
+        access.set(command.canvasId, command.allowed, eventActorForPrincipal(principal));
         return jsonResponse(
           decodeCanvasNetworkAccessResult({
             kind: "canvas-network-access",
@@ -2757,11 +2798,50 @@ async function resolveCreateContext(
 }
 
 /**
- * The create context of an import a device the host's own person paired
- * sends, read from the Project and mode its request names. That device reaches
- * every active Project, as it does when it opens a thread there; a Chat import
- * in no Project is owned by the thread it names, which the service checks.
+ * The create context of a create or import a device the host's own person
+ * paired sends, read from the Project and mode its request names. That device
+ * reaches every active Project, as it does when it opens a thread there; a
+ * Chat create or import in no Project is owned by the thread it names, which
+ * the service checks.
  */
+async function resolveNamedScopeContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  mode: CanvasActiveContext["mode"],
+  projectId: ProjectId | null,
+): Promise<AuthorizedCanvasContext> {
+  if (projectId === null) {
+    return mode === "chat"
+      ? { kind: "ok", activeContext: { mode: "chat", projectId: null }, project: undefined }
+      : { kind: "unauthorized" };
+  }
+  const bootstrap = await dependencies.projects.bootstrap(scopeId);
+  const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
+  if (project === undefined || project.lifecycle !== "active") {
+    return { kind: "unavailable", reason: "The Canvas Project is unavailable." };
+  }
+  if (project.type !== mode) return { kind: "unauthorized" };
+  return {
+    kind: "ok",
+    activeContext: { mode, projectId: project.id },
+    project: { id: String(project.id), type: project.type, lifecycle: project.lifecycle },
+  };
+}
+
+async function resolveNamedCreateContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  requestInput: unknown,
+): Promise<AuthorizedCanvasContext | { readonly kind: "malformed" }> {
+  let request;
+  try {
+    request = decodeCanvasCreateRequest(requestInput);
+  } catch {
+    return { kind: "malformed" };
+  }
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
+}
+
 async function resolveNamedImportContext(
   dependencies: CanvasRouteDependencies,
   scopeId: WindowId,
@@ -2773,23 +2853,7 @@ async function resolveNamedImportContext(
   } catch {
     return { kind: "unauthorized" };
   }
-  const projectId = request.workspace.projectId;
-  if (projectId === null) {
-    return request.mode === "chat"
-      ? { kind: "ok", activeContext: { mode: "chat", projectId: null }, project: undefined }
-      : { kind: "unauthorized" };
-  }
-  const bootstrap = await dependencies.projects.bootstrap(scopeId);
-  const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
-  if (project === undefined || project.lifecycle !== "active") {
-    return { kind: "unavailable", reason: "The Canvas Project is unavailable." };
-  }
-  if (project.type !== request.mode) return { kind: "unauthorized" };
-  return {
-    kind: "ok",
-    activeContext: { mode: request.mode, projectId: project.id },
-    project: { id: String(project.id), type: project.type, lifecycle: project.lifecycle },
-  };
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
 }
 
 async function resolveThreadReferenceCards(

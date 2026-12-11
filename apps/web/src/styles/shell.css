@@ -236,7 +236,7 @@ html[data-octant-desktop-window="true"]:not(
 html[data-octant-host-vibrancy="active"]
   :is(
     .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
-    .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
+    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
   ) {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
@@ -250,7 +250,7 @@ html[data-octant-host-vibrancy="active"]
 html[data-octant-host-vibrancy="active"]
   :where(
     .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
-    .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
+    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
   )
   .sidebar-navigation__thread[data-idle="true"]:not([aria-current="page"])
   .sidebar-navigation__thread-title {
@@ -478,14 +478,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-2);
 }
 
-/* The switch keeps its own width after Forward, 8px past it so the tray does
-   not read as a fourth button of the history pair. */
-.window-controls > :is(.modeswitch, .mode-trigger, .mode-switcher__solo) {
-  flex: none;
-  margin-left: var(--oct-space-2);
-  pointer-events: auto;
-}
-
 .window-controls__zen {
   display: flex;
 }
@@ -667,15 +659,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   height: var(--oct-rail-face-h);
   align-items: center;
   justify-content: center;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   background: var(--sidebar-rail-fill);
   color: var(--oct-meta);
 }
 
 /* A glyph rests in the meta ink, as an icon at rest does everywhere, takes the
    reading ink under the pointer and strong ink only where it names the current
-   place. Resting in secondary and lifting to strong on hover, the rail read as
-   a column of white glyphs (maintainer request, 2026-12-10). */
+   place. */
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
@@ -687,44 +678,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* A face whose menu is open or that names the current place lifts to strong
-   ink with the one selected look: the selected wash and its faint hairline,
-   as a selected row draws them (Navigator's face too). */
+   ink with the borderless selected wash shared across the sidebar. */
 .sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
   color: var(--oct-fg-strong);
 }
 
-/* A count is a small filled badge on the face's top-right corner, covering the
-   glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
-   were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It sits in the face's corner and grows
-   inward, and a ring of the ground parts it from the glyph. It is 14px over
-   the 24px glyphs, so it covers about a third of the drawing's corner (8px
-   into the 24px box); it was 12px over the 20px ones for the morning of
-   2026-12-09. The numeral keeps the smallest type step. The badge is
-   neutral, a quiet fill with strong ink, in the rail and in the list alike: a
-   count says how many, and a hue on it read as an alarm the state words
-   already carry (maintainer decision, 2026-12-07). */
+/* Unread / waiting indicator on a rail destination: a crisp 6px accent dot
+   tucked inside the face's top-right corner with a ground cutout ring, rather
+   than a multi-digit pill covering a third of the icon. Exact counts stay in
+   the hover tooltip and accessible name. */
 .sidebar-rail__badge {
   position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  overflow: hidden;
   border-radius: var(--oct-radius-pill);
-  background:
-    linear-gradient(var(--oct-fill-1), var(--oct-fill-1)),
-    var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));
+  background: var(--octant-accent);
   box-shadow: 0 0 0 2px var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-2xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-strong);
-  line-height: 14px;
-  text-align: center;
 }
 
 /* A round face for the round picture it holds: the hover and held fills draw
@@ -1112,30 +1087,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: var(--oct-nav-row-h);
   align-items: center;
   gap: var(--oct-space-1);
-  /* The search's 16px glyph, centred in its 28px face, stands on the rows'
-     text edge; the face started 8px short of it, at the column's edge. */
-  padding-inline-start: calc(
-    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
+  /* Align the search glyph and trailing edge with the navigation rows below. */
+  padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
 }
 
-.sidebar__head-row > .sidebar__primary-actions {
+.sidebar__head-row > .sidebar__primary-actions,
+.sidebar__head-mode > .sidebar__primary-actions {
   flex: none;
   margin-inline-start: auto;
 }
 
-.sidebar__head-row .shell-icon-button {
+.sidebar__head-row .shell-icon-button,
+.sidebar__head-mode .shell-icon-button {
   width: var(--oct-rail-button-h);
   min-width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
 }
 
-/* The second row starts on the rows' text edge: the scope's own chip brings
-   its inset, so the row adds none of the first row's. */
+/* The view pills row starts at its own inset and keeps full trailing width. */
 .sidebar__head-scope {
   min-height: var(--oct-nav-row-h);
-  padding-inline-start: 0;
+  padding-inline: 0;
 }
 
 /* With no scope handed up the row holds nothing and takes no room. */
@@ -1143,17 +1116,19 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: none;
 }
 
-/* The switch's row: the dropdown's trigger reads as the sidebar's title, the
-   mode's name at the large step in strong ink with its chevron after it, and
-   its words start on the rows' text edge (the trigger's own 4px inset is taken
-   out of the row's). The icon pair stands in the same place. Each keeps its own
-   width, so the menu drops from the name's start. */
+/* Row 1 of the sidebar head: mode switcher on the left, primary actions (New
+   thread, and Home when no rail stands beside) on the right so neither floats
+   with empty space across from it. */
 .sidebar__head-mode {
   display: flex;
   min-width: 0;
   min-height: var(--oct-nav-row-h);
   align-items: center;
+  gap: var(--oct-space-1);
   padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
+  padding-inline-end: calc(
+    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
 }
 
 /* The icon pair has no inset of its own: its first glyph stands the tray's 2px
@@ -1234,7 +1209,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-end: var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: transparent;
+  background: color-mix(in srgb, var(--oct-fg) 4%, transparent);
   color: var(--octant-text-primary);
   text-overflow: ellipsis;
 }
@@ -1544,7 +1519,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 
 /* A press shows on the open row too. Its selected fill has the weight of the
@@ -2527,35 +2501,17 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-right: 0;
   }
 
-  /* Hidden, there is no sheet: the window's row, the rail and the page are
-     one surface, and only the rail's divider parts the icons from the page
-     (maintainer request, 2026-12-10). The stage starts under the window's row,
-     so the controls stand above the page's headers, and runs to the window's
-     right and bottom edges with no outline and no round corners. The ground
-     takes the pane's own colour, so the row and the rail read on the page's
-     surface; under Glass the stage lays no coat of its own over the window's,
-     for the same reason. From 2026-12-03 the sheet stayed a card and stepped
-     aside for the controls with a notch, and on the morning of 2026-12-10 it
-     was a card a row down; both drew a frame the maintainer did not want. With
-     only the sidebar see-through the rail keeps the person's transparency and
-     the page stays opaque. The state is placed by the sidebar's state, so it
-     holds through the slide; the controls read the row's own top, so they
-     stay where they are. The window's surface takes the pane's colour rather
-     than the ground itself changing: a bar's tint and a badge's ring are mixed
-     from the ground, and with the ground the pane's colour they lost their
-     step. The opaque window is said three times so it outranks each rule that
-     makes the window opaque (Glass off, the person's reduced transparency or
-     increased contrast, and the system's). */
+  /* Hidden, there is no top bar and no card sheet: the icon rail and workspace
+     share one seamless background all the way to the top edge, separated only
+     by the vertical rail hairline. The leading pane's header keeps clearance
+     for the floating top-left window controls so pane tabs and titles share
+     the top row cleanly without overlapping them (maintainer request, 2026-12-11). */
   .shell.shell--sidebar-collapsed.shell-frame {
-    --octant-panel-gap-top: var(--oct-window-row-h);
+    --octant-panel-gap-top: 0px;
     --octant-panel-gap: 0px;
   }
 
-  html
-    .shell.shell--sidebar-collapsed.shell-frame:not(
-      .shell--material-translucent,
-      .shell--sidebar-translucent
-    ),
+  html .shell.shell--sidebar-collapsed.shell-frame:not(.shell--material-translucent),
   html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell.shell--sidebar-collapsed.shell-frame {
     --octant-window-surface: var(--octant-panel-opaque);
@@ -2564,6 +2520,46 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame {
     --octant-panel-surface: transparent;
+  }
+
+  .shell-frame.shell--sidebar-collapsed
+    .primary-workspace-layer
+    .workspace-pane[data-top-left-pane="true"]
+    > .workspace-pane__header:not([data-header-kind="tools"]) {
+    min-height: var(--oct-window-row-h);
+    padding-top: calc(var(--oct-sheet-top) + 2px);
+    --pane-header-inset: calc(4 * var(--oct-rail-button-h) + var(--oct-space-4));
+  }
+
+  .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
+    .primary-workspace-layer
+    .workspace-pane[data-top-left-pane="true"]
+    > .workspace-pane__header:not([data-header-kind="tools"]) {
+    --pane-header-inset: calc(
+      var(--oct-rail-w) + 4 * var(--oct-rail-button-h) + var(--oct-space-4)
+    );
+  }
+
+  html[data-octant-native-host="true"]
+    .shell-frame.shell--sidebar-collapsed
+    .primary-workspace-layer
+    .workspace-pane[data-top-left-pane="true"]
+    > .workspace-pane__header:not([data-header-kind="tools"]) {
+    --pane-header-inset: calc(
+      var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) -
+        var(--oct-rail-w) + var(--oct-space-2)
+    );
+  }
+
+  html[data-octant-native-host="true"]
+    .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
+    .primary-workspace-layer
+    .workspace-pane[data-top-left-pane="true"]
+    > .workspace-pane__header:not([data-header-kind="tools"]) {
+    --pane-header-inset: calc(
+      var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) +
+        var(--oct-space-2)
+    );
   }
 
   /* Navigator's own sheet keeps only the line at its leading edge, as the

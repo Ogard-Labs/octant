@@ -1,0 +1,232 @@
+import {
+  decodeThreadWorkingDirectory,
+  decodeWorkThreadId,
+  decodeWorkTurnId,
+  decodeWorkTurnRequestId,
+  type CreateWorkThreadCommand,
+  type WorkCoordinatorWorkerLevel,
+  type WorkThread,
+  type WorkThreadId,
+} from "@octant/contracts";
+import type { HostId } from "@octant/contracts/host";
+import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import {
+  finishWorkCoordinatorAttempt,
+  reserveWorkCoordinatorAttempt,
+  workCoordinatorAttemptStorage,
+  type WorkCoordinatorAttemptStorage,
+  type WorkCoordinatorProposalEntry,
+} from "./workCoordinatorProposalAttempt";
+
+const LEVEL_RANK: Readonly<Record<WorkCoordinatorWorkerLevel, number>> = {
+  "ask-first": 0,
+  "auto-accept-edits": 1,
+  auto: 2,
+  "full-access": 3,
+};
+
+export const WORK_COORDINATOR_LEVEL_OPTIONS: ReadonlyArray<{
+  readonly id: WorkCoordinatorWorkerLevel;
+  readonly label: string;
+}> = [
+  { id: "ask-first", label: "Ask first" },
+  { id: "auto-accept-edits", label: "Auto-accept edits" },
+  { id: "auto", label: "Auto" },
+  { id: "full-access", label: "Full access" },
+];
+
+export function workCoordinatorLevelLabel(level: WorkCoordinatorWorkerLevel): string {
+  return WORK_COORDINATOR_LEVEL_OPTIONS.find((option) => option.id === level)?.label ?? "Ask first";
+}
+
+/** Levels a person may approve for a proposal: never above what was proposed. */
+export function allowedApprovalLevels(
+  proposed: WorkCoordinatorWorkerLevel,
+): ReadonlyArray<{ readonly id: WorkCoordinatorWorkerLevel; readonly label: string }> {
+  const maxRank = LEVEL_RANK[proposed];
+  return WORK_COORDINATOR_LEVEL_OPTIONS.filter((option) => LEVEL_RANK[option.id] <= maxRank);
+}
+
+export type ApproveWorkCoordinatorProposalOutcome =
+  | {
+      readonly status: "confirmed";
+      readonly thread: WorkThread;
+      readonly notice: string;
+    }
+  | { readonly status: "refused"; readonly message: string };
+
+/**
+ * Reserves one worker thread id in session storage, confirms the proposal on
+ * this computer, and sends the worker's first message only after confirmation
+ * succeeds.
+ */
+export async function approveWorkCoordinatorProposal(input: {
+  readonly entry: WorkCoordinatorProposalEntry;
+  readonly coordinatorThread: WorkThread;
+  readonly level: WorkCoordinatorWorkerLevel;
+  readonly client: Pick<WorkThreadClient, "executeCoordinatorProposal">;
+  readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly hostId?: HostId;
+  readonly storage?: WorkCoordinatorAttemptStorage | undefined;
+  readonly generateThreadId?: () => WorkThreadId;
+}): Promise<ApproveWorkCoordinatorProposalOutcome> {
+  const { entry, coordinatorThread, level, client } = input;
+  if (client.executeCoordinatorProposal === undefined) {
+    return { status: "refused", message: "Proposal decisions are unavailable on this computer." };
+  }
+  const bindingRevisionId = coordinatorThread.bindingRevisionId;
+  if (bindingRevisionId === undefined) {
+    return {
+      status: "refused",
+      message:
+        "The coordinator thread has no active Project folder binding. Reopen the Project before approving.",
+    };
+  }
+  const hostId = input.hostId;
+  if (hostId === undefined) {
+    return {
+      status: "refused",
+      message: "This computer is not connected yet. Reconnect and refresh before approving.",
+    };
+  }
+  const threadId = input.generateThreadId?.() ?? decodeWorkThreadId(globalThis.crypto.randomUUID());
+  const storage = input.storage === undefined ? workCoordinatorAttemptStorage() : input.storage;
+  const reservation = reserveWorkCoordinatorAttempt(entry, threadId, storage);
+  if (reservation.status === "unavailable") {
+    return {
+      status: "refused",
+      message:
+        "This window cannot retain approval identity. Session storage is required before approving.",
+    };
+  }
+  if (reservation.status === "blocked") {
+    return {
+      status: "refused",
+      message:
+        "An approval is already unresolved for this proposal. Inspect the submitted thread before trying again.",
+    };
+  }
+
+  const workingDirectory =
+    entry.proposal.workerOptions?.workingDirectory ??
+    coordinatorThread.workingDirectory ??
+    decodeThreadWorkingDirectory(".");
+  const workingFolderId =
+    entry.proposal.workerOptions?.workingFolderId ?? coordinatorThread.workingFolderId;
+
+  const providerInstanceId =
+    entry.proposal.workerOptions?.providerInstanceId ?? coordinatorThread.providerInstanceId;
+  const modelId = entry.proposal.workerOptions?.modelId ?? coordinatorThread.modelId;
+
+  const creation: CreateWorkThreadCommand = {
+    kind: "create-work-thread",
+    threadId,
+    hostId,
+    projectId: entry.proposal.projectId,
+    title: entry.proposal.title,
+    providerInstanceId,
+    modelId,
+    bindingRevisionId,
+    workingDirectory,
+    ...(workingFolderId === undefined ? {} : { workingFolderId }),
+    access: level,
+    ...(coordinatorThread.fullAccessSandbox === true && level === "full-access"
+      ? { fullAccessSandbox: true }
+      : {}),
+  };
+
+  let outcome: Awaited<ReturnType<NonNullable<WorkThreadClient["executeCoordinatorProposal"]>>>;
+  try {
+    outcome = await client.executeCoordinatorProposal({
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation,
+    });
+  } catch (error) {
+    return {
+      status: "refused",
+      message:
+        error instanceof Error && error.message.trim() !== ""
+          ? `${error.message} Inspect the submitted thread before approving again.`
+          : "The connection was interrupted before confirmation completed. Inspect the submitted thread before approving again.",
+    };
+  }
+
+  if (outcome.status === "refused") {
+    if (outcome.reason === "creation-not-started") {
+      finishWorkCoordinatorAttempt(entry, storage);
+      return {
+        status: "refused",
+        message: `${outcome.message} Creation did not start. Refresh before approving again.`,
+      };
+    }
+    return { status: "refused", message: outcome.message };
+  }
+
+  if (
+    outcome.status !== "confirmed" ||
+    outcome.proposal.status !== "confirmed" ||
+    !("kind" in outcome.creation) ||
+    outcome.creation.kind !== "thread-created" ||
+    String(outcome.creation.thread.id) !== String(threadId)
+  ) {
+    return {
+      status: "refused",
+      message:
+        "This computer did not confirm the submitted worker identity. Inspect the thread before continuing.",
+    };
+  }
+
+  finishWorkCoordinatorAttempt(entry, storage);
+
+  const created = outcome.creation.thread;
+  if (input.turnClient !== undefined && input.hostId !== undefined) {
+    try {
+      const started = await input.turnClient.startFirstTurn({
+        kind: "start-work-thread-turn",
+        requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+        threadId: created.id,
+        turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+        prompt: entry.proposal.intent,
+        authority: {
+          hostId: input.hostId,
+          projectId: created.projectId,
+          bindingRevisionId: created.bindingRevisionId ?? bindingRevisionId,
+          ...(created.workingFolderId === undefined
+            ? {}
+            : { workingFolderId: created.workingFolderId }),
+          workingDirectory: created.workingDirectory ?? decodeThreadWorkingDirectory("."),
+          confinementPosture: "project-root-confined",
+          providerInstanceId: created.providerInstanceId,
+          modelId: created.modelId,
+        },
+      });
+      if (started.kind === "accepted") {
+        return {
+          status: "confirmed",
+          thread: created,
+          notice: `Started worker “${created.title}”.`,
+        };
+      }
+      return {
+        status: "confirmed",
+        thread: created,
+        notice: `Created worker “${created.title}”, but its first message did not start. Open it to send the message.`,
+      };
+    } catch {
+      return {
+        status: "confirmed",
+        thread: created,
+        notice: `Created worker “${created.title}”, but its first message could not be sent. Open it to continue.`,
+      };
+    }
+  }
+
+  return {
+    status: "confirmed",
+    thread: created,
+    notice: `Created worker “${created.title}”.`,
+  };
+}

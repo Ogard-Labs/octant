@@ -3424,6 +3424,136 @@ describe("canvas routes", () => {
     });
   });
 
+  describe("creating a Canvas from a paired device", () => {
+    const windowOnly: CanvasRouteDependencies["activeContextResolver"] = async (readerId) =>
+      String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined;
+    const fromDevice = (
+      admittedBy: "host-person" | undefined,
+      body: Record<string, unknown> = createBody(),
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+          ...(admittedBy === undefined ? {} : { admittedBy }),
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return request;
+    };
+
+    it("creates a blank Canvas in the Project a device the person paired names, journaled as that device", async () => {
+      let journal: Journal | undefined;
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, {
+        activeContextResolver: windowOnly,
+        journal: (opened) => {
+          journal = opened;
+        },
+      });
+      const response = await route(fromDevice("host-person"));
+      if (response === undefined) throw new Error("expected response");
+      expect(response.status).toBe(200);
+      const result = decodeCanvasCreateResult(JSON.parse(await response.text()));
+      if (result.kind !== "accepted") throw new Error(`expected accepted, got ${result.kind}`);
+      const created = journal?.replayAggregate({
+        aggregateType: "canvas",
+        aggregateId: String(result.card.canvasId),
+        afterVersion: 0,
+        limit: 1,
+      });
+      expect(created?.[0]?.actor).toEqual({
+        kind: "remote-device",
+        actorId: remoteDeviceId,
+        deviceId: remoteDeviceId,
+      });
+      expect(projection.getById(result.card.canvasId)?.currentVersion.createdBy.kind).toBe(
+        "local-user",
+      );
+      expect(String(result.card.scope.workspace.projectId)).toBe(String(projectId));
+    });
+
+    it("creates a thread-owned Chat Canvas in no Project from a device the person paired", async () => {
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, {
+        activeContextResolver: windowOnly,
+        threadOwned: true,
+      });
+      const response = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          workspace: { kind: "chat-virtual", projectId: null },
+        }),
+      );
+      if (response === undefined) throw new Error("expected response");
+      const result = decodeCanvasCreateResult(JSON.parse(await response.text()));
+      if (result.kind !== "accepted") throw new Error(`expected accepted, got ${result.kind}`);
+      expect(result.card.scope.workspace.projectId).toBeNull();
+    });
+
+    it("refuses creating into an unknown, wrong-mode, or unauthorized Project and writes no Canvas", async () => {
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, { activeContextResolver: windowOnly });
+      const before = projection.byProject(projectId).length;
+
+      const missingProject = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          workspace: { kind: "chat-virtual", projectId: String(otherProjectId) },
+        }),
+      );
+      if (missingProject === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await missingProject.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unavailable",
+      });
+
+      const wrongMode = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          mode: "work",
+          workspace: {
+            kind: "work-root",
+            projectId: String(projectId),
+            rootId: "44444444-4444-4444-8444-444444444444",
+          },
+        }),
+      );
+      if (wrongMode === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await wrongMode.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+
+      const hubIntroduced = await route(fromDevice(undefined));
+      if (hubIntroduced === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await hubIntroduced.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+
+      const unauthenticated = await route(
+        new Request("http://127.0.0.1/api/canvas/create", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(createBody()),
+        }),
+      );
+      expect(unauthenticated?.status).toBe(401);
+      expect(projection.byProject(projectId)).toHaveLength(before);
+    });
+  });
+
   it("serves a Canvas owned by a Chat thread outside every Project to a Chat window with no Project, lists it on that thread, and files its exports under the host folder", async () => {
     const route = createRevisionRoute(new CanvasProjection(), { threadOwned: true });
     const headers = { "x-octant-window-capability": windowCapability };
@@ -5667,5 +5797,118 @@ describe("canvas network routes", () => {
       scopeId: remoteDeviceId as never,
     });
     expect((await answer(withMap, hubRequest)).status).toBe(403);
+  });
+
+  it("admits Canvas board revisions for a host-person paired device with device actor attribution and refuses hub-introduced and restricted devices", async () => {
+    const projection = new CanvasProjection();
+    let capturedJournal: Journal | undefined;
+    const planBlock = {
+      blockId: "plan-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "plan" as const,
+      title: "Launch board",
+      view: "kanban" as const,
+      phases: [{ phaseId: "phase-1", title: "Ready" }],
+      tasks: [
+        {
+          taskId: "task-1",
+          phaseId: "phase-1",
+          title: "Write release note",
+          status: "todo" as const,
+        },
+      ],
+    };
+    const threadReadAuthority = createThreadReadAuthority({
+      chat: (id) => {
+        if (String(id) !== threadId) throw new Error("Chat thread was not found.");
+        return { projectId };
+      },
+      work: async () => undefined,
+      code: async () => undefined,
+    });
+    const route = createRevisionRoute(projection, {
+      extraBlocks: [planBlock],
+      threadReadAuthority,
+      activeContextResolver: async (readerId) =>
+        String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined,
+      journal: (journal) => {
+        capturedJournal = journal;
+      },
+    });
+    const body = {
+      kind: "canvas-document-revise",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: String(canvasId),
+      versionId: "00000000-0000-4000-8000-000000000777",
+      expectedSequence: 1,
+      actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+      issuedAt: "2026-11-24T12:00:00.000Z",
+      blocks: [
+        {
+          ...planBlock,
+          phases: [...planBlock.phases, { phaseId: "phase-2", title: "Done" }],
+          tasks: [
+            {
+              taskId: "task-1",
+              phaseId: "phase-2",
+              title: "Write release note",
+              status: "done" as const,
+            },
+          ],
+        },
+      ],
+    };
+    const makeRequest = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel?: "full" | "read-only" | "approve-and-steer",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/document-revise", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+          admittedBy,
+          ...(accessLevel === undefined ? {} : { accessLevel }),
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return request;
+    };
+
+    for (const denied of [
+      makeRequest("hub-roster"),
+      makeRequest("host-person", "read-only"),
+      makeRequest("host-person", "approve-and-steer"),
+    ]) {
+      expect(await (await answer(route, denied)).json()).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+    }
+
+    expect(await (await answer(route, makeRequest("host-person", "full"))).json()).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+    const replayed = capturedJournal?.replayAggregate({
+      aggregateType: "canvas",
+      aggregateId: String(canvasId),
+      afterVersion: 0,
+      limit: 100,
+    });
+    expect(replayed?.at(-1)?.actor).toEqual({
+      kind: "remote-device",
+      actorId: remoteDeviceId,
+      deviceId: remoteDeviceId,
+    });
   });
 });

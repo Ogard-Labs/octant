@@ -275,8 +275,8 @@ export interface ChatThreadNavigationItem {
   /** Compact time until a snoozed row wakes, such as "2h" or "3d". */
   readonly wakeLabel?: string;
   /**
-   * Code only: the thread is a coordinator
-   * (docs/design/coordinator-threads.md). Absent on Chat and Work rows.
+   * Code and Work: the thread is a coordinator
+   * (docs/design/coordinator-threads.md). Absent on Chat rows.
    */
   readonly coordinator?: boolean;
   /**
@@ -284,7 +284,7 @@ export interface ChatThreadNavigationItem {
    * role follows the designation rather than Make coordinator.
    */
   readonly planner?: boolean;
-  /** Code only: the coordinator that started this worker. */
+  /** Code and Work: the coordinator that started this worker. */
   readonly coordinatorThreadId?: string;
   /** The worker's coordinator's title, when that coordinator is still listed. */
   readonly coordinatorTitle?: string;
@@ -294,7 +294,7 @@ export interface ChatThreadNavigationItem {
    * the row still says "N working · N needs you" and no request is hidden.
    */
   readonly hiddenWorkers?: { readonly working: number; readonly attention: number };
-  /** Code only: the model the thread runs, by id; a worker's row shows it. */
+  /** Code and Work: the model the thread runs, by id; a worker's row shows it. */
   readonly modelId?: string;
   /** Code only: how the host chose a worker's model from the roles. */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
@@ -302,7 +302,7 @@ export interface ChatThreadNavigationItem {
   readonly createdAt?: string;
   /** Code and Work: the Wake when a message arrives switch is on. */
   readonly messageWake?: boolean;
-  /** Code only: a person turned off this worker's Wake for coordinator. */
+  /** Code and Work: a person turned off this worker's Wake for coordinator. */
   readonly coordinatorWakeOff?: boolean;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean;

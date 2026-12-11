@@ -18,7 +18,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AntigravityStatusLineBridge,
   antigravityStatusLineLimits,
-  buildInteractiveAgyLaunchScript,
   canonicalAntigravityWindowId,
   makeAntigravityStatusLineUsageFacts,
   parseAntigravityStatusLinePayload,
@@ -406,7 +405,8 @@ while true; do sleep 1; done
     await expect(
       runAntigravityUsageCommand({
         binaryPath: stalledAgy,
-        timeoutMs: 150,
+        // Give /bin/sh enough headroom under parallel test load to install the SIGTERM trap and write its pid file.
+        timeoutMs: 600,
       }),
     ).rejects.toThrow(/timed out/i);
     const pid = Number(readFileSync(pidFile, "utf8").trim());
@@ -614,16 +614,5 @@ while true; do sleep 1; done
     });
     expect(() => danglingBridge.connect()).toThrow(/dangling symlink/i);
     expect(lstatSync(danglingLink).isSymbolicLink()).toBe(true);
-  });
-
-  it("builds an interactive agy launch script without headless print flags", () => {
-    const explicit = buildInteractiveAgyLaunchScript("/Users/tester/.local/bin/agy");
-    expect(explicit).toContain('rm -f -- "$0"');
-    expect(explicit).toContain("exec '/Users/tester/.local/bin/agy'");
-    expect(explicit).not.toContain(" -p");
-    expect(explicit).not.toContain("--print");
-
-    const quoted = buildInteractiveAgyLaunchScript("/opt/my's/agy");
-    expect(quoted).toContain("exec '/opt/my'\\''s/agy'");
   });
 });

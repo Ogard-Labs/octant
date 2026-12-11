@@ -1506,6 +1506,10 @@ describe("a message sent while the thread's turn runs", () => {
       from = windowId,
       extra: {
         readonly attachmentIds?: ReadonlyArray<string>;
+        readonly computerUseDestination?: {
+          readonly kind: "desktop-lease";
+          readonly leaseId: string;
+        };
         readonly typedByPerson?: true;
       } = {},
     ) => {
@@ -1569,6 +1573,14 @@ describe("a message sent while the thread's turn runs", () => {
     expect(
       await send("See the attached log.", windowId, {
         attachmentIds: ["92000000-0000-4000-8000-000000000031"],
+      }),
+    ).toBe("unavailable");
+    expect(
+      await send("Use desktop 2.", windowId, {
+        computerUseDestination: {
+          kind: "desktop-lease",
+          leaseId: "92000000-0000-4000-8000-000000000032",
+        },
       }),
     ).toBe("unavailable");
     expect(await send("/compact")).toBe("unavailable");

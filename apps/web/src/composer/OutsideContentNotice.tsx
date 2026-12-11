@@ -1,8 +1,5 @@
 import type { ContextClient, ExternalContentThread } from "@octant/client-runtime/context-client";
-import type {
-  ThreadExternalContentSource,
-  ThreadExternalContentState,
-} from "@octant/contracts/content-provenance";
+import type { ThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { OutsideContent } from "../ui/icons";
 import {
   createContext,
@@ -15,11 +12,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { describeOutsideContentReads } from "@octant/domain";
 import "./outside-content-notice.css";
 
 const ReviewOutsideContentDialog = lazy(() =>
@@ -31,7 +26,7 @@ const ReviewOutsideContentDialog = lazy(() =>
 /**
  * The thread a pane shows, for the composer inside it. Absent where a composer
  * has no thread yet, where the thread lives on another host, and wherever the
- * window is not a local one.
+ * session does not act as the host's person.
  */
 export interface OutsideContentThread extends ExternalContentThread {
   readonly client: ContextClient;
@@ -58,8 +53,8 @@ const OutsideContentMarkContext = createContext<OutsideContentMark | undefined>(
  * Owns the mark of the thread a pane shows, for the two places that say it
  * (the Environment panel's row and the icon in the composer's row) and for the
  * one review dialog both open. Server-owned: this only reads the mark and
- * sends the person's clear. A paired device is refused the read, so it never
- * shows a mark.
+ * sends the person's clear. Any session the host does not take as its own
+ * person is refused the read, so it never shows a mark.
  */
 export function OutsideContentProvider(props: {
   readonly thread: OutsideContentThread | undefined;
@@ -241,15 +236,4 @@ export function OutsideContentRow() {
       </OctantButton>
     </section>
   );
-}
-
-/** How often and when a source was read; a row recorded before times were kept shows none. */
-export function describeReads(source: ThreadExternalContentSource): string {
-  return describeOutsideContentReads(source, time);
-}
-
-function time(at: string | undefined): string | undefined {
-  if (at === undefined) return undefined;
-  const parsed = new Date(at);
-  return Number.isNaN(parsed.getTime()) ? undefined : absoluteTimeFormatter.format(parsed);
 }

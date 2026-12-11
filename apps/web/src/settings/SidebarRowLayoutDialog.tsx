@@ -60,6 +60,7 @@ import {
   type SidebarThreadRowState,
 } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
@@ -523,6 +524,10 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const hiddenFields = hiddenSidebarRowFields(activeLayout, view);
   const hiddenDisplays = hiddenDisplaysByView[view];
   const activePreset = matchingSidebarRowLayoutPreset(activeLayout, view);
+  const [customFieldsOpen, setCustomFieldsOpen] = useState(() => activePreset === undefined);
+  useEffect(() => {
+    if (activePreset === undefined) setCustomFieldsOpen(true);
+  }, [activePreset]);
   const hasLiveThreads = props.previewThreads !== undefined && props.previewThreads.length > 0;
   const activePreviewThreads =
     previewSource === "live" && hasLiveThreads
@@ -1051,43 +1056,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       </div>
     </div>
   );
-  const editor = (
-    <div className="sidebar-row-layout-editor">
-      <div className="sidebar-row-layout-editor__bar">
-        <span className="sidebar-row-layout-editor__heading">Layout · drag items to move them</span>
-        <div className="sidebar-row-layout-editor__controls">
-          <OctantToggleGroup<SidebarRowLayoutPresetId>
-            aria-label="Layout preset"
-            onValueChange={(next) => {
-              const chosen = next[0];
-              if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
-                updateActive(sidebarRowLayoutPreset(view, chosen));
-              }
-            }}
-            value={activePreset === undefined ? [] : [activePreset]}
-          >
-            {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
-              <OctantToggleGroupItem key={preset} value={preset}>
-                {PRESET_LABELS[preset]}
-              </OctantToggleGroupItem>
-            ))}
-          </OctantToggleGroup>
-          <OctantButton
-            draggable
-            onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
-            onDragEnd={clearDrag}
-            onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
-            size="sm"
-            title="Click to add a spacer to the middle line, or drag onto any line"
-            type="button"
-            variant="ghost"
-          >
-            <Plus aria-hidden="true" size={12} />
-            Spacer
-          </OctantButton>
-        </div>
-      </div>
-
+  const fieldZones = (
+    <>
       <div className="sidebar-row-layout-zones">
         {LINE_LABELS.map(({ key, label }) => {
           const items = activeLayout.lines[key];
@@ -1210,6 +1180,87 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         A thread&apos;s status, such as Working or Needs you, shows in place of its time. With the
         time hidden, the status stays at the end of the top line.
       </p>
+    </>
+  );
+  const editor = (
+    <div className="sidebar-row-layout-editor">
+      <div className="sidebar-row-layout-editor__bar">
+        <span className="sidebar-row-layout-editor__heading">
+          {props.placement === "page" ? "Preset" : "Layout · drag items to move them"}
+        </span>
+        <div className="sidebar-row-layout-editor__controls">
+          <OctantToggleGroup<SidebarRowLayoutPresetId>
+            aria-label="Layout preset"
+            onValueChange={(next) => {
+              const chosen = next[0];
+              if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
+                updateActive(sidebarRowLayoutPreset(view, chosen));
+              }
+            }}
+            value={activePreset === undefined ? [] : [activePreset]}
+          >
+            {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
+              <OctantToggleGroupItem key={preset} value={preset}>
+                {PRESET_LABELS[preset]}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+          {props.placement === "dialog" ? (
+            <OctantButton
+              draggable
+              onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
+              onDragEnd={clearDrag}
+              onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
+              size="sm"
+              title="Click to add a spacer to the middle line, or drag onto any line"
+              type="button"
+              variant="ghost"
+            >
+              <Plus aria-hidden="true" size={12} />
+              Spacer
+            </OctantButton>
+          ) : null}
+        </div>
+      </div>
+
+      {props.placement === "page" ? (
+        <OctantCollapsible
+          chevron="end"
+          chevronSize={16}
+          className="sidebar-row-layout-customize"
+          onToggle={(event) => setCustomFieldsOpen(event.currentTarget.open)}
+          open={customFieldsOpen}
+          summary={
+            <span className="sidebar-row-layout-customize__summary">
+              Customize fields{activePreset === undefined ? " · Custom" : ""}
+            </span>
+          }
+        >
+          <div className="sidebar-row-layout-customize__body">
+            <div className="sidebar-row-layout-customize__actions">
+              <span className="sidebar-row-layout-editor__heading">
+                Drag items between lines or hide them
+              </span>
+              <OctantButton
+                draggable
+                onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
+                onDragEnd={clearDrag}
+                onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
+                size="sm"
+                title="Click to add a spacer to the middle line, or drag onto any line"
+                type="button"
+                variant="ghost"
+              >
+                <Plus aria-hidden="true" size={12} />
+                Spacer
+              </OctantButton>
+            </div>
+            {fieldZones}
+          </div>
+        </OctantCollapsible>
+      ) : (
+        fieldZones
+      )}
     </div>
   );
   const rowHeight = (

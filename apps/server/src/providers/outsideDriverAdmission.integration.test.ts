@@ -908,13 +908,13 @@ describe("outside driver admission end to end", () => {
     expect(context.launches).toHaveLength(3);
   });
 
-  it("lists a trusted driver on Linux as running without confinement and adds a provider from it", async () => {
+  it("lists a trusted driver on Linux as confined (no unconfined badge) and adds a provider from it", async () => {
     const context = await host({ platform: "linux" });
     const entry = await context.install();
     await context.admit(entry.extensionId);
     const listed = (await context.providers.bootstrap(windowId)).outsideDrivers;
     expect(listed).toHaveLength(1);
-    expect(listed?.[0]?.hostConfinement).toBe("unconfined");
+    expect(listed?.[0]?.hostConfinement).toBeUndefined();
     await context.addProvider(entry);
     expect(
       (await context.providers.bootstrap(windowId)).instances.some(
@@ -923,26 +923,18 @@ describe("outside driver admission end to end", () => {
     ).toBe(true);
   });
 
-  it("keeps a Linux driver host-prohibited under Strict, and refuses a driver already running once Strict turns on", async () => {
-    let strict = true;
-    const context = await host({ platform: "linux", strict: () => strict });
+  it("admits a confined Linux driver even when Strict is on", async () => {
+    const context = await host({ platform: "linux", strict: () => true });
     const entry = await context.install();
     await context.admit(entry.extensionId);
-    expect((await context.providers.bootstrap(windowId)).outsideDrivers).toBeUndefined();
-    await expect(context.addProvider(entry)).rejects.toThrow(/not available/);
-
-    strict = false;
+    expect((await context.providers.bootstrap(windowId)).outsideDrivers).toHaveLength(1);
     await context.addProvider(entry);
     await context.turnOn();
     await context.providers.probe(windowId, instanceId);
     expect(context.starts).toHaveLength(1);
-
-    strict = true;
-    await expect(context.providers.probe(windowId, instanceId)).rejects.toThrow(/not available/);
-    expect(context.starts).toHaveLength(1);
   });
 
-  it("starts no Linux driver when Strict turns on while its files are verified", async () => {
+  it("starts a Linux driver through file verification when Strict turns on mid-verification because Linux confines it", async () => {
     let strict = false;
     let verifying = async () => undefined;
     const context = await host({
@@ -958,8 +950,8 @@ describe("outside driver admission end to end", () => {
     verifying = async () => {
       strict = true;
     };
-    await expect(context.providers.probe(windowId, instanceId)).rejects.toThrow(/not available/);
-    expect(context.starts).toEqual([]);
+    await context.providers.probe(windowId, instanceId);
+    expect(context.starts).toHaveLength(1);
   });
 
   it("starts no driver when its trust is withdrawn while its files are verified", async () => {

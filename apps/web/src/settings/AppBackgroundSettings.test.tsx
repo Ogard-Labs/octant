@@ -28,6 +28,7 @@ const dials = {
   coversSidebar: DEFAULT_APP_BACKGROUND.coversSidebar,
   effectCell: DEFAULT_APP_BACKGROUND.effectCell,
   effectTones: DEFAULT_APP_BACKGROUND.effectTones,
+  ...(DEFAULT_APP_BACKGROUND.scene === undefined ? {} : { scene: DEFAULT_APP_BACKGROUND.scene }),
 };
 
 function photo(id: string, displayName: string): SidebarBackgroundMetadata {
@@ -127,7 +128,7 @@ describe("AppBackgroundSettings", () => {
     const onChange = vi.fn();
     const { rerender } = render(
       <AppBackgroundSettings
-        background={DEFAULT_APP_BACKGROUND}
+        background={{ ...DEFAULT_APP_BACKGROUND, kind: "none" }}
         library={library()}
         onChange={onChange}
       />,
@@ -143,7 +144,8 @@ describe("AppBackgroundSettings", () => {
       effectTones: 4,
     });
 
-    const field = { ...DEFAULT_APP_BACKGROUND, kind: "pixels" as const };
+    const { scene: _scene, ...withoutScene } = DEFAULT_APP_BACKGROUND;
+    const field = { ...withoutScene, kind: "pixels" as const };
     rerender(<AppBackgroundSettings background={field} library={library()} onChange={onChange} />);
     // The field is always printed: no "Off", and it dithers until told otherwise.
     const effect = screen.getByRole("group", { name: "Background effect" });
@@ -497,18 +499,25 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("radio", { name: "Warm walnut" })).toBeChecked();
   });
 
-  it("starts a fresh install on the character field", () => {
+  it("starts a fresh install on the Ridges pixel ground and switches to Plain in one click", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
     render(
       <AppBackgroundSettings
         background={DEFAULT_APP_BACKGROUND}
         library={library()}
-        onChange={vi.fn()}
+        onChange={onChange}
       />,
     );
 
     expect(screen.getByRole("combobox", { name: "Application background" })).toHaveTextContent(
-      "ASCII field",
+      "Pixel ground",
     );
+    expect(screen.getByRole("combobox", { name: "Pixel ground scene" })).toHaveTextContent(
+      "Ridges",
+    );
+    await user.click(screen.getByRole("button", { name: "Plain" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "none" });
   });
 
   it("shows a ground saved as the retired dot pattern as None, with nothing to tune", () => {

@@ -7,10 +7,11 @@ import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, SquarePen } from "../ui/icons";
+import { House, Search, SquarePen } from "../ui/icons";
 import {
   lazy,
   Suspense,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -180,23 +181,41 @@ const NEW_THREAD_DESTINATIONS = new Set(["new-chat", "new-code-thread", "new-wor
 
 export function ShellSidebar(props: ShellSidebarProps) {
   const newThreadShortcut = useActionShortcut("new-thread");
+  const searchShortcut = useActionShortcut("thread-search");
   const hostFirstPartyPluginsEffective = useFirstPartyPluginsEffective();
-  // The search is drawn at the list's head whenever the sidebar is handed one,
-  // which the app always does. The stored `sidebarSearchPresentation` chose
-  // between an icon and a field; it has nothing left to choose and is no
-  // longer read.
   const search = props.threadSearch;
   const searching = search !== undefined && search.query.trim() !== "";
   const searchCursor = useSidebarSearchCursor(search?.query ?? "");
-  // The search is the first row's field at all times. It counts as in use
-  // while the person works in it or it holds text, which gives it its fill and
-  // its key hint; an empty field that is left is at rest again. Tab alone does
-  // not put it in use.
+  // Search stays tucked behind its header icon at rest so the sidebar head
+  // stays compact, and expands inline on click, shortcut (`focusRequest`), or
+  // while it holds a query; leaving or pressing Escape on an empty field
+  // collapses it back into the head.
+  const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchInUse, setSearchInUse] = useState(false);
+  const [localFocusRequest, setLocalFocusRequest] = useState(0);
+  const consumedFocusRequest = useRef(0);
+  const handledFocusRequest = useRef(search?.focusRequest);
   // Hidden, the sidebar is the rail alone, and resting on Home shows the list
   // floating beside it.
   const peek = useListPeek(props.rail !== undefined && props.home !== undefined);
-  const searchOpen = search !== undefined && (searchInUse || search.query !== "");
+  useEffect(() => {
+    if (search === undefined || search.focusRequest === handledFocusRequest.current) return;
+    handledFocusRequest.current = search.focusRequest;
+    setSearchExpanded(true);
+    setSearchInUse(true);
+    if (props.rail === undefined || peek.open) {
+      setLocalFocusRequest((current) => current + 1);
+    }
+  }, [search?.focusRequest, search, props.rail, peek.open]);
+  const searchVisible =
+    search !== undefined && (searchExpanded || searchInUse || search.query !== "");
+  const searchOpen = searchVisible;
+  const handleSearchOpenChange = (open: boolean) => {
+    setSearchInUse(open);
+    if (!open && (search?.query ?? "") === "") {
+      setSearchExpanded(false);
+    }
+  };
   // The results take the list's place and its scroll: the list is kept where
   // the person left it, and the results start at their top.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -466,44 +485,43 @@ export function ShellSidebar(props: ShellSidebarProps) {
               selection={props.environments.selection}
             />
           )}
-          {/* The list's head (maintainer decisions, 2026-12-10). The mode
-                switch heads it, alone on its row at the list's start, as
-                the sidebar's title; at the end of the scope's row it read
-                as one more control beside the view. Then the row that finds
-                and starts: the thread search, the row's field, then New
-                thread. Last, what the list shows: the Project scope and the
-                view-and-filter control, which the list hands up into the
-                slot. Home is on the rail; a sidebar with no rail beside it
-                keeps Home here, because the start screen has no row of its
-                own. */}
-          <div className="sidebar__head">
-            {props.onSelectMode === undefined || switchChoiceCount < 2 ? null : (
-              <div className="sidebar__head-mode">
-                <ModeSwitcher
-                  activeMode={activeMode}
-                  modes={modes}
-                  onSelectMode={(mode) => {
-                    if (mode !== "chat") props.onSelectMode?.(mode);
-                  }}
-                  {...(props.orchestrator === undefined
-                    ? {}
-                    : { orchestrator: props.orchestrator })}
-                  presentation={props.settings.modeSwitcherPresentation}
-                />
-              </div>
-            )}
-            <div
-              className="sidebar__head-row"
-              {...(search === undefined ? {} : { "data-search-open": String(searchOpen) })}
-            >
-              {search === undefined ? null : (
-                <SidebarSearchField
-                  cursor={searchCursor}
-                  onOpenChange={setSearchInUse}
-                  search={search}
-                />
-              )}
+          {/* The list's head: Row 1 pairs the mode switch on the left with
+                primary actions (Search toggle, Home without rail, New thread)
+                on the right. Expanding Search reveals the inline search row
+                directly underneath; the scope slot holds Project view pills
+                and filter controls handed up by the list. */}
+          {(() => {
+            const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
+            const primaryActions = (
               <span className="sidebar__primary-actions">
+                {search === undefined ? null : (
+                  <OctantTooltip label="Search threads" shortcut={searchShortcut}>
+                    <IconButton
+                      aria-expanded={searchVisible}
+                      aria-pressed={searchVisible}
+                      className="sidebar__search-toggle"
+                      icon={Search}
+                      label="Search threads"
+                      onClick={() => {
+                        if (searchVisible && search.query === "") {
+                          setSearchExpanded(false);
+                          setSearchInUse(false);
+                        } else {
+                          setSearchExpanded(true);
+                          setSearchInUse(true);
+                          setLocalFocusRequest((current) => current + 1);
+                        }
+                      }}
+                      onMouseDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
+                      onPointerDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
+                      title=""
+                    />
+                  </OctantTooltip>
+                )}
                 {props.home === undefined || besideRail !== null ? null : (
                   <IconButton
                     aria-current={props.home.active ? "page" : undefined}
@@ -527,11 +545,47 @@ export function ShellSidebar(props: ShellSidebarProps) {
                   </OctantTooltip>
                 )}
               </span>
-            </div>
-            <div className="sidebar__head-row sidebar__head-scope">
-              <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
-            </div>
-          </div>
+            );
+            return (
+              <div className="sidebar__head">
+                {showModeRow ? (
+                  <div className="sidebar__head-mode">
+                    <ModeSwitcher
+                      activeMode={activeMode}
+                      modes={modes}
+                      onSelectMode={(mode) => {
+                        if (mode !== "chat") props.onSelectMode?.(mode);
+                      }}
+                      {...(props.orchestrator === undefined
+                        ? {}
+                        : { orchestrator: props.orchestrator })}
+                      presentation={props.settings.modeSwitcherPresentation}
+                    />
+                    {primaryActions}
+                  </div>
+                ) : (
+                  <div className="sidebar__head-mode">{primaryActions}</div>
+                )}
+                {searchVisible && search !== undefined ? (
+                  <div className="sidebar__head-row" data-search-open={String(searchOpen)}>
+                    <SidebarSearchField
+                      autoFocus={localFocusRequest > consumedFocusRequest.current}
+                      cursor={searchCursor}
+                      focusTick={localFocusRequest}
+                      onAutoFocusConsumed={() => {
+                        consumedFocusRequest.current = localFocusRequest;
+                      }}
+                      onOpenChange={handleSearchOpenChange}
+                      search={search}
+                    />
+                  </div>
+                ) : null}
+                <div className="sidebar__head-row sidebar__head-scope">
+                  <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
+                </div>
+              </div>
+            );
+          })()}
           {searching && search?.results !== undefined ? (
             <Suspense fallback={null}>
               <SidebarSearchResultsList

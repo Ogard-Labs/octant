@@ -1,6 +1,13 @@
 import type { ProviderToolDefinition } from "@octant/contracts";
+import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { describe, expect, it } from "vitest";
-import { OpenCodeRetainedSessions, RememberedOpenCodeEdits } from "./openCodeRetainedSessions";
+import {
+  OpenCodeRetainedSessions,
+  RememberedOpenCodeEdits,
+  openCodeRetainedPostureKey,
+  openCodeRetainedRuntimeKey,
+  type OpenCodeRetainedPostureInput,
+} from "./openCodeRetainedSessions";
 
 const tools = (name: string): ReadonlyArray<ProviderToolDefinition> => [
   { name, inputSchema: { type: "object" } },
@@ -212,5 +219,79 @@ describe("RememberedOpenCodeEdits", () => {
     settle?.(true);
 
     expect(edits.has("/p/a.ts")).toBe(false);
+  });
+});
+
+describe("openCodeRetainedPostureKey", () => {
+  const base: OpenCodeRetainedPostureInput = {
+    binaryPath: "/opt/homebrew/bin/opencode",
+    projectRoot: "/work/project",
+    extraFolders: [],
+    readOnlyFolders: [],
+    mode: "code",
+    executionPolicy: "approval-gated",
+    fullAccessSandbox: false,
+    sandboxPolicy: undefined,
+    strict: true,
+    ownSkills: false,
+    ownSetupKey: "none",
+    blockedTools: [],
+    ownChannelsKey: "null",
+    protectedPaths: [".env"],
+    platform: "darwin",
+    threadDecidesPersistence: false,
+    toolsCatalogKey: "[]",
+  };
+
+  it("changes whenever any confinement, folder, mode, setup, or tool-catalog input changes", () => {
+    const baseline = openCodeRetainedPostureKey(base);
+    expect(openCodeRetainedPostureKey({ ...base })).toBe(baseline);
+    expect(openCodeRetainedRuntimeKey("ses_1")).not.toBe(openCodeRetainedRuntimeKey("ses_2"));
+
+    const variations: ReadonlyArray<Partial<OpenCodeRetainedPostureInput>> = [
+      { binaryPath: "/usr/local/bin/opencode" },
+      { projectRoot: "/work/other" },
+      { extraFolders: ["/work/extra"] },
+      { readOnlyFolders: ["/work/attachments"] },
+      { mode: "work" },
+      { executionPolicy: "plan" },
+      { fullAccessSandbox: true },
+      {
+        sandboxPolicy: decodeSandboxPolicySelection({
+          policy: {
+            schemaVersion: 1,
+            revision: 1,
+            filesystem: {
+              readOnlyRoots: [],
+              readWriteRoots: ["/work/project"],
+              protectedPaths: [],
+            },
+            network: "deny",
+            credentials: "isolated",
+            hostServices: "blocked",
+          },
+          context: {
+            root: "/work/project",
+            hostId: "local",
+            projectId: "80000000-0000-4000-8000-000000000001",
+            checkoutId: "checkout-1",
+            sessionId: "session-1",
+            provider: "opencode",
+          },
+        }),
+      },
+      { strict: false },
+      { ownSkills: true },
+      { ownSetupKey: "own:v1" },
+      { blockedTools: ["bash"] },
+      { ownChannelsKey: '{"pass":["GH_TOKEN"]}' },
+      { protectedPaths: [".env", ".ssh"] },
+      { platform: "linux" },
+      { threadDecidesPersistence: true },
+      { toolsCatalogKey: '[{"name":"octant_browser"}]' },
+    ];
+    for (const variation of variations) {
+      expect(openCodeRetainedPostureKey({ ...base, ...variation })).not.toBe(baseline);
+    }
   });
 });

@@ -12,13 +12,17 @@ import {
   decodeChatThreadId,
   decodeCodeThreadId,
   decodeEventActor,
+  decodeThreadWorkingDirectory,
   decodeWindowId,
   decodeWorkThreadId,
+  type DesktopLeaseMode,
   type DesktopPreviewRequest,
   type DesktopPreviewAnswer,
   type ShellSettings,
   type WorkAccess,
 } from "@octant/contracts";
+import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { Schema } from "effect";
 import type { DesktopLeaseCaller } from "../computerUse/desktopLeaseService";
 import { createMachineChangeRouteHandler } from "../machineChangeRoutes";
@@ -82,6 +86,11 @@ import {
   E2B_DESKTOP_HOSTS,
   E2B_DESKTOP_PROVIDER_ID,
 } from "../plugins/e2bDesktop/e2bDesktopProvider";
+import {
+  BOAT_DESKTOP_HOSTS,
+  BOAT_DESKTOP_PROVIDER_ID,
+  createBoatDesktopProvider,
+} from "../plugins/boatDesktop/boatDesktopProvider";
 import {
   createCuaDesktopProvider,
   CUA_DESKTOP_DAEMON,
@@ -253,12 +262,15 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           ),
       credential: async (ref) => desktopProviderCredentials?.resolve(String(ref)),
     });
-  // The bundled E2B driver is loaded and offered on every host. Offering is
-  // not enabling: a person opts in by saving a recipe that names it with
-  // their own key, and a host with no credential store lists it as needing
-  // setup. Every billed start still asks the person first.
+  // Bundled cloud desktop drivers (E2B and Boat.dev) are loaded and offered on
+  // every host. Offering is not enabling: a person opts in by saving a recipe
+  // that names one with their own key, and a host with no credential store
+  // lists them as needing setup. Every billed start still asks the person first.
   const e2bDesktop = createE2bDesktopProvider(
     cloudDesktopPort(E2B_DESKTOP_PROVIDER_ID, E2B_DESKTOP_HOSTS),
+  );
+  const boatDesktop = createBoatDesktopProvider(
+    cloudDesktopPort(BOAT_DESKTOP_PROVIDER_ID, BOAT_DESKTOP_HOSTS),
   );
   // The bundled Cua Spaces driver reaches the person's own `cua daemon` only
   // through the host's daemon port, on the socket and methods it declares.
@@ -281,7 +293,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
   refreshCuaDaemonReady();
   const desktopProviders = bundledDesktopProviders({
     ...(hostLocalDesktop === undefined ? {} : { hostLocal: hostLocalDesktop }),
-    cloud: e2bDesktop,
+    cloud: [e2bDesktop, boatDesktop],
     ...(cuaDesktop === undefined ? {} : { daemon: cuaDesktop }),
     credentialStore: () => desktopProviderCredentials !== undefined,
     daemonReady: () => cuaDaemonReady,
@@ -304,6 +316,8 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
         owner,
         codeThreadProject: (threadId) =>
           persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId,
+        workThreadProject: (threadId) =>
+          workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId,
         readProject: (projectId) => persistence.readProject(projectId),
       }),
     thread: (owner) => {
@@ -329,21 +343,22 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // since switched away from no longer speaks for it. A person is the
     // window or paired device the request came from: a local window must be
     // live and hold the thread's Project, and a paired device reaches any
-    // active Code Project's thread, as it does for every other Code read.
-    // Only Code threads have a Desktop tab yet.
+    // active Code or Work Project's thread, as it does for other mode reads.
     callerMayOpen: (actor, owner, scopeId) => {
       if (actor.kind === "local-user" || actor.kind === "remote-device") {
-        if (scopeId === undefined || owner.mode !== "code") return false;
+        if (scopeId === undefined || (owner.mode !== "code" && owner.mode !== "work")) {
+          return false;
+        }
         const thread = decodeBrowserThreadId(owner.threadId);
         if (actor.kind === "remote-device") {
           return (
             String(actor.deviceId) === scopeId &&
-            browserAuthority.resolve(thread, "code") !== undefined
+            browserAuthority.resolve(thread, owner.mode) !== undefined
           );
         }
         return (
           windowAuthorityStore.listWindowIds().some((id) => String(id) === scopeId) &&
-          browserAuthority.canAccessWindow(decodeWindowId(scopeId), thread, "code")
+          browserAuthority.canAccessWindow(decodeWindowId(scopeId), thread, owner.mode)
         );
       }
       if (actor.kind !== "agent") return false;
@@ -360,7 +375,8 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).computerUse.enabled,
     confirm: async () => "declined",
     // A thread bound to an older revision of its Project has no root, so a
-    // transfer never reads from a folder the Project has since left.
+    // transfer never reads from a folder the Project has since left. Work
+    // threads also honor their own approved working folder and working directory.
     threadRoot: async (owner) => {
       if (owner.mode === "work") {
         const thread = workThreadProjection.read(decodeWorkThreadId(owner.threadId));
@@ -370,10 +386,18 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           return undefined;
         }
         const revision = project.bindingHistory.at(-1)?.revisionId;
-        return thread.bindingRevisionId !== undefined &&
-          String(thread.bindingRevisionId) === String(revision)
-          ? project.binding.canonicalRoot
-          : undefined;
+        if (
+          thread.bindingRevisionId === undefined ||
+          String(thread.bindingRevisionId) !== String(revision)
+        ) {
+          return undefined;
+        }
+        const approvedRoot = approvedWorkingFolderRoot(project, thread.workingFolderId);
+        if (approvedRoot === undefined) return undefined;
+        return resolveBoundThreadWorkingDirectory(
+          approvedRoot,
+          thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
+        ).catch(() => undefined);
       }
       const thread = persistence.readCodeThread(decodeCodeThreadId(owner.threadId));
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
@@ -410,14 +434,22 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     store: desktopProviderCredentials,
     leases: () => persistence.desktopLeaseProjection.list().map((record) => record.lease),
     holdsCredential: (credentialRef) => desktopLeases.holdsCredential(credentialRef),
-    namedByRecipes: () =>
-      persistence
+    namedByRecipes: () => [
+      ...persistence
         .readProjects({ type: "code" })
         .flatMap((project) =>
           project.type === "code" && project.desktopRecipe?.credentialRef !== undefined
             ? [project.desktopRecipe.credentialRef]
             : [],
         ),
+      ...persistence
+        .readProjects({ type: "work" })
+        .flatMap((project) =>
+          project.type === "work" && project.desktopRecipe?.credentialRef !== undefined
+            ? [project.desktopRecipe.credentialRef]
+            : [],
+        ),
+    ],
     namedEver: () => credentialRefsRecipesNamed(persistence.journal),
   });
   void desktopLeases.start().catch(() => undefined);
@@ -519,7 +551,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       : createComputerUseToolService({
           asksFromPairedWindow: (owner) =>
             childOwner(owner) !== undefined ||
-            (owner.mode === "code" &&
+            ((owner.mode === "code" || owner.mode === "work") &&
               deps.isPairedDeviceScope(owner.windowId) &&
               !deps.isRestrictedDeviceScope(owner.windowId)),
           ...(computerUseDesktop === undefined ? {} : { desktop: computerUseDesktop }),
@@ -806,14 +838,23 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     ...(process.platform === "darwin" && computerUseDesktop?.hostDisplay !== undefined
       ? {
           hostDisplay: computerUseDesktop.hostDisplay,
-          mayUseHostDisplay: (threadId: string) => {
+          mayUseHostDisplay: (threadId: string, mode: DesktopLeaseMode = "code") => {
+            const enabled = (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+              .computerUse.enabled;
+            if (!enabled) return false;
+            if (mode === "work") {
+              const current = workThreadProjection.read(decodeWorkThreadId(threadId));
+              return (
+                current?.lifecycle === "active" &&
+                current.completedAt === undefined &&
+                current.access !== "plan"
+              );
+            }
             const current = persistence.readCodeThread(decodeCodeThreadId(threadId));
             return (
               current?.lifecycle === "active" &&
               current.completedAt === undefined &&
-              current.executionPolicy !== "plan" &&
-              (persistence.readShellSettings()?.settings ?? defaultShellSettings()).computerUse
-                .enabled
+              current.executionPolicy !== "plan"
             );
           },
         }
@@ -827,7 +868,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       const project = persistence.readProject(projectId);
       return desktopRecipeKeys.view(
         projectId,
-        project?.type === "code" ? project.desktopRecipe : undefined,
+        project?.type === "code" || project?.type === "work" ? project.desktopRecipe : undefined,
       );
     },
     localActorId: String(OCTANT_LOCAL_ACTOR_ID),
@@ -876,14 +917,17 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
      * Where a send that names no destination acts on a host with no screen of
      * its own: the thread's one running desktop, if it has exactly one.
      */
-    threadDesktopDestination: (thread: { readonly id: unknown }) => {
+    threadDesktopDestination: (
+      thread: { readonly id: unknown },
+      mode: DesktopLeaseMode = "code",
+    ) => {
       if (desktopLeases.destination().status !== "leasable") return undefined;
       const running = persistence.desktopLeaseProjection
         .list()
         .filter(
           ({ lease }) =>
             lease.state === "ready" &&
-            lease.owner.mode === "code" &&
+            lease.owner.mode === mode &&
             String(lease.owner.threadId) === String(thread.id),
         );
       const [only] = running;

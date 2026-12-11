@@ -147,6 +147,54 @@ describe("read-only remote setup checks", () => {
       reason: "key-confirmation-required",
     });
   });
+
+  it("refuses an octant-key server when kept-key signing is disabled, and checks it without a personal SSH agent when enabled", async () => {
+    const keptKeyServer: ShieldServer = { ...server, signIn: "octant-key" };
+    const run = vi.fn(async () => ran);
+
+    const disabled = new RemoteSetupChecks({
+      servers: () => [keptKeyServer],
+      agentAvailable: () => true,
+      connection: { run },
+    });
+    expect(await disabled.check(input)).toEqual({
+      status: "stopped",
+      reason: "kept-key-unsupported",
+    });
+    expect(run).not.toHaveBeenCalled();
+
+    const enabled = new RemoteSetupChecks({
+      servers: () => [keptKeyServer],
+      // No personal SSH agent is needed when Octant signs with its broker-kept key.
+      agentAvailable: () => false,
+      connection: { run },
+      supportsKeptKey: true,
+    });
+    expect(await enabled.check(input)).toEqual({
+      status: "connected",
+      reason: "ready",
+      folder: "/srv/app",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+
+    const missingKey = new RemoteSetupChecks({
+      servers: () => [keptKeyServer],
+      agentAvailable: () => false,
+      connection: {
+        run: async () => ({
+          status: "unreachable",
+          message:
+            "Octant holds no key for web1, which signs in with a key Octant keeps. Nothing ran.",
+          notStarted: true,
+        }),
+      },
+      supportsKeptKey: true,
+    });
+    expect(await missingKey.check(input)).toEqual({
+      status: "disconnected",
+      reason: "authentication-refused",
+    });
+  });
 });
 
 import { afterAll, beforeAll } from "vitest";
