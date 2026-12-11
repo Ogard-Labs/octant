@@ -1,4 +1,4 @@
-import { connect as connectTls } from "node:tls";
+import { checkServerIdentity, connect as connectTls } from "node:tls";
 import { Duplex } from "node:stream";
 import { describe, expect, it } from "vitest";
 import {
@@ -86,7 +86,8 @@ async function openRelayedUpgrade(input: {
   });
   const tlsSocket = connectTls({
     socket: clientRaw,
-    rejectUnauthorized: false,
+    ca: PRIVATE_LISTENER_TEST_CERT,
+    checkServerIdentity: (_host, certificate) => checkServerIdentity("192.168.1.20", certificate),
     minVersion: "TLSv1.3",
   });
   await new Promise<void>((resolve, reject) => {
