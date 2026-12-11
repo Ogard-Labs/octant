@@ -1,9 +1,14 @@
 // The member-to-member requests behind the device relay, each signed with this
 // host's identity key over the pinned private transport: a host handing the hub
-// the device keys it lets through, and the hub opening one device's tunnel on
-// that host as a WebSocket whose upgrade the host checks like any hub request.
+// (and named standbys when Standby is ticked) the device keys it lets through,
+// and the acting hub opening one device's tunnel on that host as a WebSocket
+// whose upgrade the host checks like any hub request.
 
-import { decodeHubRelayDevicesReceipt, type HubRelayDevicesUpdate } from "@octant/contracts";
+import {
+  decodeHubRelayDevicesReceipt,
+  type HubRelayDevicesUpdate,
+  type RelayAddress,
+} from "@octant/contracts";
 import { WebSocketEndpoint, newWebSocketKey, webSocketAcceptFor } from "../webSocketRelay";
 import { listenerPinFromDigest } from "./hubCrypto";
 import {
@@ -17,6 +22,14 @@ import type { HubHostIdentity } from "./hubService";
 import type { HubStatePort } from "./hubStateStore";
 import { memberOrigin } from "./memberOrigin";
 import { openPinnedSocket, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
+import {
+  copyEpoch,
+  isSelf,
+  publicCopyTargets,
+  servingRosterMembers,
+  type OwnPublicServices,
+} from "./publicStandIn";
+import { grantConfirmTimeoutMs } from "./pushService";
 import { RELAY_MAX_MESSAGE_BYTES, type RelayTunnelEnd } from "./hubRelayService";
 import type { SpokeRelayHubPort } from "./spokeRelayService";
 
@@ -28,38 +41,87 @@ interface LinkDependencies {
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly now: () => number;
+  /** This host's own services, for copies and local tunnels that name it. */
+  readonly own?: () => OwnPublicServices;
 }
 
-/** What a host reaches its hub through for the relay; the hub alone, never a standby. */
-export function spokeRelayHubPort(deps: LinkDependencies): SpokeRelayHubPort {
+/**
+ * What a host reaches its hub through for the relay, and each named standby
+ * when its person ticked Standby. Device key fingerprints are non-secret
+ * identifiers, so every copy recipient gets the same list; only the hub names
+ * a relay address.
+ */
+export function spokeRelayHubPort(
+  deps: LinkDependencies & { readonly standbyGranted?: () => boolean },
+): SpokeRelayHubPort {
+  const standbyGranted = () => deps.standbyGranted?.() === true;
   return {
+    recipients: () =>
+      `${publicCopyTargets(deps.state.load().link, standbyGranted())
+        .map((target) => target.memberId)
+        .join(",")}@${copyEpoch(deps.state.load().link)}`,
     sendDevices: async (update: HubRelayDevicesUpdate) => {
       const link = deps.state.load().link;
       if (link === undefined || link.removed === true) return { taken: false };
+      const targets = publicCopyTargets(link, standbyGranted());
+      if (targets.length === 0) return { taken: false };
       const identity = deps.identity();
-      const answer = await sendHubLinkRequest({
-        transport: deps.transport,
-        target: { origin: link.hubOrigin, pin: listenerPinFromDigest(link.hubListenerPin) },
-        signHostPayload: identity.signing.signHostPayload,
-        senderMemberId: String(link.selfMemberId),
-        recipientMemberId: String(link.hubMemberId),
-        method: "POST",
-        path: HUB_LINK_ROUTES.publicRelayDevices,
-        body: JSON.stringify(update),
-        headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey },
-        now: deps.now(),
-      });
-      if (answer.status !== "answered" || !answer.response.ok) return { taken: false };
-      // The answer came over the connection held to the hub's pin; an answer
-      // that does not read is taken, and names no relay.
-      try {
-        const receipt = decodeHubRelayDevicesReceipt(await answer.response.json());
-        return receipt.relay === undefined
-          ? { taken: true }
-          : { taken: true, relay: receipt.relay };
-      } catch {
-        return { taken: true };
+      const current = new Set(targets.map((target) => target.memberId));
+      const withdrawn = publicCopyTargets(link, true).filter(
+        (target) => !current.has(target.memberId),
+      );
+      const sends: ReadonlyArray<{
+        readonly target: (typeof targets)[number];
+        readonly body: HubRelayDevicesUpdate;
+      }> = [
+        ...targets.map((target) => ({ target, body: update })),
+        ...withdrawn.map((target) => ({ target, body: { fingerprints: [] } })),
+      ];
+      let complete = true;
+      let hubTaken = false;
+      let relay: RelayAddress | undefined;
+      for (const { target, body } of sends) {
+        const isPrimaryHub = target.memberId === String(link.hubMemberId);
+        const own = deps.own?.();
+        if (own?.relay !== undefined && isSelf(deps.state.load(), target.memberId)) {
+          own.relay.receiveDevices(target.memberId, body);
+          if (isPrimaryHub) hubTaken = true;
+          continue;
+        }
+        const answer = await sendHubLinkRequest({
+          transport: deps.transport,
+          target: { origin: target.origin, pin: listenerPinFromDigest(target.pin) },
+          signHostPayload: identity.signing.signHostPayload,
+          senderMemberId: String(link.selfMemberId),
+          recipientMemberId: target.memberId,
+          method: "POST",
+          path: HUB_LINK_ROUTES.publicRelayDevices,
+          body: JSON.stringify(body),
+          headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey },
+          now: deps.now(),
+        });
+        if (answer.status !== "answered" || !answer.response.ok) {
+          complete = false;
+          continue;
+        }
+        // Only the hub this host follows names a relay address, and only over
+        // the connection held to its pin.
+        if (!isPrimaryHub) continue;
+        hubTaken = true;
+        try {
+          const receipt = decodeHubRelayDevicesReceipt(await answer.response.json());
+          relay = receipt.relay;
+        } catch {
+          relay = undefined;
+        }
       }
+      if (!complete) {
+        if (!hubTaken) return { taken: false };
+        return relay === undefined
+          ? { taken: false, hubTaken: true }
+          : { taken: false, hubTaken: true, relay };
+      }
+      return relay === undefined ? { taken: true } : { taken: true, relay };
     },
   };
 }
@@ -67,7 +129,9 @@ export function spokeRelayHubPort(deps: LinkDependencies): SpokeRelayHubPort {
 /**
  * Opens one device's tunnel on a roster member: a pinned TLS connection to its
  * listener, a signed WebSocket upgrade naming the device key's fingerprint, and
- * the socket handed over once the member accepted. Undefined for anything else.
+ * the socket handed over once the member accepted. When a standing-in standby
+ * relays to itself, the tunnel stays in-process under the same grant and list
+ * checks. Undefined for anything else.
  */
 export async function openRelayTunnel(
   deps: LinkDependencies & {
@@ -78,14 +142,20 @@ export async function openRelayTunnel(
   deviceFingerprint: string,
 ): Promise<RelayTunnelEnd | undefined> {
   const state = deps.state.load();
-  // Only the hub's own roster: a relay never runs through a standby.
-  const member = state.hub?.roster?.roster.members.find(
+  const own = deps.own?.();
+  if (own?.spokeRelay !== undefined && isSelf(state, targetMemberId)) {
+    const opened = own.spokeRelay.openLocalTunnel({ deviceFingerprint });
+    return opened.status === "accepted" ? opened.tunnel : undefined;
+  }
+  const member = servingRosterMembers(state).find(
     (entry) => String(entry.memberId) === targetMemberId,
   );
   if (member === undefined || member.role === "guest") return undefined;
   const origin =
-    state.hub?.members.find((record) => String(record.memberId) === targetMemberId)
-      ?.listenerOrigin ?? memberOrigin(member);
+    state.hub?.enabled === true
+      ? (state.hub.members.find((record) => String(record.memberId) === targetMemberId)
+          ?.listenerOrigin ?? memberOrigin(member))
+      : memberOrigin(member);
   if (origin === undefined) return undefined;
   let socket;
   try {
@@ -122,6 +192,12 @@ export async function openRelayTunnel(
       "",
     ].join("\r\n"),
   );
+  // A spoke asked by a standing-in standby probes its hub first, which may
+  // take a whole link deadline when the hub hangs; wait long enough for that.
+  const timeoutMs =
+    state.hub?.enabled === true
+      ? HANDSHAKE_TIMEOUT_MS
+      : Math.max(HANDSHAKE_TIMEOUT_MS, grantConfirmTimeoutMs());
   const answer = await new Promise<{ readonly head: string; readonly rest: Buffer } | undefined>(
     (resolve) => {
       let received = Buffer.alloc(0);
@@ -144,7 +220,7 @@ export async function openRelayTunnel(
         }
       };
       const onClose = () => finish(undefined);
-      const timer = setTimeout(() => finish(undefined), HANDSHAKE_TIMEOUT_MS);
+      const timer = setTimeout(() => finish(undefined), timeoutMs);
       socket.on("data", onData);
       socket.once("close", onClose);
     },

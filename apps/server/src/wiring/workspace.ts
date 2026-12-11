@@ -367,7 +367,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const planRoutes = createPlanRouteHandler({
       service: planService,
       windowAuthorityStore,
-      authorizeThread: authorizeCodeThreadForWindow,
+      // A ThreadPlan belongs to a Work or Code thread, so the window must hold
+      // that mode on the Project that owns the thread.
+      authorizeThread: (input) =>
+        authorizeWorkThreadForWindow(input) || authorizeCodeThreadForWindow(input),
     });
     // A coordinator is a Code thread, so a window reaches its playbooks by the
     // same rule as its plan: in Code on the Project that owns the thread.
@@ -515,6 +518,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
       playbookRoutes,
       playbookService,
       projectBindingRoutes,

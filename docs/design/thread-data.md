@@ -800,11 +800,11 @@ an agent ran and got back (maintainer request, 2026-11-12).
   already kept.
 - **Reading.** The tool row opens to show the call's input and output, read
   from the host when the row is opened (`POST /api/threads/tool-call-records`,
-  which checks the caller may read the thread). A local window or a paired
-  device reads and exports them (maintainer decision, 2026-11-12). Not built
-  yet: today only a local window may read or export them; a paired device is
-  refused and its export leaves them out, because what a tool was given and
-  returned is wider than the step a transcript shows it. An Octant Harness
+  which checks the caller may read the thread). A local window or a Full
+  host-person paired device reads them (maintainer decision, 2026-11-12; built
+  for local windows and Full host-person paired browsers, bounded and redacted
+  as sent by the host; restricted, read-only, approve-and-steer, and
+  hub-introduced devices are refused and show summaries alone). An Octant Harness
   turn's runtime announces no tool call of its own, so the host gives each of
   its calls a row when it takes the request: started while the tool runs,
   then completed or failed, keyed by the request id its record is kept under,

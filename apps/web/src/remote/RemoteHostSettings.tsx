@@ -3,10 +3,13 @@ import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-clie
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { PairedDeviceAdministrationClient } from "@octant/client-runtime/paired-device-administration-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
+import type { ReplicaMembershipClient } from "@octant/client-runtime/replica-membership-client";
+import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { RemoteShellSurfaceKind } from "@octant/client-runtime";
 import type { AgentAccessCommand } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -20,6 +23,7 @@ import type { ProviderKeyHost } from "../providers/providerKeyHost";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { useProviderController } from "../providers/useProviderController";
+import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { RemotePairedDevices } from "./RemotePairedDevices";
 import type { RemoteProductPort } from "./remoteProductClients";
@@ -38,6 +42,12 @@ const LazyRemoteHostPermissions = lazy(async () => ({
 const LazyRemoteHostAutomaticModels = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostAutomaticModels,
 }));
+const LazyRemoteHostModelEndpoints = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHostModelEndpoints,
+}));
+const LazyRemoteHostSyncAndMirror = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHostSyncAndMirror,
+}));
 const LazyRemoteHostDesktopRecipes = lazy(async () => ({
   default: (await import("./RemoteHostDesktopRecipes")).RemoteHostDesktopRecipes,
 }));
@@ -47,6 +57,7 @@ type HostSettingsSection =
   | "providers"
   | "automatic-models"
   | "desktop-recipes"
+  | "sync"
   | "devices"
   | "agents"
   | "permissions"
@@ -65,6 +76,7 @@ const SECTIONS: ReadonlyArray<{
   { id: "providers", label: "Providers", surface: "provider-setup" },
   { id: "automatic-models", label: "Automatic models" },
   { id: "desktop-recipes", label: "Desktop recipes" },
+  { id: "sync", label: "Sync" },
   { id: "devices", label: "Paired devices", surface: "device-management" },
   // Every session that may revoke sees the grants; making and changing them
   // needs the agent-access surface as well.
@@ -101,12 +113,23 @@ export interface RemoteHostSettingsProps {
     command: ProviderOAuthCommand,
   ) => Promise<ProviderOAuthCommandResult | undefined>;
   /**
-   * The session, given only for a browser the host's own person paired: it
-   * offers the Claude and Codex tab and the Permissions section, which build
-   * their own clients over it when opened. Absent, neither is offered and the
-   * host refuses the routes anyway.
+   * Starts and polls organization device-code sign-in (Amazon Bedrock and
+   * opted-in Azure AI Foundry) over the session for Full host-person sessions.
+   */
+  readonly providerDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
+  /**
+   * The session, given only for a browser the host's own person paired at Full:
+   * it offers the Claude and Codex tab, Permissions, Sync, and model-endpoint
+   * organization sign-in. Absent or read-only, none of those are offered and
+   * the host refuses the routes anyway.
    */
   readonly personPort?: RemoteProductPort;
+  /** Folder browser for choosing a sync folder on a Full host-person session. */
+  readonly folderBrowse?: Pick<FolderBrowseClient, "browse">;
+  /** Sync status reader for paired Sync settings. */
+  readonly syncStatus?: ReplicaSyncStatusClient;
+  /** Replica membership client, offered only on a Full host-person session. */
+  readonly replicaMembership?: ReplicaMembershipClient;
   /** Opts supported endpoints in or out of provider cloud jobs over the session. */
   readonly providerCloudSessionClient?: ProviderCloudSessionClient;
 }
@@ -123,50 +146,69 @@ export interface RemoteHostSettingsProps {
  * the host's credential store and is never read back.
  */
 export function RemoteHostSettings(props: RemoteHostSettingsProps) {
+  const canAdminister = props.personPort !== undefined && props.readOnly !== true;
+  const canManageSync =
+    canAdminister &&
+    props.replicaMembership !== undefined &&
+    props.folderBrowse !== undefined &&
+    props.syncStatus !== undefined;
   const sections = SECTIONS.filter((section) => {
-    if (section.id === "permissions") return props.personPort !== undefined;
+    if (section.id === "permissions") return canAdminister;
     if (section.id === "automatic-models") {
-      return props.personPort !== undefined && props.codeClient !== undefined;
+      return canAdminister && props.codeClient !== undefined;
     }
     if (section.id === "desktop-recipes") {
       return (
-        props.personPort !== undefined &&
+        canAdminister &&
         (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined)
+      );
+    }
+    if (section.id === "sync") return canManageSync;
+    if (section.id === "providers") {
+      return (
+        props.readOnly !== true &&
+        section.surface !== undefined &&
+        props.reachable.has(section.surface)
       );
     }
     return section.surface !== undefined && props.reachable.has(section.surface);
   });
   const [open, setOpen] = useState<HostSettingsSection>();
   if (sections.length === 0) return null;
+  const activeOpen = sections.some((section) => section.id === open) ? open : undefined;
+  const providerKeyHost =
+    props.readOnly !== true && props.reachable.has("provider-credentials")
+      ? props.providerKeys
+      : undefined;
   return (
     <section aria-label="Computer settings" className="remote-shell__device-panel min-w-0">
       <h2 className="remote-shell__section-title">Computer settings</h2>
       <div className="flex flex-wrap gap-1">
         {sections.map((section) => (
           <OctantButton
-            aria-pressed={open === section.id}
+            aria-pressed={activeOpen === section.id}
             key={section.id}
-            onClick={() => setOpen(open === section.id ? undefined : section.id)}
+            onClick={() => setOpen(activeOpen === section.id ? undefined : section.id)}
             size="sm"
             type="button"
-            variant={open === section.id ? "secondary" : "ghost"}
+            variant={activeOpen === section.id ? "secondary" : "ghost"}
           >
             {section.label}
           </OctantButton>
         ))}
       </div>
-      {open === "extensions" ? (
+      {activeOpen === "extensions" ? (
         <RemoteExtensions
           client={props.extensionClient}
           providerClient={props.providerClient}
-          personPort={props.personPort}
+          personPort={canAdminister ? props.personPort : undefined}
           onOpenProviders={() => setOpen("providers")}
         />
       ) : null}
-      {open === "devices" ? (
+      {activeOpen === "devices" ? (
         <RemotePairedDevices client={props.pairedDevices} origin={props.origin} />
       ) : null}
-      {open === "agents" ? (
+      {activeOpen === "agents" ? (
         props.reachable.has("agent-access") ? (
           <RemoteAgentAccess client={props.agentGrants} projectClient={props.projectClient} />
         ) : (
@@ -177,17 +219,18 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
           />
         )
       ) : null}
-      {open === "diagnostics" && props.reachable.has("diagnostics") ? (
+      {activeOpen === "diagnostics" && props.reachable.has("diagnostics") ? (
         <Suspense fallback={null}>
           <RemoteDiagnostics client={props.diagnosticsClient} />
         </Suspense>
       ) : null}
-      {open === "permissions" && props.personPort !== undefined ? (
+      {activeOpen === "permissions" && canAdminister && props.personPort !== undefined ? (
         <Suspense fallback={null}>
           <LazyRemoteHostPermissions port={props.personPort} projectClient={props.projectClient} />
         </Suspense>
       ) : null}
-      {open === "automatic-models" &&
+      {activeOpen === "automatic-models" &&
+      canAdminister &&
       props.personPort !== undefined &&
       props.codeClient !== undefined ? (
         <Suspense fallback={null}>
@@ -199,7 +242,8 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
           />
         </Suspense>
       ) : null}
-      {open === "desktop-recipes" &&
+      {activeOpen === "desktop-recipes" &&
+      canAdminister &&
       props.personPort !== undefined &&
       (props.projectClient.executeProject !== undefined || props.desktopClient !== undefined) ? (
         <Suspense fallback={null}>
@@ -216,15 +260,47 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
           />
         </Suspense>
       ) : null}
-      {open === "providers" ? (
-        <RemoteProviderSettings
-          client={props.providerClient}
-          keyHost={props.reachable.has("provider-credentials") ? props.providerKeys : undefined}
-          providerOAuth={props.providerOAuth}
-          {...(props.providerCloudSessionClient === undefined
-            ? {}
-            : { providerCloudSessionClient: props.providerCloudSessionClient })}
-        />
+      {activeOpen === "sync" &&
+      canManageSync &&
+      props.personPort !== undefined &&
+      props.folderBrowse !== undefined &&
+      props.syncStatus !== undefined &&
+      props.replicaMembership !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteHostSyncAndMirror
+            folderBrowse={props.folderBrowse}
+            membershipClient={props.replicaMembership}
+            port={props.personPort}
+            syncStatus={props.syncStatus}
+          />
+        </Suspense>
+      ) : null}
+      {activeOpen === "providers" && props.readOnly !== true ? (
+        <div className="flex min-w-0 flex-col gap-3">
+          <RemoteProviderSettings
+            client={props.providerClient}
+            keyHost={providerKeyHost}
+            providerOAuth={props.providerOAuth}
+            {...(props.providerCloudSessionClient === undefined
+              ? {}
+              : { providerCloudSessionClient: props.providerCloudSessionClient })}
+          />
+          {canAdminister ? (
+            <Suspense fallback={null}>
+              <LazyRemoteHostModelEndpoints
+                client={props.providerClient}
+                keyHost={providerKeyHost}
+                providerOAuth={props.providerOAuth}
+                {...(props.providerDeviceSignIn === undefined
+                  ? {}
+                  : { providerDeviceSignIn: props.providerDeviceSignIn })}
+                {...(props.providerCloudSessionClient === undefined
+                  ? {}
+                  : { providerCloudSessionClient: props.providerCloudSessionClient })}
+              />
+            </Suspense>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

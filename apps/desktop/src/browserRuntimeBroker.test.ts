@@ -980,6 +980,7 @@ describe("BrowserRuntimeBroker profiles", () => {
       hasAccountProfile: vi.fn(() => false),
       list: vi.fn(async () => [{ profile: { kind: "personal" as const }, sizeBytes: 12 }]),
       clear: vi.fn(async () => undefined),
+      clearPasskeys: vi.fn(async () => ({ status: "cleared" as const })),
       syncExtensions: vi.fn(async () => undefined),
       extensionPage: vi.fn(() => undefined),
       extensionOfElectronId: vi.fn(() => undefined),
@@ -1040,6 +1041,15 @@ describe("BrowserRuntimeBroker profiles", () => {
       );
       expect(cleared.status).toBe(200);
       expect(profiles.clear).toHaveBeenCalledWith({ kind: "project", projectId }, "cookies");
+
+      const passkeys = await broker.fetchForTest(
+        post(broker, "v1/profiles/clear-passkeys", {
+          profile: { kind: "project", projectId },
+        }),
+      );
+      expect(passkeys.status).toBe(200);
+      expect(await passkeys.json()).toEqual({ status: "cleared" });
+      expect(profiles.clearPasskeys).toHaveBeenCalledWith({ kind: "project", projectId });
 
       const wrongToken = await broker.fetchForTest(
         request(

@@ -1,14 +1,17 @@
 import { decodeHostAnswer } from "@octant/contracts";
 import {
   CodeDebugApprovalResult,
+  CodeDebugAttachResult,
   CodeDebugConfigurationsResult,
   CodeDebugSessionResult,
   CodeDebugStartResult,
   decodeCodeDebugApprovalRequest,
+  decodeCodeDebugAttachRequest,
   decodeCodeDebugConfigurationsRequest,
   decodeCodeDebugSessionCall,
   decodeCodeDebugStartRequest,
   type CodeDebugApprovalRequest,
+  type CodeDebugAttachRequest,
   type CodeDebugConfigurationsRequest,
   type CodeDebugSessionCall,
   type CodeDebugStartRequest,
@@ -31,6 +34,7 @@ export interface CodeDebugClient {
   configurations(request: CodeDebugConfigurationsRequest): Promise<CodeDebugConfigurationsResult>;
   approve(request: CodeDebugApprovalRequest): Promise<CodeDebugApprovalResult>;
   start(request: CodeDebugStartRequest): Promise<CodeDebugStartResult>;
+  attach(request: CodeDebugAttachRequest): Promise<CodeDebugAttachResult>;
   session(call: CodeDebugSessionCall): Promise<CodeDebugSessionResult>;
 }
 
@@ -52,6 +56,7 @@ export class CodeDebugClientFailure extends Error {
 const decodeConfigurations = decodeHostAnswer(CodeDebugConfigurationsResult);
 const decodeApproval = decodeHostAnswer(CodeDebugApprovalResult);
 const decodeStart = decodeHostAnswer(CodeDebugStartResult);
+const decodeAttach = decodeHostAnswer(CodeDebugAttachResult);
 const decodeSession = decodeHostAnswer(CodeDebugSessionResult);
 
 export function createCodeDebugClient(options: CodeDebugClientOptions): CodeDebugClient {
@@ -113,6 +118,8 @@ export function createCodeDebugClient(options: CodeDebugClientOptions): CodeDebu
       ),
     start: async (request) =>
       post("/api/code/debug/start", checked(decodeCodeDebugStartRequest, request), decodeStart),
+    attach: async (request) =>
+      post("/api/code/debug/attach", checked(decodeCodeDebugAttachRequest, request), decodeAttach),
     session: async (call) =>
       post("/api/code/debug/session", checked(decodeCodeDebugSessionCall, call), decodeSession),
   };

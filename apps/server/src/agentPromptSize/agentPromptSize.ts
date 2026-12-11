@@ -131,6 +131,7 @@ export type AgentPromptContext = (typeof AGENT_PROMPT_CONTEXTS)[number];
 
 /** Guided tools the widest turn of no measured context carries, each with why. */
 export const NOT_MEASURED_TOOLS: Readonly<Record<string, string>> = {
+  octant_propose_plan: "offered only on Plan turns, where writing tools are withheld",
   octant_side_chat_list_files: "a Side Chat's only tools, beside no other",
   octant_side_chat_read_file: "a Side Chat's only tools, beside no other",
   octant_side_chat_search_files: "a Side Chat's only tools, beside no other",
@@ -330,7 +331,11 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
-        threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
+        threadsToolDefinition(
+          ["list", "read", "wait", "send", "acknowledge", "receipts", "start", "help"],
+          "project",
+          "work",
+        ),
         sideTaskDefinition(false, false),
         routineProposalDefinition,
         workRoutinesDefinition,

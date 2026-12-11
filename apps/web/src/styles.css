@@ -117,6 +117,11 @@
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
   --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
+  /* Elevated material shared by the composer and the ask cards stacked above
+     it (maintainer decision, 2026-12-11): a quiet specular top highlight and
+     soft grounding drop, cleared under increased contrast and forced colours. */
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
   /* A floating surface is frosted: the lifted fill at 66% over a blur of what
      is behind it. The blur also dims what is behind to under half. That is what
      lets the fill be this clear: a white page behind a dark menu lands the fill
@@ -252,6 +257,8 @@ html[data-octant-theme-mode="light"] {
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
@@ -282,6 +289,16 @@ html[data-octant-host-vibrancy="active"]:not(
 html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
+}
+
+html[data-octant-increased-contrast="true"] {
+  --octant-shadow-card-float: none;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --octant-shadow-card-float: none;
+  }
 }
 
 /* Every Octant-owned scroll surface inherits one quiet, visible scrollbar.
@@ -1506,6 +1523,12 @@ strong {
    line; its press stops at the chip instead of starting a surface drag. */
 .workspace-pane__pull-request {
   flex: 0 0 auto;
+}
+
+.workspace-pane__pull-request-checks {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
 }
 
 .workspace-pane__close {

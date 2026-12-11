@@ -15,6 +15,7 @@ import { ExtensionNpmSource } from "./extensionIdentity";
 import { OctantMode } from "./modes";
 import { ThreadForgeReferences, ThreadPublishedPage } from "./threadToolSteps";
 import { MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS } from "./threadToolCallRecords";
+import { MAX_THREAD_PLAN_STEPS } from "./threadPlan";
 import {
   ACP_AGENT_KINDS,
   AcpAgentAuthentication,
@@ -2995,11 +2996,29 @@ export const ProviderNativeAnchor = Schema.Trimmed.check(
 );
 export type ProviderNativeAnchor = typeof ProviderNativeAnchor.Type;
 
+/** A single step proposed by a provider for the thread's structured plan. */
+export const ProviderProposedPlanStep = Schema.Struct({
+  title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  rationale: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048))),
+});
+export type ProviderProposedPlanStep = typeof ProviderProposedPlanStep.Type;
+
+/** A structured thread plan a provider proposes before leaving Plan mode. */
+export const ProviderProposedPlan = Schema.Struct({
+  title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  steps: Schema.Array(ProviderProposedPlanStep).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_THREAD_PLAN_STEPS),
+  ),
+});
+export type ProviderProposedPlan = typeof ProviderProposedPlan.Type;
+
 /** The most of a plan a runtime may put before the person when it asks to leave Plan. */
 export const MAX_PROVIDER_PLAN_CHARACTERS = 32_768;
 export const ProviderLevelChangeRequest = Schema.Struct({
   kind: Schema.Literals(["enter-plan", "exit-plan"]),
   plan: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_PROVIDER_PLAN_CHARACTERS))),
+  structuredPlan: Schema.optional(ProviderProposedPlan),
 });
 export type ProviderLevelChangeRequest = typeof ProviderLevelChangeRequest.Type;
 
@@ -3567,6 +3586,10 @@ export const decodeProviderTurnInput = Schema.decodeUnknownSync(
 );
 export const decodeProviderToolAnswer = Schema.decodeUnknownSync(
   ProviderToolAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeProviderProposedPlan = Schema.decodeUnknownSync(
+  ProviderProposedPlan,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeProviderRuntimeEvent = Schema.decodeUnknownSync(

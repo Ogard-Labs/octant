@@ -140,6 +140,43 @@ describe("effective extension activation", () => {
     },
   );
 
+  it("admits a Canvas export target on Windows only when native Windows confinement is available", () => {
+    const canvasExport = {
+      id: "export" as never,
+      kind: "canvas-export-target" as const,
+      displayName: "Export",
+      declaredCapabilities: [],
+    };
+    const outsideDriver = {
+      id: "driver" as never,
+      kind: "provider-driver" as const,
+      displayName: "Driver",
+      declaredCapabilities: [],
+    };
+    expect(isExtensionComponentHostAdmitted("win32", canvasExport)).toBe(false);
+    expect(
+      isExtensionComponentHostAdmitted("win32", canvasExport, {
+        windowsConfinementAvailable: false,
+      }),
+    ).toBe(false);
+    expect(
+      isExtensionComponentHostAdmitted("win32", canvasExport, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(true);
+    expect(
+      isExtensionComponentHostAdmitted("win32", outsideDriver, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(false);
+    expect(isExtensionComponentHostAdmitted("linux", canvasExport)).toBe(true);
+    expect(
+      isExtensionComponentHostAdmitted("freebsd", canvasExport, {
+        windowsConfinementAvailable: true,
+      }),
+    ).toBe(false);
+  });
+
   it.each([
     ["host-prohibited", { hostAllowed: false }],
     ["mode-prohibited", { modeAllowed: false }],

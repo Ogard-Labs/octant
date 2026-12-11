@@ -27,6 +27,7 @@ export interface ExtensionActivationRecords {
 export function createPersistedExtensionActivationPolicy(
   records: ExtensionActivationRecords,
   platform: string = process.platform,
+  options?: { readonly windowsConfinementAvailable?: boolean },
 ): ExtensionActivationPolicyPort {
   return createLocalExtensionActivationPolicy(
     {
@@ -64,5 +65,6 @@ export function createPersistedExtensionActivationPolicy(
       },
     },
     platform,
+    options,
   );
 }

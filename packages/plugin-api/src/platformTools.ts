@@ -346,6 +346,66 @@ export interface PlatformPlaybooksHostPort {
   }) => Promise<PlatformPlaybookOutcome>;
 }
 
+/** One ordered step inside a proposed ThreadPlan. */
+export interface PlatformPlanProposalStepInput {
+  readonly title: string;
+  readonly rationale?: string;
+}
+
+/** Structured plan submitted by a built-in or contributed platform tool while in Plan mode. */
+export interface PlatformPlanProposalInput {
+  readonly title: string;
+  readonly summary?: string;
+  readonly steps: ReadonlyArray<PlatformPlanProposalStepInput>;
+}
+
+/**
+ * Host outcome after validating, durably recording, and putting a proposed
+ * ThreadPlan before the person on the Approve plan card.
+ */
+export type PlatformPlanProposalOutcome =
+  | {
+      readonly status: "approved";
+      readonly planId: string;
+      readonly revisionId: string;
+      readonly nextLevel: string;
+    }
+  | {
+      readonly status: "changes-requested";
+      readonly planId: string;
+      readonly revisionId: string;
+      readonly feedback: string;
+    }
+  | {
+      readonly status: "declined";
+      readonly planId: string;
+      readonly revisionId: string;
+    }
+  | {
+      readonly status: "cancelled";
+      readonly planId: string;
+      readonly revisionId: string;
+    }
+  | {
+      readonly status: "refused" | "invalid" | "failed" | "unavailable";
+      readonly message: string;
+      readonly planId?: string;
+      readonly revisionId?: string;
+    };
+
+/**
+ * Capability-scoped host port for proposing a structured ThreadPlan while in
+ * Plan mode and waiting on the person's Approve plan card. The host retains
+ * ThreadPlan persistence, secret redaction, review-size bounds, authority
+ * checks, and level transitions.
+ */
+export interface PlatformPlanProposalHostPort {
+  readonly propose: (
+    input: PlatformPlanProposalInput,
+    signal?: AbortSignal,
+  ) => Promise<PlatformPlanProposalOutcome>;
+}
+
 /**
  * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
  * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
@@ -361,6 +421,8 @@ export interface PlatformToolHostPort {
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
   /** Present only on a coordinator's Code turn. */
   readonly playbooks?: PlatformPlaybooksHostPort;
+  /** Present only on interactive Code and Work turns that may propose a ThreadPlan in Plan mode. */
+  readonly planProposal?: PlatformPlanProposalHostPort;
 }
 
 export interface PlatformToolPluginDefinition {

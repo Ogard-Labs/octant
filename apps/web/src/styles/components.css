@@ -329,17 +329,15 @@ html[data-octant-increased-contrast="true"]
 
 /* The cards that ask (an approval, a question, a sign-in, a proposal), in the
    stack above the composer: each is the composer's own card, with the same
-   fill and frost, the same large corner and the same standard hairline, and no
-   shadow, rail, ring or colour of its own. Where the composer turns
-   see-through (window glass, an application ground) the card keeps this dense
-   fill, so nothing runs through its reason and meta lines. LOCKED (maintainer decision,
-   2026-12-08: "I essentially want all cards to look the same"); it changes
+   fill and frost, the same large corner, the same crisp hairline and quiet
+   grounding shadow, and no rail, tint, status colour or banded footer. Where
+   the composer turns see-through (window glass, an application ground) the
+   card keeps this dense fill, so nothing runs through its reason and meta
+   lines. LOCKED (maintainer decisions, 2026-12-08 and 2026-12-11): it changes
    only when the maintainer asks for that change, and
-   visualLanguageContract.test.ts holds it. A pop shadow on a 12px corner
-   (2026-12-04), then a coloured rail and a tinted badge (2026-12-07), each
-   made the card a different object from the composer under it. A Canvas form
-   is a page and keeps the card above. It enters as a notice does: a fade and
-   a 4px rise, none under reduced motion. */
+   visualLanguageContract.test.ts holds it. A Canvas form is a page and keeps
+   the card above. It enters as a notice does: a fade and a 4px rise, none
+   under reduced motion. */
 .ask-card:not(.canvas-choice *) {
   /* Locked with the rest: its meta stays on the reading ink in dark, as it was
      before the other floats stepped down to the secondary ink. */
@@ -350,8 +348,8 @@ html[data-octant-increased-contrast="true"]
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  box-shadow: none;
-  outline: 1px solid var(--oct-hairline);
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }

@@ -28,8 +28,10 @@ import {
   RemoteCodePullRequest,
   RemoteCodeReview,
   RemoteCodeSimulator,
+  RemotePortForwardsPanel,
   RemoteThreadBrowser,
   RemoteThreadToolPanel,
+  type RemoteThreadPortForwards,
   type RemoteThreadTool,
 } from "./RemoteThreadTools";
 import { useAppleProjects } from "../apple/useAppleProjects";
@@ -49,6 +51,7 @@ import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import {
   canvasClientFor,
   externalContentClientFor,
+  toolCallRecordsClientFor,
   type ExternalContentClientSource,
   type RemoteProductClients,
   type RemoteProductPort,
@@ -72,6 +75,7 @@ import {
   type ReplyDetailSource,
   type ReplyDetailThread,
 } from "../transcript/replyDetail";
+import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -116,6 +120,9 @@ export interface RemoteWorkspaceProps {
    * built where it is used, so a first load carries none.
    */
   readonly worktreePort?: RemoteProductPort;
+  /** Port-forward controls for a paired Full-access browser thread. */
+  readonly portForwards?: RemoteThreadPortForwards;
+  readonly hostName?: string;
 }
 
 /**
@@ -154,6 +161,14 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
     props.mode,
     props.actsAsHostPerson === true,
   );
+  const toolCallRecordsClient = useMemo(
+    () =>
+      toolCallRecordsClientFor(
+        props.clients,
+        props.actsAsHostPerson === true && props.readOnly !== true,
+      ),
+    [props.clients, props.actsAsHostPerson, props.readOnly],
+  );
   return (
     <VideoClientContext.Provider
       value={
@@ -165,9 +180,11 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
       <ConversationInputClientContext.Provider value={props.clients.conversationInputs}>
         <ReplyDetailSourceContext.Provider value={replyDetail}>
           <ReplyDetailContext.Provider value={replyDetail.reading.defaultLevel}>
-            <ComposerStashScopeContext.Provider value={props.stashScope}>
-              <RemoteModeSurface {...props} />
-            </ComposerStashScopeContext.Provider>
+            <ToolCallRecordsClientContext.Provider value={toolCallRecordsClient}>
+              <ComposerStashScopeContext.Provider value={props.stashScope}>
+                <RemoteModeSurface {...props} />
+              </ComposerStashScopeContext.Provider>
+            </ToolCallRecordsClientContext.Provider>
           </ReplyDetailContext.Provider>
         </ReplyDetailSourceContext.Provider>
       </ConversationInputClientContext.Provider>
@@ -321,6 +338,8 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
         <RemoteCodeSurface
           clients={props.clients}
           {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
+          {...(props.portForwards === undefined ? {} : { portForwards: props.portForwards })}
+          {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
           initialThread={props.initialThread}
           {...(props.initialThreadRequest === undefined
             ? {}
@@ -354,7 +373,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           workThreadClient={props.clients.workThread}
         />
       ) : null}
-      {props.actsAsHostPerson === true && props.mode !== "chat" ? (
+      {props.actsAsHostPerson === true && props.readOnly !== true && props.mode !== "chat" ? (
         <RemoteProjectTools
           key={`tools-${props.mode}`}
           mode={props.mode}
@@ -767,6 +786,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   ) => ReactNode;
   readonly onCloneFromThisComputer?: () => void;
   readonly hostName?: string;
+  /** Port-forward controls for a paired Full-access browser thread. */
+  readonly portForwards?: RemoteThreadPortForwards;
   /** Starts direct pairing from the Watching bar when this window lacks write authority. */
   readonly onConnectToReply?: () => void;
   readonly selectProjectRequest?: Readonly<{
@@ -1067,6 +1088,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                     appleProject !== undefined && appleClient !== undefined,
                   ],
                   ["browser", "Browser", browserClient !== undefined],
+                  [
+                    "ports",
+                    "Port forwards",
+                    props.actsAsHostPerson && !threadReadOnly && props.portForwards !== undefined,
+                  ],
                 ] as const
               ).map(([id, label, offered]) =>
                 offered ? (
@@ -1195,6 +1221,18 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   mode="code"
                   projectId={activeThread.projectId}
                   threadId={String(activeThread.id)}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "ports" &&
+            props.actsAsHostPerson &&
+            !threadReadOnly &&
+            props.portForwards !== undefined &&
+            activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Port forwards">
+                <RemotePortForwardsPanel
+                  hostName={props.hostName ?? "this computer"}
+                  portForwards={props.portForwards}
                 />
               </RemoteThreadToolPanel>
             ) : null}

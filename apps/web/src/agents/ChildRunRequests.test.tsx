@@ -182,7 +182,7 @@ describe("answering a child beside its parent", () => {
       within(card)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Deny", "Allow"]);
+    ).toEqual(["Copy", "Deny", "Allow"]);
   });
 
   it("disables a retained request on disconnect and clears it immediately on thread change", async () => {

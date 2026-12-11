@@ -27,6 +27,7 @@ import {
 import { ThreadCallTiming } from "./threadToolStepList";
 import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import { ThreadBoardFinishedMark } from "./finishedReceipt";
+import { PullRequestCheckItem } from "./threadBoardPullRequests";
 import { DescribedTurnImages } from "./imageDescription";
 import { Schema } from "effect";
 import {
@@ -1847,10 +1848,7 @@ export const CodePullRequestReviewChangedFile = Schema.Struct({
 });
 export type CodePullRequestReviewChangedFile = typeof CodePullRequestReviewChangedFile.Type;
 
-export const CodePullRequestReviewCheck = Schema.Struct({
-  name: boundedNonEmptyText(512),
-  state: Schema.Literals(["success", "failure", "pending", "neutral", "unknown"]),
-});
+export const CodePullRequestReviewCheck = PullRequestCheckItem;
 export type CodePullRequestReviewCheck = typeof CodePullRequestReviewCheck.Type;
 
 export const CodePullRequestReactionContent = Schema.Literals([

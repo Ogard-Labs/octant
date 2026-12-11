@@ -584,6 +584,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/replica-store/") ||
         path.startsWith("/api/replica-membership/") ||
         path.startsWith("/api/artifacts/") ||
+        path === "/api/threads/tool-call-records" ||
         path.startsWith("/api/person-memory") ||
         path === "/api/shell/settings" ||
         path.startsWith("/api/folders/") ||

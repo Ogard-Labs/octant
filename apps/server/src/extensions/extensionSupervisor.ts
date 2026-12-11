@@ -56,6 +56,7 @@ export interface ExtensionProcessStartInput {
 
 export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
+  | ExtensionWindowsAppContainerSandbox
   | ExtensionBubblewrapSandbox
   | OutsideDriverProcessSandbox
   | CanvasExportProcessSandbox
@@ -65,6 +66,25 @@ export type ExtensionProcessSandbox =
 export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "canvas-export";
   readonly workerEntryPoint: string;
+}
+
+export interface ExtensionWindowsAppContainerSandbox {
+  readonly kind: "windows-appcontainer";
+  readonly scope: {
+    readonly hostId: string;
+    readonly mode: "chat" | "work" | "code";
+    readonly projectId: string | null;
+    readonly threadId: string | null;
+    readonly providerFamily: string;
+  };
+  readonly allowRead: ReadonlyArray<string>;
+  readonly allowWrite: ReadonlyArray<string>;
+  /** Ephemeral private temp folder granted modify; TEMP/TMP point here. */
+  readonly temporaryDirectory: string;
+  /** Denied by default (`capabilities: []`); true only when explicitly declared and authorized. */
+  readonly allowNetwork: boolean;
+  /** Always refused by Windows AppContainer confinement (no host loopback proxy exemption). */
+  readonly allowLoopbackPorts?: ReadonlyArray<number>;
 }
 
 /** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap, provider HTTPS via host IPC. */
@@ -605,7 +625,17 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
         input.blockReason ?? "Extension component is not effective.",
       );
     }
-    if (!isAbsolute(input.entryPoint) || !isAbsolute(input.command) || !isAbsolute(input.cwd)) {
+    const allowsWindowsPaths =
+      input.sandbox?.kind === "windows-appcontainer" ||
+      (input.sandbox?.kind === "canvas-export" &&
+        /^[A-Za-z]:[\\/]/u.test(input.sandbox.packageRoot));
+    const isAbsoluteLaunchPath = (path: string) =>
+      allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
+    if (
+      !isAbsoluteLaunchPath(input.entryPoint) ||
+      !isAbsoluteLaunchPath(input.command) ||
+      !isAbsoluteLaunchPath(input.cwd)
+    ) {
       throw new ExtensionSupervisorError(
         "invalid",
         "Extension runtime launch metadata is invalid.",
