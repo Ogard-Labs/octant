@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
@@ -242,6 +242,23 @@ export interface CommandCredentialCardsProps {
   readonly authenticator?: BiometricAuthenticator;
 }
 
+interface CachedCommandReceipt {
+  readonly receipt: CommandCredentialReceipt;
+  /** Latest polled receipt id when `receipt` was recorded, so newer server receipts supersede it. */
+  readonly baselinePolledRequestId: string | undefined;
+}
+
+function isSupersededByPolled(
+  cached: CachedCommandReceipt,
+  polledReceipts: ReadonlyArray<CommandCredentialReceipt>,
+): boolean {
+  const polledLatest = polledReceipts.at(-1);
+  if (polledLatest === undefined) return false;
+  if (polledLatest.requestId === cached.receipt.requestId) return true;
+  if (polledReceipts.some((entry) => entry.requestId === cached.receipt.requestId)) return true;
+  return polledLatest.requestId !== cached.baselinePolledRequestId;
+}
+
 /**
  * Saved-command credential run requests waiting in a Code thread on a host this
  * phone acts as the person on. Approving requires biometric confirmation on the
@@ -258,28 +275,65 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
   const authenticator = props.authenticator ?? deviceAuthenticator;
   const { colors } = useTheme();
   const [busyId, setBusyId] = useState<string>();
+  const [cancellingId, setCancellingId] = useState<string>();
   const [note, setNote] = useState<string>();
-  const [receipt, setReceipt] = useState<CommandCredentialReceipt>();
-  const inFlight = useRef(false);
+  const [cachedReceipt, setCachedReceipt] = useState<CachedCommandReceipt>();
+  const decisionInFlight = useRef(false);
+  const cancelInFlight = useRef(false);
+  const scopeRef = useRef({ transport, projectId, threadId });
+  if (
+    scopeRef.current.transport !== transport ||
+    scopeRef.current.projectId !== projectId ||
+    scopeRef.current.threadId !== threadId
+  ) {
+    scopeRef.current = { transport, projectId, threadId };
+  }
+
+  useEffect(() => {
+    setCachedReceipt(undefined);
+    setNote(undefined);
+    setBusyId(undefined);
+    setCancellingId(undefined);
+    decisionInFlight.current = false;
+    cancelInFlight.current = false;
+  }, [transport, projectId, threadId]);
 
   const view: CommandCredentialView | undefined =
     resource.value?.kind === "command-credential-view" ? resource.value : undefined;
   const requests = (view?.requests ?? []).filter(
     (request) => String(request.threadId) === threadId,
   );
+  const polledReceipts = view?.receipts ?? [];
+  const polledLatest = polledReceipts.at(-1);
+  const polledLatestRef = useRef(polledLatest);
+  polledLatestRef.current = polledLatest;
+
+  const cachedSuperseded =
+    cachedReceipt !== undefined && isSupersededByPolled(cachedReceipt, polledReceipts);
+  useEffect(() => {
+    if (cachedSuperseded) setCachedReceipt(undefined);
+  }, [cachedSuperseded]);
+
   const latestReceipt =
-    receipt ??
-    (view?.receipts.length !== undefined && view.receipts.length > 0
-      ? view.receipts.at(-1)
-      : undefined);
+    cachedReceipt !== undefined && !cachedSuperseded ? cachedReceipt.receipt : polledLatest;
 
   const act = async (
     requestId: CommandCredentialRequest["requestId"],
     kind: "approve" | "deny" | "cancel",
   ) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusyId(requestId);
+    const capturedScope = scopeRef.current;
+    if (kind === "cancel") {
+      // Cancel runs independently of an in-flight approval so the person can
+      // stop a long-running command while the approve request is awaiting exit.
+      if (cancelInFlight.current) return;
+      cancelInFlight.current = true;
+      setCancellingId(requestId);
+    } else {
+      if (decisionInFlight.current) return;
+      decisionInFlight.current = true;
+      setBusyId(requestId);
+      setCachedReceipt(undefined);
+    }
     setNote(undefined);
     try {
       const deliver = () =>
@@ -291,21 +345,34 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
         kind === "approve"
           ? await decideWithConfirmation({ authenticator, reason: "approve", send: deliver })
           : { status: "sent" as const, value: await deliver() };
+      if (scopeRef.current !== capturedScope) return;
       if (outcome.status === "blocked") {
         setNote(outcome.message);
       } else if (outcome.value.kind === "command-credential-receipt") {
-        setReceipt(outcome.value);
+        setCachedReceipt({
+          receipt: outcome.value,
+          baselinePolledRequestId: polledLatestRef.current?.requestId,
+        });
       } else if (outcome.value.kind === "command-credential-refused") {
         setNote(outcome.value.message);
       }
     } catch {
+      if (scopeRef.current !== capturedScope) return;
+      setCachedReceipt(undefined);
       setNote(
         "The result could not be confirmed. Wait for status to refresh before requesting another run.",
       );
     } finally {
-      inFlight.current = false;
-      setBusyId(undefined);
-      void resource.reload();
+      if (scopeRef.current === capturedScope) {
+        if (kind === "cancel") {
+          cancelInFlight.current = false;
+          setCancellingId(undefined);
+        } else {
+          decisionInFlight.current = false;
+          setBusyId(undefined);
+        }
+        void resource.reload();
+      }
     }
   };
 
@@ -317,6 +384,7 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
         <AskSlot key={request.requestId}>
           <PendingCommandCredentialCard
             busy={busyId === request.requestId}
+            cancelling={cancellingId === request.requestId}
             note={note}
             onAct={(kind) => void act(request.requestId, kind)}
             request={request}
@@ -339,6 +407,7 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
 function PendingCommandCredentialCard(props: {
   readonly request: CommandCredentialRequest;
   readonly busy: boolean;
+  readonly cancelling: boolean;
   readonly stale: boolean;
   readonly note: string | undefined;
   readonly onAct: (kind: "approve" | "deny" | "cancel") => void;
@@ -393,7 +462,7 @@ function PendingCommandCredentialCard(props: {
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={props.busy || props.stale}
+        disabled={props.cancelling || props.stale}
         hitSlop={8}
         onPress={() => props.onAct("cancel")}
         style={styles.quiet}

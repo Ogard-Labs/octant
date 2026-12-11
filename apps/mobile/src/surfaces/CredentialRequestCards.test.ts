@@ -323,4 +323,240 @@ describe("Saved-command credential approval card on the phone", () => {
       },
     ]);
   });
+
+  it("allows cancelling a saved command while its approval request is still awaiting execution", async () => {
+    const commands: Array<{ readonly path: string; readonly body: unknown }> = [];
+    let settleApprove: ((response: Response) => void) | undefined;
+    const cancelledReceipt = {
+      kind: "command-credential-receipt" as const,
+      requestId,
+      status: "cancelled" as const,
+      effect: "none" as const,
+      output: "",
+      truncated: false,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId: "68000000-0000-4000-8000-0000000002ff",
+      authenticatedFetch: async ({ method, path, body }) => {
+        if (method === "POST") {
+          const parsed = JSON.parse(String(body)) as { readonly kind: string };
+          commands.push({ path, body: parsed });
+          if (parsed.kind === "approve") {
+            return await new Promise<Response>((resolve) => {
+              settleApprove = resolve;
+            });
+          }
+          return Response.json(cancelledReceipt);
+        }
+        const cancelled = commands.some(
+          (entry) => (entry.body as { readonly kind?: string }).kind === "cancel",
+        );
+        return Response.json({
+          kind: "command-credential-view",
+          bindings: [],
+          requests: cancelled ? [] : [commandRequest],
+          receipts: cancelled ? [cancelledReceipt] : [],
+        });
+      },
+    };
+    const authenticator = confirming();
+    const container = await render(
+      createElement(CommandCredentialCards, {
+        transport,
+        projectId,
+        threadId,
+        authenticator,
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    await press(container, "Approve one run");
+    expect(commands).toEqual([
+      {
+        path: "/api/secret-stores/command-bindings",
+        body: { kind: "approve", requestId },
+      },
+    ]);
+
+    // While approve is still awaiting command completion, Cancel command stays interactive.
+    await press(container, "Cancel command");
+    expect(commands).toEqual([
+      {
+        path: "/api/secret-stores/command-bindings",
+        body: { kind: "approve", requestId },
+      },
+      {
+        path: "/api/secret-stores/command-bindings",
+        body: { kind: "cancel", requestId },
+      },
+    ]);
+
+    await act(async () => {
+      settleApprove?.(Response.json(cancelledReceipt));
+    });
+    expect(
+      container.querySelector('[data-testid="mobile-command-credential-receipt"]')?.textContent,
+    ).toContain("cancelled · Effect: none");
+  });
+
+  it("replaces an earlier cached receipt when polling delivers a newer run outcome after a lost reply", async () => {
+    const secondRequestId = "68000000-0000-4000-8000-000000000205";
+    const firstReceipt = {
+      kind: "command-credential-receipt" as const,
+      requestId,
+      status: "exited" as const,
+      effect: "completed" as const,
+      exitCode: 0,
+      output: "",
+      truncated: false,
+    };
+    const secondReceipt = {
+      kind: "command-credential-receipt" as const,
+      requestId: secondRequestId,
+      status: "failed" as const,
+      effect: "possible" as const,
+      exitCode: 1,
+      output: "",
+      truncated: false,
+    };
+    let phase: "first" | "second-pending" | "second-done" = "first";
+    const transport: MobileRemoteTransport = {
+      hostId: "68000000-0000-4000-8000-0000000002ff",
+      authenticatedFetch: async ({ method, body }) => {
+        if (method === "POST") {
+          const parsed = JSON.parse(String(body)) as { readonly requestId: string };
+          if (parsed.requestId === requestId) {
+            phase = "second-pending";
+            return Response.json(firstReceipt);
+          }
+          // Simulate a dropped network reply on the second run even though the host recorded failure.
+          phase = "second-done";
+          throw new Error("connection lost");
+        }
+        if (phase === "first") {
+          return Response.json({
+            kind: "command-credential-view",
+            bindings: [],
+            requests: [commandRequest],
+            receipts: [],
+          });
+        }
+        if (phase === "second-pending") {
+          return Response.json({
+            kind: "command-credential-view",
+            bindings: [],
+            requests: [{ ...commandRequest, requestId: secondRequestId }],
+            receipts: [firstReceipt],
+          });
+        }
+        return Response.json({
+          kind: "command-credential-view",
+          bindings: [],
+          requests: [],
+          receipts: [firstReceipt, secondReceipt],
+        });
+      },
+    };
+    const authenticator = confirming();
+    const container = await render(
+      createElement(CommandCredentialCards, {
+        transport,
+        projectId,
+        threadId,
+        authenticator,
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    await press(container, "Approve one run");
+    expect(
+      container.querySelector('[data-testid="mobile-command-credential-receipt"]')?.textContent,
+    ).toContain("exited · Exit 0 · Effect: completed");
+
+    await press(container, "Approve one run");
+    expect(
+      container.querySelector('[data-testid="mobile-command-credential-receipt"]')?.textContent,
+    ).toContain("failed · Exit 1 · Effect: possible");
+  });
+
+  it("supersedes a cached phone receipt when polling receives a newer receipt from another device", async () => {
+    vi.useFakeTimers();
+    try {
+      const secondRequestId = "68000000-0000-4000-8000-000000000206";
+      const firstReceipt = {
+        kind: "command-credential-receipt" as const,
+        requestId,
+        status: "exited" as const,
+        effect: "completed" as const,
+        exitCode: 0,
+        output: "",
+        truncated: false,
+      };
+      const newerReceipt = {
+        kind: "command-credential-receipt" as const,
+        requestId: secondRequestId,
+        status: "cancelled" as const,
+        effect: "possible" as const,
+        output: "",
+        truncated: false,
+      };
+      let polls = 0;
+      const transport: MobileRemoteTransport = {
+        hostId: "68000000-0000-4000-8000-0000000002ff",
+        authenticatedFetch: async ({ method }) => {
+          if (method === "POST") {
+            return Response.json(firstReceipt);
+          }
+          polls += 1;
+          if (polls === 1) {
+            return Response.json({
+              kind: "command-credential-view",
+              bindings: [],
+              requests: [commandRequest],
+              receipts: [],
+            });
+          }
+          if (polls === 2) {
+            // Stale reload right after approval still lacks the receipt, so cachedReceipt stays active.
+            return Response.json({
+              kind: "command-credential-view",
+              bindings: [],
+              requests: [],
+              receipts: [],
+            });
+          }
+          return Response.json({
+            kind: "command-credential-view",
+            bindings: [],
+            requests: [],
+            receipts: [firstReceipt, newerReceipt],
+          });
+        },
+      };
+      const authenticator = confirming();
+      const container = await render(
+        createElement(CommandCredentialCards, {
+          transport,
+          projectId,
+          threadId,
+          authenticator,
+          refreshIntervalMs: 1_000,
+        }),
+      );
+
+      await press(container, "Approve one run");
+      expect(
+        container.querySelector('[data-testid="mobile-command-credential-receipt"]')?.textContent,
+      ).toContain("exited · Exit 0 · Effect: completed");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(
+        container.querySelector('[data-testid="mobile-command-credential-receipt"]')?.textContent,
+      ).toContain("cancelled · Effect: possible");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
