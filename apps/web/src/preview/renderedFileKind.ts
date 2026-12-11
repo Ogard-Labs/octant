@@ -36,26 +36,12 @@ export const HTML_PREVIEW_CSP =
 const CSP_META_TAG = `<meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}">`;
 
 /**
- * Wraps or prepends the strict CSP `<meta>` into an untrusted HTML document
- * without stripping or mutating its visible markup.
+ * Prepends the strict CSP `<meta>` unconditionally before untrusted HTML markup
+ * so comments or attribute text (such as `<!-- <head> -->`) can never trap the
+ * policy tag outside the active document head.
  */
 export function sandboxedHtmlSrcDoc(html: string): string {
-  const headOpen = /<head(?:\s[^>]*)?>/i.exec(html);
-  if (headOpen !== null) {
-    const at = headOpen.index + headOpen[0].length;
-    return `${html.slice(0, at)}${CSP_META_TAG}${html.slice(at)}`;
-  }
-  const htmlOpen = /<html(?:\s[^>]*)?>/i.exec(html);
-  if (htmlOpen !== null) {
-    const at = htmlOpen.index + htmlOpen[0].length;
-    return `${html.slice(0, at)}<head>${CSP_META_TAG}</head>${html.slice(at)}`;
-  }
-  const doctype = /<!doctype[^>]*>/i.exec(html);
-  if (doctype !== null) {
-    const at = doctype.index + doctype[0].length;
-    return `${html.slice(0, at)}${CSP_META_TAG}${html.slice(at)}`;
-  }
-  return `${CSP_META_TAG}${html}`;
+  return `<!DOCTYPE html>${CSP_META_TAG}${html}`;
 }
 
 const BASE64_CHUNK_BYTES = 32_768;

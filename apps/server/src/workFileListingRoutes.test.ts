@@ -8,6 +8,7 @@ import {
   decodeWorkFileListingResult,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { approvedWorkingFolderChoices } from "./approvedWorkingFolders";
 import { createWorkFileListingRouteHandler } from "./workFileListingRoutes";
 import { WorkFilePreviewRefs } from "./work/workFilePreviewRefs";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -555,5 +556,61 @@ describe("Work cited-file routes", () => {
       status: "refused",
       reason: "on-server",
     });
+  });
+
+  it("keeps the Project root distinct from an extra workingFolderId when encoding cited preview paths", async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), "octant-work-cited-extra-")));
+    try {
+      const mainRoot = join(base, "main");
+      const extraRoot = join(base, "extra");
+      await mkdir(mainRoot, { recursive: true });
+      await mkdir(extraRoot, { recursive: true });
+      await writeFile(join(mainRoot, "notes.md"), "# Main notes\n");
+      await writeFile(join(extraRoot, "notes.md"), "# Extra notes\n");
+
+      const project = {
+        id: projectId,
+        type: "work",
+        lifecycle: "active",
+        binding: { canonicalRoot: mainRoot },
+        bindingHistory: [{ revisionId: "00000000-0000-4000-8000-0000000000b1" }],
+        extraFolders: [{ canonicalRoot: extraRoot, addedAt: "2026-12-11T00:00:00.000Z" }],
+      };
+      const extraChoice = approvedWorkingFolderChoices(project as never).find(
+        (choice) => choice.kind === "extra",
+      );
+      if (extraChoice === undefined) throw new Error("expected extra working folder choice");
+
+      const store = new WindowAuthorityStore();
+      store.register({ windowId, capability, now: 0 });
+      const previewRefs = new WorkFilePreviewRefs({
+        hostId: previewHostId,
+        uuid: () => crypto.randomUUID(),
+      });
+      const handler = createWorkFileListingRouteHandler({
+        service: { list: vi.fn() } as never,
+        persistence: { readProject: () => project } as never,
+        projects: { bootstrap: async () => ({ active: [project] }) } as never,
+        windowAuthorityStore: store,
+        readThread: () => ({ projectId: projectId as never, workingFolderId: extraChoice.id }),
+        previewRefs,
+        now: () => 0,
+      });
+
+      const response = await handler(authorized(citedUrl("notes.md")));
+      expect(response?.status).toBe(200);
+      const envelope = decodeWorkCitedFileResultEnvelope(await response?.json());
+      expect(envelope.result).toMatchObject({
+        status: "project-file",
+        path: join(extraRoot, "notes.md"),
+        previewHostId,
+      });
+      if (envelope.result.status !== "project-file") throw new Error("expected project-file");
+      expect(previewRefs.resolve(projectId as never, envelope.result.preview.opaqueRef)).toBe(
+        join(extraRoot, "notes.md"),
+      );
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });

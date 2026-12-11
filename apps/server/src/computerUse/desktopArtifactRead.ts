@@ -4,6 +4,7 @@ import { lstat, open, readlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import type { DesktopArtifactRefusal } from "@octant/contracts";
 import { decideDesktopArtifactPath } from "@octant/domain";
+import { openConfinedPath } from "../confinedPathOpen";
 
 /**
  * Reads the one file a desktop transfer names out of a thread's checkout.
@@ -84,14 +85,30 @@ function unchanged(before: Stats, after: Stats): boolean {
  * between a real directory and a link to a host folder won that race about one
  * read in two hundred: the walk's last step and the open reached the host
  * file, and the checks between them saw the checkout. Only the open handle
- * itself can say where the file it reached lives. Linux names it under
- * `/proc/self/fd`; Node has no such query on macOS, so a read there refuses
- * `path-unverifiable`.
+ * itself can say where the file it reached lives:
+ *
+ * - Linux names the open handle under `/proc/self/fd/N`.
+ * - macOS uses `openConfinedPath`, which passes `O_NOFOLLOW_ANY` (macOS 11+)
+ *   so the kernel refuses a symlink in any component during `open(2)` itself;
+ *   since `path` is already canonical, a successful open proves it landed at
+ *   `path`. `O_NOFOLLOW_ANY` subsumes `O_NOFOLLOW` and macOS rejects the pair
+ *   with `EINVAL`, so `O_NOFOLLOW` is stripped before delegating.
+ * - Elsewhere there is no such guarantee, so `location` returns `undefined`
+ *   and the read refuses `path-unverifiable`.
  */
 export async function openDesktopArtifactFile(
   path: string,
   flags: number,
 ): Promise<DesktopArtifactFile> {
+  if (process.platform === "darwin") {
+    const handle = await openConfinedPath(path, flags & ~constants.O_NOFOLLOW);
+    return {
+      stat: () => handle.stat(),
+      read: (buffer, offset, length, position) => handle.read(buffer, offset, length, position),
+      close: () => handle.close(),
+      location: async () => path,
+    };
+  }
   const handle = await open(path, flags);
   return {
     stat: () => handle.stat(),

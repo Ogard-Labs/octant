@@ -25,24 +25,36 @@
  *   bun run desktop:cloud:smoke cua-other-machine kill
  *   bun run desktop:cloud:smoke cua-other-machine restart
  *
+ *   bun run desktop:cloud:smoke cua-aws run|kill|restart
+ *   bun run desktop:cloud:smoke cua-gcp run|kill|restart
+ *   bun run desktop:cloud:smoke cua-modal run|kill|restart
+ *
+ * Billed targets (`e2b`, `cua-aws`, `cua-gcp`, `cua-modal`) configure an
+ * explicit hourly cost and monthly spend cap through the lease service's own
+ * commands (override with `OCTANT_SMOKE_HOURLY_USD_CENTS` and
+ * `OCTANT_SMOKE_MONTHLY_CAP_USD_CENTS`), keeping every production spend check
+ * active.
+ *
  * Cua needs a Linux or macOS host with Cua's daemon running as this user
  * (`cua daemon start` or Cua Spaces.app), signed in, and a local Space runtime
- * installed. On macOS, artifact transfer refuses `path-unverifiable` until a
- * macOS handle-path check exists; screen and input still run.
+ * installed. `cua-aws`, `cua-gcp`, and `cua-modal` also need the corresponding
+ * cloud account linked in Cua.
  * `cua-other-machine` also needs exactly one other machine of the same Cua
  * account online and set up with `cua host setup --provide-spaces`, with QEMU
  * installed there; its recipe names that machine, as a person would in the
  * recipe editor.
  *
  * `run` acquires a desktop as a person who confirmed its provider,
- * placement, and machine, as a billed or off-machine one asks, reads a frame,
+ * placement, machine, and billed estimate, reads a frame,
  * sends a person's click and text, sends a small app as the agent, launches,
  * observes, clicks, and types into it as the agent, extends the lease, then
  * releases it and asks the provider whether anything of this host remains.
- * `kill` acquires a desktop and kills this process with SIGKILL while it
- * runs. `restart` is the next host start: it reconciles from the journal and
- * the provider's tagged listing, then asks the provider again. The journal
- * and host tag live in a state directory that `kill` and `restart` share.
+ * `kill` acquires a desktop, verifies the provider lists it, writes a kill
+ * marker into the smoke state directory, and kills this process with SIGKILL
+ * while it runs. `restart` requires that kill marker and its unreleased
+ * journal lease, reconciles from the journal and the provider's tagged
+ * listing, verifies the lease transitioned to `released` (`host-restart`), and
+ * confirms zero desktops of this host remain before clearing the marker.
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,82 +63,38 @@ import { randomUUID } from "node:crypto";
 import {
   decodeDesktopCredentialRef,
   decodeDesktopHostTag,
-  decodeDesktopRecipe,
   decodeEventActor,
-  type DesktopPlacementId,
-  type DesktopProviderId,
 } from "@octant/contracts";
 import { decodeComputerControlCommand } from "@octant/contracts/computer-use-plugin";
-import type {
-  DesktopDaemonPort,
-  DesktopHttpsPort,
-  DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
 import { createDesktopDaemonPort } from "./desktopDaemonPort";
 import { createDesktopHttpsPort } from "./desktopHttpsPort";
 import { createDesktopLeaseService } from "./desktopLeaseService";
+import {
+  buildSmokeAcquireInput,
+  buildSmokeRecipe,
+  CLOUD_DESKTOP_SMOKE_TARGETS,
+  parsePositiveCentsEnv,
+  prepareSmokeSpendCap,
+  recordSmokeKillMarker,
+  resolveSmokeTarget,
+  verifySmokeRestartRecovery,
+} from "./cloudDesktopHelpers.smoke";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import {
-  createE2bDesktopProvider,
-  E2B_DESKTOP_HOSTS,
-  E2B_DESKTOP_PROVIDER_ID,
-} from "../plugins/e2bDesktop/e2bDesktopProvider";
-import {
-  createCuaDesktopProvider,
-  CUA_DESKTOP_DAEMON,
-  CUA_DESKTOP_PROVIDER_ID,
-  CUA_OTHER_MACHINE_PLACEMENT,
-  CUA_THIS_MACHINE_PLACEMENT,
-} from "../plugins/cuaDesktop/cuaDesktopProvider";
-
-type CloudDriver =
-  | {
-      readonly reach: "https";
-      readonly id: DesktopProviderId;
-      readonly hosts: ReadonlyArray<string>;
-      readonly create: (https: DesktopHttpsPort) => DesktopProvider;
-    }
-  | {
-      readonly reach: "daemon";
-      readonly id: DesktopProviderId;
-      readonly placementId: DesktopPlacementId;
-      readonly create: (daemon: DesktopDaemonPort) => DesktopProvider;
-    };
-
-const DRIVERS: Readonly<Record<string, CloudDriver>> = {
-  e2b: {
-    reach: "https",
-    id: E2B_DESKTOP_PROVIDER_ID,
-    hosts: E2B_DESKTOP_HOSTS,
-    create: (https) => createE2bDesktopProvider(https),
-  },
-  cua: {
-    reach: "daemon",
-    id: CUA_DESKTOP_PROVIDER_ID,
-    placementId: CUA_THIS_MACHINE_PLACEMENT,
-    create: (daemon) => createCuaDesktopProvider(daemon),
-  },
-  "cua-other-machine": {
-    reach: "daemon",
-    id: CUA_DESKTOP_PROVIDER_ID,
-    placementId: CUA_OTHER_MACHINE_PLACEMENT,
-    create: (daemon) => createCuaDesktopProvider(daemon),
-  },
-};
+import { CUA_DESKTOP_DAEMON } from "../plugins/cuaDesktop/cuaDesktopProvider";
 
 const [providerName = "", phase = ""] = process.argv.slice(2);
-const driverEntry = DRIVERS[providerName];
+const driverEntry = resolveSmokeTarget(providerName);
 if (driverEntry === undefined || !["run", "kill", "restart"].includes(phase)) {
   console.error(
-    `usage: desktop:cloud:smoke <${Object.keys(DRIVERS).join("|")}> <run|kill|restart>`,
+    `usage: desktop:cloud:smoke <${Object.keys(CLOUD_DESKTOP_SMOKE_TARGETS).join("|")}> <run|kill|restart>`,
   );
   process.exit(2);
 }
-const cloud: CloudDriver = driverEntry;
+const cloud = driverEntry;
 
 const key = cloud.reach === "https" ? (await Bun.stdin.text()).trim() : "";
 if (cloud.reach === "https" && key.length === 0) {
@@ -205,17 +173,13 @@ async function machineToName(): Promise<{ machineId: string; displayName: string
   return { machineId: only.id, displayName: only.name || only.id };
 }
 const machine = await machineToName();
-const recipe = decodeDesktopRecipe({
-  providerId: String(cloud.id),
-  ...(cloud.reach === "https"
-    ? { credentialRef: String(credentialRef) }
-    : { placementId: String(cloud.placementId) }),
-  ...(machine === undefined ? {} : { machine }),
-  screen: { width: 1024, height: 768 },
-  network: "none",
-  leaseMinutes: 10,
-  maximumLeaseMinutes: 40,
-  idleMinutes: 15,
+const hourlyCostUsdCents = parsePositiveCentsEnv(process.env.OCTANT_SMOKE_HOURLY_USD_CENTS);
+const monthlyCapUsdCents = parsePositiveCentsEnv(process.env.OCTANT_SMOKE_MONTHLY_CAP_USD_CENTS);
+const recipe = buildSmokeRecipe({
+  target: cloud,
+  credentialRef,
+  machine,
+  hourlyCostUsdCents,
 });
 const person = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
 const agent = decodeEventActor({
@@ -277,28 +241,68 @@ async function remaining(): Promise<number> {
   return listed.resources.length;
 }
 
+if (phase === "restart") {
+  const verified = await verifySmokeRestartRecovery({
+    stateDirectory: state,
+    providerName,
+    target: cloud,
+    hostTag,
+    account,
+    driver,
+    projection,
+    service,
+  });
+  step("restart verification", verified, verified.status === "passed");
+  console.log(
+    verified.status === "passed"
+      ? `PASS: lease ${verified.leaseId} (${verified.resource}) was released on restart and nothing of this host remains.`
+      : `FAIL: ${verified.message}`,
+  );
+  process.exit(verified.status === "passed" ? 0 : 1);
+}
+
 const reconciled = await service.start();
 step("restart reconciliation", reconciled);
 
-if (phase === "restart") {
-  const left = await remaining();
-  console.log(left === 0 ? "PASS: nothing of this host remains." : "FAIL: desktops remain.");
-  process.exit(left === 0 ? 0 : 1);
+const capConfigured = prepareSmokeSpendCap({
+  service,
+  actor: person,
+  target: cloud,
+  monthlyCapUsdCents,
+});
+if (capConfigured !== undefined) {
+  step("configure monthly spend cap", capConfigured, capConfigured.status === "spend");
+  if (capConfigured.status !== "spend") process.exit(1);
 }
 
-const acquired = await service.acquire({
-  ...caller,
-  confirmedProvider: cloud.id,
-  ...(cloud.reach === "daemon" ? { confirmedPlacement: cloud.placementId } : {}),
-  ...(recipe.machine === undefined ? {} : { confirmedMachine: recipe.machine.machineId }),
-});
+const acquired = await service.acquire(
+  buildSmokeAcquireInput({
+    caller,
+    target: cloud,
+    recipe,
+  }),
+);
 step("acquire", acquired);
 if (acquired.status !== "acquired") process.exit(1);
 const leaseId = acquired.lease.leaseId;
 
 if (phase === "kill") {
+  const recorded = await recordSmokeKillMarker({
+    stateDirectory: state,
+    providerName,
+    target: cloud,
+    hostTag,
+    account,
+    leaseId,
+    driver,
+  });
+  step("record kill marker", recorded, recorded.status === "recorded");
+  if (recorded.status !== "recorded") {
+    await service.release({ ...caller, leaseId });
+    process.exit(1);
+  }
   console.log(
-    `Killing this host with lease ${String(leaseId)} running. Run the restart phase next.`,
+    `Killing this host with lease ${String(leaseId)} (${recorded.marker.resource}) running. Run the restart phase next.`,
   );
   process.kill(process.pid, "SIGKILL");
 }
@@ -328,12 +332,10 @@ const sent = await service.transfer({
   path: "octant-smoke-app",
   confirm: async () => "approved",
 });
-const macOsRefusedTransfer =
-  process.platform === "darwin" && sent.status === "refused" && sent.reason === "path-unverifiable";
-step("agent's send-file", sent, sent.status === "delivered" || macOsRefusedTransfer);
+step("agent's send-file", sent, sent.status === "delivered");
 const control = async (command: unknown) =>
   service.control({ ...agentCaller, command: decodeComputerControlCommand(command) });
-if (!macOsRefusedTransfer) {
+if (sent.status === "delivered") {
   const launched = await control({ operation: "launch", appId: "octant-smoke-app" });
   step("agent's launch", launched, controlAnswered(launched));
   const observed = await control({ operation: "observe", appId: "octant-smoke-app", windowId: 1 });

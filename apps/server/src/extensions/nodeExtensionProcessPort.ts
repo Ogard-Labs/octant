@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { outsideDriverHostLaunch } from "@octant/plugin-host/activation";
 import { constants } from "node:fs";
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
@@ -15,7 +14,11 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
+import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
+import { sandboxAuthorityDirectory } from "../process/sandboxRuntimePolicy";
 import {
   makeProcessConfinementLive,
   SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
@@ -30,6 +33,7 @@ import {
   type ProcessGroupWitness,
 } from "../process/nodeOwnedProcessReceipt";
 import type {
+  ExtensionBubblewrapSandbox,
   ExtensionProcessExit,
   ExtensionProcessHandle,
   ExtensionProcessPort,
@@ -37,6 +41,7 @@ import type {
   ExtensionProcessStartInput,
   OutsideDriverProcessSandbox,
   CanvasExportProcessSandbox,
+  CloudMachineProcessSandbox,
 } from "./extensionSupervisor";
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 2_000;
@@ -55,6 +60,11 @@ export interface NodeExtensionProcessPortOptions {
   readonly processIdentity?: (pid: number) => Promise<string | undefined>;
   readonly platform?: NodeJS.Platform;
   readonly sandboxPath?: string;
+  /**
+   * Linux only: override the static `octant-sandbox-launch` helper mounted for
+   * `--exec-only` Landlock executable admission on outside drivers and workers.
+   */
+  readonly execOnlyHelperPath?: string;
   /** The home folder whose private paths the driver profile denies; the host's by default. */
   readonly homeDirectory?: string;
 }
@@ -78,7 +88,8 @@ export function createNodeExtensionProcessPort(
   const processIdentity = options.processIdentity ?? readProcessIdentity;
   const shutdownTimeoutMs = bounded(options.shutdownTimeoutMs, DEFAULT_SHUTDOWN_TIMEOUT_MS);
   const platform = options.platform ?? process.platform;
-  const sandboxPath = options.sandboxPath ?? "/usr/bin/sandbox-exec";
+  const sandboxPath =
+    options.sandboxPath ?? (platform === "linux" ? DEFAULT_BWRAP_PATH : "/usr/bin/sandbox-exec");
   if (options.receiptDirectory !== undefined && !isAbsolute(options.receiptDirectory)) {
     throw new Error("Extension receipt directory must be an absolute path.");
   }
@@ -92,6 +103,7 @@ export function createNodeExtensionProcessPort(
         processIdentity,
         platform,
         sandboxPath,
+        options.execOnlyHelperPath,
         options.homeDirectory,
       ),
     receipts: () => readReceipts(options.receiptDirectory, shutdownTimeoutMs, processIdentity),
@@ -106,6 +118,7 @@ async function startProcess(
   processIdentity: (pid: number) => Promise<string | undefined>,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<ExtensionProcessHandle> {
   if (!isAbsolute(input.command) || !isAbsolute(input.cwd)) {
@@ -116,12 +129,20 @@ async function startProcess(
 
   let child: ChildProcessWithoutNullStreams;
   try {
-    const launch = await prepareProcessLaunch(input, platform, sandboxPath, homeDirectory);
+    const launch = await prepareProcessLaunch(
+      input,
+      platform,
+      sandboxPath,
+      execOnlyHelperPath,
+      homeDirectory,
+    );
     child = spawn(launch.command, launch.args, {
       cwd: input.cwd,
       detached: process.platform !== "win32",
       env:
-        input.sandbox?.kind === "outside-driver" || input.sandbox?.kind === "canvas-export"
+        input.sandbox?.kind === "outside-driver" ||
+        input.sandbox?.kind === "canvas-export" ||
+        input.sandbox?.kind === "cloud-machine"
           ? outsideDriverEnvironment(input.sandbox)
           : { PATH: SAFE_PATH, ...input.env },
       shell: false,
@@ -297,6 +318,7 @@ async function prepareProcessLaunch(
   input: ExtensionProcessStartInput,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<{ readonly command: string; readonly args: string[] }> {
   if (platform === "win32")
@@ -304,11 +326,27 @@ async function prepareProcessLaunch(
   if (input.sandbox === undefined) {
     return { command: input.command, args: [...input.args] };
   }
-  if (input.sandbox.kind === "outside-driver" || input.sandbox.kind === "canvas-export") {
+  if (
+    input.sandbox.kind === "outside-driver" ||
+    input.sandbox.kind === "canvas-export" ||
+    input.sandbox.kind === "cloud-machine"
+  ) {
     return await prepareOutsideDriverLaunch(
       input,
       input.sandbox,
       platform,
+      sandboxPath,
+      execOnlyHelperPath,
+      homeDirectory,
+    );
+  }
+  if (input.sandbox.kind === "linux-bubblewrap") {
+    if (platform !== "linux") {
+      throw new Error("Extension process sandbox is unavailable on this host.");
+    }
+    return await prepareLinuxBubblewrapExtensionLaunch(
+      input,
+      input.sandbox,
       sandboxPath,
       homeDirectory,
     );
@@ -442,7 +480,7 @@ const OUTSIDE_DRIVER_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
  * fuses, and no flag, since the entry is the command line's one argument.
  */
 function outsideDriverEnvironment(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
     PATH: SAFE_PATH,
@@ -454,6 +492,71 @@ function outsideDriverEnvironment(
 }
 
 /**
+ * Confines a plugin MCP server on Linux under the shared Bubblewrap builder:
+ * private mount/PID/IPC/UTS/user/network namespaces (`--unshare-all`), read-only
+ * system roots and plugin folder, writable plugin data folder only, private
+ * `/tmp`, and either no network or a host allow-list CONNECT proxy bridged over
+ * a private Unix socket into `127.0.0.1:3128` inside the capsule.
+ */
+async function prepareLinuxBubblewrapExtensionLaunch(
+  input: ExtensionProcessStartInput,
+  sandbox: ExtensionBubblewrapSandbox,
+  sandboxPath: string,
+  homeDirectory: string | undefined,
+): Promise<{ readonly command: string; readonly args: string[] }> {
+  if (!isAbsolute(sandboxPath)) {
+    throw new Error("Extension process sandbox path must be absolute.");
+  }
+  if (sandbox.allowNetwork && sandbox.egressProxySocketPath !== undefined) {
+    throw new Error("Extension process sandbox cannot combine open network with a proxy socket.");
+  }
+  if (sandbox.egressProxySocketPath !== undefined && !isAbsolute(sandbox.egressProxySocketPath)) {
+    throw new Error("Extension process proxy socket path must be absolute.");
+  }
+  const executable = await realpath(input.command).catch(() => input.command);
+  const executableDirectory = dirname(executable);
+  const executableRuntime = dirname(executableDirectory);
+  const effectiveHome = homeDirectory ?? homedir();
+  const runtimeReadRoots = [executableDirectory, executableRuntime].filter((candidate) =>
+    isSafeLinuxRuntimeRoot(candidate, effectiveHome),
+  );
+  const readRoots = uniqueAbsolutePaths([...runtimeReadRoots, input.cwd, ...sandbox.allowRead]);
+  const writeRoots = uniqueAbsolutePaths(sandbox.allowWrite);
+  const writeBoundRoot = writeRoots.some((root) => isInsideOrEqual(input.cwd, root));
+  const launch = makeProcessConfinementLive({
+    platform: "linux",
+    sandboxPath,
+    ...(homeDirectory === undefined ? {} : { homeDirectory }),
+  }).prepare({
+    executable: input.command,
+    args: [...input.args],
+    boundRoot: input.cwd,
+    writeBoundRoot,
+    // Keep `/tmp` and `/var/tmp` as private tmpfs mounts inside the capsule;
+    // writable plugin folders arrive through `additionalWriteRoots`.
+    temporaryDirectory: "/tmp",
+    additionalWriteRoots: writeRoots,
+    readRoots,
+    networkEgress: sandbox.allowNetwork
+      ? "allow"
+      : sandbox.egressProxySocketPath !== undefined
+        ? {
+            kind: "proxied",
+            endpoint: { kind: "unix-socket", path: sandbox.egressProxySocketPath },
+          }
+        : "none",
+    allowProcessExec: true,
+    allowProcessFork: true,
+    interpreterSearchPath: SAFE_PATH,
+  });
+  return { command: launch.command, args: [...launch.args] };
+}
+
+function isSafeLinuxRuntimeRoot(candidate: string, effectiveHome: string): boolean {
+  return candidate !== "/" && candidate !== "/home" && !isInsideOrEqual(effectiveHome, candidate);
+}
+
+/**
  * What a driver's runtime reads to start. Bun reads its own folder and
  * nothing beside it: it is one self-contained executable linking only the
  * system's libraries, so neither the folder above it (`~/.bun`, which holds
@@ -461,15 +564,25 @@ function outsideDriverEnvironment(
  * and OpenSSL config are read. Those grants were the extension profile's,
  * whose Node loads modules from beside its folder and Homebrew libraries.
  * Electron's Node loads Electron's framework, ICU data, and V8 snapshot from
- * the app bundle that holds its executable (`<name>.app/Contents/MacOS/<name>`),
- * so that bundle is the read root, taken from the runtime's own path. An
- * Electron outside an app bundle is not a layout this profile was measured
- * for, so it is refused rather than guessed at.
+ * the app bundle that holds its executable (`<name>.app/Contents/MacOS/<name>`
+ * on macOS, or the Electron install directory beside the executable on Linux),
+ * so that folder is the read root, taken from the runtime's own path. An
+ * unrecognized or overly broad layout is refused rather than guessed at.
  */
 function outsideDriverRuntimeReadRoots(
   runtime: string,
   kind: OutsideDriverProcessSandbox["runtime"],
+  platform: NodeJS.Platform,
+  homeDirectory: string | undefined,
 ): ReadonlyArray<string> {
+  if (platform === "linux") {
+    const runtimeFolder = dirname(runtime);
+    const effectiveHome = homeDirectory ?? homedir();
+    if (!isSafeLinuxRuntimeRoot(runtimeFolder, effectiveHome)) {
+      throw new Error("Extension process sandbox is unavailable on this host.");
+    }
+    return [runtimeFolder];
+  }
   if (kind === "bun") {
     return [dirname(runtime)];
   }
@@ -495,7 +608,7 @@ function outsideDriverRuntimeReadRoots(
  * driver process owner makes exactly such a folder for every start.
  */
 async function assertOwnTemporaryFolder(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   homeDirectory: string | undefined,
 ): Promise<void> {
   const folder = sandbox.temporaryDirectory;
@@ -523,50 +636,87 @@ function isInsideOrEqual(path: string, root: string): boolean {
 }
 
 /**
- * An outside provider driver runs under the shared confinement builder's
- * deny-default Seatbelt profile, stricter than an MCP server's: no network, no
- * exec but the runtime itself, no fork, the package read-only, and writes only
- * into the process's own temporary folder. Extension processes have no Linux
- * confinement: an outside driver runs there without one, from its package
- * folder with the same fixed environment and its own temporary folder, as the
- * person admitted it and its provider row says (maintainer decision,
- * 2026-11-16). A Canvas export target, and any driver on another platform,
- * refuses before a process exists.
+ * Outside provider drivers, Canvas export workers, and cloud-machine workers
+ * run under the shared confinement builder's deny-default profile: macOS
+ * Seatbelt on `darwin` or Linux Bubblewrap + Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`)
+ * + process-deny seccomp on `linux`. Both enforce no network, no exec beyond
+ * the runtime itself, no fork, the package read-only, writes only into the
+ * process's own temporary folder, and a fixed minimal environment. Any other
+ * platform refuses before a process exists.
  */
 async function prepareOutsideDriverLaunch(
   input: ExtensionProcessStartInput,
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
+  execOnlyHelperPath: string | undefined,
   homeDirectory: string | undefined,
 ): Promise<{ readonly command: string; readonly args: string[] }> {
   if (!isAbsolute(sandbox.packageRoot) || !isAbsolute(sandbox.temporaryDirectory)) {
     throw new Error("Extension sandbox paths must be absolute.");
   }
-  if (sandbox.kind === "outside-driver" && outsideDriverHostLaunch(platform) === "unconfined") {
-    await assertOwnTemporaryFolder(sandbox, homeDirectory);
-    return { command: input.command, args: [...input.args] };
-  }
-  if (platform !== "darwin") {
+  if (platform !== "darwin" && platform !== "linux") {
     throw new Error("Extension process sandbox is unavailable on this host.");
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
   let args = input.args;
-  if (sandbox.kind === "canvas-export") {
-    if (args[0] !== sandbox.workerEntryPoint)
-      throw new Error("Canvas export bootstrap does not match its launch.");
+  if (sandbox.kind === "canvas-export" || sandbox.kind === "cloud-machine") {
+    if (args[0] !== sandbox.workerEntryPoint) {
+      throw new Error("Worker bootstrap does not match its launch.");
+    }
     // Bun enumerates the entry's directory before loading it. Stage only the
     // trusted bootstrap in the already-private scratch folder; never grant a
     // read of the host checkout to satisfy module discovery.
-    const stagedWorker = join(sandbox.temporaryDirectory, "canvas-export-bootstrap.mjs");
+    const stagedWorker = join(
+      sandbox.temporaryDirectory,
+      sandbox.kind === "canvas-export"
+        ? "canvas-export-bootstrap.mjs"
+        : "cloud-machine-bootstrap.mjs",
+    );
     await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
     await chmod(stagedWorker, 0o400);
     args = [stagedWorker, ...args.slice(1)];
   }
   const runtime = await realpath(input.command).catch(() => input.command);
+  const runtimeReadRoots = outsideDriverRuntimeReadRoots(
+    runtime,
+    sandbox.runtime,
+    platform,
+    homeDirectory,
+  );
+  if (platform === "linux") {
+    const helperPath =
+      execOnlyHelperPath ?? prepareLinuxExecOnlyHelper(sandboxAuthorityDirectory());
+    const launch = makeProcessConfinementLive({
+      platform,
+      sandboxPath,
+      execOnlyHelperPath: helperPath,
+      ...(homeDirectory === undefined ? {} : { homeDirectory }),
+    }).prepare({
+      executable: input.command,
+      args,
+      boundRoot: sandbox.packageRoot,
+      writeBoundRoot: false,
+      temporaryDirectory: sandbox.temporaryDirectory,
+      readOnlySharedTemporaryRoots: true,
+      // `/bin/sh` opens the seccomp descriptor and injects `PWD` into the
+      // environment it hands to Bubblewrap; clear it so the worker receives
+      // only its fixed minimal environment.
+      unsetEnv: ["PWD"],
+      readRoots: uniqueAbsolutePaths([sandbox.packageRoot, ...runtimeReadRoots]),
+      networkEgress: "none",
+      // Offline workers never open sockets, so hide host network name tables
+      // and TLS trust roots alongside the builder's built-in host secret masks.
+      additionalDenyReadPaths: ["/etc/hosts", "/etc/ssl"],
+      allowProcessExec: false,
+      allowProcessFork: false,
+      interpreterSearchPath: SAFE_PATH,
+    });
+    return { command: launch.command, args: [...launch.args] };
+  }
   const readRoots = uniqueAbsolutePaths([
     sandbox.packageRoot,
-    ...outsideDriverRuntimeReadRoots(runtime, sandbox.runtime),
+    ...runtimeReadRoots,
     ...OUTSIDE_DRIVER_SYSTEM_READ_ROOTS,
   ]);
   // As for the extension profile: the runtime reads "/" and stats every parent

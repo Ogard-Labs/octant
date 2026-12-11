@@ -6,7 +6,12 @@
 
 import { createHash, type X509Certificate } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { request as httpRequest, type IncomingMessage } from "node:http";
+import {
+  Agent as HttpAgent,
+  request as httpRequest,
+  type ClientRequestArgs,
+  type IncomingMessage,
+} from "node:http";
 import { connect as connectTcp, isIP, type Socket } from "node:net";
 import { Duplex } from "node:stream";
 import { connect as connectTls, type TLSSocket } from "node:tls";
@@ -58,6 +63,12 @@ export interface ListenerConnectionOptions {
   readonly trust: ListenerOriginTrust;
   readonly now?: () => number;
   readonly hostId?: string;
+  /**
+   * Reuse verified TLS sockets across consecutive requests from a long-lived
+   * caller. Defaults to `false` so one-shot callers close sockets promptly
+   * instead of leaving idle connections open on the listener.
+   */
+  readonly keepAlive?: boolean;
   /** Persist before a new key carries a request; reject if the pairing was forgotten or replaced. */
   readonly onTrust?: (
     previous: ListenerOriginTrust,
@@ -141,6 +152,47 @@ export function createListenerFetch(options: ListenerConnectionOptions): Listene
 /** Responses to these statuses carry no body, and `Response` refuses one. */
 const BODYLESS_STATUSES: ReadonlySet<number> = new Set([101, 204, 205, 304]);
 
+/**
+ * HTTP keep-alive agent whose sockets can only come from the verified listener
+ * handshake for this single origin — never from default Node dialling.
+ */
+class VerifiedListenerAgent extends HttpAgent {
+  readonly #origin: string;
+  readonly #openSocket: () => Promise<TLSSocket>;
+
+  constructor(origin: string, openSocket: () => Promise<TLSSocket>) {
+    super({
+      keepAlive: true,
+      keepAliveMsecs: 15_000,
+      // Leave concurrent active sockets uncapped so long-lived event streams
+      // never starve ordinary RPC commands while idle sockets stay bounded.
+      maxSockets: Number.POSITIVE_INFINITY,
+      maxFreeSockets: 4,
+    });
+    this.#origin = origin;
+    this.#openSocket = openSocket;
+  }
+
+  override getName(): string {
+    return this.#origin;
+  }
+
+  override createConnection(
+    _options: ClientRequestArgs,
+    callback?: (err: Error | null, stream: Duplex) => void,
+  ): Duplex | null | undefined {
+    if (callback === undefined) {
+      throw new TypeError("Verified listener connections require an asynchronous callback.");
+    }
+    this.#openSocket().then(
+      (socket) => callback(null, socket),
+      (error: unknown) =>
+        callback(error instanceof Error ? error : new Error(String(error)), null as never),
+    );
+    return undefined;
+  }
+}
+
 function createListenerFetchOver(
   options: ListenerConnectionOptions,
   network: ListenerNetwork,
@@ -148,6 +200,9 @@ function createListenerFetchOver(
     connectListenerOver(each, network),
 ): ListenerFetch {
   let trust = options.trust;
+  const directErrors = new WeakSet<object>();
+  let keepAliveAgent: VerifiedListenerAgent | undefined;
+
   const remember = async (
     previous: ListenerOriginTrust,
     next: ListenerOriginTrust,
@@ -157,15 +212,12 @@ function createListenerFetchOver(
       throw new TypeError("The computer's listener trust changed.");
     await options.onTrust?.(previous, next);
     trust = next;
+    // Drop any pooled sockets negotiated under the previous trust record.
+    keepAliveAgent?.destroy();
+    keepAliveAgent = undefined;
   };
-  return async (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    if (url.origin !== options.origin) {
-      throw new TypeError("A listener fetch reaches only the origin it was made for.");
-    }
-    request.signal.throwIfAborted();
-    const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
+
+  const openVerifiedSocket = async (): Promise<TLSSocket> => {
     const previous = trust;
     const connection = await connect({ ...options, trust: previous });
     if (connection.status === "refused") throw new ListenerTrustRefused(connection.reason);
@@ -175,26 +227,75 @@ function createListenerFetchOver(
       );
     }
     const socket = connection.socket;
-    if (request.signal.aborted) {
-      socket.destroy();
-      throw request.signal.reason;
-    }
     try {
       await remember(previous, connection.trust);
     } catch (error) {
       socket.destroy();
+      if (typeof error === "object" && error !== null) directErrors.add(error);
       throw error;
     }
-    if (request.signal.aborted) {
-      socket.destroy();
-      throw request.signal.reason;
+    return socket;
+  };
+
+  const agentForOrigin = (): VerifiedListenerAgent => {
+    keepAliveAgent ??= new VerifiedListenerAgent(options.origin, openVerifiedSocket);
+    return keepAliveAgent;
+  };
+
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin !== options.origin) {
+      throw new TypeError("A listener fetch reaches only the origin it was made for.");
     }
+    request.signal.throwIfAborted();
+    const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
+    const isHello = request.method === "GET" && url.pathname === "/api/remote/hello";
+    const isEventStream =
+      request.headers.get("accept")?.toLowerCase().includes("text/event-stream") === true ||
+      url.pathname.endsWith("/stream");
+    // Always run a fresh TLS handshake for `/api/remote/hello`, streaming
+    // subscriptions, one-shot transports, or while a key transition is staged
+    // so rotated server certificates are observed immediately and long-lived
+    // streams stay off the idle keep-alive pool.
+    const useKeepAlive =
+      options.keepAlive === true && !isHello && !isEventStream && trust.staged === undefined;
+
+    let oneShotSocket: TLSSocket | undefined;
+    let oneShotTrust = trust;
+    if (!useKeepAlive) {
+      const previous = trust;
+      const connection = await connect({ ...options, trust: previous });
+      if (connection.status === "refused") throw new ListenerTrustRefused(connection.reason);
+      if (connection.status === "failed") {
+        throw new ListenerUnreachable(
+          connection.reason === "handshake-failed" ? "certificate" : (connection.stage ?? "reach"),
+        );
+      }
+      oneShotSocket = connection.socket;
+      oneShotTrust = connection.trust;
+      if (request.signal.aborted) {
+        oneShotSocket.destroy();
+        throw request.signal.reason;
+      }
+      try {
+        await remember(previous, connection.trust);
+      } catch (error) {
+        oneShotSocket.destroy();
+        throw error;
+      }
+      if (request.signal.aborted) {
+        oneShotSocket.destroy();
+        throw request.signal.reason;
+      }
+    }
+
     const headers: Record<string, string> = {};
     request.headers.forEach((value, name) => {
       headers[name] = value;
     });
     headers.host = url.host;
-    headers.connection = "close";
+    headers.connection = useKeepAlive ? "keep-alive" : "close";
     if (body !== undefined) headers["content-length"] = String(body.byteLength);
     return await new Promise<Response>((resolve, reject) => {
       const abort = (): void => {
@@ -202,28 +303,37 @@ function createListenerFetchOver(
         reject(request.signal.reason);
       };
       const outgoing = httpRequest(
-        {
-          // The judged socket carries the request; no agent may dial another.
-          createConnection: () => socket,
-          method: request.method,
-          path: `${url.pathname}${url.search}`,
-          headers,
-        },
+        oneShotSocket === undefined
+          ? {
+              // Every pooled socket is produced by `VerifiedListenerAgent`
+              // after address and certificate trust judgement; no default
+              // Node agent may dial on its own.
+              agent: agentForOrigin(),
+              method: request.method,
+              path: `${url.pathname}${url.search}`,
+              headers,
+            }
+          : {
+              // The judged socket carries the request; no agent may dial another.
+              createConnection: () => oneShotSocket,
+              method: request.method,
+              path: `${url.pathname}${url.search}`,
+              headers,
+            },
         (incoming) => {
           request.signal.removeEventListener("abort", abort);
           void (async () => {
             const response = responseOf(incoming);
-            const next = await listenerTrustAfterResponse({
-              header:
-                request.method === "GET" && url.pathname === "/api/remote/hello"
-                  ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER)
-                  : null,
-              origin: options.pairedOrigin ?? options.origin,
-              ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
-              trust: connection.trust,
-              now: (options.now ?? Date.now)(),
-            });
-            await remember(connection.trust, next);
+            if (isHello) {
+              const next = await listenerTrustAfterResponse({
+                header: response.headers.get(LISTENER_KEY_TRANSITION_HEADER),
+                origin: options.pairedOrigin ?? options.origin,
+                ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
+                trust: oneShotTrust,
+                now: (options.now ?? Date.now)(),
+              });
+              await remember(oneShotTrust, next);
+            }
             resolve(response);
           })().catch(() => {
             incoming.destroy();
@@ -231,9 +341,17 @@ function createListenerFetchOver(
           });
         },
       );
-      outgoing.once("error", () => {
+      outgoing.once("error", (error: unknown) => {
         request.signal.removeEventListener("abort", abort);
-        socket.destroy();
+        oneShotSocket?.destroy();
+        if (
+          error instanceof ListenerTrustRefused ||
+          error instanceof ListenerUnreachable ||
+          (typeof error === "object" && error !== null && directErrors.has(error))
+        ) {
+          reject(error);
+          return;
+        }
         reject(new TypeError("The listener connection failed."));
       });
       request.signal.addEventListener("abort", abort, { once: true });

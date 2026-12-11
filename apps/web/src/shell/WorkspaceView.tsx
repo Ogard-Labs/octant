@@ -4,6 +4,7 @@ import {
   type CodeProjectDestination,
 } from "../projects/codeProjectDestination";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import type { SandboxRestrictionsScope } from "@octant/contracts/sandbox-policy";
@@ -674,6 +675,7 @@ export interface WorkspaceViewProps {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly providerController: ProviderController;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   /** Injected in tests; otherwise the Environment builds one from the server URL. */
   readonly localServerClient?: LocalServerClient;
   readonly computerUseClient?: ComputerUseClient;
@@ -2188,6 +2190,9 @@ function renderCodeTab(
           ? {}
           : { imageGenerationProfiles: props.imageGenerationProfiles })}
         {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
+        {...(props.desktopPaneClient === undefined
+          ? {}
+          : { desktopPaneClient: props.desktopPaneClient })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -2977,6 +2982,9 @@ function renderNonCodeTab(
                     {...(props.browserAutomationClient === undefined
                       ? {}
                       : { browserAutomationClient: props.browserAutomationClient })}
+                    {...(props.desktopPaneClient === undefined
+                      ? {}
+                      : { desktopPaneClient: props.desktopPaneClient })}
                     {...(props.workChangeRevision === undefined
                       ? {}
                       : { changeRevision: props.workChangeRevision })}

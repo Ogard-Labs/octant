@@ -98,6 +98,10 @@ const ROUTES = new Set([
   "/v1/thread-secret-credentials/resolve",
   "/v1/thread-secret-credentials/set",
   "/v1/thread-secret-credentials/delete",
+  "/v1/cloud-machine-credentials/has",
+  "/v1/cloud-machine-credentials/resolve",
+  "/v1/cloud-machine-credentials/set",
+  "/v1/cloud-machine-credentials/delete",
   "/v1/ssh-keys/ensure",
   "/v1/ssh-keys/public",
   "/v1/ssh-keys/sign",
@@ -148,6 +152,7 @@ const DESKTOP_PROVIDER_CREDENTIAL_PREFIX = "/v1/desktop-provider-credentials/";
 const PUSH_PLATFORM_CREDENTIAL_PREFIX = "/v1/push-platform-credentials/";
 const WEB_SEARCH_CREDENTIAL_PREFIX = "/v1/web-search-credentials/";
 const THREAD_SECRET_CREDENTIAL_PREFIX = "/v1/thread-secret-credentials/";
+const CLOUD_MACHINE_CREDENTIAL_PREFIX = "/v1/cloud-machine-credentials/";
 const SSH_KEY_PREFIX = "/v1/ssh-keys/";
 /** A login request an SSH client asks to sign, base64: a few hundred bytes. */
 const MAX_SSH_SIGN_DATA_BYTES = 8 * 1_024;
@@ -267,6 +272,14 @@ export async function startCredentialBroker(
    * read, replace or delete one.
    */
   threadSecretCredentials?: CredentialStore,
+  /**
+   * The API keys a person gives a cloud machine target plugin, in a credential
+   * namespace of their own. They are served only on
+   * `/v1/cloud-machine-credentials/*`, keyed by the cloud credential reference,
+   * so no model provider, desktop provider, or other secret with the same UUID
+   * can read, replace, or delete one.
+   */
+  cloudMachineCredentials?: CredentialStore,
 ): Promise<CredentialBroker> {
   const token = randomBytes(32).toString("base64url");
   const runtime = createHostOAuthRuntime({
@@ -339,6 +352,7 @@ export async function startCredentialBroker(
       sshKeys,
       webSearchCredentials,
       threadSecretCredentials,
+      cloudMachineCredentials,
     ).then(
       ({ destroyIncoming, response }) => {
         const headers: Record<string, string> = {};
@@ -426,6 +440,7 @@ export async function startCredentialBroker(
         sshKeys,
         webSearchCredentials,
         threadSecretCredentials,
+        cloudMachineCredentials,
       ),
   });
 }
@@ -448,6 +463,7 @@ async function handleIncoming(
   sshKeys: CredentialStore | undefined,
   webSearchCredentials: CredentialStore | undefined,
   threadSecretCredentials: CredentialStore | undefined,
+  cloudMachineCredentials: CredentialStore | undefined,
 ): Promise<{ destroyIncoming: boolean; response: ResponseData }> {
   if (brokerUrl === undefined) throw new Error("unavailable");
   const headers = requestHeaders(incoming.headers);
@@ -488,6 +504,7 @@ async function handleIncoming(
         sshKeys,
         webSearchCredentials,
         threadSecretCredentials,
+        cloudMachineCredentials,
       ),
     ),
   };
@@ -511,6 +528,7 @@ async function handleBrokerRequest(
   sshKeys: CredentialStore | undefined,
   webSearchCredentials: CredentialStore | undefined,
   threadSecretCredentials: CredentialStore | undefined,
+  cloudMachineCredentials: CredentialStore | undefined,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (!isAuthorized(peerAddress, request.headers, token)) {
@@ -716,6 +734,16 @@ async function handleBrokerRequest(
       "secretId",
       request,
       threadSecretCredentials,
+    );
+  }
+
+  if (url.pathname.startsWith(CLOUD_MACHINE_CREDENTIAL_PREFIX)) {
+    if (cloudMachineCredentials === undefined) return failure("not-found", 404);
+    return handleNamespacedRoute(
+      url.pathname.slice(CLOUD_MACHINE_CREDENTIAL_PREFIX.length),
+      "credentialRef",
+      request,
+      cloudMachineCredentials,
     );
   }
 

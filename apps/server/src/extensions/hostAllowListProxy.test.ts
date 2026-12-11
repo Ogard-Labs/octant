@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createServer as createTcpServer } from "node:net";
+import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import {
   hostIsAllowed,
   isLocalNetworkAddress,
@@ -14,9 +17,16 @@ afterEach(async () => {
   proxy = undefined;
 });
 
-function connectVia(port: number, authority: string): Promise<{ status: number; body: string }> {
+function connectVia(
+  target: number | { readonly socketPath: string },
+  authority: string,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = httpRequest({ host: "127.0.0.1", port, method: "CONNECT", path: authority });
+    const req = httpRequest(
+      typeof target === "number"
+        ? { host: "127.0.0.1", port: target, method: "CONNECT", path: authority }
+        : { socketPath: target.socketPath, method: "CONNECT", path: authority },
+    );
     req.on("connect", (response, socket) => {
       socket.write("ping");
       socket.once("data", (data) => {
@@ -130,5 +140,37 @@ describe("the host allow-list proxy", () => {
     expect((await connectVia(proxy.port, "other.example.com:443")).status).toBe(403);
     await new Promise<void>((resolve) => echo.close(() => resolve()));
     createServer().close();
+  });
+
+  it("tunnels listed hosts over a private Unix socket for Linux Bubblewrap and removes the socket directory on stop", async () => {
+    const echo = createTcpServer((socket) =>
+      socket.on("data", (data) => socket.write(`echo:${data.toString()}`)),
+    );
+    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", () => resolve()));
+    const address = echo.address();
+    const upstreamPort = typeof address === "object" && address !== null ? address.port : 0;
+    const running = await startHostAllowListProxy({
+      allowedHosts: ["*.jottacloud.com"],
+      transport: "unix-socket",
+      resolve: async () => "127.0.0.1",
+      refuseLocalNetwork: false,
+      upstreamPort,
+    });
+    proxy = running;
+    expect(running.port).toBe(LINUX_EGRESS_FORWARDER_PORT);
+    expect(running.endpoint.kind).toBe("unix-socket");
+    if (running.endpoint.kind !== "unix-socket") throw new Error("Expected unix-socket endpoint.");
+    const socketPath = running.endpoint.path;
+    const socketDirectory = dirname(socketPath);
+    expect(existsSync(socketPath)).toBe(true);
+    expect(await connectVia({ socketPath }, "id.jottacloud.com:443")).toEqual({
+      status: 200,
+      body: "echo:ping",
+    });
+    expect((await connectVia({ socketPath }, "other.example.com:443")).status).toBe(403);
+    await running.stop();
+    proxy = undefined;
+    expect(existsSync(socketDirectory)).toBe(false);
+    await new Promise<void>((resolve) => echo.close(() => resolve()));
   });
 });

@@ -43,6 +43,8 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
   useCallback,
   useContext,
@@ -126,6 +128,11 @@ export interface WorkComposerAdapterProps {
 }
 
 export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
+  const serverWorkProject = serverCodeProjectFor(
+    useServerCodeProjects().workProjects,
+    props.projectId,
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverWorkProject });
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
@@ -457,6 +464,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ...(images.message === undefined
                 ? []
                 : [{ key: "image", tone: "warning" as const, text: images.message }]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(props.errorMessage !== undefined
                 ? [
                     {

@@ -149,6 +149,7 @@ export async function startDesktopHostBrokers<
   TComputer extends ClosingResource,
   TSimulator extends ClosingResource,
   TAvd extends ClosingResource,
+  TCredential extends ClosingResource = ClosingResource,
 >(
   launch: DesktopHostLaunch,
   options: {
@@ -156,21 +157,27 @@ export async function startDesktopHostBrokers<
     readonly startComputerBroker: () => Promise<TComputer>;
     readonly startSimulatorBroker?: (() => Promise<TSimulator>) | undefined;
     readonly startAvdBroker: () => Promise<TAvd>;
+    readonly startCredentialBroker?: (() => Promise<TCredential | undefined>) | undefined;
   },
 ): Promise<{
   readonly browserBroker: TBrowser;
   readonly computerBroker: TComputer;
   readonly simulatorBroker: TSimulator | undefined;
   readonly avdBroker: TAvd;
+  readonly credentialBroker: TCredential | undefined;
 }> {
-  const [browserResult, computerResult, simulatorResult, avdResult] = await Promise.allSettled([
-    options.startBrowserBroker(),
-    options.startComputerBroker(),
-    options.startSimulatorBroker === undefined
-      ? Promise.resolve(undefined)
-      : options.startSimulatorBroker(),
-    options.startAvdBroker(),
-  ]);
+  const [browserResult, computerResult, simulatorResult, avdResult, credentialResult] =
+    await Promise.allSettled([
+      options.startBrowserBroker(),
+      options.startComputerBroker(),
+      options.startSimulatorBroker === undefined
+        ? Promise.resolve(undefined)
+        : options.startSimulatorBroker(),
+      options.startAvdBroker(),
+      options.startCredentialBroker === undefined
+        ? Promise.resolve(undefined)
+        : options.startCredentialBroker(),
+    ]);
   const acquired: DesktopHostLaunchResources = {
     ...(browserResult.status === "fulfilled" ? { browserBroker: browserResult.value } : {}),
     ...(computerResult.status === "fulfilled" ? { computerBroker: computerResult.value } : {}),
@@ -178,10 +185,17 @@ export async function startDesktopHostBrokers<
       ? { simulatorBroker: simulatorResult.value }
       : {}),
     ...(avdResult.status === "fulfilled" ? { avdBroker: avdResult.value } : {}),
+    ...(credentialResult.status === "fulfilled" && credentialResult.value !== undefined
+      ? { credentialBroker: credentialResult.value }
+      : {}),
   };
-  const firstFailure = [browserResult, computerResult, simulatorResult, avdResult].find(
-    (result): result is PromiseRejectedResult => result.status === "rejected",
-  );
+  const firstFailure = [
+    browserResult,
+    computerResult,
+    simulatorResult,
+    avdResult,
+    credentialResult,
+  ].find((result): result is PromiseRejectedResult => result.status === "rejected");
   if (Object.keys(acquired).length > 0) {
     try {
       launch.acquired(acquired);
@@ -195,6 +209,7 @@ export async function startDesktopHostBrokers<
             acquired.computerBroker,
             acquired.simulatorBroker,
             acquired.avdBroker,
+            acquired.credentialBroker,
           ].map((broker) => broker?.close()),
         );
       }
@@ -206,7 +221,8 @@ export async function startDesktopHostBrokers<
     browserResult.status !== "fulfilled" ||
     computerResult.status !== "fulfilled" ||
     simulatorResult.status !== "fulfilled" ||
-    avdResult.status !== "fulfilled"
+    avdResult.status !== "fulfilled" ||
+    credentialResult.status !== "fulfilled"
   ) {
     throw new Error("Octant could not start its local desktop brokers.");
   }
@@ -215,6 +231,7 @@ export async function startDesktopHostBrokers<
     computerBroker: computerResult.value,
     simulatorBroker: simulatorResult.value,
     avdBroker: avdResult.value,
+    credentialBroker: credentialResult.value,
   };
 }
 

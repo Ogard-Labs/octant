@@ -273,14 +273,14 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             404,
           );
         }
-        const mainRoot =
-          (thread?.workingFolderId === undefined
+        const workingRoot =
+          thread?.workingFolderId === undefined
             ? undefined
-            : approvedWorkingFolderRoot(project, thread.workingFolderId)) ??
-          project.binding.canonicalRoot;
+            : approvedWorkingFolderRoot(project, thread.workingFolderId);
         const extraFolders = projectExtraFolderRoots(project);
         const located = await locateWorkCitedFile({
-          mainRoot,
+          mainRoot: project.binding.canonicalRoot,
+          ...(workingRoot === undefined ? {} : { workingRoot }),
           ...(thread?.workingDirectory === undefined
             ? {}
             : { workingDirectory: String(thread.workingDirectory) }),

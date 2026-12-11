@@ -722,9 +722,9 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Set, replace, or (with `null`) remove a Code Project's disposable desktop
-   * recipe, entering or removing its cloud provider's key with it. The key
-   * goes to the host in this one request and is kept nowhere here.
+   * Set, replace, or (with `null`) remove a Code or Work Project's disposable
+   * desktop recipe, entering or removing its cloud provider's key with it. The
+   * key goes to the host in this one request and is kept nowhere here.
    */
   async function setDesktopRecipe(
     projectId: ProjectId,
@@ -732,10 +732,13 @@ export function useProjectController(options: ProjectControllerOptions) {
     key?: DesktopRecipeKeyChange,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== "code" && project?.type !== "work") return false;
     return execute(
       {
-        kind: "change-code-project-desktop-recipe",
+        kind:
+          project.type === "work"
+            ? "change-work-project-desktop-recipe"
+            : "change-code-project-desktop-recipe",
         projectId,
         expectedVersion: project.version,
         recipe,

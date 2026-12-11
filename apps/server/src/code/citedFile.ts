@@ -93,6 +93,8 @@ export async function locateCitedFile(
  */
 export async function locateWorkCitedFile(input: {
   readonly mainRoot: string;
+  /** Thread's selected working folder root for relative citations, distinct from the Project main root. */
+  readonly workingRoot?: string | undefined;
   readonly workingDirectory?: string | undefined;
   readonly extraFolders?: ReadonlyArray<string> | undefined;
   readonly written: string;
@@ -115,13 +117,15 @@ export async function locateWorkCitedFile(input: {
   if (isAbsolute(expanded)) {
     canonical = await realpath(expanded).catch(() => undefined);
   } else {
-    const candidates =
-      input.workingDirectory !== undefined && input.workingDirectory !== ""
-        ? [
-            resolve(input.mainRoot, input.workingDirectory, expanded),
-            resolve(input.mainRoot, expanded),
-          ]
-        : [resolve(input.mainRoot, expanded)];
+    const baseRoot = input.workingRoot ?? input.mainRoot;
+    const candidates: string[] = [];
+    if (input.workingDirectory !== undefined && input.workingDirectory !== "") {
+      candidates.push(resolve(baseRoot, input.workingDirectory, expanded));
+    }
+    candidates.push(resolve(baseRoot, expanded));
+    if (baseRoot !== input.mainRoot) {
+      candidates.push(resolve(input.mainRoot, expanded));
+    }
     for (const candidate of candidates) {
       canonical = await realpath(candidate).catch(() => undefined);
       if (canonical !== undefined) break;

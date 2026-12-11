@@ -421,6 +421,34 @@ describe("renderPreviewViewer", () => {
     expect(frame.getAttribute("srcdoc")).toContain("<h1>Work HTML</h1>");
     htmlView.unmount();
 
+    const commentedHeadManifest = buildManifest({
+      kind: "text",
+      displayName: "commented.html",
+    });
+    const commentedHeadChunks = [
+      buildChunk({
+        kind: "text",
+        sequence: 0,
+        descriptor: { kind: "text", startLine: 1, endLine: 1 },
+        payload: {
+          kind: "text",
+          text: '<!-- <head> --><img src="/secret.png">',
+          encoding: "utf-8",
+        },
+        isFinal: true,
+      }),
+    ];
+    const commentedView = render(
+      <>{renderPreviewViewer({ manifest: commentedHeadManifest, chunks: commentedHeadChunks })}</>,
+    );
+    const commentedSrcDoc = screen
+      .getByTitle("HTML preview of commented.html")
+      .getAttribute("srcdoc");
+    expect(commentedSrcDoc).toMatch(
+      /^<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="[^"]+"><!-- <head> -->/,
+    );
+    commentedView.unmount();
+
     const svgManifest = buildManifest({
       kind: "text",
       displayName: "diagram.svg",

@@ -508,6 +508,17 @@ kern_return_t receive(mach_port_t port, Received &buffer,
                       MACH_RCV_TRAILER_ELEMENTS(MACH_RCV_TRAILER_AUDIT),
                   0, sizeof(buffer), port, milliseconds, MACH_PORT_NULL);
 }
+kern_return_t receive_blocking(mach_port_t port, Received &buffer) {
+  std::memset(&buffer, 0, sizeof(buffer));
+  // Blocking receive avoids 10 Hz idle wakeups; stop() destroys the receive
+  // right, which wakes mach_msg immediately with MACH_RCV_PORT_DIED.
+  return mach_msg(&buffer.header,
+                  MACH_RCV_MSG |
+                      MACH_RCV_TRAILER_TYPE(MACH_MSG_TRAILER_FORMAT_0) |
+                      MACH_RCV_TRAILER_ELEMENTS(MACH_RCV_TRAILER_AUDIT),
+                  0, sizeof(buffer), port, MACH_MSG_TIMEOUT_NONE,
+                  MACH_PORT_NULL);
+}
 void release_received(Received &received) {
   mach_msg_destroy(&received.header);
 }
@@ -522,10 +533,10 @@ void stop(const std::shared_ptr<State> &owned) {
 void serve(std::shared_ptr<State> owned, Identity self, mach_port_t port) {
   while (!owned->stopping) {
     Received received{};
-    auto code = receive(port, received, 100);
+    auto code = receive_blocking(port, received);
     // Without MACH_RCV_LARGE, the kernel discards an oversized message and
     // destroys its rights. It must not let an untrusted sender end the owner.
-    if (code == MACH_RCV_TIMED_OUT || code == MACH_RCV_TOO_LARGE)
+    if (code == MACH_RCV_TOO_LARGE)
       continue;
     if (code != KERN_SUCCESS)
       break;
