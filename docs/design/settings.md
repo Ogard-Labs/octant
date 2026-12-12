@@ -174,7 +174,10 @@ to its old page. Look & feel holds Appearance (theme, window glass, accessibilit
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, plan usage at the icon rail's foot,
 destinations, where every place but Inbox can be hidden and Inbox's row says
-"Always shown" in place of the choice, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
+"Always shown" in place of the choice, **Thread folders** marked Experimental
+and off by default—revealing **Let agents propose folders**, on by default, and
+**Auto-file new threads**, off by default, only while enabled, and preserving
+saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (Activity & Status, Projects), with Copy from the other list and
 Reset on its first line and a live preview beside the layout at a sidebar's
 width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names
