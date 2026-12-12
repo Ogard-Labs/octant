@@ -48,7 +48,7 @@
     "connectors:probe": "bun run --cwd scripts test check-connector-catalog && bun scripts/check-connector-catalog.ts",
     "shield:eval": "bun scripts/shield-false-allow-rate.ts",
     "prompt-size:check": "bun scripts/check-agent-prompt-size.ts",
-    "decisions:check": "bun test scripts/check-decisions.test.ts scripts/check-decision-history.test.ts scripts/check-decisions-register.test.ts && bun scripts/check-decisions.ts && bun scripts/check-decision-history.ts && bun scripts/check-decisions-register.ts",
+    "decisions:check": "bun test scripts/check-decisions.test.ts scripts/check-decision-history.test.ts && bun scripts/check-decisions.ts && bun scripts/check-decision-history.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --report-unused-disable-directives",

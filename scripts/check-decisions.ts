@@ -1,17 +1,18 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REGISTER_PATH } from "./check-decisions-register";
 
 /**
  * Decision specification gate.
  *
- * Current specifications own implementation rules, and the decisions overview
- * (`docs/design/decisions.md`) lists them. The archive under
- * `docs/legacy/decisions/` is history with no authority. This gate keeps the
- * archive closed and internally consistent, and keeps current documents from
- * citing it. It does not compare code or specifications with historical
- * decisions and cannot establish design compliance.
+ * Current specifications (`docs/architecture.md` and the owning topic
+ * specifications under `docs/design/`) own implementation rules and product
+ * decisions. The archive under `docs/legacy/decisions/` is history with no
+ * authority. This gate keeps the archive closed and internally consistent,
+ * keeps current documents from citing it, and refuses recreating the retired
+ * decisions register (`docs/design/decisions.md`). It does not compare code or
+ * specifications with historical decisions and cannot establish design
+ * compliance.
  *
  * Rule A: a record's heading number matches its filename.
  * Rule B: a record declares a status the conventions allow, and a superseding
@@ -31,8 +32,9 @@ import { REGISTER_PATH } from "./check-decisions-register";
  * Rule I: nothing is written to the archive's former location, `docs/decisions/`.
  *         A branch cut before the move would otherwise add a record there that
  *         every rule above, reading only the legacy folder, would miss.
- * Rule J: a decision register bullet fits in 1,000 Unicode characters, across
- *         wrapped lines. Recorded pre-existing overages may only shrink.
+ * Rule J: `docs/design/decisions.md` stays removed. Current product and
+ *         architecture decisions live in `docs/architecture.md` and the owning
+ *         topic specifications under `docs/design/`; planned work lives in Linear.
  *
  * It cannot enforce that an agent read the record it was routed to. That stays a
  * review question; the gate's job is to make sure the record it would read says
@@ -73,9 +75,7 @@ const SIMPLE_STATUSES = new Set(["Proposed", "Accepted", "Deprecated"]);
 // each restating a rule the specification already carried and then drifting from
 // it (0161 still says Inter stays bundled after DESIGN.md removed it).
 const LAST_ARCHIVED_RECORD = 164;
-const DECISION_BULLET_LIMIT = 1000;
-const BULLET_BASELINE_PATH = "scripts/decision-bullet-baseline.json";
-type BulletBaseline = Readonly<Record<string, ReadonlyArray<number>>>;
+const RETIRED_REGISTER_PATH = "docs/design/decisions.md";
 
 interface DecisionRecord {
   readonly path: string;
@@ -96,7 +96,6 @@ interface IndexRow {
 
 export function findDecisionViolations(
   files: ReadonlyArray<ScannedFile>,
-  bulletBaseline: BulletBaseline = {},
 ): ReadonlyArray<DecisionViolation> {
   const records = collectRecords(files);
   const numbers = new Set(records.map((record) => record.number));
@@ -105,6 +104,7 @@ export function findDecisionViolations(
     ...findNumberingGaps(records),
     ...findRecordsAfterClosure(records),
     ...findRecordsAtFormerLocation(files),
+    ...findRecreatedRegister(files),
     ...findMalformedRecords(records, numbers),
     ...findIndexDisagreements(
       records,
@@ -117,9 +117,6 @@ export function findDecisionViolations(
           !file.path.startsWith(`${FORMER_DECISIONS_DIRECTORY}/`),
       )
       .flatMap((file) => findArchiveCitations(file)),
-    ...files
-      .filter((file) => file.path === REGISTER_PATH)
-      .flatMap((file) => findLongBullets(file, bulletBaseline)),
   ];
 }
 
@@ -179,7 +176,20 @@ function findRecordsAtFormerLocation(
     .filter((file) => file.path.startsWith(`${FORMER_DECISIONS_DIRECTORY}/`))
     .map((file) => ({
       path: file.path,
-      reason: `the decision archive moved to ${DECISIONS_DIRECTORY} and is closed; put the rule and its rationale in the owning specification and the decisions overview`,
+      reason: `the decision archive moved to ${DECISIONS_DIRECTORY} and is closed; put the rule and its rationale in the owning specification`,
+    }));
+}
+
+/** Rule J: the retired decisions register stays removed. */
+function findRecreatedRegister(
+  files: ReadonlyArray<ScannedFile>,
+): ReadonlyArray<DecisionViolation> {
+  return files
+    .filter((file) => file.path === RETIRED_REGISTER_PATH)
+    .map((file) => ({
+      path: file.path,
+      reason:
+        "Current product and architecture decisions live in `docs/architecture.md` and the owning topic specifications under `docs/design/`; planned work lives in Linear.",
     }));
 }
 
@@ -237,92 +247,6 @@ function* markdownLines(
     }
     if (open === undefined) yield { line: index + 1, text };
   }
-}
-
-interface DecisionBullet {
-  readonly scope: string;
-  readonly line: number;
-  readonly indent: number;
-  readonly contentIndent: number;
-  length: number;
-}
-
-function registerBullets(content: string): ReadonlyArray<DecisionBullet> {
-  const bullets: DecisionBullet[] = [];
-  const open: DecisionBullet[] = [];
-  let area = "Register";
-  let title = "";
-  let previousLine = 0;
-  let continuedParagraph = false;
-
-  for (const { line, text } of markdownLines(content)) {
-    const paragraphContinues = continuedParagraph && line === previousLine + 1;
-    previousLine = line;
-    continuedParagraph = text.trim() !== "";
-    const heading = /^(#{1,6})\s+(.+?)\s*$/.exec(text);
-    if (heading !== null) {
-      if (heading[1] === "##") {
-        area = heading[2] ?? "";
-        title = "";
-      }
-      if (heading[1] === "###") title = heading[2] ?? "";
-      open.length = 0;
-      continue;
-    }
-    if (!continuedParagraph) continue;
-
-    const marker = /^( *)(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(text);
-    if (marker !== null) {
-      const indent = marker[1]?.length ?? 0;
-      while ((open.at(-1)?.indent ?? -1) >= indent) open.pop();
-      const bullet = {
-        scope: title === "" ? area : `${area} / ${title}`,
-        line,
-        indent,
-        contentIndent: marker[0].length,
-        length: Array.from(text.trim()).length,
-      };
-      open.push(bullet);
-      bullets.push(bullet);
-      continue;
-    }
-
-    // Count a soft line break as one space and leave nested items to their own
-    // budget. An indented paragraph after a nested list can resume its parent.
-    const indent = text.length - text.trimStart().length;
-    while (!paragraphContinues && (open.at(-1)?.contentIndent ?? -1) > indent) open.pop();
-    const bullet = open.at(-1);
-    if (bullet !== undefined) bullet.length += 1 + Array.from(text.trim()).length;
-  }
-  return bullets;
-}
-
-function findLongBullets(
-  document: ScannedFile,
-  baseline: BulletBaseline,
-): ReadonlyArray<DecisionViolation> {
-  const path = document.path;
-  const overages = Map.groupBy(
-    registerBullets(document.content).filter(({ length }) => length > DECISION_BULLET_LIMIT),
-    ({ scope }) => scope,
-  );
-  const violations: DecisionViolation[] = [];
-  for (const scope of new Set([...Object.keys(baseline), ...overages.keys()])) {
-    const recorded = Object.hasOwn(baseline, scope) ? (baseline[scope] ?? []) : [];
-    const current = (overages.get(scope) ?? []).sort((a, b) => b.length - a.length);
-    current.forEach(({ length, line }, index) => {
-      if (length > (recorded[index] ?? DECISION_BULLET_LIMIT)) {
-        violations.push({
-          path,
-          reason: `line ${line}: "${scope}" has a bullet of ${length.toLocaleString("en-US")} characters; shorten it to at most 1,000 and link to the owning specification`,
-        });
-      }
-    });
-    if (recorded.some((length, index) => length > (current[index]?.length ?? 0))) {
-      violations.push({ path, reason: `"${scope}": lower the baseline to the remaining overages` });
-    }
-  }
-  return violations;
 }
 
 function collectRecords(files: ReadonlyArray<ScannedFile>): ReadonlyArray<DecisionRecord> {
@@ -527,10 +451,7 @@ async function collectFiles(root: string): Promise<ReadonlyArray<ScannedFile>> {
 
 async function main(): Promise<void> {
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  const baseline: BulletBaseline = JSON.parse(
-    await readFile(resolve(root, BULLET_BASELINE_PATH), "utf8"),
-  );
-  const violations = findDecisionViolations(await collectFiles(root), baseline);
+  const violations = findDecisionViolations(await collectFiles(root));
   if (violations.length === 0) return;
   for (const violation of violations) {
     console.error(`${violation.path}: ${violation.reason}`);

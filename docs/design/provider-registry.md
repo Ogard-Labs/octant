@@ -37,6 +37,13 @@ Rules every provider driver keeps, whatever its kind:
 The provider layer is defined by `@octant/provider-sdk` and implemented in
 `apps/server/src/providers`.
 
+- **Tier-1 deep integrations vs honest generic and ACP runtimes (maintainer
+  decision, 2026-12-11).** Claude Code, Codex, and the Octant Harness are
+  Tier-1 deep integrations receiving full native workflow support. OpenCode,
+  Pi, Mistral Vibe, and other ACP agents keep the person's own native setup on
+  by default and run cleanly on their honest generic capabilities without
+  chasing bespoke per-CLI feature parity; third-party SDK and protocol ceilings
+  are documented plainly as upstream limits rather than unfinished Octant work.
 - **Key providers run as themselves.** Claude Code, Codex, Mistral Vibe,
   OpenCode, and every other ACP agent run inside Octant as they run on their
   own, plus Octant's journal and views (maintainer decisions, 2026-10-31 and,
@@ -450,7 +457,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   record and its driver has no way to take a thread up in another account.
   When the copy cannot be made (an account removed, a provider that cannot
   carry, a refused copy or adoption), the turn carries the disclosed handoff of
-  [Handoffs between providers](decisions.md#handoffs-between-providers-forks-and-branches)
+  [Stop reasons and handoffs](provider-sessions.md#stop-reasons)
   with the reason (`accountMoveTextCause`), and a move to another provider
   always does. The host accepts the move only from the
   person, at a window or on a device they paired, and only while no turn runs
@@ -1196,11 +1203,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
 
 ## Proposed Claude sign-in
 
-**Proposed, not accepted: Claude sign-in inside Anthropic's terms.** Octant
-would not mint, store, or inject a Claude setup or OAuth token. Claude
-subscription sign-in would stay in Anthropic's own flow, and confined Claude
-launches would sign in from a Claude-owned config directory. Step 0 of the
-remediation plan was measured on 12 Oct 2026, and the maintainer chose the Keychain read
-it found. The rule is still not in force: it needs Anthropic's Commercial
-Terms or an explicit Anthropic exception. Until that is recorded, the rules
-in this document describe the build as it ships.
+**Retired (maintainer decision, 2026-12-11).** The earlier proposal
+(`Subscription sign-in inside the provider's terms`) for Octant-managed Claude
+subscription sign-in is retired rather than tracked as open work. Octant never
+mints, stores, or copies provider subscription tokens; Claude subscription
+sign-in stays inside Anthropic's own CLI/flow, while API keys live in the
+credential broker.

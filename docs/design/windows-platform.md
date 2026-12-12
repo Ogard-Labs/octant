@@ -27,17 +27,21 @@ uses only owned synthetic entries and verifies their removal.
 This unsigned QA archive is not an installer, a usable Windows release, or an
 enabled signed-update channel, and no workflow publishes it to a release;
 native host admission and credentials remain separate prerequisites. The
-release form is the signed per-user installer of step 5 below. Windows Work and
-Code provider turns below Full access run with the provider's own approvals and
-no Octant sandbox claimed
-([Windows below Full access](windows-confinement.md#windows-below-full-access)).
-Strict Codex catalog reads use Octant's AppContainer launcher. For a supported
-Work or Code thread at Full access, [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
-uses Codex's own elevated sandbox. Other Strict launches and launches that
-require a kept Octant sandbox remain refused. Simulator and the Apple
-workbench stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and
-later) where macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed
-window ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
+release form is the signed per-user installer of step 5 below. Under the
+**pragmatic Windows confinement model** (maintainer decision, 2026-12-11),
+Windows ships Full access with Job Object process-tree reaping, provider turns
+below Full access using each provider's own approvals with no Octant sandbox
+claimed ([Windows below Full access](windows-confinement.md#windows-below-full-access)),
+packaged signed installer update handoff, AppContainer confinement for Octant's
+confined MCP servers and Canvas export workers plus Strict Codex catalog reads,
+and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
+using Codex's own elevated sandbox for supported Codex Work and Code threads at
+Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
+below Full access is dropped; other Strict launches and launches requiring a
+kept Octant sandbox stay refused by name. Simulator and the Apple workbench
+stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and later) where
+macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed window
+([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 
 ## Windows sequence
 
@@ -379,9 +383,9 @@ refuse by name on Windows.
   Windows release is signed or not built. Only the signed installer is
   attached to a release, and the ring's `win32-x64` feed is signed over its
   hash with the ring's own key, as for the other platforms.
-- **Update hand-off.** A Windows copy updates only through the installer, and
-  only when the person explicitly asks to install an update. Packaged Windows
-  builds wire `windowsInstallerUpdate.ts` through
+- **Update hand-off (built).** A Windows copy updates only through the installer,
+  and only when the person explicitly asks to install an update. Packaged
+  Windows builds wire `windowsInstallerUpdate.ts` through
   `createPackagedWindowsInstallerPort`, while unpacked/dev builds leave the
   hand-off absent and refuse cleanly without failing startup. The updater
   offers releases only to a packaged copy at the installer's own location with
@@ -399,7 +403,8 @@ refuse by name on Windows.
   `/S /relaunch`, and quit; the installer waits for the app to exit, replaces
   it and starts it again, or refuses, leaves the copy as it was and starts it
   again. Any earlier failure removes the download, releases the host-stop hold
-  if needed, and starts nothing.
+  if needed, and starts nothing. Live signed-release acceptance on a real
+  Windows machine remains a maintainer check.
 - **Not yet known.** No release has been signed: the certificate's subject,
   and so the exact publisher name, is first seen on the first release run
   (a different name fails that run, not an install). Whether a detached

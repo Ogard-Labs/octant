@@ -233,7 +233,7 @@ person's global and the Project's `CLAUDE.md` in Work and Code: it loads them
 itself where its `user` and `project` setting sources are on, and Octant reads
 them as text with no authority only where those sources are off, while the
 Project's settings and code still follow trust (maintainer decision,
-2026-11-14; [Provider instruction files](decisions.md#provider-instruction-files)).
+2026-11-14; [Approval policies](approvals.md#approval-policies)).
 Codex Work threads read the Project's `AGENTS.md` as Code threads do, by
 Codex's own discovery from the repository root down to the Project root
 (maintainer decision, 2026-11-14, replacing the zero `project_doc_max_bytes`

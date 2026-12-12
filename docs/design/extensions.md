@@ -222,9 +222,13 @@ that is not yet effective for the thread is refused and never reaches the model.
   builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
   `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
   beyond the runtime, no fork, a read-only package, one private temporary
-  folder, and a fixed minimal environment.
-  Windows has no extension-process confinement yet, so stored executable
-  components remain `host-prohibited` there
+  folder, and a fixed minimal environment. On Windows, supervised stdio
+  plugin MCP servers and Canvas export workers run under AppContainer and
+  kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
+  closed when the launcher is absent; maintainer decision, 2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
+  while outside provider drivers and third-party cloud-machine workers remain
+  `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`

@@ -1173,9 +1173,11 @@ cannot stand in for the person's answer.
   Boat's API does not report an hourly rate per sandbox, `costPerHour` stays
   absent. Once bound as a Code or Work Server Project (typically `/home/user`),
   Octant Harness, Codex, or Claude Code runs directly on the Boat VM over the
-  pinned `octant-key` SSH connection. Live account verification (create, run an
-  agent turn, suspend/resume, destroy) stays separate from the recorded-API
-  unit tests.
+  pinned `octant-key` SSH connection. Boat.dev wake-on-open for suspended cloud
+  machines is built: opening a bound Boat.dev Server Project wakes a suspended
+  sandbox and re-authorizes its `octant-key` over the pinned API flow. Live
+  account verification (create, run an agent turn, suspend/resume, destroy)
+  stays separate from the recorded-API unit tests.
 
 - **Out-of-process confinement for third-party packages (macOS and Linux).** A
   stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
@@ -1194,7 +1196,7 @@ cannot stand in for the person's answer.
   `cloud-machine-target` packages `host-prohibited` until it has an equivalent
   confined launch class.
 
-**Not built yet** (next slice):
+**Planned in Linear:**
 
 - Out-of-process launch confinement for third-party `cloud-machine-target`
   packages on Windows (macOS Seatbelt and Linux Bubblewrap workers are built).

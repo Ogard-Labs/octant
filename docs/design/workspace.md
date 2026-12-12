@@ -42,7 +42,7 @@ off in Settings or for the thread, its last effect is uncertain (a push or pull
 request step whose outcome is unknown, or a tool call that may change something
 and has no record of finishing, which the notice names by its tool), or its provider
 cannot resume it. Only a held thread shows this notice (maintainer request,
-2026-11-12; [Continuing a turn a restart cut off](decisions.md#continuing-a-turn-a-restart-cut-off)).
+2026-11-12; [Journal and replay](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 The server tracks turn start and settlement for every provider through the
 existing session journal; routing and advisor behavior remain provider-specific.
@@ -3313,8 +3313,9 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   hooks (`core.hooksPath=/dev/null`) and `file` transport
   (`protocol.file.allow=never`) disabled; an initialization failure leaves the
   thread usable and surfaces a **Try again** action alongside the checkout's
-  submodule listing (state and commit pointer diff; committing and pushing
-  inside submodules stay deferred).
+  submodule listing (state and commit pointer diff; committing, pushing, and
+  file rewinds inside submodules are out of scope, maintainer decision
+  2026-12-11).
   Archiving or removing a worktree set is all-or-nothing across every member
   (locking member receipts in receipt order; every member must be clean,
   delivered on archive, and idle, or nothing is removed). Any worktree holding
@@ -3538,11 +3539,13 @@ only, with no telemetry and no copy kept by the shell.
   went quiet was considered and rejected, because a command started from the
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
-  and devices. Worktree setup stays at a window. The host answers a Full
-  host-person device's saved-action run and its shell in a server Project as it
-  answers a window's, and the paired browser's Project tools surfaces both
-  (Work Projects only when Developer tools are enabled; restricted, read-only,
-  and hub-introduced sessions are refused). A device the hub's
+  and devices. Worktree setup stays intentionally host-local (maintainer
+  decision, 2026-12-11). The host answers a Full host-person device's
+  saved-action run and its shell in a server Project as it answers a window's;
+  the paired browser's Project tools surfaces both (Work Projects only when
+  Developer tools are enabled; restricted, read-only, and hub-introduced
+  sessions are refused), and the mobile companion runs saved Project actions
+  through the host's action routes. A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain

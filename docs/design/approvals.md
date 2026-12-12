@@ -220,15 +220,19 @@ mechanisms are:
     friction for the person and stops nobody else. What protects the host is
     unchanged: the device's own key, the pinned host identity, bounded
     sessions, the journal recording every action with the device as its
-    actor, and revocation, which ends the device's reach at once. Not built
-    yet: the rules this replaces still ask today. A device the hub's roster
-    introduced is refused Full access unless the host honors it as an owner
-    device acting as its person (maintainer decision, 2026-11-30). One the
-    person requires an unlock of has no unlock of its own for the choice on
-    these routes (maintainer decision, 2026-11-13) and reaches Full access
-    only through the hub's owner posture recovery
+    actor, and revocation, which ends the device's reach at once. The earlier
+    2026-11-12 Full-access scope hold is retired (maintainer decision,
+    2026-12-11). A device the hub's roster introduced is refused Full access
+    unless the host honors it as an owner device acting as its person
+    (maintainer decision, 2026-11-30). One the person requires an unlock of has
+    no unlock of its own for the choice on these routes (maintainer decision,
+    2026-11-13) and reaches Full access only through the hub's owner posture
+    recovery
     ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
-    Each owning section marks its own.
+    On Windows, Strict confinement covers Codex Strict phase 1 and AppContainer
+    extension workers; AppContainer-boxing arbitrary Windows shells and
+    non-Codex CLIs below Full access is dropped (maintainer decision,
+    2026-12-11; [Windows confinement](windows-confinement.md#windows-below-full-access)).
 
   - **Unattended work.** At every level a wait is the safe state, so an ask
     never turns into a refusal by timing out: an unanswered approval or
@@ -1391,10 +1395,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   records carry a versioned device principal
   ([Paired devices and cloud jobs](provider-runtimes.md#provider-cloud-jobs),
   [Server Projects: Paired devices](server-projects.md#paired-devices)).
-  Each is listed in
-  [Decisions and requirements](decisions.md#paired-devices-act-as-the-person).
-  Each owning section keeps its own UI or protocol follow-up note until
-  finished. A device the host knows only through the hub's roster is unchanged.
+  Each is covered under
+  [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
+  A device the host knows only through the hub's roster is unchanged.
 
   **Provider reach Octant no longer narrows** (maintainer decision,
   2026-11-16; partly built: Ollama off loopback, Bedrock's AWS profile and
@@ -1508,11 +1511,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     the person may answer exactly those calls, once each. A hosted (HTTP)
     server works in Plan; one that runs on this computer may not start where
     Plan's sandbox starts no program (OpenCode on macOS), which the Settings
-    page says. A tool's `readOnlyHint` pre-suggesting the mark has no place
-    to appear, and stays unbuilt until one exists. Octant never connects to a
-    provider's own servers to read it, and keeps not connecting. The servers
-    Octant does connect to (installed MCP extensions and connectors) carry no
-    mark, because in Plan each of their calls is put to the person.
+    page says. Using a tool's `readOnlyHint` to pre-suggest the mark is retired
+    (maintainer decision, 2026-12-11): Octant never connects to a provider's
+    own servers to read annotations, and servers Octant connects to (installed
+    MCP extensions and connectors) carry no mark because in Plan each of their
+    calls is put to the person.
   - **Provider memory, read-only** (built for Claude Code and Codex). Claude
     Code loads its memory in Plan and Chat with the account's memory setting
     on: the account's `CLAUDE.md` (in Chat the only instruction file, since

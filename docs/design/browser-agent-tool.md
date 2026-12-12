@@ -562,10 +562,6 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Scope hold: upload manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
-
 Settings › Data & storage › Recurring uploads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
@@ -1240,10 +1236,6 @@ The page is the person's as much as the agent's. Neither takes it from the
 other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
-
-Scope hold: download manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring downloads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
@@ -2030,7 +2022,7 @@ outside content like every observation.
 the site, the tool as the page named it and the arguments, and its answer
 covers that call once and is never remembered. At Full access, and outside
 Strict (maintainer decision, 2026-12-07), a call runs without asking, unless it is one [the Full access
-rule](decisions.md#the-full-access-rule)'s existing closed list covers: paying,
+rule](approvals.md#guardrail-levels-and-strict)'s existing closed list covers: paying,
 buying, or sending a message as the person. That entry is recognised in what
 the page declared (the tool's name and description and its parameters' names
 and descriptions name paying, buying, an order or a card, or sending, a

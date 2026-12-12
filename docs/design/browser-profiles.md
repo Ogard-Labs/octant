@@ -959,7 +959,7 @@ system sheet sits outside Chromium; none adds an Octant limit.
   sheet and Octant installs nothing; Linux serves none.
 - An unsigned package, a development run and a build without the profile
   serve no platform passkey. Turning passkeys on in a release waits for the
-  maintainer's live checks ([Passkeys in the Browser](decisions.md#passkeys-in-the-browser)).
+  maintainer's provisioning profile, entitlement, and live checks.
   Signing is in [Release engineering](release-engineering.md#stable-artifacts-and-signed-feeds).
 
 ## Refusals

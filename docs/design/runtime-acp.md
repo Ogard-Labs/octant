@@ -84,11 +84,15 @@ keeps each message as sent. Pi passes an agent's text on as sent.
 
 ## ACP agents run as themselves
 
-Every ACP agent is a key provider (maintainer decision, 2026-11-14): its
-account and thread switches work as the other key providers' do, and a
-trusted Project loads that Project's own files in Work and Code outside
-Plan. Every Project the person added is trusted outside Strict; under Strict
-only one whose code the person allowed (maintainer decision, 2026-11-18). Each profile's `nativeSetup` releases what its launch
+Under the 2026-12-11 provider tiering decision, ACP agents run cleanly on the
+shared ACP contract and the person's own native setup without chasing bespoke
+per-CLI parity with Tier-1 providers (Claude Code, Codex, Octant Harness).
+Protocol ceilings are documented plainly as upstream limits below rather than
+unfinished Octant work. Every ACP agent's account and thread switches work as
+the other providers' do, and a trusted Project loads that Project's own files
+in Work and Code outside Plan. Every Project the person added is trusted
+outside Strict; under Strict only one whose code the person allowed (maintainer
+decision, 2026-11-18). Each profile's `nativeSetup` releases what its launch
 otherwise holds back, and its `nativeSetupSupport` reports only those
 features:
 
@@ -482,8 +486,9 @@ live-probe check.
 
 ## What an ACP agent cannot do
 
-The protocol leaves two things to the agent, and the driver reports them as
-absent rather than imitating them:
+These are upstream ACP protocol or agent ceilings — Octant reports them as
+absent or unsupported honestly rather than imitating them or tracking them as
+unfinished Octant work (maintainer decision, 2026-12-11):
 
 - **No compaction request.** The driver declares no `sessionCompaction`, so
   the host refuses compaction as `runtime-cannot-compact`. The runtime card
@@ -494,6 +499,11 @@ absent rather than imitating them:
   about what it keeps or drops, so `promptRetention` is absent and Octant
   never estimates the window. Resume is `precise` only where the agent
   advertises `loadSession` or session resume.
+- **No `stopChildAgent`, built-in search toggle, or structured tool payloads.**
+  ACP does not define a `stopChildAgent` RPC, a switch for an agent's built-in
+  web search, or structured tool-call input/output payload events, and several
+  ACP CLIs keep private folder-trust lists or omit non-mutating telemetry
+  flags. Octant surfaces those limits honestly in its capability readouts.
 
 An agent whose shell runs in-process and sends no `session/request_permission`
 or `terminal/*` request before a command leaves Octant nothing to ask about.

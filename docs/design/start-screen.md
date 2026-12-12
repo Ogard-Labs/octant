@@ -870,7 +870,8 @@ either a read widget created via **Make a widget** in the gallery's **Yours**
 section using Octant's closed reads, sizes and icons, or a read-only pinned
 Canvas block created via **Pin to Home** on displayable blocks of a saved
 Canvas (never running prototype scripts or actions, and drawing an honest
-unavailable or failed state if the Canvas or block cannot be read).
+unavailable or failed state if the Canvas or block cannot be read;
+[Workspace: New thread and Home](workspace.md#new-thread-and-home)).
 
 ## Needs you across surfaces
 

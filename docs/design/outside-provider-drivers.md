@@ -387,10 +387,12 @@ with `trust` and `enable`. The host runs install, `set-source-trust`,
 through the same lifecycle methods the separate actions use, so each is
 journaled and refused exactly as it is alone. A refused step ends the flow
 with the earlier steps standing, and the result names the step (`stoppedAt`:
-`trust` or `enable`) so the window says what is and is not done. The host
-refuses `enable` for a package that holds no provider driver before it
-installs anything, and without `trust`; **Confirm install** remains step 2 on
-its own.
+`trust` or `enable`) so the window says what is and is not done. The host intentionally refuses `enable` on this provider-driver admission path
+for a package that holds no provider driver before it installs anything, and
+without `trust` — a separate non-driver package admission flow here is retired
+(maintainer decision, 2026-12-11; regular plugins and connectors use the
+standard extension install/trust/enable flow). **Confirm install** remains step
+2 on its own.
 
 1. **Inspect** a source with an expected digest (`inspect-package`). The review
    shows the package identity, digest, publisher and signature state, protocol

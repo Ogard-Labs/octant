@@ -744,11 +744,11 @@ depends only on 1–3.
    valid across the whole cloud account, so it may never reach the server;
    when it is built, the only acceptable shape is a broker-side relay that
    attaches the token and forwards only to the bound host.
-6. **Spawning runtimes on enterprise identity.** Not supported in this
-   workstream: those runtimes keep their own delegated login. Rejected for now:
-   a host loopback relay that a child calls with a per-session capability
-   useless outside the host. It needs its own design, because the child can
-   still spend through the relay for the session.
+6. **Spawning runtimes on enterprise identity (retired 2026-12-11).**
+   Enterprise org-SSO relays for child CLIs are retired under the one-person
+   linked-machine scope ([Architecture: Security and authority](../architecture.md#security-and-authority)).
+   Spawning runtimes keep their own delegated logins and report organization
+   identity kinds incompatible.
 
 ## Delivery slices
 

@@ -52,9 +52,13 @@ current thread or Project spend ceiling.
 
 ## Key providers
 
-Claude Code, Codex, Mistral Vibe, OpenCode, and every other ACP agent run as
-themselves inside Octant ([Architecture: key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts);
-the other ACP agents are in [ACP agents run as themselves](runtime-acp.md#acp-agents-run-as-themselves)).
+Claude Code, Codex, and the Octant Harness are Octant's **Tier-1 deep
+integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi, Mistral
+Vibe, and other ACP agents run cleanly on their honest generic capabilities and
+the person's own native setup without chasing bespoke per-CLI parity
+([Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts);
+the other ACP agents are in
+[ACP agents run as themselves](runtime-acp.md#acp-agents-run-as-themselves)).
 The person's own setup is on by default, so the switch-offs below apply only
 where the person turned the setup off for an account or a thread. Each key
 provider's wire behaviour, gated by the thread's
@@ -287,12 +291,11 @@ Octant reads the monthly window from Mistral's billing endpoint with the
 key Settings already holds, under the
 [account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
 Pay-as-you-go on at a spent included window is extra usage, not an account
-stop.
-Native review remains unimplemented. Supplementary file-review
-reads have a candidate integration behind an empty verified-version allowlist:
-no production profile declares the read capability until signed-in 3.0.3
-read and genuine same-task cold-resume evidence pass. Revisit `vibe-app-server` when it negotiates a
-version or is documented. Vibe's questions reach the shared questionnaire as
+stop. Under the 2026-12-11 generic/ACP provider tiering, Octant keeps Mistral
+Vibe on `vibe-acp`'s honest generic capabilities plus verified usage and form
+questions, without pursuing bespoke Vibe-only native review or extension
+parity. Revisit `vibe-app-server` only if it later negotiates a documented,
+versioned protocol. Vibe's questions reach the shared questionnaire as
 a session-form elicitation on 3.0.3, the one release in its verified-version
 list, and on every later release, unverified (maintainer decisions,
 2026-11-14: Octant adds to a provider and does not take its core features
@@ -1691,7 +1694,7 @@ its status are in
   asked. Full access, a session with the person's own setup on, and a
   profile that holds nothing back start as above. Rationale: refusing fails
   closed; loading the setup the person turned off would break
-  [the setup-off rule](decisions.md#key-providers-run-as-themselves)
+  [the setup-off rule](provider-registry.md#driver-policy-catalog-and-accounts)
   silently.
 - **Version and catalog reads.** An admitted launch reads its version
   unconfined. A read that serves no one thread (Codex's catalog lease,

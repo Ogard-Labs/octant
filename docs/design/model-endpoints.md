@@ -480,8 +480,9 @@ the runtime and its launch in
 telemetry exception in
 [Architecture: security and authority](../architecture.md#security-and-authority).
 
-Under [Claude artifacts and Claude Design work as in Claude Code](decisions.md#claude-artifacts-and-claude-design-work-as-in-claude-code)
-(maintainer decision, 2026-11-16; designed, not built) the switch alone
+Under the Claude artifacts and Claude Design rule
+([Claude Code runtime](runtime-claude.md) and [Approval policies](approvals.md#approval-policies);
+maintainer decision, 2026-11-16) the switch alone
 offers the tool in the account's Work and Code threads, with every action so
 Claude Design works; the telemetry warning goes once the telemetry guard
 follows the person's provider telemetry switch outside Strict, and each account

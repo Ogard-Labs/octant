@@ -905,8 +905,9 @@ Chat still take no app-managed tools.
   `interval`, `weekly-local`, `file-arrival` or `integration-event` trigger
   (a webhook included) sends each run as a new turn in one continuing thread,
   in Code and Work, with either missed-run policy (maintainer decisions,
-  2026-12-07). In Chat only scheduled triggers run in a thread, since Chat has
-  no file or event routines yet (not built). Each run goes under the same host
+  2026-12-07). In Chat only scheduled triggers run in a thread; file-arrival
+  and integration-event routines do not apply to Chat because Chat has no
+  filesystem (maintainer decision, 2026-12-11). Each run goes under the same host
   heading as a follow-up, on the thread's current provider and model: the
   person changed the thread's model themselves, so a changed model does not
   pause the routine. Every check before the launch judges that provider: the

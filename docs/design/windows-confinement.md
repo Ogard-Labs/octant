@@ -4,19 +4,23 @@
 
 ## Windows below Full access
 
-**Windows below Full access** (maintainer decision, 2026-11-16; partly built,
-as the end of this paragraph says; this widens the release boundary above). On Windows the levels below
-Full access are allowed using each provider's own approvals and, where it has
-one, its own sandbox, with no Octant sandbox claimed: the mode picker and the
-thread say that Octant's sandbox does not run there, and Strict, which needs
-it, stays unavailable on Windows until the confinement launcher has run a
-real provider. The Claude, OpenCode, Pi and ACP agent families are to be
-built on Windows, and Project actions are allowed there, run in the terminal
-shell Settings › Code names. Plan stays read-only through the provider's own
-plan mode, and an Octant tool keeps its own refusals. Rationale: a person on
-Windows gets the same provider behaviour the provider's own CLI gives there;
-claiming a sandbox Octant cannot enforce would be the dishonest part, so the
-picker names what is missing instead of refusing the level.
+**Windows below Full access** (maintainer decisions, 2026-11-16 and
+2026-12-11). On Windows, the levels below Full access run with each provider's
+own approvals and, where it has one, its own sandbox, with no Octant sandbox
+claimed: the mode picker and the thread say that Octant's sandbox does not run
+there. Under the **pragmatic Windows confinement model** (2026-12-11), Windows
+ships Full access with Job Object process-tree reaping, packaged signed
+installer update handoff, AppContainer confinement for Octant's confined MCP
+servers, Canvas export workers, and Strict Codex catalog reads, and
+[Windows Strict, phase 1](#windows-strict-phase-1) for Codex Work and Code at
+Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
+below Full access is **dropped**; those Strict combinations stay refused by
+name rather than chasing brittle containerization over third-party Windows
+CLIs. Project actions run in the configured Windows shell, Plan stays read-only
+through the provider's own plan mode, and Octant's own tools keep their
+refusals. Rationale: a person on Windows gets the same provider behavior the
+provider's own CLI gives there without Octant claiming a sandbox it cannot
+cleanly enforce.
 
 Built (2026-11-16, updated 2026-11-21 for [Windows Strict, phase 1](#windows-strict-phase-1)):
 a Work or Code provider turn on Windows below Full access starts outside Strict
@@ -234,18 +238,19 @@ starts the command, and removes what it added when the command ends.
 
 ## Windows Strict, phase 1
 
-**Partly built.** Phase 1 makes the one shared Strict control accepted on native
-Windows for Work and Code at Full access on a verified native Codex runtime.
-The commands Codex runs are confined by Codex's own elevated Windows sandbox,
-with the thread's folders as its writable roots and every protected store
-denied (see [Codex's own sandbox](#codexs-own-sandbox-on-windows) below). The
+**Scope (maintainer decisions, 2026-11-21 and 2026-12-11).** Windows Strict
+covers Work and Code at Full access on a verified native Codex runtime (using
+Codex's own elevated Windows sandbox with the thread's folders as writable
+roots and protected stores denied; see
+[Codex's own sandbox](#codexs-own-sandbox-on-windows) below), while Octant's
 packaged AppContainer and kill-on-close Job Object launcher
-(`octant-windows-confine.exe`), with durable pre-ACL lease recovery, now
-confines only Codex catalog reads under Strict. Hosted Windows CI covers the
-launcher, ACL/profile recovery, and native Codex smoke; Gate 5 real
-standard-user Windows 11 desktop verification remains pending before promoting
-the status to Built. This reframes the earlier proposal to keep the sandbox at
-Full access on Windows as a separate choice (maintainer decision, 2026-11-21).
+(`octant-windows-confine.exe`, with durable pre-ACL lease recovery) confines
+Strict Codex catalog reads as well as Octant's own confined MCP servers and
+Canvas export workers. AppContainer-boxing arbitrary Windows shells and
+non-Codex CLIs below Full access is dropped (2026-12-11); those Strict paths
+stay refused by name. Hosted Windows CI covers the launcher, ACL/profile
+recovery, and native Codex smoke; Gate 5 real standard-user Windows 11 desktop
+verification remains a maintainer check.
 
 ### Codex's own sandbox on Windows
 
@@ -310,7 +315,7 @@ deny-read paths, so protected stores would stay readable.
 
 **Two postures, one control.** Outside Strict the provider holds the level with
 no Octant sandbox, on Windows as on macOS and Linux
-([Octant adds no restrictions of its own unless Strict is on](decisions.md#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)).
+([Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)).
 Strict is Octant's confinement at every level. Phase 1 adds no Windows-only
 label, switch or preference: the person turns on the same Strict control at
 thread, Project and Settings scopes, with its existing resolution (the thread's
@@ -338,12 +343,11 @@ and Strict on another provider, unavailable with the refusal.
 | Octant-operated file reads and writes, terminals, checks, Project actions, language and debug processes | Keep today's refusal under Strict, unadvertised and enforced on direct tool and command routes before host-side I/O or spawn: "This operation cannot run inside the Windows sandbox yet."                                                  |
 | The legacy Full-access-only sandbox choice without Strict                                               | Keeps refusing by name. It never returns as a Windows control.                                                                                                                                                                             |
 
-Every other Windows Strict case is admitted one runtime at a time, each only
-after that runtime passes the same gates on Windows, and each admission updates
-this table and the decision entry. A later admission for Octant operations must
-run the file or command effect under the same or narrower OS-enforced grants; a
-lexical check followed by host-authority I/O, a host tool bridge, or the
-person's separate terminal is not equivalent.
+Under the 2026-12-11 pragmatic Windows confinement decision, Octant does not
+pursue AppContainer-boxing arbitrary Windows shells or non-Codex CLIs below
+Full access; the table above is the intended Windows Strict boundary, and any
+future widening to another runtime or Octant operation requires an explicit
+design decision and OS-enforced confinement proof.
 
 **Executable extensions on Windows.** Supervised stdio plugin MCP servers and
 Canvas export workers run on Windows only through `octant-windows-confine.exe`

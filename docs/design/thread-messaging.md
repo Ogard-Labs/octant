@@ -434,7 +434,7 @@ worker thread under the rules in
   - **Marks.** Text an action sends marks the target thread first and is
     framed as data. An agent's `settle` runs the same command as a person's
     Settle, under the same refusals
-    ([Settling and snoozing threads](decisions.md#settling-and-snoozing-threads)),
+    ([Thread visibility and completion](workspace.md#thread-visibility-and-completion)),
     and no action marks a thread Done or answers an approval.
 
 - **Rationale for Work.** Work and Code share one authority model, so the

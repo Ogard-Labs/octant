@@ -463,7 +463,7 @@ does not mean telemetry is off for every provider: some have no switch
 Octant can set. Which guards each provider takes, which providers have none,
 what Octant cannot stop and what a person can do themselves are in the table
 in [Provider runtimes](provider-runtimes.md#provider-channel-switches), and the rule
-in [Decisions and requirements](decisions.md#provider-telemetry-and-self-update-are-the-persons-switches).
+in [Approval policies](approvals.md#approval-policies).
 
 Below them, **Let through under Strict** lists, per provider, the host
 environment variables the person adds to that provider's fixed list under
@@ -487,7 +487,7 @@ lands on its first row, or on the add row while the list is empty. The section
 says that a provider terminal also runs the person's shell startup files,
 which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
-and [Decisions and requirements](decisions.md#octant-adds-no-restrictions-of-its-own-unless-strict-is-on).
+and [Approval policies](approvals.md#approval-policies).
 
 Provider catalog and the Octant Harness model endpoints (rows, detail
 sub-pages, and Add endpoint) follow

@@ -888,10 +888,10 @@ rather than being presented as proof that nothing changed.
 - **Project actions.** A Work or Code Project keeps up to twelve named
   actions on its record: a unique name, a one-line command and a relative
   directory. The person saves the list from the Project overview through the
-  existing versioned Project events; a Full host-person paired browser launches
-  saved actions from Project tools through the same host-resolved preview and
-  `/api/code/project-terminals` commands (maintainer decision, 2026-11-12;
-  restricted, read-only, and hub-introduced sessions are refused).
+  existing versioned Project events; a Full host-person paired browser or mobile
+  companion launches saved actions through the same host-resolved preview and
+  `/api/code/project-terminals` commands (maintainer decisions, 2026-11-12 and
+  2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
   A task with a recorded working-folder choice defaults to that approved folder
@@ -957,7 +957,8 @@ rather than being presented as proof that nothing changed.
   Provider-native hooks remain subject to the runtime's own settings.
 
 - **Worktree setup.** A Code Project may designate one saved action as its
-  optional worktree preparation recipe. The person reviews the command and
+  optional worktree preparation recipe (intentionally local-host only;
+  maintainer decision, 2026-12-11). The person reviews the command and
   relative folder before enabling automatic use. Each new managed worktree
   records the reviewed recipe separately from its Git readiness. The first
   agent task waits for preparation; child runs use their admitted task access.

@@ -746,7 +746,8 @@ the addendum left a choice open.
 
 ## Attach to a running process
 
-Decided (maintainer decision, 2026-11-13) and built.
+Built (maintainer decision, 2026-11-13): `octant_debug` supports `attach`
+under the rules below.
 
 - **Operation.** `attach` takes a process id (`processId`), or a loopback
   `port` (with optional loopback `host`, defaulting to `127.0.0.1`) for an

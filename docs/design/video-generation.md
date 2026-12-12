@@ -247,7 +247,7 @@ way for every provider.
 
 Under Strict a generation asks on a card in the thread, exactly as an image
 generation does under
-[Image generation and voice](decisions.md#image-generation-and-voice). Outside
+[Provider registry: Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts). Outside
 Strict no card shows at any level but Plan (maintainer decision, 2026-12-07):
 the host uses the Project's kept choice, else the Settings default, else a
 ready profile the agent names, else the first ready one, with no refusal for

@@ -879,9 +879,9 @@ with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`; a runtime that never reports
 its state is taken as idle after each result, and only a task's end makes it
 wait again). Code journals the event as the operation's
 `runtime-turn-started` frame, and the transcript's summary line says the
-turn continued after background work. Chat and child runs fold the runtime's
-text, tool steps, and task rows into the person's turn without a separate
-marker (not built yet).
+turn continued after background work. Chat and child runs intentionally fold
+the runtime's text, tool steps, and task rows into the person's turn without a
+separate background-task origin marker (maintainer decision, 2026-12-11).
 
 The hold is bounded. The stalled-turn limit counts its silence as it counts
 any other; the person's stop ends it, and on an idle runtime the driver

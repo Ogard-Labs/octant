@@ -1846,8 +1846,10 @@ line from glyph to glyph and are never indented, because an indent per layer
 takes the title's width. A layer a filter hid, or the thread never touched,
 leaves no line across the gap. The hover card, the thread's Environment list and
 the Pull requests list (under any sort, inside any group) keep a stack's layers
-together, bottom first, where the first of them would stand. Board cards and the
-Project's list in Environment are unchanged.
+together, bottom first, where the first of them would stand. Board cards,
+details cards, and the Project's list in Environment intentionally omit extra
+stack and host badges to keep high-density views readable (maintainer decision,
+2026-12-11).
 
 The review lists the stack in its status column (the dock, under its header),
 this pull request marked. On the bottom layer Merge stack reads every layer from
@@ -2058,8 +2060,7 @@ per launch, only when the notes are due), because a second round trip would
 make the Next button wait on disk. Settings › General › Updates links the
 running build's notes at any time. First-run setup never shows the notes,
 opening them is never counted or reported, and nothing here contacts a
-network. The rule is in
-[Decisions and requirements](decisions.md#whats-new-after-an-update).
+network. See [Release engineering: Updates](release-engineering.md#updates).
 
 When a verified app update finishes downloading, its notice offers a direct
 link to the Updates control; applying the update still requires an explicit
