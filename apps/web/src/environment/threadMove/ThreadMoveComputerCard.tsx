@@ -9,7 +9,7 @@ import {
 } from "../../shell/hostBridge";
 import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { EnvironmentCard, EnvironmentTile } from "../EnvironmentGroup";
+import { EnvironmentTile } from "../EnvironmentGroup";
 
 export interface ThreadMoveComputerCardProps {
   readonly thread: MovedThreadReference;
@@ -47,31 +47,29 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
 
   return (
     <>
-      <EnvironmentCard caption="Computer">
-        <div className="environment-move">
-          <div className="environment-move__row environment-move__row--static">
-            <EnvironmentTile icon={HostTower} />
-            <span className="environment-move__name">{props.hostName}</span>
-            {/* This computer's own name is "This computer": the badge would say it twice. */}
-            {!props.isThisComputer || props.hostName !== "This computer" ? (
-              <OctantBadge variant="secondary">
-                {props.isThisComputer ? "This computer" : props.hostName}
-              </OctantBadge>
-            ) : null}
-          </div>
-          {!canShare ? null : (
-            <OctantButton
-              className="environment-move__row window-no-drag"
-              onClick={() => setSharing(true)}
-              type="button"
-              variant="bare"
-            >
-              <EnvironmentTile icon={Share2} />
-              <span className="environment-move__name">Share with visitor…</span>
-            </OctantButton>
-          )}
+      <div aria-label="Computer" className="environment-move" role="group">
+        <div className="environment-move__row environment-move__row--host">
+          <EnvironmentTile icon={HostTower} />
+          <span className="environment-move__name" title={props.hostName}>
+            {props.hostName}
+          </span>
+          {props.isThisComputer && props.hostName !== "This computer" ? (
+            <OctantBadge variant="secondary">This computer</OctantBadge>
+          ) : null}
+          <span className="environment-card__controls" data-environment-card-controls="" />
         </div>
-      </EnvironmentCard>
+        {!canShare ? null : (
+          <OctantButton
+            className="environment-move__row window-no-drag"
+            onClick={() => setSharing(true)}
+            type="button"
+            variant="bare"
+          >
+            <EnvironmentTile icon={Share2} />
+            <span className="environment-move__name">Share with visitor…</span>
+          </OctantButton>
+        )}
+      </div>
       {!sharing || hubRequest === undefined ? null : (
         <Suspense fallback={null}>
           <VisitorShareDialog

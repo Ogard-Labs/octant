@@ -44,7 +44,7 @@ describe("Computer card in Environment", () => {
       />,
     );
 
-    expect(screen.getAllByText("Office iMac").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Office iMac")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Share with visitor…" })).toBeNull();
   });
 
@@ -59,5 +59,7 @@ describe("Computer card in Environment", () => {
     );
 
     expect(screen.getAllByText("This computer")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Computer" })).toBeVisible();
+    expect(screen.queryByText("Computer")).toBeNull();
   });
 });

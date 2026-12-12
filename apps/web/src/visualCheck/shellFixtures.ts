@@ -221,7 +221,16 @@ const BROWSER_TAB = { id: "00000000-0000-4000-8000-000000000b01", surface: "brow
 export const SHELL_DOCKS = {
   both: { tabs: [ENVIRONMENT_TAB, TERMINAL_TAB], active: TERMINAL_TAB.id },
   tool: { tabs: [TERMINAL_TAB], active: TERMINAL_TAB.id },
-  browser: { tabs: [ENVIRONMENT_TAB, BROWSER_TAB], active: BROWSER_TAB.id },
+  browser: {
+    tabs: [
+      ENVIRONMENT_TAB,
+      BROWSER_TAB,
+      { ...BROWSER_TAB, id: "00000000-0000-4000-8000-000000000b02" },
+      REVIEW_TAB,
+      { id: "pull-requests", surface: "pull-requests" },
+    ],
+    active: BROWSER_TAB.id,
+  },
   environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
   tabs: { tabs: [TERMINAL_TAB, REVIEW_TAB, FILES_TAB], active: TERMINAL_TAB.id },
   split: {

@@ -122,10 +122,13 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           five plain groups below read in work order. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentCard caption="Where" controls groupId="where">
-          {props.computer === undefined ? null : (
-            <div className="thread-environment-dock__computer">{props.computer}</div>
-          )}
+        <EnvironmentCard
+          groupId="where"
+          {...(props.computer === undefined || props.computer === null
+            ? { caption: "Where", controls: true }
+            : { ariaLabel: "Where" })}
+        >
+          {props.computer}
           {props.openIn}
           <EnvironmentRow
             icon={Folder}

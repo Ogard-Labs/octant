@@ -1,5 +1,7 @@
 import { ChevronDown, type IconComponent } from "../ui/icons";
-import { useId, useState, type ReactNode, type Ref } from "react";
+import { use, useId, useState, type ReactNode, type Ref } from "react";
+import { PaneDockToolsContext } from "../shell/PaneDockTools";
+import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
@@ -33,6 +35,7 @@ export function EnvironmentMenuMark() {
 export function EnvironmentRow(props: {
   readonly icon: IconComponent;
   readonly label: string;
+  readonly tool?: RightUtilityDockSurfaceId;
   readonly detail?: ReactNode;
   /** Muted text after the name on the same line, cut first when the line is short. */
   readonly path?: string | undefined;
@@ -65,8 +68,11 @@ export function EnvironmentRow(props: {
       </p>
     );
   }
+  const current =
+    props.tool !== undefined && use(PaneDockToolsContext)?.model.activeTool === props.tool;
   return (
     <OctantButton
+      aria-current={current || undefined}
       aria-label={props.ariaLabel}
       className="environment-row environment-link window-no-drag"
       onClick={props.onClick}
@@ -89,6 +95,8 @@ export const ENVIRONMENT_CARD_CONTROLS_SELECTOR = "[data-environment-card-contro
  * sections and no card outline or outer fold.
  */
 export function EnvironmentCard(props: {
+  /** Names the group when the computer row takes the place of its caption. */
+  readonly ariaLabel?: string;
   /** The section's name on its caption row; absent, the section has no caption row. */
   readonly caption?: string;
   /** Optional count shown directly after the label (e.g. "Pull requests 2"). */
@@ -116,13 +124,14 @@ export function EnvironmentCard(props: {
     props.controls === true;
   return (
     <div
+      aria-label={props.ariaLabel}
       aria-labelledby={props.caption === undefined ? undefined : captionId}
       className={
         props.className === undefined ? "environment-card" : `environment-card ${props.className}`
       }
       data-environment-group={props.groupId}
       data-has-header-meta={props.headerMeta === undefined ? undefined : "true"}
-      role={props.caption === undefined ? undefined : "group"}
+      role={props.caption === undefined && props.ariaLabel === undefined ? undefined : "group"}
     >
       {hasHeader ? (
         <div className="environment-card__head">

@@ -20,13 +20,7 @@ export function PanelTabStrip(props: {
   readonly newTabLabel?: string;
   readonly onNewTab?: () => void;
 }) {
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = strip.current;
-    const tab = node?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (node === null || node === undefined || tab === null || tab === undefined) return;
-    revealInStrip(node, tab.closest<HTMLElement>(".content-tab") ?? tab);
-  }, [props.selectedId]);
+  const strip = useSelectedTabStrip(props.selectedId);
   return (
     <div
       aria-label={props.label}
@@ -48,11 +42,30 @@ export function PanelTabStrip(props: {
   );
 }
 
+/** The selected tab can leave the visible strip when a divider moves, too. */
+export function useSelectedTabStrip(selectedId: string | undefined) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = strip.current;
+    if (node === null) return;
+    const reveal = () => {
+      const tab = node.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (tab !== null) revealInStrip(node, tab.closest<HTMLElement>(".content-tab") ?? tab);
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [selectedId]);
+  return strip;
+}
+
 /** Scrolls `node` sideways just far enough to show `tab`, and nothing else. */
-export function revealInStrip(node: HTMLElement, tab: HTMLElement): void {
+function revealInStrip(node: HTMLElement, tab: HTMLElement): void {
   const strip = node.getBoundingClientRect();
   const box = tab.getBoundingClientRect();
-  if (box.left < strip.left) node.scrollLeft += box.left - strip.left;
+  if (box.left < strip.left || box.width > strip.width) node.scrollLeft += box.left - strip.left;
   else if (box.right > strip.right) node.scrollLeft += box.right - strip.right;
 }
 

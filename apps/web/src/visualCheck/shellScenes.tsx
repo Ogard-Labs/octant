@@ -10,6 +10,10 @@ import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { InboxView } from "../inbox/InboxView";
@@ -806,6 +810,12 @@ function ShellWindowScene(props: {
                           project={CODE_PROJECT}
                           projectClient={CLIENTS.project}
                           tab={SHELL_THREAD}
+                          {...(props.window.dock === "browser"
+                            ? {
+                                onOpenChanges: noop,
+                                threadMove: { hostName: "This computer", isThisComputer: true },
+                              }
+                            : {})}
                           usageDashboardClient={CLIENTS.usage}
                         >
                           {props.thread}
@@ -899,7 +909,29 @@ function glassTheme(plain: ThemeSettings): ThemeSettings {
 export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRenderer> {
   return WINDOWS.map((window) => ({
     id: window.id,
-    render: (theme) => <ShellWindowScene theme={theme} thread={thread()} window={window} />,
+    render: (theme) => {
+      const shell = <ShellWindowScene theme={theme} thread={thread()} window={window} />;
+      if (window.dock !== "browser") return shell;
+      return (
+        <ComposerContextMeterProvider
+          status="ready"
+          fallback={{
+            limits: [],
+            contextWindow: 200_000,
+            contextTokens: 48_000,
+            contextBreakdown: {
+              parts: [
+                { kind: "system-tools", tokens: 8_000, accuracy: "provider-reported" },
+                { kind: "memory-files", tokens: 12_000, accuracy: "provider-reported" },
+                { kind: "messages", tokens: 28_000, accuracy: "provider-reported" },
+              ],
+            },
+          }}
+        >
+          <ComposerContextMeterGate enabled>{shell}</ComposerContextMeterGate>
+        </ComposerContextMeterProvider>
+      );
+    },
     ...(window.glass === true ? { theme: glassTheme } : {}),
     ...(window.desktop
       ? { desktop: window.glass === true ? ("glass" as const) : ("opaque" as const) }
@@ -932,7 +964,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
-      if (window.dock === "browser") await drawn(".browser-workspace__chrome")();
+      if (window.dock === "browser") await drawn(".browser-page-row .content-tab")();
     },
   }));
 }

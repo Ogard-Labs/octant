@@ -766,7 +766,15 @@ describe("the side panel's stylesheet", () => {
         sharedStylesheet,
         '.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"])',
       ),
-    ).toMatch(/flex-shrink:\s*0\.2/);
+    ).toMatch(/flex-shrink:\s*0;/);
+    // The close sits above the tab button. Its width and inset must fit
+    // inside the label's reserved end padding even when a tool is narrow.
+    expect(ruleBody(sharedStylesheet, `${paneTab} > .content-tab__select`)).toContain(
+      "padding: 0 var(--oct-space-8) 0 var(--oct-space-2);",
+    );
+    const close = ruleBody(sharedStylesheet, `${paneTab} > .content-tab__close`);
+    expect(close).toContain("width: 22px;");
+    expect(close).toContain("right: var(--oct-space-1);");
     // The long selector wraps onto two lines in the formatted sheet.
     expect(
       sharedStylesheet.match(

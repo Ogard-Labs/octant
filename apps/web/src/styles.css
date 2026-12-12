@@ -4928,18 +4928,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
      alone it boxed the title and left the × outside. */
   position: relative;
 }
-/* Side-panel tool tabs size naturally to their labels (Terminal, Review,
-   Files) rather than claiming equal 196px tracks that prematurely truncate
-   short labels when plenty of space remains. When space is genuinely tight,
-   inactive tabs shrink first while the active tab holds its label cleanly. */
+/* Short tool names get the same comfortable measure in a wide panel. When
+   crowded, the strip scrolls before a tab loses its icon, label or close. */
 .side-panel-bar__tabs .content-tab {
   flex: 0 1 auto;
-  min-width: 56px;
+  min-width: var(--tool-tab-floor, max(108px, 8em));
   max-width: 200px;
 }
 .side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"]) {
-  flex-shrink: 0.2;
-  min-width: 0;
+  flex-shrink: 0;
+  min-width: var(--tool-tab-floor, 112px);
+  max-width: min(100%, 200px);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   color: var(--oct-fg);
@@ -4966,10 +4965,34 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   height: 28px;
   min-height: 28px;
   max-width: none;
-  padding: 0 var(--oct-space-8) 0 8px;
+  padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
 }
 .side-panel-bar__tabs .content-tab > .content-tab__select {
-  padding: 0 var(--oct-space-7) 0 var(--oct-space-2);
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  line-height: var(--oct-line-chrome);
+}
+.side-panel-bar__tabs .content-tab__select[aria-selected="true"] {
+  font-weight: var(--oct-weight-medium);
+}
+:root[data-octant-style="colour"]
+  .side-panel-bar__tabs
+  .content-tab__select[aria-selected="true"]
+  > :is(.content-tab__glyph, svg),
+:root[data-octant-style="colour"] .environment-link[aria-current="true"] > .environment-tile {
+  color: var(--oct-accent-fg);
+}
+/* A small break between neighbouring idle tools keeps their labels distinct.
+   A selected, hovered or dragged tab already has a visible edge. */
+.side-panel-bar__tabs
+  .content-tab:not(:hover, :has([aria-selected="true"]))
+  + .content-tab:not(:hover, :has([aria-selected="true"]), [data-drop])::after {
+  position: absolute;
+  left: -2px;
+  height: var(--oct-icon-md);
+  border-left: 1px solid var(--oct-hairline);
+  content: "";
+  pointer-events: none;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
   width: 22px;

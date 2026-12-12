@@ -2,8 +2,8 @@
    little as 280px, so the workspace is the container the queries below ask. */
 .browser-workspace {
   container: browser-workspace / inline-size;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -11,11 +11,8 @@
   background: var(--octant-instrument-well);
 }
 
-.browser-workspace--message {
-  grid-template-rows: auto auto minmax(0, 1fr);
-}
-
 .browser-workspace--state {
+  display: grid;
   place-content: center;
   justify-items: center;
   text-align: center;
@@ -45,6 +42,24 @@
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
   background: var(--octant-surface-canvas);
+}
+
+/* Tabs, notices, Find and feedback can all coexist. Only the page grows:
+   assigning the remaining height to a numbered grid row gave it to the
+   page tabs instead, pushing the start page to the foot of the pane. */
+.browser-workspace > * {
+  flex: none;
+}
+
+.browser-workspace
+  > :is(
+    .browser-workspace__start,
+    .browser-workspace__native,
+    .browser-workspace__remote,
+    .browser-workspace__markup-page
+  ) {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .browser-workspace__chrome > .shell-icon-button,
@@ -296,8 +311,11 @@
   background: transparent;
 }
 
-.browser-workspace__server-row + .browser-workspace__server-row {
-  border-top: 1px solid var(--oct-hairline);
+.browser-workspace__server-row + .browser-workspace__server-row::before {
+  display: block;
+  margin-inline: calc(28px + 2 * var(--oct-space-3)) var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-faint);
+  content: "";
 }
 
 .browser-workspace__server-row > button {
@@ -319,9 +337,16 @@
   width: 28px;
   height: 28px;
   place-items: center;
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-4);
+}
+
+.browser-workspace__server-age {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
 .browser-workspace__server {
@@ -335,9 +360,10 @@
 .browser-workspace__server-text {
   display: grid;
   flex: 1;
-  gap: 2px;
+  gap: var(--oct-space-1);
   min-width: 0;
   text-align: start;
+  line-height: var(--oct-line-chrome);
 }
 
 .browser-workspace__server-name {
@@ -353,6 +379,7 @@
   overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -405,6 +432,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* With nothing to suggest, centre the invitation cleanly in the pane. */
 .browser-workspace__start:has(> .browser-workspace__empty) {
   padding: var(--oct-space-6);
+}
+
+@container browser-workspace (max-width: 359px) {
+  .browser-workspace__start {
+    padding-inline: var(--oct-space-3);
+  }
 }
 
 .browser-workspace__recent-icon {
@@ -492,24 +525,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* ─── find on page ─────────────────────────────────────────────────────── */
-/* Nothing can cover the native page, so the find row takes a row of its own
-   between the toolbar and the page, and the page gives up that height. A
-   column, like the feedback layout, so the row needs no grid track of its own
-   in every place the pane is drawn. */
-.browser-workspace.browser-workspace--find {
-  display: flex;
-  flex-direction: column;
-}
-
-.browser-workspace--find > * {
-  flex: 0 0 auto;
-}
-
-.browser-workspace--find > .browser-workspace__native {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
 /* The toolbar's own height, inset and hairline, so the two rows read as one
    bar. */
 .browser-find {
@@ -552,27 +567,29 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The Browser's pages, as a row under its address bar. It stands only with two
-   or more pages, in the toolbar's inset, with a hairline under it like the bar
-   above; each page is a tab of a fixed width whose title gives way to an
-   ellipsis. */
+   or more pages. Two short page tabs and New page fit even at 280px. */
 .browser-page-row {
-  flex: none;
   min-width: 0;
-  --browser-row-inset: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
 }
 .browser-page-row > .panel-tabs {
   height: 32px;
-  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
 }
 .browser-page-row .content-tab {
-  flex: 0 0 160px;
-  width: 160px;
+  flex: 0 1 160px;
+  min-width: 112px;
   max-width: 160px;
-  border-radius: var(--oct-radius-md);
+}
+.browser-page-row .panel-tabs .content-tab > .content-tab__close {
+  width: 22px;
+  min-width: 22px;
+  margin-right: var(--oct-space-1);
 }
 .browser-page-row .content-tab > .content-tab__select {
+  padding-inline-start: var(--oct-space-2);
+  gap: var(--oct-space-2);
+  font-size: var(--oct-type-meta);
   min-width: 0;
   flex: 1 1 auto;
   justify-content: flex-start;

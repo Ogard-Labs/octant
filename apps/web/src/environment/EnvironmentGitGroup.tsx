@@ -70,6 +70,7 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
       detail={<ChangeCount observation={observation} />}
       icon={ReviewDiff}
       label={changesLabel}
+      tool="review"
     />
   );
 

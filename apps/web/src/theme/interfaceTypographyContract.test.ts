@@ -313,9 +313,17 @@ describe("interface typography contract", () => {
           ".project-threads__more",
         ],
       ],
-      ["environment.css", "section-head", [".environment-card__caption"]],
       ["environment.css", "row-label", [".environment-row", ".environment-row__title"]],
-      ["environment.css", "meta", [".environment-card__header-meta", ".environment-row__detail"]],
+      // The inspector pairs the caption and the live reading on one line.
+      [
+        "environment.css",
+        "meta",
+        [
+          ".environment-card__caption",
+          ".environment-card__header-meta",
+          ".environment-row__detail",
+        ],
+      ],
       ["environment-details.css", "section-head", [".environment-subagents__subheading"]],
       ["environment-details.css", "row-label", [".environment-thread-pr__title"]],
       ["environment-details.css", "meta", [".environment-thread-pr__meta"]],

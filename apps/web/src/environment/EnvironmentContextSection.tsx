@@ -95,9 +95,9 @@ export function EnvironmentContextSection(props: { readonly children?: ReactNode
             </span>
           )}
           {segments.length === 0 ? null : (
-            <ul aria-label="What fills the context window" className="environment-context__legend">
+            <ul aria-label="What fills the context window" className="environment-context__parts">
               {segments.map((segment) => (
-                <CategoryLegendItem key={segment.key} segment={segment} />
+                <CategoryReading key={segment.key} segment={segment} />
               ))}
             </ul>
           )}
@@ -129,22 +129,27 @@ export function EnvironmentContextSection(props: { readonly children?: ReactNode
   );
 }
 
-function CategoryLegendItem(props: { readonly segment: ContextWindowSegment }) {
+function CategoryReading(props: { readonly segment: ContextWindowSegment }) {
   const { segment } = props;
-  const detail = [
-    segment.tokens === undefined ? undefined : compactTokenCount(segment.tokens),
-    segment.percent === undefined ? undefined : formatShare(segment.percent),
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join(" · ");
+  const tokens = segment.tokens === undefined ? undefined : compactTokenCount(segment.tokens);
   return (
-    <li
-      className="environment-context__legend-item"
-      data-tone={segment.tone}
-      title={detail === "" ? segment.label : `${segment.label}: ${detail}`}
-    >
+    <li className="environment-context__part" data-tone={segment.tone}>
       <span aria-hidden="true" className="context-window-popover__swatch" />
-      <span className="environment-context__part-name">{segment.label}</span>
+      <span className="environment-context__part-name" title={segment.label}>
+        {segment.label}
+      </span>
+      <span className="environment-context__part-tokens">
+        {segment.estimated === true ? (
+          <>
+            <span aria-hidden="true">≈</span>
+            <span className="sr-only">Estimated </span>
+          </>
+        ) : null}
+        {tokens}
+      </span>
+      <span className="environment-context__part-share">
+        {segment.percent === undefined ? null : formatShare(segment.percent)}
+      </span>
     </li>
   );
 }

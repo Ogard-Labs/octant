@@ -126,6 +126,7 @@ function EnvironmentSubagentsBody(
         detail={summary}
         icon={Bot}
         label="Agents"
+        tool="agents"
         {...(props.onOpenAgents === undefined ? {} : { onClick: () => props.onOpenAgents?.() })}
       />
       {running.length === 0 ? null : (
