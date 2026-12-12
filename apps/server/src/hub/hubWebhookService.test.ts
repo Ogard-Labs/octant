@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { HubStatePort, HubState } from "./hubStateStore";
 import { HubWebhookService } from "./hubWebhookService";
 import type { PublicRequest } from "./publicEntrance";
-import { mintWebhookSecret, sealWebhookSecret } from "./publicEntranceCrypto";
+import { makeSealingKeyPair, mintWebhookSecret, sealWebhookSecret } from "./publicEntranceCrypto";
 
 const HUB = "22222222-2222-4222-8222-222222222222";
 const SPOKE = "11111111-1111-4111-8111-111111111111" as HubMemberId;
@@ -715,5 +715,124 @@ describe("webhook receipt on the hub", () => {
     expect(forwarded).toEqual(["msg_b"]);
     expect(woken).toEqual([SPOKE]);
     expect(service.status().queued).toBe(1);
+  });
+
+  it("keeps an existing legacy P-256 sealing key when adding its hybrid X-Wing key and opens both v1 and v2 sealed endpoints", async () => {
+    const legacyKey = makeSealingKeyPair();
+    const legacySecret = mintWebhookSecret();
+    const hybridSecret = mintWebhookSecret();
+    const LEGACY_ENDPOINT = "EEEEEEEEEEEEEEEEEEEEEE" as WebhookEndpointId;
+    const HYBRID_ENDPOINT = "FFFFFFFFFFFFFFFFFFFFFF" as WebhookEndpointId;
+    const state = memoryState();
+    // Simulate persisted state from a build before hybrid sealing existed.
+    state.save({
+      webhookHub: {
+        sealingKey: legacyKey,
+        endpoints: [
+          {
+            endpointId: LEGACY_ENDPOINT,
+            spokeMemberId: SPOKE,
+            scheme: "standard-webhooks",
+            sealedSecrets: [
+              sealWebhookSecret({
+                secret: legacySecret,
+                endpointId: LEGACY_ENDPOINT,
+                recipientMemberId: HUB as HubMemberId,
+                recipientPublicKey: legacyKey.publicKey,
+              }),
+            ],
+          },
+        ],
+        queue: [],
+        counts: { forwarded: 0, refused: 0, expired: 0 },
+      },
+    });
+    const identity = hubIdentity();
+    const service = new HubWebhookService({
+      state,
+      identity: () => identity,
+      hubMemberId: () => HUB,
+      serving: () => true,
+      send: async () => ({ status: "accepted" }),
+      record: () => undefined,
+      now: () => NOW,
+    });
+
+    const published = service.sealingKey();
+    expect(published.sealingPublicKey).toBe(legacyKey.publicKey);
+    expect(published.hybrid?.algorithm).toBe("xwing");
+    if (published.hybrid === undefined) throw new Error("expected hybrid sealing key");
+    // Repeated reads reuse the persisted hybrid key without rotating it.
+    expect(service.sealingKey().hybrid?.publicKey).toBe(published.hybrid.publicKey);
+
+    // Existing legacy v1 endpoint still verifies deliveries.
+    expect(
+      (
+        await service.handle(
+          delivery({
+            secret: legacySecret,
+            id: "msg_legacy",
+            timestampMs: NOW,
+            endpointId: LEGACY_ENDPOINT,
+          }),
+        )
+      ).status,
+    ).toBe(202);
+
+    // Newly sealed v2 hybrid endpoint verifies deliveries alongside v1.
+    service.receiveEndpoints(SPOKE, {
+      endpoints: [
+        {
+          endpointId: LEGACY_ENDPOINT,
+          spokeMemberId: SPOKE,
+          scheme: "standard-webhooks",
+          sealedSecrets: [
+            sealWebhookSecret({
+              secret: legacySecret,
+              endpointId: LEGACY_ENDPOINT,
+              recipientMemberId: HUB as HubMemberId,
+              recipientPublicKey: legacyKey.publicKey,
+            }),
+          ],
+        },
+        {
+          endpointId: HYBRID_ENDPOINT,
+          spokeMemberId: SPOKE,
+          scheme: "standard-webhooks",
+          sealedSecrets: [
+            sealWebhookSecret({
+              secret: hybridSecret,
+              endpointId: HYBRID_ENDPOINT,
+              recipientMemberId: HUB as HubMemberId,
+              recipientHybridPublicKey: published.hybrid.publicKey,
+            }),
+          ],
+        },
+      ],
+    });
+    expect(
+      (
+        await service.handle(
+          delivery({
+            secret: legacySecret,
+            id: "msg_legacy_2",
+            timestampMs: NOW,
+            endpointId: LEGACY_ENDPOINT,
+          }),
+        )
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await service.handle(
+          delivery({
+            secret: hybridSecret,
+            id: "msg_hybrid",
+            timestampMs: NOW,
+            endpointId: HYBRID_ENDPOINT,
+          }),
+        )
+      ).status,
+    ).toBe(202);
   });
 });

@@ -773,7 +773,7 @@ Tests beside the implementation in `apps/server/src/replica/`:
   plaintext endpoint is refused, and store credentials are not sent on it.
   The storage provider can read the synced content: the artifact versions and
   tombstones are plain files. Settings and the user guide
-  (`octant-site/docs/guide/sync-artifacts.md`) say so before sync is turned on.
+  (`octant-site/docs/use/sync-artifacts.md`) say so before sync is turned on.
   Opt-in encryption of replicas is not this rule. A replica import appends
   versions to this journal and adopts nothing else. Membership accepts an
   entry signed by an admitted instance's device signing key, within its cut

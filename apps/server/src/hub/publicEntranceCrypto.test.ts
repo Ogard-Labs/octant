@@ -4,10 +4,13 @@ import { readWebhookHeaders, visitorLinkSigningPayload } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
   checkVisitorLinkGrant,
+  makeHybridSealingKeyPair,
   makeSealingKeyPair,
   mintVisitorLinkSecret,
   mintWebhookSecret,
+  openPreviousWebhookSecret,
   openWebhookSecret,
+  sealPreviousWebhookSecret,
   sealWebhookSecret,
   verifiedWebhookDelivery,
   verifyWebhookSignature,
@@ -308,5 +311,142 @@ describe("sealed webhook secrets", () => {
         privateKey: recipient.privateKey,
       }),
     ).toBeUndefined();
+  });
+
+  it("opens a v2 hybrid X-Wing seal only for the right key, endpoint, and recipient, and refuses any modified byte", () => {
+    const recipient = makeHybridSealingKeyPair();
+    const other = makeHybridSealingKeyPair();
+    const legacy = makeSealingKeyPair();
+    const secret = mintWebhookSecret();
+    const sealed = sealWebhookSecret({
+      secret,
+      endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      recipientMemberId: HUB,
+      recipientHybridPublicKey: recipient.publicKey,
+    });
+    expect("v" in sealed && sealed.v === 2).toBe(true);
+    if (!("v" in sealed) || sealed.v !== 2) throw new Error("expected v2 seal");
+    expect(sealed.algorithm).toBe("xwing");
+    expect(sealed.ciphertext).not.toContain(secret);
+
+    expect(
+      openWebhookSecret({
+        sealed,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        recipientMemberId: HUB,
+        privateKey: legacy.privateKey,
+        hybridPrivateKey: recipient.privateKey,
+      }),
+    ).toBe(secret);
+
+    // Wrong key, missing hybrid key, wrong endpoint, wrong recipient (both via
+    // caller expectation and by mutating the sealed envelope's recipient id).
+    expect(
+      openWebhookSecret({
+        sealed,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        hybridPrivateKey: other.privateKey,
+      }),
+    ).toBeUndefined();
+    expect(
+      openWebhookSecret({
+        sealed,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        privateKey: legacy.privateKey,
+      }),
+    ).toBeUndefined();
+    expect(
+      openWebhookSecret({
+        sealed,
+        endpointId: "CCCCCCCCCCCCCCCCCCCCCC",
+        hybridPrivateKey: recipient.privateKey,
+      }),
+    ).toBeUndefined();
+    expect(
+      openWebhookSecret({
+        sealed,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        recipientMemberId: SPOKE,
+        hybridPrivateKey: recipient.privateKey,
+      }),
+    ).toBeUndefined();
+    expect(
+      openWebhookSecret({
+        sealed: { ...sealed, recipientMemberId: SPOKE },
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        hybridPrivateKey: recipient.privateKey,
+      }),
+    ).toBeUndefined();
+
+    // Flip a byte in the ML-KEM-768 ciphertext part (bytes 0..1087), the X25519
+    // ephemeral key part (bytes 1088..1119), the AES-GCM nonce, and the AES-GCM ciphertext/tag.
+    const flipByte = (encoded: string, offset: number): string => {
+      const bytes = Buffer.from(encoded, "base64url");
+      const current = bytes[offset];
+      if (current === undefined) throw new Error(`offset ${offset} out of range`);
+      bytes[offset] = current ^ 0x01;
+      return bytes.toString("base64url");
+    };
+    for (const tampered of [
+      { ...sealed, encapsulatedKey: flipByte(sealed.encapsulatedKey, 0) },
+      { ...sealed, encapsulatedKey: flipByte(sealed.encapsulatedKey, 1087) },
+      { ...sealed, encapsulatedKey: flipByte(sealed.encapsulatedKey, 1088) },
+      { ...sealed, encapsulatedKey: flipByte(sealed.encapsulatedKey, 1119) },
+      { ...sealed, nonce: flipByte(sealed.nonce, 0) },
+      { ...sealed, ciphertext: flipByte(sealed.ciphertext, 0) },
+      {
+        ...sealed,
+        ciphertext: flipByte(
+          sealed.ciphertext,
+          Buffer.from(sealed.ciphertext, "base64url").length - 1,
+        ),
+      },
+    ]) {
+      expect(
+        openWebhookSecret({
+          sealed: tampered,
+          endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+          hybridPrivateKey: recipient.privateKey,
+        }),
+      ).toBeUndefined();
+    }
+  });
+
+  it("opens previous replaced secrets for both v2 hybrid X-Wing and legacy v1 P-256 seals", () => {
+    const legacy = makeSealingKeyPair();
+    const hybrid = makeHybridSealingKeyPair();
+    const until = NOW + 86_400_000;
+    const v1Previous = sealPreviousWebhookSecret({
+      secret: "whsec_old_v1_secret",
+      endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      recipientMemberId: HUB,
+      recipientPublicKey: legacy.publicKey,
+      until,
+    });
+    const v2Previous = sealPreviousWebhookSecret({
+      secret: "whsec_old_v2_secret",
+      endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      recipientMemberId: HUB,
+      recipientHybridPublicKey: hybrid.publicKey,
+      until,
+    });
+    expect(
+      openPreviousWebhookSecret({
+        sealed: v1Previous,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        recipientMemberId: HUB,
+        privateKey: legacy.privateKey,
+        hybridPrivateKey: hybrid.privateKey,
+      }),
+    ).toEqual({ secret: "whsec_old_v1_secret", until });
+    expect(
+      openPreviousWebhookSecret({
+        sealed: v2Previous,
+        endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        recipientMemberId: HUB,
+        privateKey: legacy.privateKey,
+        hybridPrivateKey: hybrid.privateKey,
+      }),
+    ).toEqual({ secret: "whsec_old_v2_secret", until });
   });
 });

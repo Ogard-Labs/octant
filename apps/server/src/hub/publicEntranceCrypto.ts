@@ -13,6 +13,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
 import type {
   HubMemberId,
   SealedWebhookSecret,
@@ -210,7 +211,7 @@ export function webhookBodyDigest(body: Uint8Array): string {
   return createHash("sha256").update(body).digest("hex");
 }
 
-/** A P-256 key pair a hub or standby keeps only for opening sealed webhook secrets. */
+/** A P-256 key pair a hub or standby keeps only for opening legacy v1 sealed webhook secrets. */
 export function makeSealingKeyPair(): { readonly publicKey: string; readonly privateKey: string } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
@@ -220,32 +221,97 @@ export function makeSealingKeyPair(): { readonly publicKey: string; readonly pri
   };
 }
 
-function sealingKey(shared: Buffer, endpointId: string, recipientMemberId: string): Buffer {
+/**
+ * A hybrid X-Wing (X25519 + ML-KEM-768) key pair a hub or standby keeps for
+ * opening v2 sealed webhook secrets. Uses `@noble/post-quantum`'s fixed
+ * `ml_kem768_x25519` X-Wing construction (pure JS so Bun and Node hubs open
+ * seals identically).
+ */
+export function makeHybridSealingKeyPair(): {
+  readonly algorithm: "xwing";
+  readonly publicKey: string;
+  readonly privateKey: string;
+} {
+  const { publicKey, secretKey } = ml_kem768_x25519.keygen();
+  return {
+    algorithm: "xwing",
+    publicKey: Buffer.from(publicKey).toString("base64url"),
+    privateKey: Buffer.from(secretKey).toString("base64url"),
+  };
+}
+
+function sealingKey(
+  shared: Uint8Array,
+  version: 1 | 2,
+  endpointId: string,
+  recipientMemberId: string,
+): Buffer {
   return Buffer.from(
     hkdfSync(
       "sha256",
       shared,
       Buffer.alloc(0),
-      `octant/webhook-secret/v1|${endpointId}|${recipientMemberId}`,
+      `octant/webhook-secret/v${version}|${endpointId}|${recipientMemberId}`,
       32,
     ),
   );
 }
 
+const GCM_NONCE_BYTES = 12;
 const GCM_TAG_BYTES = 16;
 
-/** Seals a secret to one recipient: ephemeral ECDH, HKDF-SHA256, AES-256-GCM. */
-export function sealWebhookSecret(input: {
-  readonly secret: string;
-  readonly endpointId: string;
-  readonly recipientMemberId: HubMemberId;
-  readonly recipientPublicKey: string;
-}): SealedWebhookSecret {
+export type SealWebhookSecretInput =
+  | {
+      readonly secret: string;
+      readonly endpointId: string;
+      readonly recipientMemberId: HubMemberId;
+      /** Legacy v1 P-256 recipient sealing public key (base64url). */
+      readonly recipientPublicKey: string;
+      readonly recipientHybridPublicKey?: undefined;
+    }
+  | {
+      readonly secret: string;
+      readonly endpointId: string;
+      readonly recipientMemberId: HubMemberId;
+      /** Hybrid v2 X-Wing recipient sealing public key (base64url). */
+      readonly recipientHybridPublicKey: string;
+      readonly recipientPublicKey?: undefined;
+    };
+
+/**
+ * Seals a secret to one recipient: hybrid X-Wing (X25519 + ML-KEM-768) with
+ * HKDF-SHA256 (`octant/webhook-secret/v2|...`) and AES-256-GCM when
+ * `recipientHybridPublicKey` is given, or legacy v1 ephemeral P-256 ECDH
+ * (`octant/webhook-secret/v1|...`) otherwise.
+ */
+export function sealWebhookSecret(input: SealWebhookSecretInput): SealedWebhookSecret {
+  const nonce = randomBytes(GCM_NONCE_BYTES);
+  if (input.recipientHybridPublicKey !== undefined) {
+    const publicKey = Uint8Array.from(Buffer.from(input.recipientHybridPublicKey, "base64url"));
+    if (publicKey.byteLength !== ml_kem768_x25519.lengths.publicKey) {
+      throw new Error("Invalid hybrid sealing public key length.");
+    }
+    const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(publicKey);
+    const key = sealingKey(sharedSecret, 2, input.endpointId, input.recipientMemberId);
+    const cipher = createCipheriv("aes-256-gcm", key, nonce);
+    const ciphertext = Buffer.concat([
+      cipher.update(input.secret, "utf8"),
+      cipher.final(),
+      cipher.getAuthTag(),
+    ]);
+    return {
+      v: 2,
+      algorithm: "xwing",
+      recipientMemberId: input.recipientMemberId,
+      encapsulatedKey: Buffer.from(cipherText).toString("base64url"),
+      nonce: nonce.toString("base64url"),
+      ciphertext: ciphertext.toString("base64url"),
+    };
+  }
   const ephemeral = createECDH("prime256v1");
   ephemeral.generateKeys();
   const shared = ephemeral.computeSecret(Buffer.from(input.recipientPublicKey, "base64url"));
-  const key = sealingKey(shared, input.endpointId, input.recipientMemberId);
-  const nonce = randomBytes(12);
+  const key = sealingKey(shared, 1, input.endpointId, input.recipientMemberId);
   const cipher = createCipheriv("aes-256-gcm", key, nonce);
   const ciphertext = Buffer.concat([
     cipher.update(input.secret, "utf8"),
@@ -269,7 +335,7 @@ export function sealWebhookSecret(input: {
  * reads only the first copy for its member id never sees it.
  */
 export function sealPreviousWebhookSecret(
-  input: Parameters<typeof sealWebhookSecret>[0] & { readonly until: number },
+  input: SealWebhookSecretInput & { readonly until: number },
 ): SealedWebhookSecret {
   return sealWebhookSecret({ ...input, secret: `previous|${input.until}|${input.secret}` });
 }
@@ -320,27 +386,51 @@ export function verifiedWebhookDeliveryByAny(input: {
   return undefined;
 }
 
-/** Opens a sealed secret, or undefined for any other key, endpoint, or a tampered seal. */
+/** Opens a v2 hybrid X-Wing or legacy v1 P-256 sealed secret, or undefined for any other key, endpoint, recipient, or tampered seal. */
 export function openWebhookSecret(input: {
   readonly sealed: SealedWebhookSecret;
   readonly endpointId: string;
-  readonly privateKey: string;
+  /** Expected recipient member id when checked explicitly by the caller. */
+  readonly recipientMemberId?: string;
+  /** Legacy v1 P-256 private key (base64url). */
+  readonly privateKey?: string;
+  /** Hybrid v2 X-Wing secret seed (base64url). */
+  readonly hybridPrivateKey?: string;
 }): string | undefined {
   try {
-    const ecdh = createECDH("prime256v1");
-    ecdh.setPrivateKey(Buffer.from(input.privateKey, "base64url"));
-    const shared = ecdh.computeSecret(Buffer.from(input.sealed.ephemeralPublicKey, "base64url"));
-    const key = sealingKey(shared, input.endpointId, input.sealed.recipientMemberId);
+    if (
+      input.recipientMemberId !== undefined &&
+      String(input.sealed.recipientMemberId) !== input.recipientMemberId
+    ) {
+      return undefined;
+    }
+    const nonce = Buffer.from(input.sealed.nonce, "base64url");
+    if (nonce.length !== GCM_NONCE_BYTES) return undefined;
     const bytes = Buffer.from(input.sealed.ciphertext, "base64url");
     // Node accepts a GCM tag as short as 4 bytes unless told its length, so a
     // seal shorter than a full tag would be checked against 32 bits, not 128.
     if (bytes.length <= GCM_TAG_BYTES) return undefined;
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      key,
-      Buffer.from(input.sealed.nonce, "base64url"),
-      { authTagLength: GCM_TAG_BYTES },
-    );
+    let key: Buffer;
+    if ("v" in input.sealed) {
+      if (input.hybridPrivateKey === undefined) return undefined;
+      const secretKey = Uint8Array.from(Buffer.from(input.hybridPrivateKey, "base64url"));
+      const cipherText = Uint8Array.from(Buffer.from(input.sealed.encapsulatedKey, "base64url"));
+      if (
+        secretKey.byteLength !== ml_kem768_x25519.lengths.secretKey ||
+        cipherText.byteLength !== ml_kem768_x25519.lengths.cipherText
+      ) {
+        return undefined;
+      }
+      const sharedSecret = ml_kem768_x25519.decapsulate(cipherText, secretKey);
+      key = sealingKey(sharedSecret, 2, input.endpointId, String(input.sealed.recipientMemberId));
+    } else {
+      if (input.privateKey === undefined) return undefined;
+      const ecdh = createECDH("prime256v1");
+      ecdh.setPrivateKey(Buffer.from(input.privateKey, "base64url"));
+      const shared = ecdh.computeSecret(Buffer.from(input.sealed.ephemeralPublicKey, "base64url"));
+      key = sealingKey(shared, 1, input.endpointId, String(input.sealed.recipientMemberId));
+    }
+    const decipher = createDecipheriv("aes-256-gcm", key, nonce, { authTagLength: GCM_TAG_BYTES });
     decipher.setAuthTag(bytes.subarray(bytes.length - GCM_TAG_BYTES));
     return Buffer.concat([
       decipher.update(bytes.subarray(0, bytes.length - GCM_TAG_BYTES)),

@@ -3913,16 +3913,33 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   2026-12-08). The URL alone starts nothing, since every delivery must carry
   the endpoint secret's signature, and the secret never leaves the host's
   own window: only the loopback administration routes and the CLI show it.
-- **Sealed to the hub.** The hub keeps a P-256 sealing key in its state file
-  and hands it out signed with its host identity key; a spoke takes it only
-  when the signer's fingerprint is the roster's key for the hub, so no roster
-  field is added and the identity key is never used for key agreement. The
-  spoke then hands the hub every endpoint with its secret sealed to that key,
-  only while its person ticks Public; unticking it withdraws them all. Only
-  a spoke or a standby may hand the hub endpoints, never a guest, and an
-  endpoint id another member already holds stays that member's. A spoke
-  sends one list at a time, and a list that was out while an endpoint
-  changed does not count as the newer one sent.
+- **Sealed to the hub.** The hub and each named standby keep two sealing keys
+  in their state file: a hybrid X-Wing (`X25519` + `ML-KEM-768`) sealing key
+  generated on first use alongside the legacy P-256 sealing key kept for
+  compatibility, and hand both out signed with their host identity key
+  (`octant/sealing-key/v2|<memberId>|xwing|<publicKey>` for the hybrid key and
+  `octant/sealing-key/v1|<memberId>|<publicKey>` for P-256). A spoke takes a
+  sealing key only when every signature passes against the roster's identity
+  key for that member (refusing an unlisted key or tampered hybrid signature),
+  so no roster field is added and the identity key is never used for key
+  agreement. The spoke seals each endpoint secret with v2 hybrid X-Wing
+  (`@noble/post-quantum` `ml_kem768_x25519` KEM + HKDF-SHA256 with info
+  `octant/webhook-secret/v2|<endpointId>|<recipientMemberId>` + AES-256-GCM)
+  whenever the recipient published a verified hybrid key, falling back to v1
+  P-256 ECDH only when the recipient has not published one yet (maintainer
+  decision, 2026-12-12: using `@noble/post-quantum`'s pure-JS fixed X-Wing
+  construction lets Bun dev and headless hubs open hybrid seals where Bun lacks
+  `crypto.encapsulate`, avoids a home-made hybrid combiner, and protects stored
+  sealed secrets against harvest-now-decrypt-later compromise of a hub state
+  backup). Recipients open both v2 and existing v1 seals seamlessly, and when
+  a hub or standby starts publishing a hybrid key, spokes detect the upgrade on
+  their next look and re-send their endpoint list so existing endpoints are
+  re-sealed under v2. The spoke hands the hub endpoints only while its person
+  ticks Public; unticking it withdraws them all. Only a spoke or a standby may
+  hand the hub endpoints, never a guest, and an endpoint id another member
+  already holds stays that member's. A spoke sends one list at a time, and a
+  list that was out while an endpoint changed does not count as the newer one
+  sent.
 - **A new scheme needs the hub updated first.** The hub and every named
   standby must run a build that knows a scheme (Stripe, or the signed-body
   `hmac-sha256`) before a spoke makes an endpoint that uses it. An older one
@@ -4046,11 +4063,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   old URL, is there for a person who will not wait. The hard line it
   protects is that an answered delivery is never silently lost. Why two: every
   replaced secret is a further sealed copy in the endpoint list the spoke
-  hands each holder, and that private route takes at most 128 KiB. With 64
-  endpoints and every secret at the longest a paste may be (246 characters),
-  two replaced secrets each make about 121,000 bytes and three about 159,000,
-  and a holder would refuse that list whole and keep checking against its
-  older one. The
+  hands each holder, and keeping replaced secrets bounded to two keeps
+  hand-off lists small and predictable without letting a paste push an
+  unbounded history onto the acting hub. With v2 X-Wing seals carrying a
+  1,120-byte encapsulated key per copy, `/api/hub/public/webhook-endpoints`
+  takes up to 2.5 MiB (`WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES`), which comfortably
+  fits 64 endpoints carrying up to 16 v2 sealed copies each (~2.11 MiB worst
+  case, ~412 KiB for a spoke's 64 endpoints × 3 copies) while staying well
+  under the private listener's 8 MiB ceiling. The
   `Stripe-Signature` header holds `t=<unix seconds>` and one or more
   `v1=<hex HMAC-SHA256 of "<t>.<raw body>">` keyed with the whole secret; a
   delivery passes if any `v1` matches, compared in constant time, and `v0`

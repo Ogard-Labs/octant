@@ -42,8 +42,9 @@ import {
 } from "@octant/contracts";
 import {
   decideWebhookDelivery,
-  readWebhookRoutineRules,
+  hubHybridSealingKeyPayload,
   hubSealingKeyPayload,
+  readWebhookRoutineRules,
   replacedWebhookSecretKept,
   replacedWebhookSecretVerifies,
   foldWebhookDeliveries,
@@ -223,6 +224,8 @@ export class SpokeWebhookService {
   /** Counts endpoint changes; a send clears `unpublished` only if none came while it was out. */
   #revision = 0;
   #publishedRecipients: string | undefined;
+  /** Which verified sealing key each recipient last received endpoints under (`v1:...` or `v2:xwing:...`). */
+  #publishedSealingKeys = new Map<string, string>();
 
   constructor(options: SpokeWebhookServiceOptions) {
     this.#options = options;
@@ -447,32 +450,22 @@ export class SpokeWebhookService {
           endpoint.secret === undefined ? [] : [{ ...endpoint, secret: endpoint.secret }],
         )
       : [];
-    const keys = new Map<string, HubSealingKey>();
+    const keys = new Map<string, VerifiedSealingTarget>();
     if (endpoints.length > 0) {
       for (const target of targets) {
-        const key = await hub.sealingKey(target.memberId);
-        if (
-          key !== undefined &&
-          String(key.memberId) === target.memberId &&
-          publicKeyFingerprint(key.signerPublicKey) === target.fingerprint &&
-          verifySignature({
-            payload: hubSealingKeyPayload(String(key.memberId), key.sealingPublicKey),
-            signature: key.signature,
-            publicKey: key.signerPublicKey,
-          })
-        ) {
-          keys.set(target.memberId, key);
-        }
+        const verified = verifyTargetSealingKey(target, await hub.sealingKey(target.memberId));
+        if (verified !== undefined) keys.set(target.memberId, verified);
       }
       // Without the hub's own key there is nothing the hub could open.
       if (!keys.has(targets[0]?.memberId ?? "")) return false;
     }
     const spokeMemberId = this.#options.state.load().link?.selfMemberId;
     if (endpoints.length > 0 && spokeMemberId === undefined) return false;
-    // Each recipient gets only the copy sealed to its own key.
-    const updateFor = (key: HubSealingKey | undefined): HubWebhookEndpointsUpdate => ({
+    // Each recipient gets only the copy sealed to its own key, preferring its
+    // verified v2 hybrid X-Wing key and falling back to v1 P-256 otherwise.
+    const updateFor = (target: VerifiedSealingTarget | undefined): HubWebhookEndpointsUpdate => ({
       endpoints:
-        spokeMemberId === undefined || key === undefined
+        spokeMemberId === undefined || target === undefined
           ? []
           : endpoints.map((endpoint) => ({
               endpointId: endpoint.endpointId,
@@ -480,11 +473,14 @@ export class SpokeWebhookService {
               scheme: endpoint.scheme,
               ...(endpoint.signature === undefined ? {} : { signature: endpoint.signature }),
               sealedSecrets: (() => {
-                const recipient = {
+                const base = {
                   endpointId: String(endpoint.endpointId),
-                  recipientMemberId: decodeMemberId(String(key.memberId)),
-                  recipientPublicKey: key.sealingPublicKey,
+                  recipientMemberId: decodeMemberId(String(target.key.memberId)),
                 };
+                const recipient =
+                  target.hybridPublicKey === undefined
+                    ? { ...base, recipientPublicKey: target.key.sealingPublicKey }
+                    : { ...base, recipientHybridPublicKey: target.hybridPublicKey };
                 // The current copy comes first: a holder that opens only the
                 // first one for its member id checks with the current secret.
                 return [
@@ -516,6 +512,9 @@ export class SpokeWebhookService {
     if (complete && revision === this.#revision) {
       this.#publishedGranted = granted;
       this.#publishedRecipients = `${recipients.join(",")}@${epoch}`;
+      this.#publishedSealingKeys = new Map(
+        Array.from(keys.entries(), ([memberId, verified]) => [memberId, verified.marker]),
+      );
       const { unpublished: _unpublished, ...rest } = this.#load();
       this.#save(rest);
     } else if (!complete) {
@@ -524,18 +523,46 @@ export class SpokeWebhookService {
     return complete;
   }
 
-  /** Sends the list again when the hub has not taken it, or when the Public item changed since. */
+  /**
+   * Sends the list again when the hub has not taken it, when Public or the
+   * recipient roster changed, or when a recipient that previously published
+   * only a v1 P-256 key now publishes a verified hybrid key.
+   */
   async look(): Promise<void> {
     this.#dropEndedPrevious();
     const granted = this.#options.publicGranted();
-    const recipients = (this.#options.hub?.targets() ?? []).map((target) => target.memberId);
-    if (
+    const targets = this.#options.hub?.targets() ?? [];
+    const recipients = targets.map((target) => target.memberId);
+    const sameShape =
       this.#load().unpublished !== true &&
       granted === this.#publishedGranted &&
       `${recipients.join(",")}@${this.#options.hub?.copyEpoch?.() ?? ""}` ===
-        this.#publishedRecipients
-    )
-      return;
+        this.#publishedRecipients;
+    if (sameShape) {
+      const hasSecrets =
+        granted && this.#load().endpoints.some((endpoint) => endpoint.secret !== undefined);
+      const legacyTargets = hasSecrets
+        ? targets.filter(
+            (target) => !this.#publishedSealingKeys.get(target.memberId)?.startsWith("v2:"),
+          )
+        : [];
+      if (legacyTargets.length === 0) return;
+      let upgraded = false;
+      for (const target of legacyTargets) {
+        const verified = verifyTargetSealingKey(
+          target,
+          await this.#options.hub?.sealingKey(target.memberId),
+        );
+        if (
+          verified !== undefined &&
+          verified.marker !== this.#publishedSealingKeys.get(target.memberId)
+        ) {
+          upgraded = true;
+          break;
+        }
+      }
+      if (!upgraded) return;
+    }
     await this.publish();
   }
 
@@ -1313,5 +1340,53 @@ function eventOf(
       delivery.event,
     ),
     routineOutput: false,
+  };
+}
+
+interface VerifiedSealingTarget {
+  readonly key: HubSealingKey;
+  readonly marker: string;
+  readonly hybridPublicKey?: string;
+}
+
+/**
+ * Verifies a hub's or standby's sealing key against the roster identity-key
+ * fingerprint for that member. If a hybrid X-Wing key is published, its v2
+ * signature must also verify under the same roster-listed key; a tampered or
+ * wrongly signed hybrid key fails closed rather than silently downgrading to v1.
+ */
+function verifyTargetSealingKey(
+  target: { readonly memberId: string; readonly fingerprint: string },
+  key: HubSealingKey | undefined,
+): VerifiedSealingTarget | undefined {
+  if (
+    key === undefined ||
+    String(key.memberId) !== target.memberId ||
+    publicKeyFingerprint(key.signerPublicKey) !== target.fingerprint ||
+    !verifySignature({
+      payload: hubSealingKeyPayload(String(key.memberId), key.sealingPublicKey),
+      signature: key.signature,
+      publicKey: key.signerPublicKey,
+    })
+  ) {
+    return undefined;
+  }
+  if (key.hybrid === undefined) {
+    return { key, marker: `v1:${key.sealingPublicKey}` };
+  }
+  const hybridValid = verifySignature({
+    payload: hubHybridSealingKeyPayload(
+      String(key.memberId),
+      key.hybrid.algorithm,
+      key.hybrid.publicKey,
+    ),
+    signature: key.hybrid.signature,
+    publicKey: key.signerPublicKey,
+  });
+  if (!hybridValid) return undefined;
+  return {
+    key,
+    marker: `v2:${key.hybrid.algorithm}:${key.hybrid.publicKey}`,
+    hybridPublicKey: key.hybrid.publicKey,
   };
 }

@@ -32,6 +32,7 @@ import { HUB_HANDBACK_MAX_BODY_BYTES, HUB_WAKE_COPY_MAX_BODY_BYTES } from "../re
 import {
   PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
   WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
+  WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
   decodeHubWebhookEndpointsUpdate,
   decodeHubWebhookHandback,
   decodeWebhookDeliveryEnvelope,
@@ -287,14 +288,15 @@ export function createHubLinkRouteHandler(
         ? HUB_HANDBACK_MAX_BODY_BYTES
         : route === HUB_LINK_ROUTES.wakeCopy
           ? HUB_WAKE_COPY_MAX_BODY_BYTES
-          : route === HUB_LINK_ROUTES.publicWebhookDelivery ||
-              route === HUB_LINK_ROUTES.publicWebhookHandback
-            ? WEBHOOK_DELIVERY_MAX_WIRE_BYTES
-            : route === HUB_LINK_ROUTES.publicForward ||
-                route === HUB_LINK_ROUTES.publicWebhookEndpoints ||
-                route === HUB_LINK_ROUTES.publicVisitorGrants
-              ? PUBLIC_FORWARD_MAX_ENVELOPE_BYTES
-              : MAX_BODY_BYTES,
+          : route === HUB_LINK_ROUTES.publicWebhookEndpoints
+            ? WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES
+            : route === HUB_LINK_ROUTES.publicWebhookDelivery ||
+                route === HUB_LINK_ROUTES.publicWebhookHandback
+              ? WEBHOOK_DELIVERY_MAX_WIRE_BYTES
+              : route === HUB_LINK_ROUTES.publicForward ||
+                  route === HUB_LINK_ROUTES.publicVisitorGrants
+                ? PUBLIC_FORWARD_MAX_ENVELOPE_BYTES
+                : MAX_BODY_BYTES,
     );
     if (body === undefined) return refused(413, "invalid");
     const header = request.headers.get(HUB_LINK_HEADER);
