@@ -62,7 +62,9 @@ composer and its chips sit. Under the sidebar, where a
 ground runs there, every scene keeps a third, before the window's own ground lies
 over it (below). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar
-and the panes, and it is shown only while every pane holds a start screen
+and the panes. A picture on a start screen keeps 24% of its strength at the
+centre so its colour shows through the frosted prompt. This ground is shown
+only while every pane holds a start screen
 (a destination page hides it, and so does a thread beside a start screen, which
 paints its own fill). Under Glass a start screen keeps the window's glass under
 its ground, whichever scope put the ground there: one veil, half a second coat

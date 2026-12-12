@@ -635,11 +635,9 @@ sidebar is hidden. It is one rail in both states: as wide (46px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list; one 1px hairline parts it from the list, or from the page while
-the list is hidden, from the top of the rail's first face to the foot of its
-last, reaching neither the window's top edge nor its bottom edge (maintainer
-decisions, 2026-12-09 and 2026-12-10; from 2026-12-07 it ran the window's whole
-height). The page begins at the sidebar's right edge, or at the rail's while the
+with the list. The 1px divider starts level with the roof of the Home glyph,
+8px below the top of its button, and ends at the foot of the last button.
+The page begins at the sidebar's right edge, or at the rail's while the
 sidebar is hidden, where it is one surface with the rail
 ([Window frame](../../DESIGN.md#window-frame)).
 From the top the rail holds:

@@ -276,7 +276,7 @@ describe("window glass", () => {
     expect(css).not.toMatch(/html\[data-octant-native-host="true"\][^{]*body \{/);
   });
 
-  it("lets the background shine through the composer and keeps user bubbles legible in the desktop app, with no blur", () => {
+  it("frosts the prompt over the thread and desktop picture while keeping user bubbles dense", () => {
     const css = read("styles/octant.css");
     const bubble =
       /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop\s*\.turn-user\s*\.bubble\s*\{([^}]*)\}/.exec(
@@ -284,12 +284,18 @@ describe("window glass", () => {
       )?.[1] ?? "";
     expect(bubble).toContain("color-mix(in srgb, var(--octant-card) 84%, transparent)");
     expect(bubble).toContain("backdrop-filter: none;");
-    const desktopComposer =
-      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop:not\(\.shell--material-translucent\)\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\)\s*\{([^}]*)\}/.exec(
+    const glassPrompt =
+      /@media \(prefers-reduced-transparency: no-preference\) and \(forced-colors: none\) \{\s*html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*\.thread-composer__surface \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
-    expect(desktopComposer).toContain("color-mix(in srgb, var(--octant-card) 72%, transparent)");
-    expect(desktopComposer).toContain("backdrop-filter: none;");
+    expect(glassPrompt).toMatch(
+      /background: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
+    );
+    expect(glassPrompt).toContain("backdrop-filter: blur(");
+    expect(glassPrompt).toContain("-webkit-backdrop-filter: blur(");
+    expect(css).not.toMatch(
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*backdrop-filter: none/,
+    );
     // A glass card and Zen's panes are dense too, except on a Zen ground the
     // pane draws behind itself: a picture it blurs, or a colour that is
     // already smooth.
@@ -303,13 +309,6 @@ describe("window glass", () => {
     expect(frost).toMatch(
       /html\[data-octant-desktop-window="true"\]:where\( :not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) :is\( \.zen-el,[^{]*\{[^}]*var\(--zen-frost-image\);[^}]*backdrop-filter: none;/,
     );
-    // Under Glass, the composer stays softly translucent without backdrop blur.
-    const wash =
-      /\.shell--material-translucent\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(wash).toContain("color-mix(in srgb, var(--octant-card) 68%, transparent)");
-    expect(wash).toContain("backdrop-filter: none;");
     expect(read("styles/octant-bridge.css")).toMatch(
       /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );

@@ -904,20 +904,11 @@ describe("WindowChrome", () => {
     expect(bubble).toContain("background-color: var(--oct-glass-floor);");
     expect(bubble).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
     expect(bubble).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
-    const composer =
-      systemStyles.match(
-        /\.shell--app-backdrop:not\(\.shell--material-translucent\) :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/,
-      )?.[1] ?? "";
-    expect(composer).toContain(
-      "background-color: color-mix(in srgb, var(--octant-card) 68%, transparent);",
+    // The prompt keeps the same frost on a picture and on window glass.
+    expect(systemStyles).not.toMatch(
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background/,
     );
-    expect(composer).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
-    // Under window glass the composer stays translucent and the user bubble uses
-    // the card wash, neither with a blur.
-    expect(systemStyles).toMatch(
-      /\.shell--material-translucent :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{ background: color-mix\(in srgb, var\(--octant-card\) 68%, transparent\); backdrop-filter: none;/,
-    );
     expect(systemStyles).toMatch(
       /\.shell--material-translucent \.turn-user \.bubble \{ background: var\(--octant-card\); backdrop-filter: none;/,
     );

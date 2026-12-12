@@ -558,7 +558,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 38 and the edge its icons fade at lies clear of the
+   first face stands at y 34 and the edge its icons fade at lies clear of the
    badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
@@ -2811,22 +2811,15 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     border-right: 0;
   }
 
-  /* One hairline parts the rail from the list, or from the page while the
-     list is hidden. It starts level with the top of the rail's first face and
-     ends level with the foot of its last, 8px above the window's bottom edge.
-     It ran from the window's top edge to its bottom edge from 2026-12-07,
-     through the window's controls; the maintainer asked for it to reach
-     neither (2026-12-09), and then for it to start no higher than Home
-     (2026-12-10): under the window's row it still met the window's buttons.
-     Without it the rail and the list read as one column of marks and words
-     (maintainer request, 2026-12-03). */
+  /* The roof of Home starts 8px inside its 36px face. Keep the line
+     level with the roof even when the list beside the rail is hidden. */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
   .shell-frame > .sidebar-rail::after {
     position: absolute;
-    top: var(--oct-window-row-h);
+    top: calc(var(--oct-window-row-h) + var(--oct-space-2));
     right: 0;
     bottom: var(--oct-space-2);
     width: 1px;

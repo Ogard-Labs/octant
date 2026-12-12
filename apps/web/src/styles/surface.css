@@ -1187,7 +1187,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   mask-image:
     radial-gradient(
       ellipse 560px 240px at calc((100% + var(--oct-ground-under)) / 2) 44%,
-      transparent 42%,
+      color-mix(in srgb, currentColor 24%, transparent) 42%,
       color-mix(in srgb, currentColor 40%, transparent) 70%,
       currentColor 100%
     ),

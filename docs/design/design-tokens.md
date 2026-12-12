@@ -184,9 +184,9 @@ a round exception. A control's outline is `--oct-radius-sm` (8px): every button,
 field, tab, menu and option row, filled list row, chip, and a capsule or track
 that only groups controls. A container's outline is `--oct-radius-md` (12px): a
 card, panel, well and a bubble. A floating surface (a menu, popover, select list,
-hover card, palette, toast) is `--oct-radius-lg` (16px), which is also the
-composer's box once it holds more than one row; at one row the composer is a
-full pill. A dialog and the Settings sheet are `--oct-radius-xl` (20px).
+hover card, palette, toast) and approval cards use `--oct-radius-lg` (16px).
+The composer at every height, dialogs and the Settings sheet use
+`--oct-radius-xl` (20px).
 `--oct-radius-inset` (8px) is an object resting inside a container.
 `--oct-radius-pill` is only for what is inherently round (a switch's track, an
 avatar, a status dot, a count badge, a spinner, a meter); never a control. A part
