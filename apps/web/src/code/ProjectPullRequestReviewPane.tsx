@@ -93,9 +93,8 @@ export interface ProjectPullRequestReviewPaneProps {
    */
   readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
   /**
-   * "page" is the wide reading pane (tabs, a status column); "side-panel" is
-   * the same reading view arranged in one column beside a thread. Both hold
-   * the same actions and refusals.
+   * The destination and side panel share the responsive reading pane.
+   * The compact dock keeps its own layout and the same actions and refusals.
    */
   readonly layout?: "dock" | "page" | "side-panel";
   /** When the list last saw the pull request change; the page's meta line says it. */
