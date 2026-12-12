@@ -2350,6 +2350,23 @@ title or any other text. A grant change is
 thread A's agent started reads "Started by an agent on ‹A›" in B's rows and
 pane header.
 
+**Workers on the person's linked computers.** A coordinator can use a
+[linked worker](coordinator-threads.md#workers-on-linked-computers) through
+these signed thread actions. The grant answer optionally includes
+`workerProjects` with platform, coarse load and up to 256 eligible Project
+ids, names and modes, flagging truncation. The destination requires both
+Read threads with text and Start and steer threads above Plan. It lists
+active Work and Code Projects that admit a default launch, with no provider
+rule or Strict approval required there. It rechecks eligibility and the
+requested `workerMode` at launch. Older answers without this field remain
+readable and offer no worker placement.
+
+The sender's action journal can also hold a worker assignment id, a pending
+launch and later worker states. These records contain no free text. A state
+check uses the signed thread state route. Replies go through the ordinary
+transcript read and outside-content marking. This adds no delegated sessions,
+checkout transfer or automatic dispatch to computers that come online later.
+
 **Finding and reading threads across members (amended 2026-12-08).**
 `octant_threads list` takes an optional `member`, a roster member id. On any
 running turn with the wider view, A's host sends B a signed, pinned member

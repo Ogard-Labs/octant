@@ -59,6 +59,11 @@ import {
 import { Schema } from "effect";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
+import {
+  LINKED_WORKER_GUIDANCE,
+  type LinkedWorkerPort,
+  type LinkedPlacement,
+} from "../coordinator/linkedWorkers";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -85,6 +90,7 @@ interface PendingWorkNotice {
 type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 export interface WorkCoordinatorServiceOptions {
+  readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
   readonly journal: {
     readonly append: (request: {
       readonly aggregate: {
@@ -144,6 +150,7 @@ export interface WorkCoordinatorServiceOptions {
     readonly coordinatorThreadId: WorkThreadId;
     readonly workerThreadId: WorkThreadId;
     readonly state: CoordinatorWorkerState;
+    readonly linked?: true;
   }) => Promise<void> | void;
 }
 
@@ -536,6 +543,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       const state = this.#workerState(worker);
       return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
     });
+    const linked = this.#options.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(String(coordinator.id));
     this.#notices.delete(String(coordinator.id));
     const changes = [...(notices?.entries() ?? [])].map(
@@ -548,15 +556,20 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       strict
         ? "This turn is read-only under Strict: start Work workers with octant_threads start and message them with send."
         : "You coordinate this Work Project: start sibling Work workers with octant_threads start and message them with send.",
+      LINKED_WORKER_GUIDANCE,
       workers.length === 0
-        ? "You have no workers yet."
+        ? linked.length === 0
+          ? "You have no workers yet."
+          : "You have no local workers."
         : `Your workers (reference: state)${workers.length > rows.length ? `, newest ${String(rows.length)} of ${String(workers.length)}` : ""}:`,
       ...rows,
+      ...linked,
       ...(changes.length === 0 ? [] : ["Changes since your last turn:", ...changes]),
     ].join("\n");
   }
 
   async start(input: {
+    readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
     readonly callerThreadId: string;
     readonly windowId: WindowId;
@@ -577,6 +590,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }
 
   async #start(input: {
+    readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
     readonly callerThreadId: string;
     readonly windowId: WindowId;
@@ -600,6 +614,10 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       project?.type === "work" &&
       project.lifecycle === "active"
     ) {
+      const linked = this.#options
+        .linkedWorkers?.()
+        ?.replay(input.callerThreadId, input.assignmentId);
+      if (linked !== undefined) return linked;
       const replay = this.#replayAssignment(caller, input.assignmentId);
       if (replay !== undefined) return replay;
     }
@@ -627,7 +645,11 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         overrides: settings?.coordinatorStartingByProject,
         projectId: caller === undefined ? "" : String(caller.projectId),
       }),
-      openWorkers: caller === undefined ? 0 : this.#openWorkers(caller).length,
+      openWorkers:
+        caller === undefined
+          ? 0
+          : this.#openWorkers(caller).length +
+            (this.#options.linkedWorkers?.()?.openCount(input.callerThreadId) ?? 0),
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour: caller === undefined ? 0 : this.#startsInLastHour(caller, now),
       requestedLevel: normalizeWorkCoordinatorLevel(call.level),
@@ -637,6 +659,62 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
     if (project?.type !== "work" || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Work Project is not active.");
+    }
+    if (input.linked !== undefined) {
+      const linked = input.linked;
+      const workersPort = this.#options.linkedWorkers?.();
+      if (workersPort === undefined)
+        return refusedAnswer("unavailable", "Linked workers are unavailable.");
+      if (
+        call.providerInstanceId !== undefined ||
+        call.modelId !== undefined ||
+        call.workingFolderId !== undefined ||
+        call.workingDirectory !== undefined
+      )
+        return refusedAnswer(
+          "policy",
+          "A linked Work worker uses the other Project's folder and default model.",
+        );
+      const ask =
+        decision.status === "propose" || this.#options.isStrict?.(input.callerThreadId) !== false;
+      this.#options.counts.recordStart(input.callerThreadId, now);
+      return workersPort.start({
+        callerThreadId: input.callerThreadId,
+        assignmentId: input.assignmentId ?? this.#options.uuid(),
+        linked: {
+          ...linked,
+          current: () => {
+            const current = this.#readThreadByString(input.callerThreadId);
+            const live = this.#options.readSettings();
+            const designationNow = this.#options.projection.readDesignation(caller.projectId);
+            return (
+              linked.current() &&
+              current !== undefined &&
+              this.#readsAsCoordinator(current) &&
+              current.access === caller.access &&
+              designationNow?.kind === "designated" &&
+              designationNow.workerLevel === fixedWorkerLevel &&
+              (decision.level !== "full-access" ||
+                fixedWorkerLevel !== undefined ||
+                this.#options.isStrict?.(input.callerThreadId) === false ||
+                !this.#options.isMarked(input.callerThreadId)) &&
+              this.#options.readProject(current.projectId)?.lifecycle === "active" &&
+              (ask ||
+                (this.#options.isStrict?.(input.callerThreadId) === false &&
+                  coordinatorStartingFor({
+                    settings: live?.coordinatorStarting,
+                    overrides: live?.coordinatorStartingByProject,
+                    projectId: String(current.projectId),
+                  }) === "start-without-asking"))
+            );
+          },
+        },
+        mode: "work",
+        title: call.title,
+        prompt: call.prompt,
+        level: decision.level,
+        ask,
+      });
     }
     const latestBinding = project.bindingHistory.at(-1);
     if (latestBinding === undefined || project.binding.canonicalRoot.trim() === "") {
@@ -744,6 +822,16 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             coordinatorThreadId: coordinator.id,
             workerThreadId: worker.id,
             state: next,
+          });
+        }
+        if (this.#workerState(coordinator) !== "idle") continue;
+        const linked = await this.#options.linkedWorkers?.()?.refresh(String(coordinator.id));
+        if (linked !== undefined && this.isCoordinator(String(coordinator.id))) {
+          await this.#options.onWorkerNotice?.({
+            coordinatorThreadId: coordinator.id,
+            workerThreadId: decodeWorkThreadId(linked.threadId),
+            linked: true,
+            state: linked.state,
           });
         }
       }

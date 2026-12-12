@@ -1725,6 +1725,7 @@ export function wireWork(deps: WorkDependencies) {
         const threadsTools = !browserSupported
           ? undefined
           : workThreadsToolsFor({
+              operationId: String(input.turnId),
               windowId: input.windowId,
               thread: input.thread,
               readPosture: () => runningLevel().posture,
@@ -1735,7 +1736,11 @@ export function wireWork(deps: WorkDependencies) {
                 modelId: input.thread.modelId,
               },
               askApproval: askOnWorkThread(input.thread),
-              hubReads: workPersonTurn,
+              hubReads:
+                workPersonTurn ||
+                (input.routineRun === undefined &&
+                  !isRestrictedDeviceScope(input.windowId) &&
+                  workCoordinatorService.isCoordinator(String(input.thread.id))),
             });
         const routineTools = !browserSupported ? undefined : routineToolsForWorkTurn(input);
         const agentsTools = !browserSupported
@@ -3225,6 +3230,7 @@ export function wireWork(deps: WorkDependencies) {
       const askApproval = caller.askApproval ?? (async () => "unavailable" as const);
       return createThreadsTools({
         mode: "work",
+        ...(caller.operationId === undefined ? {} : { operationId: caller.operationId }),
         windowId,
         ...(caller.helper === true ? { helper: true } : {}),
         service: siblingThreadsService,
@@ -3896,6 +3902,7 @@ export function wireWork(deps: WorkDependencies) {
       onError: (message, error) => console.error(`[work-wake] ${message}`, error),
     });
     const workCoordinatorService = new WorkCoordinatorService({
+      linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       journal: persistence.journal,
       projection: workCoordinatorProjection,
       readProject: (projectId) => persistence.readProject(projectId),
@@ -3949,11 +3956,12 @@ export function wireWork(deps: WorkDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       now: () => Date.now(),
-      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state }) =>
+      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state, linked }) =>
         workMessageWake.wakeForWorkerNotice({
           coordinatorThreadId: String(coordinatorThreadId),
           workerThreadId: String(workerThreadId),
           state,
+          ...(linked === true ? { linked } : {}),
         }),
     });
     const workCoordinatorSweepTimer = setInterval(() => {

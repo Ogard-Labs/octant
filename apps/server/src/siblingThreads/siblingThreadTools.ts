@@ -1,3 +1,4 @@
+import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
 import { deterministicUuid } from "../deterministicUuid";
 import {
   AggregateVersion,
@@ -1042,7 +1043,11 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
 
 function helpLineFor(operation: ThreadsToolOperation, mode: "code" | "work" | "chat"): string {
-  if (operation === "start" && mode === "work") return WORK_START_HELP_LINE;
+  if (operation === "start")
+    return [
+      mode === "work" ? WORK_START_HELP_LINE : HELP_LINES.start,
+      "Linked start takes title, prompt, optional level and either member + projectId or targets from list (members[].mayDo.workerProjects). Uses the destination model. Read replies by reference.",
+    ].join(" ");
   return HELP_LINES[operation];
 }
 
@@ -1084,7 +1089,7 @@ export function threadsToolDefinition(
         ? ["search them and page through their transcripts"]
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
-    ...(offers.has("start") ? ["start worker threads as this Project's coordinator"] : []),
+    ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
   const last = purposes.at(-1) ?? "";
@@ -1160,6 +1165,31 @@ export function threadsToolDefinition(
             }
           : {}),
         ...(offers.has("start")
+          ? {
+              member: {
+                type: "string",
+                format: "uuid",
+                description: "Computer id from list. For start, also give projectId.",
+              },
+              projectId: { type: "string", format: "uuid" },
+              targets: {
+                type: "array",
+                minItems: 1,
+                maxItems: 256,
+                description: "Place this worker on one of these linked Projects.",
+                items: {
+                  type: "object",
+                  properties: {
+                    member: { type: "string", format: "uuid" },
+                    projectId: { type: "string", format: "uuid" },
+                  },
+                  required: ["member", "projectId"],
+                  additionalProperties: false,
+                },
+              },
+            }
+          : {}),
+        ...(offers.has("start")
           ? mode === "work"
             ? {
                 title: {
@@ -1210,14 +1240,12 @@ export function threadsToolDefinition(
                 task: {
                   type: "string",
                   enum: ["small-fix", "feature", "ui", "tests", "docs", "review"],
-                  description:
-                    "For start: the kind of work; required when the turn has a role card.",
+                  description: "Local start with a role card requires task.",
                 },
                 size: {
                   type: "string",
                   enum: ["quick", "normal", "hard"],
-                  description:
-                    "For start: how hard the work is (Quick edit, Builder, Hard problems); required with a role card.",
+                  description: "Local start with a role card requires size.",
                 },
                 retries: {
                   type: "string",
@@ -1354,6 +1382,7 @@ const PLAN_REFUSAL_MOVE = "Plan mode is read-only; this thread cannot move into 
 export interface CoordinatorToolPort {
   levelOf(threadId: string): ProviderExecutionPolicy | undefined;
   start(input: {
+    readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
     readonly callerThreadId: string;
     readonly windowId: WindowId;
@@ -2221,6 +2250,34 @@ export function createThreadsTools(input: {
         ) {
           return policy(NOT_COORDINATOR);
         }
+        const { member, projectId, targets, ...worker } = fields;
+        let linked: LinkedPlacement | undefined;
+        if (member !== undefined || projectId !== undefined || targets !== undefined) {
+          const level = coordinatorLevel();
+          const current = () =>
+            !restricted &&
+            input.helper !== true &&
+            input.source.widerView === true &&
+            input.source.remote !== undefined &&
+            heldTo(input.source, callerThreadId) === undefined &&
+            level !== undefined &&
+            level !== "plan" &&
+            coordinatorLevel() === level &&
+            allows(SIBLING_THREADS_TOOL_NAME) &&
+            allows(THREADS_TOOL_START_ALLOWLIST_ENTRY);
+          if (!current()) return policy("This turn cannot start workers on another computer.");
+          if (targets !== undefined && (member !== undefined || projectId !== undefined))
+            return policy("Use either member and projectId, or targets.");
+          const candidates = targets === undefined ? [{ member, projectId }] : targets;
+          if (!Schema.is(WorkerTargets)(candidates))
+            return policy("Name each linked computer and its Project from list.");
+          linked = {
+            targets: candidates,
+            current,
+            ...(input.askApproval === undefined ? {} : { askApproval: input.askApproval }),
+            ...(signal === undefined ? {} : { signal }),
+          };
+        }
         return await input.coordinator.start({
           ...(input.operationId === undefined
             ? {}
@@ -2236,7 +2293,8 @@ export function createThreadsTools(input: {
               }),
           callerThreadId: String(callerThreadId),
           windowId: input.windowId,
-          fields,
+          fields: worker,
+          ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),
         });

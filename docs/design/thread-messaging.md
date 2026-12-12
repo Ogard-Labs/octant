@@ -167,7 +167,9 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   gave this computer: its Projects, its level (nothing runs above the lower
   of the caller's level and the grant) and, below Full access, a fence to
   threads this computer's agents started there. A member that does not
-  answer returns `unreachable` at once and nothing waits. The rules are in
+  answer returns `unreachable` at once and nothing waits. A coordinator
+  [starting a linked worker](coordinator-threads.md#workers-on-linked-computers)
+  uses these same actions and needs permission to read replies. The rules are in
   [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members).
 - **Delivery.** Admission is not delivery. When the recipient's next Code turn
   assembles its context, the host rechecks that the sender is still active,

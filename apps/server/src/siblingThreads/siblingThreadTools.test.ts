@@ -1189,6 +1189,64 @@ describe("starting workers through the threads tool", () => {
     expect(started).toEqual([{ operation: "start", title: "Fix it", prompt: "Go." }]);
   });
 
+  it("only accepts linked targets on an authorized coordinator turn and never falls back to a local start", async () => {
+    const starts: Parameters<CoordinatorToolPort["start"]>[0][] = [];
+    const options: HarnessOptions = {
+      remote: {
+        members: () => [],
+        reachable: async () => false,
+        grant: async () => ({ status: "refused", kind: "unreachable" }),
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "refused", kind: "unavailable" }),
+        act: async () => ({ status: "refused", kind: "unreachable" }),
+      },
+      coordinator: {
+        levelOf: () => "approval-gated",
+        start: async (input) => {
+          starts.push(input);
+          return { result: { status: "started" }, isError: false };
+        },
+      },
+    };
+    const target = { member: randomUUID(), projectId: projectB };
+    const call = { operation: "start", title: "Run tests", prompt: "Check the build." };
+    const h = harness(options);
+    expect((await h.call({ ...call, ...target })).isError).toBe(false);
+    expect(starts[0]?.linked?.targets).toEqual([target]);
+    expect(starts[0]?.fields).toEqual(call);
+    const targets = [target, { member: randomUUID(), projectId: projectA }];
+    expect((await h.call({ ...call, targets })).isError).toBe(false);
+    expect(starts[1]?.linked?.targets).toEqual(targets);
+    for (const invalid of [
+      { targets: [] },
+      { member: target.member },
+      { ...target, targets },
+      { targets: [{ member: "not-a-computer", projectId: projectA }] },
+    ]) {
+      expect((await h.call({ ...call, ...invalid })).isError).toBe(true);
+    }
+    for (const restricted of [
+      { deviceRestricted: true },
+      { helper: true },
+      { memberStart: () => ({ memberId: target.member, fenced: true }) },
+      {
+        coordinator: {
+          ...options.coordinator,
+          levelOf: () => "plan" as const,
+          start: async () => {
+            throw new Error("Plan started work");
+          },
+        },
+      },
+    ]) {
+      expect(
+        (await harness({ ...options, ...restricted }).call({ ...call, ...target })).isError,
+      ).toBe(true);
+    }
+    expect(starts).toHaveLength(2);
+  });
+
   it("replays a provider tool call as the same assignment and distinguishes subsequent calls and turns", async () => {
     const fixture = harness({
       coordinator: {
