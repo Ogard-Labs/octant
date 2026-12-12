@@ -4277,12 +4277,13 @@ between hosts on loopback; what is not built is listed below.
   tunnel immediately on step-down. The switch and each host's device list are
   in Settings › Public entrance › Device relay as well as the CLI.
 - **Phone push is separate.** The relay carries a device's own connection,
-  not notifications. The store build of the phone app still gets push through
-  the minimal Octant push gateway
-  ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub)),
-  because Apple and Google deliver only with the credential of the account
-  that signs the app; a phone app the person built uses the hub as its own
-  gateway ([decision H7](#decisions)).
+  not notifications. Octant runs no hosted push gateway; any host sends
+  checked v2 notifications directly to Apple (APNs) or Google (FCM) with the
+  person's own credentials, or a spoke whose hub grant ticks Push hands
+  checked v2 messages over the signed hub link for the hub to re-check and
+  deliver directly
+  ([Mobile maturity: direct delivery](mobile-maturity.md#direct-delivery-any-host-and-hub),
+  [decision H7](#decisions)).
 
 ### Failover
 

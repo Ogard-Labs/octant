@@ -1,8 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
-import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeOperationId, type CodeOperationResult } from "@octant/contracts";
+import {
+  executeMobileCodeOperation,
+  readMobileThreadPlan,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import {
+  decodeCodeOperationId,
+  type CodeOperationResult,
+  type ThreadPlan,
+} from "@octant/contracts";
 import type { PendingRequest } from "@octant/contracts/pending-requests";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
@@ -14,7 +21,8 @@ import {
   type ConfirmedSendResult,
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
 
@@ -68,7 +76,10 @@ export async function answerThreadCodeApproval(input: {
   readonly rememberForProject?: boolean;
   /** Allow for this session, on an ask whose agent offers it. */
   readonly keepForSession?: boolean;
+  /** Optional decline reason when the ask offers `answers.reason`. */
+  readonly reason?: string;
 }): Promise<string | undefined> {
+  const trimmedReason = input.reason?.trim();
   const result = await executeMobileCodeOperation(input.transport, {
     kind: "answer-provider-approval",
     operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
@@ -81,6 +92,9 @@ export async function answerThreadCodeApproval(input: {
       : {}),
     ...(input.decision === "approved" && input.keepForSession === true
       ? { keepForSession: true as const }
+      : {}),
+    ...(input.decision === "denied" && trimmedReason !== undefined && trimmedReason.length > 0
+      ? { reason: trimmedReason }
       : {}),
   });
   return codeApprovalRefusal(result);
@@ -162,6 +176,26 @@ function CodeApprovalCard(props: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
+  const [linkedPlan, setLinkedPlan] = useState<ThreadPlan | undefined>();
+
+  const isLevelChange = props.request.approves === "level-change";
+  useEffect(() => {
+    if (!isLevelChange) {
+      setLinkedPlan(undefined);
+      return;
+    }
+    let active = true;
+    void readMobileThreadPlan(props.transport, String(props.request.threadId))
+      .then((read) => {
+        if (active && read.status === "ready" && read.projection.plan !== null) {
+          setLinkedPlan(read.projection.plan);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isLevelChange, props.request.threadId, props.transport]);
 
   // Below-Full, hub-introduced, and agent-grant devices only get Allow once or
   // Deny, never Always allow. Level changes are always one-shot.
@@ -174,10 +208,12 @@ function CodeApprovalCard(props: {
   // no longer than the agent's runtime, and the host refuses it on an ask
   // whose runtime offered none.
   const sessionAnswer = props.request.answers?.session;
+  const acceptsReason = props.request.answers?.reason === true;
 
   const decide = async (
     decision: "approved" | "denied",
     keep: "once" | "project" | "session" = "once",
+    reason?: string,
   ) => {
     if (props.watchingOnly || busyRef.current) return;
     busyRef.current = true;
@@ -190,6 +226,7 @@ function CodeApprovalCard(props: {
           decision,
           ...(keep === "project" && canAlwaysAllow ? { rememberForProject: true } : {}),
           ...(keep === "session" && sessionAnswer !== undefined ? { keepForSession: true } : {}),
+          ...(decision === "denied" && reason !== undefined ? { reason } : {}),
         });
       const outcome: ConfirmedSendResult<string | undefined> =
         decision === "denied"
@@ -217,19 +254,22 @@ function CodeApprovalCard(props: {
     }
   };
 
-  const title =
-    props.request.approves === "level-change" ? "Change access level" : "Approval needed";
+  const title = isLevelChange
+    ? linkedPlan !== undefined
+      ? "Approve plan and access level"
+      : "Change access level"
+    : "Approval needed";
+  const wellBody =
+    isLevelChange && linkedPlan !== undefined
+      ? `${props.request.text}\n\nPlan: ${linkedPlan.title}\n${linkedPlan.steps
+          .map((step, index) => `${String(index + 1)}. ${step.title}`)
+          .join("\n")}`
+      : props.request.text;
 
   return (
-    <View
-      accessibilityLabel={title}
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-code-approval-card"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{title}</Text>
-      <Text selectable style={[mobileTypography.body, { color: colors.textPrimary }]}>
-        {props.request.text}
-      </Text>
+    <AskCard accessibilityLabel={title} testID="mobile-code-approval-card">
+      <AskCardHead kind="permission" label={title} />
+      <AskWell copyable value={wellBody} />
       {props.request.browserOrigin === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           Site: {props.request.browserOrigin}
@@ -255,6 +295,15 @@ function CodeApprovalCard(props: {
               ? { onAllowSession: () => void decide("approved", "session") }
               : {})}
           onDeny={() => void decide("denied")}
+          {...(acceptsReason
+            ? {
+                denyReasonLabel:
+                  props.request.approves === "level-change"
+                    ? "Request changes"
+                    : "Decline with a reason",
+                onDenyWithReason: (reason: string) => void decide("denied", "once", reason),
+              }
+            : {})}
         />
       )}
       {note === undefined ? null : (
@@ -266,17 +315,6 @@ function CodeApprovalCard(props: {
           {note}
         </Text>
       )}
-    </View>
+    </AskCard>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: mobileRadii.md,
-    padding: mobileSpacing.md,
-    gap: mobileSpacing.xs,
-    marginHorizontal: mobileSpacing.md,
-    marginVertical: mobileSpacing.xs,
-  },
-});

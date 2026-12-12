@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import type { MovedThreadReference } from "@octant/contracts";
@@ -9,6 +9,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
+import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 /**
@@ -58,10 +59,8 @@ export function ThreadMoveRequestCards(props: {
   const title = [mobileTypography.body, { color: colors.textPrimary }];
   return (
     <AskSlot>
-      <View
-        style={[styles.card, { borderColor: colors.border }]}
-        testID="mobile-computer-link-request"
-      >
+      <AskCard testID="mobile-computer-link-request">
+        <AskCardHead kind="proposal" label="Computer link" />
         <Text style={title}>{`The agent asks you to link ${link.memberName ?? link.name}.`}</Text>
         <Text style={text}>{link.reason}</Text>
         <Text style={text}>
@@ -107,7 +106,7 @@ export function ThreadMoveRequestCards(props: {
                 <Text style={title}>{choice.label}</Text>
               </Pressable>
             ))}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
@@ -124,14 +123,6 @@ function refusalNote(reason: string): string {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   button: {
     minHeight: 44,
     alignSelf: "stretch",
@@ -139,6 +130,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: mobileSpacing.xs,
     paddingHorizontal: mobileSpacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
   },
   busy: { opacity: 0.5 },

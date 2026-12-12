@@ -69,15 +69,28 @@ describe("AppearanceStore", () => {
     expect(DEFAULT_APPEARANCE.surfaceStyle).toBe("glass");
   });
 
-  it("reads saved prefs that never chose a theme or surface as system and glass", () => {
+  it("reads saved prefs that never chose a theme, surface, or accent as system, glass, and colour", () => {
     expect(parseAppearancePreferences(JSON.stringify({ backgroundMode: "code-gradient" }))).toEqual(
       {
         picture: "plain",
         effect: DEFAULT_APPEARANCE.effect,
         colorSchemePreference: "system",
         surfaceStyle: "glass",
+        accentStyle: "colour",
       },
     );
+  });
+
+  it("persists accent style independently of theme and surface", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    const mono = await store.setAccentStyle("mono");
+    expect(mono.accentStyle).toBe("mono");
+    expect((await store.load()).accentStyle).toBe("mono");
+    const dark = await store.setColorSchemePreference("dark");
+    expect(dark.accentStyle).toBe("mono");
+    const back = await store.setAccentStyle("colour");
+    expect(back.accentStyle).toBe("colour");
+    expect(back.colorSchemePreference).toBe("dark");
   });
 
   it("persists surface style independently of wallpaper and theme", async () => {
@@ -145,6 +158,7 @@ describe("AppearanceStore", () => {
       effect: DEFAULT_APPEARANCE.effect,
       colorSchemePreference: "system",
       surfaceStyle: "glass",
+      accentStyle: "colour",
     });
   });
 
@@ -176,6 +190,7 @@ describe("AppearanceStore", () => {
       effect: DEFAULT_APPEARANCE.effect,
       colorSchemePreference: "system",
       surfaceStyle: "glass",
+      accentStyle: "colour",
     });
     expect(await store.load()).toEqual(cleared);
   });
@@ -194,6 +209,7 @@ describe("wallpaper survival", () => {
       effect: DEFAULT_APPEARANCE.effect,
       colorSchemePreference: "system",
       surfaceStyle: "glass",
+      accentStyle: "colour",
     });
   });
 

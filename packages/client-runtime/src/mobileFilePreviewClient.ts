@@ -1,9 +1,14 @@
 import {
   CodeFileOpenResultEnvelope,
+  decodeChatThreadId,
   decodeCodeCheckoutId,
   decodeCodeThreadId,
+  decodeProjectId,
+  decodeWorkThreadId,
   ImageGenerationJobsResponse,
+  type ChatCitedFileResult,
   type CodeCitedFileResult,
+  type WorkCitedFileResult,
   MAX_GENERATED_IMAGE_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   decodeHostAnswer,
@@ -17,9 +22,11 @@ import {
   type PreviewSourceVersion,
   type PreviewTarget,
 } from "@octant/contracts/previews";
+import { ChatClientFailure, createChatClient } from "./chatClient";
 import { CodeClientFailure, createCodeClient } from "./codeClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
+import { createWorkFileListingClient, WorkFileListingClientFailure } from "./workFileListingClient";
 
 export type MobileFilePreviewRead =
   | {
@@ -230,13 +237,206 @@ export async function loadMobileCitedFilePreview(input: {
 }
 
 function citedFileFailure(cause: unknown): MobileFilePreviewRead {
-  if (cause instanceof CodeClientFailure && cause.category === "unauthorized") {
+  if (
+    (cause instanceof CodeClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof ChatClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof WorkFileListingClientFailure &&
+      (cause.status === 401 || cause.status === 403))
+  ) {
     return {
       status: "refused",
       message: "This computer does not share this file with this phone.",
     };
   }
   return { status: "unavailable", message: "The file could not be read from this computer." };
+}
+
+/**
+ * Opens a file a Work reply cited (`/api/work/files/cited` and
+ * `/api/work/files/cited-content/:contentId`). Project files route through the
+ * Work preview client; host files and images stream their bounded content.
+ */
+export async function loadMobileWorkCitedFilePreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly projectId: string;
+  readonly threadId: string;
+  readonly path: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<MobileFilePreviewRead> {
+  const workFiles = createWorkFileListingClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    fetch: createMobileProductFetch(input.transport),
+    windowCapability: "",
+  });
+  if (workFiles.openCitedFile === undefined || workFiles.citedContent === undefined) {
+    return { status: "unavailable", message: "The file could not be read from this computer." };
+  }
+  let result: WorkCitedFileResult;
+  try {
+    result = await workFiles.openCitedFile(
+      decodeProjectId(input.projectId),
+      decodeWorkThreadId(input.threadId),
+      input.path,
+    );
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+  if (result.status === "refused") return { status: "refused", message: result.message };
+  if (result.status === "host-read-only") {
+    return {
+      status: "unavailable",
+      message:
+        result.reason === "binary"
+          ? "This file is not text, so it opens only on the computer."
+          : "This file is too large to preview on this phone.",
+    };
+  }
+  if (result.status === "project-file") {
+    return loadMobileWorkFilePreview({
+      transport: input.transport,
+      projectId: input.projectId,
+      path: result.path,
+      preview: {
+        hostId: String(result.previewHostId),
+        targetId: String(result.preview.targetId),
+        opaqueRef: String(result.preview.opaqueRef),
+      },
+      signal: input.signal,
+    });
+  }
+  try {
+    return {
+      status: "ready-bytes",
+      fileName: basenameOf(result.path),
+      mediaType:
+        result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
+      bytes: await workFiles.citedContent(result.content.contentId),
+    };
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+}
+
+/**
+ * Opens a file a Chat reply cited (`/api/chat/cited-file` and
+ * `/api/chat/cited-file/content/:contentId`).
+ */
+export async function loadMobileChatCitedFilePreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly path: string;
+}): Promise<MobileFilePreviewRead> {
+  const chat = createChatClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    fetch: createMobileProductFetch(input.transport),
+    windowCapability: "",
+  });
+  if (chat.openCitedFile === undefined || chat.citedFileContent === undefined) {
+    return { status: "unavailable", message: "The file could not be read from this computer." };
+  }
+  let result: ChatCitedFileResult;
+  try {
+    result = await chat.openCitedFile(decodeChatThreadId(input.threadId), input.path);
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+  if (result.status === "refused") return { status: "refused", message: result.message };
+  if (result.status === "host-read-only") {
+    return {
+      status: "unavailable",
+      message:
+        result.reason === "binary"
+          ? "This file is not text, so it opens only on the computer."
+          : "This file is too large to preview on this phone.",
+    };
+  }
+  try {
+    return {
+      status: "ready-bytes",
+      fileName: basenameOf(result.path),
+      mediaType:
+        result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
+      bytes: await chat.citedFileContent(result.content.contentId),
+    };
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+}
+
+const MAX_SENT_ATTACHMENT_PREVIEW_BYTES = 15 * 1024 * 1024;
+
+/**
+ * Downloads a sent non-image attachment (PDF, text, markdown, etc.) for native
+ * Quick Look / system viewer preview on the phone, bounded to 15 MiB.
+ */
+export async function loadMobileSentAttachmentPreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly mode: "chat" | "work" | "code";
+  readonly threadId: string;
+  readonly attachmentId: string;
+  readonly displayName: string;
+  readonly mediaType: string;
+  readonly byteLength: number;
+  readonly digest: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<MobileFilePreviewRead> {
+  if (input.byteLength > MAX_SENT_ATTACHMENT_PREVIEW_BYTES) {
+    return {
+      status: "unavailable",
+      message: "This attachment is too large to preview on this phone.",
+    };
+  }
+  if (input.mode === "code") {
+    return {
+      status: "unavailable",
+      message: "Open this Code attachment on your computer.",
+    };
+  }
+  try {
+    const response = await input.transport.authenticatedFetch({
+      method: "GET",
+      ...(input.mode === "chat"
+        ? {
+            path: `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
+            headers: { "x-octant-chat-thread-id": input.threadId },
+          }
+        : {
+            path: "/api/work/attachments/file",
+            query: `?${new URLSearchParams({
+              thread: input.threadId,
+              attachment: input.attachmentId,
+              byteLength: String(input.byteLength),
+              digest: input.digest,
+            }).toString()}`,
+          }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!response.ok) {
+      return {
+        status: response.status === 401 || response.status === 403 ? "refused" : "unavailable",
+        message:
+          response.status === 401 || response.status === 403
+            ? "This computer does not share this attachment with this phone."
+            : "This attachment could not be downloaded.",
+      };
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_SENT_ATTACHMENT_PREVIEW_BYTES) {
+      return { status: "unavailable", message: "This attachment could not be previewed." };
+    }
+    const headerType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
+    return {
+      status: "ready-bytes",
+      fileName: input.displayName,
+      mediaType: headerType || input.mediaType || guessMediaTypeForPath(input.displayName),
+      bytes,
+    };
+  } catch {
+    return {
+      status: "unavailable",
+      message: "The attachment could not be read from this computer.",
+    };
+  }
 }
 
 /**

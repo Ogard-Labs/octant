@@ -19,6 +19,7 @@ import {
 } from "./clientPrincipal";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import { CodeOperationApprovalUnavailableError } from "./code/codeOperationApprovalStore";
+import { androidActionActingAs } from "./androidToolchainRoutes";
 import { appleActionActingAs } from "./appleToolchainRoutes";
 
 const MAX_BODY_BYTES = 1_048_576;
@@ -182,14 +183,18 @@ export function createDeviceCodeOperationApprovalRouteHandler(options: {
       const body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
       if (step === "prepare") {
         const asked = decodeCodeOperationApprovalRequest(body);
-        // A device confirms a Code operation or a Simulator action. Raising a
-        // thread to Full access keeps its own path.
-        if (asked.effect.kind !== "operation" && asked.effect.kind !== "apple-action") {
+        // A device confirms a Code operation, Simulator action, or Android
+        // emulator action. Raising a thread to Full access keeps its own path.
+        if (
+          asked.effect.kind !== "operation" &&
+          asked.effect.kind !== "apple-action" &&
+          asked.effect.kind !== "android-action"
+        ) {
           return failure("unauthorized", 403);
         }
-        // The Simulator route records the device as the action's actor before
-        // it checks the approval, so the approval names the device too; one
-        // prepared for the actor the pane sent would never match.
+        // The Simulator and Android emulator routes record the device as the
+        // action's actor before checking the approval, so the approval names
+        // the device too; one prepared for the actor the pane sent would never match.
         const approvalRequest: CodeOperationApprovalRequest =
           asked.effect.kind === "apple-action"
             ? {
@@ -198,7 +203,14 @@ export function createDeviceCodeOperationApprovalRouteHandler(options: {
                   request: appleActionActingAs(asked.effect.request, principal),
                 },
               }
-            : asked;
+            : asked.effect.kind === "android-action"
+              ? {
+                  effect: {
+                    kind: "android-action",
+                    request: androidActionActingAs(asked.effect.request, principal),
+                  },
+                }
+              : asked;
         const challenge = await options.prepare(scopeId, approvalRequest);
         return challenge === undefined
           ? failure("unauthorized", 403)

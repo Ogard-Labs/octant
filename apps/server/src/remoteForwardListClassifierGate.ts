@@ -33,6 +33,7 @@ const LOCAL_ONLY_PROBES = [
   { path: "/api/speech/local-engine", method: "POST" },
   { path: "/api/desktop/agent-access", method: "GET" },
   { path: "/api/desktop/agent-access/commands", method: "POST" },
+  { path: "/api/thread-mentions/commands", method: "POST" },
 ] as const;
 
 /**
@@ -116,6 +117,10 @@ const PRODUCT_PROBES = [
   { path: "/api/automations/commands", method: "POST" },
   { path: "/api/canvas/share-access", method: "POST" },
   { path: "/api/canvas/design-run", method: "POST" },
+  {
+    path: "/api/canvas/design-page-document?ticket=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    method: "GET",
+  },
   { path: "/api/canvas/connector-app-run", method: "POST" },
   { path: "/api/canvas/html-file", method: "POST" },
   { path: "/api/agent-profiles", method: "GET" },
@@ -126,6 +131,13 @@ const PRODUCT_PROBES = [
     method: "GET",
   },
   { path: "/api/thread-message-queue/commands", method: "POST" },
+  { path: "/api/plans?threadId=00000000-0000-4000-8000-000000000001", method: "GET" },
+  { path: "/api/plans/commands", method: "POST" },
+  { path: "/api/thread-mentions/trackers", method: "POST" },
+  { path: "/api/android/toolchain", method: "POST" },
+  { path: "/api/android/artifacts", method: "POST" },
+  { path: "/api/android/screen-stream", method: "POST" },
+  { path: "/api/usage/hub-members", method: "GET" },
 ] as const;
 
 export interface ForwardListClassifierMismatch {

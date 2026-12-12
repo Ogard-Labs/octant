@@ -1,13 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
   clearMobilePushToken,
+  fetchRemoteOwnDeviceMetadata,
   isRemoteDeviceSelfServiceFailure,
   remoteRevokeSelf,
+  remoteRotateDeviceKey,
+  remoteSignOut,
   type MobileRemoteTransport,
+  type RemoteRotateDeviceKeyResult,
   type RemoteSessionBridge,
 } from "@octant/client-runtime";
+import type { RemoteOwnDeviceMetadataV1 } from "@octant/contracts";
 import {
   assertBiometricConfirmed,
   requireBiometricConfirmation,
@@ -21,6 +26,8 @@ export interface DeviceRevokePanelProps {
   readonly authenticator: BiometricAuthenticator;
   /** When present, best-effort clear of this host’s push token before revoke. */
   readonly transport?: MobileRemoteTransport | undefined;
+  readonly onRotated?: ((result: RemoteRotateDeviceKeyResult) => Promise<void> | void) | undefined;
+  readonly onSignedOut?: (() => Promise<void> | void) | undefined;
   readonly onRevoked?: () => void;
 }
 
@@ -28,6 +35,67 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  const [ownDevice, setOwnDevice] = useState<RemoteOwnDeviceMetadataV1 | undefined>();
+
+  useEffect(() => {
+    let active = true;
+    void fetchRemoteOwnDeviceMetadata({ bridge: props.bridge })
+      .then((metadata) => {
+        if (active) setOwnDevice(metadata);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [props.bridge]);
+
+  const rotateKey = async () => {
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const biometric = await requireBiometricConfirmation({
+        authenticator: props.authenticator,
+        reason: "approve",
+      });
+      assertBiometricConfirmed(biometric, "Rotate device key");
+      const result = await remoteRotateDeviceKey({ bridge: props.bridge });
+      await props.onRotated?.(result);
+      setMessage(
+        result.warning ??
+          `Device key rotated to generation ${String(result.credentialGeneration)}. Reconnecting…`,
+      );
+    } catch (cause) {
+      setMessage(
+        isRemoteDeviceSelfServiceFailure(cause)
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : "Key rotation failed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      await remoteSignOut({ bridge: props.bridge });
+      setMessage("Signed out of the current session. This device remains paired.");
+      await props.onSignedOut?.();
+    } catch (cause) {
+      setMessage(
+        isRemoteDeviceSelfServiceFailure(cause)
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : "Sign-out failed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const revoke = async () => {
     setBusy(true);
@@ -83,6 +151,22 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
           ...mobileTypography.body,
           color: colors.textSecondary,
         },
+        meta: {
+          ...mobileTypography.caption,
+          color: colors.textSecondary,
+        },
+        secondaryButton: {
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          paddingVertical: mobileSpacing.sm,
+          borderRadius: radii.sm,
+          alignItems: "center",
+        },
+        secondaryLabel: {
+          ...mobileTypography.body,
+          color: colors.textPrimary,
+          fontWeight: "500",
+        },
         button: {
           backgroundColor: colors.danger,
           paddingVertical: mobileSpacing.md,
@@ -108,9 +192,32 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
   return (
     <View style={styles.panel} testID="mobile-device-revoke">
       <Text style={styles.title}>This device</Text>
+      {ownDevice === undefined ? null : (
+        <Text style={styles.meta} testID="mobile-device-self-metadata">
+          {ownDevice.deviceLabel} · key gen {String(ownDevice.credentialGeneration)} ·{" "}
+          {String(ownDevice.deviceId).slice(0, 12)}
+        </Text>
+      )}
       <Text style={styles.help}>
-        Revoke removes only this phone’s registration. Other paired clients stay connected.
+        Rotate this phone’s key if you want a fresh credential, sign out to end the active session,
+        or revoke to remove this phone’s registration.
       </Text>
+      <Pressable
+        disabled={busy}
+        onPress={() => void rotateKey()}
+        style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
+        testID="mobile-device-rotate-key"
+      >
+        <Text style={styles.secondaryLabel}>Rotate device key</Text>
+      </Pressable>
+      <Pressable
+        disabled={busy}
+        onPress={() => void signOut()}
+        style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
+        testID="mobile-device-sign-out"
+      >
+        <Text style={styles.secondaryLabel}>Sign out session</Text>
+      </Pressable>
       <Pressable
         disabled={busy}
         onPress={() => void revoke()}

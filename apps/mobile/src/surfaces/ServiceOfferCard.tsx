@@ -20,7 +20,7 @@ import {
   type ServiceOfferEnvelopes,
   type VideoClipOptions,
 } from "@octant/contracts";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -28,6 +28,7 @@ import { decideWithConfirmation, type BiometricAuthenticator } from "../security
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 type MobileServiceOffer = Exclude<ServiceOffer, { readonly kind: "repo-lesson" }>;
@@ -47,41 +48,45 @@ export function ServiceOfferCard(props: {
   );
   const resource = usePolledResource(load, { intervalMs: 2_000 });
   const listed = resource.value?.offers;
-  const offer = useMemo(() => firstShownOffer(listed ?? []), [listed]);
-  if (offer === undefined) return null;
+  const offers = useMemo(() => shownOffers(listed ?? []), [listed]);
+  if (offers.length === 0) return null;
   return (
-    <AskSlot>
-      <OfferCard
-        key={String(offer.offerId)}
-        authenticator={authenticator}
-        client={client}
-        inProject={inProject}
-        offer={offer}
-        profiles={resource.value?.imageProfiles}
-        reload={resource.reload}
-        stale={resource.error !== undefined}
-      />
-    </AskSlot>
+    <>
+      {offers.map((offer) => (
+        <AskSlot key={String(offer.offerId)}>
+          <OfferCard
+            authenticator={authenticator}
+            client={client}
+            inProject={inProject}
+            offer={offer}
+            profiles={resource.value?.imageProfiles}
+            reload={resource.reload}
+            stale={resource.error !== undefined}
+          />
+        </AskSlot>
+      ))}
+    </>
   );
 }
 
 /**
- * The first waiting offer this build can show whole. The list carries only
+ * Every waiting offer this build can show whole. The list carries only
  * envelopes, so each offer meets its kind's strict decode here, before anything
  * of it is shown: an unknown kind or payload field leaves that offer waiting.
  */
-function firstShownOffer(
+function shownOffers(
   listed: ReadonlyArray<ServiceOfferEnvelope>,
-): MobileServiceOffer | undefined {
+): ReadonlyArray<MobileServiceOffer> {
+  const ready: MobileServiceOffer[] = [];
   for (const envelope of listed) {
     try {
       const offer = decodeServiceOffer(envelope);
-      if (offer.kind !== "repo-lesson") return offer;
+      if (offer.kind !== "repo-lesson") ready.push(offer);
     } catch {
       continue;
     }
   }
-  return undefined;
+  return ready;
 }
 
 function OfferCard(props: {
@@ -201,9 +206,14 @@ function OfferCard(props: {
     ((offer.kind === "generate" || offer.kind === "video-generate") && props.inProject
       ? "Project"
       : "thread");
+  const subject =
+    offer.kind === "generate" || offer.kind === "video-generate"
+      ? offer.prompt
+      : offer.relativePath;
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-service-offer">
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+    <AskCard testID="mobile-service-offer">
+      <AskCardHead kind="proposal" />
+      <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
         {offer.kind === "transcribe"
           ? "Transcribe this recording?"
           : offer.kind === "narrate"
@@ -218,11 +228,7 @@ function OfferCard(props: {
                   ? "Save this video clip as a new file?"
                   : "Generate this image?"}
       </Text>
-      <Text style={text}>
-        {offer.kind === "generate" || offer.kind === "video-generate"
-          ? offer.prompt
-          : offer.relativePath}
-      </Text>
+      {subject.length > 0 ? <AskWell value={subject} /> : null}
       {offer.kind === "video-generate" ? (
         video === undefined ? null : (
           <>
@@ -399,7 +405,7 @@ function OfferCard(props: {
           {props.stale ? MOBILE_COPY.approvalReconnecting : note}
         </Text>
       ) : null}
-    </View>
+    </AskCard>
   );
 }
 
@@ -459,14 +465,6 @@ function videoFieldValue(field: VideoOptionField, id: string): Partial<VideoClip
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   choice: { minHeight: 44, justifyContent: "center" },
   remember: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.sm },
   rememberLabel: { flex: 1 },

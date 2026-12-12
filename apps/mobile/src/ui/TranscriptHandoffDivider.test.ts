@@ -15,6 +15,9 @@ import {
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock("../surfaces/presentFilePreview", () => ({
+  handleFilePreviewRead: vi.fn(async () => {}),
+}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -99,7 +102,9 @@ function renderChatTranscript(
   const chat: ThreadTranscriptProps["chat"] = {
     view,
     activeAttempt: undefined,
+    usageLimitedAttempt: undefined,
     retryableAttempt: undefined,
+    toolsChanged: false,
     pendingPrompt: undefined,
     pendingFailure: undefined,
     pendingAttachments: [],
@@ -113,6 +118,7 @@ function renderChatTranscript(
     attach: vi.fn(async () => {}),
     pasteImage: vi.fn(async () => {}),
     receiveStagedAttachments: vi.fn(),
+    removeAttachment: vi.fn(),
     attachmentsSent: () => undefined,
     send: vi.fn(async () => undefined),
     stop: vi.fn(async () => {}),

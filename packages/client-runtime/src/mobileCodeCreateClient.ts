@@ -13,6 +13,7 @@ import {
   type ProjectAction,
   type ProjectSummary,
   type ProviderModelOptionValues,
+  type TerminalSessionImportRequest,
   CodeBootstrap,
   CodeCommandResult,
   CodeEvidenceReference,
@@ -21,12 +22,14 @@ import {
   decodeProjectId,
   decodeHostAnswer,
 } from "@octant/contracts";
+import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import {
   deriveDeliveryBranch,
   resolveCodeNewThreadWorkspace,
   suggestCodeDeliveryOutcome,
 } from "@octant/domain";
 import { takenBranchNames } from "./takenBranchNames";
+import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
@@ -46,6 +49,12 @@ export interface MobileCodeProjectOption {
   readonly newThreadWorkspace?: CodeNewThreadWorkspace;
   /** The GitHub repository the Project is connected to, as `owner/repository`. */
   readonly connectedRepository?: string;
+  /** The forge host for `connectedRepository` when not `github.com`. */
+  readonly connectedRepositoryHost?: string;
+  /** True when the Project lives on a registered remote Linux server rather than the host itself. */
+  readonly onServer?: true;
+  /** Cloud machine backing this Server Project, when provisioned through Octant. */
+  readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
 /** Where a new Code thread starts when its Project never chose. */
@@ -103,6 +112,10 @@ function codeRow(hostId: string, thread: CodeThread): MobileInboxRow {
     status: thread.lifecycle,
     freshness: thread.updatedAt,
     projectId: String(thread.projectId),
+    ...(thread.coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -144,6 +157,10 @@ export function listMobileCodeProjects(
         ? {}
         : {
             connectedRepository: `${project.connectedRepository.owner}/${project.connectedRepository.repository}`,
+            ...(project.connectedRepository.host === undefined ||
+            project.connectedRepository.host.trim().toLowerCase() === "github.com"
+              ? {}
+              : { connectedRepositoryHost: project.connectedRepository.host }),
           }),
     }));
 }
@@ -151,19 +168,42 @@ export function listMobileCodeProjects(
 export async function fetchMobileCodeProjects(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyArray<MobileCodeProjectOption>> {
-  const bootstrap = await requireJson(
-    await transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
-    decodeHostAnswer(ProjectBootstrap),
-    "Could not load Code projects from the host.",
-  );
+  const [bootstrap, serverProjects] = await Promise.all([
+    requireJson(
+      await transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
+      decodeHostAnswer(ProjectBootstrap),
+      "Could not load Code projects from the host.",
+    ),
+    fetchMobileServerProjects(transport),
+  ]);
   const unavailable = new Set(
     bootstrap.availability
       .filter((entry) => entry.status === "unavailable")
       .map((entry) => String(entry.projectId)),
   );
-  return listMobileCodeProjects(bootstrap.active).filter(
+  const local = listMobileCodeProjects(bootstrap.active).filter(
     (project) => !unavailable.has(project.projectId),
   );
+  const seen = new Set(local.map((project) => project.projectId));
+  const remote: MobileCodeProjectOption[] = [];
+  for (const entry of serverProjects) {
+    if (entry.mode !== undefined) continue;
+    const projectId = String(entry.id);
+    if (seen.has(projectId)) continue;
+    seen.add(projectId);
+    remote.push({
+      projectId,
+      name: entry.name,
+      root: entry.folder,
+      newThreadWorkspace: "current-checkout",
+      onServer: true,
+      ...(entry.actions === undefined || entry.actions.length === 0
+        ? {}
+        : { actions: entry.actions }),
+      ...(entry.cloudMachine === undefined ? {} : { cloudMachine: entry.cloudMachine }),
+    });
+  }
+  return remote.length === 0 ? local : [...local, ...remote];
 }
 
 async function executeCodeCommand(
@@ -181,14 +221,15 @@ async function executeCodeCommand(
   );
 }
 
-function requireBranchCheckout(checkout: CodeCheckoutIdentity): string {
-  if (checkout.head.kind !== "branch") {
-    throw new MobileInboxFailure(
-      "unavailable",
-      "Select a repository branch on the host before starting a Code task.",
-    );
+function checkoutBaseBranch(checkout: CodeCheckoutIdentity): string {
+  if (checkout.head.kind === "branch") return checkout.head.name;
+  if (checkout.kind === "plain-folder" || checkout.kind === "remote-root") {
+    return "development";
   }
-  return checkout.head.name;
+  throw new MobileInboxFailure(
+    "unavailable",
+    "Select a repository branch on the host before starting a Code task.",
+  );
 }
 
 function resolveMobileNewThreadWorkspace(project: MobileCodeProjectOption): CodeNewThreadWorkspace {
@@ -332,6 +373,10 @@ export async function createMobileCodeFromPrompt(input: {
   readonly workspace?: CodeNewThreadWorkspace;
   /** The outcome the person chose; absent suggests one from the prompt. */
   readonly outcomeKind?: CodeDeliveryOutcomeKind;
+  /** Optional terminal session handoff (local Projects only). */
+  readonly terminalSession?: TerminalSessionImportRequest;
+  /** When true, marks the new Code thread as a coordinator before its first turn. */
+  readonly coordinator?: boolean;
   readonly confirmDeliveryTarget: (
     proposal: MobileCodeDeliveryTargetProposal,
   ) => Promise<CodeDeliveryTarget | undefined>;
@@ -384,16 +429,24 @@ export async function createMobileCodeFromPrompt(input: {
     if (prepared.kind !== "checkout-prepared") {
       throw new MobileInboxFailure("unavailable", "The repository checkout could not be prepared.");
     }
-    const checkoutBranch = requireBranchCheckout(prepared.checkout);
-    const workspace = input.workspace ?? resolveMobileNewThreadWorkspace(input.project);
+    const checkoutBranch = checkoutBaseBranch(prepared.checkout);
+    const noWorktreeCheckout =
+      prepared.checkout.kind === "plain-folder" ||
+      prepared.checkout.kind === "remote-root" ||
+      input.project.onServer === true;
+    const workspace: CodeNewThreadWorkspace = noWorktreeCheckout
+      ? "current-checkout"
+      : (input.workspace ?? resolveMobileNewThreadWorkspace(input.project));
     if (input.retry !== undefined) {
       deliveryTarget = decodeCodeDeliveryTarget(input.retry.deliveryTarget);
     } else {
-      const remoteName = await resolveRemoteName({
-        transport: input.transport,
-        projectId: input.project.projectId,
-        required: workspace === "managed-worktree",
-      });
+      const remoteName = noWorktreeCheckout
+        ? undefined
+        : await resolveRemoteName({
+            transport: input.transport,
+            projectId: input.project.projectId,
+            required: workspace === "managed-worktree",
+          });
       if (workspace === "managed-worktree" && remoteName === undefined) {
         throw new MobileInboxFailure(
           "unavailable",
@@ -488,6 +541,9 @@ export async function createMobileCodeFromPrompt(input: {
               sourceBranch,
               startFromOrigin: false,
               remoteName: deliveryTarget.remoteName,
+              ...(input.terminalSession === undefined || input.project.onServer === true
+                ? {}
+                : { terminalSession: input.terminalSession }),
             })
           : await executeCodeCommand(input.transport, {
               kind: "create-code-thread",
@@ -511,6 +567,9 @@ export async function createMobileCodeFromPrompt(input: {
                 createdAt: timestamp,
                 updatedAt: timestamp,
               }),
+              ...(input.terminalSession === undefined || input.project.onServer === true
+                ? {}
+                : { terminalSession: input.terminalSession }),
             });
     } catch (cause) {
       throw codeCreationFailure(cause, retry);
@@ -535,6 +594,21 @@ export async function createMobileCodeFromPrompt(input: {
     throw new MobileInboxFailure("unavailable", "The Code task could not be reconciled.");
   }
   const retry = { threadId: String(thread.id), deliveryTarget, operationId, sessionId };
+  if (input.coordinator === true && thread.coordinator !== true) {
+    try {
+      const promoted = await executeCodeCommand(input.transport, {
+        kind: "set-code-thread-coordinator",
+        threadId: thread.id,
+        expectedVersion: thread.version,
+        coordinator: true,
+      });
+      if (promoted.kind === "thread-updated") {
+        thread = promoted.thread;
+      }
+    } catch (cause) {
+      throw codeCreationFailure(cause, retry);
+    }
+  }
   input.onCreated?.(codeRow(input.transport.hostId, thread));
   if (input.retry !== undefined) {
     const reconciled = await findCodeOperationResultForRetry({

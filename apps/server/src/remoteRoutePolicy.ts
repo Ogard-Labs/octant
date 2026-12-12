@@ -1685,6 +1685,38 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/usage/diagnostics",
     methods: ["POST"] as const,
   },
+  // Combined spoke plan-limit readings when this computer is the acting hub.
+  // Uncatalogued so only a Full host-person paired device reaches it; the
+  // handler re-checks the principal too.
+  {
+    kind: "exact" as const,
+    path: "/api/usage/hub-members",
+    methods: ["GET"] as const,
+    maxResponseBytes: 524_288,
+  },
+  // Thread plans: read for paired devices, commands for Full host-person devices only.
+  {
+    kind: "exact" as const,
+    path: "/api/plans",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/plans/commands",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 256 * 1_024,
+  },
+  // Read-only `#` pull-request and issue mention lookup; `/api/thread-mentions/commands`
+  // remains local-only.
+  {
+    kind: "exact" as const,
+    path: "/api/thread-mentions/trackers",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+  },
   // Server Projects (read, bind, rename, remove, saved actions, Developer
   // tools), server load, setup checks, relayed previews, cloud machines and
   // provider cloud jobs, for a device the host's own person paired. Hub-introduced
@@ -2122,8 +2154,22 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: REMOTE_ATTACHMENT_UPLOAD_MAX_BODY_BYTES,
     uploadsAttachment: true as const,
   },
+  // Authenticated retrieval of a single-use ticketed Canvas design page HTML
+  // document for native mobile companions, including over the hub device relay
+  // (where pre-auth routes remain strictly limited to handshake paths). Only
+  // fetch requests (absent or `Sec-Fetch-Dest: empty`) may reach it so browser
+  // document/iframe navigations are refused before auth strips `sec-fetch-*`.
+  {
+    kind: "exact" as const,
+    path: "/api/canvas/design-page-document",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+    allowedFetchDestinations: ["empty"] as const,
+    responsePolicy: CANVAS_DESIGN_PAGE_POLICY,
+  },
   ...[
     "/api/agent-profiles",
+    "/api/android/",
     "/api/apple/",
     "/api/automations/",
     "/api/browser/",
@@ -2168,6 +2214,10 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     ...("acceptsAnyAttachmentType" in match
       ? { acceptsAnyAttachmentType: match.acceptsAnyAttachmentType }
       : {}),
+    ...("allowedFetchDestinations" in match
+      ? { allowedFetchDestinations: match.allowedFetchDestinations }
+      : {}),
+    ...("responsePolicy" in match ? { responsePolicy: match.responsePolicy } : {}),
     // An exact route takes a query only when it says so: one naming a Project
     // there, or one that declares `allowQuery` because its own handler reads
     // and bounds the query (the load read's `?detail=vitals`, search's
@@ -2206,6 +2256,12 @@ export interface RemoteRouteDefinition {
   readonly allowQuery?: boolean;
   readonly maxBodyBytes?: number;
   readonly maxResponseBytes?: number;
+  /**
+   * When set, any request that carries a `Sec-Fetch-Dest` header must match one
+   * of these values before reaching the route (checked before authentication
+   * strips `sec-fetch-*` headers).
+   */
+  readonly allowedFetchDestinations?: readonly string[];
   /** The Content-Security-Policy this route's responses carry instead of the default. */
   readonly responsePolicy?: string;
   /**
@@ -2740,6 +2796,14 @@ function inspectRequest(
   const route = routes.find((candidate) => matches(candidate.match, url.pathname));
   if (route === undefined || !routeAllowsQuery(route, url)) return reject(404, facts);
   if (!route.methods.includes(method as RemoteHttpMethod)) return reject(405, facts);
+  const fetchDest = normalizedHeader(request.headers, "sec-fetch-dest");
+  if (
+    route.allowedFetchDestinations !== undefined &&
+    fetchDest !== undefined &&
+    !route.allowedFetchDestinations.includes(fetchDest)
+  ) {
+    return reject(403, facts);
+  }
   const bodyLimit =
     route.maxBodyBytes !== undefined &&
     (!clampBodyToDefault ||

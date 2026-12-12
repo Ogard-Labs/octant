@@ -1,3 +1,5 @@
+import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
+
 export interface MobileDeepLinkTarget {
   readonly hostId: string;
   readonly threadId: string;
@@ -5,9 +7,23 @@ export interface MobileDeepLinkTarget {
 }
 
 /**
- * A computer whose held moves, or new devices, a tapped notification asks the
- * phone to show. Both open the Computers screen, whose lists read each
- * computer themselves.
+ * A prompt link (`octant://{chat|work|code}/new?prompt=...`) that pre-fills
+ * the New thread composer after the normal vault gate. Never auto-sends.
+ */
+export interface MobilePromptLinkTarget {
+  readonly mode: "chat" | "work" | "code";
+  readonly prompt: string;
+  readonly removedHiddenChars: number;
+  readonly projectId?: string | undefined;
+  readonly repo?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly provider?: string | undefined;
+  readonly model?: string | undefined;
+}
+
+/**
+ * A computer whose new devices a tapped notification asks the phone to show.
+ * Opens the Computers screen, whose list reads each computer itself.
  */
 export interface MobileComputersDeepLinkTarget {
   readonly hostId: string;
@@ -20,20 +36,26 @@ export interface MobileComputersDeepLinkTarget {
  */
 export type MobileQuickActionTarget = "new-chat" | "inbox";
 
-function octantLinkSegments(url: string): ReadonlyArray<string> | undefined {
+function octantLinkSegments(
+  url: string,
+  allowNightly = false,
+): { readonly parsed: URL; readonly segments: ReadonlyArray<string> } | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
     return undefined;
   }
-  if (parsed.protocol !== "octant:") return undefined;
+  const protocolOk =
+    parsed.protocol === "octant:" || (allowNightly && parsed.protocol === "octant-nightly:");
+  if (!protocolOk) return undefined;
   // `octant://hosts/<id>/threads/...` puts "hosts" in hostname; absolute-path
   // forms (`octant:///hosts/...`) keep the full path in pathname.
-  return [
+  const segments = [
     ...(parsed.hostname.length > 0 ? [parsed.hostname] : []),
     ...parsed.pathname.replace(/^\/+/, "").split("/"),
   ].filter(Boolean);
+  return { parsed, segments };
 }
 
 /**
@@ -41,7 +63,7 @@ function octantLinkSegments(url: string): ReadonlyArray<string> | undefined {
  * `octant://hosts/{hostId}/threads/{mode}/{threadId}`.
  */
 export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | undefined {
-  const pathSegments = octantLinkSegments(url);
+  const pathSegments = octantLinkSegments(url)?.segments;
   if (pathSegments === undefined) return undefined;
   // hosts/<hostId>/threads/<threadId>
   // hosts/<hostId>/threads/<mode>/<threadId>
@@ -64,20 +86,6 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
 }
 
 /**
- * Parse `octant://hosts/{hostId}/moves`, the link a notification that a move
- * waits for this phone opens. It names no thread: the Computers screen's
- * Moves waiting for you list reads what waits from each computer itself.
- */
-export function parseMobileMovesDeepLink(url: string): MobileComputersDeepLinkTarget | undefined {
-  const pathSegments = octantLinkSegments(url);
-  if (pathSegments === undefined || pathSegments.length !== 3) return undefined;
-  const [hosts, hostId, moves] = pathSegments;
-  if (hosts !== "hosts" || moves !== "moves") return undefined;
-  if (hostId === undefined || hostId.length === 0) return undefined;
-  return { hostId };
-}
-
-/**
  * Parse `octant://hosts/{hostId}/new-devices`, the link a notification that a
  * new device joined or paired opens. It names no device: the Computers screen's
  * New devices list reads each computer's alerts itself.
@@ -85,7 +93,7 @@ export function parseMobileMovesDeepLink(url: string): MobileComputersDeepLinkTa
 export function parseMobileNewDevicesDeepLink(
   url: string,
 ): MobileComputersDeepLinkTarget | undefined {
-  const pathSegments = octantLinkSegments(url);
+  const pathSegments = octantLinkSegments(url)?.segments;
   if (pathSegments === undefined || pathSegments.length !== 3) return undefined;
   const [hosts, hostId, newDevices] = pathSegments;
   if (hosts !== "hosts" || newDevices !== "new-devices") return undefined;
@@ -93,15 +101,134 @@ export function parseMobileNewDevicesDeepLink(
   return { hostId };
 }
 
-export function buildMobileMovesDeepLink(hostId: string): string {
-  return `octant://hosts/${hostId}/moves`;
-}
-
 export function buildMobileThreadDeepLink(target: MobileDeepLinkTarget): string {
   if (target.mode === undefined) {
     return `octant://hosts/${target.hostId}/threads/${target.threadId}`;
   }
   return `octant://hosts/${target.hostId}/threads/${target.mode}/${target.threadId}`;
+}
+
+const MAX_PROMPT_DEEP_LINK_LENGTH = 16_384;
+const PROMPT_LINK_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PROMPT_LINK_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const PROMPT_LINK_REPO_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const PROMPT_LINK_HOST =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const PROMPT_LINK_PROVIDER = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function validPromptRepository(value: string): string | undefined {
+  const parts = value.split("/");
+  const [host, owner, name] = parts.length === 2 ? ["github.com", ...parts] : parts;
+  if (
+    parts.length < 2 ||
+    parts.length > 3 ||
+    host === undefined ||
+    owner === undefined ||
+    name === undefined ||
+    !PROMPT_LINK_HOST.test(host) ||
+    !PROMPT_LINK_OWNER.test(owner) ||
+    !PROMPT_LINK_REPO_NAME.test(name)
+  ) {
+    return undefined;
+  }
+  return parts.length === 2 ? `${owner}/${name}` : `${host}/${owner}/${name}`;
+}
+
+/**
+ * Parse `octant://{chat|work|code}/new?prompt=...` (or `octant-nightly://`).
+ * Enforces the documented link validation rules (`docs/design/workspace.md`):
+ * - full link length <= 16,384 characters, no encoded backslashes in the route,
+ *   and no credentials, port, or fragment;
+ * - closed set of query keys per mode, each appearing at most once with a
+ *   non-empty value containing no NUL;
+ * - cleans hidden/control characters via `cleanLinkedPrompt` and refuses a
+ *   prompt that held only hidden characters.
+ * Never auto-sends; always lands in the New thread composer for review.
+ */
+export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget | undefined {
+  if (url.length > MAX_PROMPT_DEEP_LINK_LENGTH) return undefined;
+  const queryAt = url.indexOf("?");
+  if (/%5c/i.test(queryAt === -1 ? url : url.slice(0, queryAt))) return undefined;
+  const link = octantLinkSegments(url, true);
+  if (link === undefined || link.segments.length !== 2) return undefined;
+  const { parsed } = link;
+  if (parsed.username || parsed.password || parsed.port || parsed.hash) return undefined;
+  const [mode, action] = link.segments;
+  if ((mode !== "chat" && mode !== "work" && mode !== "code") || action !== "new") {
+    return undefined;
+  }
+  const allowedKeys: ReadonlyArray<string> =
+    mode === "code"
+      ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
+      : ["projectId", "prompt", "provider", "model"];
+  const values: Record<string, string> = {};
+  for (const [key, value] of parsed.searchParams) {
+    if (
+      !allowedKeys.includes(key) ||
+      Object.hasOwn(values, key) ||
+      value.length === 0 ||
+      value.includes("\0")
+    ) {
+      return undefined;
+    }
+    values[key] = value;
+  }
+  if (values.projectId !== undefined && values.repo !== undefined) return undefined;
+  let projectId: string | undefined;
+  if (values.projectId !== undefined) {
+    if (!PROMPT_LINK_UUID.test(values.projectId)) return undefined;
+    projectId = values.projectId.toLowerCase();
+  }
+  let repo: string | undefined;
+  if (values.repo !== undefined) {
+    repo = validPromptRepository(values.repo);
+    if (repo === undefined) return undefined;
+  }
+  if (values.provider !== undefined && !PROMPT_LINK_PROVIDER.test(values.provider)) {
+    return undefined;
+  }
+  const cleaned = cleanLinkedPrompt(values.prompt ?? "");
+  if (values.prompt !== undefined && cleaned.text.trim().length === 0 && cleaned.removed > 0) {
+    return undefined;
+  }
+  return {
+    mode,
+    prompt: cleaned.text,
+    removedHiddenChars: cleaned.removed,
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(repo === undefined ? {} : { repo }),
+    ...(values.branch === undefined ? {} : { branch: values.branch }),
+    ...(values.provider === undefined ? {} : { provider: values.provider }),
+    ...(values.model === undefined ? {} : { model: values.model }),
+  };
+}
+
+/** Builds a shareable `octant://{mode}/new?...` prompt link. */
+export function buildMobilePromptDeepLink(input: {
+  readonly mode: "chat" | "work" | "code";
+  readonly prompt: string;
+  readonly projectId?: string | undefined;
+  readonly repo?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly provider?: string | undefined;
+  readonly model?: string | undefined;
+}): string {
+  const params = new URLSearchParams();
+  if (input.prompt.length > 0) params.set("prompt", input.prompt);
+  if (input.projectId !== undefined && input.projectId.length > 0) {
+    params.set("projectId", input.projectId);
+  }
+  if (input.repo !== undefined && input.repo.length > 0) params.set("repo", input.repo);
+  if (input.mode === "code" && input.branch !== undefined && input.branch.length > 0) {
+    params.set("branch", input.branch);
+  }
+  if (input.provider !== undefined && input.provider.length > 0) {
+    params.set("provider", input.provider);
+  }
+  if (input.model !== undefined && input.model.length > 0) params.set("model", input.model);
+  const query = params.toString();
+  return query.length === 0 ? `octant://${input.mode}/new` : `octant://${input.mode}/new?${query}`;
 }
 
 /**
@@ -119,7 +246,7 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
   if (parsed.protocol !== "octant:" || parsed.search.length > 0 || parsed.hash.length > 0) {
     return undefined;
   }
-  const segments = octantLinkSegments(url);
+  const segments = octantLinkSegments(url)?.segments;
   if (segments === undefined || segments.length !== 1) return undefined;
   const target = segments[0];
   return target === "new-chat" || target === "inbox" ? target : undefined;

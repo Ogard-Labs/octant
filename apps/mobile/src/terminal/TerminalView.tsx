@@ -1,8 +1,10 @@
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import * as Clipboard from "expo-clipboard";
 import { resolveTerminalColorProjection } from "@octant/theme";
 import { memo, useMemo, useRef, useState } from "react";
 import {
+  Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -16,7 +18,12 @@ import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { terminalRunColours } from "./terminalColours";
 import { controlCharacter, pastedText, terminalKeyData, type TerminalKey } from "./terminalInput";
-import type { TerminalRow, TerminalSnapshot } from "./terminalScreen";
+import {
+  extractTerminalLineLinks,
+  type TerminalDetectedLink,
+  type TerminalRow,
+  type TerminalSnapshot,
+} from "./terminalScreen";
 
 const FONT_SIZE = 12;
 /** Measured across this many cells, so a fraction of a point per cell is not lost. */
@@ -35,6 +42,8 @@ export interface TerminalViewProps {
   readonly onSize: (columns: number, rows: number) => void;
   /** False once the shell has ended: output stays, typing stops. */
   readonly accepting: boolean;
+  /** Opens a detected checkout-relative file path when tapped. */
+  readonly onOpenFile?: ((path: string) => void) | undefined;
   readonly testID?: string;
 }
 
@@ -64,7 +73,11 @@ export function TerminalView(props: TerminalViewProps) {
   const latestMetrics = useRef<Metrics | undefined>(undefined);
   const latestFrame = useRef<{ width: number; height: number } | undefined>(undefined);
   const [control, setControl] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findMatchPos, setFindMatchPos] = useState(0);
   const input = useRef<TextInputInstance>(null);
+  const listRef = useRef<LegendListRef | null>(null);
   const reported = useRef<string>("");
   const { onSize } = props;
 
@@ -121,9 +134,110 @@ export function TerminalView(props: TerminalViewProps) {
   } as const;
   const rows = props.snapshot.rows;
   const cursor = props.snapshot.cursor;
+  const normalizedFind = findQuery.trim().toLowerCase();
+  const matchedRowIndices = useMemo(() => {
+    if (!findOpen || normalizedFind.length === 0) return [];
+    const hits: number[] = [];
+    rows.forEach((row, index) => {
+      const text = row.runs
+        .map((run) => run.text)
+        .join("")
+        .toLowerCase();
+      if (text.includes(normalizedFind)) hits.push(index);
+    });
+    return hits;
+  }, [findOpen, normalizedFind, rows]);
+  const activeMatchRowIndex =
+    matchedRowIndices.length === 0
+      ? undefined
+      : matchedRowIndices[Math.min(findMatchPos, matchedRowIndices.length - 1)];
+
+  const stepMatch = (delta: number) => {
+    if (matchedRowIndices.length === 0) return;
+    const next = (findMatchPos + delta + matchedRowIndices.length) % matchedRowIndices.length;
+    setFindMatchPos(next);
+    const targetRow = matchedRowIndices[next];
+    if (targetRow !== undefined) {
+      listRef.current?.scrollToIndex?.({ index: targetRow, animated: true });
+    }
+  };
+
+  const handleTapLink = (link: TerminalDetectedLink) => {
+    if (link.kind === "url") {
+      Alert.alert("Open link?", link.url, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open", onPress: () => void Linking.openURL(link.url) },
+      ]);
+      return;
+    }
+    props.onOpenFile?.(link.path);
+  };
 
   return (
     <View style={styles.frame}>
+      {findOpen ? (
+        <View
+          style={[
+            styles.findBar,
+            { backgroundColor: palette.background, borderColor: palette.brightBlack },
+          ]}
+          testID="mobile-terminal-find-bar"
+        >
+          <TextInput
+            accessibilityLabel="Find in terminal output"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={(next) => {
+              setFindQuery(next);
+              setFindMatchPos(0);
+            }}
+            placeholder="Find in scrollback…"
+            placeholderTextColor={palette.brightBlack}
+            style={[styles.findInput, { color: palette.foreground }]}
+            testID="mobile-terminal-find-input"
+            value={findQuery}
+          />
+          <Text style={[styles.findCount, { color: palette.brightBlack }]}>
+            {matchedRowIndices.length === 0
+              ? normalizedFind.length > 0
+                ? "0/0"
+                : ""
+              : `${String(Math.min(findMatchPos, matchedRowIndices.length - 1) + 1)}/${String(matchedRowIndices.length)}`}
+          </Text>
+          <Pressable
+            accessibilityLabel="Previous match"
+            accessibilityRole="button"
+            disabled={matchedRowIndices.length === 0}
+            onPress={() => stepMatch(-1)}
+            style={styles.findButton}
+            testID="mobile-terminal-find-prev"
+          >
+            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↑</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Next match"
+            accessibilityRole="button"
+            disabled={matchedRowIndices.length === 0}
+            onPress={() => stepMatch(1)}
+            style={styles.findButton}
+            testID="mobile-terminal-find-next"
+          >
+            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↓</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Close find"
+            accessibilityRole="button"
+            onPress={() => {
+              setFindOpen(false);
+              setFindQuery("");
+            }}
+            style={styles.findButton}
+            testID="mobile-terminal-find-close"
+          >
+            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>✕</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <Pressable
         accessibilityHint={props.accepting ? MOBILE_COPY.projectTerminalTypeHint : undefined}
         accessibilityLabel={MOBILE_COPY.projectTerminalOutput}
@@ -155,11 +269,15 @@ export function TerminalView(props: TerminalViewProps) {
             keyExtractor={(row) => String(row.id)}
             maintainScrollAtEnd
             recycleItems
+            ref={listRef}
             renderItem={({ item, index }) => (
               <TerminalLine
+                activeMatch={activeMatchRowIndex === index}
                 cellWidth={drawn.cellWidth}
                 cursorColumn={cursor?.row === index ? cursor.column : undefined}
+                matched={matchedRowIndices.includes(index)}
                 minimumContrast={minimumContrastRatio}
+                onTapLink={handleTapLink}
                 palette={palette}
                 row={item}
                 textStyle={textStyle}
@@ -193,6 +311,7 @@ export function TerminalView(props: TerminalViewProps) {
       {props.accepting ? (
         <KeyRow
           control={control}
+          findOpen={findOpen}
           onControl={() => setControl((held) => !held)}
           onKey={(key) => send(terminalKeyData(key, props.snapshot.modes))}
           // The hidden field has no edit menu, so the row offers Paste itself.
@@ -202,6 +321,7 @@ export function TerminalView(props: TerminalViewProps) {
             })
           }
           onText={send}
+          onToggleFind={() => setFindOpen((open) => !open)}
         />
       ) : null}
     </View>
@@ -216,21 +336,49 @@ const TerminalLine = memo(
     readonly cursorColumn: number | undefined;
     readonly cellWidth: number;
     readonly textStyle: object;
+    readonly matched: boolean;
+    readonly activeMatch: boolean;
+    readonly onTapLink: (link: TerminalDetectedLink) => void;
   }) {
     const { palette } = props;
+    const links = useMemo(() => extractTerminalLineLinks(props.row), [props.row]);
+    const primaryLink = links[0];
     return (
-      <View>
-        <Text numberOfLines={1} style={[props.textStyle, { color: palette.foreground }]}>
+      <View
+        style={
+          props.activeMatch
+            ? { backgroundColor: palette.yellow, opacity: 0.9 }
+            : props.matched
+              ? { backgroundColor: palette.brightBlack }
+              : undefined
+        }
+      >
+        <Text
+          numberOfLines={1}
+          onPress={primaryLink === undefined ? undefined : () => props.onTapLink(primaryLink)}
+          style={[props.textStyle, { color: palette.foreground }]}
+        >
           {props.row.runs.map((run, index) => {
             const colours = terminalRunColours(run.style, palette, props.minimumContrast);
+            const runLink = run.style.link;
             return (
               <Text
                 key={index}
+                onPress={
+                  runLink === undefined
+                    ? undefined
+                    : () =>
+                        props.onTapLink({
+                          kind: "url",
+                          label: run.text.trim() || runLink,
+                          url: runLink,
+                        })
+                }
                 style={{
                   ...colours,
                   ...(run.style.bold === true ? { fontWeight: "700" as const } : {}),
                   ...(run.style.italic === true ? { fontStyle: "italic" as const } : {}),
-                  ...(run.style.underline === true
+                  ...(run.style.underline === true || runLink !== undefined
                     ? { textDecorationLine: "underline" as const }
                     : {}),
                   ...(run.style.dim === true ? { opacity: 0.7 } : {}),
@@ -264,7 +412,9 @@ const TerminalLine = memo(
     before.row.version === after.row.version &&
     before.cursorColumn === after.cursorColumn &&
     before.palette === after.palette &&
-    before.cellWidth === after.cellWidth,
+    before.cellWidth === after.cellWidth &&
+    before.matched === after.matched &&
+    before.activeMatch === after.activeMatch,
 );
 
 const KEYS: ReadonlyArray<{
@@ -285,10 +435,12 @@ const CHARACTERS = ["|", "~", "/", "-", "*", "$"] as const;
 /** The keys a phone keyboard lacks, in one row that scrolls sideways when narrow. */
 function KeyRow(props: {
   readonly control: boolean;
+  readonly findOpen: boolean;
   readonly onControl: () => void;
   readonly onKey: (key: TerminalKey) => void;
   readonly onPaste: () => void;
   readonly onText: (text: string) => void;
+  readonly onToggleFind: () => void;
 }) {
   const { colors } = useTheme();
   const keyStyle = [styles.key, { backgroundColor: colors.control, borderColor: colors.hairline }];
@@ -330,6 +482,18 @@ function KeyRow(props: {
         testID="mobile-terminal-key-paste"
       >
         <Text style={label}>{MOBILE_COPY.projectTerminalPaste}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityLabel="Find in terminal"
+        accessibilityRole="togglebutton"
+        accessibilityState={{ checked: props.findOpen }}
+        onPress={props.onToggleFind}
+        style={[keyStyle, props.findOpen ? { backgroundColor: colors.primary } : null]}
+        testID="mobile-terminal-key-find"
+      >
+        <Text style={[label, props.findOpen ? { color: colors.primaryForeground } : null]}>
+          find
+        </Text>
       </Pressable>
       {KEYS.map((key) => (
         <Pressable
@@ -382,4 +546,33 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   keyLabel: { fontFamily: fonts.mono, fontSize: typography.detail.fontSize },
+  findBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+  },
+  findInput: {
+    flex: 1,
+    minHeight: 30,
+    fontFamily: fonts.mono,
+    fontSize: typography.detail.fontSize,
+  },
+  findCount: {
+    fontFamily: fonts.mono,
+    fontSize: typography.meta.fontSize,
+  },
+  findButton: {
+    minWidth: 28,
+    minHeight: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  findButtonLabel: {
+    fontFamily: fonts.mono,
+    fontSize: typography.detail.fontSize,
+  },
 });

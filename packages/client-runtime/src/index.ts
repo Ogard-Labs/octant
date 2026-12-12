@@ -1,4 +1,5 @@
 export * from "./agentRunClient";
+export * from "./archivedWorktreesClient";
 export * from "./agentRunSettingsClient";
 export * from "./agentMessageClient";
 export * from "./agentProfileClient";
@@ -119,6 +120,11 @@ export * from "./mobileAttachmentClient";
 export * from "./mobileAttachmentPictureClient";
 export * from "./mobileFileMentionClient";
 export * from "./mobileFilePreviewClient";
+export * from "./mobileExternalContentClient";
+export * from "./mobileNativeSessionsClient";
+export * from "./mobileServerProjectsClient";
+export * from "./mobileThreadWaitsClient";
+export * from "./mobileToolCallRecordsClient";
 export * from "./mobileThreadSurfaceClient";
 export * from "./mobileChatAttempt";
 export * from "./chatNdjsonStream";
@@ -161,3 +167,10 @@ export * from "./ownerApprovals";
 export * from "./threadFolderClient";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";
+export * from "./mobilePlanClient";
+export { searchMobileTrackerMentions } from "./trackerMentionSearchClient";
+export {
+  AndroidToolchainClientFailure,
+  type AndroidToolchainClient,
+  type AndroidScreenWatchResult,
+} from "./androidToolchainClient";

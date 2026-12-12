@@ -51,13 +51,33 @@ export async function ownerComputersOf(input: {
   }));
 }
 
-/** The spokes among them: alerts, postures and approvals are a spoke's, never the hub's or a standby's. */
+/** Every computer on the hub that can raise new-member alerts (hub, standbys, and spokes). */
+export function ownerAlertComputersAmong(
+  computers: ReadonlyArray<OwnerComputer>,
+): ReadonlyArray<OwnerSpoke> {
+  return computers
+    .filter(
+      (computer): computer is OwnerComputer & { readonly role: "hub" | "spoke" | "standby-hub" } =>
+        computer.role === "hub" || computer.role === "spoke" || computer.role === "standby-hub",
+    )
+    .map(({ memberId, name, role, client }) => ({
+      memberId,
+      name,
+      role,
+      client,
+    }));
+}
+
+/** The spokes among them: postures and spoke approvals live on spokes and standbys, never the hub. */
 export function ownerSpokesAmong(
   computers: ReadonlyArray<OwnerComputer>,
 ): ReadonlyArray<OwnerSpoke> {
   return computers
-    .filter((computer) => computer.role === "spoke")
-    .map(({ memberId, name, client }) => ({ memberId, name, client }));
+    .filter(
+      (computer): computer is OwnerComputer & { readonly role: "spoke" | "standby-hub" } =>
+        computer.role === "spoke" || computer.role === "standby-hub",
+    )
+    .map(({ memberId, name, role, client }) => ({ memberId, name, role, client }));
 }
 
 /** An owner client for each spoke on the hub, or none when this phone is not an owner or holds no unlock key. */

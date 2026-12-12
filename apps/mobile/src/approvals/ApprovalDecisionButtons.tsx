@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { hapticSuccess } from "../ui/haptics";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { Text, TextInput } from "../ui/Text";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -18,14 +19,20 @@ export interface ApprovalDecisionButtonsProps {
   readonly allowLabel?: string | undefined;
   /** What declining keeps, such as "Keep planning"; "Deny" when absent. */
   readonly denyLabel?: string | undefined;
+  /** Present when the ask accepts a written reason alongside declining (e.g. Request changes). */
+  readonly onDenyWithReason?: ((reason: string) => void) | undefined;
+  /** Label for the expandable reason button; "Decline with a reason" when absent. */
+  readonly denyReasonLabel?: string | undefined;
   /** A narrower approval than Allow, shown last as the quiet choice. */
   readonly narrower?: { readonly label: string; readonly onPress: () => void } | undefined;
 }
 
 /**
- * The answers to an approval, stacked so a thumb cannot hit the wrong one:
- * Allow is the filled primary, Deny is outlined, and the broader "this session"
- * choice is a quiet text button last, away from the single-use answers.
+ * The answers to an approval, following `DESIGN.md#cards-above-the-composer`:
+ * stacked so a thumb cannot hit the wrong one; the primary proceed button uses
+ * `proceedFill` (`text-strong`, never the brand accent), the way-out is
+ * outlined with `hairlineStrong`, and secondary middle choices take the quiet
+ * `control` fill. All button labels stay sentence case.
  */
 /** A decision is felt as it is given. */
 function felt(decide: (() => void) | undefined): (() => void) | undefined {
@@ -39,68 +46,181 @@ function felt(decide: (() => void) | undefined): (() => void) | undefined {
 
 export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const { colors } = useTheme();
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState("");
   const state = { disabled: props.busy, busy: props.busy };
+  const allowDisabled = props.busy || props.allowDisabled === true;
+  const trimmedReason = reason.trim();
+  const reasonLabel = props.denyReasonLabel ?? "Decline with a reason";
   return (
-    <View style={styles.stack} testID="mobile-approval-decisions">
-      <Pressable
-        accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
-        accessibilityRole="button"
-        accessibilityState={{ ...state, disabled: props.busy || props.allowDisabled === true }}
-        disabled={props.busy || props.allowDisabled === true}
-        onPress={felt(props.onAllow)}
-        style={[styles.button, { backgroundColor: colors.send }, props.busy ? styles.busy : null]}
-      >
-        <Text style={[mobileTypography.section, { color: colors.sendLabel }]}>
-          {props.allowLabel ?? MOBILE_COPY.approvalAllow}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityLabel={props.denyLabel ?? MOBILE_COPY.approvalDeny}
-        accessibilityRole="button"
-        accessibilityState={state}
-        disabled={props.busy}
-        onPress={felt(props.onDeny)}
-        style={[
-          styles.button,
-          { borderColor: colors.textSecondary, borderWidth: 1 },
-          props.busy ? styles.busy : null,
-        ]}
-      >
-        <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
-          {props.denyLabel ?? MOBILE_COPY.approvalDeny}
-        </Text>
-      </Pressable>
-      {props.onAllowSession === undefined ? null : (
+    <>
+      <View style={styles.stack} testID="mobile-approval-decisions">
         <Pressable
-          accessibilityLabel={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
+          accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
+          accessibilityRole="button"
+          accessibilityState={{ ...state, disabled: allowDisabled }}
+          disabled={allowDisabled}
+          onPress={felt(props.onAllow)}
+          style={[
+            styles.button,
+            { backgroundColor: colors.proceedFill },
+            allowDisabled ? styles.busy : null,
+          ]}
+        >
+          <Text
+            style={[mobileTypography.detail, styles.primaryLabel, { color: colors.proceedLabel }]}
+          >
+            {props.allowLabel ?? MOBILE_COPY.approvalAllow}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel={props.denyLabel ?? MOBILE_COPY.approvalDeny}
           accessibilityRole="button"
           accessibilityState={state}
           disabled={props.busy}
-          hitSlop={8}
-          onPress={felt(props.onAllowSession)}
-          style={[styles.button, styles.secondary, props.busy ? styles.busy : null]}
+          onPress={felt(props.onDeny)}
+          style={[
+            styles.button,
+            { borderColor: colors.hairlineStrong, borderWidth: 1 },
+            props.busy ? styles.busy : null,
+          ]}
         >
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            {props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
+          <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
+            {props.denyLabel ?? MOBILE_COPY.approvalDeny}
           </Text>
         </Pressable>
+        {props.onAllowSession === undefined ? null : (
+          <Pressable
+            accessibilityLabel={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
+            accessibilityRole="button"
+            accessibilityState={state}
+            disabled={props.busy}
+            hitSlop={8}
+            onPress={felt(props.onAllowSession)}
+            style={[
+              styles.button,
+              { backgroundColor: colors.control },
+              props.busy ? styles.busy : null,
+            ]}
+          >
+            <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
+              {props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
+            </Text>
+          </Pressable>
+        )}
+        {props.narrower === undefined ? null : (
+          <Pressable
+            accessibilityLabel={props.narrower.label}
+            accessibilityRole="button"
+            accessibilityState={state}
+            disabled={props.busy}
+            hitSlop={8}
+            onPress={felt(props.narrower.onPress)}
+            style={[
+              styles.button,
+              { backgroundColor: colors.control },
+              props.busy ? styles.busy : null,
+            ]}
+          >
+            <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
+              {props.narrower.label}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {props.onDenyWithReason === undefined ? null : (
+        <View style={styles.reasonWrap} testID="mobile-approval-reason">
+          {reasonOpen ? (
+            <>
+              <TextInput
+                accessibilityLabel={reasonLabel}
+                editable={!props.busy}
+                maxLength={500}
+                multiline
+                onChangeText={setReason}
+                placeholder="Tell the agent what to do instead…"
+                placeholderTextColor={colors.textTertiary}
+                style={[
+                  styles.reasonInput,
+                  mobileTypography.detail,
+                  {
+                    color: colors.textPrimary,
+                    borderColor: colors.hairlineStrong,
+                    backgroundColor: colors.instrumentWell,
+                  },
+                ]}
+                testID="mobile-approval-deny-reason-input"
+                value={reason}
+              />
+              <View style={styles.reasonActions}>
+                <Pressable
+                  accessibilityLabel="Cancel reason"
+                  accessibilityRole="button"
+                  disabled={props.busy}
+                  onPress={() => {
+                    setReasonOpen(false);
+                    setReason("");
+                  }}
+                  style={[styles.reasonAction, { backgroundColor: colors.control }]}
+                  testID="mobile-approval-deny-reason-cancel"
+                >
+                  <Text
+                    style={[
+                      mobileTypography.caption,
+                      styles.label,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Cancel
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityLabel={reasonLabel}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: props.busy || trimmedReason.length === 0 }}
+                  disabled={props.busy || trimmedReason.length === 0}
+                  onPress={() => {
+                    if (trimmedReason.length === 0) return;
+                    hapticSuccess();
+                    props.onDenyWithReason?.(trimmedReason);
+                  }}
+                  style={[
+                    styles.reasonAction,
+                    { borderColor: colors.hairlineStrong, borderWidth: 1 },
+                    props.busy || trimmedReason.length === 0 ? styles.busy : null,
+                  ]}
+                  testID="mobile-approval-deny-reason-submit"
+                >
+                  <Text
+                    style={[
+                      mobileTypography.caption,
+                      styles.primaryLabel,
+                      { color: colors.textPrimary },
+                    ]}
+                  >
+                    {props.denyReasonLabel ?? "Send & decline"}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <Pressable
+              accessibilityLabel={reasonLabel}
+              accessibilityRole="button"
+              disabled={props.busy}
+              hitSlop={8}
+              onPress={() => setReasonOpen(true)}
+              style={[styles.reasonToggle, props.busy ? styles.busy : null]}
+              testID="mobile-approval-deny-reason-toggle"
+            >
+              <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+                {reasonLabel}
+              </Text>
+            </Pressable>
+          )}
+        </View>
       )}
-      {props.narrower === undefined ? null : (
-        <Pressable
-          accessibilityLabel={props.narrower.label}
-          accessibilityRole="button"
-          accessibilityState={state}
-          disabled={props.busy}
-          hitSlop={8}
-          onPress={felt(props.narrower.onPress)}
-          style={[styles.button, styles.secondary, props.busy ? styles.busy : null]}
-        >
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            {props.narrower.label}
-          </Text>
-        </Pressable>
-      )}
-    </View>
+    </>
   );
 }
 
@@ -117,10 +237,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.md,
     borderRadius: radii.sm,
   },
-  secondary: {
-    marginTop: mobileSpacing.xs,
+  primaryLabel: {
+    fontWeight: "600",
+  },
+  label: {
+    fontWeight: "500",
   },
   busy: {
     opacity: 0.5,
+  },
+  reasonWrap: {
+    gap: mobileSpacing.xs,
+  },
+  reasonToggle: {
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reasonInput: {
+    minHeight: 68,
+    maxHeight: 140,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    paddingHorizontal: mobileSpacing.sm,
+    paddingVertical: mobileSpacing.xs,
+    textAlignVertical: "top",
+  },
+  reasonActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: mobileSpacing.xs,
+  },
+  reasonAction: {
+    minHeight: 36,
+    paddingHorizontal: mobileSpacing.md,
+    borderRadius: radii.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

@@ -90,6 +90,27 @@ describe("an owner's list of members to look at", () => {
       kind: "no-such-alert",
     });
   });
+
+  it("reads hub alerts without treating spoke-only held-members refusal as unanswered", async () => {
+    const tablet = held("b");
+    const hubAlert = alertFor(tablet, "f2");
+    const hubClient: OwnerClient = {
+      alerts: async () => ({ status: "read", alerts: [hubAlert] }),
+      heldMembers: async () => ({ status: "refused", kind: "not-a-spoke" }),
+      dismissAlert: async () => ({ status: "done", body: {} }),
+      removeFromAlert: async () => ({ status: "done", body: {} }),
+      setConfirmNewMembers: async () => ({ status: "done", body: {} }),
+      confirmNewMember: async () => ({ status: "done", body: {} }),
+    };
+
+    const reading = await readOwnerAlerts([
+      { memberId: "hub-1", name: "Studio hub", role: "hub", client: hubClient },
+    ]);
+
+    expect(reading.unanswered).toEqual([]);
+    expect(reading.rows).toHaveLength(1);
+    expect(reading.rows[0]).toMatchObject({ held: false, member: { name: "tablet b" } });
+  });
 });
 
 describe("alerts read from more than one origin", () => {

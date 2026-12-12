@@ -218,4 +218,62 @@ describe("OwnerAlertsPanel", () => {
     expect(host.textContent).not.toContain("Owner alerts");
     expect(host.textContent).not.toContain("A computer raises an alert");
   });
+
+  it("shows Owner alerts raised by the hub itself even before any spoke is listed", async () => {
+    const guestHubStore: GuestHubStore = {
+      load: vi.fn(async () => ownerState()),
+      save: vi.fn(async () => undefined),
+      clear: vi.fn(async () => undefined),
+    };
+    const client = stubClient();
+    ownerMocks.computers = [{ memberId: "hub-1", name: "Home Hub", role: "hub", client }];
+    ownerMocks.alertReading = {
+      rows: [
+        {
+          spoke: { memberId: "hub-1", name: "Home Hub" },
+          member: {
+            memberId: "00000000-0000-4000-8000-0000000000b2" as never,
+            name: "Standby Mini",
+            role: "standby-hub",
+            identityKeyFingerprint: "fedcba0987654321",
+          },
+          alert: {
+            alertId: "00000000-0000-4000-8000-0000000000a2" as never,
+            memberId: "00000000-0000-4000-8000-0000000000b2" as never,
+            name: "Standby Mini",
+            role: "standby-hub",
+            identityKeyFingerprint: "fedcba0987654321",
+            raisedAt: "2026-12-12T10:00:00.000Z" as never,
+          },
+          held: false,
+        },
+      ],
+      unanswered: [],
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+
+    act(() => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(OwnerAlertsPanel, {
+            guestHubStore,
+            deviceKeyStore: {} as RemoteDeviceKeyStore,
+            unlockKey: {} as PhoneUnlockKey,
+          }),
+        }),
+      );
+    });
+    await flush();
+
+    expect(ownerMocks.readOwnerAlerts).toHaveBeenCalledWith([
+      expect.objectContaining({ memberId: "hub-1", name: "Home Hub", role: "hub" }),
+    ]);
+    expect(host.textContent).toContain("Owner alerts");
+    expect(host.textContent).toContain("Standby Mini joined Home Hub");
+  });
 });

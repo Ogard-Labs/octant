@@ -9,6 +9,8 @@ import { CodeApprovalCards } from "./CodeApprovalCards";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-local-authentication", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-haptics", () => ({
   impactAsync: vi.fn(async () => undefined),
   notificationAsync: vi.fn(async () => undefined),
@@ -144,9 +146,9 @@ async function mount(props: {
 }
 
 function buttonLabels(container: HTMLElement): ReadonlyArray<string> {
-  return [...container.querySelectorAll('[role="button"]')].map(
-    (node) => node.getAttribute("aria-label") ?? node.textContent ?? "",
-  );
+  return [
+    ...container.querySelectorAll('[data-testid="mobile-approval-decisions"] [role="button"]'),
+  ].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
 }
 
 async function press(container: HTMLElement, label: string) {
@@ -313,5 +315,46 @@ describe("CodeApprovalCards", () => {
     await press(container, "Deny");
     expect(container.textContent).toContain("This device can no longer answer approvals.");
     expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).not.toBeNull();
+  });
+
+  it("lets the person decline with a reason on the approval card when the host accepts one", async () => {
+    const auth = makeAuthenticator("confirmed");
+    const host = makeHost([pendingApproval({ session: "offered" })]);
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: true,
+      authenticator: auth,
+    });
+
+    await press(container, "Decline with a reason");
+    const input = container.querySelector('[data-testid="mobile-approval-deny-reason-input"]') as
+      | HTMLTextAreaElement
+      | HTMLInputElement
+      | null;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      if (input !== null) {
+        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
+        setter?.call(input, "Run only the parser tests instead");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+
+    const submit = container.querySelector('[data-testid="mobile-approval-deny-reason-submit"]');
+    expect(submit).not.toBeNull();
+    await act(async () => {
+      submit?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(auth.authenticate).not.toHaveBeenCalled();
+    expect(host.sent).toEqual([
+      expect.objectContaining({
+        kind: "answer-provider-approval",
+        approvalId,
+        decision: "denied",
+        reason: "Run only the parser tests instead",
+      }),
+    ]);
   });
 });

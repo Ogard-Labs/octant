@@ -9,7 +9,9 @@ import {
   interruptMobileChatTurn,
   latestActiveChatAttempt,
   latestRetryableChatAttempt,
+  latestUsageLimitedChatAttempt,
   loadMobileChatThread,
+  MobileInboxFailure,
   retryMobileChatTurn,
   sendMobileChatTurn,
   type MobileModelOption,
@@ -42,6 +44,7 @@ export function useChatThread(
   viewRef.current = view;
   const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
   const [pendingFailure, setPendingFailure] = useState<string | undefined>();
+  const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("chat", input);
   const pendingAttachments = attachments.pending;
   const [modelOptionId, setModelOptionIdState] = useState<string | undefined>();
@@ -52,11 +55,13 @@ export function useChatThread(
 
   const activeAttempt = view === undefined ? undefined : latestActiveChatAttempt(view);
   const retryableAttempt = view === undefined ? undefined : latestRetryableChatAttempt(view);
+  const usageLimitedAttempt = view === undefined ? undefined : latestUsageLimitedChatAttempt(view);
 
   useEffect(() => {
     setLoaded(undefined);
     setPendingPrompt(undefined);
     setPendingFailure(undefined);
+    setToolsChanged(false);
     setModelOptionIdState(undefined);
     setChosenValues(undefined);
     setReconnecting(false);
@@ -175,7 +180,7 @@ export function useChatThread(
     chosenChange !== undefined &&
     (chosenChange.needsChange || chosenChange.settingsToSend !== undefined);
 
-  const send = async () => {
+  const send = async (options?: { readonly toolCatalogHandoff?: boolean }) => {
     // Read now, before anything is awaited: the claim is of the text being sent.
     const typedClaim = typedClaimFor(typedScope, prompt);
     if (
@@ -188,40 +193,52 @@ export function useChatThread(
       return;
     const { decoded, needsChange, settingsToSend } = chosenChange;
     const valuesChanged = settingsToSend !== undefined;
+    setToolsChanged(false);
     return runMutation({
       guard,
       identity,
       gate,
       ui,
       failure: "Follow-up failed.",
-      run: () =>
-        sendThenReload({
-          send: () =>
-            sendMobileChatTurn({
-              transport,
-              threadId: view.thread.id,
-              expectedVersion: view.thread.version,
-              prompt,
-              ...typedClaim,
-              ...(pendingAttachments.length > 0
-                ? { attachmentIds: pendingAttachments.map((item) => item.id) }
-                : {}),
-              ...((needsChange || valuesChanged) && decoded !== undefined
-                ? { providerInstanceId: decoded.providerInstanceId, modelId: decoded.modelId }
-                : {}),
-              ...(settingsToSend !== undefined && decoded !== undefined
-                ? { modelOptionValues: settingsToSend }
-                : {}),
-            }),
-          onSent: () => {
-            if (!guard.isSelected(identity)) return;
-            setPrompt("");
-            attachments.sent();
-            // The host has the choice now; from here its values are the thread's.
-            setChosenValues(undefined);
-          },
-          reload: () => loadMobileChatThread(transport, view.thread.id),
-        }),
+      run: async () => {
+        try {
+          return await sendThenReload({
+            send: () =>
+              sendMobileChatTurn({
+                transport,
+                threadId: view.thread.id,
+                expectedVersion: view.thread.version,
+                prompt,
+                ...typedClaim,
+                ...(pendingAttachments.length > 0
+                  ? { attachmentIds: pendingAttachments.map((item) => item.id) }
+                  : {}),
+                ...((needsChange || valuesChanged) && decoded !== undefined
+                  ? { providerInstanceId: decoded.providerInstanceId, modelId: decoded.modelId }
+                  : {}),
+                ...(settingsToSend !== undefined && decoded !== undefined
+                  ? { modelOptionValues: settingsToSend }
+                  : {}),
+                ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+              }),
+            onSent: () => {
+              if (!guard.isSelected(identity)) return;
+              setPrompt("");
+              setToolsChanged(false);
+              attachments.sent();
+              // The host has the choice now; from here its values are the thread's.
+              setChosenValues(undefined);
+            },
+            reload: () => loadMobileChatThread(transport, view.thread.id),
+          });
+        } catch (cause) {
+          if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
+            setToolsChanged(true);
+            return undefined;
+          }
+          throw cause;
+        }
+      },
       onDone: (next) => {
         // The sent turn stays on screen until the reload shows it.
         if (next !== undefined) setLoaded(next);
@@ -300,6 +317,8 @@ export function useChatThread(
     view,
     activeAttempt,
     retryableAttempt,
+    usageLimitedAttempt,
+    toolsChanged,
     pendingPrompt,
     pendingFailure,
     pendingAttachments,
@@ -313,6 +332,7 @@ export function useChatThread(
     attach: attachments.attach,
     pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
+    removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
     send,
     stop,

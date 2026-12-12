@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
+  loadMobileChatCitedFilePreview,
   loadMobileCitedFilePreview,
   loadMobileCodeFilePreview,
+  loadMobileSentAttachmentPreview,
   loadMobileThreadImageArtifactBytes,
+  loadMobileWorkCitedFilePreview,
 } from "./mobileFilePreviewClient";
 
 const CODE_THREAD_ID = "11111111-1111-4111-8111-111111111111";
@@ -274,6 +277,128 @@ describe("opening a file a Code reply cites", () => {
       status: "ready-bytes",
       fileName: "diagram.png",
       mediaType: "image/png",
+    });
+  });
+
+  it("opens cited files from Work and Chat replies through their mode routes", async () => {
+    const notesBytes = new TextEncoder().encode("# Notes\n");
+    const digest = Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", notesBytes)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (req) => {
+      if (req.path === "/api/work/files/cited") {
+        return Response.json({
+          kind: "work-cited-file-result",
+          result: {
+            status: "host-file",
+            path: "/Users/me/notes.md",
+            content: { contentId: CONTENT_ID, byteLength: notesBytes.byteLength, digest },
+          },
+        });
+      }
+      if (req.path === `/api/work/files/cited-content/${CONTENT_ID}`) {
+        return new Response(notesBytes, {
+          headers: {
+            "x-octant-content-length": String(notesBytes.byteLength),
+            "x-octant-content-digest": digest,
+          },
+        });
+      }
+      if (req.path === "/api/chat/cited-file") {
+        return Response.json({
+          kind: "chat-cited-file-result",
+          result: {
+            status: "host-file",
+            path: "/Users/me/summary.txt",
+            content: { contentId: CONTENT_ID, byteLength: notesBytes.byteLength, digest },
+          },
+        });
+      }
+      if (req.path === `/api/chat/cited-file/content/${CONTENT_ID}`) {
+        return new Response(notesBytes, {
+          headers: {
+            "x-octant-content-length": String(notesBytes.byteLength),
+            "x-octant-content-digest": digest,
+          },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const workResult = await loadMobileWorkCitedFilePreview({
+      transport: { hostId: "h1", authenticatedFetch },
+      projectId: CHECKOUT_ID,
+      threadId: CODE_THREAD_ID,
+      path: "/Users/me/notes.md",
+    });
+    expect(workResult).toMatchObject({ status: "ready-bytes", fileName: "notes.md" });
+
+    const chatResult = await loadMobileChatCitedFilePreview({
+      transport: { hostId: "h1", authenticatedFetch },
+      threadId: CODE_THREAD_ID,
+      path: "/Users/me/summary.txt",
+    });
+    expect(chatResult).toMatchObject({ status: "ready-bytes", fileName: "summary.txt" });
+  });
+
+  it("downloads sent Chat and Work non-image attachments and explains Code attachments honestly", async () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const calls: Array<{ readonly path: string; readonly query?: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "h1",
+      authenticatedFetch: async (req) => {
+        calls.push({ path: req.path, ...(req.query === undefined ? {} : { query: req.query }) });
+        return new Response(pdfBytes, {
+          status: 200,
+          headers: { "content-type": "application/pdf" },
+        });
+      },
+    };
+
+    const chatPdf = await loadMobileSentAttachmentPreview({
+      transport,
+      mode: "chat",
+      threadId: CODE_THREAD_ID,
+      attachmentId: FILE_ID,
+      displayName: "spec.pdf",
+      mediaType: "application/pdf",
+      byteLength: pdfBytes.byteLength,
+      digest: DIGEST,
+    });
+    expect(chatPdf).toMatchObject({
+      status: "ready-bytes",
+      fileName: "spec.pdf",
+      mediaType: "application/pdf",
+    });
+    expect(calls[0]?.path).toBe(`/api/chat/attachments/${FILE_ID}`);
+
+    const workPdf = await loadMobileSentAttachmentPreview({
+      transport,
+      mode: "work",
+      threadId: CODE_THREAD_ID,
+      attachmentId: FILE_ID,
+      displayName: "brief.pdf",
+      mediaType: "application/pdf",
+      byteLength: pdfBytes.byteLength,
+      digest: DIGEST,
+    });
+    expect(workPdf).toMatchObject({ status: "ready-bytes", fileName: "brief.pdf" });
+    expect(calls[1]?.path).toBe("/api/work/attachments/file");
+
+    const codePdf = await loadMobileSentAttachmentPreview({
+      transport,
+      mode: "code",
+      threadId: CODE_THREAD_ID,
+      attachmentId: FILE_ID,
+      displayName: "trace.pdf",
+      mediaType: "application/pdf",
+      byteLength: pdfBytes.byteLength,
+      digest: DIGEST,
+    });
+    expect(codePdf).toMatchObject({
+      status: "unavailable",
+      message: expect.stringContaining("computer"),
     });
   });
 });

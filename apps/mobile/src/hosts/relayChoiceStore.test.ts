@@ -19,4 +19,29 @@ describe("the phone's relay choices", () => {
     expect(await choices.read(forgotten)).toBeUndefined();
     expect(await choices.read(other)).toEqual({ enabled: false, address });
   });
+
+  it("keeps prior relay addresses as ordered standby fallbacks when the primary relay changes", async () => {
+    const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
+    const origin = "https://100.101.102.105:8443";
+    const first = decodeRelayAddress({
+      hubMemberId: "11111111-1111-4111-8111-111111111111",
+      relayUrl: "wss://hub-a.example.com/relay/v1",
+    });
+    const second = decodeRelayAddress({
+      hubMemberId: "22222222-2222-4222-8222-222222222222",
+      relayUrl: "wss://hub-b.example.com/relay/v1",
+    });
+    await choices.setEnabled(origin, true);
+    await choices.rememberAddress(origin, first);
+    await choices.rememberAddress(origin, second);
+
+    expect(await choices.read(origin)).toEqual({
+      enabled: true,
+      address: second,
+      fallbacks: [first],
+    });
+
+    await choices.rememberAddress(origin, undefined);
+    expect(await choices.read(origin)).toEqual({ enabled: true });
+  });
 });

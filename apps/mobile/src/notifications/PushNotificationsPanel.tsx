@@ -44,7 +44,15 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const [hostStatus, setHostStatus] = useState<MobilePushStatusResult | undefined>();
   // Present once notifications are registered for this computer; undefined while off.
   const [registered, setRegistered] = useState<
-    { readonly newDevices: boolean; readonly threadTitles: boolean } | undefined
+    | {
+        readonly newDevices: boolean;
+        readonly threadTitles: boolean;
+        readonly approvalNeeded: boolean;
+        readonly waiting: boolean;
+        readonly failure: boolean;
+        readonly completion: boolean;
+      }
+    | undefined
   >();
   const livePrefsStore = props.liveStatusPreferences ?? mobileLiveStatusPreferences();
   const [livePrefs, setLivePrefs] = useState<HostLiveStatusPreference>({
@@ -65,6 +73,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           : {
               newDevices: record.newDevices !== false,
               threadTitles: record.threadTitles === true,
+              approvalNeeded: record.approvalNeeded !== false,
+              waiting: record.waiting !== false,
+              failure: record.failure !== false,
+              completion: record.completion !== false,
             },
       );
     });
@@ -193,7 +205,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   };
 
   const updatePreference = async (
-    patch: { readonly newDevices?: boolean; readonly threadTitles?: boolean },
+    patch: {
+      readonly newDevices?: boolean;
+      readonly threadTitles?: boolean;
+      readonly approvalNeeded?: boolean;
+      readonly waiting?: boolean;
+      readonly failure?: boolean;
+      readonly completion?: boolean;
+    },
     onText: string,
     offText: string,
     enabledValue: boolean,
@@ -428,27 +447,109 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         </>
       )}
       {registered === undefined || !props.permission.available ? null : (
-        <View style={styles.row} testID="mobile-push-new-devices">
-          <View style={styles.rowText}>
-            <Text style={styles.rowLabel}>New devices</Text>
-            <Text style={styles.help}>
-              Hear when a device joins this computer's hub or pairs with it, with its name.
-            </Text>
+        <>
+          <View style={styles.row} testID="mobile-push-kind-approval">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Approval needed</Text>
+              <Text style={styles.help}>
+                Alert when an agent asks permission for a tool, browser, or terminal action.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Approval needed"
+              disabled={busy}
+              onValueChange={(value) =>
+                void updatePreference(
+                  { approvalNeeded: value },
+                  "Approval alerts are on for this computer.",
+                  "Approval alerts are off for this computer.",
+                  value,
+                )
+              }
+              value={registered.approvalNeeded}
+            />
           </View>
-          <Switch
-            accessibilityLabel="New devices"
-            disabled={busy}
-            onValueChange={(value) =>
-              void updatePreference(
-                { newDevices: value },
-                "This phone will hear when a new device joins or pairs.",
-                "This phone will no longer hear about new devices from this computer.",
-                value,
-              )
-            }
-            value={registered.newDevices}
-          />
-        </View>
+          <View style={styles.row} testID="mobile-push-kind-waiting">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Waiting for you</Text>
+              <Text style={styles.help}>
+                Alert when a thread asks a question or needs a secret to continue.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Waiting for you"
+              disabled={busy}
+              onValueChange={(value) =>
+                void updatePreference(
+                  { waiting: value },
+                  "Waiting alerts are on for this computer.",
+                  "Waiting alerts are off for this computer.",
+                  value,
+                )
+              }
+              value={registered.waiting}
+            />
+          </View>
+          <View style={styles.row} testID="mobile-push-kind-failure">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Thread failed</Text>
+              <Text style={styles.help}>Alert when a running turn fails or is interrupted.</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Thread failed"
+              disabled={busy}
+              onValueChange={(value) =>
+                void updatePreference(
+                  { failure: value },
+                  "Failure alerts are on for this computer.",
+                  "Failure alerts are off for this computer.",
+                  value,
+                )
+              }
+              value={registered.failure}
+            />
+          </View>
+          <View style={styles.row} testID="mobile-push-kind-completion">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Thread completed</Text>
+              <Text style={styles.help}>Alert when a background turn finishes.</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Thread completed"
+              disabled={busy}
+              onValueChange={(value) =>
+                void updatePreference(
+                  { completion: value },
+                  "Completion alerts are on for this computer.",
+                  "Completion alerts are off for this computer.",
+                  value,
+                )
+              }
+              value={registered.completion}
+            />
+          </View>
+          <View style={styles.row} testID="mobile-push-new-devices">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>New devices</Text>
+              <Text style={styles.help}>
+                Hear when a device joins this computer's hub or pairs with it, with its name.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="New devices"
+              disabled={busy}
+              onValueChange={(value) =>
+                void updatePreference(
+                  { newDevices: value },
+                  "This phone will hear when a new device joins or pairs.",
+                  "This phone will no longer hear about new devices from this computer.",
+                  value,
+                )
+              }
+              value={registered.newDevices}
+            />
+          </View>
+        </>
       )}
       {props.transport !== undefined ? (
         <Pressable

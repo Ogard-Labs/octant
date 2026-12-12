@@ -76,6 +76,14 @@ describe("mobile theme resolution", () => {
         contrastRatio(colors.accentForeground, colors.accent),
         `accentForeground ${colors.accentForeground} on accent ${colors.accent}`,
       ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.proceedLabel, colors.proceedFill),
+        `proceedLabel ${colors.proceedLabel} on proceedFill ${colors.proceedFill}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.textPrimary, colors.instrumentWell),
+        `textPrimary ${colors.textPrimary} on instrumentWell ${colors.instrumentWell}`,
+      ).toBeGreaterThanOrEqual(4.5);
       for (const fill of [
         colors.danger,
         colors.success,
@@ -93,6 +101,26 @@ describe("mobile theme resolution", () => {
           `statusForeground ${colors.statusForeground} on ${fill}`,
         ).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it("keeps Mono accent style readable on every ground and solid fill in both schemes", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const mono = colorsForScheme(scheme, "mono");
+      const colour = colorsForScheme(scheme, "colour");
+      expect(mono.primary).not.toBe(colour.primary);
+      for (const fill of [
+        mono.canvas,
+        mono.background,
+        mono.surfaceSolid,
+        mono.surfaceElevatedSolid,
+        mono.control,
+      ]) {
+        expect(contrastRatio(mono.accent, fill)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastRatio(mono.sendLabel, mono.send)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(mono.accentForeground, mono.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(mono.statusForeground, mono.warning)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MOBILE_REWIND_NO_FILES_IN_THIS_MODE,
+  buildMobileCodeRewindCommand,
   composerAfterRewind,
   forkMobileChatThread,
   forkMobileCodeThread,
@@ -15,7 +16,13 @@ import {
   type MobileRewindScope,
   type MobileTurnTargets,
 } from "@octant/client-runtime";
-import type { ChatThreadView, CodeThread, WorkThread } from "@octant/contracts";
+import type {
+  ChatThreadView,
+  CodeOperationCommand,
+  CodeThread,
+  WorkThread,
+} from "@octant/contracts";
+import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { MOBILE_COPY } from "../../copy";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import type { RewindSheetProps } from "../../ui/RewindSheet";
@@ -52,6 +59,13 @@ export interface ThreadTurnActionsInput {
   readonly chatThread: ChatThreadView["thread"] | undefined;
   readonly workThread: WorkThread | undefined;
   readonly codeThread: CodeThread | undefined;
+  /**
+   * Confirms a Code operation (such as an in-place file rewind below Full
+   * access) on this phone. Absent on Read only and hub-introduced sessions.
+   */
+  readonly confirmCodeOperation?:
+    | ((command: CodeOperationCommand) => Promise<string | undefined>)
+    | undefined;
 }
 
 /**
@@ -147,7 +161,9 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       });
       return;
     }
-    const offer = mobileCodeRewindFilesOffer(input.codeThread.executionPolicy);
+    const offer = mobileCodeRewindFilesOffer(input.codeThread.executionPolicy, {
+      canConfirmOnPhone: input.confirmCodeOperation !== undefined,
+    });
     if (offer.kind === "conversation-only") {
       setOpen({
         ...base,
@@ -223,12 +239,25 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         return { notice: MOBILE_COPY.rewindDone, prompt: rewound.prompt };
       }
       if (mode === "code" && input.codeThread !== undefined) {
-        const rewound = await rewindMobileCodeThread(transport, {
+        const command = buildMobileCodeRewindCommand({
           threadId: input.codeThread.id,
           checkoutId: input.codeThread.checkoutId,
           fromOperationId: current.fromId,
           scope,
         });
+        if (
+          scope !== "conversation" &&
+          decidesCodeEffectsByApproval(input.codeThread.executionPolicy)
+        ) {
+          if (input.confirmCodeOperation === undefined) {
+            throw new Error("Putting files back needs confirmation on a directly paired device.");
+          }
+          const approved = await input.confirmCodeOperation(command);
+          if (approved === undefined) {
+            return { cancelled: true as const };
+          }
+        }
+        const rewound = await rewindMobileCodeThread(transport, { command });
         return {
           notice:
             rewound.scope === "files"
@@ -252,6 +281,10 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       });
       // The host may have moved on; read it again so the next try names real turns.
       void input.refresh();
+      return;
+    }
+    if ("cancelled" in result.value) {
+      setOpen({ ...current, busy: false, message: "Nothing was rewound." });
       return;
     }
     setOpen(undefined);

@@ -49,6 +49,10 @@ async function registerWithComputer(input: {
   readonly newDevices: boolean;
   /** Whether thread and project names may appear on the lock screen. Off by default. */
   readonly threadTitles: boolean;
+  readonly approvalNeeded: boolean;
+  readonly waiting: boolean;
+  readonly failure: boolean;
+  readonly completion: boolean;
 }): Promise<EnablePhoneNotificationsResult> {
   if (input.isCancelled()) return { status: "cancelled" };
   const hostStatus = await readMobilePushStatus(input.transport);
@@ -92,10 +96,10 @@ async function registerWithComputer(input: {
     platform: input.permission.platform,
     token: input.token,
     preferences: {
-      approvalNeeded: true,
-      waiting: true,
-      failure: true,
-      completion: true,
+      approvalNeeded: input.approvalNeeded,
+      waiting: input.waiting,
+      failure: input.failure,
+      completion: input.completion,
       threadTitles: input.threadTitles,
       ...(input.newDevices ? {} : { newDevices: false }),
     },
@@ -107,6 +111,10 @@ async function registerWithComputer(input: {
     tokenDigest: await digestPlatformToken(input.token),
     ...(input.newDevices ? {} : { newDevices: false as const }),
     ...(input.threadTitles ? { threadTitles: true as const } : {}),
+    ...(input.approvalNeeded ? {} : { approvalNeeded: false as const }),
+    ...(input.waiting ? {} : { waiting: false as const }),
+    ...(input.failure ? {} : { failure: false as const }),
+    ...(input.completion ? {} : { completion: false as const }),
   });
   return { status: "registered" };
 }
@@ -132,6 +140,10 @@ export async function enablePhoneNotifications(input: {
    * keeps the prior choice, or stays off (off by default).
    */
   readonly threadTitles?: boolean;
+  readonly approvalNeeded?: boolean;
+  readonly waiting?: boolean;
+  readonly failure?: boolean;
+  readonly completion?: boolean;
 }): Promise<EnablePhoneNotificationsResult> {
   if (!input.permission.available) return { status: "refused", reason: "unavailable" };
   if (input.deviceId === undefined) return { status: "refused", reason: "no-device-identity" };
@@ -148,10 +160,18 @@ export async function enablePhoneNotifications(input: {
   );
   const newDevices = input.newDevices ?? earlier?.newDevices !== false;
   const threadTitles = input.threadTitles ?? earlier?.threadTitles === true;
+  const approvalNeeded = input.approvalNeeded ?? earlier?.approvalNeeded !== false;
+  const waiting = input.waiting ?? earlier?.waiting !== false;
+  const failure = input.failure ?? earlier?.failure !== false;
+  const completion = input.completion ?? earlier?.completion !== false;
   return input.book.lifecycle.run(input.transport.hostId, (isCancelled) =>
     registerWithComputer({
       newDevices,
       threadTitles,
+      approvalNeeded,
+      waiting,
+      failure,
+      completion,
       transport: input.transport,
       deviceId,
       permission: input.permission,
@@ -251,6 +271,10 @@ export async function rotatePhoneNotifications(input: {
           const result = await registerWithComputer({
             newDevices: record.newDevices !== false,
             threadTitles: record.threadTitles === true,
+            approvalNeeded: record.approvalNeeded !== false,
+            waiting: record.waiting !== false,
+            failure: record.failure !== false,
+            completion: record.completion !== false,
             transport,
             deviceId: record.deviceId,
             permission: input.permission,

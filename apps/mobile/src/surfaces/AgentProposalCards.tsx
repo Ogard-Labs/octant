@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileMemoryProposal,
@@ -13,14 +13,15 @@ import {
 import type { ProjectMemoryProposal } from "@octant/contracts";
 import type { AutomationRunLevel, RoutineAgentRequest } from "@octant/contracts/automation";
 import { routineScheduleLabel } from "@octant/domain";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource, type PolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 export interface AgentProposalCardProps {
@@ -50,12 +51,13 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
   // A waiting proposal holds the turn's tool call, so it is read often while
   // the phone is in front of someone.
   const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
-  const pending = resource.value?.[0];
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileMemoryProposal({ transport, proposalId, decision }),
   );
-  const showCard = pending !== undefined && answer.answeredId !== String(pending.proposalId);
-  if (!showCard) {
+  const pendingList = (resource.value ?? []).filter(
+    (item) => answer.answeredId !== String(item.proposalId),
+  );
+  if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
         message={answer.failure}
@@ -64,7 +66,6 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
       />
     );
   }
-  const { change } = pending;
   return (
     <>
       {answer.failure === undefined ? null : (
@@ -74,26 +75,34 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
           testID="mobile-memory-proposal-failed"
         />
       )}
-      <ProposalFrame
-        allowLabel={change.kind === "retract" ? "Retract" : "Save to memory"}
-        answer={answer}
-        denyLabel="Decline"
-        detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
-        onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
-        props={props}
-        stale={resource.error !== undefined}
-        summary={memorySummary(change)}
-        testID="mobile-memory-proposal"
-      >
-        {change.kind === "supersede" ? (
-          <ProposalText>Replaces: {change.previousContent}</ProposalText>
-        ) : null}
-        {change.kind === "retract" ? <ProposalText>Reason: {change.reason}</ProposalText> : null}
-        <ProposalText strong>{change.content}</ProposalText>
-        {pending.outsideContent === undefined ? null : (
-          <OutsideContentNote outsideContent={pending.outsideContent} />
-        )}
-      </ProposalFrame>
+      {pendingList.map((pending) => {
+        const { change } = pending;
+        return (
+          <ProposalFrame
+            key={String(pending.proposalId)}
+            allowLabel={change.kind === "retract" ? "Retract" : "Save to memory"}
+            answer={answer}
+            denyLabel="Decline"
+            detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
+            onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
+            props={props}
+            stale={resource.error !== undefined}
+            summary={memorySummary(change)}
+            testID="mobile-memory-proposal"
+          >
+            {change.kind === "supersede" ? (
+              <ProposalText>Replaces: {change.previousContent}</ProposalText>
+            ) : null}
+            {change.kind === "retract" ? (
+              <ProposalText>Reason: {change.reason}</ProposalText>
+            ) : null}
+            <ProposalText strong>{change.content}</ProposalText>
+            {pending.outsideContent === undefined ? null : (
+              <OutsideContentNote outsideContent={pending.outsideContent} />
+            )}
+          </ProposalFrame>
+        );
+      })}
     </>
   );
 }
@@ -110,12 +119,13 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
     [transport, threadId],
   );
   const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
-  const pending = resource.value?.[0];
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileRoutineProposal({ transport, proposalId, decision }),
   );
-  const showCard = pending !== undefined && answer.answeredId !== String(pending.proposalId);
-  if (!showCard) {
+  const pendingList = (resource.value ?? []).filter(
+    (item) => answer.answeredId !== String(item.proposalId),
+  );
+  if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
         message={answer.failure}
@@ -124,7 +134,6 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
       />
     );
   }
-  const words = routineWords(pending);
   return (
     <>
       {answer.failure === undefined ? null : (
@@ -134,20 +143,26 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
           testID="mobile-routine-proposal-failed"
         />
       )}
-      <ProposalFrame
-        allowLabel={words.allowLabel}
-        answer={answer}
-        denyLabel={words.denyLabel}
-        detail={words.detail}
-        onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
-        props={props}
-        stale={resource.error !== undefined}
-        summary={words.summary}
-        testID="mobile-routine-proposal"
-      >
-        <ProposalText strong>{pending.displayName}</ProposalText>
-        {words.body === undefined ? null : <ProposalText>{words.body}</ProposalText>}
-      </ProposalFrame>
+      {pendingList.map((pending) => {
+        const words = routineWords(pending);
+        return (
+          <ProposalFrame
+            key={String(pending.proposalId)}
+            allowLabel={words.allowLabel}
+            answer={answer}
+            denyLabel={words.denyLabel}
+            detail={words.detail}
+            onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
+            props={props}
+            stale={resource.error !== undefined}
+            summary={words.summary}
+            testID="mobile-routine-proposal"
+          >
+            <ProposalText strong>{pending.displayName}</ProposalText>
+            {words.body === undefined ? null : <ProposalText>{words.body}</ProposalText>}
+          </ProposalFrame>
+        );
+      })}
     </>
   );
 }
@@ -236,8 +251,11 @@ function ProposalFrame(props: {
   const caption = { ...mobileTypography.caption, color: colors.textSecondary };
   return (
     <AskSlot>
-      <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
-        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{props.summary}</Text>
+      <AskCard testID={props.testID}>
+        <AskCardHead kind="proposal" />
+        <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
+          {props.summary}
+        </Text>
         {props.children}
         {props.detail === undefined ? null : <Text style={caption}>{props.detail}</Text>}
         {props.props.actsAsHostPerson ? (
@@ -256,7 +274,7 @@ function ProposalFrame(props: {
             {props.stale ? MOBILE_COPY.approvalReconnecting : props.answer.note}
           </Text>
         ) : null}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
@@ -269,7 +287,7 @@ function ProposalFailureNote(props: {
 }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
+    <AskCard testID={props.testID}>
       <Text
         accessibilityLiveRegion="polite"
         style={[mobileTypography.body, { color: colors.textPrimary }]}
@@ -287,7 +305,7 @@ function ProposalFailureNote(props: {
           {MOBILE_COPY.proposalFailureDismiss}
         </Text>
       </Pressable>
-    </View>
+    </AskCard>
   );
 }
 
@@ -325,7 +343,9 @@ function routineWords(request: RoutineAgentRequest): {
 } {
   if ("kind" in request) {
     if (request.kind === "routine-finish-wait-proposal") {
-      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}`;
+      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}${
+        request.targetMemberId === undefined ? "" : " on another computer"
+      }`;
       const conditionText = request.condition === "done" ? "is marked done" : "finishes its turn";
       const effectText =
         request.action === "same-thread"
@@ -389,14 +409,24 @@ function routineWords(request: RoutineAgentRequest): {
         : inThisThread
           ? ", at this thread's level when it runs"
           : ", asking first";
+  const playbookClause =
+    request.playbookName === undefined
+      ? ""
+      : ` Each run first starts the playbook ${request.playbookName}.`;
+  const missedClause =
+    request.missedRunPolicy === "skip"
+      ? " Missed runs are skipped."
+      : request.missedRunPolicy === "run-once"
+        ? " Runs once if missed while asleep."
+        : "";
   return {
     summary: followUp ? "Schedule a follow-up here?" : "Create this automation?",
     body: request.taskPrompt,
     detail: followUp
-      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.`
+      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.${playbookClause}${missedClause}`
       : inThisThread
-        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.`
-        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.`,
+        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${playbookClause}${missedClause}`
+        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.${playbookClause}${missedClause}`,
     allowLabel: followUp ? "Schedule follow-up" : "Create automation",
     denyLabel: "Decline",
   };
@@ -436,13 +466,5 @@ function resolvedTimeZone(timeZone: string | undefined): string {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   quiet: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

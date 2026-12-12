@@ -7,6 +7,7 @@ import { ThemeProvider } from "../../design-system/theme";
 import { ThreadMoveRequestCards } from "./ThreadMoveRequestCards";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-haptics", () => ({}));

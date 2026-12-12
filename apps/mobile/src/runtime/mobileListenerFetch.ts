@@ -3,7 +3,7 @@ import {
   createHostRouteMemory,
   createRelayAwayMemory,
   createRouteFallbackFetch,
-  relayRouteFor,
+  relayRoutesFor,
   type HostRouteMemory,
   type ListenerOriginTrust,
   type ListenerRelayRoute,
@@ -127,9 +127,9 @@ export function createMobileListenerFetch(input: {
       directFor,
       memory: routeMemoryFor(origin),
       away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, choice])),
-      relayed: () => {
-        if (relay === undefined) return undefined;
-        const route = relayRouteFor({
+      relayedCandidates: () => {
+        if (relay === undefined) return [];
+        const routes = relayRoutesFor({
           choice,
           signer: {
             targetMemberId: String(record.hostId),
@@ -140,15 +140,18 @@ export function createMobileListenerFetch(input: {
             },
           },
         });
-        if (route === undefined) return undefined;
-        const relayed = relay.transport({
-          origin,
-          trust,
-          hostId: String(record.hostId),
-          onTrust,
-          route,
-        });
-        return relayed.status === "available" ? relayed.fetch : undefined;
+        const fetches: Array<typeof globalThis.fetch> = [];
+        for (const route of routes) {
+          const relayed = relay.transport({
+            origin,
+            trust,
+            hostId: String(record.hostId),
+            onTrust,
+            route,
+          });
+          if (relayed.status === "available") fetches.push(relayed.fetch);
+        }
+        return fetches;
       },
     })(request, init);
   };

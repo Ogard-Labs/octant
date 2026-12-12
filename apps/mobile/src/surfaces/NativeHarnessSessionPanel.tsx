@@ -31,6 +31,8 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
+import { AskSlot } from "./AskSlot";
 import {
   QuestionnaireCard,
   questionCardAnswerText,
@@ -210,18 +212,23 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
   const lastRoute = sessionView?.routes.at(-1);
   const lastIntervention = sessionView?.interventions.at(-1);
 
-  return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-native-harness">
+  const hasPendingAsk = approvals.length > 0 || questions.length > 0;
+  const card = (
+    <AskCard testID="mobile-native-harness">
       {sessionView === undefined ? (
-        <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
-          Child requests
-        </Text>
+        <AskCardHead
+          kind={approvals.length > 0 ? "permission" : "question"}
+          label="Child requests"
+        />
       ) : (
         <>
           <View style={styles.row}>
-            <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
-              Native harness
-            </Text>
+            <AskCardHead
+              kind={
+                approvals.length > 0 ? "permission" : questions.length > 0 ? "question" : "proposal"
+              }
+              label="Native harness"
+            />
             <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
               {nativeHarnessStatusLabel(sessionView.session.status)}
             </Text>
@@ -241,6 +248,9 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
                         : "pause-native-harness-session",
                       sessionId: String(sessionView.session.id),
                       expectedVersion: sessionView.session.version,
+                      ...(sessionView.session.status === "recovery-required"
+                        ? { continueInterrupted: true }
+                        : {}),
                     });
                     return result.ok ? undefined : (result.message ?? "The host refused that.");
                   });
@@ -306,9 +316,10 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
               {pendingApproval.source.targetFolder ?? "No folder reported"}
             </Text>
           )}
-          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-            {pendingApproval.toolName} · {pendingApproval.summary.replace(/^[a-z-]+: /, "")}
-          </Text>
+          <AskWell
+            copyable
+            value={`${pendingApproval.toolName} · ${pendingApproval.summary.replace(/^[a-z-]+: /, "")}`}
+          />
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {pendingApproval.source === undefined
               ? MOBILE_COPY.approvalAskedPlain
@@ -461,7 +472,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
           )}
           {props.watchingOnly === true || preview === undefined ? null : (
             <View style={styles.preview} testID="mobile-native-harness-preview">
-              <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
+              <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
                 {preview.suggestion.title}
               </Text>
               <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
@@ -505,10 +516,16 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
                           : `Created "${created.title}". The prompt is on your clipboard; paste it there.`;
                     });
                   }}
-                  style={[styles.button, { backgroundColor: colors.send }]}
+                  style={[styles.button, { backgroundColor: colors.proceedFill }]}
                   testID="mobile-native-harness-confirm"
                 >
-                  <Text style={[mobileTypography.section, { color: colors.sendLabel }]}>
+                  <Text
+                    style={[
+                      mobileTypography.detail,
+                      styles.confirmLabel,
+                      { color: colors.proceedLabel },
+                    ]}
+                  >
                     Confirm
                   </Text>
                 </Pressable>
@@ -516,9 +533,9 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
                   accessibilityRole="button"
                   hitSlop={8}
                   onPress={() => setPreview(undefined)}
-                  style={styles.button}
+                  style={[styles.button, { borderColor: colors.hairlineStrong, borderWidth: 1 }]}
                 >
-                  <Text style={[mobileTypography.section, { color: colors.textSecondary }]}>
+                  <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
                     Cancel
                   </Text>
                 </Pressable>
@@ -538,19 +555,12 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
       {note === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
       )}
-    </View>
+    </AskCard>
   );
+  return hasPendingAsk ? <AskSlot>{card}</AskSlot> : card;
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -570,7 +580,12 @@ const styles = StyleSheet.create({
   button: {
     paddingHorizontal: mobileSpacing.md,
     paddingVertical: mobileSpacing.xs,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  confirmLabel: {
+    fontWeight: "600",
   },
   question: {
     gap: mobileSpacing.xs,

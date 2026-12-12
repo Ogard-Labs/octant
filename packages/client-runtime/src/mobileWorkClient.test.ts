@@ -1,19 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWorkRequest } from "@octant/contracts";
+import { decodeWorkRequest, decodeWorkThread } from "@octant/contracts";
 import {
   answerMobileWorkQuestion,
-  dismissMobileWorkQuestion,
+  approveMobileWorkCoordinatorProposal,
   createMobileScratchProject,
   createMobileWorkFromPrompt,
   createMobileWorkThread,
+  declineMobileWorkCoordinatorProposal,
+  dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
   fetchMobileWorkProjects,
   listMobileWorkProjects,
   listMobileWorkRequests,
+  loadMobileWorkCoordinatorProposals,
   loadMobileWorkThread,
+  loadMobileWorkTranscript,
   promoteMobileScratchProject,
   resolveMobileWorkApproval,
-  loadMobileWorkTranscript,
   sendMobileWorkTurn,
 } from "./mobileWorkClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -848,5 +851,176 @@ describe("mobile Work questions and refusals", () => {
       message: "The answer contains text that Work cannot deliver.",
     });
     expect(bodies).toEqual([]);
+  });
+});
+
+describe("mobile Work coordinator designation and proposals", () => {
+  const proposalId = "21000000-0000-4000-8000-000000000099";
+
+  it("designates a new Work thread as coordinator before sending its first turn", async () => {
+    const calls: string[] = [];
+    const createdThread = {
+      id: threadId,
+      projectId,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      workingDirectory: ".",
+      title: "Coordinate docs",
+      lifecycle: "active",
+      providerInstanceId,
+      modelId: "model-a",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { method: string; path: string; body?: string }) => {
+        calls.push(`${input.method} ${input.path}`);
+        if (input.method === "GET" && input.path === `/api/work/coordinator/${projectId}`) {
+          return Response.json({
+            designation: { kind: "none", projectId, updatedAt: now },
+            designationVersion: 3,
+            proposals: [],
+          });
+        }
+        if (input.method === "POST" && input.path === "/api/work/threads/commands") {
+          return Response.json({ kind: "thread-created", thread: createdThread });
+        }
+        if (input.method === "POST" && input.path === "/api/work/coordinator/commands") {
+          const body = JSON.parse(String(input.body ?? "{}"));
+          expect(body).toMatchObject({
+            kind: "designate-work-coordinator-thread",
+            projectId,
+            threadId,
+            expectedVersion: 3,
+          });
+          return Response.json({
+            status: "designated",
+            designation: {
+              kind: "designated",
+              projectId,
+              coordinatorThreadId: threadId,
+              designatedAt: now,
+            },
+            designationVersion: 4,
+          });
+        }
+        if (input.method === "POST" && input.path === "/api/work/turns") {
+          const body = JSON.parse(String(input.body ?? "{}"));
+          return Response.json({ kind: "accepted", turn: acceptedTurn(body) });
+        }
+        return Response.json({}, { status: 404 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const row = await createMobileWorkFromPrompt({
+      transport,
+      prompt: "Coordinate docs",
+      projectId,
+      providerInstanceId,
+      modelId: "model-a",
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      coordinator: true,
+    });
+    expect(row.coordinator).toBe(true);
+    expect(calls).toEqual([
+      `GET /api/work/coordinator/${projectId}`,
+      "POST /api/work/threads/commands",
+      "POST /api/work/coordinator/commands",
+      "POST /api/work/turns",
+    ]);
+  });
+
+  it("loads, declines, and approves Work coordinator proposals", async () => {
+    const coordinatorThread = decodeWorkThread({
+      id: threadId,
+      projectId,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      workingDirectory: ".",
+      title: "Coordinator",
+      lifecycle: "active",
+      providerInstanceId,
+      modelId: "model-a",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const pendingEntry = {
+      proposal: {
+        id: proposalId,
+        projectId,
+        coordinatorThreadId: threadId,
+        title: "Write guide",
+        intent: "Write the onboarding guide.",
+        status: "pending",
+        proposedAt: now,
+        workerOptions: { access: "ask-first" },
+      },
+      proposalVersion: 1,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { method: string; path: string; body?: string }) => {
+        if (input.method === "GET" && input.path === `/api/work/coordinator/${projectId}`) {
+          return Response.json({
+            designation: {
+              kind: "designated",
+              projectId,
+              coordinatorThreadId: threadId,
+              designatedAt: now,
+            },
+            designationVersion: 1,
+            proposals: [pendingEntry],
+          });
+        }
+        if (input.method === "POST" && input.path === "/api/work/coordinator/proposals/commands") {
+          const body = JSON.parse(String(input.body ?? "{}"));
+          if (body.kind === "decline-work-coordinator-proposal") {
+            return Response.json({
+              status: "declined",
+              proposal: { ...pendingEntry.proposal, status: "declined", resolvedAt: now },
+            });
+          }
+          return Response.json({
+            status: "confirmed",
+            proposal: {
+              ...pendingEntry.proposal,
+              status: "confirmed",
+              resolvedAt: now,
+              createdThreadId: body.creation.threadId,
+            },
+            creation: {
+              kind: "thread-created",
+              thread: {
+                ...coordinatorThread,
+                id: body.creation.threadId,
+                title: body.creation.title,
+                coordinatorThreadId: threadId,
+              },
+            },
+          });
+        }
+        if (input.method === "POST" && input.path === "/api/work/turns") {
+          const body = JSON.parse(String(input.body ?? "{}"));
+          return Response.json({ kind: "accepted", turn: acceptedTurn(body) });
+        }
+        return Response.json({}, { status: 404 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const proposals = await loadMobileWorkCoordinatorProposals(transport, coordinatorThread);
+    expect(proposals).toHaveLength(1);
+    const first = proposals[0];
+    if (first === undefined) throw new Error("Missing proposal");
+
+    const declined = await declineMobileWorkCoordinatorProposal({ transport, entry: first });
+    expect(declined).toEqual({ status: "declined" });
+
+    const approved = await approveMobileWorkCoordinatorProposal({
+      transport,
+      entry: first,
+      coordinator: coordinatorThread,
+    });
+    expect(approved.status).toBe("approved");
   });
 });

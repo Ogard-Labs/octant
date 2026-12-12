@@ -35,6 +35,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "repositoryBootstrapRoutes.ts":
     "inspects local repos, clones onto this host and issues a one-use binding receipt, and lands explicitly chosen ignored files; journals nothing, and the Project command that spends the receipt names the device",
   "harness/nativeHarnessEgressRoutes.ts": "hands the device to the rules store, which journals it",
+  "hub/hubUsageRoutes.ts":
+    "reads connected hub spokes' provider usage limits; changes and journals nothing",
   "image/imageRoutes.ts": "a paired device can only read its thread's image results",
   "integrationRoutes.ts": "checks local tool integrations on this host; journals nothing",
   "localServerRoutes.ts": "reads server health and starts or stops local servers; journals nothing",

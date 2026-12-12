@@ -47,6 +47,7 @@ import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
 import { ThreadsScreen } from "../inbox/ThreadsScreen";
 import type {
   MobileComputersDeepLinkTarget,
+  MobilePromptLinkTarget,
   MobileQuickActionTarget,
 } from "../notifications/deepLinks";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
@@ -112,6 +113,8 @@ export interface RootNavigatorProps {
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   /** A Home Screen quick action ("New chat" or "Inbox"), handled after unlock. */
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
+  /** An `octant://{chat|work|code}/new?...` prompt link, pre-filling New thread after unlock. */
+  readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;
   readonly onDeepLinkConsumed?: (() => void) | undefined;
   /** Bumped when Android opens bare `octant://share`. */
   readonly pendingShareSignal?: number | undefined;
@@ -1252,6 +1255,7 @@ export function RootNavigator(props: RootNavigatorProps) {
   // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
   const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
+  const [promptLinkStart, setPromptLinkStart] = useState<MobilePromptLinkTarget | undefined>();
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
     id: globalThis.crypto.randomUUID(),
     text: "",
@@ -1328,8 +1332,13 @@ export function RootNavigator(props: RootNavigatorProps) {
     transports,
   });
 
-  const { pendingDeepLinkRow, pendingComputersLink, pendingQuickAction, onDeepLinkConsumed } =
-    props;
+  const {
+    pendingDeepLinkRow,
+    pendingComputersLink,
+    pendingQuickAction,
+    pendingPromptLink,
+    onDeepLinkConsumed,
+  } = props;
   useEffect(() => {
     // On a cold open the paired list is still being read; deciding now would
     // call every computer unpaired.
@@ -1410,6 +1419,12 @@ export function RootNavigator(props: RootNavigatorProps) {
     }
     onDeepLinkConsumed?.();
   }, [navigation, onDeepLinkConsumed, pendingQuickAction, ready, selectPadPlace, wide]);
+
+  useEffect(() => {
+    if (pendingPromptLink === undefined || !ready) return;
+    setPromptLinkStart(pendingPromptLink);
+    onDeepLinkConsumed?.();
+  }, [onDeepLinkConsumed, pendingPromptLink, ready]);
 
   const shell = useMemo<Shell>(
     () => ({
@@ -1493,6 +1508,8 @@ export function RootNavigator(props: RootNavigatorProps) {
                 }}
                 onTodoLinked={recordTodoLink}
                 onTodoStartOpened={() => setTodoStart(undefined)}
+                onPromptLinkOpened={() => setPromptLinkStart(undefined)}
+                promptLinkStart={promptLinkStart}
                 quickActionNewChatKey={quickActionNewChatKey}
                 todoStart={todoStart}
               >

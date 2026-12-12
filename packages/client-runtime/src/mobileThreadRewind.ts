@@ -63,19 +63,21 @@ export const MOBILE_REWIND_NO_FILES_IN_THIS_MODE =
   "This thread keeps no file checkpoints, so only the conversation goes back.";
 
 /**
- * Whether the phone offers the files part of a Code rewind. The host asks an
- * approval for a restore under Ask first and Auto-accept edits, and takes
- * approvals only at a window on the computer, so a phone's restore there would
- * only wait. Under Full access the host asks nothing and allows it; the host
- * still decides, and its refusal is shown as it is.
+ * Whether the phone offers the files part of a Code rewind. Under Ask first and
+ * Auto-accept edits, a phone its person paired at Full or Approve and steer
+ * confirms the in-place restore on its own screen via the paired operation
+ * approval flow; Read only and hub-introduced sessions stay conversation-only.
+ * Under Full access the host asks nothing and allows it; the host still
+ * decides, and its refusal is shown as it is.
  */
 export function mobileCodeRewindFilesOffer(
   policy: CodeThread["executionPolicy"],
+  options?: { readonly canConfirmOnPhone?: boolean },
 ): { readonly kind: "offered" } | { readonly kind: "conversation-only"; readonly reason: string } {
   if (policy === "plan") {
     return { kind: "conversation-only", reason: MOBILE_REWIND_FILES_UNAVAILABLE.plan };
   }
-  if (decidesCodeEffectsByApproval(policy)) {
+  if (decidesCodeEffectsByApproval(policy) && options?.canConfirmOnPhone !== true) {
     return { kind: "conversation-only", reason: MOBILE_REWIND_FILES_NEED_COMPUTER };
   }
   return { kind: "offered" };
@@ -478,12 +480,16 @@ export async function previewMobileCodeRewind(
   };
 }
 
-/** Rewinds a Code thread in place. The host puts files back first, if asked. */
-export async function rewindMobileCodeThread(
-  transport: MobileRemoteTransport,
+export type MobileCodeRewindCommand = Extract<
+  CodeOperationCommand,
+  { readonly kind: "rewind-code-thread" }
+>;
+
+/** Builds one rewind command so a phone confirmation binds to the exact operation sent. */
+export function buildMobileCodeRewindCommand(
   scope: CodeScope & { readonly fromOperationId: string; readonly scope: MobileRewindScope },
-): Promise<Extract<CodeOperationResult, { kind: "thread-rewound" }>> {
-  const result = await executeMobileCodeOperation(transport, {
+): MobileCodeRewindCommand {
+  return {
     kind: "rewind-code-thread",
     operationId: globalThis.crypto.randomUUID() as CodeOperationCommand["operationId"],
     threadId: scope.threadId,
@@ -492,7 +498,30 @@ export async function rewindMobileCodeThread(
     scope: scope.scope,
     filesOperationId: globalThis.crypto.randomUUID() as never,
     gitOperationId: globalThis.crypto.randomUUID() as never,
-  });
+  };
+}
+
+/** Rewinds a Code thread in place. The host puts files back first, if asked. */
+export async function rewindMobileCodeThread(
+  transport: MobileRemoteTransport,
+  scope:
+    | (CodeScope & {
+        readonly fromOperationId: string;
+        readonly scope: MobileRewindScope;
+        readonly command?: MobileCodeRewindCommand;
+      })
+    | { readonly command: MobileCodeRewindCommand },
+): Promise<Extract<CodeOperationResult, { kind: "thread-rewound" }>> {
+  const command =
+    "command" in scope && scope.command !== undefined
+      ? scope.command
+      : buildMobileCodeRewindCommand(
+          scope as CodeScope & {
+            readonly fromOperationId: string;
+            readonly scope: MobileRewindScope;
+          },
+        );
+  const result = await executeMobileCodeOperation(transport, command);
   if (result.kind !== "thread-rewound") {
     throw new MobileInboxFailure(
       "unavailable",

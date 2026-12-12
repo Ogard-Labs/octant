@@ -1,0 +1,288 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { radii, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
+import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { Icon } from "../ui/Icon";
+import type { MobileIconName } from "../ui/symbols";
+import { Text } from "../ui/Text";
+
+export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
+
+const ASK_KIND_ICON: Readonly<Record<AskKind, MobileIconName>> = {
+  permission: "shield-checkmark-outline",
+  question: "help-circle-outline",
+  input: "key-outline",
+  "sign-in": "lock-closed-outline",
+  proposal: "sparkles-outline",
+};
+
+const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
+  permission: MOBILE_COPY.askKindPermission,
+  question: MOBILE_COPY.askKindQuestion,
+  input: MOBILE_COPY.askKindInput,
+  "sign-in": MOBILE_COPY.askKindSignIn,
+  proposal: MOBILE_COPY.askKindProposal,
+};
+
+/**
+ * Shared container for cards that ask above the composer
+ * (`DESIGN.md#cards-above-the-composer`): elevated solid fill, crisp strong
+ * hairline, `radii.md`, and the subtle grounding shadow matching the composer.
+ * Never carries a coloured rail, tinted kind badge, or banded footer.
+ */
+export function AskCard(props: {
+  readonly children: ReactNode;
+  readonly accessibilityLabel?: string | undefined;
+  readonly embedded?: boolean | undefined;
+  readonly testID?: string | undefined;
+}) {
+  const { colors, scheme } = useTheme();
+  return (
+    <View
+      accessibilityLabel={props.accessibilityLabel}
+      style={[
+        styles.card,
+        props.embedded === true ? styles.embedded : styles.elevated,
+        {
+          backgroundColor: colors.surfaceElevatedSolid,
+          borderColor: colors.hairlineStrong,
+          shadowColor: colors.shadow,
+          shadowOpacity: scheme === "dark" ? 0.28 : 0.08,
+        },
+      ]}
+      testID={props.testID}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
+ * Sentence-case kind label and muted glyph at the top of an ask card.
+ * Never all-caps and never in the brand accent.
+ */
+export function AskCardHead(props: {
+  readonly kind: AskKind;
+  readonly label?: string | undefined;
+  readonly trailing?: ReactNode | undefined;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.head}>
+      <View style={styles.headLead}>
+        <Icon color={colors.textSecondary} name={ASK_KIND_ICON[props.kind]} size={14} />
+        <Text style={[mobileTypography.caption, styles.headLabel, { color: colors.textSecondary }]}>
+          {props.label ?? ASK_KIND_LABEL[props.kind]}
+        </Text>
+      </View>
+      {props.trailing}
+    </View>
+  );
+}
+
+const DEFAULT_CLAMP_LINES = 3;
+const APPROX_CHARS_PER_LINE = 44;
+
+/**
+ * Recessed detail well for commands, paths, tool inputs, scripts, and plans
+ * inside an ask card (`DESIGN.md#cards-above-the-composer`).
+ *
+ * Clamps long text to three lines by default with a Show all / Show less
+ * toggle, or scrolls the whole text when `scrollable` is set. When `copyable`
+ * is true, draws a quiet trailing Copy button that copies the full text even
+ * while clamped.
+ */
+export function AskWell(props: {
+  readonly value: string;
+  readonly copyable?: boolean | undefined;
+  readonly scrollable?: boolean | undefined;
+  readonly maxHeight?: number | undefined;
+  readonly clampLines?: number | undefined;
+  readonly accessibilityLabel?: string | undefined;
+  readonly testID?: string | undefined;
+  readonly scrollTestID?: string | undefined;
+  readonly textTestID?: string | undefined;
+  readonly showAllTestID?: string | undefined;
+  readonly copyTestID?: string | undefined;
+}) {
+  const { colors } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const clampLines = props.clampLines ?? DEFAULT_CLAMP_LINES;
+  const clamped =
+    props.scrollable !== true &&
+    (props.value.split("\n").length > clampLines ||
+      props.value.length > clampLines * APPROX_CHARS_PER_LINE);
+
+  const copy = () => {
+    void Clipboard.setStringAsync(props.value)
+      .then(() => {
+        setCopied(true);
+        if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => setCopied(false), 1_500);
+      })
+      .catch(() => undefined);
+  };
+
+  return (
+    <View
+      style={[
+        styles.well,
+        {
+          backgroundColor: colors.instrumentWell,
+          borderColor: colors.border,
+        },
+      ]}
+      testID={props.testID}
+    >
+      <View style={styles.wellRow}>
+        {props.scrollable === true ? (
+          <ScrollView
+            accessibilityLabel={props.accessibilityLabel}
+            nestedScrollEnabled
+            persistentScrollbar
+            style={[styles.wellScroll, { maxHeight: props.maxHeight ?? 240 }]}
+            testID={props.scrollTestID}
+          >
+            <Text
+              selectable
+              style={[mobileTypography.mono, styles.wellText, { color: colors.textPrimary }]}
+              testID={props.textTestID}
+            >
+              {props.value}
+            </Text>
+          </ScrollView>
+        ) : (
+          <Text
+            numberOfLines={expanded || !clamped ? undefined : clampLines}
+            selectable
+            style={[
+              mobileTypography.mono,
+              styles.wellText,
+              styles.wellBody,
+              { color: colors.textPrimary },
+            ]}
+            testID={props.textTestID}
+          >
+            {props.value}
+          </Text>
+        )}
+        {props.copyable === true ? (
+          <Pressable
+            accessibilityLabel={copied ? MOBILE_COPY.askCopied : MOBILE_COPY.askCopy}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={copy}
+            style={styles.copyButton}
+            testID={props.copyTestID ?? "mobile-ask-well-copy"}
+          >
+            <Icon
+              color={colors.textSecondary}
+              name={copied ? "checkmark" : "copy-outline"}
+              size={14}
+            />
+            <Text style={[mobileTypography.meta, { color: colors.textSecondary }]}>
+              {copied ? MOBILE_COPY.askCopied : MOBILE_COPY.askCopy}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {clamped ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() => setExpanded((open) => !open)}
+          style={styles.toggle}
+          testID={props.showAllTestID ?? "mobile-ask-well-show-all"}
+        >
+          <Text
+            style={[mobileTypography.caption, styles.toggleLabel, { color: colors.textPrimary }]}
+          >
+            {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: mobileSpacing.md,
+    gap: mobileSpacing.xs,
+  },
+  elevated: {
+    marginHorizontal: mobileSpacing.md,
+    marginBottom: mobileSpacing.sm,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  embedded: {
+    marginHorizontal: 0,
+    marginBottom: 0,
+    padding: mobileSpacing.sm,
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: mobileSpacing.sm,
+  },
+  headLead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  headLabel: {
+    fontWeight: "500",
+  },
+  well: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    padding: mobileSpacing.sm,
+    gap: mobileSpacing.xs,
+  },
+  wellRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: mobileSpacing.sm,
+  },
+  wellScroll: {
+    flex: 1,
+  },
+  wellBody: {
+    flex: 1,
+  },
+  wellText: {
+    lineHeight: 19,
+  },
+  copyButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    minHeight: 28,
+  },
+  toggle: {
+    alignSelf: "flex-start",
+    paddingVertical: 2,
+  },
+  toggleLabel: {
+    fontWeight: "500",
+  },
+});

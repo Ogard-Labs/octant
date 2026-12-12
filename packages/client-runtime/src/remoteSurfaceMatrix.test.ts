@@ -108,6 +108,8 @@ describe("the surfaces a companion client may watch a thread through", () => {
       "browser",
       "terminal",
       "simulator",
+      "android",
+      "desktop",
       "canvas",
       "preview",
     ]);
@@ -195,20 +197,23 @@ describe("what a session that acts as the host's own person reaches", () => {
   it("lets a person-paired device type into a terminal a restricted session only watches", () => {
     expect(
       listRemoteThreadSurfacesByReach("interactive", hostPerson).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "terminal", "simulator"]);
-    // The Simulator's input follows the thread's access on the host, so a
-    // session below the person drives it too.
+    ).toEqual(["chat", "browser", "terminal", "simulator", "android", "desktop"]);
+    // The Simulator and Android emulator follow the thread's access on the host, so a
+    // session below the person drives them too.
     expect(
       listRemoteThreadSurfacesByReach("interactive", restricted).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "simulator"]);
+    ).toEqual(["chat", "browser", "simulator", "android", "desktop"]);
   });
 
-  it("lets a device paired Read only watch every surface and act on none", () => {
+  it("lets a device paired Read only watch genuinely observable surfaces and hides operate-only ones", () => {
     const readOnly = { actsAsHostPerson: false, accessLevel: "read-only" as const };
     expect(listRemoteThreadSurfacesByReach("interactive", readOnly)).toEqual([]);
     expect(
       listRemoteThreadSurfacesByReach("read-only", readOnly).map((surface) => surface.id),
     ).toEqual(["chat", "browser", "terminal", "simulator", "canvas", "preview"]);
+    expect(
+      listRemoteThreadSurfacesByReach("unavailable", readOnly).map((surface) => surface.id),
+    ).toEqual(["android", "desktop"]);
     // Sending a turn is not watching, so the modes' composers are not offered.
     expect(
       listRemoteShellSurfacesByAvailability("remote", readOnly).map((surface) => surface.id),
@@ -219,7 +224,7 @@ describe("what a session that acts as the host's own person reaches", () => {
     const steer = { actsAsHostPerson: false, accessLevel: "approve-and-steer" as const };
     expect(
       listRemoteThreadSurfacesByReach("interactive", steer).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "simulator"]);
+    ).toEqual(["chat", "browser", "simulator", "android", "desktop"]);
     expect(listRemoteShellSurfacesByAvailability("remote", steer)).toEqual(
       listRemoteShellSurfacesByAvailability("remote", restricted),
     );

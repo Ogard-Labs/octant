@@ -376,8 +376,25 @@ vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPa
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: () => null }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: () => null }));
 vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: () => null }));
-vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
+vi.mock("../security/expoBiometricAuthenticator", () => ({
+  createExpoBiometricAuthenticator: () => ({
+    hasDeviceCredential: async () => true,
+    authenticate: async () => "confirmed",
+  }),
+}));
+vi.mock("../surfaces/InlineThreadPlan", () => ({
+  InlineThreadPlan: () => null,
+  useMobileThreadPlan: () => ({
+    plan: null,
+    setOverride: () => undefined,
+    reload: async () => undefined,
+  }),
+}));
 vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: () => null }));
+vi.mock("../surfaces/AndroidEmulatorSurfacePanel", () => ({
+  AndroidEmulatorSurfacePanel: () => null,
+}));
+vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: () => null }));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: () => null }));

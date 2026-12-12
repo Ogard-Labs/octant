@@ -1,5 +1,12 @@
 import type { CodeOperationApprovalClient } from "@octant/client-runtime";
-import type { AppleActionRequest } from "@octant/contracts";
+import type {
+  AndroidEmulatorRequest,
+  AppleActionRequest,
+  CodeOperationApprovalRequest,
+  CodeOperationCommand,
+} from "@octant/contracts";
+import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
+import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 
 /**
  * The system alert, as React Native's `Alert.alert` takes it. Its buttons
@@ -16,38 +23,78 @@ export type PhoneAlert = (
   options?: { cancelable?: boolean; onDismiss?: () => void },
 ) => void;
 
+async function confirmEffectOnPhone(
+  client: CodeOperationApprovalClient,
+  alert: PhoneAlert,
+  effect: CodeOperationApprovalRequest["effect"],
+  authenticator?: BiometricAuthenticator,
+): Promise<string | undefined> {
+  const asked = await client.ask({ effect });
+  if (asked.status === "refused") {
+    alert("Couldn't confirm this", asked.message, [{ text: "OK" }]);
+    return undefined;
+  }
+  const { challenge } = asked;
+  const approved = await new Promise<boolean>((resolve) => {
+    alert(
+      challenge.message,
+      challenge.detail,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Approve once", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+  if (!approved) {
+    await client.cancel(challenge).catch(() => undefined);
+    return undefined;
+  }
+  const outcome = await decideWithConfirmation({
+    authenticator: authenticator ?? createExpoBiometricAuthenticator(),
+    reason: "approve",
+    send: () => client.confirm(challenge),
+  });
+  if (outcome.status === "blocked") {
+    await client.cancel(challenge).catch(() => undefined);
+    alert("Couldn't confirm this", outcome.message, [{ text: "OK" }]);
+    return undefined;
+  }
+  return outcome.value;
+}
+
 /**
  * Confirms on this phone an action it asked for, where a window confirms
- * natively: the computer words the question, the system alert asks it, and
- * Approve once mints a one-use approval for this phone and this action alone.
- * Declining, or dismissing the alert, cancels the question and runs nothing.
+ * natively: the computer words the question, the system alert asks it,
+ * device authentication confirms Approve once, and the host mints a one-use
+ * approval for this phone and this action alone. Declining, dismissing, or
+ * failing device authentication cancels the question and runs nothing.
  */
 export function confirmOnPhone(
   client: CodeOperationApprovalClient,
   alert: PhoneAlert,
+  authenticator?: BiometricAuthenticator,
 ): (request: AppleActionRequest) => Promise<string | undefined> {
-  return async (request) => {
-    const asked = await client.ask({ effect: { kind: "apple-action", request } });
-    if (asked.status === "refused") {
-      alert("Couldn't confirm this", asked.message, [{ text: "OK" }]);
-      return undefined;
-    }
-    const { challenge } = asked;
-    const approved = await new Promise<boolean>((resolve) => {
-      alert(
-        challenge.message,
-        challenge.detail,
-        [
-          { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-          { text: "Approve once", onPress: () => resolve(true) },
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) },
-      );
-    });
-    if (!approved) {
-      await client.cancel(challenge).catch(() => undefined);
-      return undefined;
-    }
-    return await client.confirm(challenge);
-  };
+  return (request) =>
+    confirmEffectOnPhone(client, alert, { kind: "apple-action", request }, authenticator);
+}
+
+/** Confirms on this phone an Android emulator action (such as Allow input or Rotate) below Full access. */
+export function confirmAndroidOnPhone(
+  client: CodeOperationApprovalClient,
+  alert: PhoneAlert,
+  authenticator?: BiometricAuthenticator,
+): (request: AndroidEmulatorRequest) => Promise<string | undefined> {
+  return (request) =>
+    confirmEffectOnPhone(client, alert, { kind: "android-action", request }, authenticator);
+}
+
+/** Confirms on this phone a Code operation (such as an in-place file rewind) below Full access. */
+export function confirmCodeOperationOnPhone(
+  client: CodeOperationApprovalClient,
+  alert: PhoneAlert,
+  authenticator?: BiometricAuthenticator,
+): (command: CodeOperationCommand) => Promise<string | undefined> {
+  return (command) =>
+    confirmEffectOnPhone(client, alert, { kind: "operation", command }, authenticator);
 }

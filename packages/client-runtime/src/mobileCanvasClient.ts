@@ -1,17 +1,28 @@
 import {
+  CanvasChoiceAnswersOutcome,
+  CanvasChoiceAnswersReviseCommand as CanvasChoiceAnswersReviseCommandSchema,
+  CanvasChoiceAnswersReviseResult,
+  CanvasCreateResult,
+  CanvasDesignRunOutcome,
   CanvasDiagramLayoutReviseResult,
   CanvasExportDecideResult,
   CanvasExportOfferList,
   CanvasExportPrepareResult,
   CanvasGetOutcome,
   CanvasHtmlFileResult,
+  CanvasHtmlImportResult,
   CanvasThreadReferenceCardsOutcome,
+  decodeCanvasCreateRequest,
+  decodeCanvasDesignRunRequest,
   decodeCanvasDocumentReviseCommand,
   decodeCanvasExportDecideRequest,
   decodeCanvasExportPrepareRequest,
   decodeCanvasHtmlFileRequest,
   decodeCanvasPlanTaskReviseCommand,
   decodeHostAnswer,
+  type CanvasChoiceAnswersReviseCommand,
+  type CanvasCreateRequest,
+  type CanvasDesignRunRequest,
   type CanvasDocumentReviseCommand,
   type CanvasExportDecideRequest,
   type CanvasExportPrepareRequest,
@@ -19,9 +30,15 @@ import {
   type CanvasPlanTaskReviseCommand,
   type OctantMode,
 } from "@octant/contracts";
+import { Schema } from "effect";
 import {
+  ArtifactLibraryClaudeSnapshotResult,
   ArtifactLibraryListing,
+  decodeArtifactLibraryClaudeCopyRequest,
+  decodeArtifactLibraryClaudeSnapshotRequest,
   decodeArtifactLibraryQuery,
+  type ArtifactLibraryClaudeCopyRequest,
+  type ArtifactLibraryClaudeSnapshotRequest,
   type ArtifactLibraryQuery,
 } from "@octant/contracts/artifact-library";
 import {
@@ -370,6 +387,206 @@ export async function loadMobileCanvasHtmlFile(
     };
   }
   return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlFileResult), "Canvas HTML snapshot");
+}
+
+/** Creates a blank or prompt-seeded Canvas on the host (`POST /api/canvas/create`). */
+export async function createMobileCanvas(
+  transport: MobileRemoteTransport,
+  request: CanvasCreateRequest,
+  signal?: AbortSignal,
+): Promise<CanvasCreateResult> {
+  const answer = await postJson(
+    transport,
+    "/api/canvas/create",
+    decodeCanvasCreateRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "card-not-ready",
+      message: answer.message,
+    };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasCreateResult), "Canvas creation");
+}
+
+/** Requests a single-use ticketed URL for an interactive design or inline HTML visual block. */
+export async function runMobileCanvasDesign(
+  transport: MobileRemoteTransport,
+  request: CanvasDesignRunRequest,
+  signal?: AbortSignal,
+): Promise<CanvasDesignRunOutcome> {
+  const decoded = decodeCanvasDesignRunRequest(request);
+  const answer = await postJson(transport, "/api/canvas/design-run", decoded, signal);
+  if (answer.status === "refused") {
+    if (answer.httpStatus === 401 || answer.httpStatus === 403) {
+      return { kind: "unauthorized", canvasId: decoded.canvasId };
+    }
+    return { kind: "unavailable", canvasId: decoded.canvasId, reason: answer.message };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasDesignRunOutcome), "Canvas design preview");
+}
+
+const DESIGN_PAGE_PATH_PATTERN = /^(\/api\/canvas\/design-page)(\?ticket=[A-Za-z0-9_-]{43})$/;
+const AUTHENTICATED_DESIGN_PAGE_PATH = "/api/canvas/design-page-document";
+/** Matches the server's 8 MiB remote gateway response cap (`DESIGN_PAGE_MAX_BYTES`). */
+const MAX_DESIGN_PAGE_HTML_BYTES = 8 * 1_024 * 1_024;
+
+export type MobileCanvasDesignPageHtmlOutcome =
+  | { readonly kind: "ready"; readonly html: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+/**
+ * Fetches a single-use ticketed Canvas design page HTML document through the
+ * paired transport (honoring pinned self-signed host TLS certificates and
+ * working over both direct connections and the hub device relay) so native
+ * WebViews can render the page inside an isolated `sandbox="allow-scripts"`
+ * `srcdoc` iframe without relying on platform WebView certificate trust.
+ */
+export async function fetchMobileCanvasDesignPageHtml(
+  transport: MobileRemoteTransport,
+  pagePath: string,
+  signal?: AbortSignal,
+): Promise<MobileCanvasDesignPageHtmlOutcome> {
+  const matched = DESIGN_PAGE_PATH_PATTERN.exec(pagePath);
+  if (matched === null) {
+    return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
+  }
+  const [, fallbackPath, query] = matched;
+  if (fallbackPath === undefined || query === undefined) {
+    return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
+  }
+  let response = await transport.authenticatedFetch({
+    method: "GET",
+    path: AUTHENTICATED_DESIGN_PAGE_PATH,
+    query,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  // Older hosts expose only the pre-auth `/api/canvas/design-page` route;
+  // fall back once when the authenticated route is absent on that host.
+  if (response.status === 404) {
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: fallbackPath,
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+  if (!response.ok) {
+    return {
+      kind: "unavailable",
+      reason:
+        response.status === 403
+          ? "The computer refused this visual preview."
+          : "Could not load this visual from the computer.",
+    };
+  }
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("text/html")) {
+    return { kind: "unavailable", reason: "The computer returned an unexpected visual format." };
+  }
+  const html = await response.text();
+  const htmlBytes = new TextEncoder().encode(html).byteLength;
+  if (htmlBytes === 0) {
+    return { kind: "unavailable", reason: "Could not load this visual from the computer." };
+  }
+  if (htmlBytes > MAX_DESIGN_PAGE_HTML_BYTES) {
+    return { kind: "unavailable", reason: "This visual preview is too large to display here." };
+  }
+  return { kind: "ready", html };
+}
+
+/** Loads the person's recorded choice answers for a Canvas (`GET /api/canvas/choice-answers`). */
+export async function loadMobileCanvasChoiceAnswers(
+  transport: MobileRemoteTransport,
+  canvasId: string,
+  signal?: AbortSignal,
+): Promise<CanvasChoiceAnswersOutcome> {
+  const params = new URLSearchParams({ canvasId });
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/canvas/choice-answers?${params.toString()}`,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  return decodeOkJson(
+    response,
+    decodeHostAnswer(CanvasChoiceAnswersOutcome),
+    "Could not load Canvas choice answers from the host.",
+  );
+}
+
+/** Records or clears choice block answers (`POST /api/canvas/choice-answers-revise`). */
+export async function reviseMobileCanvasChoiceAnswers(
+  transport: MobileRemoteTransport,
+  command: CanvasChoiceAnswersReviseCommand,
+  signal?: AbortSignal,
+): Promise<CanvasChoiceAnswersReviseResult> {
+  const answer = await postJson(
+    transport,
+    "/api/canvas/choice-answers-revise",
+    Schema.decodeUnknownSync(CanvasChoiceAnswersReviseCommandSchema)(command),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "unavailable",
+      message: answer.message,
+    };
+  }
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(CanvasChoiceAnswersReviseResult),
+    "Canvas choice answer",
+  );
+}
+
+/** Reads the host's kept snapshot of a Claude artifact (`POST /api/artifacts/claude-snapshot`). */
+export async function loadMobileClaudeArtifactSnapshot(
+  transport: MobileRemoteTransport,
+  request: ArtifactLibraryClaudeSnapshotRequest,
+  signal?: AbortSignal,
+): Promise<ArtifactLibraryClaudeSnapshotResult> {
+  const answer = await postJson(
+    transport,
+    "/api/artifacts/claude-snapshot",
+    decodeArtifactLibraryClaudeSnapshotRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return { kind: "unavailable" };
+  }
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(ArtifactLibraryClaudeSnapshotResult),
+    "Claude artifact snapshot",
+  );
+}
+
+/** Copies a Claude artifact's kept snapshot into a Canvas (`POST /api/artifacts/claude-copy`). */
+export async function copyMobileClaudeArtifactToCanvas(
+  transport: MobileRemoteTransport,
+  request: ArtifactLibraryClaudeCopyRequest,
+  signal?: AbortSignal,
+): Promise<CanvasHtmlImportResult> {
+  const answer = await postJson(
+    transport,
+    "/api/artifacts/claude-copy",
+    decodeArtifactLibraryClaudeCopyRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "card-not-ready",
+      message: answer.message,
+    };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlImportResult), "Copy Claude artifact");
 }
 
 type PostAnswer =

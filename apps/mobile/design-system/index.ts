@@ -26,6 +26,7 @@ export {
   useTheme,
   useOptionalTheme,
   resolveThemeScheme,
+  type AccentStylePreference,
   type ColorSchemePreference,
   type SurfaceStylePreference,
   type ThemeContextValue,

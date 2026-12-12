@@ -403,7 +403,7 @@ function seedPairedRequests(connection: ReturnType<typeof openSqlite>) {
       ...(input.method === "POST" ? { body } : {}),
     });
   };
-  return { deviceId, sessionId, signedRequest };
+  return { deviceId, sessionId, fingerprint: keyFacts.fingerprint, signedRequest };
 }
 
 function countActiveSessions(connection: ReturnType<typeof openSqlite>): number {
@@ -1322,6 +1322,58 @@ describe("RemoteGateway — a running design's page", () => {
       }
     }
     await gateway.stop();
+  });
+
+  it("enforces Sec-Fetch-Dest on authenticated design-page-document before auth strips headers and allows relayed fetch reads", async () => {
+    const capturing = createCapturingServe();
+    const dispatched = vi.fn(
+      async () =>
+        new Response("<!doctype html><html><body>Relayed OK</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    );
+    const { gateway, connection } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({
+        dispatch: dispatched,
+      }),
+    });
+    const { signedRequest, fingerprint } = seedPairedRequests(connection);
+    await gateway.start();
+    const fetch = capturing.getFetch();
+    if (fetch === undefined) throw new Error("Expected captured gateway fetch");
+
+    const path = `/api/canvas/design-page-document?ticket=${"b".repeat(43)}`;
+    const withDest = (dest: string | undefined) => {
+      const base = signedRequest(path, nowMs, { method: "GET" });
+      if (dest === undefined) return base;
+      const headers = new Headers(base.headers);
+      headers.set("sec-fetch-dest", dest);
+      return new Request(base.url, { method: base.method, headers });
+    };
+
+    try {
+      // Browser document/iframe destinations are rejected before remote authentication strips sec-fetch-* headers.
+      for (const forbidden of ["document", "iframe"] as const) {
+        const refused = await fetch(withDest(forbidden), lanFacts);
+        expect(refused.status).toBe(403);
+      }
+      expect(dispatched).not.toHaveBeenCalled();
+
+      // Authenticated fetch with Sec-Fetch-Dest: empty succeeds over the hub device relay with the sandboxed policy.
+      const relayed = await fetch(withDest("empty"), {
+        ...lanFacts,
+        relayed: true,
+        relayedDeviceFingerprint: fingerprint,
+      });
+      expect(relayed.status).toBe(200);
+      expect(relayed.headers.get("content-security-policy")).toBe(CANVAS_DESIGN_PAGE_POLICY);
+      expect(await relayed.text()).toContain("Relayed OK");
+      expect(dispatched).toHaveBeenCalledOnce();
+    } finally {
+      await gateway.stop();
+    }
   });
 });
 

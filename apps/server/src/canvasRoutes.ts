@@ -410,6 +410,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "published-snapshot-run" &&
       route !== "connector-app-run" &&
       route !== "design-page" &&
+      route !== "design-page-document" &&
       route !== "history" &&
       route !== "revise" &&
       route !== "version-restore" &&
@@ -727,8 +728,15 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           dependencies,
           canvasReaderFor(principal, authenticatedWindowId),
           parsed,
+          designRunPrincipalKey(principal, authenticatedWindowId),
         );
         return jsonResponse(decodeCanvasDesignRunOutcome(outcome), 200, origin);
+      }
+
+      if (route === "design-page-document" && request.method === "GET") {
+        return serveDesignPage(dependencies, request, url, {
+          authenticatedPrincipalKey: designRunPrincipalKey(principal, authenticatedWindowId),
+        });
       }
 
       if (route === "video-ticket" && request.method === "POST") {
@@ -1998,6 +2006,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 dependencies.designRunTickets,
                 allowed.kind === "allowed" ? allowed.document : result.document,
                 run,
+                designRunPrincipalKey(principal, authenticatedWindowId),
               )
             : undefined;
         return jsonResponse(
@@ -3002,6 +3011,12 @@ function canvasReaderFor(principal: ClientPrincipal, windowId: WindowId): Canvas
     : { kind: "window", windowId };
 }
 
+function designRunPrincipalKey(principal: ClientPrincipal, windowId: WindowId): string {
+  return principal.kind === "remote-device"
+    ? `remote-device:${String(principal.deviceId)}`
+    : `local-window:${String(windowId)}`;
+}
+
 function resolveReadContext(
   dependencies: CanvasRouteDependencies,
   reader: CanvasReader,
@@ -3443,6 +3458,7 @@ async function issueDesignRun(
   dependencies: CanvasRouteDependencies,
   reader: CanvasReader,
   input: CanvasDesignRunRequest,
+  issuedTo?: string,
 ): Promise<CanvasDesignRunOutcome> {
   const unavailable = (reason: string): CanvasDesignRunOutcome => ({
     kind: "unavailable",
@@ -3483,6 +3499,7 @@ async function issueDesignRun(
       ? { network: true as const }
       : {}),
     ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
+    ...(issuedTo === undefined ? {} : { issuedTo }),
   });
   return {
     kind: "ready",
@@ -3699,6 +3716,7 @@ async function serveDesignPage(
   dependencies: CanvasRouteDependencies,
   request: Request,
   url: URL,
+  options?: { readonly authenticatedPrincipalKey?: string },
 ): Promise<Response> {
   const refuse = (status: number) =>
     new Response(request.method === "HEAD" ? null : canvasDesignPageRefusal(), {
@@ -3711,16 +3729,30 @@ async function serveDesignPage(
   if (keys.length !== 1 || ticket === null || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
     return refuse(400);
   }
-  // A browser names what it is loading; the page is a frame, except a
-  // connector app's page asked for by the phone, which its WebView loads as
-  // its own document (the page is its own parent there).
+  const authenticatedPrincipalKey = options?.authenticatedPrincipalKey;
   const destination = request.headers.get("sec-fetch-dest");
-  if (destination !== null && destination !== "iframe" && destination !== "document") {
+  if (authenticatedPrincipalKey !== undefined) {
+    // Authenticated HTML retrieval is strictly for fetch clients (native mobile
+    // WebView srcdoc shells over direct or relayed sessions), never browser
+    // navigations or subresource loads.
+    if (destination !== null && destination !== "empty") {
+      return refuse(403);
+    }
+  } else if (destination !== null && destination !== "iframe" && destination !== "document") {
+    // A browser names what it is loading; the page is a frame, except a
+    // connector app's page asked for by the phone, which its WebView loads as
+    // its own document (the page is its own parent there).
     return refuse(403);
   }
   const redeemed = dependencies.designRunTickets?.redeem(ticket);
   if (redeemed === undefined) return refuse(403);
+  if (authenticatedPrincipalKey !== undefined) {
+    if (isConnectorAppRunGrant(redeemed) || redeemed.issuedTo !== authenticatedPrincipalKey) {
+      return refuse(403);
+    }
+  }
   if (
+    authenticatedPrincipalKey === undefined &&
     destination === "document" &&
     !(isConnectorAppRunGrant(redeemed) && redeemed.platform === "mobile")
   ) {
@@ -3761,8 +3793,11 @@ async function serveDesignPage(
   // switch is read again here, since it may have gone off after the ticket
   // was issued.
   const desktopSurface =
-    destination === null ? desktopPrototypeSurface(dependencies, request, url) : undefined;
+    authenticatedPrincipalKey === undefined && destination === null
+      ? desktopPrototypeSurface(dependencies, request, url)
+      : undefined;
   const token =
+    authenticatedPrincipalKey === undefined &&
     grant.network === true &&
     grant.canvasId !== undefined &&
     (destination === "iframe" || desktopSurface !== undefined)

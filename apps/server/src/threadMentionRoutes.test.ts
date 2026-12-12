@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeWindowId } from "@octant/contracts";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import {
   createThreadMentionRouteHandler,
@@ -272,5 +273,46 @@ describe("Pull request and issue search of the # list", () => {
     const { handler } = createRoute();
 
     expect(await handler(request({ query: "login" }))).toBeUndefined();
+  });
+
+  it("allows paired devices to search trackers, refuses agent grants, and keeps mention commands local-only", async () => {
+    const { handler, trackers } = trackerRoute();
+    const pairedTrackers = new Request(trackersUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "login" }),
+    });
+    bindPrincipalRouteContext(pairedTrackers, {
+      principal: {
+        kind: "remote-device",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      } as never,
+      scopeId: windowId,
+    });
+    expect((await handler(pairedTrackers))?.status).toBe(200);
+    expect(trackers).toHaveBeenCalledTimes(1);
+
+    const agentTrackers = new Request(trackersUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "login" }),
+    });
+    bindPrincipalRouteContext(agentTrackers, {
+      principal: { kind: "remote-device", origin: "octant-agent-access" } as never,
+      scopeId: windowId,
+    });
+    expect((await handler(agentTrackers))?.status).toBe(403);
+
+    const pairedCommands = new Request(commandsUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "list" }),
+    });
+    bindPrincipalRouteContext(pairedCommands, {
+      principal: { kind: "remote-device", admittedBy: "host-person" } as never,
+      scopeId: windowId,
+    });
+    expect((await handler(pairedCommands))?.status).toBe(403);
   });
 });

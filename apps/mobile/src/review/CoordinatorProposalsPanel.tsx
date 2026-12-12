@@ -1,26 +1,49 @@
 import { useEffect, useState } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { samePolledValue } from "../runtime/usePolledResource";
 import {
   approveCoordinatorProposal,
+  approveMobileWorkCoordinatorProposal,
   declineCoordinatorProposal,
+  declineMobileWorkCoordinatorProposal,
   loadMobileCoordinatorProposals,
+  loadMobileWorkCoordinatorProposals,
   mobileCoordinatorProposalPort,
   OWNER_POSTURE_LABELS,
+  WORK_COORDINATOR_LEVEL_LABELS,
   type MobileCoordinatorProposal,
   type MobileRemoteTransport,
+  type MobileWorkCoordinatorProposal,
 } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import type { CodeThread, WorkThread } from "@octant/contracts";
 import { useTheme } from "../../design-system/theme";
-import {
-  radii,
-  space as mobileSpacing,
-  typography as mobileTypography,
-} from "../../design-system/tokens";
+import { radii, space, typography } from "../../design-system/tokens";
+import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
+import { AskSlot } from "../surfaces/AskSlot";
+
+type CoordinatorProposalProps =
+  | {
+      readonly mode?: "code";
+      readonly transport: MobileRemoteTransport;
+      readonly thread: CodeThread;
+      /** What the host said of this session; absent or false shows no decision. */
+      readonly actsAsHostPerson?: boolean;
+    }
+  | {
+      readonly mode: "work";
+      readonly transport: MobileRemoteTransport;
+      readonly thread: WorkThread;
+      /** What the host said of this session; absent or false shows no decision. */
+      readonly actsAsHostPerson?: boolean;
+    };
+
+type ProposalItem =
+  | { readonly mode: "code"; readonly entry: MobileCoordinatorProposal }
+  | { readonly mode: "work"; readonly entry: MobileWorkCoordinatorProposal };
 
 /**
- * A coordinator's pending proposed workers on the phone
+ * A Code or Work coordinator's pending proposed workers on the phone
  * (docs/design/coordinator-threads.md#the-start-setting). A phone the host's
  * own person paired approves a worker as it was asked for, or declines it,
  * and the host journals the phone as the actor; choosing another provider,
@@ -28,23 +51,21 @@ import {
  * other session sees what waits and where to approve it, since the host
  * refuses its decision.
  */
-export function CoordinatorProposalsPanel(props: {
-  readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
-  /** What the host said of this session; absent or false shows no decision. */
-  readonly actsAsHostPerson?: boolean;
-}) {
+export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
   const { colors } = useTheme();
+  const mode = props.mode ?? "code";
   const { transport } = props;
   const { id, projectId } = props.thread;
   const threadId = String(id);
   const [proposals, setProposals] = useState<{
     readonly threadId: string;
-    readonly entries: ReadonlyArray<MobileCoordinatorProposal>;
+    readonly mode: "code" | "work";
+    readonly entries: ReadonlyArray<ProposalItem>;
   }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+
   const decide = async (run: () => Promise<string | undefined>) => {
     setBusy(true);
     setMessage(undefined);
@@ -57,42 +78,46 @@ export function CoordinatorProposalsPanel(props: {
       setRevision((value) => value + 1);
     }
   };
-  const approve = (entry: MobileCoordinatorProposal) =>
+
+  const approve = (item: ProposalItem) =>
     decide(async () => {
-      const approved = await approveCoordinatorProposal({
-        port: mobileCoordinatorProposalPort(transport),
-        entry,
-        coordinator: props.thread,
-      });
-      if (approved.status !== "approved") return approved.message;
-      return "Worker approved and started.";
+      if (item.mode === "work" && props.mode === "work") {
+        const approved = await approveMobileWorkCoordinatorProposal({
+          transport,
+          entry: item.entry,
+          coordinator: props.thread,
+        });
+        if (approved.status !== "approved") return approved.message;
+        return "Worker approved and started.";
+      }
+      if (item.mode === "code" && props.mode !== "work") {
+        const approved = await approveCoordinatorProposal({
+          port: mobileCoordinatorProposalPort(transport),
+          entry: item.entry,
+          coordinator: props.thread,
+        });
+        if (approved.status !== "approved") return approved.message;
+        return "Worker approved and started.";
+      }
+      return "This proposal could not be matched to the open coordinator.";
     });
-  const decline = (entry: MobileCoordinatorProposal) =>
+
+  const decline = (item: ProposalItem) =>
     decide(async () => {
+      if (item.mode === "work") {
+        const declined = await declineMobileWorkCoordinatorProposal({
+          transport,
+          entry: item.entry,
+        });
+        return declined.status === "declined" ? "Worker declined." : declined.message;
+      }
       const declined = await declineCoordinatorProposal({
         port: mobileCoordinatorProposalPort(transport),
-        entry,
+        entry: item.entry,
       });
       return declined.status === "declined" ? "Worker declined." : declined.message;
     });
-  const button = (key: string, label: string, act: () => void) => (
-    <Pressable
-      key={key}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy }}
-      disabled={busy}
-      onPress={act}
-      style={{
-        padding: mobileSpacing.md,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radii.sm,
-        opacity: busy ? 0.5 : 1,
-      }}
-    >
-      <Text style={{ color: colors.textPrimary }}>{label}</Text>
-    </Pressable>
-  );
+
   useEffect(() => {
     let disposed = false;
     let generation = 0;
@@ -105,12 +130,27 @@ export function CoordinatorProposalsPanel(props: {
       clearTimeout(timer);
       timer = undefined;
       try {
-        const entries = await loadMobileCoordinatorProposals(transport, { id, projectId });
+        const entries: ReadonlyArray<ProposalItem> =
+          props.mode === "work"
+            ? (
+                await loadMobileWorkCoordinatorProposals(transport, {
+                  id: props.thread.id,
+                  projectId: props.thread.projectId,
+                })
+              ).map((entry) => ({ mode: "work" as const, entry }))
+            : (
+                await loadMobileCoordinatorProposals(transport, {
+                  id: props.thread.id,
+                  projectId: props.thread.projectId,
+                })
+              ).map((entry) => ({ mode: "code" as const, entry }));
         if (!disposed && run === generation) {
           setProposals((previous) =>
-            previous?.threadId === threadId && samePolledValue(previous.entries, entries)
+            previous?.threadId === threadId &&
+            previous.mode === mode &&
+            samePolledValue(previous.entries, entries)
               ? previous
-              : { threadId, entries },
+              : { threadId, mode, entries },
           );
         }
       } catch {
@@ -136,53 +176,134 @@ export function CoordinatorProposalsPanel(props: {
       clearTimeout(timer);
       subscription?.remove();
     };
-  }, [transport, id, threadId, projectId, revision]);
-  const entries = proposals?.threadId === threadId ? proposals.entries : [];
+  }, [
+    transport,
+    id,
+    threadId,
+    projectId,
+    mode,
+    props.mode,
+    props.thread.id,
+    props.thread.projectId,
+    revision,
+  ]);
+
+  const entries =
+    proposals?.threadId === threadId && proposals.mode === mode ? proposals.entries : [];
   if (entries.length === 0 && message === undefined) return null;
+
   return (
-    <View style={{ gap: mobileSpacing.sm }} testID="mobile-coordinator-proposals">
-      {entries.map((entry) => (
-        <View
-          accessibilityLabel={`Proposed worker: ${entry.proposal.title}`}
-          key={String(entry.proposal.id)}
-          style={{
-            gap: mobileSpacing.xs,
-            padding: mobileSpacing.md,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: radii.sm,
-          }}
-        >
-          <Text style={{ color: colors.textSecondary, ...mobileTypography.caption }}>
-            Worker · waiting for approval
-          </Text>
-          <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>
-            {entry.proposal.title}
-          </Text>
-          <Text style={{ color: colors.textPrimary }}>{entry.proposal.intent}</Text>
-          {entry.proposal.workerOptions === undefined ? null : (
-            <Text style={{ color: colors.textSecondary }}>
-              Requested level: {OWNER_POSTURE_LABELS[entry.proposal.workerOptions.executionPolicy]}{" "}
-              or lower
-            </Text>
-          )}
-          {props.actsAsHostPerson === true ? (
-            <>
-              {button("approve", "Approve and start", () => void approve(entry))}
-              {button("decline", "Decline", () => void decline(entry))}
-            </>
-          ) : (
-            <Text style={{ color: colors.textSecondary }}>
-              Approve at a window on this computer.
-            </Text>
-          )}
-        </View>
-      ))}
+    <View style={styles.stack} testID="mobile-coordinator-proposals">
+      {entries.map((item) => {
+        const proposal = item.entry.proposal;
+        const requestedLevel =
+          item.mode === "work"
+            ? item.entry.proposal.workerOptions === undefined
+              ? undefined
+              : WORK_COORDINATOR_LEVEL_LABELS[item.entry.proposal.workerOptions.access]
+            : item.entry.proposal.workerOptions === undefined
+              ? undefined
+              : OWNER_POSTURE_LABELS[item.entry.proposal.workerOptions.executionPolicy];
+        return (
+          <AskSlot key={String(proposal.id)}>
+            <AskCard accessibilityLabel={`Proposed worker: ${proposal.title}`}>
+              <AskCardHead kind="proposal" label="Worker · waiting for approval" />
+              <Text style={[styles.title, { color: colors.textStrong }]}>{proposal.title}</Text>
+              <AskWell value={proposal.intent} />
+              {requestedLevel === undefined ? null : (
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  Requested level: {requestedLevel} or lower
+                </Text>
+              )}
+              {props.actsAsHostPerson === true ? (
+                <View style={styles.actions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    onPress={() => void approve(item)}
+                    style={[
+                      styles.primaryButton,
+                      { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
+                      Approve and start
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    onPress={() => void decline(item)}
+                    style={[
+                      styles.secondaryButton,
+                      { borderColor: colors.hairlineStrong, opacity: busy ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
+                      Decline
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  Approve at a window on this computer.
+                </Text>
+              )}
+            </AskCard>
+          </AskSlot>
+        );
+      })}
       {message === undefined ? null : (
-        <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.meta, { color: colors.textSecondary }]}
+        >
           {message}
         </Text>
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  stack: { gap: space.sm },
+  title: {
+    fontSize: typography.body.fontSize,
+    fontWeight: "600",
+  },
+  meta: {
+    fontSize: typography.caption.fontSize,
+    lineHeight: 18,
+  },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: space.sm,
+    marginTop: space.xs,
+  },
+  primaryButton: {
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radii.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryLabel: {
+    fontSize: typography.rowLabel.fontSize,
+    fontWeight: "600",
+  },
+  secondaryButton: {
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryLabel: {
+    fontSize: typography.rowLabel.fontSize,
+    fontWeight: "500",
+  },
+});

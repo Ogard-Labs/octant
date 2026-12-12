@@ -22,6 +22,7 @@ import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead } from "./AskCard";
 
 /**
  * What the card answers: a questionnaire, answered with its whole response,
@@ -190,18 +191,12 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
   const sendLabel = several ? MOBILE_COPY.workQuestionSendAnswers : MOBILE_COPY.questionSendAnswer;
 
   return (
-    <View
+    <AskCard
       accessibilityLabel={title}
-      style={[
-        styles.card,
-        props.embedded === true ? styles.embedded : null,
-        { borderColor: colors.border },
-      ]}
+      embedded={props.embedded}
       testID={props.testID ?? "mobile-questionnaire"}
     >
-      <Text style={[mobileTypography.section, { color: colors.textSecondary }]}>
-        {MOBILE_COPY.questionCardEyebrow(questions.length)}
-      </Text>
+      <AskCardHead kind="question" label={MOBILE_COPY.questionCardEyebrow(questions.length)} />
       <Text
         accessibilityRole="header"
         style={[mobileTypography.title, { color: colors.textStrong }]}
@@ -430,13 +425,13 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 style={[
                   styles.primary,
                   {
-                    backgroundColor: colors.send,
+                    backgroundColor: colors.proceedFill,
                     opacity: busy || answer === undefined ? 0.5 : 1,
                   },
                 ]}
                 testID="mobile-questionnaire-submit"
               >
-                <Text style={[mobileTypography.rowLabel, { color: colors.sendLabel }]}>
+                <Text style={[mobileTypography.rowLabel, { color: colors.proceedLabel }]}>
                   {busy ? MOBILE_COPY.workQuestionSending : sendLabel}
                 </Text>
               </Pressable>
@@ -446,10 +441,10 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => goTo(step + 1)}
-                style={[styles.primary, { backgroundColor: colors.send }]}
+                style={[styles.primary, { backgroundColor: colors.proceedFill }]}
                 testID="mobile-questionnaire-next"
               >
-                <Text style={[mobileTypography.rowLabel, { color: colors.sendLabel }]}>
+                <Text style={[mobileTypography.rowLabel, { color: colors.proceedLabel }]}>
                   {MOBILE_COPY.questionNext}
                 </Text>
               </Pressable>
@@ -483,7 +478,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
           {note}
         </Text>
       )}
-    </View>
+    </AskCard>
   );
 }
 
@@ -578,20 +573,11 @@ function OptionRow(props: {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
-  embedded: { marginHorizontal: 0, marginBottom: 0, padding: mobileSpacing.sm },
   layout: { paddingTop: mobileSpacing.xs },
   question: { gap: mobileSpacing.xs, paddingTop: mobileSpacing.sm },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: mobileSpacing.xs },
   questionMeta: { flexDirection: "row", justifyContent: "space-between", gap: mobileSpacing.sm },
-  header: { textTransform: "uppercase", letterSpacing: 0.4 },
+  header: { fontWeight: "500" },
   choices: { gap: 2 },
   // 44pt rows: the smallest target a finger hits reliably.
   option: {

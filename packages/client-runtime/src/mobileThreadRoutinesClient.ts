@@ -2,7 +2,6 @@ import {
   AutomationListResponse,
   automationIsFollowUp,
   decodeHostAnswer,
-  type AutomationScheduledTrigger,
   type AutomationSummary,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -20,7 +19,7 @@ const MAX_ROUTINE_PAGES = 10;
 export interface MobileThreadRoutine {
   readonly id: string;
   readonly name: string;
-  readonly trigger: AutomationScheduledTrigger;
+  readonly trigger: AutomationSummary["trigger"];
   readonly paused: boolean;
   readonly nextDueAt: string | null;
   /** A one-time turn sent back into this thread, not a new thread. */
@@ -56,8 +55,8 @@ export async function loadMobileThreadRoutines(
   transport: MobileRemoteTransport,
   thread: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
-    readonly projectId: string;
+    readonly mode: "chat" | "work" | "code";
+    readonly projectId?: string;
   },
 ): Promise<MobileThreadRoutinesResult> {
   const kept: AutomationSummary[] = [];
@@ -66,9 +65,9 @@ export async function loadMobileThreadRoutines(
   for (let page = 0; page < MAX_ROUTINE_PAGES; page += 1) {
     const query = new URLSearchParams({
       mode: thread.mode,
-      projectId: thread.projectId,
       limit: String(ROUTINE_PAGE_LIMIT),
     });
+    if (thread.projectId !== undefined) query.set("projectId", thread.projectId);
     if (cursor !== undefined) query.set("cursor", cursor);
     let response: Response;
     try {
@@ -107,9 +106,6 @@ export async function loadMobileThreadRoutines(
     truncated = page === MAX_ROUTINE_PAGES - 1;
   }
   const routines = kept
-    .filter((item): item is AutomationSummary & { trigger: AutomationScheduledTrigger } =>
-      isScheduled(item),
-    )
     .sort((left, right) => dueOrder(left) - dueOrder(right))
     .map((item) => ({
       id: String(item.id),
@@ -120,17 +116,6 @@ export async function loadMobileThreadRoutines(
       followUp: automationIsFollowUp(item),
     }));
   return truncated ? { status: "truncated", routines } : { status: "loaded", routines };
-}
-
-/** A routine started by a schedule; an event or file routine has no time to show. */
-function isScheduled(
-  item: AutomationSummary,
-): item is AutomationSummary & { trigger: AutomationScheduledTrigger } {
-  return (
-    item.trigger.kind === "once" ||
-    item.trigger.kind === "interval" ||
-    item.trigger.kind === "weekly-local"
-  );
 }
 
 function dueOrder(item: AutomationSummary): number {

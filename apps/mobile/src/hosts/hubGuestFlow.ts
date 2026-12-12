@@ -182,7 +182,9 @@ async function admitGuestSpokes(input: {
   readonly signal?: AbortSignal;
 }): Promise<ReadonlyArray<AdmittedSpokeResult> | undefined> {
   if (input.signal?.aborted) return undefined;
-  const targets = guestSpokeTargets(input.record).filter((target) => target.role === "spoke");
+  const targets = guestSpokeTargets(input.record).filter(
+    (target) => target.role === "spoke" || target.role === "standby-hub",
+  );
   const transport = withAbortSignal(input.transport, input.signal);
   const retryDelay =
     input.retryDelay ?? ((milliseconds: number) => wait(milliseconds, input.signal));

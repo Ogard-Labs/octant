@@ -96,6 +96,7 @@ export async function commandMobileNativeHarnessSession(input: {
   readonly kind: "pause-native-harness-session" | "resume-native-harness-session";
   readonly sessionId: string;
   readonly expectedVersion: number;
+  readonly continueInterrupted?: boolean;
 }): Promise<{ readonly ok: true } | { readonly ok: false; readonly message?: string }> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
@@ -104,6 +105,7 @@ export async function commandMobileNativeHarnessSession(input: {
       kind: input.kind,
       sessionId: input.sessionId,
       expectedVersion: input.expectedVersion,
+      ...(input.continueInterrupted === true ? { continueInterrupted: true } : {}),
     }),
     contentType: "application/json",
   });

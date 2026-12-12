@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { buildMobilePromptDeepLink } from "../notifications/deepLinks";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -43,6 +45,14 @@ const CHECKS: ReadonlyArray<{ readonly id: "start" | "check"; readonly label: st
   { id: "check", label: MOBILE_COPY.newCodeCheckFirst },
 ];
 
+const THREAD_ROLES: ReadonlyArray<{
+  readonly id: "thread" | "coordinator";
+  readonly label: string;
+}> = [
+  { id: "thread", label: "Thread" },
+  { id: "coordinator", label: "Coordinator" },
+];
+
 // The question is large already, and shares what the keyboard leaves with the
 // message, which follows the system size as far as it goes.
 const QUESTION_TEXT_SCALE = 1.3;
@@ -64,6 +74,7 @@ function placeholderFor(mode: MobileCreateMode): string {
 export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | undefined }) {
   const page = useNewThreadPage();
   const { colors } = useTheme();
+  const [linkCopied, setLinkCopied] = useState(false);
   const insets = useSafeAreaInsets();
   const { takesKeyboard } = page;
   const [autoFocus] = useState(takesKeyboard);
@@ -132,6 +143,50 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
+        confirmCard: {
+          padding: space.sm,
+          borderRadius: radii.md,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.surface,
+          gap: space.xs,
+        },
+        confirmActions: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: space.sm,
+        },
+        confirmPrimary: {
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.proceedFill,
+        },
+        confirmPrimaryLabel: {
+          color: colors.proceedLabel,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "600",
+        },
+        confirmSecondary: {
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.control,
+        },
+        confirmSecondaryLabel: {
+          color: colors.textPrimary,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
+        savedDraftRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.xs,
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.control,
+        },
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
       }),
     [colors],
@@ -172,8 +227,17 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
                   style={styles.headline}
                 >
-                  {page.mode === "code" ? MOBILE_COPY.newCodeQuestion : MOBILE_COPY.newWorkQuestion}
+                  {page.coordinator?.enabled === true
+                    ? "New coordinator"
+                    : page.mode === "code"
+                      ? MOBILE_COPY.newCodeQuestion
+                      : MOBILE_COPY.newWorkQuestion}
                 </Text>
+                {page.coordinator?.enabled === true ? (
+                  <Text style={styles.contextText}>
+                    One thread plans the work and hands it to workers.
+                  </Text>
+                ) : null}
                 {page.projects.length === 0 || page.selectedProjectId === undefined ? (
                   <Text
                     maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
@@ -243,13 +307,15 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 style={styles.deliveryRow}
                 testID="mobile-new-thread-delivery"
               >
-                <ChoicePill
-                  onSelect={page.delivery.onSelectWorkspace}
-                  options={WORKSPACES}
-                  selected={page.delivery.workspace}
-                  testID="mobile-new-thread-workspace"
-                  title={MOBILE_COPY.newCodeWhere}
-                />
+                {page.delivery.allowsWorkspaceChoice ? (
+                  <ChoicePill
+                    onSelect={page.delivery.onSelectWorkspace}
+                    options={WORKSPACES}
+                    selected={page.delivery.workspace}
+                    testID="mobile-new-thread-workspace"
+                    title={MOBILE_COPY.newCodeWhere}
+                  />
+                ) : null}
                 <ChoicePill
                   neutral="from-message"
                   onSelect={page.delivery.onSelectOutcome}
@@ -266,8 +332,30 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   testID="mobile-new-thread-check"
                   title={MOBILE_COPY.newCodeCheck}
                 />
+                {page.coordinator === undefined ? null : (
+                  <ChoicePill
+                    neutral="thread"
+                    onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
+                    options={THREAD_ROLES}
+                    selected={page.coordinator.enabled ? "coordinator" : "thread"}
+                    testID="mobile-new-thread-coordinator"
+                    title="Role"
+                  />
+                )}
               </ScrollView>
             )}
+            {page.delivery === undefined && page.coordinator !== undefined ? (
+              <View style={styles.source}>
+                <ChoicePill
+                  neutral="thread"
+                  onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
+                  options={THREAD_ROLES}
+                  selected={page.coordinator.enabled ? "coordinator" : "thread"}
+                  testID="mobile-new-thread-coordinator"
+                  title="Role"
+                />
+              </View>
+            ) : null}
             {page.attachments.held.length === 0 ? null : (
               <View style={styles.files} testID="mobile-new-thread-attachments">
                 {page.attachments.held.map((file) => (
@@ -287,6 +375,55 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     </Pressable>
                   </View>
                 ))}
+              </View>
+            )}
+            {page.linkedBranch === undefined ? null : (
+              <View style={styles.source} testID="mobile-new-thread-linked-branch">
+                <Icon color={colors.textSecondary} name="git-branch-outline" size={15} />
+                <Text numberOfLines={1} style={styles.contextText}>
+                  {`Base branch · ${page.linkedBranch}`}
+                </Text>
+                {page.onClearLinkedBranch === undefined ? null : (
+                  <Pressable
+                    accessibilityLabel={`Remove base branch ${page.linkedBranch}`}
+                    accessibilityRole="button"
+                    disabled={page.creating}
+                    hitSlop={10}
+                    onPress={page.onClearLinkedBranch}
+                    testID="mobile-new-thread-linked-branch-clear"
+                  >
+                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+            {page.terminalSession === undefined ? null : (
+              <View style={styles.source} testID="mobile-new-thread-terminal-session">
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={page.terminalSession.onOpenPicker}
+                  style={styles.source}
+                  testID="mobile-new-thread-terminal-session-open"
+                >
+                  <Icon color={colors.textSecondary} name="terminal-outline" size={15} />
+                  <Text numberOfLines={1} style={styles.contextText}>
+                    {page.terminalSession.selectedTitle === undefined
+                      ? "From terminal session…"
+                      : `From session · ${page.terminalSession.selectedTitle}`}
+                  </Text>
+                </Pressable>
+                {page.terminalSession.selectedTitle === undefined ? null : (
+                  <Pressable
+                    accessibilityLabel="Remove terminal session"
+                    accessibilityRole="button"
+                    hitSlop={10}
+                    onPress={page.terminalSession.onClear}
+                    testID="mobile-new-thread-terminal-session-clear"
+                  >
+                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                  </Pressable>
+                )}
               </View>
             )}
             {page.sourceLabel === undefined ? null : (
@@ -321,6 +458,108 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 </Pressable>
               </View>
             )}
+            {page.pendingPromptLink === undefined ? null : (
+              <View style={styles.confirmCard} testID="mobile-new-thread-prompt-link-confirm">
+                <Text style={styles.contextText}>
+                  A draft is already open. Open the linked prompt in its place? Your current draft
+                  stays in Drafts.
+                </Text>
+                <View style={styles.confirmActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={page.creating}
+                    onPress={page.pendingPromptLink.onReplace}
+                    style={[styles.confirmPrimary, page.creating ? { opacity: 0.5 } : undefined]}
+                    testID="mobile-new-thread-prompt-link-replace"
+                  >
+                    <Text style={styles.confirmPrimaryLabel}>Replace draft</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={page.creating}
+                    onPress={page.pendingPromptLink.onKeep}
+                    style={[styles.confirmSecondary, page.creating ? { opacity: 0.5 } : undefined]}
+                    testID="mobile-new-thread-prompt-link-keep"
+                  >
+                    <Text style={styles.confirmSecondaryLabel}>Keep current draft</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {page.savedDrafts.length === 0 ? null : (
+              <View style={styles.notice} testID="mobile-new-thread-saved-drafts">
+                {page.savedDrafts.map((draft) => (
+                  <View
+                    key={draft.id}
+                    style={styles.savedDraftRow}
+                    testID={`mobile-new-thread-saved-draft-${draft.id}`}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={page.creating}
+                      onPress={draft.onRestore}
+                      style={styles.fill}
+                      testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
+                    >
+                      <Text numberOfLines={1} style={styles.contextText}>
+                        Draft:{" "}
+                        {draft.prompt.trim().length > 0
+                          ? draft.prompt.trim()
+                          : `${String(draft.attachmentCount)} attachment${draft.attachmentCount === 1 ? "" : "s"}`}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="Discard saved draft"
+                      accessibilityRole="button"
+                      disabled={page.creating}
+                      hitSlop={10}
+                      onPress={draft.onDiscard}
+                      testID={`mobile-new-thread-saved-draft-discard-${draft.id}`}
+                    >
+                      <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+            {page.draftNotice === undefined ? null : (
+              <Text style={styles.contextText} testID="mobile-new-thread-draft-notice">
+                {page.draftNotice}
+              </Text>
+            )}
+            {page.prompt.trim().length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => {
+                  const url = buildMobilePromptDeepLink({
+                    mode: page.mode,
+                    prompt: page.prompt,
+                    ...(page.selectedProjectId !== undefined &&
+                    page.selectedProjectId !== "__octant_no_project__"
+                      ? { projectId: page.selectedProjectId }
+                      : {}),
+                  });
+                  void Clipboard.setStringAsync(url)
+                    .then(() => {
+                      setLinkCopied(true);
+                      setTimeout(() => setLinkCopied(false), 1_500);
+                    })
+                    .catch(() => undefined);
+                }}
+                style={styles.source}
+                testID="mobile-new-thread-copy-prompt-link"
+              >
+                <Icon
+                  color={colors.textSecondary}
+                  name={linkCopied ? "checkmark" : "link-outline"}
+                  size={15}
+                />
+                <Text style={styles.contextText}>
+                  {linkCopied ? "Prompt link copied" : "Copy prompt link"}
+                </Text>
+              </Pressable>
+            ) : null}
             {page.error === undefined ? null : (
               <Text selectable style={styles.error}>
                 {page.error}

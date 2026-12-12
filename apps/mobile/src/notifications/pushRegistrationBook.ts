@@ -31,6 +31,11 @@ export interface PushRegistrationRecord {
    * lock screen for this computer; absent, names stay hidden.
    */
   readonly threadTitles?: true;
+  /** Per-kind opt-outs; each defaults to on when absent so older records stay compatible. */
+  readonly approvalNeeded?: false;
+  readonly waiting?: false;
+  readonly failure?: false;
+  readonly completion?: false;
 }
 
 /**
@@ -114,7 +119,11 @@ function isRecord(value: unknown): value is PushRegistrationRecord {
     entry.tokenDigest.length > 0 &&
     (entry.forgetPending === undefined || entry.forgetPending === true) &&
     (entry.newDevices === undefined || entry.newDevices === false) &&
-    (entry.threadTitles === undefined || entry.threadTitles === true)
+    (entry.threadTitles === undefined || entry.threadTitles === true) &&
+    (entry.approvalNeeded === undefined || entry.approvalNeeded === false) &&
+    (entry.waiting === undefined || entry.waiting === false) &&
+    (entry.failure === undefined || entry.failure === false) &&
+    (entry.completion === undefined || entry.completion === false)
   );
 }
 

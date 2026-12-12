@@ -2,14 +2,17 @@ import {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
   CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestStackRebaseOutcome,
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
   CodeProjectPullRequestWorkThreadOutcome,
   GithubAuthenticationSnapshot,
+  GithubProfileList,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
   type CodeProjectPullRequestConnection,
+  type CodeProjectPullRequestStackRebaseCommand,
   decodeHostAnswer,
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestRow,
@@ -148,6 +151,41 @@ export async function readMobileGithubLogin(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Signed-in logins keyed by forge host (lowercase, e.g. `github.com` or an
+ * enterprise host) from `/api/github/profiles`, falling back to
+ * `/api/github/authentication` for hosts that predate multi-profile reads.
+ */
+export async function readMobileGithubLogins(
+  transport: MobileRemoteTransport,
+  signal?: AbortSignal,
+): Promise<ReadonlyMap<string, string>> {
+  const logins = new Map<string, string>();
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/github/profiles",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (response.ok) {
+      const list = decodeHostAnswer(GithubProfileList)(await response.json());
+      for (const profile of list.profiles) {
+        if (profile.state === "ready" && profile.login.length > 0) {
+          logins.set(profile.host.trim().toLowerCase(), profile.login);
+        }
+      }
+      if (logins.size > 0) return logins;
+    }
+  } catch {
+    // Fall back to the single-host authentication route below.
+  }
+  const fallback = await readMobileGithubLogin(transport, signal);
+  if (fallback !== undefined && fallback.length > 0) {
+    logins.set("github.com", fallback);
+  }
+  return logins;
 }
 
 /** Which pull request a switch names, as the overview row gives it. */
@@ -509,6 +547,59 @@ export async function startMobilePullRequestWorkThread(
   }
   try {
     return decodeHostAnswer(CodeProjectPullRequestWorkThreadOutcome)(await response.json());
+  } catch {
+    return { status: "unavailable", reason: "unavailable" };
+  }
+}
+
+export type MobilePullRequestStackRebaseResult =
+  | CodeProjectPullRequestStackRebaseOutcome
+  | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "disconnected" | "unavailable";
+      readonly hostMessage?: string;
+    };
+
+/**
+ * Rebases an open pull request stack onto `baseBranch` from the bottom layer
+ * upward (`POST /api/code/project-pull-requests/rebase-stack`).
+ */
+export async function rebaseMobilePullRequestStack(
+  transport: MobileRemoteTransport,
+  command: CodeProjectPullRequestStackRebaseCommand,
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<MobilePullRequestStackRebaseResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/project-pull-requests/rebase-stack",
+      contentType: "application/json",
+      body: JSON.stringify(command),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+  } catch {
+    return { status: "unavailable", reason: "disconnected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "refused",
+      reason: "not-authorized",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  if (!response.ok) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "unavailable",
+      reason: "unavailable",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  try {
+    return decodeHostAnswer(CodeProjectPullRequestStackRebaseOutcome)(await response.json());
   } catch {
     return { status: "unavailable", reason: "unavailable" };
   }

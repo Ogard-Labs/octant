@@ -18,6 +18,7 @@ const { listInbox, createChat, createWork, createCode, codeProjects, models } = 
   codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
   models: { options: [] as ReadonlyArray<unknown> },
 }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
   useOutbox: () => ({ waitingFor: () => [] }),

@@ -34,6 +34,8 @@ import type {
 export interface MobilePullRequest {
   readonly hostId: string;
   readonly row: CodeProjectPullRequestRow;
+  /** Forge host when this Project connects to GitHub Enterprise rather than `github.com`. */
+  readonly forgeHost?: string;
   /** Set when the host is stale or unreachable and this row is kept read-only. */
   readonly stale?: boolean;
   /** Stack position when this open pull request is part of a same-repository stack. */
@@ -346,7 +348,7 @@ export function pullRequestNeedsMyReview(
 export function filterAndSortMobilePullRequests(input: {
   readonly snapshots: ReadonlyMap<string, HostPullRequestSnapshot>;
   readonly filter: PullRequestViewFilter;
-  readonly viewerLogins: ReadonlyMap<string, string>;
+  readonly viewerLogins: ReadonlyMap<string, string | ReadonlyMap<string, string>>;
 }): ReadonlyArray<MobilePullRequest> {
   const { snapshots, filter, viewerLogins } = input;
   const wanted = filter.query.trim().toLowerCase();
@@ -363,7 +365,17 @@ export function filterAndSortMobilePullRequests(input: {
     }
 
     if (filter.hostId !== "all" && snapshot.hostId !== filter.hostId) continue;
-    const viewerLogin = viewerLogins.get(snapshot.hostId);
+    const hostLogins = viewerLogins.get(snapshot.hostId);
+    const forgeHostByProject = new Map<string, string>();
+    for (const project of snapshot.projects) {
+      if (
+        project.kind === "connected" &&
+        project.host !== undefined &&
+        project.host.trim().length > 0
+      ) {
+        forgeHostByProject.set(String(project.projectId), project.host.trim());
+      }
+    }
     for (const row of snapshot.rows) {
       if (
         filter.project !== "all" &&
@@ -372,6 +384,11 @@ export function filterAndSortMobilePullRequests(input: {
       ) {
         continue;
       }
+      const forgeHost = forgeHostByProject.get(String(row.projectId));
+      const viewerLogin =
+        typeof hostLogins === "string"
+          ? hostLogins
+          : hostLogins?.get((forgeHost ?? "github.com").toLowerCase());
       if (wanted.length > 0) {
         const repo = pullRequestRepository(row).toLowerCase();
         const hay =
@@ -381,7 +398,8 @@ export function filterAndSortMobilePullRequests(input: {
           row.author.toLowerCase().includes(wanted) ||
           row.headBranch.toLowerCase().includes(wanted) ||
           row.baseBranch.toLowerCase().includes(wanted) ||
-          row.projectName.toLowerCase().includes(wanted);
+          row.projectName.toLowerCase().includes(wanted) ||
+          (forgeHost !== undefined && forgeHost.toLowerCase().includes(wanted));
         if (!hay) continue;
       }
       if (filter.stateFilter === "open" && (row.state !== "open" || row.draft)) continue;
@@ -407,6 +425,7 @@ export function filterAndSortMobilePullRequests(input: {
       matched.push({
         hostId: snapshot.hostId,
         row,
+        ...(forgeHost === undefined ? {} : { forgeHost }),
         ...(snapshot.stale ? { stale: true } : {}),
         ...(stack === undefined ? {} : { stack }),
       });

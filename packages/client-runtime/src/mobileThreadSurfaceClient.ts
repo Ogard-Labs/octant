@@ -2,7 +2,16 @@ import {
   BrowserAutomationSnapshot,
   BrowserThreadScope,
 } from "@octant/contracts/browser-automation-rpc";
-import type { ToolActionAuthority } from "@octant/contracts";
+import {
+  BrowserCaptureImage,
+  BrowserCapturesResponse,
+  BrowserDownloadsResponse,
+  decodeBrowserCaptureImageCommand,
+  decodeBrowserCapturesCommand,
+  decodeBrowserDownloadsCommand,
+  type BrowserCapture,
+  type ToolActionAuthority,
+} from "@octant/contracts";
 import type { BrowserViewportPoint } from "@octant/contracts/browser-automation";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { PairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
@@ -11,6 +20,10 @@ import {
   decodeBrowserCredentialCommand,
   type BrowserCredentialCommand,
 } from "@octant/contracts/browser-credential-use";
+import {
+  createAndroidToolchainClient,
+  type AndroidToolchainClient,
+} from "./androidToolchainClient";
 import { createAppleToolchainClient, type AppleToolchainClient } from "./appleToolchainClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
@@ -32,6 +45,13 @@ import {
  * plainly when there is nothing to show rather than pretending the surface is
  * loading forever.
  */
+export interface MobileBrowserPageEntry {
+  readonly contextId: string;
+  readonly url?: string;
+  readonly title?: string;
+  readonly active: boolean;
+}
+
 export interface MobileBrowserSurfaceView {
   readonly status: "showing" | "waiting" | "idle" | "unavailable";
   readonly screenshotDataUrl?: string;
@@ -46,6 +66,10 @@ export interface MobileBrowserSurfaceView {
   readonly pairedLease?: BrowserAutomationSnapshot["pairedLease"];
   /** How the host shows the page: a headless page has no saved-login fill. */
   readonly presentation?: NonNullable<BrowserAutomationSnapshot["context"]>["presentation"];
+  /** Active or recently ended Browser recording state reported by the host. */
+  readonly recording?: BrowserAutomationSnapshot["recording"];
+  /** Open pages/contexts belonging to this thread's Browser. */
+  readonly pages?: ReadonlyArray<MobileBrowserPageEntry>;
 }
 
 /**
@@ -100,6 +124,16 @@ function viewFrom(
       : context === undefined
         ? "idle"
         : "waiting";
+  const activeContextId = context === undefined ? undefined : String(context.contextId);
+  const pages: ReadonlyArray<MobileBrowserPageEntry> | undefined =
+    snapshot.contexts === undefined || snapshot.contexts.length === 0
+      ? undefined
+      : snapshot.contexts.map((entry) => ({
+          contextId: String(entry.context.contextId),
+          ...(entry.observation?.url === undefined ? {} : { url: entry.observation.url }),
+          ...(entry.observation?.title === undefined ? {} : { title: entry.observation.title }),
+          active: String(entry.context.contextId) === activeContextId,
+        }));
   return {
     status,
     ...(observation?.screenshotDataUrl === undefined
@@ -116,6 +150,8 @@ function viewFrom(
     ...(snapshot.remoteHolder === undefined ? {} : { remoteHolder: snapshot.remoteHolder }),
     ...(context?.presentation === undefined ? {} : { presentation: context.presentation }),
     ...(snapshot.pairedLease === undefined ? {} : { pairedLease: snapshot.pairedLease }),
+    ...(snapshot.recording === undefined ? {} : { recording: snapshot.recording }),
+    ...(pages === undefined ? {} : { pages }),
   };
 }
 
@@ -260,6 +296,133 @@ export async function handBackMobileBrowserSurface(input: {
   );
 }
 
+/** Starts or stops a person Browser recording on the live context. */
+export async function sendMobileBrowserRecordingAction(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly handle: MobileBrowserActionHandle;
+  readonly kind: "record-start" | "record-stop";
+  readonly signal?: AbortSignal;
+}): Promise<MobileBrowserSurfaceView> {
+  const response = await input.transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/browser/actions",
+    body: JSON.stringify({
+      actionId: input.handle.actionId,
+      contextId: input.handle.contextId,
+      correlationId: input.handle.correlationId,
+      authority: input.handle.authority,
+      kind: input.kind,
+    }),
+    contentType: "application/json",
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
+  return viewFrom(
+    await decodeSnapshot(
+      response,
+      input.kind === "record-start"
+        ? "Could not start recording this Browser page."
+        : "Could not stop recording this Browser page.",
+    ),
+    input.handle.authority,
+  );
+}
+
+/** Inspects a specific open Browser page/context for this thread. */
+export async function inspectMobileBrowserPage(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly contextId: string;
+  readonly authority?: ToolActionAuthority;
+  readonly signal?: AbortSignal;
+}): Promise<MobileBrowserSurfaceView> {
+  const response = await input.transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/browser/contexts/inspect",
+    body: JSON.stringify({
+      threadId: input.threadId,
+      contextId: input.contextId,
+      freshPicture: true,
+    }),
+    contentType: "application/json",
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
+  return viewFrom(
+    await decodeSnapshot(response, "Could not inspect that Browser page."),
+    input.authority,
+  );
+}
+
+/** Lists kept Browser captures (screenshots and WebM recordings) for a thread. */
+export async function loadMobileBrowserCaptures(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<ReadonlyArray<BrowserCapture>> {
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/browser/captures",
+      body: JSON.stringify(decodeBrowserCapturesCommand({ threadId })),
+      contentType: "application/json",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (!response.ok) return [];
+    return decodeHostAnswer(BrowserCapturesResponse)(await response.json()).captures;
+  } catch {
+    return [];
+  }
+}
+
+/** Reads one kept Browser capture's base64 data URL (image or WebM video). */
+export async function readMobileBrowserCaptureMedia(
+  transport: MobileRemoteTransport,
+  input: { readonly threadId: string; readonly captureId: string; readonly poster?: boolean },
+  signal?: AbortSignal,
+): Promise<BrowserCaptureImage | undefined> {
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/browser/captures/image",
+      body: JSON.stringify(
+        decodeBrowserCaptureImageCommand({
+          threadId: input.threadId,
+          captureId: input.captureId,
+          ...(input.poster === true ? { poster: true } : {}),
+        }),
+      ),
+      contentType: "application/json",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (!response.ok) return undefined;
+    return decodeHostAnswer(BrowserCaptureImage)(await response.json());
+  } catch {
+    return undefined;
+  }
+}
+
+export type MobileBrowserDownloadEntry = BrowserDownloadsResponse["downloads"][number];
+
+/** Lists Browser downloads recorded for a thread. */
+export async function loadMobileBrowserDownloads(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<ReadonlyArray<MobileBrowserDownloadEntry>> {
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/browser/downloads",
+      body: JSON.stringify(decodeBrowserDownloadsCommand({ threadId })),
+      contentType: "application/json",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (!response.ok) return [];
+    return decodeHostAnswer(BrowserDownloadsResponse)(await response.json()).downloads;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * One Login permission command for the page this phone holds: list the saved
  * logins for its site, review one, allow or revoke it, and the fill steps.
@@ -328,6 +491,21 @@ export function createMobileAppleToolchainClient(
   transport: MobileRemoteTransport,
 ): AppleToolchainClient {
   return createAppleToolchainClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    windowCapability: "",
+    fetch: createMobileProductFetch(transport),
+  });
+}
+
+/**
+ * The Android toolchain client over a phone's paired session: a thread's
+ * emulators, its runtime state and input grants, the actions on an emulator,
+ * and the live screen stream. No window capability is sent.
+ */
+export function createMobileAndroidToolchainClient(
+  transport: MobileRemoteTransport,
+): AndroidToolchainClient {
+  return createAndroidToolchainClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     windowCapability: "",
     fetch: createMobileProductFetch(transport),

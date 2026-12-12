@@ -1,6 +1,6 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system/theme";
 import { fonts } from "../../design-system/tokens";
@@ -12,6 +12,8 @@ import {
   type NewDeviceRow,
   type NewDevicesReading,
 } from "./newDevices";
+
+const NEW_DEVICES_POLL_MS = 15_000;
 
 export interface NewDevicesPanelProps {
   readonly hostIds: ReadonlyArray<string>;
@@ -56,9 +58,38 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
   );
 
   useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
+    let disposed = false;
+    let controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
+    const tick = async () => {
+      if (disposed || !isActive()) return;
+      clearTimeout(timer);
+      timer = undefined;
+      controller.abort();
+      controller = new AbortController();
+      await load(controller.signal);
+      if (!disposed && isActive()) {
+        timer = setTimeout(() => void tick(), NEW_DEVICES_POLL_MS);
+      }
+    };
+    void tick();
+    const subscription =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (next) => {
+            clearTimeout(timer);
+            timer = undefined;
+            if (next === "active") void tick();
+            else controller.abort();
+          })
+        : undefined;
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      controller.abort();
+      subscription?.remove();
+    };
   }, [load, refreshKey]);
 
   const removeDevice = useCallback(

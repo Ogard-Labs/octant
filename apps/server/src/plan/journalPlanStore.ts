@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   decodeThreadPlanUpdated,
   THREAD_PLAN_EVENT_NAMES,
+  type EventActor,
   type EventEnvelope,
   type ThreadPlanUpdated,
 } from "@octant/contracts";
@@ -13,9 +14,10 @@ import { PlanStoreError, type PlanStore } from "./planService";
 export const THREAD_PLAN_AGGREGATE_TYPE = "thread-plan";
 
 /**
- * Plans are commanded through the loopback Plan API, which authenticates the
- * window rather than a journal principal, so the durable write is attributed to
- * the Octant Plan service itself.
+ * Fallback actor for internal callers (such as agent tools) that invoke
+ * `PlanService` directly without a request principal. HTTP route callers pass
+ * `eventActorForPrincipal(principal)` so paired-device mutations name the
+ * device and local windows name the local person.
  */
 const PLAN_SERVICE_ACTOR = {
   kind: "system",
@@ -64,7 +66,7 @@ export class JournalPlanStore implements PlanStore {
     return { plan: aggregate.plan, history: [...aggregate.history] };
   }
 
-  write(threadId: string, aggregate: ThreadPlanAggregate): void {
+  write(threadId: string, aggregate: ThreadPlanAggregate, actor?: EventActor): void {
     const plan = aggregate.plan;
     if (plan === null || plan.threadId !== threadId) {
       throw new PlanStoreError("failed", "Plan aggregate does not match its thread.");
@@ -93,7 +95,7 @@ export class JournalPlanStore implements PlanStore {
             eventName: THREAD_PLAN_EVENT_NAMES.updated,
             eventVersion: 1,
             correlationId: this.#uuid(),
-            actor: PLAN_SERVICE_ACTOR,
+            actor: actor ?? PLAN_SERVICE_ACTOR,
             occurredAt: plan.updatedAt,
             payload,
           },

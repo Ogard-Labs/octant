@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from "react-native";
 import { Text } from "./Text";
 import * as Clipboard from "expo-clipboard";
 import { Icon } from "./Icon";
@@ -7,6 +7,7 @@ import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { parseMarkdownBlocks, type MarkdownBlock } from "./messageDocument";
 import { grammarForFence } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
+import { findPromptTokens, type PromptTokenKind } from "./promptTokens";
 import { useCodeHighlight } from "./useCodeHighlight";
 
 export interface MessageBlocksProps {
@@ -90,8 +91,26 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
           backgroundColor: user ? colors.onBubbleFill : colors.primarySoft,
           borderRadius: radii.xs,
         },
+        promptTokenCommand: {
+          fontFamily: fonts.mono,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "600",
+          color: colors.accent,
+        },
+        promptTokenSkill: {
+          fontFamily: fonts.mono,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "600",
+          color: colors.palettePurple,
+        },
+        promptTokenFile: {
+          fontFamily: fonts.mono,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "500",
+          color: colors.paletteTeal,
+        },
       }),
-    [codeBg, codeBorder, headingColor, muted, textColor],
+    [codeBg, codeBorder, colors, headingColor, muted, textColor, user],
   );
 }
 
@@ -187,14 +206,14 @@ function BlockView(props: {
                   style={styles.listItem}
                 >
                   {checked ? "☑ " : "☐ "}
-                  {renderInline(label, styles.inlineCode)}
+                  {renderInline(label, styles, props.tone === "user")}
                 </Text>
               );
             }
             return (
               <Text key={`${index}:${item.slice(0, 12)}`} style={styles.listItem}>
                 {block.ordered ? `${index + 1}. ` : "• "}
-                {item}
+                {renderInline(item, styles, props.tone === "user")}
               </Text>
             );
           })}
@@ -210,21 +229,66 @@ function BlockView(props: {
         />
       );
     case "paragraph":
-      return <Text style={styles.paragraph}>{renderInline(block.text, styles.inlineCode)}</Text>;
+      return (
+        <Text style={styles.paragraph}>
+          {renderInline(block.text, styles, props.tone === "user")}
+        </Text>
+      );
   }
 }
 
-function renderInline(text: string, inlineCodeStyle: object): ReactNode {
+function renderPromptSegment(
+  text: string,
+  tokenStyles: Readonly<Record<PromptTokenKind, TextStyle>>,
+  keyPrefix: string,
+): ReactNode {
+  const matches = findPromptTokens(text);
+  if (matches.length === 0) return text;
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of matches) {
+    if (match.start > cursor) {
+      nodes.push(<Text key={`${keyPrefix}:p:${cursor}`}>{text.slice(cursor, match.start)}</Text>);
+    }
+    nodes.push(
+      <Text key={`${keyPrefix}:tk:${match.start}`} style={tokenStyles[match.kind]}>
+        {match.value}
+      </Text>,
+    );
+    cursor = match.end;
+  }
+  if (cursor < text.length) {
+    nodes.push(<Text key={`${keyPrefix}:p:${cursor}`}>{text.slice(cursor)}</Text>);
+  }
+  return nodes;
+}
+
+function renderInline(
+  text: string,
+  styles: ReturnType<typeof useBlockStyles>,
+  highlightPromptTokens: boolean,
+): ReactNode {
+  const tokenStyles: Readonly<Record<PromptTokenKind, TextStyle>> = {
+    command: styles.promptTokenCommand,
+    skill: styles.promptTokenSkill,
+    file: styles.promptTokenFile,
+  };
   const chunks = text.split(/(`[^`]+`)/g);
-  if (chunks.length === 1) return text;
+  if (chunks.length === 1) {
+    return highlightPromptTokens ? renderPromptSegment(text, tokenStyles, "s") : text;
+  }
   return chunks.map((chunk, index) => {
     if (chunk.startsWith("`") && chunk.endsWith("`") && chunk.length > 2) {
       return (
-        <Text key={`c:${index}`} style={inlineCodeStyle}>
+        <Text key={`c:${index}`} style={styles.inlineCode}>
           {chunk.slice(1, -1)}
         </Text>
       );
     }
-    return <Text key={`t:${index}`}>{chunk}</Text>;
+    return (
+      <Text key={`t:${index}`}>
+        {highlightPromptTokens ? renderPromptSegment(chunk, tokenStyles, `t:${index}`) : chunk}
+      </Text>
+    );
   });
 }

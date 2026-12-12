@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TERMINAL_SCROLLBACK_LINES, TerminalScreen, xterm256Hex } from "./terminalScreen";
+import {
+  extractTerminalLineLinks,
+  TERMINAL_SCROLLBACK_LINES,
+  TerminalScreen,
+  xterm256Hex,
+} from "./terminalScreen";
 
 const ESC = "\u001b";
 
@@ -187,5 +192,21 @@ describe("the phone's terminal screen", () => {
       rows.every((row) => row.runs.reduce((width, run) => width + run.text.length, 0) <= 40),
     ).toBe(true);
     expect(cursor?.column).toBeLessThan(40);
+  });
+
+  it("records OSC-8 hyperlinks on styled runs and extracts URL, file, and OSC-8 links from a row", () => {
+    const { terminal } = screen(80, 3);
+    terminal.write(
+      `${ESC}]8;;https://docs.example.com/guide${ESC}\\Guide${ESC}]8;;${ESC}\\ see https://octant.example/run and src/app.ts:42`,
+    );
+    const row = terminal.snapshot().rows[0];
+    expect(row).toBeDefined();
+    expect(row?.runs[0]?.style.link).toBe("https://docs.example.com/guide");
+    const links = row === undefined ? [] : extractTerminalLineLinks(row);
+    expect(links).toEqual([
+      { kind: "url", label: "Guide", url: "https://docs.example.com/guide" },
+      { kind: "url", label: "https://octant.example/run", url: "https://octant.example/run" },
+      { kind: "file", label: "src/app.ts:42", path: "src/app.ts" },
+    ]);
   });
 });

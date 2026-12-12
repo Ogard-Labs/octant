@@ -17,7 +17,12 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type { GuestHubState } from "./hubGuestFlow";
 import { pollWhileActive, type AppActivity } from "../runtime/pollWhileActive";
-import { ownerComputersOf, ownerSpokesOf, phoneOwnerMergeUnlock } from "./ownerFlow";
+import {
+  ownerAlertComputersAmong,
+  ownerComputersOf,
+  ownerSpokesOf,
+  phoneOwnerMergeUnlock,
+} from "./ownerFlow";
 import { createPhoneUnlockKey } from "./ownerUnlockKey";
 
 const id = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, "0")}` as HubMemberId;
@@ -384,7 +389,18 @@ describe("a phone's unlock for a merge its paired host asks for", () => {
   });
 });
 
-describe("polling while the app is active", () => {
+describe("owner alert computers include hub, standby-hub, and spoke", () => {
+  it("reads hub alerts without failing on spoke-only held-members", async () => {
+    const w = await world();
+    const computers = await ownerComputersOf({ ...w, state: joinedState(true) });
+    const alerted = ownerAlertComputersAmong(computers);
+    expect(alerted.map((entry) => entry.role)).toContain("hub");
+    const reading = await readOwnerAlerts(alerted);
+    expect(reading.unanswered).toEqual([]);
+  });
+});
+
+describe("keeping active polling foreground-only", () => {
   /** An app whose foreground state the test sets. */
   function appActivity(active: boolean) {
     const listeners = new Set<(active: boolean) => void>();

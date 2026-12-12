@@ -1,4 +1,5 @@
 import {
+  type CanvasContextSelection,
   type CodeOperationCommand,
   decodeCancelWorkTurnCommand,
   decodeHostAnswer,
@@ -230,6 +231,7 @@ export async function queueMobileMessage(input: {
   readonly prompt: string;
   readonly attachmentIds?: ReadonlyArray<string>;
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  readonly canvasSelections?: ReadonlyArray<CanvasContextSelection>;
   /** The person typed these words on this phone. */
   readonly typedByPerson?: boolean;
   /** Asked each time just before the message leaves. */
@@ -245,6 +247,9 @@ export async function queueMobileMessage(input: {
     input.fileMentionPaths !== undefined &&
     input.fileMentionPaths.length > 0
       ? { fileMentionPaths: [...input.fileMentionPaths] }
+      : {}),
+    ...(input.canvasSelections !== undefined && input.canvasSelections.length > 0
+      ? { canvasSelections: [...input.canvasSelections] }
       : {}),
     ...(input.typedByPerson === true ? { typedByPerson: true } : {}),
   };

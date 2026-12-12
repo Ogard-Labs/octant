@@ -14,6 +14,8 @@ import {
 export interface OwnerSpoke {
   readonly memberId: string;
   readonly name: string;
+  /** The computer's hub role when known; the hub itself holds no spoke-only held-members list. */
+  readonly role?: "hub" | "spoke" | "standby-hub";
   readonly client: OwnerClient &
     Partial<
       Pick<
@@ -61,7 +63,11 @@ export async function readOwnerAlerts(
     spokes.map(async (spoke) => ({
       spoke,
       answer: await spoke.client.alerts(),
-      held: await spoke.client.heldMembers(),
+      // The hub itself has no spoke-only held-members list (`not-a-spoke`).
+      held:
+        spoke.role === "hub"
+          ? ({ status: "read", members: [] } as const)
+          : await spoke.client.heldMembers(),
     })),
   );
   return {
@@ -92,7 +98,11 @@ export async function readOwnerAlerts(
       return [...raised, ...holdOnly];
     }),
     unanswered: answers
-      .filter(({ answer, held }) => answer.status !== "read" || held.status !== "read")
+      .filter(
+        ({ answer, held }) =>
+          answer.status !== "read" ||
+          (held.status !== "read" && !(held.status === "refused" && held.kind === "not-a-spoke")),
+      )
       .map(({ spoke }) => spoke.name),
   };
 }

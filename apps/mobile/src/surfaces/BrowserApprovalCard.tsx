@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileBrowserApproval,
@@ -21,6 +21,7 @@ import {
   browserApprovalView,
   type BrowserApprovalAnswer,
 } from "./browserApprovalPresentation";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 export interface BrowserApprovalCardProps {
@@ -49,10 +50,6 @@ export interface BrowserApprovalCardProps {
  */
 export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
   const { colors } = useTheme();
-  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
-  const authenticator = props.authenticator ?? deviceAuthenticator;
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
   // Prompts this phone's own accepted answer settled, hidden at once so the
   // buttons never come back for a prompt that is already gone.
@@ -70,8 +67,10 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     enabled: props.watchingOnly !== true,
   });
 
-  const pending = resource.value?.find((entry) => !settled.has(String(entry.approvalId)));
-  if (pending === undefined) {
+  const pendingList = (resource.value ?? []).filter(
+    (entry) => !settled.has(String(entry.approvalId)),
+  );
+  if (pendingList.length === 0) {
     return note === undefined ? null : (
       <Text
         accessibilityLiveRegion="polite"
@@ -86,6 +85,47 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     );
   }
 
+  return (
+    <>
+      {pendingList.map((pending) => (
+        <BrowserApprovalItem
+          key={String(pending.approvalId)}
+          actsAsHostPerson={props.actsAsHostPerson}
+          authenticator={props.authenticator}
+          onNote={setNote}
+          onSettled={(id) => setSettled((current) => new Set(current).add(id))}
+          pending={pending}
+          reload={resource.reload}
+          stale={resource.error !== undefined}
+          threadTitle={props.threadTitle}
+          transport={props.transport}
+          watchingOnly={props.watchingOnly}
+        />
+      ))}
+    </>
+  );
+}
+
+function BrowserApprovalItem(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly pending: NonNullable<Awaited<ReturnType<typeof listMobileBrowserApprovals>>>[number];
+  readonly actsAsHostPerson?: boolean | undefined;
+  readonly watchingOnly?: boolean | undefined;
+  readonly threadTitle?: string | undefined;
+  readonly authenticator?: BiometricAuthenticator | undefined;
+  readonly stale: boolean;
+  readonly reload: () => Promise<void>;
+  readonly onSettled: (approvalId: string) => void;
+  readonly onNote: (note: string | undefined) => void;
+}) {
+  const { pending } = props;
+  const { colors } = useTheme();
+  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
+  const authenticator = props.authenticator ?? deviceAuthenticator;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [note, setNote] = useState<string>();
+
   const view = browserApprovalView(pending, {
     actsAsHostPerson: props.actsAsHostPerson === true,
     ...(props.threadTitle === undefined ? {} : { threadTitle: props.threadTitle }),
@@ -95,6 +135,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     busyRef.current = true;
     setBusy(true);
     setNote(undefined);
+    props.onNote(undefined);
     try {
       const send = () =>
         decideMobileBrowserApproval({
@@ -108,17 +149,19 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
           ? { status: "sent", value: await send() }
           : await decideWithConfirmation({ authenticator, reason: "approve", send });
       if (outcome.status === "sent" && outcome.value === "accepted") {
-        setSettled((current) => new Set(current).add(String(pending.approvalId)));
+        props.onSettled(String(pending.approvalId));
       }
-      setNote(
-        outcome.status === "blocked" ? outcome.message : browserApprovalNote(outcome.value, view),
-      );
+      const nextNote =
+        outcome.status === "blocked" ? outcome.message : browserApprovalNote(outcome.value, view);
+      setNote(nextNote);
+      props.onNote(nextNote);
     } catch {
       setNote(MOBILE_COPY.approvalSendFailed);
+      props.onNote(MOBILE_COPY.approvalSendFailed);
     } finally {
       // The buttons stay settled until the host's list shows what is left, so a
       // second tap never meets a prompt this phone already answered.
-      await resource.reload();
+      await props.reload();
       busyRef.current = false;
       setBusy(false);
     }
@@ -126,10 +169,8 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
 
   return (
     <AskSlot>
-      <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-browser-approval">
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {view.label}
-        </Text>
+      <AskCard testID="mobile-browser-approval">
+        <AskCardHead kind="permission" label={view.label} />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
         <Text
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
@@ -157,57 +198,58 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
         {view.context === undefined ? null : (
           // A script or a page tool's arguments is approved only as seen, so it is
           // shown whole: scrolled when long, never cut off.
-          <ScrollView
+          <AskWell
             accessibilityLabel="Full text of what would run"
-            nestedScrollEnabled
-            persistentScrollbar
-            style={[styles.context, { borderColor: colors.border }]}
-            testID="mobile-browser-approval-context-scroll"
-          >
-            <Text
-              selectable
-              style={[mobileTypography.caption, { color: colors.textSecondary }]}
-              testID="mobile-browser-approval-context"
-            >
-              {view.context}
-            </Text>
-          </ScrollView>
+            copyable
+            maxHeight={240}
+            scrollable
+            scrollTestID="mobile-browser-approval-context-scroll"
+            textTestID="mobile-browser-approval-context"
+            value={view.context}
+          />
         )}
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {view.detail}
         </Text>
         {props.watchingOnly === true ? null : (
           <View style={styles.answers} testID="mobile-browser-approval-answers">
-            {view.answers.map((answer) => (
-              <Pressable
-                accessibilityLabel={answer.label}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy, busy }}
-                disabled={busy}
-                key={answer.id}
-                onPress={() => void decide(answer)}
-                style={[
-                  styles.button,
-                  answer.id === "once"
-                    ? { backgroundColor: colors.send }
-                    : { borderColor: colors.textSecondary, borderWidth: 1 },
-                  busy ? styles.busy : null,
-                ]}
-                testID={`mobile-browser-approval-${answer.id}`}
-              >
-                <Text
+            {view.answers.map((answer) => {
+              const isPrimary = answer.id === "once";
+              const isDeny = answer.decision.decision === "denied";
+              return (
+                <Pressable
+                  accessibilityLabel={answer.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy, busy }}
+                  disabled={busy}
+                  key={answer.id}
+                  onPress={() => void decide(answer)}
                   style={[
-                    mobileTypography.section,
-                    { color: answer.id === "once" ? colors.sendLabel : colors.textPrimary },
+                    styles.button,
+                    isPrimary
+                      ? { backgroundColor: colors.proceedFill }
+                      : isDeny
+                        ? { borderColor: colors.hairlineStrong, borderWidth: 1 }
+                        : { backgroundColor: colors.control },
+                    busy ? styles.busy : null,
                   ]}
+                  testID={`mobile-browser-approval-${answer.id}`}
                 >
-                  {answer.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={[
+                      mobileTypography.detail,
+                      isPrimary ? styles.primaryLabel : styles.answerLabel,
+                      { color: isPrimary ? colors.proceedLabel : colors.textPrimary },
+                    ]}
+                  >
+                    {answer.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         )}
-        {resource.error === undefined ? null : (
+        {!props.stale ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {MOBILE_COPY.approvalReconnecting}
           </Text>
@@ -221,21 +263,13 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
             {note}
           </Text>
         )}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
-  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
+  answers: { gap: mobileSpacing.xs, marginTop: mobileSpacing.xs },
   button: {
     minHeight: 44,
     borderRadius: radii.sm,
@@ -244,11 +278,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  primaryLabel: { fontWeight: "600" },
+  answerLabel: { fontWeight: "500" },
   busy: { opacity: 0.45 },
-  context: {
-    maxHeight: 240,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-    padding: mobileSpacing.xs,
-  },
 });

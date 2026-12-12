@@ -143,7 +143,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   );
 
   if (user) {
-    const actions = [copy, ...(props.turnActions ?? [])];
+    const actions = [copy, ...(props.extraActions ?? []), ...(props.turnActions ?? [])];
     return (
       <View style={[styles.row, styles.rowUser]} testID={props.testID}>
         <MessageMenu

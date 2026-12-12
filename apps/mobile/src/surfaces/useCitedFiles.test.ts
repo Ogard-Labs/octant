@@ -87,4 +87,47 @@ describe("a file a Code reply cites, opened from the phone", () => {
       },
     ]);
   });
+
+  it("opens cited files on Work and Chat threads through their mode routes", async () => {
+    const asked: string[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async ({ method, path, query }) => {
+        asked.push(`${method} ${path}${query ?? ""}`);
+        if (path === "/api/work/files/cited") {
+          return Response.json({
+            kind: "work-cited-file-result",
+            result: { status: "refused", reason: "not-found", message: "Not found in Work." },
+          });
+        }
+        return Response.json({
+          kind: "chat-cited-file-result",
+          result: { status: "refused", reason: "not-found", message: "Not found in Chat." },
+        });
+      },
+    };
+
+    const projectId = "c1000000-0000-4000-8000-000000000009";
+    let openWork: ((path: string) => Promise<void>) | undefined;
+    let openChat: ((path: string) => Promise<void>) | undefined;
+    function Harness() {
+      openWork = useCitedFiles({ transport, mode: "work", threadId, projectId }).open;
+      openChat = useCitedFiles({ transport, mode: "chat", threadId }).open;
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => {
+      await openWork?.("notes.md");
+      await openChat?.("~/plan.md");
+    });
+
+    expect(asked[0]).toContain("GET /api/work/files/cited?");
+    expect(asked[1]).toBe("POST /api/chat/cited-file");
+    expect(alerts).toEqual([
+      { title: "notes.md", message: "Not found in Work." },
+      { title: "plan.md", message: "Not found in Chat." },
+    ]);
+  });
 });

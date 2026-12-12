@@ -15,10 +15,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../ui/Icon";
 import {
   chatAttemptStatusLabel,
+  clearMobileProjectGenerationChoice,
+  fetchMobileProjectSummary,
   listMobilePullRequests,
+  loadMobileThreadTurnMetrics,
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
+  readMobileThreadExternalContent,
+  revokeMobileTerminalBrowserGrant,
+  setMobileThreadRest,
+  setMobileThreadRestartContinuation,
   setMobileUsageResume,
   stopMobileCodeTurn,
   stopMobileWorkTurn,
@@ -26,10 +33,15 @@ import {
   type MobileInboxRow,
   type MobileMentionFileScope,
   type RemoteSessionStanding,
+  type ThreadExternalContentState,
   stopMobileLiveTasks,
   stopMobileSubagent,
+  createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
 } from "@octant/client-runtime";
+import { CanvasWorkspaceScope, type ProjectSummary } from "@octant/contracts";
+import { Option, Schema } from "effect";
+import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
 import {
   STAGE_BAR_HEIGHT,
@@ -42,26 +54,39 @@ import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
-import { presentStaleHostSecurity } from "@octant/domain";
+import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
+import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
+import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
+import { InlineThreadPlan, useMobileThreadPlan } from "../surfaces/InlineThreadPlan";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
-import { confirmOnPhone } from "../surfaces/confirmOnPhone";
+import { useMobileDesktopDestination } from "../surfaces/useMobileDesktopDestination";
+import { useCloudMachineWake } from "../hosts/useCloudMachineWake";
+import { ChoicePill } from "../ui/ChoicePill";
+import {
+  confirmAndroidOnPhone,
+  confirmCodeOperationOnPhone,
+  confirmOnPhone,
+} from "../surfaces/confirmOnPhone";
 import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
+import { NativeSessionBanner } from "../surfaces/NativeSessionBanner";
+import { OutsideContentReviewSheet } from "../surfaces/OutsideContentReviewSheet";
+import { ThreadWaitsBar } from "../surfaces/ThreadWaitsBar";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
+import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
-import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
 import {
   conversationComposerAccess,
@@ -70,6 +95,9 @@ import {
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileModelLabel, mobileThreadHint } from "../copy";
 import { PullRequestReviewPanel } from "../review/PullRequestReviewPanel";
 import { CoordinatorProposalsPanel } from "../review/CoordinatorProposalsPanel";
+import { CoordinatorWorkerAsksBar } from "../review/CoordinatorWorkerAsksBar";
+import { CoordinatorPlaybooksSheet, PlaybookAskCards } from "../review/CoordinatorPlaybooksSheet";
+import { useCoordinatorPlaybooks } from "../review/useCoordinatorPlaybooks";
 import { ThreadRoutinesPanel } from "../review/ThreadRoutinesPanel";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -90,6 +118,7 @@ import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
 import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
+import { ThreadInlineCanvases } from "../canvas/ThreadInlineCanvases";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
@@ -140,6 +169,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 // Shown while the host is unreachable, whether the app's connection or the
 // chat event stream noticed first.
 const RECONNECTING_COPY = "Reconnecting to the host…";
+const OUTPUT_LIMIT_CONTINUE_DRAFT = "Continue from where you left off.";
 
 /** Allows a surrounding split host to render the thread's inspector in its own column. */
 export interface ThreadInspectorHost {
@@ -200,6 +230,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     projectFor,
     projectName,
     refresh: refreshThreads,
+    rows: allThreadRows,
   } = useMobileThreads();
   const draftKey =
     // With the computer's own key: another under its id starts from nothing.
@@ -300,6 +331,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [setPanesOpen],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsProjectSummary, setDetailsProjectSummary] = useState<ProjectSummary | undefined>();
+  const [generationChoiceBusy, setGenerationChoiceBusy] = useState<"image" | "video" | undefined>();
   // The composer's chip names the mode the next turn runs under and opens
   // only that: it opened the whole of Thread details, where the modes stood
   // under the panes and above the routines.
@@ -329,6 +362,51 @@ export function ThreadScreen(props: ThreadScreenProps) {
         : confirmOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
     [confirmsOwnActions, transport],
   );
+  const confirmAndroidAction = useMemo(
+    () =>
+      transport === undefined || !confirmsOwnActions
+        ? undefined
+        : confirmAndroidOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
+    [confirmsOwnActions, transport],
+  );
+  const confirmCodeOperation = useMemo(
+    () =>
+      transport === undefined || !confirmsOwnActions
+        ? undefined
+        : confirmCodeOperationOnPhone(
+            createMobileCodeOperationApprovalClient(transport),
+            Alert.alert,
+          ),
+    [confirmsOwnActions, transport],
+  );
+  const [cleanedUpWorktree, setCleanedUpWorktree] = useState<CleanedUpWorktree | undefined>();
+  const [restoringWorktree, setRestoringWorktree] = useState(false);
+  const [worktreeRestoreNotice, setWorktreeRestoreNotice] = useState<string | undefined>();
+  useEffect(() => {
+    setCleanedUpWorktree(undefined);
+    setRestoringWorktree(false);
+    setWorktreeRestoreNotice(undefined);
+    if (
+      offlineDemo ||
+      transport === undefined ||
+      selected?.mode !== "code" ||
+      !standing.actsAsHostPerson
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const targetThreadId = selected.threadId;
+    void createMobileArchivedWorktreesClient(transport)
+      .listCleanedUp(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setCleanedUpWorktree(items.find((entry) => String(entry.threadId) === targetThreadId));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCleanedUpWorktree(undefined);
+      });
+    return () => controller.abort();
+  }, [offlineDemo, selected?.mode, selected?.threadId, standing.actsAsHostPerson, transport]);
   const surfaces = useMemo(
     () =>
       listMobileThreadSurfaces({
@@ -347,6 +425,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setSurface(next);
   };
   const browserReach = surfaces.find((entry) => entry.id === "browser")?.reach ?? "unavailable";
+  const desktopReach = surfaces.find((entry) => entry.id === "desktop")?.reach ?? "unavailable";
   // While a finger is on the Simulator's screen the list holds still, so a
   // swipe reaches the device instead of scrolling the view away.
   const [touchingSimulator, setTouchingSimulator] = useState(false);
@@ -404,6 +483,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
     selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
       ? undefined
       : projectFor(selected.hostId, routinesProjectId);
+  const cloudWake = useCloudMachineWake({
+    transport: offlineDemo ? undefined : transport,
+    projectId: routinesProjectId,
+    cloudMachine: threadProject?.cloudMachine,
+    actsAsHostPerson: standing.actsAsHostPerson,
+    watchingOnly,
+    onWoke: () => {
+      void refreshThreads();
+      void refresh({ quiet: true });
+    },
+  });
   const threadIsScratch =
     selected !== undefined && typeof isScratchProject === "function" && isScratchProject(selected);
   const threadTools = useMemo(
@@ -424,7 +514,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setOpenTool(undefined);
     setCanvasesOpen(false);
     setPromoteOpen(false);
+    setDetailsProjectSummary(undefined);
+    setGenerationChoiceBusy(undefined);
   }, [identity]);
+
+  useEffect(() => {
+    if (
+      !detailsOpen ||
+      offlineDemo ||
+      transport === undefined ||
+      routinesProjectId === undefined ||
+      !standing.actsAsHostPerson ||
+      watchingOnly
+    ) {
+      return;
+    }
+    let active = true;
+    void fetchMobileProjectSummary(transport, routinesProjectId)
+      .then((summary) => {
+        if (active) setDetailsProjectSummary(summary);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [
+    detailsOpen,
+    offlineDemo,
+    routinesProjectId,
+    standing.actsAsHostPerson,
+    transport,
+    watchingOnly,
+  ]);
 
   useEffect(() => {
     void refresh();
@@ -501,6 +622,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     chatThread: chat.view?.thread,
     workThread: work.thread,
     codeThread: code.thread,
+    confirmCodeOperation,
   });
 
   const selectedModel = useMemo(
@@ -576,6 +698,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
     return undefined;
   }, [code.thread, offlineDemo, selected?.mode, transport, work.thread]);
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
+  const isCoordinator =
+    selected?.coordinator === true ||
+    (selected?.mode === "code" && code.thread?.coordinator === true);
+  const playbooks = useCoordinatorPlaybooks({
+    transport,
+    threadId: selected?.threadId,
+    enabled: !offlineDemo && selected?.mode === "code" && isCoordinator,
+    allowMutations: staleGate.allowProductMutations,
+    ...(staleGate.message === undefined ? {} : { blockedMessage: staleGate.message }),
+  });
+  const threadPlan = useMobileThreadPlan({
+    transport,
+    threadId: selected?.threadId,
+    enabled:
+      !offlineDemo && transport !== undefined && selected !== undefined && selected.mode !== "chat",
+  });
+  const inlineCanvasRefreshKey =
+    selected?.mode === "chat"
+      ? `chat:${String(chat.view?.lastSequence ?? 0)}`
+      : selected?.mode === "work"
+        ? `work:${String(work.thread?.version ?? 0)}:${String(work.turns?.length ?? 0)}:${work.turns?.at(-1)?.status ?? ""}`
+        : selected?.mode === "code"
+          ? `code:${String(code.thread?.version ?? 0)}:${String(code.conversation?.turns.length ?? 0)}:${code.conversation?.turns.at(-1)?.status ?? ""}`
+          : undefined;
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = conversationComposerAccess(surfaces);
   const attachProps =
@@ -784,8 +931,83 @@ export function ThreadScreen(props: ThreadScreenProps) {
     turnLive,
   });
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [outsideContent, setOutsideContent] = useState<ThreadExternalContentState | undefined>();
+  const [outsideContentOpen, setOutsideContentOpen] = useState(false);
+  const [restartContinuationBusy, setRestartContinuationBusy] = useState(false);
+  const [outputLimitHit, setOutputLimitHit] = useState(false);
+  const outputLimitRevision =
+    selected?.mode === "chat"
+      ? `${chat.view?.thread.version ?? 0}:${chat.view?.turns.length ?? 0}`
+      : selected?.mode === "work"
+        ? `${work.thread?.version ?? 0}:${work.turns?.length ?? 0}`
+        : `${code.thread?.version ?? 0}:${code.turns?.length ?? 0}`;
+  const outputLimitCheckedThreadRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    setOutputLimitHit(false);
+    outputLimitCheckedThreadRef.current = undefined;
+  }, [selected?.hostId, selected?.mode, selected?.threadId]);
+  useEffect(() => {
+    if (offlineDemo || transport === undefined || selected === undefined || turnLive) return;
+    let active = true;
+    const threadKey = `${selected.hostId}:${selected.mode}:${selected.threadId}`;
+    const delay = outputLimitCheckedThreadRef.current === threadKey ? 600 : 0;
+    outputLimitCheckedThreadRef.current = threadKey;
+    const timer = setTimeout(() => {
+      void loadMobileThreadTurnMetrics(transport, selected.threadId).then((result) => {
+        if (!active || result.status !== "ready") return;
+        const latest = result.value?.turns.at(-1);
+        setOutputLimitHit(
+          latest?.stopReason === "max-tokens" && String(latest.threadId) === selected.threadId,
+        );
+      });
+    }, delay);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [offlineDemo, outputLimitRevision, selected, transport, turnLive]);
+  useEffect(() => {
+    setOutsideContent(undefined);
+    setOutsideContentOpen(false);
+    if (offlineDemo || transport === undefined || selected === undefined) return;
+    const controller = new AbortController();
+    const loadTaint = () => {
+      void readMobileThreadExternalContent({
+        transport,
+        mode: selected.mode,
+        threadId: selected.threadId,
+        signal: controller.signal,
+      }).then((next) => {
+        if (!controller.signal.aborted && next !== undefined) setOutsideContent(next);
+      });
+    };
+    loadTaint();
+    const timer = setInterval(loadTaint, 10_000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [offlineDemo, selected, transport]);
+  const desktopDestination = useMobileDesktopDestination({
+    transport: offlineDemo ? undefined : transport,
+    mode: selected?.mode === "work" || selected?.mode === "code" ? selected.mode : undefined,
+    threadId: selected?.threadId,
+    enabled:
+      !offlineDemo &&
+      staleGate.allowProductMutations &&
+      composerAccess.editable &&
+      (selected?.mode === "work" || selected?.mode === "code"),
+  });
   const threadHint = mode === "code" || mode === "work" ? mobileThreadHint(mode) : undefined;
-  const sendFollowUp = () => void sendNow(() => (mode === "work" ? work : code).sendFollowUp());
+  const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) =>
+    void sendNow(() =>
+      (mode === "work" ? work : code).sendFollowUp({
+        ...options,
+        ...(desktopDestination.selectionForSend === undefined
+          ? {}
+          : { computerUseDestination: desktopDestination.selectionForSend }),
+      }),
+    );
   const runningChatTurn = chat.view?.turns.at(-1);
   const liveBusy = busy || chat.activeAttempt !== undefined;
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -798,20 +1020,51 @@ export function ThreadScreen(props: ThreadScreenProps) {
           minute: "2-digit",
         })}`;
   const usageResume = async (
-    mode: "work" | "code",
+    targetMode: "chat" | "work" | "code",
     thread: { readonly id: unknown; readonly version: number },
-    action: { readonly kind: "schedule"; readonly turnId: string } | { readonly kind: "cancel" },
+    action:
+      | { readonly kind: "schedule"; readonly turnId: string; readonly attemptId?: string }
+      | { readonly kind: "cancel" },
   ) => {
     if (transport === undefined) return;
     setResumeBusy(true);
     try {
       const result = await setMobileUsageResume({
         transport,
-        row: { mode, threadId: String(thread.id), version: thread.version },
+        row: { mode: targetMode, threadId: String(thread.id), version: thread.version },
         action,
       });
       if (result.status === "refused") setError(result.message);
-      await (mode === "work" ? work.refresh({ quiet: true }) : code.refresh({ quiet: true }));
+      await (targetMode === "chat"
+        ? chat.refresh({ quiet: true })
+        : targetMode === "work"
+          ? work.refresh({ quiet: true })
+          : code.refresh({ quiet: true }));
+    } catch {
+      setError("The host could not be reached. Nothing changed.");
+    } finally {
+      setResumeBusy(false);
+    }
+  };
+  const snoozeUntilReset = async (
+    targetMode: "chat" | "work" | "code",
+    thread: { readonly id: unknown; readonly version: number },
+    until: string,
+  ) => {
+    if (transport === undefined) return;
+    setResumeBusy(true);
+    try {
+      const result = await setMobileThreadRest({
+        transport,
+        row: { mode: targetMode, threadId: String(thread.id), version: thread.version },
+        action: { kind: "snooze", until },
+      });
+      if (result.status === "refused") setError(result.message);
+      await (targetMode === "chat"
+        ? chat.refresh({ quiet: true })
+        : targetMode === "work"
+          ? work.refresh({ quiet: true })
+          : code.refresh({ quiet: true }));
     } catch {
       setError("The host could not be reached. Nothing changed.");
     } finally {
@@ -822,16 +1075,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // the desktop, but nothing runs until the limit resets, so the composer must
   // not say the computer is working.
   const usageLimitStop = (() => {
+    if (selected?.mode === "chat") {
+      const limited = chat.usageLimitedAttempt;
+      return limited?.usageLimit === undefined
+        ? undefined
+        : { resetsAt: limited.usageLimit.resetsAt, stoppedAt: limited.updatedAt };
+    }
     if (selected?.mode === "work") {
       const last = work.turns?.at(-1);
       const limit = last?.failure?.usageLimit;
-      return last?.status !== "waiting" || limit === undefined
+      return last?.status !== "waiting" ||
+        limit === undefined ||
+        parkedStopReleased(work.thread ?? {}, String(last.turnId))
         ? undefined
         : { resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
     }
     if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
     const last = code.conversation.turns.at(-1);
-    return last?.usageLimit === undefined
+    return last?.usageLimit === undefined || parkedStopReleased(code.thread ?? {}, last.operationId)
       ? undefined
       : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
   })();
@@ -853,11 +1114,53 @@ export function ThreadScreen(props: ThreadScreenProps) {
     usageLimitStop === undefined
       ? undefined
       : usageLimitWait(usageLimitStop.resetsAt, usageLimitStop.stoppedAt, new Date());
+  const toolsChangedNow =
+    !offlineDemo &&
+    staleGate.allowProductMutations &&
+    ((selected?.mode === "chat" && chat.toolsChanged) ||
+      (selected?.mode === "work" && work.toolsChanged) ||
+      (selected?.mode === "code" && code.toolsChanged));
+  const futureReset = (iso: string | undefined): string | undefined =>
+    iso !== undefined && Date.parse(iso) > Date.now() ? iso : undefined;
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ResumeOffer | undefined = (() => {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo)
       return undefined;
     if (selected?.mode === "chat") {
+      const chatThread = chat.view?.thread;
+      if (chatThread !== undefined && chatThread.usageResume?.status === "scheduled") {
+        const detail = resetLabel(chatThread.usageResume.record.usageLimit.resetsAt);
+        return {
+          label: "Resume scheduled",
+          ...(detail === undefined ? {} : { detail }),
+          actionLabel: "Cancel",
+          onPress: () => void usageResume("chat", chatThread, { kind: "cancel" }),
+        };
+      }
+      const limited = chat.usageLimitedAttempt;
+      if (chatThread !== undefined && limited?.usageLimit !== undefined) {
+        const detail = resetLabel(limited.usageLimit.resetsAt);
+        const until = futureReset(limited.usageLimit.resetsAt);
+        return {
+          label: "Usage limit reached",
+          ...(detail === undefined ? {} : { detail }),
+          actionLabel: "Resume when it resets",
+          onPress: () =>
+            void usageResume("chat", chatThread, {
+              kind: "schedule",
+              turnId: String(limited.turnId),
+              attemptId: String(limited.id),
+            }),
+          ...(until === undefined
+            ? {}
+            : {
+                secondaryAction: {
+                  label: "Snooze until reset",
+                  onPress: () => void snoozeUntilReset("chat", chatThread, until),
+                },
+              }),
+        };
+      }
       const stopped = chat.retryableAttempt;
       if (stopped === undefined || chat.activeAttempt !== undefined) return undefined;
       const interrupted = stopped.outcome === "interrupted";
@@ -869,7 +1172,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
     const thread =
       selected?.mode === "work" ? work.thread : selected?.mode === "code" ? code.thread : undefined;
-    const mode = selected?.mode === "work" ? "work" : "code";
+    const targetMode = selected?.mode === "work" ? "work" : "code";
     if (thread === undefined) return undefined;
     if (thread.usageResume?.status === "scheduled") {
       const detail = resetLabel(thread.usageResume.record.usageLimit.resetsAt);
@@ -877,7 +1180,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         label: "Resume scheduled",
         ...(detail === undefined ? {} : { detail }),
         actionLabel: "Cancel",
-        onPress: () => void usageResume(mode, thread, { kind: "cancel" }),
+        onPress: () => void usageResume(targetMode, thread, { kind: "cancel" }),
       };
     }
     // A turn knows it stopped at a usage limit from the turn itself. Only the
@@ -887,23 +1190,36 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (selected?.mode === "work") {
         const last = work.turns?.at(-1);
         const limit = last?.failure?.usageLimit;
-        return last === undefined || limit === undefined || last.status !== "waiting"
+        return last === undefined ||
+          limit === undefined ||
+          last.status !== "waiting" ||
+          parkedStopReleased(thread, String(last.turnId))
           ? undefined
           : { turnId: String(last.turnId), limit };
       }
       if (code.conversation?.hasLater !== false) return undefined;
       const last = code.conversation.turns.at(-1);
-      return last?.usageLimit === undefined
+      return last?.usageLimit === undefined || parkedStopReleased(thread, last.operationId)
         ? undefined
         : { turnId: last.operationId, limit: last.usageLimit };
     })();
     if (stopped === undefined) return undefined;
     const detail = resetLabel(stopped.limit.resetsAt);
+    const until = futureReset(stopped.limit.resetsAt);
     return {
       label: "Usage limit reached",
       ...(detail === undefined ? {} : { detail }),
       actionLabel: "Resume when it resets",
-      onPress: () => void usageResume(mode, thread, { kind: "schedule", turnId: stopped.turnId }),
+      onPress: () =>
+        void usageResume(targetMode, thread, { kind: "schedule", turnId: stopped.turnId }),
+      ...(until === undefined
+        ? {}
+        : {
+            secondaryAction: {
+              label: "Snooze until reset",
+              onPress: () => void snoozeUntilReset(targetMode, thread, until),
+            },
+          }),
     };
   })();
   const composerEditable =
@@ -925,12 +1241,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
-  // A file a Code reply cites opens where the host places it; the host is
-  // asked only once the thread, and so its checkout, is known.
+  // A file a Chat, Work, or Code reply cites opens where the host places it;
+  // Code waits for its checkout and Work waits for its Project id.
+  const workCitedProjectId =
+    selected?.mode === "work"
+      ? work.thread === undefined
+        ? selected.projectId
+        : String(work.thread.projectId)
+      : undefined;
+  const codeCitedCheckoutId =
+    selected?.mode === "code" && code.thread !== undefined
+      ? String(code.thread.checkoutId)
+      : undefined;
+  const citedFilesReady =
+    !offlineDemo &&
+    transport !== undefined &&
+    selected !== undefined &&
+    (selected.mode === "chat" ||
+      (selected.mode === "work" && workCitedProjectId !== undefined) ||
+      (selected.mode === "code" && codeCitedCheckoutId !== undefined));
   const citedFiles = useCitedFiles({
     transport: offlineDemo ? undefined : transport,
-    threadId: selected?.mode === "code" ? selected.threadId : undefined,
-    checkoutId: code.thread === undefined ? undefined : String(code.thread.checkoutId),
+    mode: selected?.mode,
+    threadId: selected?.threadId,
+    projectId: workCitedProjectId,
+    checkoutId: codeCitedCheckoutId,
   });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
@@ -946,6 +1281,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     threadId === undefined
       ? {}
       : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
+    ...(offlineDemo || transport === undefined || !standing.actsAsHostPerson || watchingOnly
+      ? {}
+      : { toolRecordsTransport: transport }),
     allowProductMutations: staleGate.allowProductMutations,
     chat,
     codeConversation: code.conversation,
@@ -954,12 +1292,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || selected?.mode !== "code"
       ? {}
       : { onOpenReview: () => openPanes("review") }),
-    ...(offlineDemo ||
-    transport === undefined ||
-    selected?.mode !== "code" ||
-    code.thread === undefined
-      ? {}
-      : { onOpenCitedFile: (path: string) => void citedFiles.open(path) }),
+    ...(citedFilesReady ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) } : {}),
     replyDetail,
     turnActionsFor: turnActions.actionsFor,
     workTurns: work.turns,
@@ -1160,13 +1493,36 @@ export function ThreadScreen(props: ThreadScreenProps) {
           lineHeight: 16,
         },
         pendingWrap: {
+          flexDirection: "row",
+          flexWrap: "wrap",
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
           paddingBottom: mobileSpacing.xs,
         },
+        pendingChipRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingVertical: 4,
+          paddingLeft: 10,
+          paddingRight: 6,
+          borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+          backgroundColor: colors.surfaceSolid,
+          maxWidth: "100%",
+        },
         pendingChip: {
-          color: colors.textSecondary,
+          color: colors.textPrimary,
           fontSize: typography.meta.fontSize,
+          flexShrink: 1,
+        },
+        pendingChipRemove: {
+          width: 20,
+          height: 20,
+          borderRadius: radii.pill,
+          alignItems: "center",
+          justifyContent: "center",
         },
         viewBar: {
           flexDirection: "row",
@@ -1303,6 +1659,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             openSurface(view);
           }}
           onSelectPane={setActivePane}
+          onServer={threadProject?.onServer === true}
+          watchingOnly={watchingOnly}
+          {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
           threadId={selected.threadId}
           tools={threadTools}
           transport={transport}
@@ -1490,6 +1849,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 },
               ]
             : []),
+          ...(selected.mode === "code" && isCoordinator
+            ? [
+                {
+                  label: playbooks.summaryLabel ?? "Playbooks",
+                  icon: "play-outline" as const,
+                  onPress: () => setPlaybooksOpen(true),
+                  testID: "mobile-thread-playbooks-open",
+                },
+              ]
+            : []),
           ...(usesInspectorColumn
             ? [
                 {
@@ -1630,9 +1999,62 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     </>
                   ) : null}
+                  {offlineDemo || transport === undefined ? null : (
+                    <ThreadInlineCanvases
+                      canMutate={
+                        standing.actsAsHostPerson &&
+                        !watchingOnly &&
+                        staleGate.allowProductMutations
+                      }
+                      mode={selected.mode}
+                      onChoiceSent={() => {
+                        if (selected.mode === "chat") void chat.refresh({ quiet: true });
+                        else if (selected.mode === "work") void work.refresh({ quiet: true });
+                        else void code.refresh({ quiet: true });
+                      }}
+                      onOpenCanvases={() => setCanvasesOpen(true)}
+                      origin={selectedOrigin}
+                      projectId={
+                        selected.mode === "chat"
+                          ? chat.view?.thread.projectId === undefined
+                            ? null
+                            : String(chat.view.thread.projectId)
+                          : (routinesProjectId ?? null)
+                      }
+                      refreshKey={inlineCanvasRefreshKey}
+                      threadId={selected.threadId}
+                      transport={transport}
+                    />
+                  )}
+                  {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                    <InlineThreadPlan
+                      canMutate={
+                        standing.actsAsHostPerson &&
+                        !watchingOnly &&
+                        staleGate.allowProductMutations
+                      }
+                      phase="approved"
+                      state={threadPlan}
+                      threadId={selected.threadId}
+                      transport={transport}
+                    />
+                  )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
                   <WaitingAsks>
+                    {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                      <InlineThreadPlan
+                        canMutate={
+                          standing.actsAsHostPerson &&
+                          !watchingOnly &&
+                          staleGate.allowProductMutations
+                        }
+                        phase="proposed"
+                        state={threadPlan}
+                        threadId={selected.threadId}
+                        transport={transport}
+                      />
+                    )}
                     {offlineDemo || transport === undefined ? null : (
                       <BrowserApprovalCard
                         actsAsHostPerson={standing.actsAsHostPerson}
@@ -1646,6 +2068,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       <ExtensionToolApprovalCard
                         actsAsHostPerson={standing.actsAsHostPerson}
                         threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
+                      <ThreadMoveRequestCards
+                        key={`link:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        thread={{ mode: selected.mode, threadId: selected.threadId }}
                         transport={transport}
                         watchingOnly={watchingOnly}
                       />
@@ -1743,16 +2175,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo ||
                     transport === undefined ||
-                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
-                      <ThreadMoveRequestCards
-                        key={`moves:${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                        thread={{ mode: selected.mode, threadId: selected.threadId }}
-                        transport={transport}
-                        watchingOnly={watchingOnly}
-                      />
-                    )}
-                    {offlineDemo ||
-                    transport === undefined ||
                     (selected.mode !== "chat" && selected.mode !== "code") ? null : (
                       <PendingQuestionCards
                         key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
@@ -1762,17 +2184,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         watchingOnly={watchingOnly}
                       />
                     )}
+                    {!offlineDemo &&
+                    selected.mode === "code" &&
+                    transport !== undefined &&
+                    code.thread !== undefined ? (
+                      <CoordinatorProposalsPanel
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        mode="code"
+                        thread={code.thread}
+                        transport={transport}
+                      />
+                    ) : null}
+                    {!offlineDemo &&
+                    selected.mode === "work" &&
+                    isCoordinator &&
+                    transport !== undefined &&
+                    work.thread !== undefined ? (
+                      <CoordinatorProposalsPanel
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        mode="work"
+                        thread={work.thread}
+                        transport={transport}
+                      />
+                    ) : null}
+                    {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+                      <PlaybookAskCards
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        allowMutations={staleGate.allowProductMutations}
+                        playbooks={playbooks}
+                        watchingOnly={watchingOnly}
+                      />
+                    ) : null}
                   </WaitingAsks>
-                  {!offlineDemo &&
-                  selected.mode === "code" &&
-                  transport !== undefined &&
-                  code.thread !== undefined ? (
-                    <CoordinatorProposalsPanel
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      thread={code.thread}
-                      transport={transport}
-                    />
-                  ) : null}
                   {busy && chat.activeAttempt === undefined ? (
                     // A thread being read for the first time shows where its
                     // turns will stand; one already read only says it is busy.
@@ -1821,6 +2264,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
                 {!offlineDemo &&
                 fullView &&
+                activeSurface === "desktop" &&
+                (selected.mode === "code" || selected.mode === "work") &&
+                transport !== undefined ? (
+                  <DesktopSurfacePanel
+                    key={`desktop:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                    mode={selected.mode}
+                    onTouchingScreen={setTouchingSimulator}
+                    reach={desktopReach}
+                    threadId={selected.threadId}
+                    transport={transport}
+                  />
+                ) : null}
+                {!offlineDemo &&
+                fullView &&
                 activeSurface === "simulator" &&
                 selected.mode === "code" &&
                 code.thread !== undefined &&
@@ -1836,6 +2293,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {...(confirmSimulatorAction === undefined
                       ? {}
                       : { requestApproval: confirmSimulatorAction })}
+                    thread={code.thread}
+                    transport={transport}
+                  />
+                ) : null}
+                {!offlineDemo &&
+                fullView &&
+                activeSurface === "android" &&
+                selected.mode === "code" &&
+                code.thread !== undefined &&
+                transport !== undefined ? (
+                  <AndroidEmulatorSurfacePanel
+                    key={`android:${selected.hostId}:${selected.threadId}`}
+                    actsAsHostPerson={standing.actsAsHostPerson}
+                    {...(standing.accessLevel === undefined
+                      ? {}
+                      : { accessLevel: standing.accessLevel })}
+                    onTouchingScreen={setTouchingSimulator}
+                    {...(confirmAndroidAction === undefined
+                      ? {}
+                      : { requestApproval: confirmAndroidAction })}
                     thread={code.thread}
                     transport={transport}
                   />
@@ -1916,11 +2393,70 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {pendingAttachments.length > 0 ? (
               <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
                 {pendingAttachments.map((attachment) => (
-                  <Text key={attachment.id} style={styles.pendingChip}>
-                    {MOBILE_COPY.attachPending}: {attachment.displayName}
-                  </Text>
+                  <View key={attachment.id} style={styles.pendingChipRow}>
+                    <Text numberOfLines={1} style={styles.pendingChip}>
+                      {attachment.displayName}
+                    </Text>
+                    <Pressable
+                      accessibilityLabel={`Remove ${attachment.displayName}`}
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      onPress={() => threadAttachments.removeAttachment(attachment.id)}
+                      style={styles.pendingChipRemove}
+                      testID={`mobile-thread-pending-remove-${attachment.id}`}
+                    >
+                      <Icon color={colors.textSecondary} name="close" size={14} />
+                    </Pressable>
+                  </View>
                 ))}
               </View>
+            ) : null}
+            {selected.mode === "code" && cleanedUpWorktree !== undefined ? (
+              <ResumeBar
+                busy={restoringWorktree}
+                offer={{
+                  label:
+                    worktreeRestoreNotice ??
+                    "This thread's worktree was cleaned up. Restore it to edit or run commands.",
+                  actionLabel: restoringWorktree ? "Restoring…" : "Restore worktree",
+                  onPress: () => {
+                    if (transport === undefined || restoringWorktree) return;
+                    Alert.alert(
+                      "Restore worktree?",
+                      "Octant will recreate this thread's managed worktree on the computer.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Restore",
+                          onPress: () => {
+                            setRestoringWorktree(true);
+                            setWorktreeRestoreNotice(undefined);
+                            void createMobileArchivedWorktreesClient(transport)
+                              .restore(cleanedUpWorktree.threadId)
+                              .then((result) => {
+                                if (result.kind === "cleaned-up-worktree-restored") {
+                                  setCleanedUpWorktree(undefined);
+                                  setWorktreeRestoreNotice(undefined);
+                                  void refresh();
+                                } else {
+                                  setWorktreeRestoreNotice(result.message);
+                                }
+                              })
+                              .catch((caught: unknown) => {
+                                setWorktreeRestoreNotice(
+                                  caught instanceof Error
+                                    ? caught.message
+                                    : "The worktree could not be restored.",
+                                );
+                              })
+                              .finally(() => setRestoringWorktree(false));
+                          },
+                        },
+                      ],
+                    );
+                  },
+                }}
+              />
             ) : null}
             {selected.mode === "code" && code.conversation?.hasLater === true ? (
               <ResumeBar
@@ -1950,7 +2486,165 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 queue={turnControl.queue}
               />
             )}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") ? (
+              <NativeSessionBanner
+                actsAsHostPerson={standing.actsAsHostPerson}
+                emptyThread={
+                  selected.mode === "work"
+                    ? (work.turns?.length ?? 0) === 0
+                    : (code.turns?.length ?? 0) === 0
+                }
+                mode={selected.mode}
+                onAdopted={() => void refresh()}
+                threadId={selected.threadId}
+                transport={transport}
+                watchingOnly={watchingOnly}
+              />
+            ) : null}
+            {outsideContent?.externalContentIngested === true ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label:
+                    outsideContent.sources.length === 0
+                      ? MOBILE_COPY.outsideContentLead
+                      : `${MOBILE_COPY.outsideContentLead} · ${String(outsideContent.sources.length)} ${
+                          outsideContent.sources.length === 1 ? "source" : "sources"
+                        }`,
+                  actionLabel: "Review",
+                  onPress: () => setOutsideContentOpen(true),
+                }}
+              />
+            ) : null}
+            {toolsChangedNow ? (
+              <ResumeBar
+                busy={busy}
+                offer={{
+                  label: "Tools changed since this session started.",
+                  detail: "Recent conversation carries over as text on a fresh session.",
+                  actionLabel: "Continue with updated tools",
+                  onPress: () => {
+                    if (selected.mode === "chat") {
+                      void sendNow(() => chat.send({ toolCatalogHandoff: true }));
+                    } else {
+                      sendFollowUp({ toolCatalogHandoff: true });
+                    }
+                  },
+                }}
+              />
+            ) : null}
+            {selected.mode === "chat" &&
+            chat.choiceWaits &&
+            selectedModel !== undefined &&
+            chat.view !== undefined &&
+            selectedModel.providerInstanceId !== String(chat.view.thread.providerInstanceId) ? (
+              <Text
+                style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
+                testID="mobile-chat-pending-handoff"
+              >
+                {`Next turn hands off to ${selectedModel.label} (${selectedModel.detail}).`}
+              </Text>
+            ) : null}
             {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
+            {outputLimitHit &&
+            !turnLive &&
+            resumeOffer === undefined &&
+            !toolsChangedNow &&
+            composerEditable &&
+            !offlineDemo &&
+            !(selected.mode === "code" && code.conversation?.hasLater === true) &&
+            !prompt.includes(OUTPUT_LIMIT_CONTINUE_DRAFT) ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label: "This reply was cut off at the output limit.",
+                  actionLabel: "Continue",
+                  onPress: () => {
+                    setPrompt((current) => {
+                      const next =
+                        current.trim().length === 0
+                          ? OUTPUT_LIMIT_CONTINUE_DRAFT
+                          : `${current.trimEnd()}\n\n${OUTPUT_LIMIT_CONTINUE_DRAFT}`;
+                      composerTextReplaced(typedScope, next);
+                      return next;
+                    });
+                  },
+                }}
+              />
+            ) : null}
+            {cloudWake.status.kind === "waking" ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.connectionStatus}
+                testID="mobile-cloud-machine-waking"
+              >
+                Waking cloud computer…
+              </Text>
+            ) : cloudWake.status.kind === "failed" ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label: cloudWake.status.message,
+                  actionLabel: "Retry wake",
+                  onPress: cloudWake.retry,
+                }}
+              />
+            ) : null}
+            {playbooks.summaryLabel === undefined ? null : (
+              <ResumeBar
+                busy={playbooks.busy}
+                offer={{
+                  label: playbooks.summaryLabel,
+                  actionLabel: "Playbooks",
+                  onPress: () => setPlaybooksOpen(true),
+                }}
+              />
+            )}
+            {selected.coordinator === true ||
+            isCoordinator ||
+            selected.coordinatorThreadId !== undefined ? (
+              <View
+                style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
+              >
+                <CoordinatorWorkerAsksBar
+                  onOpenThread={props.onOpenThread}
+                  rows={allThreadRows}
+                  selected={
+                    isCoordinator && selected.coordinator !== true
+                      ? { ...selected, coordinator: true }
+                      : selected
+                  }
+                />
+              </View>
+            ) : null}
+            {desktopDestination.visible ? (
+              <View
+                style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
+                testID="mobile-composer-desktop-destination"
+              >
+                <ChoicePill
+                  look="quiet"
+                  onSelect={desktopDestination.onChange}
+                  options={desktopDestination.options}
+                  selected={desktopDestination.value}
+                  testID="mobile-composer-desktop-destination-pill"
+                  title="Computer use"
+                />
+              </View>
+            ) : null}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") ? (
+              <ThreadWaitsBar
+                canAct={mayAct}
+                mode={selected.mode}
+                threadId={selected.threadId}
+                transport={transport}
+                turnLive={turnLive}
+              />
+            ) : null}
             <SubagentsPill
               liveTasks={threadAgents.liveTasks}
               onPress={() => setAgentsOpen(true)}
@@ -1961,12 +2655,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 <FloatingComposer
                   busy={!unreached && liveBusy}
                   busyLabel={
-                    chat.activeAttempt !== undefined
-                      ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
-                      : MOBILE_COPY.working
+                    !busy && usageLimitPill !== undefined
+                      ? usageLimitPill.label
+                      : chat.activeAttempt !== undefined
+                        ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
+                        : MOBILE_COPY.working
                   }
                   busySince={
-                    chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt
+                    !busy && usageLimitPill !== undefined
+                      ? usageLimitPill.since
+                      : chat.activeAttempt === undefined
+                        ? undefined
+                        : runningChatTurn?.createdAt
+                  }
+                  busySpoken={
+                    !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                   }
                   editable={composerEditable}
                   footerHint={unreached ? undefined : composerAccess.reason}
@@ -1987,6 +2690,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     : {})}
                   placeholder={
                     unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp
+                  }
+                  fileMentionTransport={unreached || offlineDemo ? undefined : transport}
+                  trackerMentionScope={
+                    unreached || offlineDemo
+                      ? undefined
+                      : {
+                          readerThreadId: selected.threadId,
+                          ...(chat.view?.thread.projectId === undefined
+                            ? {}
+                            : { projectId: String(chat.view.thread.projectId) }),
+                        }
                   }
                   testID="mobile-thread-composer"
                   typedScope={typedScope}
@@ -2027,6 +2741,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }
                 fileMentionScope={unreached ? undefined : fileMentionScope}
                 fileMentionTransport={unreached ? undefined : transport}
+                trackerMentionScope={
+                  unreached || offlineDemo
+                    ? undefined
+                    : { readerThreadId: selected.threadId, projectId: routinesProjectId }
+                }
                 slashCommands={attachmentModel?.commands}
                 slashProviderLabel={attachmentModel?.detail}
                 onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
@@ -2079,6 +2798,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : {})}
         />
+        {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+          <CoordinatorPlaybooksSheet
+            actsAsHostPerson={standing.actsAsHostPerson}
+            allowMutations={staleGate.allowProductMutations}
+            coordinatorThreadId={selected.threadId}
+            onClose={() => setPlaybooksOpen(false)}
+            playbooks={playbooks}
+            visible={playbooksOpen}
+            watchingOnly={watchingOnly}
+          />
+        ) : null}
         <BottomSheet
           onClose={() => setLevelOpen(false)}
           size="fitted"
@@ -2124,6 +2854,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   icon="layers-outline"
                   label={MOBILE_COPY.canvasesTitle}
                   last={
+                    !(selected.mode === "code" && isCoordinator) &&
                     !(
                       selected.mode === "work" &&
                       routinesProjectId !== undefined &&
@@ -2139,6 +2870,66 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }}
                   testID="mobile-thread-details-canvases"
                 />
+                {selected.mode === "code" && isCoordinator ? (
+                  <ListRow
+                    accessory="chevron"
+                    detail={playbooks.summaryLabel}
+                    icon="play-outline"
+                    label="Playbooks"
+                    last
+                    onPress={() => {
+                      setDetailsOpen(false);
+                      setPlaybooksOpen(true);
+                    }}
+                    testID="mobile-thread-details-playbooks"
+                  />
+                ) : null}
+                {standing.actsAsHostPerson &&
+                  !watchingOnly &&
+                  staleGate.allowProductMutations &&
+                  (() => {
+                    const currentThread =
+                      selected.mode === "chat"
+                        ? chat.view?.thread
+                        : selected.mode === "work"
+                          ? work.thread
+                          : code.thread;
+                    if (currentThread === undefined) return null;
+                    const currentlyOn = currentThread.restartContinuationOff !== true;
+                    return (
+                      <ListRow
+                        accessory="none"
+                        detail={currentlyOn ? "On" : "Off"}
+                        icon="refresh-outline"
+                        label="Continue after restart"
+                        onPress={
+                          restartContinuationBusy
+                            ? undefined
+                            : () => {
+                                setRestartContinuationBusy(true);
+                                void setMobileThreadRestartContinuation({
+                                  transport,
+                                  row: {
+                                    mode: selected.mode,
+                                    threadId: selected.threadId,
+                                    version: currentThread.version,
+                                  },
+                                  continueAfterRestart: !currentlyOn,
+                                })
+                                  .then((result) => {
+                                    if (result.status === "refused") setError(result.message);
+                                    return refresh();
+                                  })
+                                  .catch(() =>
+                                    setError("The host could not be reached. Nothing changed."),
+                                  )
+                                  .finally(() => setRestartContinuationBusy(false));
+                              }
+                        }
+                        testID="mobile-thread-details-restart-continuation"
+                      />
+                    );
+                  })()}
                 {selected.mode === "work" &&
                 routinesProjectId !== undefined &&
                 threadIsScratch &&
@@ -2159,6 +2950,107 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </ListSection>
             )}
+            {!offlineDemo &&
+            transport !== undefined &&
+            standing.actsAsHostPerson &&
+            !watchingOnly &&
+            staleGate.allowProductMutations &&
+            detailsProjectSummary !== undefined &&
+            (detailsProjectSummary.imageGenerationChoice !== undefined ||
+              detailsProjectSummary.videoGenerationChoice !== undefined) ? (
+              <ListSection title="Media generation">
+                {detailsProjectSummary.imageGenerationChoice !== undefined ? (
+                  <ListRow
+                    accessory="none"
+                    detail={
+                      generationChoiceBusy === "image"
+                        ? "Clearing…"
+                        : `Ask again (${String(detailsProjectSummary.imageGenerationChoice.modelId)})`
+                    }
+                    icon="image-outline"
+                    label="Image generation"
+                    last={detailsProjectSummary.videoGenerationChoice === undefined}
+                    onPress={
+                      generationChoiceBusy !== undefined
+                        ? undefined
+                        : () => {
+                            setGenerationChoiceBusy("image");
+                            void clearMobileProjectGenerationChoice(transport, {
+                              projectId: String(detailsProjectSummary.id),
+                              expectedVersion: detailsProjectSummary.version,
+                              media: "image",
+                            })
+                              .then((outcome) => {
+                                if (outcome.status === "cleared") {
+                                  setDetailsProjectSummary((current) =>
+                                    current === undefined
+                                      ? undefined
+                                      : {
+                                          ...current,
+                                          version: outcome.project.version,
+                                          imageGenerationChoice: undefined,
+                                        },
+                                  );
+                                } else {
+                                  setError(outcome.message);
+                                }
+                              })
+                              .catch(() =>
+                                setError("Could not clear the saved image generation choice."),
+                              )
+                              .finally(() => setGenerationChoiceBusy(undefined));
+                          }
+                    }
+                    testID="mobile-thread-details-image-ask-again"
+                  />
+                ) : null}
+                {detailsProjectSummary.videoGenerationChoice !== undefined ? (
+                  <ListRow
+                    accessory="none"
+                    detail={
+                      generationChoiceBusy === "video"
+                        ? "Clearing…"
+                        : `Ask again (${String(detailsProjectSummary.videoGenerationChoice.modelId)})`
+                    }
+                    icon="play-outline"
+                    label="Video generation"
+                    last
+                    onPress={
+                      generationChoiceBusy !== undefined
+                        ? undefined
+                        : () => {
+                            setGenerationChoiceBusy("video");
+                            void clearMobileProjectGenerationChoice(transport, {
+                              projectId: String(detailsProjectSummary.id),
+                              expectedVersion: detailsProjectSummary.version,
+                              media: "video",
+                            })
+                              .then((outcome) => {
+                                if (outcome.status === "cleared") {
+                                  setDetailsProjectSummary((current) =>
+                                    current === undefined
+                                      ? undefined
+                                      : {
+                                          ...current,
+                                          version: outcome.project.version,
+                                          videoGenerationChoice: undefined,
+                                        },
+                                  );
+                                } else {
+                                  setError(outcome.message);
+                                }
+                              })
+                              .catch(() =>
+                                setError("Could not clear the saved video generation choice."),
+                              )
+                              .finally(() => setGenerationChoiceBusy(undefined));
+                          }
+                    }
+                    testID="mobile-thread-details-video-ask-again"
+                  />
+                ) : null}
+              </ListSection>
+            ) : null}
             {threadHint === undefined ? null : (
               <Text style={styles.connectionStatus}>{threadHint}</Text>
             )}
@@ -2193,20 +3085,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
               />
             ) : null}
             {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
-              <CodeApprovalCards
-                actsAsHostPerson={standing.actsAsHostPerson}
+              <PullRequestReviewPanel
+                {...(confirmCodeOperation === undefined
+                  ? {}
+                  : { confirmOperation: confirmCodeOperation })}
                 threadId={selected.threadId}
                 transport={transport}
                 watchingOnly={watchingOnly}
               />
             ) : null}
-            {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
-              <PullRequestReviewPanel threadId={selected.threadId} transport={transport} />
-            ) : null}
             {!offlineDemo &&
             transport !== undefined &&
-            (selected.mode === "work" || selected.mode === "code") &&
-            routinesProjectId !== undefined ? (
+            (selected.mode === "chat" ||
+              ((selected.mode === "work" || selected.mode === "code") &&
+                routinesProjectId !== undefined)) ? (
               <ThreadRoutinesPanel
                 mode={selected.mode}
                 projectId={routinesProjectId}
@@ -2244,6 +3136,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
               setOpenTool(tool);
             }}
             onSelectPane={setActivePane}
+            onServer={threadProject?.onServer === true}
+            watchingOnly={watchingOnly}
+            {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
             tools={threadTools}
             views={surfaces.filter((entry) => entry.id !== "chat")}
             threadId={selected.threadId}
@@ -2256,6 +3151,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <CanvasLibrarySheet
             actsAsHostPerson={standing.actsAsHostPerson}
             onClose={() => setCanvasesOpen(false)}
+            origin={selectedOrigin}
             stale={!staleGate.allowProductMutations}
             threadScope={{
               mode: selected.mode,
@@ -2266,6 +3162,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     ? null
                     : String(chat.view.thread.projectId)
                   : (routinesProjectId ?? null),
+              workspace:
+                selected.mode === "code" && code.thread !== undefined
+                  ? {
+                      kind: "code-worktree",
+                      projectId: code.thread.projectId,
+                      repositoryId: code.thread.repositoryId,
+                      bindingRevisionId: code.thread.bindingRevisionId,
+                      checkoutId: code.thread.checkoutId,
+                      verified: true,
+                    }
+                  : selected.mode === "work" && work.thread !== undefined
+                    ? Option.getOrUndefined(
+                        Schema.decodeUnknownOption(CanvasWorkspaceScope)({
+                          kind: "work-root",
+                          projectId: work.thread.projectId,
+                          rootId: work.thread.id,
+                        }),
+                      )
+                    : undefined,
             }}
             transport={transport}
             visible={canvasesOpen}
@@ -2308,9 +3223,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
             />
             <ProjectTerminalSheet
               onClose={() => setOpenTool(undefined)}
+              onOpenFile={citedFilesReady ? (path) => void citedFiles.open(path) : undefined}
+              onRevokeBrowserGrant={
+                selected.mode === "code" &&
+                code.thread !== undefined &&
+                standing.actsAsHostPerson &&
+                !watchingOnly &&
+                staleGate.allowProductMutations
+                  ? async (terminalId) => {
+                      const activeThread = code.thread;
+                      if (activeThread === undefined) return "Thread is not ready yet.";
+                      const result = await revokeMobileTerminalBrowserGrant({
+                        transport,
+                        thread: activeThread,
+                        terminalId,
+                      });
+                      return result.status === "revoked"
+                        ? "Revoked Browser access for this terminal."
+                        : result.message;
+                    }
+                  : undefined
+              }
               projectId={routinesProjectId}
               transport={transport}
               visible={openTool === "terminal"}
+              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
             />
             <ProjectPageSheet
               onClose={() => setOpenTool(undefined)}
@@ -2352,6 +3289,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
           uri={citedFiles.image?.uri}
           visible={citedFiles.image !== undefined}
         />
+        <OutsideContentReviewSheet
+          actsAsHostPerson={standing.actsAsHostPerson}
+          mode={selected.mode}
+          onClose={() => setOutsideContentOpen(false)}
+          onUpdated={setOutsideContent}
+          state={outsideContent}
+          threadId={selected.threadId}
+          transport={offlineDemo ? undefined : transport}
+          visible={outsideContentOpen}
+          watchingOnly={watchingOnly}
+        />
         <AttachSourceSheet
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}
@@ -2376,6 +3324,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             id: option.id,
             label: option.label,
             detail: option.detail,
+            providerInstanceId: option.providerInstanceId,
+            providerLabel: option.detail,
+            ...(option.driverKind === undefined ? {} : { driverKind: option.driverKind }),
           }))}
           selectedId={chat.modelOptionId}
           settings={models.options.find((option) => option.id === chat.modelOptionId)?.settings}

@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadMobileCodeConversation,
   loadMobileCodeThread,
+  MobileInboxFailure,
   readMobileCodeNewestTurn,
   sendMobileCodeTurn,
   type MobileCodeConversation,
 } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import type { CodeThread, ComputerUseDestinationSelection } from "@octant/contracts";
+import { parkedStopReleased } from "@octant/domain";
 import {
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
@@ -36,6 +38,7 @@ export function useCodeThread(
   const [policy, setPolicy] = useState<string | undefined>();
   const [codeThread, setCodeThread] = useState<CodeThread | undefined>();
   const [conversation, setConversation] = useState<MobileCodeConversation | undefined>();
+  const [toolsChanged, setToolsChanged] = useState(false);
   const [threadModel, setThreadModel] = useState<
     { readonly providerInstanceId: string; readonly modelId: string } | undefined
   >();
@@ -57,6 +60,7 @@ export function useCodeThread(
     setPolicy(undefined);
     setCodeThread(undefined);
     setConversation(undefined);
+    setToolsChanged(false);
     setThreadModel(undefined);
     anchor.current = undefined;
     pendingFocus.current = focus.current;
@@ -119,40 +123,58 @@ export function useCodeThread(
     void refresh({ quiet: true });
   }, [focusNonce, focusOperationId, refresh]);
 
-  const sendFollowUp = async () => {
+  const sendFollowUp = async (options?: {
+    readonly toolCatalogHandoff?: boolean;
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
+  }) => {
     const typedClaim = typedClaimFor(input.typedScope, prompt);
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
     }
+    setToolsChanged(false);
     return runMutation({
       guard,
       identity,
       gate,
       ui,
       failure: "Follow-up failed.",
-      run: () =>
-        sendThenReload({
-          send: () =>
-            sendMobileCodeTurn({
-              transport,
-              threadId,
-              prompt,
-              ...typedClaim,
-              attachmentIds: attachments.pending.map((attachment) => attachment.id),
-              ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
-                ? {}
-                : { fileMentionPaths: input.fileMentionPaths }),
-            }),
-          onSent: () => {
-            if (!guard.isSelected(identity)) return;
-            setPrompt("");
-            attachments.sent();
-            // The reply arrives at the newest turns, so the reader goes there.
-            anchor.current = undefined;
-            pageGeneration.current += 1;
-          },
-          reload: () => loadMobileCodeConversation(transport, threadId),
-        }),
+      run: async () => {
+        try {
+          return await sendThenReload({
+            send: () =>
+              sendMobileCodeTurn({
+                transport,
+                threadId,
+                prompt,
+                ...typedClaim,
+                attachmentIds: attachments.pending.map((attachment) => attachment.id),
+                ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+                  ? {}
+                  : { fileMentionPaths: input.fileMentionPaths }),
+                ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+                ...(options?.computerUseDestination === undefined
+                  ? {}
+                  : { computerUseDestination: options.computerUseDestination }),
+              }),
+            onSent: () => {
+              if (!guard.isSelected(identity)) return;
+              setPrompt("");
+              setToolsChanged(false);
+              attachments.sent();
+              // The reply arrives at the newest turns, so the reader goes there.
+              anchor.current = undefined;
+              pageGeneration.current += 1;
+            },
+            reload: () => loadMobileCodeConversation(transport, threadId),
+          });
+        } catch (cause) {
+          if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
+            setToolsChanged(true);
+            return undefined;
+          }
+          throw cause;
+        }
+      },
       onDone: (loaded) => {
         if (loaded !== undefined) setConversation(loaded);
       },
@@ -196,7 +218,12 @@ export function useCodeThread(
     thread: codeThread,
     conversation,
     turns,
-    live: (turns ?? []).some((turn) => turn.status === "waiting"),
+    toolsChanged,
+    live: (turns ?? []).some(
+      (turn) =>
+        turn.status === "waiting" &&
+        !(turn.usageLimit !== undefined && parkedStopReleased(codeThread ?? {}, turn.operationId)),
+    ),
     rereads: rereadsCodeThread(turns ?? []),
     looksForNewTurn: looksForTurnStartedElsewhere(conversation),
     noticeTurnStartedElsewhere,
@@ -208,6 +235,7 @@ export function useCodeThread(
     attach: attachments.attach,
     pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
+    removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
   };
 }

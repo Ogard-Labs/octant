@@ -6,6 +6,7 @@ import {
   createRelayAdmissionSigner,
   createRelayFallbackFetch,
   relayRouteFor,
+  relayRoutesFor,
 } from "./pairedHostRelay";
 import { parseRelayAdmissionPayload } from "./relayTunnel";
 
@@ -115,6 +116,43 @@ describe("reaching a paired host through the hub", () => {
         }),
       ).toBeUndefined();
     }
+  });
+
+  it("tries ordered standby relay routes when the primary relay is unreachable, and stops on a pin refusal", async () => {
+    const standby = decodeRelayAddress({
+      hubMemberId: "33333333-3333-4333-8333-333333333333",
+      relayUrl: "wss://standby.example.com/relay/v1",
+    });
+    const admit = async () => ({ signature: "sig", deviceSpki: "spki" });
+    const routes = relayRoutesFor({
+      choice: { enabled: true, address: ADDRESS, fallbacks: [ADDRESS, standby] },
+      signer: { targetMemberId: HOST, admit },
+    });
+    expect(routes.map((route) => route.url)).toEqual([ADDRESS.relayUrl, standby.relayUrl]);
+
+    const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
+    const primaryRelay = fetchOf(() => Promise.reject(new ListenerUnreachable()));
+    const standbyRelay = fetchOf(() => Promise.resolve(new Response("standby-ok")));
+    const fetch = createRelayFallbackFetch({
+      direct,
+      relayed: () => primaryRelay,
+      relayedCandidates: () => [primaryRelay, standbyRelay],
+    });
+    expect(await (await fetch(`${ORIGIN}/api/remote/hello`)).text()).toBe("standby-ok");
+    expect(primaryRelay).toHaveBeenCalledTimes(1);
+    expect(standbyRelay).toHaveBeenCalledTimes(1);
+
+    const refusedRelay = fetchOf(() => Promise.reject(new ListenerTrustRefused("pin-mismatch")));
+    const neverCalled = fetchOf(() => Promise.resolve(new Response("nope")));
+    const strictFetch = createRelayFallbackFetch({
+      direct,
+      relayed: () => refusedRelay,
+      relayedCandidates: () => [refusedRelay, neverCalled],
+    });
+    await expect(strictFetch(`${ORIGIN}/api/remote/hello`)).rejects.toBeInstanceOf(
+      ListenerTrustRefused,
+    );
+    expect(neverCalled).not.toHaveBeenCalled();
   });
 });
 

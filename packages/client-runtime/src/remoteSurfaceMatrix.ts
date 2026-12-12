@@ -333,6 +333,8 @@ export type RemoteThreadSurfaceKind =
   | "browser"
   | "terminal"
   | "simulator"
+  | "android"
+  | "desktop"
   | "canvas"
   | "preview";
 
@@ -386,6 +388,26 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
       "A Code thread's Simulator: its live screen, and its input under the thread's access.",
     observeAction: "simulator.observe",
     interactAction: "simulator.operate",
+  },
+  {
+    id: "android",
+    label: "Android",
+    description:
+      "A Code thread's Android emulator: its live screen, and its input under the thread's access.",
+    // Discovery and snapshot use POST /api/android/toolchain (simulator.operate),
+    // so read-only devices cannot load the Android emulator view until a
+    // read-only discovery path exists.
+    observeAction: "simulator.operate",
+    interactAction: "simulator.operate",
+  },
+  {
+    id: "desktop",
+    label: "Desktop",
+    description: "The thread's disposable desktop: its live screen, lease controls, and input.",
+    // Both overview and frame reads use code.desktop.operate on the host, so
+    // read-only devices cannot open the Desktop view.
+    observeAction: "code.desktop.operate",
+    interactAction: "code.desktop.operate",
   },
   {
     id: "canvas",

@@ -15,6 +15,7 @@ export type PullRequestDetailTab = "overview" | "changes" | "conversation" | "gu
 export interface MobilePullRequestRouteParams {
   readonly hostId: string;
   readonly target: MobilePullRequestSwitchTarget;
+  readonly forgeHost?: string | undefined;
   readonly row?: CodeProjectPullRequestRow | undefined;
   readonly hostStale?: boolean | undefined;
   readonly initialTab?: PullRequestDetailTab | undefined;

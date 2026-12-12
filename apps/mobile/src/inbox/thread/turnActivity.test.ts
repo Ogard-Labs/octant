@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkTurnState } from "@octant/contracts";
+import type { ChatAttempt, WorkTurnState } from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import {
   connectorAppAllowsLoad,
@@ -7,7 +7,12 @@ import {
   connectorAppPageUrl,
   connectorAppWebViewGrants,
 } from "./connectorApp";
-import { codeTurnActivity, turnSubagents, workTurnActivity } from "./turnActivity";
+import {
+  chatAttemptActivity,
+  codeTurnActivity,
+  turnSubagents,
+  workTurnActivity,
+} from "./turnActivity";
 
 const tool = (toolName: string, state: "running" | "completed" | "failed", summary?: string) => ({
   toolCallId: toolName,
@@ -44,8 +49,8 @@ describe("what a turn did", () => {
       }),
     );
     expect(activity.calls).toEqual([
-      { name: "Read", status: "done", summary: "12 files" },
-      { name: "Bash", status: "running", summary: "" },
+      { toolCallId: "Read", name: "Read", status: "done", summary: "12 files" },
+      { toolCallId: "Bash", name: "Bash", status: "running", summary: "" },
     ]);
     expect(activity.plan.map((task) => `${task.state} ${task.text}`)).toEqual([
       "completed Read the code",
@@ -203,5 +208,26 @@ describe("what a turn did", () => {
       mediaCapturePermissionGrantType: "prompt",
       geolocationEnabled: true,
     });
+  });
+
+  it("reads a Chat attempt's tool calls, connector apps, reasoning time, and task progress", () => {
+    const activity = chatAttemptActivity({
+      outcome: "streaming",
+      toolSteps: [
+        tool("search", "completed", "3 results"),
+        { ...tool("forecast", "running"), connectorApp: { pageDigest: "b".repeat(64) } },
+      ],
+      toolStepsTruncated: true,
+      reasoningMs: 3_200,
+      tasks: [{ taskId: "t1", state: "running", summary: "Check", runningSummary: "Checking…" }],
+    } as unknown as ChatAttempt);
+    expect(activity.calls).toEqual([
+      { toolCallId: "search", name: "search", status: "done", summary: "3 results" },
+      { toolCallId: "forecast", name: "forecast", status: "running", summary: "" },
+    ]);
+    expect(activity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    expect(activity.callsTruncated).toBe(true);
+    expect(activity.reasoningMs).toBe(3_200);
+    expect(activity.plan).toEqual([{ id: "t1", state: "running", text: "Checking…" }]);
   });
 });

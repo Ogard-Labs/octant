@@ -7,6 +7,7 @@ import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
+import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
 import {
   pullRequestStateInk,
   STATUS_GLYPH_ICONS,
@@ -190,8 +191,14 @@ export function PullRequestRow(props: {
     }
   }
 
+  const forgeHost =
+    props.pullRequest.forgeHost !== undefined &&
+    props.pullRequest.forgeHost.toLowerCase() !== "github.com"
+      ? props.pullRequest.forgeHost
+      : undefined;
   const metaParts = [
     props.hideRepository === true ? undefined : repository,
+    forgeHost,
     formatScreenshotSafeLabel(row.author),
     age.length > 0 ? age : undefined,
     props.hostLabel,
@@ -269,6 +276,18 @@ export function PullRequestRow(props: {
           <View style={styles.facts}>
             {row.checkCounts !== undefined ? (
               <View style={styles.fact}>
+                <PullRequestChecksDonut
+                  failed={
+                    row.checks === "failing" ? Math.max(1, row.failingChecks?.length ?? 1) : 0
+                  }
+                  passed={row.checkCounts.passed}
+                  pending={
+                    row.checks === "pending"
+                      ? Math.max(1, row.checkCounts.total - row.checkCounts.passed)
+                      : 0
+                  }
+                  total={row.checkCounts.total}
+                />
                 <Icon color={statusInk(checks.tone, colors)} name={checksIcon} size={13} />
                 <Text style={[styles.factText, { color: statusInk(checks.tone, colors) }]}>
                   {checks.label}

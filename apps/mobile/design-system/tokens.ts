@@ -1,5 +1,6 @@
 import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
-import { getDefaultToken } from "@octant/theme/tokens";
+import { getDefaultToken, MONO_STYLE_TOKENS } from "@octant/theme/tokens";
+import type { AccentStylePreference } from "./themeTypes";
 
 /**
  * Octant mobile tokens, aligned to the desktop/web palette.
@@ -27,7 +28,13 @@ export type ThemeColors = {
   hairline: string;
   hairlineSoft: string;
   hairlineStrong: string;
-  /** Brand accent: the desktop's colour-style accent. The phone has no Mono choice yet. */
+  /** Recessed instrument well for terminal, live preview stages, and ask-card detail wells. */
+  instrumentWell: string;
+  /** Primary proceed button fill on cards above the composer (`text-strong`, never the accent). */
+  proceedFill: string;
+  /** Contrasting ink drawn on top of `proceedFill`. */
+  proceedLabel: string;
+  /** Brand accent: the desktop's colour-style accent (or monochrome ink in Mono style). */
   primary: string;
   primaryActive: string;
   primarySoft: string;
@@ -146,18 +153,21 @@ const darkMeta = metaHeldOn("dark", [shared("floating", "dark"), shared("control
 export const lightColors: ThemeColors = {
   canvas: shared("workspace", "light"),
   canvasSoft: shared("app-background", "light"),
-  sidebar: "#F5F5F4",
+  sidebar: shared("sidebar", "light"),
   selection: shared("selection", "light"),
+  instrumentWell: "#F4F4F6",
+  proceedFill: shared("text-strong", "light"),
+  proceedLabel: shared("workspace", "light"),
   ink: shared("text-primary", "light"),
   body: shared("text-secondary", "light"),
   bodyStrong: shared("text-strong", "light"),
   muted: lightMeta,
-  mutedSoft: "#8F8F8D",
+  mutedSoft: shared("text-faint", "light"),
   hairline: shared("border", "light"),
-  hairlineSoft: "#E8E8E6",
+  hairlineSoft: shared("border", "light"),
   hairlineStrong: shared("border-strong", "light"),
   primary: shared("accent", "light"),
-  primaryActive: "#3A3A3A",
+  primaryActive: shared("control-pressed", "light"),
   primarySoft: "rgba(27, 27, 27, 0.08)",
   stageThinking: shared("palette-blue", "light"),
   stageReading: shared("palette-green", "light"),
@@ -218,7 +228,7 @@ export const lightColors: ThemeColors = {
   customScrimTop: "rgba(255,255,255,0.74)",
   customScrimMid: "rgba(255,255,255,0.36)",
   customScrimBottom: "rgba(255,255,255,0.84)",
-  canvasMid: "#F2F2F1",
+  canvasMid: shared("control", "light"),
   atmosphereGradientStart: "rgba(27,27,27,0.04)",
   atmosphereGradientEnd: "rgba(27,27,27,0.02)",
   atmosphereScrimStart: "rgba(255,255,255,0.30)",
@@ -231,18 +241,21 @@ export const darkColors: ThemeColors = {
   // raised from it. The desktop's panes are greys because they sit on one.
   canvas: "#0A0A0A",
   canvasSoft: "#0A0A0A",
-  sidebar: "#121212",
+  sidebar: shared("workspace", "dark"),
   selection: shared("selection", "dark"),
+  instrumentWell: "#080808",
+  proceedFill: shared("text-strong", "dark"),
+  proceedLabel: shared("app-background", "dark"),
   ink: shared("text-primary", "dark"),
   body: shared("text-secondary", "dark"),
   bodyStrong: shared("text-strong", "dark"),
   muted: darkMeta,
-  mutedSoft: "#707070",
+  mutedSoft: shared("text-faint", "dark"),
   hairline: shared("border", "dark"),
-  hairlineSoft: "#282828",
+  hairlineSoft: shared("border", "dark"),
   hairlineStrong: shared("border-strong", "dark"),
   primary: shared("accent", "dark"),
-  primaryActive: "#D0D0D0",
+  primaryActive: shared("control-pressed", "dark"),
   primarySoft: "rgba(240, 240, 240, 0.10)",
   stageThinking: shared("palette-blue", "dark"),
   stageReading: shared("palette-green", "dark"),
@@ -271,7 +284,7 @@ export const darkColors: ThemeColors = {
   onBubbleMuted: shared("text-secondary", "dark"),
   onBubbleFill: "rgba(245, 245, 247, 0.07)",
   onBubbleStroke: "rgba(245, 245, 247, 0.12)",
-  assistantBubble: "rgba(35, 35, 35, 0.70)",
+  assistantBubble: "rgba(27, 27, 30, 0.72)",
   control: shared("control", "dark"),
   controlHover: shared("control-hover", "dark"),
   controlPressed: shared("control-pressed", "dark"),
@@ -303,7 +316,7 @@ export const darkColors: ThemeColors = {
   customScrimTop: "rgba(26,26,26,0.80)",
   customScrimMid: "rgba(26,26,26,0.42)",
   customScrimBottom: "rgba(26,26,26,0.88)",
-  canvasMid: "#1F1F1F",
+  canvasMid: shared("floating", "dark"),
   atmosphereGradientStart: "rgba(240,240,240,0.04)",
   atmosphereGradientEnd: "rgba(240,240,240,0.02)",
   atmosphereScrimStart: "rgba(26,26,26,0.55)",
@@ -313,8 +326,31 @@ export const darkColors: ThemeColors = {
 /** @deprecated Prefer useTheme().colors — static light fallback for tests. */
 export const colors = lightColors;
 
-export function colorsForScheme(scheme: ThemeScheme): ThemeColors {
-  return scheme === "dark" ? darkColors : lightColors;
+function withMonoAccent(base: ThemeColors, scheme: ThemeScheme): ThemeColors {
+  const mono = MONO_STYLE_TOKENS[scheme];
+  const accent = mono.accent ?? base.primary;
+  const accentForeground = mono["accent-foreground"] ?? base.accentForeground;
+  const accentText = mono["accent-text"] ?? base.accent;
+  const primaryForeground = mono["primary-foreground"] ?? base.primaryForeground;
+  const warningText = mono["warning-text"] ?? base.warning;
+  return {
+    ...base,
+    primary: accent,
+    send: accent,
+    sendLabel: accentForeground,
+    accent: accentText,
+    accentForeground,
+    primaryForeground,
+    warning: warningText,
+  };
+}
+
+export function colorsForScheme(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference = "colour",
+): ThemeColors {
+  const base = scheme === "dark" ? darkColors : lightColors;
+  return accentStyle === "mono" ? withMonoAccent(base, scheme) : base;
 }
 
 export const space = {

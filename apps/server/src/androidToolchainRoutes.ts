@@ -1,6 +1,7 @@
 import {
   ANDROID_SCREEN_TRANSPORT_HEADER,
   decodeAndroidArtifactRequest,
+  decodeAndroidEmulatorRequest,
   decodeAndroidRpcEnvelope,
   decodeAndroidRuntimeSnapshot,
   decodeAndroidScreenStreamRequest,
@@ -14,7 +15,9 @@ import type {
   AndroidExecutionContext,
   AndroidToolchainService,
 } from "./android/androidToolchainService";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import type { ClientPrincipal } from "./clientPrincipal";
+import { eventActorForPrincipal } from "./principalEventActor";
+import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -86,12 +89,15 @@ export function createAndroidToolchainRouteHandler(
       return failure("invalid", "Android toolchain request is invalid.", 400, origin);
     }
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       return failure(
         error instanceof WindowAuthorityError ? "unauthorized" : "invalid",
@@ -133,7 +139,7 @@ export function createAndroidToolchainRouteHandler(
     }
     let envelope: AndroidRpcEnvelope;
     try {
-      envelope = decodeAndroidRpcEnvelope(body.value);
+      envelope = actingAs(decodeAndroidRpcEnvelope(body.value), principal);
     } catch {
       return failure("invalid", "Android toolchain request is invalid.", 400, origin);
     }
@@ -208,6 +214,31 @@ export function createAndroidToolchainRouteHandler(
       return failure("unavailable", "Android toolchain service is unavailable.", 503, origin);
     }
   };
+}
+
+/**
+ * A paired device's Android emulator action is recorded as that device,
+ * whatever its body says: the pane names the person at a window, and a device
+ * must not be journaled as them. A window's own request keeps the actor it
+ * sent. The actor is part of the action an approval is bound to, so a device's
+ * approval is prepared from the request this returns as well.
+ */
+export function androidActionActingAs(
+  request: AndroidEmulatorRequest,
+  principal: ClientPrincipal,
+): AndroidEmulatorRequest {
+  if (principal.kind !== "remote-device") return request;
+  if (request.requestedBy === undefined) return request;
+  return decodeAndroidEmulatorRequest({
+    ...request,
+    requestedBy: eventActorForPrincipal(principal),
+  });
+}
+
+function actingAs(envelope: AndroidRpcEnvelope, principal: ClientPrincipal): AndroidRpcEnvelope {
+  if (envelope.kind !== "android-action-request") return envelope;
+  const request = androidActionActingAs(envelope.request, principal);
+  return request === envelope.request ? envelope : { ...envelope, request };
 }
 
 async function handleScreenStreamRequest(input: {

@@ -5,14 +5,28 @@ import {
   decodeProjectCommand,
   decodeProjectId,
   decodeStartWorkThreadTurnCommand,
+  decodeThreadWorkingDirectory,
+  decodeWorkCoordinatorCommand,
+  decodeWorkCoordinatorProposalCommand,
+  decodeWorkThreadId,
   LOCAL_HOST_ID,
   ProjectCommandResult,
+  type CreateWorkThreadCommand,
   type Project,
   type ProjectAction,
   type ProjectOrigin,
   type ProviderModelOptionValues,
   type StartWorkThreadTurnCommand,
+  type TerminalSessionImportRequest,
+  type WorkCoordinatorCommandOutcome,
+  type WorkCoordinatorProposalOutcome,
+  type WorkCoordinatorView,
+  type WorkCoordinatorWorkerLevel,
   type WorkThread,
+  type ComputerUseDestinationSelection,
+  WorkCoordinatorCommandOutcome as WorkCoordinatorCommandOutcomeSchema,
+  WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
+  WorkCoordinatorView as WorkCoordinatorViewSchema,
   WorkThreadTranscript,
   type WorkTurnState,
   type ProjectSummary,
@@ -29,11 +43,13 @@ import {
   WorkRequestCommandResult,
   WorkRequestList,
 } from "@octant/contracts";
+import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
 
 export interface MobileWorkProjectOption {
   readonly projectId: string;
@@ -43,9 +59,11 @@ export interface MobileWorkProjectOption {
   readonly origin?: ProjectOrigin;
   readonly actions?: ReadonlyArray<ProjectAction>;
   readonly developerToolsEnabled?: boolean;
+  readonly onServer?: true;
+  readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
-function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
+function workRow(hostId: string, thread: WorkThread, coordinator?: boolean): MobileInboxRow {
   return {
     hostId,
     mode: "work",
@@ -54,6 +72,10 @@ function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
     status: thread.lifecycle,
     freshness: thread.updatedAt,
     projectId: String(thread.projectId),
+    ...(coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -144,6 +166,55 @@ export async function fetchMobileProjectSummary(
   return [...bootstrap.active, ...bootstrap.archived].find(
     (project) => String(project.id) === projectId,
   );
+}
+
+/**
+ * Drops a Project's retained image or video generation choice ("Ask again"),
+ * returning the updated Project or a typed refusal.
+ */
+export async function clearMobileProjectGenerationChoice(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly expectedVersion: number;
+    readonly media: "image" | "video";
+  },
+): Promise<
+  | { readonly status: "cleared"; readonly project: Project }
+  | { readonly status: "refused"; readonly message: string }
+> {
+  const command = decodeProjectCommand({
+    kind: "change-project-image-generation-choice",
+    projectId: decodeProjectId(input.projectId),
+    expectedVersion: input.expectedVersion,
+    ...(input.media === "video" ? { media: "video" as const } : {}),
+  });
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/projects/commands",
+    body: JSON.stringify(command),
+    contentType: "application/json",
+  });
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const failure = projectFailureParts(body);
+    return {
+      status: "refused",
+      message:
+        failure.message ??
+        (response.status === 401 || response.status === 403
+          ? "Only a device you paired with full access can change this setting."
+          : "Could not clear the saved generation choice."),
+    };
+  }
+  const decoded = decodeHostAnswer(ProjectCommandResult)(body);
+  if (decoded.kind !== "project-image-generation-choice-changed") {
+    return {
+      status: "refused",
+      message: "The host did not confirm clearing the saved generation choice.",
+    };
+  }
+  return { status: "cleared", project: decoded.project };
 }
 
 /**
@@ -298,22 +369,46 @@ function projectFailureParts(body: unknown): {
 export async function fetchMobileWorkProjects(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyArray<MobileWorkProjectOption>> {
-  const response = await transport.authenticatedFetch({
-    method: "GET",
-    path: "/api/projects/bootstrap",
-  });
+  const [response, serverProjects] = await Promise.all([
+    transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/projects/bootstrap",
+    }),
+    fetchMobileServerProjects(transport),
+  ]);
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
       "Could not load Work projects from the host.",
     );
   }
+  let local: ReadonlyArray<MobileWorkProjectOption>;
   try {
     const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
-    return listMobileWorkProjects(bootstrap.active);
+    local = listMobileWorkProjects(bootstrap.active);
   } catch {
     throw new MobileInboxFailure("unavailable", "Host returned an invalid project bootstrap.");
   }
+  const seen = new Set(local.map((project) => project.projectId));
+  const remote: MobileWorkProjectOption[] = [];
+  for (const entry of serverProjects) {
+    if (entry.mode !== "work" || entry.workBindingRevisionId === undefined) continue;
+    const projectId = String(entry.id);
+    if (seen.has(projectId)) continue;
+    seen.add(projectId);
+    remote.push({
+      projectId,
+      name: entry.name,
+      bindingRevisionId: String(entry.workBindingRevisionId),
+      onServer: true,
+      ...(entry.actions === undefined || entry.actions.length === 0
+        ? {}
+        : { actions: entry.actions }),
+      ...(entry.developerTools?.enabled === true ? { developerToolsEnabled: true } : {}),
+      ...(entry.cloudMachine === undefined ? {} : { cloudMachine: entry.cloudMachine }),
+    });
+  }
+  return remote.length === 0 ? local : [...local, ...remote];
 }
 
 async function decodeJson<T>(
@@ -389,6 +484,10 @@ export async function sendMobileWorkTurn(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Explicitly starts a fresh provider session after an external tool catalog change. */
+  readonly toolCatalogHandoff?: boolean;
+  /** Explicit per-turn computer-use destination (e.g. a ready disposable desktop lease). */
+  readonly computerUseDestination?: ComputerUseDestinationSelection;
 }): Promise<WorkTurnState> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -424,18 +523,40 @@ export async function sendMobileWorkTurn(input: {
       ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
         ? {}
         : { fileMentionPaths: [...input.fileMentionPaths] }),
+      ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+      ...(input.computerUseDestination === undefined
+        ? {}
+        : { computerUseDestination: input.computerUseDestination }),
     });
   } catch {
     throw new MobileInboxFailure("unavailable", "The Work turn could not be prepared.");
   }
+  const response = await postWithTypedClaim(command, (body) =>
+    input.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/work/turns",
+      body: JSON.stringify(body),
+    }),
+  );
+  if (!response.ok) {
+    const parsed = (await response.json().catch(() => undefined)) as
+      | { readonly category?: unknown; readonly message?: unknown }
+      | undefined;
+    if (parsed?.category === "tools-changed") {
+      throw new MobileInboxFailure(
+        "tools-changed",
+        typeof parsed.message === "string" && parsed.message.length > 0
+          ? parsed.message
+          : "Tools changed since this session started.",
+      );
+    }
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "The Work turn could not be started on the host.",
+    );
+  }
   const result = await decodeJson(
-    await postWithTypedClaim(command, (body) =>
-      input.transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/work/turns",
-        body: JSON.stringify(body),
-      }),
-    ),
+    response,
     decodeHostAnswer(WorkTurnLookupResult),
     "The Work turn could not be started on the host.",
   );
@@ -456,6 +577,7 @@ export async function createMobileWorkThread(input: {
   readonly workingDirectory?: string;
   readonly threadId?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<MobileInboxRow> {
   const thread = await createWorkThreadOnHost(input);
   return workRow(input.transport.hostId, thread);
@@ -471,6 +593,7 @@ async function createWorkThreadOnHost(input: {
   readonly workingDirectory?: string;
   readonly threadId?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<WorkThread> {
   const title = input.title.trim();
   if (title.length === 0) {
@@ -494,6 +617,7 @@ async function createWorkThreadOnHost(input: {
       hostId: LOCAL_HOST_ID,
       bindingRevisionId: input.bindingRevisionId,
       ...(input.workingDirectory === undefined ? {} : { workingDirectory: input.workingDirectory }),
+      ...(input.terminalSession === undefined ? {} : { terminalSession: input.terminalSession }),
     }),
   });
   if (!response.ok) {
@@ -537,6 +661,9 @@ export async function createMobileWorkFromPrompt(input: {
   readonly bindingRevisionId: string;
   readonly workingDirectory?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
+  /** When true, designates the created Work thread as the Project's coordinator before its first turn. */
+  readonly coordinator?: boolean;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
    * turn that then fails to start still leaves a thread the caller can name.
@@ -552,6 +679,17 @@ export async function createMobileWorkFromPrompt(input: {
   if (trimmed.length === 0) {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
+  let designationVersion: number | undefined;
+  if (input.coordinator === true) {
+    const view = await loadMobileWorkCoordinator(input.transport, input.projectId);
+    if (view.designation.kind === "designated") {
+      throw new MobileInboxFailure(
+        "rejected",
+        "This Project already has an active coordinator thread.",
+      );
+    }
+    designationVersion = view.designationVersion;
+  }
   const thread = await createWorkThreadOnHost({
     transport: input.transport,
     projectId: input.projectId,
@@ -563,8 +701,22 @@ export async function createMobileWorkFromPrompt(input: {
     ...(input.modelOptionValues === undefined
       ? {}
       : { modelOptionValues: input.modelOptionValues }),
+    ...(input.terminalSession === undefined ? {} : { terminalSession: input.terminalSession }),
   });
-  const row = workRow(input.transport.hostId, thread);
+  let isCoordinator = false;
+  if (input.coordinator === true && designationVersion !== undefined) {
+    const designated = await designateMobileWorkCoordinator(input.transport, {
+      projectId: input.projectId,
+      threadId: String(thread.id),
+      expectedVersion: designationVersion,
+    });
+    if (designated.status === "refused") {
+      input.onCreated?.(workRow(input.transport.hostId, thread));
+      throw new MobileInboxFailure("rejected", designated.message);
+    }
+    isCoordinator = designated.status === "designated";
+  }
+  const row = workRow(input.transport.hostId, thread, isCoordinator);
   input.onCreated?.(row);
   try {
     const attachmentIds = input.attach === undefined ? [] : await input.attach(String(thread.id));
@@ -726,4 +878,234 @@ async function sendWorkRequestCommand(
     "The host did not take that answer.",
   );
   return { status: "answered", result };
+}
+
+/** One pending worker proposal from a Work coordinator, with the version a decision echoes. */
+export type MobileWorkCoordinatorProposal = WorkCoordinatorView["proposals"][number];
+
+export const WORK_COORDINATOR_LEVEL_LABELS: Readonly<Record<WorkCoordinatorWorkerLevel, string>> = {
+  "ask-first": "Ask first",
+  "auto-accept-edits": "Auto-accept edits",
+  auto: "Auto",
+  "full-access": "Full access",
+};
+
+export function mobileWorkCoordinatorProposalLevel(
+  entry: MobileWorkCoordinatorProposal,
+): WorkCoordinatorWorkerLevel {
+  return entry.proposal.workerOptions?.access ?? "ask-first";
+}
+
+/** Reads a Work Project's coordinator designation and proposals over a remote session. */
+export async function loadMobileWorkCoordinator(
+  transport: MobileRemoteTransport,
+  projectId: string,
+): Promise<WorkCoordinatorView> {
+  const validated = decodeProjectId(projectId);
+  return decodeJson(
+    await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/work/coordinator/${encodeURIComponent(String(validated))}`,
+    }),
+    decodeHostAnswer(WorkCoordinatorViewSchema),
+    "Work coordinator state could not be loaded from the host.",
+  );
+}
+
+/** Reads a Work coordinator thread's own pending worker proposals. */
+export async function loadMobileWorkCoordinatorProposals(
+  transport: MobileRemoteTransport,
+  thread: Pick<WorkThread, "id" | "projectId">,
+): Promise<ReadonlyArray<MobileWorkCoordinatorProposal>> {
+  const view = await loadMobileWorkCoordinator(transport, String(thread.projectId));
+  return view.proposals.filter(
+    (entry) =>
+      entry.proposal.status === "pending" &&
+      String(entry.proposal.coordinatorThreadId) === String(thread.id),
+  );
+}
+
+/** Designates a Work thread as its Project's coordinator (host-person paired device only). */
+export async function designateMobileWorkCoordinator(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly threadId: string;
+    readonly expectedVersion: number;
+    readonly workerLevel?: WorkCoordinatorWorkerLevel;
+  },
+): Promise<WorkCoordinatorCommandOutcome> {
+  const command = decodeWorkCoordinatorCommand({
+    kind: "designate-work-coordinator-thread",
+    projectId: decodeProjectId(input.projectId),
+    threadId: decodeWorkThreadId(input.threadId),
+    expectedVersion: input.expectedVersion,
+    ...(input.workerLevel === undefined ? {} : { workerLevel: input.workerLevel }),
+  });
+  return decodeJson(
+    await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/work/coordinator/commands",
+      body: JSON.stringify(command),
+      contentType: "application/json",
+    }),
+    decodeHostAnswer(WorkCoordinatorCommandOutcomeSchema),
+    "Work coordinator designation could not be updated on the host.",
+  );
+}
+
+export type MobileWorkCoordinatorProposalApproval =
+  | { readonly status: "approved"; readonly thread: WorkThread }
+  | { readonly status: "not-started"; readonly thread: WorkThread; readonly message: string }
+  | { readonly status: "refused"; readonly message: string };
+
+/**
+ * Approves a Work coordinator's pending worker proposal as it was asked for and
+ * starts the worker's first turn.
+ */
+export async function approveMobileWorkCoordinatorProposal(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly entry: MobileWorkCoordinatorProposal;
+  readonly coordinator: WorkThread;
+  readonly uuid?: () => string;
+}): Promise<MobileWorkCoordinatorProposalApproval> {
+  const { entry, coordinator } = input;
+  const { proposal } = entry;
+  if (
+    proposal.status !== "pending" ||
+    String(proposal.coordinatorThreadId) !== String(coordinator.id) ||
+    String(proposal.projectId) !== String(coordinator.projectId)
+  ) {
+    return {
+      status: "refused",
+      message: "This proposal is no longer waiting in this coordinator. Refresh before deciding.",
+    };
+  }
+  const bindingRevisionId = coordinator.bindingRevisionId;
+  if (bindingRevisionId === undefined) {
+    return {
+      status: "refused",
+      message: "This coordinator thread has no active Project folder binding.",
+    };
+  }
+  const threadId = decodeWorkThreadId((input.uuid ?? (() => globalThis.crypto.randomUUID()))());
+  const level = mobileWorkCoordinatorProposalLevel(entry);
+  const workingDirectory =
+    proposal.workerOptions?.workingDirectory ??
+    coordinator.workingDirectory ??
+    decodeThreadWorkingDirectory(".");
+  const workingFolderId = proposal.workerOptions?.workingFolderId ?? coordinator.workingFolderId;
+  const providerInstanceId =
+    proposal.workerOptions?.providerInstanceId ?? coordinator.providerInstanceId;
+  const modelId = proposal.workerOptions?.modelId ?? coordinator.modelId;
+  const creation: CreateWorkThreadCommand = {
+    kind: "create-work-thread",
+    threadId,
+    hostId: LOCAL_HOST_ID,
+    projectId: proposal.projectId,
+    title: proposal.title,
+    providerInstanceId,
+    modelId,
+    bindingRevisionId,
+    workingDirectory,
+    ...(workingFolderId === undefined ? {} : { workingFolderId }),
+    access: level,
+    ...(coordinator.fullAccessSandbox === true && level === "full-access"
+      ? { fullAccessSandbox: true }
+      : {}),
+  };
+  let outcome: WorkCoordinatorProposalOutcome;
+  try {
+    const command = decodeWorkCoordinatorProposalCommand({
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation,
+    });
+    outcome = await decodeJson(
+      await input.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/work/coordinator/proposals/commands",
+        body: JSON.stringify(command),
+        contentType: "application/json",
+      }),
+      decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),
+      "The proposal decision could not reach the host.",
+    );
+  } catch (cause) {
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "The proposal decision could not reach the host.",
+    };
+  }
+  if (outcome.status === "refused") return { status: "refused", message: outcome.message };
+  if (
+    outcome.status !== "confirmed" ||
+    !("kind" in outcome.creation) ||
+    outcome.creation.kind !== "thread-created" ||
+    String(outcome.creation.thread.id) !== String(threadId)
+  ) {
+    return { status: "refused", message: "The host did not confirm the worker it created." };
+  }
+  const created = outcome.creation.thread;
+  try {
+    await sendMobileWorkTurn({
+      transport: input.transport,
+      thread: {
+        ...created,
+        bindingRevisionId: created.bindingRevisionId ?? bindingRevisionId,
+      },
+      prompt: proposal.intent,
+    });
+    return { status: "approved", thread: created };
+  } catch {
+    return {
+      status: "not-started",
+      thread: created,
+      message: "The worker was created, but its first message could not be sent. Open it to retry.",
+    };
+  }
+}
+
+/** Declines a Work coordinator's proposed worker; nothing is created. */
+export async function declineMobileWorkCoordinatorProposal(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly entry: MobileWorkCoordinatorProposal;
+}): Promise<
+  { readonly status: "declined" } | { readonly status: "refused"; readonly message: string }
+> {
+  try {
+    const command = decodeWorkCoordinatorProposalCommand({
+      kind: "decline-work-coordinator-proposal",
+      proposalId: input.entry.proposal.id,
+      expectedVersion: input.entry.proposalVersion,
+    });
+    const outcome = await decodeJson(
+      await input.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/work/coordinator/proposals/commands",
+        body: JSON.stringify(command),
+        contentType: "application/json",
+      }),
+      decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),
+      "The proposal decision could not reach the host.",
+    );
+    if (outcome.status === "declined") return { status: "declined" };
+    return {
+      status: "refused",
+      message:
+        outcome.status === "refused" ? outcome.message : "The host did not record the decline.",
+    };
+  } catch (cause) {
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "The proposal decision could not reach the host.",
+    };
+  }
 }

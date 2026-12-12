@@ -10,6 +10,7 @@ import { BrowserApprovalCard } from "./BrowserApprovalCard";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -105,7 +106,11 @@ const press = async (container: ParentNode, label: string) => {
 };
 
 const choices = (container: ParentNode) =>
-  [...container.querySelectorAll('[role="button"]')].map((node) => node.getAttribute("aria-label"));
+  [
+    ...container.querySelectorAll(
+      '[data-testid="mobile-browser-approval-answers"] [role="button"]',
+    ),
+  ].map((node) => node.getAttribute("aria-label"));
 
 describe("Browser prompt on the phone", () => {
   it("shows the site, profile, direction and files, and offers every answer to the host's person", async () => {

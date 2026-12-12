@@ -66,27 +66,59 @@ export async function setMobileThreadRest(input: {
 }
 
 /**
- * Opt a usage-limited Work or Code turn into resuming when the provider's
- * limit resets, or withdraw that opt-in, as the desktop's usage-limit notice
- * does. The host binds the opt-in to the stopped turn and fires it at the
- * reset; Chat resumes through its own retry instead.
+ * Opt a usage-limited Chat, Work, or Code turn into resuming when the
+ * provider's limit resets, or withdraw that opt-in, as the desktop's
+ * usage-limit notice does. The host binds the opt-in to the stopped turn and
+ * fires it at the reset.
  */
 export function setMobileUsageResume(input: {
   readonly transport: MobileRemoteTransport;
-  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version"> & {
-    readonly mode: "work" | "code";
-  };
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
   readonly action:
-    | { readonly kind: "schedule"; readonly turnId: string }
+    | { readonly kind: "schedule"; readonly turnId: string; readonly attemptId?: string }
     | { readonly kind: "cancel" };
 }): Promise<MobileThreadRestResult> {
   const mode = input.row.mode;
   if (input.action.kind === "cancel") {
     return postThreadCommand(input.transport, input.row, { kind: `cancel-${mode}-usage-resume` });
   }
+  if (mode === "chat") {
+    if (input.action.attemptId === undefined) {
+      return Promise.resolve({
+        status: "refused",
+        message: "Refresh the thread and try again.",
+      });
+    }
+    return postThreadCommand(input.transport, input.row, {
+      kind: "schedule-chat-usage-resume",
+      turnId: input.action.turnId,
+      attemptId: input.action.attemptId,
+    });
+  }
   return postThreadCommand(input.transport, input.row, {
     kind: `schedule-${mode}-usage-resume`,
     ...(mode === "work" ? { turnId: input.action.turnId } : { operationId: input.action.turnId }),
+  });
+}
+
+/**
+ * Sets whether the host may continue an interrupted turn automatically after
+ * restart for this thread (host-person Full devices only; host enforces).
+ */
+export function setMobileThreadRestartContinuation(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
+  readonly continueAfterRestart: boolean;
+}): Promise<MobileThreadRestResult> {
+  const kind =
+    input.row.mode === "chat"
+      ? "set-chat-thread-restart-continuation"
+      : input.row.mode === "work"
+        ? "set-work-thread-restart-continuation"
+        : "set-code-thread-restart-continuation";
+  return postThreadCommand(input.transport, input.row, {
+    kind,
+    continueAfterRestart: input.continueAfterRestart,
   });
 }
 

@@ -12,13 +12,17 @@ describe("the surfaces a thread offers on the phone", () => {
     expect(listMobileThreadSurfaces({ mode: "work", ...full })).toEqual([
       { id: "chat", label: "Thread", reach: "interactive" },
       { id: "browser", label: "Browser", reach: "interactive" },
+      { id: "desktop", label: "Desktop", reach: "interactive" },
     ]);
+    expect(
+      listMobileThreadSurfaces({ mode: "chat", ...full }).map((surface) => surface.id),
+    ).toEqual(["chat", "browser"]);
     expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Chat");
-    // Standing unread or unreadable fails closed rather than editable.
-    expect(listMobileThreadSurfaces({ mode: "code" }).map((surface) => surface.reach)).toEqual([
-      "read-only",
-      "read-only",
-      "read-only",
+    // Standing unread or unreadable fails closed to read-only observable surfaces only.
+    expect(listMobileThreadSurfaces({ mode: "code" })).toEqual([
+      { id: "chat", label: "Thread", reach: "read-only" },
+      { id: "browser", label: "Browser", reach: "read-only" },
+      { id: "simulator", label: "Simulator", reach: "read-only" },
     ]);
   });
 
@@ -31,16 +35,35 @@ describe("the surfaces a thread offers on the phone", () => {
       // now is the thread's own access, decided in the view.
       reach: "interactive",
     });
+    expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
+      id: "android",
+      label: "Android",
+      reach: "interactive",
+    });
     const watching = { session: { actsAsHostPerson: false, accessLevel: "read-only" as const } };
     expect(listMobileThreadSurfaces({ mode: "code", ...watching })).toContainEqual({
       id: "simulator",
       label: "Simulator",
       reach: "read-only",
     });
+    // Android discovery/snapshot and Desktop frames require operate permissions
+    // unavailable to read-only pairings, so both stay hidden from watching sessions.
+    expect(
+      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
+    ).not.toContain("android");
+    expect(
+      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
+    ).not.toContain("desktop");
+    expect(
+      listMobileThreadSurfaces({ mode: "work", ...watching }).map((surface) => surface.id),
+    ).not.toContain("desktop");
     for (const mode of ["chat", "work"] as const) {
       expect(
         listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),
       ).not.toContain("simulator");
+      expect(
+        listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),
+      ).not.toContain("android");
     }
   });
 
