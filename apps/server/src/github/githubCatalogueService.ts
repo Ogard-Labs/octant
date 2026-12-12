@@ -17,7 +17,6 @@ import {
   extendCacheBackoff,
   type CacheBackoff,
 } from "@octant/domain/cache-backoff-policy";
-import { CacheStatsProjection, type CacheStatsRecorder } from "../cacheStatsProjection";
 import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GithubProfileResolution } from "./githubCapabilityService";
 import type {
@@ -144,6 +143,34 @@ interface CacheEntry {
   readonly fetchedAt: number;
 }
 
+/** Typed port for recording GitHub catalogue cache statistics and failure pacing. */
+export interface GithubCatalogueCacheStatsPort {
+  recordHit(cache: "github-catalogue"): void;
+  recordMiss(cache: "github-catalogue"): void;
+  recordRefreshSucceeded(cache: "github-catalogue"): void;
+  recordRefreshFailed(cache: "github-catalogue"): void;
+  clearBackoff(cache: "github-catalogue"): void;
+  holdsUnattendedRefresh(cache: "github-catalogue"): boolean;
+}
+
+function createLocalCatalogueBackoffPort(now: () => number): GithubCatalogueCacheStatsPort {
+  let backoff: CacheBackoff | undefined;
+  return {
+    recordHit: () => undefined,
+    recordMiss: () => undefined,
+    recordRefreshSucceeded: () => {
+      backoff = undefined;
+    },
+    recordRefreshFailed: () => {
+      backoff = extendCacheBackoff(backoff, now());
+    },
+    clearBackoff: () => {
+      backoff = undefined;
+    },
+    holdsUnattendedRefresh: () => cacheBackoffHolds(backoff, now()),
+  };
+}
+
 /**
  * Server-owned catalogue reads: per-operation capability gating, bounded
  * host-local caching with honest freshness labels, and the recents list.
@@ -161,9 +188,10 @@ export class GithubCatalogueService {
     | undefined;
   readonly #now: () => number;
   readonly #cacheTtlMs: number;
+  readonly #isEffective: (() => boolean) | undefined;
   readonly #cache = new Map<string, CacheEntry>();
   readonly #knownRows = new Map<string, GithubRepositoryRow>();
-  readonly #cacheStats: CacheStatsRecorder;
+  readonly #cacheStats: GithubCatalogueCacheStatsPort;
   #recents: GithubRepositoryRow[] = [];
   readonly #profileRecents = new Map<string, GithubRepositoryRow[]>();
   #cachedAccountKey: string | undefined;
@@ -184,7 +212,9 @@ export class GithubCatalogueService {
     ) => Promise<ResolvedGithubProfileTarget | undefined>;
     readonly now?: () => number;
     readonly cacheTtlMs?: number;
-    readonly cacheStats?: CacheStatsRecorder;
+    readonly cacheStats?: GithubCatalogueCacheStatsPort;
+    /** Whether the bundled GitHub plugin is switched on; absent means on. */
+    readonly isEffective?: () => boolean;
   }) {
     this.#port = options.port;
     this.#snapshot = options.snapshot;
@@ -192,9 +222,10 @@ export class GithubCatalogueService {
     this.#hostProfile = options.hostProfile;
     this.#now = options.now ?? Date.now;
     this.#cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
-    // Pacing is part of how this service treats a failing GitHub, so it holds a
-    // reading of its own when the host did not give it a shared one.
-    this.#cacheStats = options.cacheStats ?? new CacheStatsProjection({ now: this.#now });
+    this.#isEffective = options.isEffective;
+    // Pacing is part of how this service treats a failing GitHub, so it keeps
+    // local domain backoff when the host did not inject a shared stats port.
+    this.#cacheStats = options.cacheStats ?? createLocalCatalogueBackoffPort(this.#now);
   }
 
   async read(
@@ -202,6 +233,16 @@ export class GithubCatalogueService {
     signal: AbortSignal,
     options: GithubCatalogueReadOptions = {},
   ): Promise<GithubCatalogueReadResponse> {
+    if (this.#isEffective?.() === false) {
+      return {
+        kind: "unavailable",
+        capability:
+          request.kind === "recent-repositories"
+            ? "repository-catalogue"
+            : capabilityFor(request.kind),
+        reason: "unavailable",
+      };
+    }
     if (request.kind === "recent-repositories") {
       if (request.profile !== undefined) {
         const key = profileKey(request.profile);
@@ -392,6 +433,13 @@ export class GithubCatalogueService {
     command: GithubRecentRepositoryCommand,
     signal: AbortSignal,
   ): Promise<GithubCatalogueReadResponse> {
+    if (this.#isEffective?.() === false) {
+      return {
+        kind: "unavailable",
+        capability: "repository-catalogue",
+        reason: "unavailable",
+      };
+    }
     if (command.profile !== undefined) {
       const key = profileKey(command.profile);
       if (this.#resolveProfile === undefined) {

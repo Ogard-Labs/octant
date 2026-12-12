@@ -325,6 +325,40 @@ describe("GitHub issue context", () => {
       connection.close();
     }
   });
+
+  it("refuses issue context when GitHub is switched off mid-flight during the catalogue fetch", async () => {
+    let effective = true;
+    const catalogue = {
+      read: vi.fn(async () => {
+        effective = false;
+        return {
+          kind: "issue" as const,
+          issue: issueDetail,
+          freshness: { status: "fresh" as const },
+        };
+      }),
+    };
+    const ingestion = { record: vi.fn() };
+    const context = new GithubIssueContextService({
+      catalogue,
+      snapshot: async () => readySnapshot,
+      ingestion,
+      uuid: () => "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      isEffective: () => effective,
+    });
+
+    const result = await context.prepare(
+      { owner: "octant", name: "octant", number: 7 },
+      new AbortController().signal,
+    );
+    expect(result).toEqual({
+      status: "refused",
+      reason: "unavailable",
+      message: GITHUB_ISSUE_CONTEXT_REFUSED_MESSAGE,
+    });
+    expect(catalogue.read).toHaveBeenCalledTimes(1);
+    expect(ingestion.record).not.toHaveBeenCalled();
+  });
 });
 
 function utf8Bytes(value: string): number {

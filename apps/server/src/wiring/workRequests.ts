@@ -21,6 +21,7 @@ import type { ClientPrincipal } from "../clientPrincipal";
 import { createWorkOverviewRouteHandler } from "../workOverviewRoutes";
 import { createDesignSystemRouteHandler } from "../designSystemRoutes";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
+import { joinWorkThreadBoardPullRequests } from "../code/threadBoardPullRequestJoin";
 import {
   composeWorkBoardEvidence,
   type WorkBoardRuntimeActivity,
@@ -651,6 +652,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           }),
       },
       runtime: { observe: observeWorkBoardRuntime },
+      pullRequests: { forThread: joinWorkThreadBoardPullRequests },
     }).query({ version: 1 });
     return board.cards.flatMap((card) => {
       const thread = threads.get(String(card.threadId));
@@ -809,6 +811,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
               }),
           },
           runtime: { observe: observeWorkBoardRuntime },
+          pullRequests: { forThread: joinWorkThreadBoardPullRequests },
           clock: () => new Date().toISOString(),
         });
         return board.query(query);

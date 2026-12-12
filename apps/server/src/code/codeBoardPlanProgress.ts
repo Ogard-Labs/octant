@@ -1,15 +1,17 @@
-import type { CodeThreadId } from "@octant/contracts";
-import type { CodeBoardCard } from "@octant/contracts";
-import type { PlanService } from "../plan/planService";
+import type { CodeBoardCard, CodeThreadId, ThreadPlan } from "@octant/contracts";
 import type { CodeBoardPlanProgressSource } from "./codeThreadBoardService";
 
+export interface CodeBoardPlanReaderPort {
+  read(threadId: string): { readonly plan: ThreadPlan | null };
+}
+
 /**
- * Adapts the durable {@link PlanService} to the Code board's
- * step-completion count. Reads the same per-thread state the Plan
- * dock reads; no new subsystem, no new write path.
+ * Adapts a durable plan-reader port to the Code board's step-completion count.
+ * Reads the same per-thread state the Plan dock reads; no new subsystem, no new
+ * write path.
  */
 export function createCodeBoardPlanProgressSource(
-  planService: Pick<PlanService, "read">,
+  planService: CodeBoardPlanReaderPort,
 ): CodeBoardPlanProgressSource {
   return {
     read(threadId: CodeThreadId): CodeBoardCard["planProgress"] {

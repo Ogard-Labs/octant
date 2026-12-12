@@ -154,12 +154,20 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // One reading for every cache this host keeps, so the usage dashboard can
     // report them together and a failing external cache paces itself.
     const cacheStats = new CacheStatsProjection();
+    const githubExtensionSnapshot = {
+      read: (): Pick<ExtensionSnapshot, "packages"> => ({ packages: [] }),
+    };
+    const githubIntegrationIsEffective = () =>
+      isGithubIntegrationEffective(githubExtensionSnapshot.read());
+    const linearIntegrationIsEffective = () =>
+      isLinearIntegrationEffective(githubExtensionSnapshot.read());
     const githubCatalogueService = new GithubCatalogueService({
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
       hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
+      isEffective: githubIntegrationIsEffective,
     });
     // Harness tool egress rules, proposals, and launch records. Recovery runs
     // here, before any route admits a turn: a launch the last run never
@@ -394,14 +402,8 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       catalogue: githubCatalogueService,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       ingestion: externalContentIngestionStore,
+      isEffective: githubIntegrationIsEffective,
     });
-    const githubExtensionSnapshot = {
-      read: (): Pick<ExtensionSnapshot, "packages"> => ({ packages: [] }),
-    };
-    const githubIntegrationIsEffective = () =>
-      isGithubIntegrationEffective(githubExtensionSnapshot.read());
-    const linearIntegrationIsEffective = () =>
-      isLinearIntegrationEffective(githubExtensionSnapshot.read());
     const githubIssueContextService = new GithubIssueContextService({
       catalogue: githubCatalogueService,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),

@@ -235,6 +235,36 @@ describe("the GitHub Gist export destination", () => {
     expect(delivery).toMatchObject({ kind: "refused", code: "unsupported-format" });
     expect(github.requests).toHaveLength(0);
   });
+
+  it("withholds destination descriptions and refuses export when GitHub is switched off", async () => {
+    let effective = false;
+    const github = fakeGithub();
+    const gist = createGistExportTarget({
+      availability: () => ({ kind: "ready", account: "octocat" }),
+      gists: github.gists,
+      isEffective: () => effective,
+    });
+
+    expect(gist.describeDestination?.(document({}))).toBeUndefined();
+    const refusedBefore = await gist.exportDocument(document({}));
+    expect(refusedBefore).toMatchObject({ kind: "refused", code: "not-connected" });
+    expect(github.requests).toHaveLength(0);
+
+    effective = true;
+    expect(gist.describeDestination?.(document({}))).toBeDefined();
+    const midFlightGist = createGistExportTarget({
+      availability: () => ({ kind: "ready", account: "octocat" }),
+      gists: {
+        create: async (input) => {
+          effective = false;
+          return github.gists.create(input);
+        },
+      },
+      isEffective: () => effective,
+    });
+    const refusedMidFlight = await midFlightGist.exportDocument(document({}));
+    expect(refusedMidFlight).toMatchObject({ kind: "refused", code: "not-connected" });
+  });
 });
 
 describe("the gist destination's state from the GitHub connection", () => {

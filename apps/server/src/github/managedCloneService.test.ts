@@ -121,6 +121,7 @@ interface HarnessOptions {
   >;
   snapshotState?: "ready" | "unauthorized";
   gitProtocol?: string;
+  isEffective?: () => boolean;
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -189,6 +190,7 @@ function createHarness(options: HarnessOptions = {}) {
         },
       }) as never,
     ...(options.resolveProfile === undefined ? {} : { resolveProfile: options.resolveProfile }),
+    ...(options.isEffective === undefined ? {} : { isEffective: options.isEffective }),
     projectRootPort: { validate: async (_type, candidate) => ({ canonicalRoot: candidate }) },
     bindingReceiptStore: receipts,
     actor,
@@ -1192,5 +1194,34 @@ describe("batch cloning, profiles, and disk-only completion", () => {
     expect(confirmed.operation.bindingIssued).toBe(false);
     expect(confirmed.binding).toBeUndefined();
     expect(existsSync(requested.operation.destination.destinationPath)).toBe(true);
+  });
+
+  it("refuses new clone commands while GitHub is switched off, keeps recorded operations readable, and resumes when switched back on", async () => {
+    let effective = true;
+    const harness = createHarness({ isEffective: () => effective });
+    const operation = await requestOperation(harness);
+    expect(harness.service.list().operations).toHaveLength(1);
+
+    effective = false;
+    const refused = await harness.service.execute(
+      confirmCommand(operation.destination.digest),
+      context,
+      signal,
+    );
+    expect(refused).toEqual({
+      kind: "refused",
+      reason: "unavailable",
+    });
+    expect(harness.service.list().operations).toHaveLength(1);
+
+    effective = true;
+    const confirmed = await harness.service.execute(
+      confirmCommand(operation.destination.digest),
+      context,
+      signal,
+    );
+    expect(confirmed.kind).toBe("operation");
+    if (confirmed.kind !== "operation") return;
+    expect(confirmed.operation.state).toBe("completed");
   });
 });

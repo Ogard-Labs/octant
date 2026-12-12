@@ -9,7 +9,7 @@ import {
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
   WorkThreadBoardService,
@@ -599,5 +599,31 @@ describe("boardRuntimeActivityFromTurnsAndSignals", () => {
     });
     expect(activity).toMatchObject({ executing: false, interrupted: true, awaitingInput: false });
     expect(activity.blockingReason).toBe("The last agent turn was interrupted.");
+  });
+
+  it("composes pull-request summaries through the injected board port with an empty fail-closed default", async () => {
+    const pullRequestSource = {
+      forThread: vi.fn(() => ({ items: [], hiddenCount: 1 })),
+    };
+    const board = new WorkThreadBoardService({
+      threads: { list: () => [boardThread({ thread: thread({ id: ids.ready }) })] },
+      evidence: { forThread: () => emptyEvidence() },
+      runtime: { observe: () => idleRuntime() },
+      pullRequests: pullRequestSource,
+      clock: () => now,
+    });
+    const view = await board.query({ version: 1 });
+    expect(view.cards).toHaveLength(1);
+    expect(view.cards[0]?.pullRequestSummaries).toEqual({ items: [], hiddenCount: 1 });
+    expect(pullRequestSource.forThread).toHaveBeenCalledTimes(1);
+
+    const defaultBoard = new WorkThreadBoardService({
+      threads: { list: () => [boardThread({ thread: thread({ id: ids.ready }) })] },
+      evidence: { forThread: () => emptyEvidence() },
+      runtime: { observe: () => idleRuntime() },
+      clock: () => now,
+    });
+    const defaultView = await defaultBoard.query({ version: 1 });
+    expect(defaultView.cards[0]?.pullRequestSummaries).toEqual({ items: [], hiddenCount: 0 });
   });
 });

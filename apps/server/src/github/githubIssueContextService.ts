@@ -1,4 +1,5 @@
 import type {
+  ContentProvenance,
   GithubAuthenticationSnapshot,
   GithubCatalogueReadResponse,
   GithubIssueContextRefusedReason,
@@ -8,10 +9,17 @@ import { MAX_NEW_THREAD_DRAFT_INTENT_BYTES } from "@octant/contracts";
 import { decideGithubCatalogueRead, redactAwsCredentialShapes } from "@octant/domain";
 import type { FramedExternalContent } from "../context/externalContentFraming";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
-import type {
-  ExternalContentIngestionResult,
-  ExternalContentIngestionStore,
-} from "../context/externalContentIngestionStore";
+
+/** Narrow port for journaling outside-content ingestion when loading GitHub issue context. */
+export interface GithubIssueContextIngestionPort {
+  record(input: {
+    readonly threadId: string;
+    readonly provenance: ContentProvenance;
+    readonly contentReference: string;
+    readonly correlationId: string;
+    readonly authorized: boolean;
+  }): { readonly kind: "recorded" | "already-recorded" | "ignored" | "refused" };
+}
 
 const SECRETISH =
   /(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|bearer\s+\S+|token=[^\s&]+|authorization\s*:\s*\S+)/gi;
@@ -78,7 +86,7 @@ export interface GithubIssueContextCatalogue {
 export interface GithubIssueContextServiceOptions {
   readonly catalogue: GithubIssueContextCatalogue;
   readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-  readonly ingestion: Pick<ExternalContentIngestionStore, "record">;
+  readonly ingestion: GithubIssueContextIngestionPort;
   readonly uuid: () => string;
   readonly isEffective?: () => boolean;
 }
@@ -90,7 +98,7 @@ export interface GithubIssueContextServiceOptions {
 export class GithubIssueContextService {
   readonly #catalogue: GithubIssueContextCatalogue;
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-  readonly #ingestion: Pick<ExternalContentIngestionStore, "record">;
+  readonly #ingestion: GithubIssueContextIngestionPort;
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
   readonly #pendingFramed = new Map<string, FramedExternalContent>();
@@ -134,12 +142,18 @@ export class GithubIssueContextService {
       options.projectId === undefined
         ? undefined
         : await this.#projectRepository?.(options.projectId);
+    if (this.#isEffective?.() === false) {
+      return refused("unavailable");
+    }
     const host =
       repository !== undefined && isSameRepository(repository, request)
         ? repository.host
         : "github.com";
     if (host === "github.com") {
       const snapshot = await this.#snapshot(signal);
+      if (this.#isEffective?.() === false) {
+        return refused("unavailable");
+      }
       const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
       if (gate.decision === "deny") {
         return refused(gate.reason);
@@ -155,6 +169,9 @@ export class GithubIssueContextService {
       signal,
       { host },
     );
+    if (this.#isEffective?.() === false) {
+      return refused("unavailable");
+    }
     if (response.kind === "unavailable") {
       return refused(response.reason);
     }
@@ -192,7 +209,7 @@ export class GithubIssueContextService {
     readonly threadId: string;
     readonly framed: FramedExternalContent;
     readonly request: GithubIssueContextRequest;
-  }): ExternalContentIngestionResult {
+  }): ReturnType<GithubIssueContextIngestionPort["record"]> {
     const recorded = this.#ingestion.record({
       threadId: input.threadId,
       provenance: { origin: "external-content", sourceLabel: ISSUE_CONTEXT_SOURCE_LABEL },

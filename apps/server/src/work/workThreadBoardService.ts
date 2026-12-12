@@ -5,6 +5,7 @@ import {
   UtcTimestamp,
   type ProjectId,
   type ThreadBoardFinishedMark,
+  type ThreadBoardPullRequestSummaries,
   type ThreadGoalStatus,
   type WorkBoardCard,
   type WorkBoardQuery,
@@ -20,7 +21,6 @@ import {
   deriveThreadBoardStatus,
 } from "@octant/domain/thread-board-policy";
 import { evaluateWorkDeliverySatisfaction } from "@octant/domain/work-delivery-policy";
-import { joinWorkThreadBoardPullRequests } from "../code/threadBoardPullRequestJoin";
 
 const ALL_BOARD_STATUSES: readonly WorkBoardStatus[] = ["ready", "in-progress", "waiting", "done"];
 const DEFAULT_WORKING_DIRECTORY = decodeThreadWorkingDirectory(".");
@@ -164,10 +164,15 @@ function turnInterrupted(turn: {
   );
 }
 
+export interface WorkBoardPullRequestSource {
+  forThread(): ThreadBoardPullRequestSummaries;
+}
+
 export interface WorkThreadBoardServiceDependencies {
   readonly threads: WorkBoardThreadSource;
   readonly evidence: WorkBoardEvidenceSource;
   readonly runtime: WorkBoardRuntimeSource;
+  readonly pullRequests?: WorkBoardPullRequestSource;
   /** Fresh finished-with-proof mark per thread; absent when none exists or stale. Never moves column. */
   readonly finishedReceipts?: {
     read(threadId: WorkThreadId): ThreadBoardFinishedMark | undefined;
@@ -185,6 +190,7 @@ export class WorkThreadBoardService {
   readonly #threads: WorkBoardThreadSource;
   readonly #evidence: WorkBoardEvidenceSource;
   readonly #runtime: WorkBoardRuntimeSource;
+  readonly #pullRequests: WorkBoardPullRequestSource;
   readonly #finishedReceipts: WorkThreadBoardServiceDependencies["finishedReceipts"];
   readonly #clock: () => string;
 
@@ -192,6 +198,9 @@ export class WorkThreadBoardService {
     this.#threads = dependencies.threads;
     this.#evidence = dependencies.evidence;
     this.#runtime = dependencies.runtime;
+    this.#pullRequests = dependencies.pullRequests ?? {
+      forThread: () => ({ items: [], hiddenCount: 0 }),
+    };
     this.#finishedReceipts = dependencies.finishedReceipts;
     this.#clock = dependencies.clock ?? (() => new Date().toISOString());
   }
@@ -207,7 +216,8 @@ export class WorkThreadBoardService {
       const evidence = await this.#evidence.forThread(entry);
       const activity = await this.#observeRuntime(entry.thread.id);
       const finishedReceipt = this.#finishedReceipts?.read(entry.thread.id);
-      cards.push(buildCard(entry, evidence, activity, finishedReceipt));
+      const pullRequestSummaries = this.#pullRequests.forThread();
+      cards.push(buildCard(entry, evidence, activity, pullRequestSummaries, finishedReceipt));
     }
 
     const appliedStatuses = query.statuses ?? ALL_BOARD_STATUSES;
@@ -240,9 +250,9 @@ function buildCard(
   entry: WorkBoardThread,
   evidence: WorkBoardEvidence,
   activity: WorkBoardRuntimeActivity,
+  pullRequestSummaries: ThreadBoardPullRequestSummaries,
   finishedReceipt?: ThreadBoardFinishedMark,
 ): WorkBoardCard {
-  const pullRequestSummaries = joinWorkThreadBoardPullRequests();
   const recovery = recoveryFrom(entry);
   const deliverySatisfaction = evaluateWorkDeliverySatisfaction({
     completionConfirmed: entry.thread.completionConfirmed === true,
