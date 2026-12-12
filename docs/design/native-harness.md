@@ -665,7 +665,7 @@ the model at another size.
   arrives or the turn settles; a failed or cancelled attempt keeps no retry line. The turn's
   detail counts those same events. The same line shows a provider runtime's own
   retries when its adapter reads them from the runtime's protocol
-  ([Claude Code](provider-runtimes.md#claude-code)); Octant adds no retry or
+  ([Claude Code](runtime-claude.md)); Octant adds no retry or
   retry budget of its own to those turns. What a
   failed attempt billed is added to the usage of the attempts after it. A
   cancel ends a wait at once and stays `interrupted`. The stream idle limit is

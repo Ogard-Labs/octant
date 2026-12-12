@@ -20,7 +20,7 @@ palette, type scale, radius or control.
 
 | Screen or tool                                                                                                                            | Owner                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
+| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
 | Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
 | Settings sheet, groups and pages, Appearance, Permissions, Usage                                                                          | [Settings](docs/design/settings.md)                                     |
@@ -1240,7 +1240,7 @@ headers are its top row. No bar, fill or rule runs across the top of the window.
 [notice stack](#toasts-and-notices) floats under that row and is not a bar.
 Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
-[Workspace: Presentation](docs/design/workspace.md#presentation).
+[Workspace: Presentation](docs/design/workspace-presentation.md).
 
 | Token                 | Value                  | What it measures                                                                                                    |
 | --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -1348,7 +1348,7 @@ cluster (`WindowControls`, a
 group named "Window controls") at the window's top-left corner. The shell owns
 it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
-([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). While
+([Workspace](docs/design/workspace-presentation.md#icon-rail-and-window-controls)). While
 the sidebar is hidden, Search and New thread follow Forward in that order,
 because the list whose head offers them is away; mode switching stays in the
 expanded sidebar header and command palette rather than floating in a collapsed
@@ -1423,7 +1423,7 @@ Environment alone, since a draft has no panels
 are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
 and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
-title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
+title gives way (see [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md)).
 A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
 outline for the bottom panel, the right panel for the side one); its pressed face and
 its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
@@ -1471,7 +1471,7 @@ hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
 to a limit, on an ink 12% track; an empty track in the warning ink once
 spent, which is the one amber thing the foot can show. With no reading there is
 no ring
-([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)),
+([Workspace: Account face](docs/design/workspace-presentation.md#icon-rail-and-window-controls)),
 and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
@@ -1540,7 +1540,7 @@ on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row is up to three
 lines, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). The default row (maintainer decision, 2026-12-07;
-which fields and where are in [Workspace: Sidebar](docs/design/workspace.md#sidebar))
+which fields and where are in [Workspace: Sidebar](docs/design/workspace-presentation.md#sidebar))
 is a quiet line, the title, then a quiet line. The sizes of its lines are drawn
 pixels at the 14px default interface size (maintainer decision, 2026-12-02):
 
@@ -1583,7 +1583,7 @@ pixels at the 14px default interface size (maintainer decision, 2026-12-02):
   drawn with its label, the word stands in for a folded provider mark at the
   end of the middle or top line. What is asked and its answers are on the
   row's hover card, so a row keeps its height and nothing moves when a thread
-  changes state ([Workspace](docs/design/workspace.md#sidebar)).
+  changes state ([Workspace](docs/design/workspace-presentation.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
@@ -2461,7 +2461,7 @@ its name the same way. A header on the sheet reads
 macOS hides the
 window buttons, so the desktop reports the change and no room is reserved for
 them. Behaviour of the thread's header controls is
-in [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header).
+in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.md#shell-grid-and-thread-header).
 
 ### One pane bar
 
@@ -2494,8 +2494,8 @@ tabs, which the side panel's one tab bar replaced (2026-12-05).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
 every control the 28px header face with its 16px glyph (Add tool and Hide
 included), centred on the row.
-The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
-[Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
+The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
+[Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
 The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
 196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
@@ -2678,7 +2678,7 @@ Surface (measure 880px, or wide)
   - A thread's header starts the mark 20px in, on the transcript's and the
     composer's own edge at ordinary widths, and ends with the thread's own
     controls 8px before its end (see
-    [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header)).
+    [Workspace: Shell grid and thread header](docs/design/workspace-presentation.md#shell-grid-and-thread-header)).
   - A tile's blocks keep 12px between them, including the blocks a component
     nests inside one block.
 
@@ -3119,7 +3119,7 @@ the pointer `--oct-wash-hover`, no border.
 
 `OctantTabs` is a flat rail with a selected fill; `OctantToggleGroup` is the
 enclosed track. A tray segment is 24px inside 2px of padding, so every tray is
-28px. Pane tabs are in [Workspace: Content tabs](docs/design/workspace.md#content-tabs).
+28px. Pane tabs are in [Workspace: Content tabs](docs/design/workspace-presentation.md#content-tabs).
 Feature CSS may size these but never restore a local track, underline or
 persistent active border. A tray, a chosen segment and a ghost or outline
 button's hover, expanded and pressed states are washes of the theme's own ink
@@ -3199,7 +3199,7 @@ ghost Back (absent on the first step), a default Next (Done last) and a 24px
 Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
 Right step, Tab stays in the card, and it fades in over 150ms (none under
 reduced motion). Steps and offering rules are in
-[Workspace: Guided tour](docs/design/workspace.md#guided-tour).
+[Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).
 
 ## Enforcement
 

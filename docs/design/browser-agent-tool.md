@@ -1851,7 +1851,7 @@ Several threads of one Project may each drive their own page at the same time.
   page does not hold up another's click. Actions on the same page still run one
   at a time, in the order they were asked.
 - The person sees the pages in the Project browser dock's tab strip
-  ([Workspace](workspace.md#tool-lifecycles)): page title or
+  ([Workspace](workspace-tool-lifecycles.md)): page title or
   host, the owning thread's title, and an "Agent active" mark. The list is a
   server route (`/api/browser/project-agent-pages`) for a window that holds the
   Project; it names a thread's page only when the window also holds that

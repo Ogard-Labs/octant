@@ -469,7 +469,7 @@ Chat still take no app-managed tools.
   agents. The check reads the instance's configured sign-in, which is what
   Octant passes at launch, never the agent's own report: an Antigravity
   instance configured with a Gemini API key or Agent Platform carries none of
-  these limits ([Provider runtimes: Google Antigravity](provider-runtimes.md#google-antigravity)).
+  these limits ([Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity)).
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
   profile is eligible, no trigger caps the level, and under Strict a run at
@@ -1137,7 +1137,7 @@ its model later (Claude Code's `ScheduleWakeup` and `CronCreate`) keeps no
 schedule of its own in Octant: its driver hands each wake-up to the host
 through the session's `ProviderWakeupSchedule`, and the runtime's scheduler
 never holds it (maintainer decision, 2026-11-14;
-[provider detail](provider-runtimes.md#wake-ups-the-model-schedules)).
+[provider detail](runtime-claude.md#wake-ups-the-model-schedules)).
 The host journals each one on its own `thread-wakeup` aggregate
 (`thread-wakeup.changed@1`, the whole state each time, so a replay rebuilds
 it) and the thread shows it above its composer with its next fire time and

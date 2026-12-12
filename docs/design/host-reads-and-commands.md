@@ -61,7 +61,7 @@ or expired, and a question a restart left behind is never listed. A Code,
 Work or Chat provider question marked `secret` keeps its answer handle but is
 a find-only row too: **Review request** opens the thread, whose masked
 question card answers it with `secretAnswer`, since an answer from the list
-would be recorded ([Provider runtimes: Codex](provider-runtimes.md#codex)).
+would be recorded ([Provider runtimes: Codex](runtime-codex.md)).
 
 The command palette's **Approve** and **Deny** commands use
 `resolve-work-request` and `answer-provider-approval` without opening the
@@ -285,7 +285,7 @@ kept in step by triggers, so a data reset clears it through its content table.
 ## Hand off
 
 Hand off is `POST /api/threads/hand-off`. The behavior rule is in
-[Workspace: tool lifecycles](workspace.md#tool-lifecycles).
+[Workspace: tool lifecycles](workspace-tool-lifecycles.md).
 
 ## Browser captures
 
@@ -316,7 +316,7 @@ server-composed search, and `kind: "issue"` returns a bounded detail. A closed
 issue's row and detail carry GitHub's closed reason when it gives a known one.
 An `issues` read of closed issues may name `closedReason` (`completed` or
 `not-planned`), which the host refuses with any other state
-([Workspace](workspace.md#pull-requests-and-issues) owns what a person sees).
+([Workspace](workspace-presentation.md#pull-requests-and-issues) owns what a person sees).
 
 Create from an issue frames redacted issue text through
 `apps/server/src/context/externalContentFraming.ts` and appends
@@ -357,7 +357,7 @@ Neither a source folder nor a currently logged-in account is substituted for
 that missing evidence. Claude Code's own adoption of a session for an empty
 Code thread is a separate path that has that proof
 ([Provider runtimes: Sessions started outside
-Octant](provider-runtimes.md#sessions-started-outside-octant)).
+Octant](runtime-claude.md#sessions-started-outside-octant)).
 
 ## Linear issues
 

@@ -7,7 +7,7 @@ Architecture owns the boundary: who may open, read, and drive a Browser, and
 what an approval covers
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
 Workspace owns the Browser pane
-([Workspace: tool lifecycles](workspace.md#tool-lifecycles)). DESIGN.md owns
+([Workspace: tool lifecycles](workspace-tool-lifecycles.md)). DESIGN.md owns
 the controls and the approval card.
 
 Status: profiles, their storage, site approvals, refusals, Settings, cookie

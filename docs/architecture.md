@@ -100,7 +100,7 @@ off:
   Codex's proposed plan become the reply under a **Proposed plan** heading,
   and the call that would end Claude Code's plan mode is refused, so only the
   person moves the thread out of Plan
-  ([Provider runtimes](design/provider-runtimes.md#native-plan-capture)).
+  ([Provider runtimes](design/runtime-claude.md#native-plan-capture)).
   The one thing Plan writes is the thread's own Canvas documents
   (`octant_canvas` `create` and `revise`), because a Canvas changes only the
   thread's own document, never the checkout, the host, or the outside world;

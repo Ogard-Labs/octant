@@ -225,7 +225,7 @@ inserts a note after a complete tool-results step or response and persists it
 before acknowledging delivery.
 An ACP agent whose profile steers (Google Antigravity) takes the note as a
 second `session/prompt` on the running turn
-([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
+([Provider runtimes](runtime-acp.md#approvals-kept-for-the-session-and-steering)).
 Only notes retained in the fitted provider request are recorded and acknowledged;
 notes omitted to fit the context limit are refused.
 Unsupported steering is reported as such; a saved note alone is not evidence

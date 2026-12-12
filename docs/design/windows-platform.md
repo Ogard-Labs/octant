@@ -207,7 +207,7 @@ deliverable and keeps every gate above:
      `repo-tooling` still needs the person's start and approval and gets no
      egress proxy, having no wall to hold it to, and a crash restart is
      held to the watched thread's Strict value as it is then. A
-     [debug session](language-services.md#approval-and-starting),
+     [debug session](debugger.md#approval-and-starting),
      the agent's `octant_debug` tool included, starts after the level's
      confirmation on the open network, its child connecting on loopback,
      and ends when Strict turns on. Each keeps its receipt, private cache

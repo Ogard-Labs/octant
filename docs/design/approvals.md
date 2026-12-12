@@ -549,7 +549,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     secret-path refusal, and a path outside the Project's folders asks
     through the gate (Reviewed's reviewer decides it) rather than being
     refused; Plan refuses it (maintainer decision, 2026-11-14;
-    [detail](provider-runtimes.md#full-built-in-tool-set)).
+    [detail](runtime-claude.md#full-built-in-tool-set)).
     [Octant Shield](shield.md#octant-shield-1)'s Watcher flags a call that names a
     protected path and the Octant Harness's secret-then-network commands are
     tagged, both journaled and never blocking (the
@@ -875,7 +875,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   sandbox (below). Under Strict Claude Code's Accept edits runs Claude's
   `default` mode and Octant waives in-root edits itself, and Octant's gate
   judges each call before Claude's own rules see the ones it would ask about
-  ([Provider runtimes: Full built-in tool set](provider-runtimes.md#full-built-in-tool-set)).
+  ([Provider runtimes: Full built-in tool set](runtime-claude.md#full-built-in-tool-set)).
   The Codex column is today's; its sandbox changes per
   [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) (designed,
   not built for Codex).
@@ -1072,7 +1072,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     thread's file rules (a file outside the Project asks below Full access).
     Chat and Plan offer the read-only actions; publishing needs Work or
     Code. Each thread publishes as its own Claude account; see
-    [Provider runtimes: Claude artifacts](provider-runtimes.md#claude-code).
+    [Provider runtimes: Claude artifacts](runtime-claude.md).
   - **Project trust.** Adding a Project, or adding an extra folder to a
     thread or Project, in Octant is the person's trust decision for every
     agent on that Project's threads (maintainer decision, 2026-11-18,
@@ -1206,7 +1206,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Loop detection.** Six consecutive identical tool calls in one turn —
     same tool name and same canonical sorted-key JSON input, with no other
     tool call in between — on providers whose runtime events carry tool inputs
-    ([Provider runtimes: Loop detection and provider tool inputs](provider-runtimes.md#loop-detection-and-provider-tool-inputs))
+    ([Provider runtimes: Loop detection and provider tool inputs](runtime-claude.md#loop-detection-and-provider-tool-inputs))
     are handled without stopping outside Strict: at every level outside Strict,
     Octant journals `turn-loop-noticed` (`chat.turn-loop-noticed@1`,
     `work.turn-loop-noticed@1`, or Code's `turn-loop-noticed`) with the tool
@@ -1422,7 +1422,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     floor. OpenCode's Octant tools were already offered at Full access on any
     release that accepts them (`mixed`); its isolation attestation is a
     launch-confinement proof and keeps its exact releases
-    ([Provider runtimes: Probe before a profile ships](provider-runtimes.md#probe-before-a-profile-ships)).
+    ([Provider runtimes: Probe before a profile ships](runtime-acp.md#probe-before-a-profile-ships)).
   - **Linux parity.** Octant's tools reach OpenCode and ACP agents on Linux
     as on macOS (built: the launch reaches the tool bridge on the shared host
     network, or through the egress forwarder's loopback relay for the
@@ -1773,7 +1773,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   or a Work thread where the host's default does, names that only on an
   allow the person chose to keep (Allow for this session); every other allow
   holds for one call
-  ([Provider runtimes](provider-runtimes.md#the-threads-own-persistence)).
+  ([Provider runtimes](runtime-acp.md#the-threads-own-persistence)).
   Anyone who may answer the ask may keep it for the session, in Work as in
   Code: a window on this computer, a device paired at Full or at Approve and
   steer, and a hub-introduced device within its Act item. Plan still refuses an allow. Every answer the host refuses
@@ -1949,7 +1949,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   because the row is how a person finds a request on a thread they are not
   looking at. Answering still goes through that route after the row opens the
   thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
-  Chat's [Agents dock](workspace.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
+  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
   never offers a remembered grant. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
   open, which a provider's own approval never carries. Every Code and Work

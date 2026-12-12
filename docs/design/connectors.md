@@ -371,7 +371,7 @@
   for a Space on this computer or on another of the person's computers that
   the recipe names are built and
   offered, with the maintainer's live smokes still owed; see
-  [Disposable desktops](disposable-desktops.md#cua-spaces-through-the-local-daemon).
+  [Cua Spaces desktop provider](disposable-desktops-cua.md).
   A driver whose provider runs a daemon on this machine reaches it only
   through the host's daemon port: one Unix socket under the home of Octant's
   user that the host checks for symlinks and other owners before connecting,
@@ -390,11 +390,11 @@
   today a local window only), sets a monthly spend cap; each
   billed lease is estimated from the recipe's hourly cost before it starts
   and refused if it would pass the cap, and no agent can change the cap
-  ([Disposable desktops: C5](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die)).
+  ([Cua Spaces: C5](disposable-desktops-cua.md#expiry-and-teardown-when-the-daemons-host-may-die)).
   A host lists E2B, and Cua on Linux and macOS, from its first start; a recipe
   can name either, and a provider whose setup is missing (no credential store,
   or no Cua daemon running) is listed as needing setup and refuses every start
-  ([Disposable desktops: offering E2B and Cua](disposable-desktops.md#built-offering-e2b-and-cua)).
+  ([Disposable desktops: offered providers](disposable-desktops.md#recipe-storage-keys-and-offered-providers)).
 
 ### Connector apps
 

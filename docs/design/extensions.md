@@ -82,7 +82,7 @@ with writes limited to the agent's install folder under Strict), journaling the
 outcome, actor, timestamp and sandbox state. Until trusted, the
 agent runs in Octant's sandbox at every level with nothing remembered and
 none of Octant's tools
-([Provider runtimes: Any ACP agent](provider-runtimes.md#any-acp-agent)).
+([Provider runtimes: Any ACP agent](runtime-acp.md#any-acp-agent)).
 
 **npm packages.** A person may type an npm package name, with an optional
 version, range, or dist-tag, in Marketplace or as
@@ -453,7 +453,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   `OPENCODE_DISABLE_PROJECT_CONFIG`; and for every other ACP agent, whose
   rows' entries become readable and whose refusals below end, with Grok's
   own trust list readable again; maintainer decision, 2026-11-14,
-  [detail](provider-runtimes.md#acp-agents-run-as-themselves)). That
+  [detail](runtime-acp.md#acp-agents-run-as-themselves)). That
   code runs under the provider's own sandbox and the thread's level, and
   Octant reports that it loaded. Every other runtime keeps the rule above.
 

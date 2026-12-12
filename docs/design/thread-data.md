@@ -607,7 +607,7 @@
   that took it, and the still-queued message then follows the ordinary
   restart rules rather than being lost. Which runtimes steer is the provider
   connection's own answer
-  ([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
+  ([Provider runtimes](runtime-acp.md#approvals-kept-for-the-session-and-steering)).
 
 ## Taint inheritance
 

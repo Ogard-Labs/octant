@@ -1,23 +1,15 @@
 # Threads from several Projects in one window
 
-Status: Done (2026-11-15). Approved by a maintainer on 2026-11-14; the three
-slices landed on `main` in ea37143be, and the remaining acceptance tests and
-the Chat mention fix followed.
-Size: Full: it changes what a window's authority is, which every server check
-that reads a window's Project consumes, plus the workspace contract, domain
-policy, and the pane presentation.
-Owner: a maintainer · Started: 2026-11-14 · Approved: 2026-11-14, a maintainer
-Working assumptions: Q-1's answer, "all modes at once", is read as: Chat, Work
-and Code each mix Projects inside their own layout, all built together; mixing
-modes in one layout stays refused.
+This topic specification owns mixed-Project split layouts: how one window holds
+threads from several Projects of the same mode and host while each pane keeps
+its own Project's authority. [Workspace](workspace.md#panes-and-content-navigation)
+owns split panes and navigation; [Architecture](../architecture.md#security-and-authority)
+owns server-enforced Project and mode boundaries.
 
-A person dragged a thread from one Code Project into a window showing a thread
-from another, to work on both at once, and was refused: "This surface belongs to
-a different Project. Open it in a new window to keep its authority." Two threads
-from the same Project, or two Chat threads, split fine. A maintainer chose to let
-one window hold threads from several Projects in its split panes, with each pane
-keeping its own Project's authority, over the smaller alternative of opening the
-other thread in a separate window placed beside this one.
+A person may drag a thread from one Project into a window showing a thread from
+another (or choose **Show side by side**), in Chat, Work, and Code, including
+server (SSH) Projects beside local ones. Each pane keeps its own Project's
+authority; mixing modes or hosts stays refused.
 
 ## 1. Requirements
 
@@ -50,7 +42,7 @@ other thread in a separate window placed beside this one.
 | FR-8  | Removing the last pane of a Project ends the window's reach to it                                                                                                                                      | Must     | After the B pane closes, attaching to B's Project terminal from this window is refused, and a still-running B turn's window-held calls refuse as after a rebind today                                                              | S4      |
 | FR-9  | A mixed layout survives reload and restart, and reconciles against Projects that were archived or relinked meanwhile                                                                                   | Must     | After B is archived, the restored window shows B's pane as the mode welcome and no longer reaches B                                                                                                                                | S3      |
 | FR-10 | Windows that show one Project behave exactly as today                                                                                                                                                  | Must     | The existing shell policy, workspace, Code access and Browser authority suites pass unchanged                                                                                                                                      | S2, S3  |
-| FR-11 | Plugin and skill enablement resolve on the pane's own Project                                                                                                                                          | Must     | A plugin enabled for A only contributes its dock tool to the A pane and not to the B pane                                                                                                                                          | S6      |
+| FR-11 | Project-scoped skills and provider plugins resolve on the pane's or turn's own Project (Octant plugin enablement itself is host-wide)                                                                  | Must     | A Project-root skill from A is offered only for the A pane and not for the B pane; a Project's own provider plugins load per turn from the turn's own Project                                                                      | S6      |
 | FR-12 | Mixing adds no context-attach reach: a composer may attach, by drop or by `#` mention, exactly the threads it could in a one-Project window                                                            | Must     | With an A pane and a B pane open, the A composer's `#` list and drop accept exactly what a window showing only A accepts; a B Code thread it could not reach before is refused and nothing of it is read                           | S2, S9  |
 | FR-13 | A sidebar click on another Project's thread moves the window as today                                                                                                                                  | Must     | Clicking a B thread in a window showing only A switches the window to B and stows A's layout, as today                                                                                                                             | S9      |
 | FR-14 | Clicking a thread that is part of a stowed mixed layout brings that whole mixed layout back                                                                                                            | Must     | A window shows A and B side by side; the person clicks a C thread (the window moves to C), then clicks the B thread: the A and B layout returns with B's pane active                                                               | S9      |
@@ -102,51 +94,19 @@ from what is on screen, and each thread, terminal, Browser page and approval
 still acts only for its own Project. It does not mix modes or hosts, and it does
 not let one Project's turn reach another Project's services or content.
 
-### Today
+### Prior baseline
 
-- **Where the rule lives.** The persisted `WindowWorkspace`
-  ([contracts shell.ts:1361](../../packages/contracts/src/shell.ts)) holds one
-  `WorkspaceContextKey` per mode in `contextByMode` (host, mode, Project, bound
-  root), one layout per mode, and up to twelve `stowedLayouts` keyed by their
-  context. The pure policy `resolveWorkspaceContext`
-  ([shellPolicy.ts:1122](../../packages/domain/src/shellPolicy.ts)) runs on every
-  `open-surface`, `replace-pane-surface` and `split-pane`, binds an unbound mode
-  context, and throws `WorkspaceContextRejected` for a surface of another
-  Project. Switching Project stows the outgoing layout and restores the one
-  stowed under the destination's context (`stowOutgoingLayout`,
-  `restoreDestinationLayout`). The renderer repeats the refusal first as a
-  courtesy (`isDifferentProject` and `refuseCrossAuthority`,
-  [useShellController.ts:2198](../../apps/web/src/shell/useShellController.ts)),
-  and a sidebar row drag of another Project is rerouted to the ordinary open
-  path, which switches the window's Project
-  ([App.tsx:1522](../../apps/web/src/App.tsx)).
-- **What a window holds.** Desktop registers a window ID with a capability and
-  renderer identity and nothing about Projects
-  ([projectRootPicker.ts:132](../../apps/desktop/src/projectRootPicker.ts)); the
-  Project lives only in the server's persisted workspace. So desktop needs no
-  change.
-- **Where the server reads it.** About twenty sites, all of the form
-  "`contextByMode[mode].projectId` equals the thread's Project":
-  `windowCanAccessCodeProject` and `windowCanAccessWorkProject`
-  ([windowCodeProjectAccess.ts](../../apps/server/src/windowCodeProjectAccess.ts)),
-  `CodeProjectAccess.canAccessProject` and `standingAuthority`
-  ([codeProjectAccess.ts](../../apps/server/src/codeProjectAccess.ts)), the
-  Browser authority resolver
-  ([browserAuthorityResolver.ts](../../apps/server/src/browser/browserAuthorityResolver.ts)),
-  child-run creation and pending child requests
-  (`authorizeAgentRunCreation.ts`, `childPendingRequests.ts`, `wiring/agentRuns.ts`),
-  Canvas and preview routes, Work tooling and server Work Project actions
-  (`wiring/codeTooling.ts`, `serverWorkProjectActions.ts`), the workspace
-  wiring, Chat context reads and inspection (`wiring/context.ts`), usage scope,
-  and the shell service's restore reconciliation (`shellService.ts`).
-- **What the one-Project rule silently guarantees.** Because a window binds one
-  Project per mode and a turn can only start in a window bound to its thread's
-  Project, "the window's Project" and "the turn's thread's Project" are the same
-  thing today. The window's standing authority (terminals the window holds, the
-  planner board, device-effect approvals, a sibling thread's transcript through
-  a `#thread` read, a Chat Project's context) is therefore confined to the
-  turn's own Project without any check saying so. A multi-Project window breaks
-  that silent guarantee; closing it is the core of this design (D-2).
+Before this design shipped, `WindowWorkspace`
+([contracts shell.ts](../../packages/contracts/src/shell.ts)) held a single
+`WorkspaceContextKey` per mode in `contextByMode`, and every server check
+compared `contextByMode[mode].projectId` directly against the thread's Project.
+Because a window bound one Project per mode, "the window's Project" and "the
+turn's thread's Project" were accidentally identical, which silently confined a
+turn's window-held calls (terminals, board, approvals, `#thread` reads, Chat
+context). Multi-Project windows break that coincidence; closing it explicitly
+via per-turn narrowing (D-2) and derived window admissions (D-1) is the core of
+this design. Desktop window registration (`projectRootPicker.ts`) holds only
+window capability and renderer identity, never Projects.
 
 ### Context map
 
@@ -213,32 +173,65 @@ typing for the wrong Project because the panes look alike).
 ### Component contracts
 
 - **Workspace policy** provides `resolvePaneContext(surface, resolves)` (sync,
-  pure): the context the host resolves for a surface, or a refusal;
-  `admissionSet(workspace, mode)`; and `windowAdmitsProject(workspace, mode,
-projectId)`. It guarantees: a pane's Project comes from the server-side
-  resolver, never from the operation's own fields; a pane of another mode or
-  host is refused; only the visible layout counts. On a switch it stows the
-  outgoing layout, mixed or not, and on a later open it restores a stowed layout
-  that holds the opened thread before falling back to the one keyed by the
-  thread's Project (D-3).
+  pure), `recordPaneContext(workspace, operation, resolves)`,
+  `admissionSet(workspace, mode)`, and `windowAdmitsProject(workspace, mode, projectId)`.
+  `resolveWorkspaceContext` admits thread surfaces of another Project of the
+  same mode and host while still refusing another mode, another host, and a
+  preview or Canvas of another Project (their bound root is not known to the
+  pure policy; Files follow the lead). `recordPaneContext` re-resolves the
+  placed surface server-side (never trusting operation fields for the Project,
+  FR-3), stores its `context` on the pane, and omits `context` for context-free
+  surfaces (welcome, Settings, Side Chat), project-less surfaces, or panes in
+  the lead's Project. On `switch-project-surface`, the policy stows the outgoing
+  layout under its lead and looks most-recently-stowed first for a stowed layout
+  holding the opened thread before falling back to the one keyed by the
+  destination context (D-3); a restored layout is rebased onto the new lead
+  (panes in the old lead receive explicit context; panes in the new lead lose
+  theirs). Reconciliation on restart and stowed restore clears any pane whose
+  context names an inactive Project or no longer resolves to its recorded
+  context into the mode welcome with no context (`paneOwnContext`), and judges
+  preview/Canvas panes against their own Project.
 - **Window admission check** provides `windowCanAccessCodeProject` and
-  `windowCanAccessWorkProject` with unchanged signatures, now answering
-  membership in the admission set instead of equality with the lead Project.
-  Every other site in "Today", the server Project terminal and Files checks
-  included, moves to `windowAdmitsProject`. For a one-Project window the answer
-  is identical (FR-10).
-- **Turn standing authority** changes `CodeProjectAccess.standingAuthority(read)`
-  to `standingAuthority(turnProjectId, read)`: inside it,
-  `canAccessProject(scope, P)` is true only when the window is live, admits `P`,
-  and `P` is the turn's own Project. The Work and Chat turn paths, Chat context
-  reads and the Browser authority resolver get the same narrowing. It guarantees
-  a turn never reaches another pane's Project, whatever the window admits (D-2).
-- **Composer context attach** (drop and `#` mention) keeps today's rule, a
-  thread this window can Open, judged on the window's lead context and never
-  on its admission set, so another pane's Project never becomes attachable
-  through the mix (FR-12, Q-6).
-- **Pane presentation** reads pane contexts from the bootstrap and change feed;
-  it may refuse early for speed but never admits on its own.
+  `windowCanAccessWorkProject` with unchanged signatures, answering membership
+  in the admission set (`windowAdmitsProject`) rather than equality with the
+  lead Project. Server sites that judge a Project for its own sake (Code, Work,
+  child pending requests, agent run creation, Browser authority, Work tooling
+  and server Work Project actions, Chat context and image scope, usage scope,
+  and workspace wiring) use `windowAdmitsProject`; lead-only sites (new-thread
+  default Project, Canvas/preview routes where only the lead's are placed,
+  surface catalog, and mention fallback) stay on the lead, guarded by the
+  `window-lead-read` check in `bun run style:check` (R9). For a one-Project
+  window the answer is identical (FR-10).
+- **Turn standing authority** uses `CodeProjectAccess.standingAuthority(turnProjectId, read)`:
+  inside it, `canAccessProject(scope, P)` is true only when the window is live,
+  admits `P`, and `P` is the turn's own Project. Work turns fix their Project at
+  turn start without reading the window, Browser derives the Project from the
+  thread and checks window admission, and Chat context reads narrow the same
+  way. A turn whose thread moves Project keeps its captured `projectId` until it
+  ends. It guarantees a turn never reaches another pane's Project, whatever the
+  window admits (D-2).
+- **Composer context attach** (drop and `#` mention) adds no cross-Project reach
+  from mixing (FR-12). In Code (`codeMentionWithinReach`) and Chat
+  (`chatMentionWithinReach`), reach is judged against the composing thread's own
+  Project (or the mode's lead Project for a composer without one; Side Chat uses
+  its source thread's reach). Both composers pass `readerThreadId` on search,
+  drop, and `resolve-mentions` preflight so the `#` picker lists only what the
+  composer may attach. Work `#thread` reads and mentions keep Work's existing
+  design where every window may Open any active Work Project's thread
+  (`windowCanOpenProject`), while a Work turn's tools still reach only its own
+  Project.
+- **Pane presentation** (`SplitWorkspace` with `projectNamesById`) reads pane
+  contexts from the bootstrap and change feed; it may refuse cross-mode/host
+  drops early for speed but never admits on its own. When a layout holds another
+  Project (`layoutHoldsAnotherProject`), every pane names its own Project
+  (never borrowing the lead's) with accessible name `"Workspace pane: <Project>, <title>"`;
+  the Project chip folds to its mark with the header (capped at `10ch` at
+  `680px` and under) without shrinking while the title truncates with a full
+  tooltip. One-Project windows render unchanged. The dock, bottom panel, and
+  Project-scoped skills follow the active pane (`activePaneContext`), while
+  Octant plugin enablement stays host-wide and a Project's own provider plugins
+  load per turn from the turn's own Project. Needs you rows name their Project
+  and approval cards render inside their thread's own pane.
 
 ### Domain model
 
@@ -396,7 +389,7 @@ redraws pane marks from them.
 
 ## 5. Decisions
 
-### D-1: A window admits a derived set of Projects; panes carry their own context (Proposed, 2026-11-14)
+### D-1: A window admits a derived set of Projects; panes carry their own context (Accepted, 2026-11-14)
 
 Context: the window must reach several Projects without a new stored grant that
 could drift from what is on screen. Options: (a) store an explicit Project list
@@ -407,280 +400,52 @@ every persisted workspace decodes unchanged. (c) would need desktop and
 transport changes for no added safety, because the server already resolves
 every pane.
 Consequences: every equality check becomes a membership check; the Workspace and
-Decisions rule "one visible tree belongs to one authority context" is rewritten
-to "one visible tree belongs to one host and one mode; each pane keeps its own
-Project's authority".
+Decisions rule states that one visible tree belongs to one host and one mode
+while each pane keeps its own Project's authority.
 
-### D-2: A turn's window-held calls are judged on the turn's own Project (Proposed, 2026-11-14)
+### D-2: A turn's window-held calls are judged on the turn's own Project (Accepted, 2026-11-14)
 
-Context: today the window's Project and the turn's Project are always the same,
-so window standing authority confines a turn by accident. Options: (a) judge on
-the window's admission set; (b) judge on the admission set and the turn's own
-Project. Choice: (b). It changes nothing for a one-Project window and is the one
-thing that keeps a mixed window from becoming a bridge between Projects.
+Context: in a one-Project window, the window's Project and the turn's Project
+are always identical, so window standing authority confined a turn by accident.
+Options: (a) judge on the window's admission set; (b) judge on the admission set
+and the turn's own Project. Choice: (b). It changes nothing for a one-Project
+window and is the one thing that keeps a mixed window from becoming a bridge
+between Projects.
 Consequences: `standingAuthority` takes the turn's Project; the Work and Chat
-turn paths, Chat context reads and the Browser resolver narrow the same way;
-this ships first, on its own.
+turn paths, Chat context reads and the Browser resolver narrow the same way.
 
-### D-3: A click still moves the window; a click on a stowed mixed layout's thread brings it back (Proposed, 2026-11-14)
+### D-3: A click still moves the window; a click on a stowed mixed layout's thread brings it back (Accepted, 2026-11-14)
 
 Context: a single click on another Project's thread switches the window's
-Project today, stowing the layout under its lead. A maintainer chose to keep
-that, and asked that clicking a thread that was in a mixed view restores the
-mixed view (S9). Options: (a) key stowed layouts by every Project they hold;
-(b) keep the lead key and, on open, look first for a stowed layout that holds
-the opened thread. Choice: (b). The stowed shape stays the same, a thread is in
-at most one place, and the lookup is a walk over at most twelve stowed layouts.
+Project, stowing the layout under its lead, and clicking a thread that was in a
+mixed view restores that mixed view (S9). Options: (a) key stowed layouts by
+every Project they hold; (b) keep the lead key and, on open, look first for a
+stowed layout that holds the opened thread. Choice: (b). The stowed shape stays
+the same, a thread is in at most one place, and the lookup is a walk over at
+most twelve stowed layouts.
 Consequences: mixing happens only by drag or Show side by side; a mixed layout
 comes back from any of its threads; a thread that was moved into another layout
 since is found where it is now.
 
-## 6. Coverage
+## Verification
 
-| Requirement                    | Capability | Component                                 | Slice |
-| ------------------------------ | ---------- | ----------------------------------------- | ----- |
-| FR-2, FR-8                     | Judge      | Turn standing authority                   | 1     |
-| FR-12                          | Judge      | Window admission check                    | 2     |
-| FR-1, FR-3, FR-4, NFR-1, NFR-2 | Admit      | Workspace contract and policy             | 2     |
-| FR-9, FR-10, FR-13, FR-14      | Persist    | Workspace policy, shell service           | 2     |
-| FR-11, CON-2                   | Judge      | Window admission check, pane presentation | 2     |
-| FR-15, CON-3                   | Admit      | Window admission check                    | 2     |
-| FR-5, FR-6, FR-7               | Show       | Pane presentation                         | 3     |
-
-## 7. Build plan
-
-| Slice | What it delivers                                                                                                                                                                                                                                                                                      | Requirement IDs                                                                | Status           |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------- |
-| 1     | Turn standing authority narrows to the turn's own Project in Chat, Work and Code (window-held tools, `#thread` reads, Chat context, Browser resolver). No visible change; mixing still refused                                                                                                        | FR-2, FR-8, FR-10                                                              | Done (49846f777) |
-| 2     | Pane context in the contract; policy admission for every mode and for server Projects; `windowAdmitsProject` at every site with a check against new equality sites; stow and restore of mixed layouts; reconciliation; renderer stops refusing; mention and drop resolution stays on the lead context | FR-12, FR-1, FR-3, FR-4, FR-9, FR-11, FR-13, FR-14, FR-15, NFR-1, NFR-2, CON-3 | Done (ea37143be) |
-| 3     | Presentation: Project mark in every pane title, Project-named approvals, Needs you rows and terminal tabs; rendered QA at split widths; Workspace, Architecture, Server Projects and Decisions updated                                                                                                | FR-5, FR-6, FR-7                                                               | Done (ea37143be) |
-
-Slices 2 and 3 should land together or 3 directly after 2, because a mixed window
-without the Project marks is the R4 risk. Slice 1 is safe to land alone.
-
-### Detailed design: slice 1
-
-Written 2026-11-14 against `188c6977f`, after tracing every turn path that asks
-whether a window may reach a Project.
-
-- **Code turns.** `CodeProjectAccess.standingAuthority(turnProjectId, read)`
-  stores the turn's Project in its async context. Inside it,
-  `canAccessProject(scope, P)` refuses when `P` is not the turn's Project,
-  before it reads the window's binding. The Code
-  runtime passes `active.thread.projectId` at its three call sites (both tool
-  set wrappers and the capture-root proof); the Code wiring's
-  `currentProjectAccess` and the provider cloud session check pass the Project
-  they already judge. Example: a window whose Code binding is B runs a turn of
-  A; `standingAuthority(A, () => canAccessProject(w, B))` is `false`, and
-  `standingAuthority(B, () => canAccessProject(w, B))` stays `true`.
-- **Work turns and Browser need no change.** A Work turn's terminal and files
-  are fixed to the thread's Project at turn start with no window check, and the
-  sibling `threads` tool requires the caller's own Project. The Browser
-  resolver derives the Project from the thread and compares it with the
-  window; once slice 2 turns that comparison into admission, it still names
-  the thread's own Project.
-- **Chat Side Chat file reads** call the Code read outside standing authority,
-  so after the request ends they refuse. That fails closed and is left alone.
-- **Composer attach** needs nothing in slice 1: a maintainer answered Q-6 with (a), so the mention rule stays as it is and slice 2 keeps it on the lead context when admission becomes a set.
-- **Failure modes.** A turn whose thread moves Project keeps its old
-  `projectId` until it ends, so its calls refuse for the new Project, as a
-  rebind refuses today. No persisted data changes; no migration.
-- **Tests.** `codeProjectAccess.test.ts` "reaches only the turn's own Project,
-  even when the window reaches another" (red without the narrowing, green with
-  it); the existing standing, routine, queued-device and Code runtime suites
-  prove FR-10.
-
-### Detailed design: slice 2
-
-Written 2026-11-14 against `f29cc17eb`.
-
-- **Contract.** `WorkspacePane` gains `context?: WorkspaceContextKey`. Absent
-  means the lead's, and a pane in the lead's Project never carries one, so
-  every persisted workspace decodes and compares unchanged. Example:
-  `{ kind: "pane", nodeId, paneId, surface: { kind: "code-overview", threadId: B1, … }, context: { host: "local", mode: "code", projectId: B, boundRoot: "/b" } }`.
-- **Admission.** `resolveWorkspaceContext` no longer refuses a thread surface of
-  another Project of the same mode and host; it still refuses another mode,
-  another host, and a preview or Canvas of another Project (their bound root
-  is not known to the pure policy; deferred). After `applyWorkspaceOperation`,
-  `recordPaneContext(workspace, operation, resolves)` re-resolves the surface
-  the operation placed, wherever it now sits, and writes its context on that
-  pane, or removes it when the surface is context-free (welcome, Settings,
-  Side Chat), project-less (Files, which follow the lead as today) or in the
-  lead's Project. The renderer's fields are never read for the Project (FR-3).
-- **Validation.** Each pane is validated against its own context: mode equals
-  the layout's, host equals the lead's, and root-backed tabs (Browser, Files)
-  need that context's bound root, so they fail closed in a server Project's
-  pane.
-- **Reading admission.** `admissionSet(workspace, mode)` is the lead Project
-  plus every visible pane context's Project; `windowAdmitsProject(workspace,
-mode, projectId)` walks the visible layout once (at most 64 leaves, no
-  allocation beyond the walk). Stowed layouts are not read.
-- **Stow and restore (D-3).** Stowing makes no change to pane contexts; the
-  entry keeps its lead. On `switch-project-surface` the policy first looks, most
-  recently stowed first, for a stowed layout holding the opened thread; if none,
-  for the one keyed by the destination context; else the welcome. A restored
-  layout is rebased onto the new lead: panes that carried the old lead
-  implicitly get it explicitly, and panes in the new lead's Project lose theirs.
-  The opened thread's pane then becomes active through the existing
-  visible-surface path.
-- **Server sites.** Each site from "Today" that asks whether a window reaches a
-  Project for that Project's own sake moves to `windowAdmitsProject`:
-  `windowCanAccessCodeProject`, `windowCanAccessWorkProject`, child pending
-  requests, agent run creation, Browser authority, Canvas and preview routes
-  that judge a named Project, Work tooling and server Work Project actions,
-  Chat context and image scope, usage scope, and the workspace wiring. Sites
-  that read the lead for its own sake stay on the lead: the default Project of
-  a new thread, the mention and drop resolver (FR-12, Q-6), and the surface
-  catalog. A repository check refuses a new `contextByMode[…].projectId`
-  comparison outside an allow-list naming the lead-only sites (R9).
-- **Reconciliation.** Restart and stowed restore visit each pane: a pane whose
-  context names an inactive Project, or whose surface no longer resolves to its
-  recorded context, becomes the mode welcome with no context (FR-9).
-- **Renderer.** `refuseCrossAuthority` stops refusing another Project of the
-  same mode and host, the sidebar drag stops rerouting it, and a click on a
-  thread already visible activates its pane instead of switching. Mode and host
-  refusals stay.
-- **Failure modes.** A renderer naming a thread of an archived Project is
-  refused by the resolver as today. A concurrent archive between resolve and
-  journal leaves a pane that reconciliation clears on the next read, and every
-  server check re-reads activity, so no reach survives it.
-- **Tests.** Domain: admission per mode, FR-3 resolution, mode and host
-  refusals, 64-pane timing, stow/restore with rebase, validation of pane
-  contexts. Server: `windowAdmitsProject` at the Code, Work, Browser and server
-  Project terminal checks, reconciliation after archive, the mention resolver
-  unchanged by a B pane. Web: a B drop splits with no refusal.
-
-### Detailed design: slice 3
-
-Written 2026-11-14 against `85efed61b`.
-
-- **Pane names.** `SplitWorkspace` takes `projectNamesById`. A pane whose
-  layout holds another Project (`layoutHoldsAnotherProject`) names its own
-  Project: a pane with a context names that Project, a pane without one names
-  the lead. It never borrows the lead's name, which a Work or Chat pane of
-  another Project did before. Its accessible name becomes "Workspace pane:
-  Project, title". In such a window the Project chip folds to its mark with
-  the rest of the header (once no action is inline), capped at 10ch only at 680px and under, and does not
-  shrink; the title gives way and keeps its full text in the tooltip. A window
-  of one Project renders exactly as before.
-- **Approvals and Needs you.** Needs you rows already name their Project from
-  the request; an approval card is drawn inside its own pane, whose title row
-  now names that Project. No card change.
-- **Dock and terminal tabs.** The dock, bottom panel, skills and plugins
-  follow the active pane (slice 2), so a strip of tool tabs never holds two
-  Projects' tools; the active pane's title names whose they are.
-- **Specs.** Workspace, Architecture (security and authority), Server
-  Projects and Decisions state the new rule; the design index lists this doc.
-
-### Acceptance tests
-
-| Test                                                                                                                                                | Level                                    | Slice |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ----- |
-| A Code turn's `#thread` read, terminal read and board call for a Project other than its own refuse `unauthorized` under standing authority          | Server (codeProjectAccess, Code runtime) | 1     |
-| A Work turn, a Chat turn's context read and a Browser call get the same narrowing                                                                   | Server                                   | 1     |
-| The same calls for a turn's own Project succeed in a one-Project window, unchanged                                                                  | Server                                   | 1     |
-| With A and B panes open, the A composer's `#` list and drop accept exactly what an A-only window accepts                                            | Server + web integration                 | 2     |
-| `split-pane` of a B thread into an A window is admitted in Chat, Work and Code; the pane records B's context; the lead stays A                      | Domain (shellPolicy)                     | 2     |
-| A surface claiming B but naming a C thread records C, or refuses when C is not active                                                               | Domain                                   | 2     |
-| Cross-mode and cross-host placements refuse with their messages                                                                                     | Domain                                   | 2     |
-| A window takes a different Project in each of 64 panes; `windowAdmitsProject` over it runs under 50 µs                                              | Domain                                   | 2     |
-| `windowAdmitsProject` is true for A and B, false for C; false for B once B's pane closes; B's Project terminal attach refuses                       | Server                                   | 2     |
-| After switching to C, A and B are not admitted; clicking B's thread restores the A and B layout with B active                                       | Domain + server                          | 2     |
-| A workspace persisted today decodes and behaves unchanged                                                                                           | Contracts, server                        | 2     |
-| After B is archived, restart or stowed restore turns B's pane into the welcome and drops B from the set                                             | Server (shellService)                    | 2     |
-| A server Work Project pane beside a local one: Files reads server metadata only; its terminal opens while admitted and retires when its pane closes | Server                                   | 2     |
-| A plugin enabled for A contributes no tool to the B pane                                                                                            | Web integration                          | 2     |
-| Dropping a B thread on an A pane edge shows two panes with no refusal                                                                               | Web integration                          | 2     |
-| Each pane shows its Project mark at 360px; the B approval card and Needs you row name B while A is active; terminal tabs carry their Project        | Web integration + rendered QA            | 3     |
-| The dock shows only the active pane's Project's tools when switching panes                                                                          | Web integration + rendered QA            | 3     |
-
-## 8. Open questions
-
-All questions are answered.
-
-Answered by a maintainer on 2026-11-14:
-
-| ID  | Question                                                                                | Answer                                                                 | Now in            |
-| --- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------- |
-| Q-1 | Which modes mix?                                                                        | All modes, built at once (each mode inside its own layout)             | FR-1, slice 2     |
-| Q-2 | May another Project's thread be attached as context to a composer?                      | No                                                                     | FR-12             |
-| Q-3 | Does a sidebar click on another Project's thread keep moving the window?                | Yes, and clicking back on a thread of the mixed view restores the view | FR-13, FR-14, D-3 |
-| Q-4 | How many Projects may one window reach?                                                 | No limit; screen size and the person decide                            | NFR-1             |
-| Q-5 | Do server (SSH) Projects mix with local ones?                                           | Yes                                                                    | FR-15, CON-3      |
-| Q-6 | Does FR-12 remove today's cross-Project mentions, or only forbid new reach from mixing? | Only new reach: today's mentions stay                                  | FR-12, slice 2    |
-
-### Verification
-
-| Criterion               | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Result                                 | Change      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------- |
-| FR-2, FR-8 (Code turns) | `codeProjectAccess.test.ts` "reaches only the turn's own Project, even when the window reaches another"                                                                                                                                                                                                                                                                                                                                                             | Pass; fails with the narrowing removed | 49846f777   |
-| FR-10                   | Existing standing, routine, queued-device, provider cloud, git hunk and Code runtime suites (386 tests)                                                                                                                                                                                                                                                                                                                                                             | Pass                                   | 49846f777   |
-| FR-1, FR-3              | `shellPolicy.test.ts` "opens another Project's surface in its own pane…" and "records the Project the host resolves…"; `shellService.test.ts` "opens another Project's surface…" and "splits a thread from another Project…"; web "places a thread of another Project beside this one…"                                                                                                                                                                             | Pass                                   | ea37143be   |
-| FR-4                    | Existing cross-host and cross-mode refusal tests in `shellPolicy.test.ts`                                                                                                                                                                                                                                                                                                                                                                                           | Pass                                   | ea37143be   |
-| FR-8                    | `shellPolicy.test.ts` "admits an edge-dropped Project while its pane is open and no longer once it closes"; `windowCodeProjectAccess.test.ts` "a window showing panes of several Projects"                                                                                                                                                                                                                                                                          | Pass                                   | ea37143be   |
-| FR-9                    | `shellService.test.ts` "…clears that pane once the Project is archived"; `shellProjection.test.ts` "restores a pane's own Project context…" (red without the fix)                                                                                                                                                                                                                                                                                                   | Pass                                   | ea37143be   |
-| FR-11, CON-2            | `shellPolicy.test.ts` "names the active pane's own Project as the mode's active one…"; `App.test.tsx` "asks for skills and plugins of the active pane's own Project, not the lead's" (red with the lead read instead of `activePaneContext`); `useCommandSkills.test.tsx` "offers a Project-root skill only from its own Project…". Octant plugin enablement is host-wide, so only skills are Project-scoped (see deltas)                                           | Pass                                   | this change |
-| FR-12                   | `threadMentionService.test.ts` "refuses, without reading it, a mention…" and "a Code mention's reach in a window showing several Projects"                                                                                                                                                                                                                                                                                                                          | Pass                                   | ea37143be   |
-| FR-14                   | `shellPolicy.test.ts` "brings a mixed layout back, with the clicked thread's pane active…"                                                                                                                                                                                                                                                                                                                                                                          | Pass                                   | ea37143be   |
-| NFR-1, NFR-2            | `shellPolicy.test.ts` "answers admission over a layout of a different Project in every pane in under 50 microseconds" (62 panes)                                                                                                                                                                                                                                                                                                                                    | Pass                                   | ea37143be   |
-| R9                      | `check-code-style.test.ts` "counts a read of a window's lead Project in server code and nowhere else"; `bun run style:check`                                                                                                                                                                                                                                                                                                                                        | Pass                                   | ea37143be   |
-| FR-5                    | `SplitWorkspace.test.tsx` "names each pane's own Project, never the lead's for the other pane"; rendered harness at 360px and 600px panes (both panes name their Project; the top-right pane at 209px header keeps "Accounting…" and truncates the title; a one-Project window shows no chip, as before)                                                                                                                                                            | Pass                                   | ea37143be   |
-| FR-6                    | `App.test.tsx` "serves the Project of whichever split pane is active in a window showing two Projects": the Project actions switch from A to B and back as the person activates each pane (red with the lead read)                                                                                                                                                                                                                                                  | Pass; App-level render in the test DOM | this change |
-| FR-7                    | `App.test.tsx` "shows an approval a thread of the other Project raised inside that thread's pane while the lead pane is active": the approval sits in "Workspace pane: <B>, …" and not in A's pane (red without the approval's thread filter); `requests.test.tsx` "lists each waiting approval and question with its thread, Project and what it asks, oldest first"                                                                                               | Pass                                   | this change |
-| FR-2 (Browser)          | `browserAuthorityResolver.test.ts` "gives each pane's thread its own Project's Browser scope in a window showing several Projects" (red with a lead-only window check)                                                                                                                                                                                                                                                                                              | Pass                                   | this change |
-| FR-2 (Work)             | None added: a Work turn checks its thread's own Project against every active Work Project and never reads the window's Project, so mixing cannot change it (`workTurnService.ts` turn start)                                                                                                                                                                                                                                                                        | Not applicable by construction         | —           |
-| FR-12 (Chat)            | `threadMentionService.test.ts` "a Chat mention's reach in a window showing several Projects" (three cases); `ChatWorkspace.test.tsx` "tells the host which Chat thread is composing, so the # list holds only what its own Project reaches" (red without the reader), so the `#` list and a send judge the same reach                                                                                                                                               | Pass; fixed a real gap (see deltas)    | this change |
-| FR-13                   | `shellPolicy.test.ts` "switches the mode context and replaces its layout for an explicit Project switch" and "stows the outgoing Project layout and restores it when switching back"; `useShellController.test.tsx` "starts a task in another Project by moving the window there, not by refusing"                                                                                                                                                                  | Pass (existing)                        | —           |
-| FR-15, CON-3            | `projectTerminalService.test.ts` "opens beside a local Project's pane and ends its reach once its own pane closes" (red with a lead-only window check); `windowCodeProjectAccess.test.ts` "reaches a server Work Project shown beside a local one only while its pane shows it"; existing "ends the shell when the person removes the server Project" and "starts no shell for another folder, a paired device, another window, or a server that left the registry" | Pass                                   | this change |
-
-## 9. Codebase deltas and change log
-
-### Codebase deltas
-
-| Where code and this design differ                                                                                                   | Ruling                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolveWorkspaceContext` refuses another Project of the same mode                                                                  | Migrated in slice 2                                                                                                                                                                                                                                                                                                                      |
-| `restoreDestinationLayout` finds a stowed layout only by its lead context                                                           | Migrated in slice 2 (D-3)                                                                                                                                                                                                                                                                                                                |
-| Renderer `refuseCrossAuthority` and the sidebar drag reroute refuse or switch for another Project                                   | Migrated in slice 2; mode and host refusals stay                                                                                                                                                                                                                                                                                         |
-| Server sites compare `contextByMode[mode].projectId` for equality                                                                   | Migrated to `windowAdmitsProject` in slice 2; Canvas and preview routes keep the lead, because only the lead's Canvases and previews are placed; the `window-lead-read` ratchet holds the remaining lead reads                                                                                                                           |
-| The persisted-workspace reader rebuilt panes field by field and dropped `context`                                                   | Fixed in slice 2; the host identity move carries it too                                                                                                                                                                                                                                                                                  |
-| A preview or Canvas of another Project, and Files for another pane's Project, are not placed                                        | Kept refused in slice 2: the pure policy does not know their bound root; Files follow the lead. Revisit with slice 3                                                                                                                                                                                                                     |
-| A `#` mention's Code reach was the window's Code binding                                                                            | Now the composing Code thread's own Project, or the Code lead for any other composer (`codeMentionWithinReach`), so a mixed window adds none (Q-6)                                                                                                                                                                                       |
-| The `#` picker still lists another pane's Code threads, which then resolve `unauthorized`                                           | Fixed: a search names its composing thread (`readerThreadId`), and the host lists only what that composer may attach, by the rule its send is judged by                                                                                                                                                                                  |
-| A pane turned into the welcome by reconciliation kept its context                                                                   | A welcome pane reaches nothing (`paneOwnContext`), and preview and Canvas reconciliation judge a pane against its own Project                                                                                                                                                                                                            |
-| `standingAuthority` judges only the window                                                                                          | Migrated in slice 1                                                                                                                                                                                                                                                                                                                      |
-| A Work `#thread` read and the Work mention directory list every active Work Project, whatever the window binds                      | Not a gap: every window may Open any active Work Project's thread by design (`windowCanOpenProject`), as the Work sidebar lists them; a turn's tools still reach only its own Project (slice 1)                                                                                                                                          |
-| Workspace and Decisions state "one visible tree belongs to one authority context"                                                   | Rewritten in slice 3                                                                                                                                                                                                                                                                                                                     |
-| A Chat `#` mention skipped the reach rule, so a Chat composer could attach a Chat thread of the Project shown in the pane beside it | Fixed: `chatMentionWithinReach` mirrors the Code rule (the composer's own Chat Project, else the Chat lead; a Side Chat reads with its source thread's reach); the Chat composer now names itself on search, drop and the send's preflight (`resolve-mentions` carries an optional `readerThreadId`), as Code does; Work keeps its reach |
-| FR-11 speaks of a plugin enabled for one Project; Octant plugin enablement is host-wide and the host decides MCP use at send        | Design yields: skills are the Project-scoped contribution and follow the active pane; a Project's own provider plugins load per turn from the turn's own Project                                                                                                                                                                         |
-
-### Change log
-
-- 2026-11-14: First draft for maintainer review.
-- 2026-11-14: Wrote in a maintainer's answers to Q-1 to Q-5: every mode and
-  server Projects in one build, no cross-Project context attach, click-back
-  restores a mixed view (D-3 rewritten), no Project count limit. Build plan
-  shrank from four slices to three.
-- 2026-11-14: Approved by a maintainer. Slice 1 detailed design written; the
-  Code turn narrowing built. Q-6 raised: what FR-12 means for today's
-  cross-Project mentions.
-- 2026-11-14: Q-6 answered (a): mixing adds no attach reach; today's mention
-  rule stays and slice 2 keeps it on the lead context. Slice 1 done.
-- 2026-11-14: Slice 2 built: pane context in the contract and the persisted
-  reader, admission and restore in the policy, every server site on
-  admission, the mention reach rule, the renderer no longer refusing, and the
-  `window-lead-read` ratchet. The specs still state the one-Project rule;
-  slice 3 rewrites them before anything is pushed.
-- 2026-11-14: Slice 3 built: every pane in a window of several Projects names
-  its own Project at every width and never the lead's; the specs and the
-  decision entry state the new rule; the design index lists this doc.
-- 2026-11-14: Follow-ups. The `#` picker lists only what the composer may
-  attach. The Work read note was wrong: every window may Open any active Work
-  Project's thread by design, so there is nothing to bind.
-- 2026-11-15: Done. All three slices landed on `main` in ea37143be. Removed two
-  verification rows that had been pasted into the risk register by mistake.
-- 2026-11-15: The Done mark above came before every acceptance test had a
-  row. Added the missing ones (Browser, server Projects, the active pane's
-  Project actions, skills, and an approval inside its own pane), fixed a Chat
-  `#` mention that reached the pane beside it, and recorded that plugin
-  enablement is host-wide. Done again.
+| Criterion               | Test                                                                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR-2, FR-8 (Code turns) | `codeProjectAccess.test.ts` "reaches only the turn's own Project, even when the window reaches another"                                                                                                               |
+| FR-10                   | Existing standing, routine, queued-device, provider cloud, git hunk and Code runtime suites                                                                                                                           |
+| FR-1, FR-3              | `shellPolicy.test.ts` ("opens another Project's surface in its own pane…", "records the Project the host resolves…"); `shellService.test.ts`; web split-drop test                                                     |
+| FR-4                    | Cross-host and cross-mode refusal tests in `shellPolicy.test.ts`                                                                                                                                                      |
+| FR-8                    | `shellPolicy.test.ts` ("admits an edge-dropped Project while its pane is open and no longer once it closes"); `windowCodeProjectAccess.test.ts`                                                                       |
+| FR-9                    | `shellService.test.ts` ("…clears that pane once the Project is archived"); `shellProjection.test.ts` ("restores a pane's own Project context…")                                                                       |
+| FR-11, CON-2            | `shellPolicy.test.ts` ("names the active pane's own Project as the mode's active one…"); `App.test.tsx` ("asks for skills and plugins of the active pane's own Project, not the lead's"); `useCommandSkills.test.tsx` |
+| FR-12                   | `threadMentionService.test.ts` (Code and Chat mention reach in a window showing several Projects); `ChatWorkspace.test.tsx` (`readerThreadId` scoping)                                                                |
+| FR-14                   | `shellPolicy.test.ts` ("brings a mixed layout back, with the clicked thread's pane active…")                                                                                                                          |
+| NFR-1, NFR-2            | `shellPolicy.test.ts` ("answers admission over a layout of a different Project in every pane in under 50 microseconds")                                                                                               |
+| R9                      | `check-code-style.test.ts` ("counts a read of a window's lead Project in server code and nowhere else"); `bun run style:check`                                                                                        |
+| FR-5                    | `SplitWorkspace.test.tsx` ("names each pane's own Project, never the lead's for the other pane")                                                                                                                      |
+| FR-6                    | `App.test.tsx` ("serves the Project of whichever split pane is active in a window showing two Projects")                                                                                                              |
+| FR-7                    | `App.test.tsx` ("shows an approval a thread of the other Project raised inside that thread's pane while the lead pane is active"); `requests.test.tsx`                                                                |
+| FR-2 (Browser)          | `browserAuthorityResolver.test.ts` ("gives each pane's thread its own Project's Browser scope in a window showing several Projects")                                                                                  |
+| FR-2 (Work)             | Covered by construction (`workTurnService.ts` checks the thread's own Project against active Work Projects without reading the window)                                                                                |
+| FR-13                   | `shellPolicy.test.ts` (Project switch stows outgoing layout and restores on switch back); `useShellController.test.tsx`                                                                                               |
+| FR-15, CON-3            | `projectTerminalService.test.ts` ("opens beside a local Project's pane and ends its reach once its own pane closes"); `windowCodeProjectAccess.test.ts`                                                               |

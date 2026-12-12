@@ -555,7 +555,7 @@ Usage, Review, Zen, or any other page that covers the workspace, the chord does
 nothing and is left to the browser, and the palette offers only the default's
 commands. Mod+Alt+R is held by no other default, no desktop menu item, and no
 browser or system chord; its first default, Mod+Shift+D, now dictates
-([Reserved keybindings](workspace.md#reserved-keybindings)). The
+([Reserved keybindings](workspace-presentation.md#reserved-keybindings)). The
 command palette offers the same cycle (showing the chord), each level not in
 effect for this thread, **Use the default reply detail in this thread** when the
 thread has its own, and **Set the default reply detail to …** for the default.
@@ -869,7 +869,7 @@ mention, and Remove takes the chip and its text together.
 
 Hovering a chip opens the thread's card; pressing it, by pointer, touch or key,
 opens the same card with focus in it. The card is the
-[sidebar row's](workspace.md#sidebar): title, age, live state,
+[sidebar row's](workspace-presentation.md#sidebar): title, age, live state,
 Project, checkout, provider and model. Below a rule it says what the turn gets:
 "This turn reads up to its last 12 messages, read-only.", or that a mentioned
 Chat can receive a message. Its actions are **Open thread**, **Side Chat** where
@@ -1599,7 +1599,7 @@ rail to the next or previous provider, Octant included and Favorites and Recent
 left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
 picker from anywhere in the window, and `Mod+Shift+E` opens it with the
 keyboard on the Reasoning row (on the list when the model declares no levels;
-[Reserved keybindings](workspace.md#reserved-keybindings)). **Raise the effort
+[Reserved keybindings](workspace-presentation.md#reserved-keybindings)). **Raise the effort
 level** and **Lower the effort level** move the Reasoning row one level without
 opening the picker, through the command a pick sends, and do nothing at either
 end or for a model without levels; they ship with no chord. Typing a letter
@@ -1661,7 +1661,7 @@ accepting another edit, so the next configuration choice uses the confirmed pair
 `Mod+Shift+A` opens this menu from anywhere in the window, on the composer in
 front; on a Code start composer `Mod+Shift+X` opens Where and `Mod+Shift+G`
 opens Where on its Start from list (Where alone while This checkout is chosen;
-[Reserved keybindings](workspace.md#reserved-keybindings)). The person still
+[Reserved keybindings](workspace-presentation.md#reserved-keybindings)). The person still
 picks.
 
 The mode control in the composer bar always pairs its semantic icon with the
@@ -1821,7 +1821,7 @@ unchanged, and task rows never count as tool calls or steps.
 
 A person who wants the list in view whatever they scroll to can open the
 **Tasks** tool from the side panel's + ([Workspace: Right dock and bottom
-panel](workspace.md#right-dock-and-bottom-panel)). It is never opened for them.
+panel](workspace-presentation.md#right-dock-and-bottom-panel)). It is never opened for them.
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or
 not the turn runs, with the same header and wording rules; a thread whose view
@@ -2074,7 +2074,7 @@ navigation notice, which every live step of any Code turn raises. A turn the
 runtime starts by itself on the idle thread opens with the host's line
 `The agent started this turn by itself after background work it was running
 reported.` in place of a person's message. The rules are in
-[Provider runtimes](provider-runtimes.md#background-commands-and-runtime-started-turns)
+[Provider runtimes](runtime-claude.md#background-commands-and-runtime-started-turns)
 and, for a watch, [Architecture: Modes, Watch](../architecture.md#modes-chat-work-and-code).
 The host answers the host person's own paired device too, but a paired browser
 and the phone do not draw the row yet.
@@ -2090,7 +2090,7 @@ card's quiet monospace well under the sentence, keyboard-focusable and
 scrolling inside the card past 18rem so the answers stay in reach, then "This
 turn ends; the next one runs at" the level it returns to, with **Keep
 planning** first and **Approve plan ·** that level last. The rules are in
-[Provider runtimes](provider-runtimes.md#plan-mode-as-level-changes).
+[Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 
 The phone draws the same block on a Work thread's screen, above the
 thread's level: the label, the agent's sentence, the plan whole in a
@@ -2149,7 +2149,7 @@ row. Once the thread has a message the row is gone. A thread started from a
 session shows, in the same place, its details row: **Continues a session
 started outside Octant**, the session's own id in monospace (cut with an
 ellipsis at a narrow width, whole on hover), and **Copy**. The rules are in
-[Provider runtimes](provider-runtimes.md#sessions-started-outside-octant).
+[Provider runtimes](runtime-claude.md#sessions-started-outside-octant).
 
 ## Credential requests
 
@@ -2404,7 +2404,7 @@ so the driver keeps the session's list, applies each call's result (the
 runtime assigns ids and returns them only there), and restates the whole list
 after each; a resumed session's first turn opens with the list Claude stored
 for it (maintainer decision, 2026-11-14;
-[Provider runtimes](provider-runtimes.md#claude-code) owns the detail).
+[Provider runtimes](runtime-claude.md) owns the detail).
 
 `task-progress` adds or updates one task. Because every one of these providers
 restates its whole plan, each restatement ends with a `task-list` event naming

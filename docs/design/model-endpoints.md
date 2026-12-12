@@ -476,7 +476,7 @@ the account's `nativeArtifacts` capability again at once; the driver reads
 the setting at every launch (one per turn) and every Artifact call. Each
 thread's own choice, its offer, and its controls are in [Canvas](canvas.md);
 the runtime and its launch in
-[Provider runtimes](provider-runtimes.md#claude-code); the authority and the
+[Provider runtimes](runtime-claude.md); the authority and the
 telemetry exception in
 [Architecture: security and authority](../architecture.md#security-and-authority).
 
@@ -485,7 +485,7 @@ Under [Claude artifacts and Claude Design work as in Claude Code](decisions.md#c
 offers the tool in the account's Work and Code threads, with every action so
 Claude Design works; the telemetry warning goes once the telemetry guard
 follows the person's provider telemetry switch outside Strict, and each account
-keeps its own switch ([several Claude accounts](provider-runtimes.md#claude-code)).
+keeps its own switch ([several Claude accounts](runtime-claude.md)).
 
 ### Claude Code Mode
 
@@ -514,7 +514,7 @@ they paired at Full, journaled with that device's actor) and refuses narrower
 paired devices, hub-introduced devices, agent grants, and unproved pairings
 ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
 The command keeps the running runtime, its readiness, and its models; the driver
-reads the setting at each launch ([Provider runtimes: Code Mode](provider-runtimes.md#code-mode)).
+reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.md#code-mode)).
 
 ### Add endpoint
 

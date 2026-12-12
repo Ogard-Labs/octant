@@ -461,7 +461,7 @@ thread on its Agents tab with that child selected. If the window's thread list
 does not hold the parent yet, it reads the list once more and, when the parent
 is still missing, says it could not open the thread rather than doing nothing.
 This pending-request projection lists Work and Code children only; Chat's
-[Agents dock](workspace.md#subagents) does not extend that scope.
+[Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope.
 
 The widget holds no authority. An answer goes through the mode's own command
 with the handle the host listed, the same calls the open thread makes; a
