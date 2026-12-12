@@ -62,16 +62,13 @@
   --oct-meta: var(--octant-text-secondary);
 }
 
-/* The open thread has the open row's fill, as in the list; the row the
-   keyboard is on has an edge. One row can be both, and neither reads as the
-   other. */
-.sidebar-search-result[data-open="true"] {
-  background: var(--oct-wash-selected);
-}
-
+/* Active and open search results share the sidebar's borderless wash fill;
+   keyboard focus inherits the global :focus-visible edge from octant.css
+   instead of painting a permanent 1px outline box around every active hit. */
+.sidebar-search-result[data-open="true"],
 .sidebar-search-result[data-active="true"],
 .sidebar-search-results__show-all[data-active="true"] {
-  box-shadow: inset 0 0 0 1px var(--oct-fg-2);
+  background: var(--oct-wash-selected);
 }
 
 .sidebar-search-result__head {

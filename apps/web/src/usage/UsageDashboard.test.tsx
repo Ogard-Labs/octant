@@ -245,15 +245,23 @@ describe("UsageDashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders daily, weekly, and cumulative activity views", async () => {
+  it("renders daily, weekly, and cumulative activity views with an activity bar chart", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
-    render(<UsageDashboard client={client} />);
+    const { container } = render(<UsageDashboard client={client} />);
     expect(await screen.findByLabelText("daily activity")).toBeInTheDocument();
+    const chart = container.querySelector(".usage-activity-chart");
+    expect(chart).toHaveAttribute("data-view", "daily");
+    expect(chart?.querySelectorAll(".usage-activity-chart__bar")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Weekly" }));
     expect(screen.getByLabelText("weekly activity")).toBeInTheDocument();
+    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute("data-view", "weekly");
     await user.click(screen.getByRole("button", { name: "Cumulative" }));
     expect(screen.getByLabelText("cumulative activity")).toBeInTheDocument();
+    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute(
+      "data-view",
+      "cumulative",
+    );
   });
 
   it("renders top consumers", async () => {

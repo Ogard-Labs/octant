@@ -66,13 +66,10 @@
   background: var(--oct-wash-hover);
 }
 
+/* Selected rows use the borderless wash fill rather than a left inset bar,
+   which clipped the rounded top-left corner of the first row. */
 .surface-table__row[data-selected="true"] {
   background: var(--oct-wash-selected);
-  box-shadow: inset 2px 0 0 var(--octant-accent);
-}
-
-:root[data-octant-style="mono"] .surface-table__row[data-selected="true"] {
-  box-shadow: inset 2px 0 0 var(--oct-fg-strong);
 }
 
 /* The button that opens a row. The shared button recipe gives a button one

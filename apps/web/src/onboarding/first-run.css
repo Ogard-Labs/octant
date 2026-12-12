@@ -161,7 +161,8 @@
 .first-run__panel {
   grid-area: panel;
   min-width: 0;
-  padding: var(--oct-space-6) var(--oct-space-8);
+  padding: var(--oct-space-6) var(--oct-space-8) var(--oct-space-8);
+  scroll-padding-bottom: var(--oct-space-8);
 }
 
 .first-run__step-header {
@@ -207,7 +208,7 @@
   }
 
   .first-run__panel {
-    padding: var(--oct-space-5);
+    padding: var(--oct-space-5) var(--oct-space-5) var(--oct-space-6);
   }
 }
 
@@ -279,19 +280,43 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A provider, and a handoff fact, are `.setrow`s inside a framed
-   `.settings-card-section--open > .setgroup` card: Settings owns the card
-   fill, rounded corners, and inset row hairlines. This sheet aligns the
-   dedicated 20px icon column so every name and state line share one vertical
-   edge, matching Settings › Providers & Models. */
+/* Providers sit directly on the dialog surface with clean hairline dividers
+   rather than inside a nested rounded card box; readiness summary rows in the
+   handoff step keep their `.settings-card-section--open > .setgroup` card. */
 .first-run__providers {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.first-run__providers--flat {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.first-run__providers--flat > .first-run__provider {
+  display: grid;
+  align-items: center;
+  row-gap: 2px;
+  min-height: 3.5rem;
+  padding: var(--oct-space-3) var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
+  border-bottom: 1px solid var(--oct-hairline);
+  border-radius: 0;
+}
+
+.first-run__providers--flat > .first-run__provider--with-glyph {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-3);
+}
+
+.first-run__providers--flat > .first-run__provider:hover {
+  background: var(--oct-wash-hover);
+}
+
 .first-run__fold {
   justify-self: start;
+  margin-block: var(--oct-space-1) var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 .first-run .settings-card-section--open > .setgroup > .first-run__provider {
@@ -305,7 +330,7 @@
 }
 
 .first-run .settings-card-section--open > .setgroup > .first-run__provider:hover {
-  background-color: var(--oct-elev-subtle);
+  background-color: var(--oct-wash-hover);
 }
 
 .first-run__provider-glyph {
@@ -404,19 +429,20 @@ button.first-run__fact-action {
   align-items: flex-start;
 }
 
+/* Borderless dialog footer: sits directly on the dialog surface without a
+   heavy banded top rule. */
 .first-run__actions {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--oct-space-2);
   margin-inline: 0;
-  padding: var(--oct-space-4) var(--oct-space-6);
-  border-top: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-3) var(--oct-space-8) var(--oct-space-5);
 }
 
 @container first-run (max-width: 40rem) {
   .first-run__actions {
-    padding: var(--oct-space-3) var(--oct-space-5);
+    padding: var(--oct-space-3) var(--oct-space-5) var(--oct-space-4);
   }
 
   .octant-dialog__popup.first-run > .first-run__notice {

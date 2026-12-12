@@ -2999,13 +2999,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </span>
               <h2>Open a private Browser session</h2>
               <p>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
-              {/* The one action of a state in a pane is quiet: the accent
-                  fill was the loudest mark on the empty page. */}
+              {/* Primary CTA on the empty Browser stage: high-contrast solid
+                  fill so starting a session reads clearly against the dark stage. */}
               <OctantButton
                 disabled={starting || url.trim() === ""}
                 onClick={() => void startFromAddress()}
                 type="button"
-                variant="secondary"
+                variant="solid"
               >
                 {starting ? "Starting…" : "Start browser"}
               </OctantButton>

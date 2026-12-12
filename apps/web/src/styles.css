@@ -2792,19 +2792,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 /* The provider rail down the leading edge, beside the search header, the model
-   list and the settings footer. The frame is one size whatever it lists: 392px
-   tall, and shorter only where the window leaves it less room. The rail and
-   the model list each scroll inside it. A frame as tall as its content was a
-   different size for each list (measured 174px with three models and 294px
-   with seven) and grew when a longer list replaced a shorter one (maintainer
-   request, 2026-12-09). */
+   list and the settings footer. The frame is one fixed size whatever it lists:
+   320px tall, and shorter only where the window leaves it less room, trimming
+   excessive blank space above the footer for small provider lists while keeping
+   the non-jumping fixed-frame guarantee. */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(380px, calc(100vw - 24px));
-  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
+  height: min(320px, calc(100dvh - 24px), var(--available-height, 320px));
   padding: 0;
   overflow: hidden;
 }
