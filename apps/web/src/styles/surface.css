@@ -873,6 +873,7 @@
 /* The Project chooser is the leading pill on a start screen's composer bar:
    a soft resting fill anchors the primary destination beside Create from…. */
 .composer-tray--start .composer-folder-selector {
+  border-radius: var(--oct-radius-sm);
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }

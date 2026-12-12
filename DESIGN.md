@@ -737,9 +737,10 @@ line is centred on a half pixel.
 
 **A window that is not in front.** In the desktop app a window steps back while
 another window or app has the keyboard, as a Mac window does: the toolbar's ink
-(the window's controls beside the window buttons, the actions at the sheet's
-corner, each pane's title row, and the sidebar's header) drops to
-`--oct-window-inactive-opacity` (0.55), and the accent gives way to the neutral
+(window controls and sheet corner actions) drops to
+`--oct-window-inactive-opacity` (0.55). The sidebar header and pane title rows
+use 0.86 so their secondary labels stay legible beside the thread list. They
+keep full opacity with increased contrast. The accent gives way to the neutral
 control (a checked box, accent text and glyphs). Rows, the thread and the
 composer keep their ink. The change is
 immediate in both directions and nothing moves. The desktop host says which
@@ -2452,7 +2453,10 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
 The tool tabs share the available width up to 216px each, stand 32px high
-and reserve their close target. A selected tab has a quiet fill, an inset
+and reserve their close target. Pane content tabs share the same maximum width,
+leading 16px mark and left-aligned text in their 28px row. The selected mark
+uses the accent in Colour and neutral ink in Mono. Provider marks keep their
+own appearance. A selected tab has a quiet fill, an inset
 hairline and a medium label. In a narrow panel inactive tabs show their icons
 and expose their names to assistive technology. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. The dark

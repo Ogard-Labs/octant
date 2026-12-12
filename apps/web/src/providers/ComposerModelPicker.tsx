@@ -102,6 +102,7 @@ export interface ComposerModelPickerProps {
   readonly onShiftSelect?: (selection: ModelPickerSelection) => void;
   readonly alsoSelected?: ReadonlyArray<ModelPickerSelection>;
   readonly onOpenSettings?: () => void;
+  readonly setupVariant?: "default" | "secondary";
   /**
    * Empty `groups` can mean no instance is ready, or a Project policy hid
    * every ready one. Setup is only the first of those; pass true when ready
@@ -460,6 +461,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
       <div className="composer-model-picker composer-model-picker--empty">
         <OctantButton
           aria-label="Set up a provider"
+          variant={props.setupVariant ?? "default"}
           className="window-no-drag"
           disabled={controlsDisabled}
           onClick={props.onOpenSettings}

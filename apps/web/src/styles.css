@@ -4899,11 +4899,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
    The side panel's tab bar wears the same recipe through these selectors.
    Other dock tool tabs keep the bare recipe above. */
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
-  flex: 0 1 196px;
+  flex: 0 1 216px;
   min-width: 112px;
-  max-width: 196px;
+  max-width: 216px;
   height: 28px;
-  color: var(--oct-meta);
+  color: var(--oct-fg-2);
   background: transparent;
   border-radius: var(--oct-radius-sm);
   /* The tab's own button spans the whole chip, with the × laid over its end,
@@ -4917,9 +4917,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   flex: 0 1 auto;
   width: 216px;
   min-width: 108px;
-  max-width: 216px;
   height: 32px;
-  color: var(--oct-fg-2);
   --oct-wash-selected: var(--workspace-tool-selected);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
@@ -4948,16 +4946,23 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-height: 28px;
   max-width: none;
   padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
-}
-.side-panel-bar__tabs .content-tab > .content-tab__select {
-  height: 32px;
   justify-content: flex-start;
   gap: var(--oct-space-2);
   line-height: var(--oct-line-chrome);
 }
-.side-panel-bar__tabs .content-tab__select[aria-selected="true"] {
+.workspace-content-tabs .content-tab__select > :is(svg, .workspace-pane__provider) {
+  flex: none;
+}
+.side-panel-bar__tabs .content-tab > .content-tab__select {
+  height: 32px;
+}
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab__select[aria-selected="true"] {
   font-weight: var(--oct-weight-medium);
 }
+:root[data-octant-style="colour"]:not([data-octant-window-inactive="true"])
+  .workspace-content-tabs
+  .content-tab__select[aria-selected="true"]
+  > .content-tab__glyph,
 :root[data-octant-style="colour"]
   .side-panel-bar__tabs
   .content-tab__select[aria-selected="true"]
@@ -4993,6 +4998,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 24px;
 }
 /* A thread parked on the person: a small dot after the title, in the tab. */
+.workspace-content-tabs :is(.content-tab__busy, .content-tab__attention) {
+  margin-left: 0;
+}
 .content-tab__attention {
   flex: none;
   width: 6px;

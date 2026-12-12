@@ -19,7 +19,29 @@ import {
   type ThreadBoardPullRequestIdentity,
   type ThreadBoardPullRequestSummary,
 } from "@octant/contracts";
-import { GripVertical, X } from "../ui/icons";
+import {
+  Bot,
+  ClipboardCheck,
+  Eye,
+  Files,
+  FileText,
+  FlaskConical,
+  Folder,
+  GitBranch,
+  GitPullRequest,
+  Globe,
+  GripVertical,
+  House,
+  Image,
+  MessageCircle,
+  MessagesSquare,
+  PanelsTopLeft,
+  Settings,
+  Smartphone,
+  SquarePen,
+  Terminal,
+  X,
+} from "../ui/icons";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
@@ -490,9 +512,42 @@ function tabState(
   return undefined;
 }
 
-function PaneProviderMark(props: { readonly provider: ThreadProviderIdentity | undefined }) {
-  const provider = props.provider;
-  return provider === undefined ? null : (
+const threadTab = { name: "thread", icon: MessageCircle };
+const contentTabKinds = {
+  welcome: { name: "home", icon: House },
+  "draft-thread": { name: "draft", icon: SquarePen },
+  settings: { name: "settings", icon: Settings },
+  project: { name: "project", icon: Folder },
+  "chat-thread": threadTab,
+  "work-thread": threadTab,
+  "code-overview": threadTab,
+  "code-file": { name: "file", icon: FileText },
+  "code-terminal": { name: "terminal", icon: Terminal },
+  "code-test": { name: "tests", icon: FlaskConical },
+  "code-git": { name: "Git", icon: GitBranch },
+  "code-pr": { name: "pull request", icon: GitPullRequest },
+  "code-local-review": { name: "review", icon: ClipboardCheck },
+  "apple-workbench": { name: "device", icon: Smartphone },
+  browser: { name: "browser", icon: Globe },
+  files: { name: "files", icon: Files },
+  "side-chat": { name: "side chat", icon: MessagesSquare },
+  preview: { name: "preview", icon: Eye },
+  canvas: { name: "Canvas", icon: PanelsTopLeft },
+  "agent-run": { name: "agent", icon: Bot },
+};
+
+function PaneTabMark({
+  entry,
+  provider,
+}: {
+  readonly entry: WorkspaceTab;
+  readonly provider: ThreadProviderIdentity | undefined;
+}) {
+  if (provider === undefined) {
+    const Icon = contentTabKinds[entry.kind].icon;
+    return <Icon aria-hidden="true" className="content-tab__glyph" size={16} />;
+  }
+  return (
     <span aria-hidden="true" className="workspace-pane__provider" title={provider.displayName}>
       <ProviderGlyph
         displayName={provider.displayName}
@@ -552,6 +607,18 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     localViews.length > 0 ||
     ["code-file", "preview", "canvas"].includes(surface.kind) ||
     isThreadPullRequestTab(surface);
+  // A Canvas often inherits the thread's title. Keep the full title visible
+  // and add the kind to the tooltip and accessible names only on collision.
+  const sharedTitles = new Set<string>();
+  if (showTabs) {
+    const seen = new Set<string>();
+    for (const title of [...navigation.map(titleOf), ...localViews.map((view) => view.title)]) {
+      if (seen.has(title)) sharedTitles.add(title);
+      seen.add(title);
+    }
+  }
+  const tabLabel = (title: string, kind: string) =>
+    sharedTitles.has(title) ? `${title}, ${kind}` : title;
   const active = String(props.activePaneId) === String(pane.paneId);
   const focused = String(props.focusedPaneId) === String(pane.paneId);
   const canSplit = canSplitPane(props.layout, pane.paneId, props.totalWorkspacePaneCount);
@@ -972,89 +1039,97 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       aria-label="Open content"
                       className="workspace-content-tabs__list"
                     >
-                      {navigation.map((entry) => (
-                        <div
-                          className="workspace-content-tabs__entry content-tab window-no-drag"
-                          data-selected={selectedTabIds.has(String(entry.id)) ? "true" : undefined}
-                          key={entry.id}
-                          onContextMenu={() => setMenuTabId(String(entry.id))}
-                          role="presentation"
-                        >
-                          <OctantTabsTab
-                            className="content-tab__select rounded-lg border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit"
-                            onClickCapture={(event) => {
-                              const source = tabDragSource(entry);
-                              // A completed drag ends in a click; it must not
-                              // also open the tab or change the selection.
-                              if (
-                                props.drag.consumeSuppressedClick(source.dragKey) ||
-                                pickTab(event, entry)
-                              ) {
-                                event.preventDefault();
-                                event.stopPropagation();
-                              }
-                            }}
-                            onDoubleClick={() => {
-                              if (
-                                "threadId" in entry &&
-                                entry.threadId !== null &&
-                                entry.threadId !== undefined
-                              ) {
-                                props.onKeepContentTab?.(String(entry.threadId));
-                              }
-                            }}
-                            onPointerCancel={props.drag.onPointerCancel}
-                            onPointerDown={(event) => {
-                              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-                              props.drag.onPointerDown(event, tabDragSource(entry));
-                            }}
-                            onPointerMove={props.drag.onPointerMove}
-                            onPointerUp={props.drag.onPointerUp}
-                            value={entry.id}
-                            title={titleOf(entry)}
+                      {navigation.map((entry) => {
+                        const title = titleOf(entry);
+                        const label = tabLabel(title, contentTabKinds[entry.kind].name);
+                        const state = tabState(entry, props);
+                        const provider =
+                          props.showProviderIcons !== false &&
+                          TOOL_OWNER_SURFACE_KINDS.has(entry.kind) &&
+                          "threadId" in entry &&
+                          entry.threadId !== undefined
+                            ? props.providerByThreadId?.get(String(entry.threadId))
+                            : undefined;
+                        return (
+                          <div
+                            className="workspace-content-tabs__entry content-tab window-no-drag"
+                            data-selected={
+                              selectedTabIds.has(String(entry.id)) ? "true" : undefined
+                            }
+                            key={entry.id}
+                            onContextMenu={() => setMenuTabId(String(entry.id))}
+                            role="presentation"
                           >
-                            {tabState(entry, props) === "running" ? (
-                              <OctantSpinner size={16} />
-                            ) : props.showProviderIcons === false ||
-                              !["chat-thread", "work-thread", "code-overview"].includes(
-                                entry.kind,
-                              ) ||
-                              !("threadId" in entry) ||
-                              entry.threadId === undefined ? null : (
-                              <PaneProviderMark
-                                provider={props.providerByThreadId?.get(String(entry.threadId))}
-                              />
-                            )}
-                            <span>{titleOf(entry)}</span>
-                            {entry.kind === "code-terminal" &&
-                            runningPrograms.has(String(entry.id)) ? (
-                              <span
-                                aria-label={runningProgramMarkLabel(titleOf(entry))}
-                                className="content-tab__busy"
-                                role="img"
-                              />
-                            ) : null}
-                            {tabState(entry, props) === "waiting" ? (
-                              <span aria-hidden="true" className="content-tab__attention" />
-                            ) : null}
-                            {tabState(entry, props) === undefined ? null : (
-                              <span className="sr-only">
-                                {tabState(entry, props) === "running" ? ", running" : ", needs you"}
-                              </span>
-                            )}
-                            {selectedTabIds.has(String(entry.id)) ? (
-                              <span className="sr-only">, selected</span>
-                            ) : null}
-                          </OctantTabsTab>
-                          <OctantIconButton
-                            className="content-tab__close text-muted-foreground"
-                            label={`Close ${titleOf(entry)}`}
-                            onClick={() => props.onCloseContentTab?.(pane.paneId, entry.id)}
-                          >
-                            <X aria-hidden="true" size={12} />
-                          </OctantIconButton>
-                        </div>
-                      ))}
+                            <OctantTabsTab
+                              className="content-tab__select rounded-lg border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit"
+                              onClickCapture={(event) => {
+                                const source = tabDragSource(entry);
+                                // A completed drag ends in a click; it must not
+                                // also open the tab or change the selection.
+                                if (
+                                  props.drag.consumeSuppressedClick(source.dragKey) ||
+                                  pickTab(event, entry)
+                                ) {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                }
+                              }}
+                              onDoubleClick={() => {
+                                if (
+                                  "threadId" in entry &&
+                                  entry.threadId !== null &&
+                                  entry.threadId !== undefined
+                                ) {
+                                  props.onKeepContentTab?.(String(entry.threadId));
+                                }
+                              }}
+                              onPointerCancel={props.drag.onPointerCancel}
+                              onPointerDown={(event) => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                                props.drag.onPointerDown(event, tabDragSource(entry));
+                              }}
+                              onPointerMove={props.drag.onPointerMove}
+                              onPointerUp={props.drag.onPointerUp}
+                              value={entry.id}
+                              title={label}
+                            >
+                              {state === "running" ? (
+                                <OctantSpinner size={16} />
+                              ) : (
+                                <PaneTabMark entry={entry} provider={provider} />
+                              )}
+                              <span aria-hidden={label !== title}>{title}</span>
+                              {label !== title ? <span className="sr-only">{label}</span> : null}
+                              {entry.kind === "code-terminal" &&
+                              runningPrograms.has(String(entry.id)) ? (
+                                <span
+                                  aria-label={runningProgramMarkLabel(title)}
+                                  className="content-tab__busy"
+                                  role="img"
+                                />
+                              ) : null}
+                              {state === "waiting" ? (
+                                <span aria-hidden="true" className="content-tab__attention" />
+                              ) : null}
+                              {state === undefined ? null : (
+                                <span className="sr-only">
+                                  {state === "running" ? ", running" : ", needs you"}
+                                </span>
+                              )}
+                              {selectedTabIds.has(String(entry.id)) ? (
+                                <span className="sr-only">, selected</span>
+                              ) : null}
+                            </OctantTabsTab>
+                            <OctantIconButton
+                              className="content-tab__close text-muted-foreground"
+                              label={`Close ${label}`}
+                              onClick={() => props.onCloseContentTab?.(pane.paneId, entry.id)}
+                            >
+                              <X aria-hidden="true" size={12} />
+                            </OctantIconButton>
+                          </div>
+                        );
+                      })}
                       {localViews.map((view) => (
                         <div
                           className="workspace-content-tabs__entry content-tab window-no-drag"
@@ -1064,12 +1139,15 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                           <OctantTabsTab
                             className="content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit"
                             value={view.key}
+                            title={tabLabel(view.title, "image")}
+                            aria-label={tabLabel(view.title, "image")}
                           >
+                            <Image aria-hidden="true" className="content-tab__glyph" size={16} />
                             <span>{view.title}</span>
                           </OctantTabsTab>
                           <OctantIconButton
                             className="content-tab__close text-muted-foreground"
-                            label={`Close ${view.title}`}
+                            label={`Close ${tabLabel(view.title, "image")}`}
                             onClick={() => {
                               setLocalViews((views) =>
                                 views.filter((item) => item.key !== view.key),

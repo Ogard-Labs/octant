@@ -104,11 +104,13 @@ spacing, selected fill and edge, and close controls: panel tabs are 28px with a
 raised selected fill and a 16px close (see DESIGN.md, Panel tabs), and a Files
 tab with unsaved edits shows a dot and asks Save, Don't save or Cancel before it
 closes. A pane's own tabs (its conversation and the files, previews and canvases opened over it)
-are a row of equal soft tabs with the control corner, 28px tall at a shared 196px (never
-narrower than 112px), 8px apart: every tab carries a faint wash of the ink, the
-hovered one a little more, and the open one the brightest wash with a hairline
-edge, so the row reads as a set of open things rather than a line of
-links with one highlighted. A pane tab's own button spans the whole tab with
+are 28px tall and share the available width up to 216px each, with a 112px
+minimum and 8px between tabs. Each label starts 8px after its 16px mark.
+A conversation shows its provider when available and enabled, otherwise a
+speech bubble. Other marks identify the content, such as a Canvas or file.
+When titles coincide, the tooltip, accessible tab name and close action
+include the kind. The selected tab uses a medium label on a quiet fill
+with a hairline edge. A pane tab's own button spans the whole tab with
 the × laid over its end, so the shared keyboard focus edge outlines the whole
 tab: drawn on the label alone it boxed the title and left the × outside. A tab whose
 thread runs shows a spinner in place of its provider mark; one waiting on the

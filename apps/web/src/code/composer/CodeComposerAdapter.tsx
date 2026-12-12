@@ -231,6 +231,7 @@ export interface CodeComposerAdapterProps {
   /** The Project's remembered workspace and how to change it; absent where it cannot be recorded. */
   readonly rememberedWorkspace?: CodeWhereControlProps["remembered"];
   readonly projectSetup?: ReactNode;
+  readonly folderSetupPrimary?: boolean;
   /**
    * Optional GitHub repository selection slot rendered on the context tray.
    * Host, Octant Project, and GitHub repository stay distinct visible selections.
@@ -1845,6 +1846,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   <span className="code-composer-adapter__context-picker">
                     <ComposerModelPicker
                       ariaLabel="Provider and model"
+                      setupVariant={props.folderSetupPrimary ? "secondary" : "default"}
                       groups={providerGroups}
                       disabled={props.creating === true || submitting}
                       modelOptionValues={modelOptionValues}

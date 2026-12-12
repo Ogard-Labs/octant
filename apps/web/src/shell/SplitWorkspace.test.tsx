@@ -2,6 +2,7 @@ import { WorkerOfStrip } from "../code/CoordinatorWorkersPanel";
 import {
   decodePaneId,
   decodeWorkspaceLayoutNode,
+  decodeWorkspaceTab,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import { decodeThreadBoardPullRequestSummary } from "@octant/contracts";
@@ -122,6 +123,40 @@ function threeChatTabs() {
 }
 
 describe("tabs side by side", () => {
+  it("distinguishes a thread from its same-named Canvas when switching and closing tabs", async () => {
+    const user = userEvent.setup();
+    const { layout } = threeChatTabs();
+    const thread = decodeWorkspaceTab(chatTab(0));
+    const canvas = decodeWorkspaceTab({
+      kind: "canvas",
+      id: chatTab(1).id,
+      mode: "chat",
+      title: thread.title,
+      canvasId: "00000000-0000-4000-8000-000000000963",
+      projectId: null,
+    });
+    const onActivateContentTab = vi.fn();
+    const onCloseContentTab = vi.fn();
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        contentTabs={new Map([[firstPaneId, [thread, canvas]]])}
+        layout={layout}
+        mode="chat"
+        showProviderIcons={false}
+        onActivateContentTab={onActivateContentTab}
+        onCloseContentTab={onCloseContentTab}
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Chat 0, thread" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Chat 0, Canvas" }));
+    expect(onActivateContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
+    expect(screen.getByRole("button", { name: "Close Chat 0, thread" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close Chat 0, Canvas" }));
+    expect(onCloseContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
+  });
+
   it("picks tabs with Cmd- and Shift-click, then shows them side by side from the menu", async () => {
     const user = userEvent.setup();
     const { layout, contentTabs } = threeChatTabs();
