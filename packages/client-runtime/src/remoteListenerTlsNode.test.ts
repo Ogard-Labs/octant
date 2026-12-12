@@ -60,6 +60,7 @@ async function startListener(certificate: {
   readonly cert: string;
   readonly key: string;
   readonly maxVersion?: "TLSv1.2";
+  readonly ecdhCurve?: string;
 }) {
   const rawBytes: number[] = [];
   const requestBytes: Buffer[] = [];
@@ -271,6 +272,29 @@ describe("a listener connection under its stored trust", () => {
     expect(connection).toMatchObject({ status: "connected", trust: pinned(SELF_MADE_PIN) });
     if (connection.status === "connected") connection.socket.destroy();
   });
+
+  it.each(["X25519MLKEM768", "X25519"] as const)(
+    "connects to a listener accepting only %s and negotiates that group",
+    async (curve) => {
+      const listener = await startListener({
+        cert: SELF_MADE_CERT,
+        key: SELF_MADE_KEY,
+        ecdhCurve: curve,
+      });
+
+      const connection = await secureOverLoopback(listener.port, pinned(SELF_MADE_PIN));
+
+      expect(connection.status).toBe("connected");
+      if (connection.status !== "connected") return;
+      try {
+        const ephemeral = connection.socket.getEphemeralKeyInfo();
+        expect(ephemeral !== null && "name" in ephemeral ? ephemeral.name : undefined).toBe(curve);
+      } finally {
+        connection.socket.destroy();
+      }
+      await listener.allClosed();
+    },
+  );
 });
 
 describe("a listener handshake that cannot be judged", () => {

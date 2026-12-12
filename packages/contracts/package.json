@@ -130,6 +130,7 @@
     "./thread-linked-issues": "./src/threadLinkedIssues.ts",
     "./linear-issue-context": "./src/linearIssueContext.ts",
     "./remote-access": "./src/remoteAccess.ts",
+    "./tls": "./src/tls.ts",
     "./access-activity": "./src/accessActivity.ts",
     "./remote-push-notifications": "./src/remotePushNotifications.ts",
     "./remote-request-proof": "./src/remoteRequestProof.ts",

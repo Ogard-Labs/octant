@@ -15,6 +15,7 @@ import {
 import { connect as connectTcp, isIP, type Socket } from "node:net";
 import { Duplex } from "node:stream";
 import { connect as connectTls, type TLSSocket } from "node:tls";
+import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { openRelayTunnel, type ListenerRelayRoute, type RelayTunnel } from "./relayTunnel";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
@@ -458,6 +459,7 @@ function secureListenerSocket(input: {
       // one judged below; TLS 1.3 has no renegotiation, and the listener
       // speaks it.
       minVersion: "TLSv1.3",
+      ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
       // Node does not refuse the handshake itself: a pinned origin replaces
       // chain validation with the pin, so the judgement below decides, and
       // nothing is written to the socket until it accepts. Platform validation

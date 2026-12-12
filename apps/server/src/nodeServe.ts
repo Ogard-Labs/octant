@@ -1,6 +1,7 @@
 import { STATUS_CODES, createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo, Socket } from "node:net";
+import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { parseListenerRequestHost, requestUrlStaysOnHost } from "./listenerRequestHost";
 import { deriveTransportFactsFromPeer } from "./remoteRequestFacts";
 import { MAX_CHAT_ATTACHMENT_BYTES, type OctantServer, type RequestTransportFacts } from "./server";
@@ -49,7 +50,12 @@ export async function nodeServe(options: NodeServeOptions): Promise<OctantServer
     });
   };
   const httpsServer =
-    options.tls === undefined ? undefined : createHttpsServer(options.tls, requestHandler);
+    options.tls === undefined
+      ? undefined
+      : createHttpsServer(
+          { ...options.tls, ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS },
+          requestHandler,
+        );
   // The https server's own certificate answers every client that names no
   // other context, so a client without SNI, with an address, or with another
   // name still gets the pinned certificate.
@@ -57,6 +63,7 @@ export async function nodeServe(options: NodeServeOptions): Promise<OctantServer
     httpsServer?.addContext(options.tailnetTls.serverName, {
       cert: options.tailnetTls.cert,
       key: options.tailnetTls.key,
+      ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
     });
   }
   const server = httpsServer ?? createServer(requestHandler);

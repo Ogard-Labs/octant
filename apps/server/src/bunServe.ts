@@ -1,3 +1,4 @@
+import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { parseListenerRequestHost, requestUrlStaysOnHost } from "./listenerRequestHost";
 import { deriveTransportFactsFromPeer } from "./remoteRequestFacts";
@@ -40,8 +41,31 @@ type BunServer = {
   readonly stop: (closeActiveConnections?: boolean) => void;
 };
 
+// Bun 1.4 honours `ecdhCurve` on `Bun.serve` TLS entries via BoringSSL even
+// though `@types/bun` omits the field from `Bun.TLSOptions`.
+type BunServeTlsEntry = Bun.TLSOptions & { readonly ecdhCurve: string };
+
 export const bunServe: Serve = (options) => {
   const listenerTrust = options.listenerTrust ?? "loopback";
+  const primaryTls: BunServeTlsEntry | undefined =
+    options.tls === undefined
+      ? undefined
+      : { ...options.tls, ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS };
+  const tailnetTls: BunServeTlsEntry | undefined =
+    options.tailnetTls === undefined
+      ? undefined
+      : {
+          cert: options.tailnetTls.cert,
+          key: options.tailnetTls.key,
+          serverName: options.tailnetTls.serverName,
+          ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
+        };
+  const tls: Bun.TLSOptions | Array<Bun.TLSOptions> | undefined =
+    primaryTls === undefined
+      ? undefined
+      : tailnetTls === undefined
+        ? primaryTls
+        : [primaryTls, tailnetTls];
   const server = Bun.serve<RelayedSocketData>({
     hostname: options.hostname,
     port: options.port,
@@ -55,21 +79,7 @@ export const bunServe: Serve = (options) => {
     // Bun picks an entry by the client's SNI name; the entry without a name
     // answers every client that names no other, so the pinned certificate
     // stays the default.
-    ...(options.tls === undefined
-      ? {}
-      : {
-          tls:
-            options.tailnetTls === undefined
-              ? options.tls
-              : [
-                  options.tls,
-                  {
-                    cert: options.tailnetTls.cert,
-                    key: options.tailnetTls.key,
-                    serverName: options.tailnetTls.serverName,
-                  },
-                ],
-        }),
+    ...(tls === undefined ? {} : { tls }),
     fetch: (request, runtime: BunServer) => {
       const hostUrl = parseListenerRequestHost(
         request.headers.get("host"),

@@ -9,7 +9,7 @@
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
 import { Duplex } from "node:stream";
-import { RELAYED_ADMIN_REFUSED } from "@octant/contracts";
+import { OCTANT_TLS_KEY_EXCHANGE_GROUPS, RELAYED_ADMIN_REFUSED } from "@octant/contracts";
 import type { RequestTransportFacts } from "./server";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
@@ -477,7 +477,12 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
   };
   relayedDrainControllers.set(options.socket, startDrain);
   const server = createHttpsServer(
-    { cert: options.tls.cert, key: options.tls.key, minVersion: "TLSv1.3" },
+    {
+      cert: options.tls.cert,
+      key: options.tls.key,
+      minVersion: "TLSv1.3",
+      ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
+    },
     (incoming, outgoing) => {
       if (draining) {
         incoming.resume();

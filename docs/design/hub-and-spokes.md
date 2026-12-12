@@ -509,7 +509,15 @@ the CLI. The hub depends on that:
   administration does, because neither server swaps TLS in place; the
   self-made key, certificate, and pin do not change, and the roster's pin
   never does. One port and one listener, so pinned clients are unaffected and
-  nothing new is exposed.
+  nothing new is exposed. Every Octant TLS server (`bunServe.ts`,
+  `nodeServe.ts`, `relayedConnection.ts`, and the tailnet-bound public
+  entrance) and every Octant TLS client (`pinnedHubTransport.ts`,
+  `remoteListenerTlsNode.ts`, and `remoteServerProxyRelay.ts`) configures
+  `OCTANT_TLS_KEY_EXCHANGE_GROUPS` (`X25519MLKEM768:X25519:P-256` from
+  `@octant/contracts`) so hybrid ML-KEM-768 + X25519 key exchange is preferred
+  with classical fallback (maintainer decision, 2026-12-12). Outbound TLS to
+  third-party services and loopback HTTP behind Funnel or `cloudflared` stay
+  unchanged.
 - **Administration needs window authority.** Turning the hub role on, the
   listener, and the join codes are administered over the loopback channel
   (Settings in a desktop window on the hub, or `octant hub` and
@@ -3691,7 +3699,10 @@ Its rules:
   `octant hub public fronts <address>...` or the loopback administration
   route; each must be a Tailscale address literal (a name, or a LAN, public
   or wildcard address, is refused), at most eight. While any is listed the
-  entrance listens only there, over TLS, and closes a connection from any
+  entrance listens only there, over TLS (using the shared
+  `OCTANT_TLS_KEY_EXCHANGE_GROUPS` hybrid key-exchange list with classical
+  fallback, while loopback HTTP behind Funnel or `cloudflared` stays
+  unchanged), and closes a connection from any
   other address before the handshake; the hub's address comes from
   `tailscale status` (its IPv4 one when it has one, else its IPv6 one), a
   list with no front of that address's family, which could reach nothing,
@@ -4137,7 +4148,9 @@ between hosts on loopback; what is not built is listed below.
 - **Pinned end to end.** The device opens a WebSocket to the entrance's relay
   route and names one host. The hub carries the bytes to that host over the
   pinned private transport, and the device runs its ordinary TLS connection
-  to that host's private listener inside, checking the certificate pin and
+  to that host's private listener inside (offering `X25519MLKEM768` first with
+  classical fallback on both ends of the inner tunnel), checking the
+  certificate pin and
   the signed host hello it stored at pairing. The hub and the front see only
   ciphertext, the host id, sizes, and timing. Every existing device-key
   proof, session, and origin check applies unchanged inside.

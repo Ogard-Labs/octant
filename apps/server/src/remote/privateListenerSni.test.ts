@@ -42,22 +42,33 @@ function certificateFor(name: string, now?: () => Date): { tls: PrivateListenerT
 interface Handshake {
   readonly pin: string;
   readonly status: number | undefined;
+  readonly group: string | undefined;
 }
 
 /** Connects with the given SNI name (none when undefined) and a Host header, and reads the status line. */
-function handshake(port: number, sni: string | undefined, host: string): Promise<Handshake> {
+function handshake(
+  port: number,
+  sni: string | undefined,
+  host: string,
+  ecdhCurve?: string,
+): Promise<Handshake> {
   return new Promise((resolve, reject) => {
     const socket = connect({
       host: "127.0.0.1",
       port,
+      minVersion: "TLSv1.3",
       rejectUnauthorized: false,
       ...(sni === undefined ? {} : { servername: sni }),
+      ...(ecdhCurve === undefined ? {} : { ecdhCurve }),
     });
     let pin = "";
+    let group: string | undefined;
     let received = "";
     socket.on("secureConnect", () => {
       const raw = socket.getPeerCertificate().raw;
       pin = listenerTlsPin(new X509Certificate(raw));
+      const ephemeral = socket.getEphemeralKeyInfo();
+      group = ephemeral !== null && "name" in ephemeral ? ephemeral.name : undefined;
       socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
     });
     socket.on("data", (chunk) => {
@@ -66,7 +77,7 @@ function handshake(port: number, sni: string | undefined, host: string): Promise
     socket.on("error", reject);
     socket.on("close", () => {
       const status = /^HTTP\/1\.1 (\d{3})/.exec(received)?.[1];
-      resolve({ pin, status: status === undefined ? undefined : Number(status) });
+      resolve({ pin, status: status === undefined ? undefined : Number(status), group });
     });
   });
 }
@@ -153,6 +164,30 @@ function suite(
         400,
       );
       expect((await handshake(port, TAILNET_NAME, `tail1234.ts.net:${port}`)).status).toBe(400);
+    });
+
+    it("negotiates hybrid X25519MLKEM768 key exchange and falls back to classical X25519 on both pinned and tailnet contexts", async () => {
+      const pinnedHybrid = await handshake(port, undefined, `127.0.0.1:${port}`, "X25519MLKEM768");
+      expect(pinnedHybrid).toEqual({ pin: own.pin, status: 204, group: "X25519MLKEM768" });
+
+      const tailnetHybrid = await handshake(
+        port,
+        TAILNET_NAME,
+        `${TAILNET_NAME}:${port}`,
+        "X25519MLKEM768",
+      );
+      expect(tailnetHybrid).toEqual({ pin: tailnet.pin, status: 204, group: "X25519MLKEM768" });
+
+      const pinnedClassical = await handshake(port, undefined, `127.0.0.1:${port}`, "X25519");
+      expect(pinnedClassical).toEqual({ pin: own.pin, status: 204, group: "X25519" });
+
+      const tailnetClassical = await handshake(
+        port,
+        TAILNET_NAME,
+        `${TAILNET_NAME}:${port}`,
+        "X25519",
+      );
+      expect(tailnetClassical).toEqual({ pin: tailnet.pin, status: 204, group: "X25519" });
     });
   });
 }

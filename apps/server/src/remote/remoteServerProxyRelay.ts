@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { connect as netConnect, type Socket } from "node:net";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
-import { REMOTE_SERVER_PROXY_RELAYED, REMOTE_SERVER_PROXY_RELAYED_HEADER } from "@octant/contracts";
+import {
+  OCTANT_TLS_KEY_EXCHANGE_GROUPS,
+  REMOTE_SERVER_PROXY_RELAYED,
+  REMOTE_SERVER_PROXY_RELAYED_HEADER,
+} from "@octant/contracts";
 import { relayResponseHeaders, type RemoteServerRelayHeader } from "@octant/domain";
 import { webSocketAcceptFor, type WebSocketTransportStream } from "../webSocketRelay";
 
@@ -482,6 +486,7 @@ function connect(
             port: target.port,
             servername: "localhost",
             ALPNProtocols: ["http/1.1"],
+            ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
             // Verified by the grant's pin instead; see relayToDevServer.
             rejectUnauthorized: false,
           })

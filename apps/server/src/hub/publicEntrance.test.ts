@@ -484,7 +484,7 @@ describe("a front on another machine", () => {
     return entrance;
   }
 
-  const health = (port: number) =>
+  const health = (port: number, ecdhCurve?: string) =>
     new Promise<number | "refused">((resolve) => {
       const request = httpsGet(
         {
@@ -492,6 +492,8 @@ describe("a front on another machine", () => {
           port,
           path: "/healthz",
           ca: PRIVATE_LISTENER_TEST_CERT,
+          minVersion: "TLSv1.3",
+          ...(ecdhCurve === undefined ? {} : { ecdhCurve }),
           // The chain is verified against the fixture; its certificate names
           // the address it was issued for, so the identity is checked there.
           checkServerIdentity: (_host, certificate) =>
@@ -518,6 +520,12 @@ describe("a front on another machine", () => {
   it("a connection from a listed front is served over TLS", async () => {
     const entrance = await bootTailnet((remoteAddress) => remoteAddress === "127.0.0.1");
     expect(await health(entrance.port)).toBe(200);
+  });
+
+  it("serves a listed front over hybrid X25519MLKEM768 and classical X25519 TLS", async () => {
+    const entrance = await bootTailnet((remoteAddress) => remoteAddress === "127.0.0.1");
+    expect(await health(entrance.port, "X25519MLKEM768")).toBe(200);
+    expect(await health(entrance.port, "X25519")).toBe(200);
   });
 
   it("closing the entrance ends a listed front's connection that never finishes TLS", async () => {
