@@ -5103,28 +5103,6 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     flex-wrap: wrap;
     overflow: visible;
   }
-  .composer-row
-    .composer-row__leading
-    > :is(.code-composer-adapter__context-picker, .composer-model-picker) {
-    flex: 1 1 80px;
-    max-width: fit-content;
-    min-width: 0;
-  }
-  .composer-row .composer-model-picker__setup {
-    max-width: 100%;
-    min-width: 0;
-  }
-}
-@container composer-under (max-width: 380px) {
-  .composer-model-picker__trigger-level:has(.composer-effort-bars)
-    .composer-model-picker__level-label {
-    display: none;
-  }
-}
-@container composer-under (max-width: 310px) {
-  .composer-model-picker__setup-detail {
-    display: none;
-  }
 }
 .composer-actions {
   display: inline-flex;
