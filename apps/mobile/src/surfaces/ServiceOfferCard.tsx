@@ -20,7 +20,7 @@ import {
   type ServiceOfferEnvelopes,
   type VideoClipOptions,
 } from "@octant/contracts";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -28,6 +28,7 @@ import { decideWithConfirmation, type BiometricAuthenticator } from "../security
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 type MobileServiceOffer = Exclude<ServiceOffer, { readonly kind: "repo-lesson" }>;
@@ -205,9 +206,14 @@ function OfferCard(props: {
     ((offer.kind === "generate" || offer.kind === "video-generate") && props.inProject
       ? "Project"
       : "thread");
+  const subject =
+    offer.kind === "generate" || offer.kind === "video-generate"
+      ? offer.prompt
+      : offer.relativePath;
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-service-offer">
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+    <AskCard testID="mobile-service-offer">
+      <AskCardHead kind="proposal" />
+      <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
         {offer.kind === "transcribe"
           ? "Transcribe this recording?"
           : offer.kind === "narrate"
@@ -222,11 +228,7 @@ function OfferCard(props: {
                   ? "Save this video clip as a new file?"
                   : "Generate this image?"}
       </Text>
-      <Text style={text}>
-        {offer.kind === "generate" || offer.kind === "video-generate"
-          ? offer.prompt
-          : offer.relativePath}
-      </Text>
+      {subject.length > 0 ? <AskWell value={subject} /> : null}
       {offer.kind === "video-generate" ? (
         video === undefined ? null : (
           <>
@@ -403,7 +405,7 @@ function OfferCard(props: {
           {props.stale ? MOBILE_COPY.approvalReconnecting : note}
         </Text>
       ) : null}
-    </View>
+    </AskCard>
   );
 }
 
@@ -463,14 +465,6 @@ function videoFieldValue(field: VideoOptionField, id: string): Partial<VideoClip
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   choice: { minHeight: 44, justifyContent: "center" },
   remember: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.sm },
   rememberLabel: { flex: 1 },

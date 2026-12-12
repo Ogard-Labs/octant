@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeCodeOperationId, type CodeOperationResult } from "@octant/contracts";
@@ -14,7 +13,8 @@ import {
   type ConfirmedSendResult,
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
 
@@ -221,15 +221,9 @@ function CodeApprovalCard(props: {
     props.request.approves === "level-change" ? "Change access level" : "Approval needed";
 
   return (
-    <View
-      accessibilityLabel={title}
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-code-approval-card"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{title}</Text>
-      <Text selectable style={[mobileTypography.body, { color: colors.textPrimary }]}>
-        {props.request.text}
-      </Text>
+    <AskCard accessibilityLabel={title} testID="mobile-code-approval-card">
+      <AskCardHead kind="permission" label={title} />
+      <AskWell copyable value={props.request.text} />
       {props.request.browserOrigin === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           Site: {props.request.browserOrigin}
@@ -266,17 +260,6 @@ function CodeApprovalCard(props: {
           {note}
         </Text>
       )}
-    </View>
+    </AskCard>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: mobileRadii.md,
-    padding: mobileSpacing.md,
-    gap: mobileSpacing.xs,
-    marginHorizontal: mobileSpacing.md,
-    marginVertical: mobileSpacing.xs,
-  },
-});

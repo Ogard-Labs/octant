@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
   answerMobileWorkQuestion,
@@ -26,7 +25,8 @@ import {
   type ConfirmedSendResult,
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { QuestionnaireCard, type QuestionCardAsk } from "./QuestionnaireCard";
 import { AskSlot } from "./AskSlot";
 
@@ -222,24 +222,18 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
   };
 
   return (
-    <View
-      accessibilityLabel={shown.label}
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-work-plan-request"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{shown.label}</Text>
+    <AskCard accessibilityLabel={shown.label} testID="mobile-work-plan-request">
+      <AskCardHead kind="proposal" label={shown.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{shown.summary}</Text>
       {shown.plan === undefined ? null : (
-        <ScrollView
+        <AskWell
           accessibilityLabel="Proposed plan"
-          nestedScrollEnabled
-          style={[styles.plan, { borderColor: colors.border }]}
-          testID="mobile-work-plan-request-plan"
-        >
-          <Text selectable style={[mobileTypography.mono, { color: colors.textPrimary }]}>
-            {shown.plan}
-          </Text>
-        </ScrollView>
+          copyable
+          maxHeight={PLAN_MAX_HEIGHT}
+          scrollable
+          scrollTestID="mobile-work-plan-request-plan"
+          value={shown.plan}
+        />
       )}
       <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
         {shown.detail}
@@ -254,7 +248,7 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
         />
       )}
       <CardNote note={note} />
-    </View>
+    </AskCard>
   );
 }
 
@@ -264,7 +258,6 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
  * Touch ID or passcode) first; denying never does.
  */
 function ToolApprovalCard(props: CardProps & { readonly label: string; readonly summary: string }) {
-  const { colors } = useTheme();
   const { busy, note, run } = useWorkAnswer(props.onSettled, props.watchingOnly);
   const detail = props.request.detail;
   const sessionAnswer = detail.kind === "approval" ? detail.answers?.session : undefined;
@@ -283,15 +276,9 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
     );
   };
   return (
-    <View
-      accessibilityLabel={props.label}
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-work-tool-approval"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{props.label}</Text>
-      <Text selectable style={[mobileTypography.body, { color: colors.textPrimary }]}>
-        {props.summary}
-      </Text>
+    <AskCard accessibilityLabel={props.label} testID="mobile-work-tool-approval">
+      <AskCardHead kind="permission" label={props.label} />
+      <AskWell copyable value={props.summary} />
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
           allowLabel={
@@ -310,7 +297,7 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
         />
       )}
       <CardNote note={note} />
-    </View>
+    </AskCard>
   );
 }
 
@@ -358,20 +345,3 @@ function WorkQuestionCard(
     />
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: mobileRadii.md,
-    gap: mobileSpacing.xs,
-  },
-  plan: {
-    maxHeight: PLAN_MAX_HEIGHT,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: mobileRadii.bubble,
-    padding: mobileSpacing.sm,
-  },
-});

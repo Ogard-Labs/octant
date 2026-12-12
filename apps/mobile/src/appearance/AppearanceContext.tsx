@@ -10,6 +10,7 @@ import {
 import { Appearance, Platform } from "react-native";
 import {
   ThemeProvider,
+  type AccentStylePreference,
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
@@ -33,6 +34,7 @@ export interface AppearanceContextValue {
   readonly setEffect: (effect: GroundEffect) => Promise<void>;
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
+  readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue | undefined>(undefined);
@@ -126,6 +128,14 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setAccentStyle = useCallback(
+    async (style: AccentStylePreference) => {
+      const next = await store.setAccentStyle(style);
+      setPreferences(next);
+    },
+    [store],
+  );
+
   const value = useMemo(
     () => ({
       preferences,
@@ -136,6 +146,7 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setAccentStyle,
     }),
     [
       preferences,
@@ -146,12 +157,14 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setAccentStyle,
     ],
   );
 
   return (
     <AppearanceContext.Provider value={value}>
       <ThemeProvider
+        accentStyle={preferences.accentStyle}
         preference={preferences.colorSchemePreference}
         surfaceStyle={preferences.surfaceStyle}
       >

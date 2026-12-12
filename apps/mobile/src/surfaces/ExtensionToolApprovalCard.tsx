@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileExtensionToolApproval,
   listMobileExtensionToolApprovals,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -18,10 +18,9 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { OutsideContentNote } from "./OutsideContentNote";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
-
-const INPUT_LINES = 6;
 
 export interface ExtensionToolApprovalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -91,7 +90,6 @@ function ExtensionToolApprovalItem(props: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
-  const [expanded, setExpanded] = useState(false);
 
   const decide = async (
     decision: "approved" | "denied",
@@ -137,7 +135,8 @@ function ExtensionToolApprovalItem(props: {
     if (props.actsAsHostPerson !== true) return null;
     return (
       <AskSlot>
-        <View style={[styles.card, { borderColor: colors.border }]}>
+        <AskCard>
+          <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
             {"Share earlier connector data with " + pending.providerLabel + "?"}
           </Text>
@@ -156,7 +155,7 @@ function ExtensionToolApprovalItem(props: {
           {note === undefined ? null : (
             <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
           )}
-        </View>
+        </AskCard>
       </AskSlot>
     );
   }
@@ -166,8 +165,6 @@ function ExtensionToolApprovalItem(props: {
   // this call and is never kept, as on the desktop card.
   if (pending.askedByApp === true) {
     const appInput = pending.inputJson === "" ? "(empty input)" : pending.inputJson;
-    const appInputClamped =
-      appInput.split("\n").length > INPUT_LINES || appInput.length > INPUT_LINES * 40;
     const appTitle =
       pending.appAsks === "message"
         ? "Send the app's message as yours?"
@@ -182,33 +179,18 @@ function ExtensionToolApprovalItem(props: {
           : `Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`;
     return (
       <AskSlot>
-        <View
-          style={[styles.card, { borderColor: colors.border }]}
-          testID="mobile-extension-tool-approval"
-        >
+        <AskCard testID="mobile-extension-tool-approval">
+          <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{appTitle}</Text>
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {appDetail}
           </Text>
-          <Text
-            numberOfLines={expanded ? undefined : INPUT_LINES}
-            style={[mobileTypography.caption, { color: colors.textSecondary }]}
-            testID="mobile-extension-tool-approval-input"
-          >
-            {appInput}
-          </Text>
-          {appInputClamped ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={() => setExpanded((open) => !open)}
-              testID="mobile-extension-tool-approval-show-all"
-            >
-              <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-                {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
-              </Text>
-            </Pressable>
-          ) : null}
+          <AskWell
+            copyable
+            showAllTestID="mobile-extension-tool-approval-show-all"
+            textTestID="mobile-extension-tool-approval-input"
+            value={appInput}
+          />
           {props.watchingOnly === true ? null : (
             <ApprovalDecisionButtons
               allowLabel="Allow once"
@@ -221,7 +203,7 @@ function ExtensionToolApprovalItem(props: {
           {note === undefined ? null : (
             <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
           )}
-        </View>
+        </AskCard>
       </AskSlot>
     );
   }
@@ -233,15 +215,11 @@ function ExtensionToolApprovalItem(props: {
   const canNarrow = covers === "server" && props.actsAsHostPerson === true;
   const input =
     googleApproval?.message ?? (pending.inputJson === "" ? "(empty input)" : pending.inputJson);
-  // The clamp hides lines the host sent; offer the rest only when there is a rest.
-  const clamped = input.split("\n").length > INPUT_LINES || input.length > INPUT_LINES * 40;
 
   return (
     <AskSlot>
-      <View
-        style={[styles.card, { borderColor: colors.border }]}
-        testID="mobile-extension-tool-approval"
-      >
+      <AskCard testID="mobile-extension-tool-approval">
+        <AskCardHead kind="permission" />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
           {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
         </Text>
@@ -250,25 +228,12 @@ function ExtensionToolApprovalItem(props: {
             ? `Server: ${pending.serverName}.`
             : "Google Workspace is asking for confirmation."}
         </Text>
-        <Text
-          numberOfLines={expanded ? undefined : INPUT_LINES}
-          style={[mobileTypography.caption, { color: colors.textSecondary }]}
-          testID="mobile-extension-tool-approval-input"
-        >
-          {input}
-        </Text>
-        {clamped ? (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={12}
-            onPress={() => setExpanded((open) => !open)}
-            testID="mobile-extension-tool-approval-show-all"
-          >
-            <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-              {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
-            </Text>
-          </Pressable>
-        ) : null}
+        <AskWell
+          copyable
+          showAllTestID="mobile-extension-tool-approval-show-all"
+          textTestID="mobile-extension-tool-approval-input"
+          value={input}
+        />
         {pending.outsideContent === undefined ? null : (
           <OutsideContentNote outsideContent={pending.outsideContent} />
         )}
@@ -327,18 +292,7 @@ function ExtensionToolApprovalItem(props: {
         {note === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
         )}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
-});

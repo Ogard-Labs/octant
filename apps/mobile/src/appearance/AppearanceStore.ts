@@ -5,7 +5,11 @@ import {
   type GroundEffect,
   type GroundPicture,
 } from "../../design-system/groundPrint";
-import type { ColorSchemePreference, SurfaceStylePreference } from "../../design-system";
+import type {
+  AccentStylePreference,
+  ColorSchemePreference,
+  SurfaceStylePreference,
+} from "../../design-system";
 
 const PREFS_KEY = "appearance.preferences.v1";
 const IMAGE_KEY = "appearance.backgroundImage.v1";
@@ -19,6 +23,8 @@ export interface AppearancePreferences {
   readonly colorSchemePreference: ColorSchemePreference;
   /** Frosted glass vs solid flat panels. */
   readonly surfaceStyle: SurfaceStylePreference;
+  /** Cobalt colour accent vs monochrome ink accent. */
+  readonly accentStyle: AccentStylePreference;
 }
 
 /** A fresh install starts on Soft glow with the effect off, like the desktop. */
@@ -28,6 +34,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   effect: DEFAULT_EFFECT,
   colorSchemePreference: "system",
   surfaceStyle: "glass",
+  accentStyle: "colour",
 };
 
 const PICTURES: ReadonlyArray<GroundPicture> = [
@@ -47,6 +54,11 @@ function parseColorSchemePreference(value: unknown): ColorSchemePreference {
 function parseSurfaceStyle(value: unknown): SurfaceStylePreference {
   if (value === "flat" || value === "glass") return value;
   return "glass";
+}
+
+function parseAccentStyle(value: unknown): AccentStylePreference {
+  if (value === "mono" || value === "colour") return value;
+  return "colour";
 }
 
 function isPicture(value: unknown): value is GroundPicture {
@@ -91,6 +103,7 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       effect: parseEffect(record.effect),
       colorSchemePreference: parseColorSchemePreference(record.colorSchemePreference),
       surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
+      accentStyle: parseAccentStyle(record.accentStyle),
     };
     const picture = parsePicture(record);
     if (picture === "custom" && typeof record.customImageUri === "string") {
@@ -111,6 +124,7 @@ export interface AppearanceStore {
     preference: ColorSchemePreference,
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
+  readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
   readonly setPicture: (
     picture: Exclude<GroundPicture, "custom">,
   ) => Promise<AppearancePreferences>;
@@ -167,6 +181,7 @@ export function createAppearanceStore(
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
       surfaceStyle: prefs.surfaceStyle,
+      accentStyle: prefs.accentStyle,
     };
     if (prefs.picture === "custom") {
       meta.customImageUri = "stored";
@@ -229,6 +244,7 @@ export function createAppearanceStore(
     setColorSchemePreference: (preference) =>
       update((current) => ({ ...current, colorSchemePreference: preference })),
     setSurfaceStyle: (style) => update((current) => ({ ...current, surfaceStyle: style })),
+    setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>
       update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),
     setEffect: (effect) => update((current) => ({ ...current, effect: clampEffect(effect) })),

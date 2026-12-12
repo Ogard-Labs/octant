@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileMemoryProposal,
@@ -13,14 +13,15 @@ import {
 import type { ProjectMemoryProposal } from "@octant/contracts";
 import type { AutomationRunLevel, RoutineAgentRequest } from "@octant/contracts/automation";
 import { routineScheduleLabel } from "@octant/domain";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource, type PolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 export interface AgentProposalCardProps {
@@ -250,8 +251,11 @@ function ProposalFrame(props: {
   const caption = { ...mobileTypography.caption, color: colors.textSecondary };
   return (
     <AskSlot>
-      <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
-        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{props.summary}</Text>
+      <AskCard testID={props.testID}>
+        <AskCardHead kind="proposal" />
+        <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
+          {props.summary}
+        </Text>
         {props.children}
         {props.detail === undefined ? null : <Text style={caption}>{props.detail}</Text>}
         {props.props.actsAsHostPerson ? (
@@ -270,7 +274,7 @@ function ProposalFrame(props: {
             {props.stale ? MOBILE_COPY.approvalReconnecting : props.answer.note}
           </Text>
         ) : null}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
@@ -283,7 +287,7 @@ function ProposalFailureNote(props: {
 }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
+    <AskCard testID={props.testID}>
       <Text
         accessibilityLiveRegion="polite"
         style={[mobileTypography.body, { color: colors.textPrimary }]}
@@ -301,7 +305,7 @@ function ProposalFailureNote(props: {
           {MOBILE_COPY.proposalFailureDismiss}
         </Text>
       </Pressable>
-    </View>
+    </AskCard>
   );
 }
 
@@ -462,13 +466,5 @@ function resolvedTimeZone(timeZone: string | undefined): string {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   quiet: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileBrowserApproval,
@@ -21,6 +21,7 @@ import {
   browserApprovalView,
   type BrowserApprovalAnswer,
 } from "./browserApprovalPresentation";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 export interface BrowserApprovalCardProps {
@@ -168,10 +169,8 @@ function BrowserApprovalItem(props: {
 
   return (
     <AskSlot>
-      <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-browser-approval">
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {view.label}
-        </Text>
+      <AskCard testID="mobile-browser-approval">
+        <AskCardHead kind="permission" label={view.label} />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
         <Text
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
@@ -199,54 +198,55 @@ function BrowserApprovalItem(props: {
         {view.context === undefined ? null : (
           // A script or a page tool's arguments is approved only as seen, so it is
           // shown whole: scrolled when long, never cut off.
-          <ScrollView
+          <AskWell
             accessibilityLabel="Full text of what would run"
-            nestedScrollEnabled
-            persistentScrollbar
-            style={[styles.context, { borderColor: colors.border }]}
-            testID="mobile-browser-approval-context-scroll"
-          >
-            <Text
-              selectable
-              style={[mobileTypography.caption, { color: colors.textSecondary }]}
-              testID="mobile-browser-approval-context"
-            >
-              {view.context}
-            </Text>
-          </ScrollView>
+            copyable
+            maxHeight={240}
+            scrollable
+            scrollTestID="mobile-browser-approval-context-scroll"
+            textTestID="mobile-browser-approval-context"
+            value={view.context}
+          />
         )}
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {view.detail}
         </Text>
         {props.watchingOnly === true ? null : (
           <View style={styles.answers} testID="mobile-browser-approval-answers">
-            {view.answers.map((answer) => (
-              <Pressable
-                accessibilityLabel={answer.label}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy, busy }}
-                disabled={busy}
-                key={answer.id}
-                onPress={() => void decide(answer)}
-                style={[
-                  styles.button,
-                  answer.id === "once"
-                    ? { backgroundColor: colors.send }
-                    : { borderColor: colors.textSecondary, borderWidth: 1 },
-                  busy ? styles.busy : null,
-                ]}
-                testID={`mobile-browser-approval-${answer.id}`}
-              >
-                <Text
+            {view.answers.map((answer) => {
+              const isPrimary = answer.id === "once";
+              const isDeny = answer.decision.decision === "denied";
+              return (
+                <Pressable
+                  accessibilityLabel={answer.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy, busy }}
+                  disabled={busy}
+                  key={answer.id}
+                  onPress={() => void decide(answer)}
                   style={[
-                    mobileTypography.section,
-                    { color: answer.id === "once" ? colors.sendLabel : colors.textPrimary },
+                    styles.button,
+                    isPrimary
+                      ? { backgroundColor: colors.proceedFill }
+                      : isDeny
+                        ? { borderColor: colors.hairlineStrong, borderWidth: 1 }
+                        : { backgroundColor: colors.control },
+                    busy ? styles.busy : null,
                   ]}
+                  testID={`mobile-browser-approval-${answer.id}`}
                 >
-                  {answer.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={[
+                      mobileTypography.detail,
+                      isPrimary ? styles.primaryLabel : styles.answerLabel,
+                      { color: isPrimary ? colors.proceedLabel : colors.textPrimary },
+                    ]}
+                  >
+                    {answer.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         )}
         {!props.stale ? null : (
@@ -263,21 +263,13 @@ function BrowserApprovalItem(props: {
             {note}
           </Text>
         )}
-      </View>
+      </AskCard>
     </AskSlot>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
-  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
+  answers: { gap: mobileSpacing.xs, marginTop: mobileSpacing.xs },
   button: {
     minHeight: 44,
     borderRadius: radii.sm,
@@ -286,11 +278,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  primaryLabel: { fontWeight: "600" },
+  answerLabel: { fontWeight: "500" },
   busy: { opacity: 0.45 },
-  context: {
-    maxHeight: 240,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-    padding: mobileSpacing.xs,
-  },
 });

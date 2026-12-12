@@ -10,6 +10,7 @@ import {
   space,
   typography,
   useTheme,
+  type AccentStylePreference,
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
@@ -39,6 +40,14 @@ const SURFACE_OPTIONS: ReadonlyArray<{
 }> = [
   { id: "glass", label: MOBILE_COPY.surfaceGlass },
   { id: "flat", label: MOBILE_COPY.surfaceFlat },
+];
+
+const ACCENT_OPTIONS: ReadonlyArray<{
+  readonly id: AccentStylePreference;
+  readonly label: string;
+}> = [
+  { id: "colour", label: MOBILE_COPY.accentColour },
+  { id: "mono", label: MOBILE_COPY.accentMono },
 ];
 
 const PICTURE_OPTIONS: ReadonlyArray<{
@@ -180,6 +189,7 @@ export function AppearanceBackgroundPanel() {
   const custom = picture === "custom";
   const themePreference = appearance.preferences.colorSchemePreference;
   const surfaceStyle = appearance.preferences.surfaceStyle;
+  const accentStyle = appearance.preferences.accentStyle;
 
   const styles = useMemo(
     () =>
@@ -277,6 +287,18 @@ export function AppearanceBackgroundPanel() {
             options={SURFACE_OPTIONS}
             selected={surfaceStyle}
             testID="mobile-appearance-surface-row"
+          />
+        </View>
+      </ListSection>
+
+      <ListSection footer={MOBILE_COPY.accentHelp} title={MOBILE_COPY.accentSectionTitle}>
+        <View style={styles.segmentRow}>
+          <SegmentedControl
+            onSelect={(id) => void appearance.setAccentStyle(id)}
+            optionTestID={(id) => `mobile-appearance-accent-${id}`}
+            options={ACCENT_OPTIONS}
+            selected={accentStyle}
+            testID="mobile-appearance-accent-row"
           />
         </View>
       </ListSection>

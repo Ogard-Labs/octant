@@ -2,16 +2,17 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { AccessibilityInfo, useColorScheme } from "react-native";
 import { materialsForScheme, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
-import type { SurfaceStylePreference } from "./themeTypes";
+import type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
 import { colorsForScheme, type GlassMaterial, type ThemeColors, type ThemeScheme } from "./tokens";
 
 export type { ColorSchemePreference } from "./resolveThemeScheme";
-export type { SurfaceStylePreference } from "./themeTypes";
+export type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
 
 export interface ThemeContextValue {
   readonly preference: ColorSchemePreference;
   readonly scheme: ThemeScheme;
   readonly surfaceStyle: SurfaceStylePreference;
+  readonly accentStyle: AccentStylePreference;
   readonly colors: ThemeColors;
   readonly materials: Record<GlassMaterial, GlassMaterialRecipe>;
 }
@@ -24,6 +25,7 @@ export function ThemeProvider(props: {
   readonly children: ReactNode;
   readonly preference: ColorSchemePreference;
   readonly surfaceStyle?: SurfaceStylePreference;
+  readonly accentStyle?: AccentStylePreference;
 }) {
   const systemScheme = useColorScheme();
   const [reduceTransparency, setReduceTransparency] = useState(false);
@@ -50,16 +52,18 @@ export function ThemeProvider(props: {
   const surfaceStyle: SurfaceStylePreference = reduceTransparency
     ? "flat"
     : (props.surfaceStyle ?? "glass");
+  const accentStyle: AccentStylePreference = props.accentStyle ?? "colour";
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
     return {
       preference: props.preference,
       scheme,
       surfaceStyle,
-      colors: colorsForScheme(scheme),
+      accentStyle,
+      colors: colorsForScheme(scheme, accentStyle),
       materials: materialsForScheme(scheme),
     } satisfies ThemeContextValue;
-  }, [props.preference, surfaceStyle, systemScheme]);
+  }, [accentStyle, props.preference, surfaceStyle, systemScheme]);
 
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
 }

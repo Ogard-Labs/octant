@@ -2482,6 +2482,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             id: option.id,
             label: option.label,
             detail: option.detail,
+            providerInstanceId: option.providerInstanceId,
+            providerLabel: option.detail,
+            ...(option.driverKind === undefined ? {} : { driverKind: option.driverKind }),
           }))}
           selectedId={chat.modelOptionId}
           settings={models.options.find((option) => option.id === chat.modelOptionId)?.settings}

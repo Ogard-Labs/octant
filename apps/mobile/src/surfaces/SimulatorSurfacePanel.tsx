@@ -480,7 +480,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           borderWidth: 1,
           borderColor: colors.border,
           overflow: "hidden",
-          backgroundColor: colors.surface,
+          backgroundColor: colors.instrumentWell,
           height: Math.max(240, Math.round(windowHeight * 0.6)),
           justifyContent: "center",
         },

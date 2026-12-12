@@ -11,6 +11,7 @@ import { ExtensionToolApprovalCard } from "./ExtensionToolApprovalCard";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -88,9 +89,9 @@ function confirming(): BiometricAuthenticator {
 }
 
 function choices(container: ParentNode): readonly string[] {
-  return [...container.querySelectorAll('[role="button"]')].map(
-    (node) => node.textContent?.replace(/\s+/g, " ").trim() ?? "",
-  );
+  return [
+    ...container.querySelectorAll('[data-testid="mobile-approval-decisions"] [role="button"]'),
+  ].map((node) => node.textContent?.replace(/\s+/g, " ").trim() ?? "");
 }
 
 describe("MCP tool prompt on the phone", () => {

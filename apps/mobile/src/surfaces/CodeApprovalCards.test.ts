@@ -9,6 +9,8 @@ import { CodeApprovalCards } from "./CodeApprovalCards";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-local-authentication", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-haptics", () => ({
   impactAsync: vi.fn(async () => undefined),
   notificationAsync: vi.fn(async () => undefined),
@@ -144,9 +146,9 @@ async function mount(props: {
 }
 
 function buttonLabels(container: HTMLElement): ReadonlyArray<string> {
-  return [...container.querySelectorAll('[role="button"]')].map(
-    (node) => node.getAttribute("aria-label") ?? node.textContent ?? "",
-  );
+  return [
+    ...container.querySelectorAll('[data-testid="mobile-approval-decisions"] [role="button"]'),
+  ].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
 }
 
 async function press(container: HTMLElement, label: string) {

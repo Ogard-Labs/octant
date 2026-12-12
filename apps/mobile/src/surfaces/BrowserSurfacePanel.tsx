@@ -366,7 +366,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           borderWidth: 1,
           borderColor: colors.border,
           overflow: "hidden",
-          backgroundColor: colors.surface,
+          backgroundColor: colors.instrumentWell,
           minHeight: 180,
           justifyContent: "center",
         },

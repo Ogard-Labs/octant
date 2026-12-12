@@ -803,6 +803,9 @@ export function NewThreadProvider(props: {
           id: option.id,
           label: option.label,
           detail: option.detail,
+          providerInstanceId: option.providerInstanceId,
+          providerLabel: option.detail,
+          ...(option.driverKind === undefined ? {} : { driverKind: option.driverKind }),
         }))}
         selectedId={modelOptionId}
         settings={selectedModel?.settings}

@@ -51,7 +51,9 @@ export function TurnActivityView(props: {
           paddingVertical: space.sm,
           paddingHorizontal: 12,
           borderRadius: radii.md,
-          backgroundColor: colors.control,
+          backgroundColor: colors.surfaceSolid,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
         },
         planTitle: {
           color: colors.textSecondary,
@@ -156,7 +158,13 @@ export function TurnFilesView(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        card: { borderRadius: radii.md, backgroundColor: colors.control, paddingVertical: 4 },
+        card: {
+          borderRadius: radii.md,
+          backgroundColor: colors.surfaceSolid,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+          paddingVertical: 4,
+        },
         row: {
           minHeight: 34,
           flexDirection: "row",

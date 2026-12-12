@@ -25,6 +25,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 const STATUS_TEXT: Readonly<Record<Exclude<CredentialRequestCard["state"], "pending">, string>> = {
@@ -155,11 +156,8 @@ function PendingOneUseCredentialCard(
 
   const caption = [mobileTypography.caption, { color: colors.textSecondary }];
   return (
-    <View
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-credential-request-card"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{card.label}</Text>
+    <AskCard testID="mobile-credential-request-card">
+      <AskCardHead kind="input" label={card.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
       <Text style={caption}>{`${card.destination} · One use`}</Text>
       <Pressable
@@ -229,7 +227,7 @@ function PendingOneUseCredentialCard(
           {props.stale ? MOBILE_COPY.approvalReconnecting : note}
         </Text>
       ) : null}
-    </View>
+    </AskCard>
   );
 }
 
@@ -429,14 +427,9 @@ function PendingCommandCredentialCard(props: {
           : `${request.executionPolicy === "approval-gated" ? "Ask for approvals" : "Auto-accept edits"}: this executable stays OS-confined under the thread's file and network rules.`;
 
   return (
-    <View
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-command-credential-card"
-    >
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
-        {request.binding.definition.label}
-      </Text>
-      <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>{commandLine}</Text>
+    <AskCard testID="mobile-command-credential-card">
+      <AskCardHead kind="permission" label={request.binding.definition.label} />
+      <AskWell copyable value={commandLine} />
       <Text style={caption}>
         {`Directory: ${request.binding.definition.directory || "Project root"} · Limit ${request.binding.definition.timeoutMs / 1000}s`}
       </Text>
@@ -477,19 +470,11 @@ function PendingCommandCredentialCard(props: {
           {props.stale ? MOBILE_COPY.approvalReconnecting : props.note}
         </Text>
       ) : null}
-    </View>
+    </AskCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",

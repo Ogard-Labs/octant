@@ -23,9 +23,11 @@ export interface ApprovalDecisionButtonsProps {
 }
 
 /**
- * The answers to an approval, stacked so a thumb cannot hit the wrong one:
- * Allow is the filled primary, Deny is outlined, and the broader "this session"
- * choice is a quiet text button last, away from the single-use answers.
+ * The answers to an approval, following `DESIGN.md#cards-above-the-composer`:
+ * stacked so a thumb cannot hit the wrong one; the primary proceed button uses
+ * `proceedFill` (`text-strong`, never the brand accent), the way-out is
+ * outlined with `hairlineStrong`, and secondary middle choices take the quiet
+ * `control` fill. All button labels stay sentence case.
  */
 /** A decision is felt as it is given. */
 function felt(decide: (() => void) | undefined): (() => void) | undefined {
@@ -40,17 +42,24 @@ function felt(decide: (() => void) | undefined): (() => void) | undefined {
 export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const { colors } = useTheme();
   const state = { disabled: props.busy, busy: props.busy };
+  const allowDisabled = props.busy || props.allowDisabled === true;
   return (
     <View style={styles.stack} testID="mobile-approval-decisions">
       <Pressable
         accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
         accessibilityRole="button"
-        accessibilityState={{ ...state, disabled: props.busy || props.allowDisabled === true }}
-        disabled={props.busy || props.allowDisabled === true}
+        accessibilityState={{ ...state, disabled: allowDisabled }}
+        disabled={allowDisabled}
         onPress={felt(props.onAllow)}
-        style={[styles.button, { backgroundColor: colors.send }, props.busy ? styles.busy : null]}
+        style={[
+          styles.button,
+          { backgroundColor: colors.proceedFill },
+          allowDisabled ? styles.busy : null,
+        ]}
       >
-        <Text style={[mobileTypography.section, { color: colors.sendLabel }]}>
+        <Text
+          style={[mobileTypography.detail, styles.primaryLabel, { color: colors.proceedLabel }]}
+        >
           {props.allowLabel ?? MOBILE_COPY.approvalAllow}
         </Text>
       </Pressable>
@@ -62,11 +71,11 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
         onPress={felt(props.onDeny)}
         style={[
           styles.button,
-          { borderColor: colors.textSecondary, borderWidth: 1 },
+          { borderColor: colors.hairlineStrong, borderWidth: 1 },
           props.busy ? styles.busy : null,
         ]}
       >
-        <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
+        <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
           {props.denyLabel ?? MOBILE_COPY.approvalDeny}
         </Text>
       </Pressable>
@@ -78,9 +87,13 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           disabled={props.busy}
           hitSlop={8}
           onPress={felt(props.onAllowSession)}
-          style={[styles.button, styles.secondary, props.busy ? styles.busy : null]}
+          style={[
+            styles.button,
+            { backgroundColor: colors.control },
+            props.busy ? styles.busy : null,
+          ]}
         >
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+          <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
             {props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
           </Text>
         </Pressable>
@@ -93,9 +106,13 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           disabled={props.busy}
           hitSlop={8}
           onPress={felt(props.narrower.onPress)}
-          style={[styles.button, styles.secondary, props.busy ? styles.busy : null]}
+          style={[
+            styles.button,
+            { backgroundColor: colors.control },
+            props.busy ? styles.busy : null,
+          ]}
         >
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+          <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
             {props.narrower.label}
           </Text>
         </Pressable>
@@ -117,8 +134,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.md,
     borderRadius: radii.sm,
   },
-  secondary: {
-    marginTop: mobileSpacing.xs,
+  primaryLabel: {
+    fontWeight: "600",
+  },
+  label: {
+    fontWeight: "500",
   },
   busy: {
     opacity: 0.5,

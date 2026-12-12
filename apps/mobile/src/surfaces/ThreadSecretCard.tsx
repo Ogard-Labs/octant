@@ -24,6 +24,7 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
 type Card = ThreadSecretRequestCard;
@@ -178,8 +179,8 @@ function SecretCard(
   const caption = [mobileTypography.caption, { color: colors.textSecondary }];
   const { url } = card;
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-thread-secret-card">
-      <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{card.label}</Text>
+    <AskCard testID="mobile-thread-secret-card">
+      <AskCardHead kind="input" label={card.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
       {card.purpose === "webhook-signing-secret" ? (
         // The host's words, not the agent's.
@@ -318,7 +319,7 @@ function SecretCard(
           {note ?? MOBILE_COPY.approvalReconnecting}
         </Text>
       ) : null}
-    </View>
+    </AskCard>
   );
 }
 
@@ -362,14 +363,6 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Readonly<
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: mobileSpacing.md,
-    marginBottom: mobileSpacing.sm,
-    padding: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    gap: mobileSpacing.xs,
-  },
   answered: { marginHorizontal: mobileSpacing.md, marginBottom: mobileSpacing.sm },
   choice: { minHeight: 44, justifyContent: "center" },
   field: { gap: mobileSpacing.xs },
