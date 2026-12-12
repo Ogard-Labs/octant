@@ -268,7 +268,7 @@ describe("DraftThreadWorkspace", () => {
       );
       render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(
-        await screen.findByText(/model roles by task.*Builder prefers standard.*Settings/),
+        await screen.findByText(/Worker models vary by role.*Builder prefers standard.*Settings/),
       ).toBeVisible();
       expect(screen.queryByText(/Project overrides/)).toBeNull();
     });

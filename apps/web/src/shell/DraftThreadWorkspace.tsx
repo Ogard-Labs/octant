@@ -1867,7 +1867,7 @@ function CoordinatorDraftRouting(
         ? "Worker model routing is unavailable."
         : builder === undefined
           ? "Workers use the coordinator’s model by default."
-          : `Workers use model roles by task · Builder prefers ${modelDisplayName(props.groups, builder)} · ${source}`;
+          : `Worker models vary by role · Builder prefers ${modelDisplayName(props.groups, builder)} · ${source}`;
   return (
     <div className="coordinator-draft-settings">
       <span aria-live="polite" className="oct-row-detail">
