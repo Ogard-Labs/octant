@@ -12,6 +12,7 @@ const clientState = vi.hoisted(() => ({
   calls: 0,
   signals: [] as Array<AbortSignal | undefined>,
   releaseFirst: undefined as ((value: unknown) => void) | undefined,
+  revisedCommands: [] as Array<unknown>,
 }));
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -71,6 +72,15 @@ vi.mock("@octant/client-runtime", async () => {
         },
       },
     }),
+    reviseMobileCanvasChoiceAnswers: async (_transport: unknown, command: unknown) => {
+      clientState.revisedCommands.push(command);
+      return { kind: "accepted", sequence: 3 };
+    },
+    loadMobileCanvasChoiceAnswers: async () => ({
+      kind: "ready",
+      answers: [],
+      sequence: 3,
+    }),
   };
 });
 
@@ -80,6 +90,7 @@ describe("ThreadInlineCanvases refresh lifecycle", () => {
     clientState.calls = 0;
     clientState.signals = [];
     clientState.releaseFirst = undefined;
+    clientState.revisedCommands = [];
   });
 
   it("reloads inline canvases when refreshKey advances, aborts superseded requests, and ignores stale responses", async () => {
@@ -125,6 +136,103 @@ describe("ThreadInlineCanvases refresh lifecycle", () => {
       clientState.releaseFirst?.({ kind: "ready", cards: [] });
     });
     expect(container.textContent).toContain("Second turn visual");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("resyncs InlineChoiceQuickReply selections when expectedSequence advances for the same blockId", async () => {
+    const { InlineChoiceQuickReply } = await import("./InlineChoiceQuickReply");
+    const blockId = "00000000-0000-4000-8000-000000000810";
+    const block = {
+      kind: "choice" as const,
+      blockId,
+      prompt: "Pick target",
+      questions: [
+        {
+          id: "q1",
+          prompt: "Target?",
+          selection: "single" as const,
+          options: [
+            { id: "ios", label: "iOS" },
+            { id: "android", label: "Android" },
+          ],
+        },
+      ],
+    };
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async () => Response.json({}),
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    const renderChoice = async (selectedId: string, noteText: string, expectedSequence: number) => {
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(InlineChoiceQuickReply, {
+              transport,
+              canvasId: CANVAS_ID,
+              block: block as never,
+              existingAnswers: [
+                {
+                  blockId: blockId as never,
+                  questionId: "q1",
+                  questionFingerprint: "fp",
+                  selectedOptionIds: [selectedId],
+                  note: noteText,
+                  author: {
+                    kind: "local-user" as const,
+                    actorId: "00000000-0000-4000-8000-000000000000" as never,
+                  },
+                  answeredAt: "2026-12-12T10:00:00.000Z" as never,
+                },
+              ],
+              expectedSequence,
+              canMutate: true,
+              inline: false,
+            }),
+          }),
+        );
+      });
+    };
+
+    const submit = async () => {
+      const saveBtn = container.querySelector<HTMLElement>(
+        `[data-testid="mobile-canvas-choice-submit-${blockId}"]`,
+      );
+      expect(saveBtn).not.toBeNull();
+      await act(async () => {
+        saveBtn?.click();
+      });
+    };
+
+    await renderChoice("ios", "First note", 1);
+    const noteInput1 = container.querySelector<HTMLInputElement>(
+      '[aria-label="Comment (optional)"]',
+    );
+    expect(noteInput1?.value).toBe("First note");
+    await submit();
+    expect(clientState.revisedCommands[0]).toMatchObject({
+      expectedSequence: 1,
+      changes: [{ questionId: "q1", selectedOptionIds: ["ios"], note: "First note" }],
+    });
+
+    // Advance sequence with refreshed server answers while retaining the same blockId.
+    await renderChoice("android", "Updated note", 2);
+    const noteInput2 = container.querySelector<HTMLInputElement>(
+      '[aria-label="Comment (optional)"]',
+    );
+    expect(noteInput2?.value).toBe("Updated note");
+    await submit();
+    expect(clientState.revisedCommands[1]).toMatchObject({
+      expectedSequence: 2,
+      changes: [{ questionId: "q1", selectedOptionIds: ["android"], note: "Updated note" }],
+    });
 
     await act(async () => {
       root.unmount();

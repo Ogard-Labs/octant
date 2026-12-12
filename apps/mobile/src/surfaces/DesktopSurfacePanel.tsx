@@ -30,6 +30,7 @@ import { radii, useTheme } from "../../design-system";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
+import { drawnScreenIn } from "./simulatorSurfacePresentation";
 
 export interface DesktopSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -46,6 +47,37 @@ const FRAME_POLL_MS = 750;
 const EXTEND_MINUTES = 30;
 const DEFAULT_DESKTOP_WIDTH = 1280;
 const DEFAULT_DESKTOP_HEIGHT = 800;
+
+/**
+ * Maps a stage tap into the desktop frame's own pixel coordinates using the
+ * `resizeMode="contain"` drawn image rectangle. Taps landing on the empty
+ * letterbox bars beside or above/below the image return `undefined`.
+ */
+export function desktopPointFromStageTap(
+  tap: { readonly x: number; readonly y: number },
+  stage: { readonly width: number; readonly height: number },
+  frame: { readonly width: number; readonly height: number },
+): { readonly x: number; readonly y: number } | undefined {
+  const drawn = drawnScreenIn(stage, frame);
+  if (drawn.width <= 0 || drawn.height <= 0) return undefined;
+  if (
+    tap.x < drawn.left ||
+    tap.x > drawn.left + drawn.width ||
+    tap.y < drawn.top ||
+    tap.y > drawn.top + drawn.height
+  ) {
+    return undefined;
+  }
+  const x = Math.max(
+    0,
+    Math.min(frame.width, Math.round(((tap.x - drawn.left) / drawn.width) * frame.width)),
+  );
+  const y = Math.max(
+    0,
+    Math.min(frame.height, Math.round(((tap.y - drawn.top) / drawn.height) * frame.height)),
+  );
+  return { x, y };
+}
 
 function formatUsdCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -427,14 +459,9 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
   const handleStageTap = async (event: GestureResponderEvent) => {
     if (!interactive || view === undefined || stageSize.width <= 0 || stageSize.height <= 0) return;
     const { locationX, locationY } = event.nativeEvent;
-    const x = Math.max(
-      0,
-      Math.min(frameSize.width, Math.round((locationX / stageSize.width) * frameSize.width)),
-    );
-    const y = Math.max(
-      0,
-      Math.min(frameSize.height, Math.round((locationY / stageSize.height) * frameSize.height)),
-    );
+    const point = desktopPointFromStageTap({ x: locationX, y: locationY }, stageSize, frameSize);
+    if (point === undefined) return;
+    const { x, y } = point;
     try {
       await ask({
         kind: "input",

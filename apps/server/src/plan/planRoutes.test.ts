@@ -237,4 +237,69 @@ describe("plan routes", () => {
     });
     expect((await handle(otherWindowReq))?.status).toBe(403);
   });
+
+  it("authorizes Work threads for both paired devices and holding local windows while rejecting archived Work threads and non-holding windows", async () => {
+    const activeWorkProject = "00000000-0000-4000-8000-000000000411";
+    const activeWorkThread = "00000000-0000-4000-8000-000000000412";
+    const archivedWorkThread = "00000000-0000-4000-8000-000000000413";
+
+    const handle = createPlanRouteHandler({
+      service: new PlanService({
+        store: new InMemoryPlanStore(),
+        clock: () => "2026-08-18T09:00:00.000Z",
+      }),
+      windowAuthorityStore: authStore(),
+      authorizeThread: (input) =>
+        authorizeThreadPlanAccess(
+          {
+            readWorkThread: (threadId) => {
+              if (threadId === activeWorkThread) {
+                return { projectId: activeWorkProject, lifecycle: "active" };
+              }
+              if (threadId === archivedWorkThread) {
+                return { projectId: activeWorkProject, lifecycle: "archived" };
+              }
+              return undefined;
+            },
+            readCodeThread: () => undefined,
+            projectIsActive: (projectId) => projectId === activeWorkProject,
+            windowHoldsWorkProject: (windowId, projectId) =>
+              String(windowId) === "w-work" && projectId === activeWorkProject,
+            windowHoldsCodeProject: () => false,
+          },
+          input,
+        ),
+    });
+
+    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
+    const workReadRemote = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    bindPrincipalRouteContext(workReadRemote, {
+      principal: fullPaired as never,
+      scopeId: "00000000-0000-4000-8000-000000000399" as never,
+    });
+    expect((await handle(workReadRemote))?.status).toBe(200);
+
+    const archivedWorkRemote = new Request(
+      `http://127.0.0.1/api/plans?threadId=${archivedWorkThread}`,
+    );
+    bindPrincipalRouteContext(archivedWorkRemote, {
+      principal: fullPaired as never,
+      scopeId: "00000000-0000-4000-8000-000000000399" as never,
+    });
+    expect((await handle(archivedWorkRemote))?.status).toBe(403);
+
+    const holdingWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    bindPrincipalRouteContext(holdingWindowReq, {
+      principal: { kind: "local-window", windowId: "w-work" } as never,
+      scopeId: "w-work" as never,
+    });
+    expect((await handle(holdingWindowReq))?.status).toBe(200);
+
+    const otherWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    bindPrincipalRouteContext(otherWindowReq, {
+      principal: { kind: "local-window", windowId: "w-other" } as never,
+      scopeId: "w-other" as never,
+    });
+    expect((await handle(otherWindowReq))?.status).toBe(403);
+  });
 });

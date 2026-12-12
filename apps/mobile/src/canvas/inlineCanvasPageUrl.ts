@@ -34,6 +34,26 @@ export function resolveInlineCanvasPageUrl(origin: string, pagePath: string): st
   }
 }
 
+/**
+ * Returns the paired host's origin URL (with trailing slash) to use as the
+ * local WebView shell's `baseUrl`, so the embedded `<iframe src="...">` sends
+ * `Sec-Fetch-Site: same-origin` and `Sec-Fetch-Dest: iframe` without loosening
+ * the server's remote origin policy. The untrusted design itself still runs in
+ * an opaque origin because `<iframe sandbox="allow-scripts">` omits
+ * `allow-same-origin` and the server repeats `sandbox allow-scripts` in CSP.
+ */
+export function inlineCanvasHostBaseUrl(src: string): string {
+  try {
+    const parsed = new URL(src);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return `${parsed.origin}/`;
+    }
+  } catch {
+    // Fall back to about:blank if a caller ever passes a non-URL string.
+  }
+  return "about:blank";
+}
+
 function escapeHtmlAttribute(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -43,12 +63,11 @@ function escapeHtmlAttribute(value: string): string {
 }
 
 /**
- * Local shell HTML loaded inside the native WebView (`baseUrl: "about:blank"`)
- * so the paired computer's `/api/canvas/design-page?ticket=...` page loads
- * inside a sandboxed `<iframe sandbox="allow-scripts">` (sending
- * `Sec-Fetch-Dest: iframe` and matching desktop/web's opaque-origin sandbox)
- * while forwarding `CANVAS_DESIGN_BRIDGE_CHANNEL` height messages back to React
- * Native.
+ * Local shell HTML loaded inside the native WebView with `baseUrl` set to the
+ * paired computer's origin so `/api/canvas/design-page?ticket=...` loads inside
+ * a sandboxed `<iframe sandbox="allow-scripts">` (`Sec-Fetch-Dest: iframe`,
+ * `Sec-Fetch-Site: same-origin`) while relaying `CANVAS_DESIGN_BRIDGE_CHANNEL`
+ * `"size"` messages (`canvasDesignPage.ts`) back to React Native.
  */
 export function inlineCanvasHostShellHtml(src: string, title: string): string {
   const safeSrc = escapeHtmlAttribute(src);
@@ -68,7 +87,7 @@ export function inlineCanvasHostShellHtml(src: string, title: string): string {
     'window.addEventListener("message",function(event){',
     "if(!frame||event.source!==frame.contentWindow)return;",
     "var d=event.data;",
-    'if(!d||typeof d!=="object"||d.channel!==channel||d.type!=="height")return;',
+    'if(!d||typeof d!=="object"||d.channel!==channel||d.type!=="size")return;',
     'if(typeof d.height!=="number"||!isFinite(d.height))return;',
     'if(window.ReactNativeWebView&&typeof window.ReactNativeWebView.postMessage==="function"){',
     "window.ReactNativeWebView.postMessage(JSON.stringify({height:d.height}));",
@@ -88,11 +107,13 @@ export function inlineCanvasAllowsLoad(
   request: { readonly url: string; readonly isTopFrame?: boolean | undefined },
 ): boolean {
   const url = request.url;
-  const isShellUrl = url === "about:blank" || url === "about:srcdoc";
+  const isBlank = url === "about:blank" || url === "about:srcdoc";
   if (request.isTopFrame === false) {
-    return url === expectedSrc || isShellUrl;
+    return url === expectedSrc || isBlank;
   }
-  return isShellUrl;
+  const baseUrl = inlineCanvasHostBaseUrl(expectedSrc);
+  const baseNoSlash = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+  return isBlank || url === baseUrl || url === baseNoSlash;
 }
 
 /** Parses and bounds a height message relayed from the WebView host shell. */

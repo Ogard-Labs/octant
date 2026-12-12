@@ -15,9 +15,11 @@ import {
 } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import {
+  androidActionPayloadFromGesture,
   AndroidEmulatorSurfacePanel,
   withAndroidRequestApproval,
 } from "./AndroidEmulatorSurfacePanel";
+import { simulatorGestureFrom } from "./simulatorSurfacePresentation";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -216,7 +218,16 @@ describe("AndroidEmulatorSurfacePanel", () => {
     await act(async () => root.unmount());
   });
 
-  it("decodes swipe requests using point and toPoint and aborts the screen stream on first-frame timeout", async () => {
+  it("maps real swipe gestures through simulatorGestureFrom into contract-valid point/toPoint requests and aborts stream on first-frame timeout", async () => {
+    const gesture = simulatorGestureFrom(
+      { x: 100, y: 120, atMs: 1_000 },
+      { x: 100, y: 360, atMs: 1_260 },
+      { width: 390, height: 440 },
+      { width: 1080, height: 2400 },
+    );
+    expect(gesture?.kind).toBe("swipe");
+    const payload = androidActionPayloadFromGesture(gesture!);
+    expect(payload.kind).toBe("swipe");
     const swipe = decodeAndroidEmulatorRequest({
       actionId: "00000000-0000-4000-8000-000000000910",
       correlationId: "00000000-0000-4000-8000-000000000911",
@@ -230,10 +241,7 @@ describe("AndroidEmulatorSurfacePanel", () => {
       threadId: thread.id,
       checkoutId: thread.checkoutId,
       emulatorId: "emulator-5554",
-      kind: "swipe",
-      point: { x: 100, y: 200 },
-      toPoint: { x: 100, y: 800 },
-      durationMs: 250,
+      ...payload,
       timeoutMs: 30_000,
       requestedBy: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000000" },
       approval: { kind: "not-required" },
@@ -241,8 +249,9 @@ describe("AndroidEmulatorSurfacePanel", () => {
     const approved = withAndroidRequestApproval(swipe, "00000000-0000-4000-8000-000000000912");
     expect(approved.actionId).toBe(swipe.actionId);
     expect(approved.correlationId).toBe(swipe.correlationId);
-    expect(approved.point).toEqual({ x: 100, y: 200 });
-    expect(approved.toPoint).toEqual({ x: 100, y: 800 });
+    expect(approved.point).toBeDefined();
+    expect(approved.toPoint).toBeDefined();
+    expect((approved.toPoint?.y ?? 0) > (approved.point?.y ?? 0)).toBe(true);
 
     vi.useFakeTimers();
     const container = document.createElement("div");
@@ -269,6 +278,54 @@ describe("AndroidEmulatorSurfacePanel", () => {
     });
     expect(mockState.watchSignals[0]?.aborted).toBe(true);
     expect(container.textContent).toContain("Reconnect screen");
+
+    await act(async () => root.unmount());
+  });
+
+  it("re-prompts for input approval once a previously live grant expires even without a new snapshot", async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    mockState.inputGrants = [
+      {
+        emulatorId: "emulator-5554",
+        expiresAt: new Date(now + 1_000).toISOString(),
+      },
+    ];
+    const asked: AndroidEmulatorRequest[] = [];
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(AndroidEmulatorSurfacePanel, {
+            transport,
+            thread,
+            actsAsHostPerson: true,
+            accessLevel: "full",
+            requestApproval: async (req) => {
+              asked.push(req);
+              return "00000000-0000-4000-8000-000000000997";
+            },
+          }),
+        }),
+      );
+    });
+
+    // Advance past grant expiry without triggering a 5s poll.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+
+    const back = container.querySelector<HTMLElement>('[data-testid="mobile-android-key-back"]');
+    await act(async () => {
+      back?.click();
+    });
+
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.kind).toBe("open-input");
 
     await act(async () => root.unmount());
   });

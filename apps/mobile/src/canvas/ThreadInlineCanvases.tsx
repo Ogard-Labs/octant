@@ -130,7 +130,7 @@ export function ThreadInlineCanvases(props: {
                 block={block}
                 canvasId={item.canvasId}
                 chromeless
-                key={String(block.blockId)}
+                key={`${String(block.blockId)}:${String(item.version.versionId)}`}
                 origin={props.origin}
                 transport={transport}
                 versionId={String(item.version.versionId)}
@@ -146,7 +146,7 @@ export function ThreadInlineCanvases(props: {
                 )}
                 expectedSequence={item.sequence}
                 inline
-                key={String(block.blockId)}
+                key={`${String(block.blockId)}:${String(item.version.versionId)}`}
                 onAnswersSaved={(savedAnswers, nextSequence) =>
                   setItems((current) =>
                     current.map((candidate) =>

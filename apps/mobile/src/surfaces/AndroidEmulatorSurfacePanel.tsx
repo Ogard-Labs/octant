@@ -42,6 +42,7 @@ import {
   MAX_SIMULATOR_TEXT_LENGTH,
   simulatorGestureFrom,
   simulatorInputAccess,
+  type SimulatorGesture,
   type TouchSample,
 } from "./simulatorSurfacePresentation";
 
@@ -101,6 +102,29 @@ export function withAndroidRequestApproval(
 }
 
 /**
+ * Maps a resolved touch gesture into the exact Android emulator contract
+ * payload (`point` + `toPoint` for swipes, `point` for taps).
+ */
+export function androidActionPayloadFromGesture(gesture: SimulatorGesture):
+  | { readonly kind: "tap"; readonly point: { readonly x: number; readonly y: number } }
+  | {
+      readonly kind: "swipe";
+      readonly point: { readonly x: number; readonly y: number };
+      readonly toPoint: { readonly x: number; readonly y: number };
+      readonly durationMs: number;
+    } {
+  if (gesture.kind === "tap") {
+    return { kind: "tap", point: gesture.point };
+  }
+  return {
+    kind: "swipe",
+    point: gesture.from,
+    toPoint: gesture.to,
+    durationMs: gesture.durationMs,
+  };
+}
+
+/**
  * A Code thread's Android emulator on the phone: discovers booted emulators,
  * streams the live screen on `colors.instrumentWell`, and sends taps, swipes,
  * typing, Rotate, Home, and Back under the thread's access posture.
@@ -132,8 +156,11 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
   const [rotatedLandscape, setRotatedLandscape] = useState(false);
+  const [grantClockTick, setGrantClockTick] = useState(0);
   const touchStart = useRef<TouchSample | undefined>(undefined);
   const lastTouch = useRef<TouchSample | undefined>(undefined);
+  const snapshotGenRef = useRef(0);
+  const snapshotAbortRef = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -142,20 +169,41 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     return () => subscription.remove();
   }, []);
 
+  // Sequenced & abortable snapshot read so an older background poll can never
+  // overwrite a newer post-approval snapshot.
   const readSnapshot = useCallback(
-    async (signal?: AbortSignal) => {
-      const next = await client.snapshot(
-        {
-          kind: "android-snapshot-request",
-          authority,
-          threadId: thread.id,
-          checkoutId: thread.checkoutId,
-        },
-        signal,
-      );
-      if (signal?.aborted) return undefined;
-      setSnapshot((previous) => (samePolledValue(previous, next) ? previous : next));
-      return next;
+    async (outerSignal?: AbortSignal) => {
+      snapshotAbortRef.current?.abort();
+      const mine = ++snapshotGenRef.current;
+      const controller = new AbortController();
+      snapshotAbortRef.current = controller;
+      const onOuterAbort = () => controller.abort();
+      if (outerSignal !== undefined) {
+        if (outerSignal.aborted) {
+          controller.abort();
+          return undefined;
+        }
+        outerSignal.addEventListener("abort", onOuterAbort, { once: true });
+      }
+      try {
+        const next = await client.snapshot(
+          {
+            kind: "android-snapshot-request",
+            authority,
+            threadId: thread.id,
+            checkoutId: thread.checkoutId,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted || snapshotGenRef.current !== mine) return undefined;
+        setSnapshot((previous) => (samePolledValue(previous, next) ? previous : next));
+        return next;
+      } finally {
+        outerSignal?.removeEventListener("abort", onOuterAbort);
+        if (snapshotAbortRef.current === controller) {
+          snapshotAbortRef.current = undefined;
+        }
+      }
     },
     [authority, client, thread.checkoutId, thread.id],
   );
@@ -170,21 +218,12 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           threadId: thread.id,
           checkoutId: thread.checkoutId,
         });
-        const [discovery, runtime] = await Promise.all([
+        const [discovery] = await Promise.all([
           client.discover(discoveryRequest, signal),
-          client.snapshot(
-            {
-              kind: "android-snapshot-request",
-              authority,
-              threadId: thread.id,
-              checkoutId: thread.checkoutId,
-            },
-            signal,
-          ),
+          readSnapshot(signal),
         ]);
         if (signal?.aborted) return;
         setSetup({ status: "ready", emulators: discovery.emulators });
-        setSnapshot((previous) => (samePolledValue(previous, runtime) ? previous : runtime));
       } catch (cause) {
         if (signal?.aborted) return;
         setSetup({
@@ -196,13 +235,16 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
         });
       }
     },
-    [authority, client, thread.checkoutId, thread.id],
+    [authority, client, readSnapshot, thread.checkoutId, thread.id],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      snapshotAbortRef.current?.abort();
+    };
   }, [refresh]);
 
   // Guarded non-overlapping snapshot polling with cancellation on unmount/hide.
@@ -210,16 +252,12 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     if (appHidden || setup.status !== "ready") return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let inFlight: AbortController | undefined;
     const poll = async () => {
       if (disposed) return;
-      inFlight = new AbortController();
       try {
-        await readSnapshot(inFlight.signal);
+        await readSnapshot();
       } catch {
         // Keep last snapshot; next scheduled poll retries.
-      } finally {
-        inFlight = undefined;
       }
       if (!disposed) {
         timer = setTimeout(() => void poll(), SNAPSHOT_POLL_MS);
@@ -229,7 +267,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     return () => {
       disposed = true;
       if (timer !== undefined) clearTimeout(timer);
-      inFlight?.abort();
+      snapshotAbortRef.current?.abort();
     };
   }, [appHidden, readSnapshot, setup.status]);
 
@@ -315,10 +353,31 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     };
   }, [appHidden, authority, client, shownId, streamAttempt, thread.checkoutId, thread.id]);
 
-  const inputGrantLive = useMemo(
-    () => (shownId === undefined ? false : androidInputGrantIsLive(snapshot, shownId, Date.now())),
-    [shownId, snapshot],
-  );
+  // Re-evaluate grant expiry right when the active grant expires even if
+  // later snapshot polls fail and keep the same snapshot object identity.
+  const activeGrantExpiryMs = useMemo(() => {
+    if (shownId === undefined) return undefined;
+    const now = Date.now();
+    let latest: number | undefined;
+    for (const grant of snapshot?.inputGrants ?? []) {
+      if (String(grant.emulatorId) !== shownId) continue;
+      const ms = Date.parse(grant.expiresAt);
+      if (Number.isFinite(ms) && ms > now && (latest === undefined || ms > latest)) {
+        latest = ms;
+      }
+    }
+    return latest;
+  }, [grantClockTick, shownId, snapshot]);
+
+  useEffect(() => {
+    if (activeGrantExpiryMs === undefined) return;
+    const delay = Math.max(0, activeGrantExpiryMs - Date.now()) + 25;
+    const timer = setTimeout(() => setGrantClockTick((tick) => tick + 1), delay);
+    return () => clearTimeout(timer);
+  }, [activeGrantExpiryMs]);
+
+  const inputGrantLive =
+    shownId === undefined ? false : androidInputGrantIsLive(snapshot, shownId, Date.now());
 
   const access = simulatorInputAccess({
     executionPolicy: thread.executionPolicy,
@@ -353,7 +412,8 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       const isInputAction = isAndroidEmulatorInputKind(payload.kind);
 
       if (isInputAction) {
-        if (needsApproval && !inputGrantLive) {
+        const grantLiveNow = androidInputGrantIsLive(snapshot, shownId, Date.now());
+        if (needsApproval && !grantLiveNow) {
           if (requestApproval === undefined) {
             setNotice("Approve emulator input on the computer first.");
             return;
@@ -432,16 +492,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     if (start === undefined) return;
     const gesture = simulatorGestureFrom(start, end, frameBox, live.screen);
     if (gesture === undefined) return;
-    if (gesture.kind === "tap") {
-      void runAction({ kind: "tap", point: gesture.point });
-    } else if (gesture.kind === "swipe") {
-      void runAction({
-        kind: "swipe",
-        point: gesture.from,
-        toPoint: gesture.to,
-        durationMs: gesture.durationMs,
-      });
-    }
+    void runAction(androidActionPayloadFromGesture(gesture));
   };
 
   const styles = useMemo(

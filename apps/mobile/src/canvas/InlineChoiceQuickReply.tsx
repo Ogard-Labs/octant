@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   loadMobileCanvasChoiceAnswers,
@@ -39,18 +39,27 @@ export function InlineChoiceQuickReply(props: {
   const { colors } = useTheme();
   const { block, canMutate, canvasId, existingAnswers, transport } = props;
   const compact = props.inline === true && isCompactInlineChoice(block);
+  const initialSelections = (answers: ReadonlyArray<CanvasChoiceAnswer> | undefined) => {
+    const initial: Record<string, ReadonlyArray<string>> = {};
+    for (const entry of answers ?? []) {
+      initial[entry.questionId] = entry.selectedOptionIds;
+    }
+    return initial;
+  };
+  const initialNote = (answers: ReadonlyArray<CanvasChoiceAnswer> | undefined) =>
+    answers?.find((entry) => entry.note !== undefined)?.note ?? "";
   const [selections, setSelections] = useState<Readonly<Record<string, ReadonlyArray<string>>>>(
-    () => {
-      const initial: Record<string, ReadonlyArray<string>> = {};
-      for (const entry of existingAnswers ?? []) {
-        initial[entry.questionId] = entry.selectedOptionIds;
-      }
-      return initial;
-    },
+    () => initialSelections(existingAnswers),
   );
-  const [note, setNote] = useState(
-    () => existingAnswers?.find((entry) => entry.note !== undefined)?.note ?? "",
-  );
+  const [note, setNote] = useState(() => initialNote(existingAnswers));
+  const syncKey = `${canvasId}:${String(block.blockId)}:${String(props.expectedSequence)}`;
+  const lastSyncKeyRef = useRef(syncKey);
+  useEffect(() => {
+    if (lastSyncKeyRef.current === syncKey) return;
+    lastSyncKeyRef.current = syncKey;
+    setSelections(initialSelections(existingAnswers));
+    setNote(initialNote(existingAnswers));
+  }, [existingAnswers, syncKey]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
 

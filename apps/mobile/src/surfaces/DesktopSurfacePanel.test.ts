@@ -5,7 +5,7 @@ import { Alert } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
-import { DesktopSurfacePanel } from "./DesktopSurfacePanel";
+import { desktopPointFromStageTap, DesktopSurfacePanel } from "./DesktopSurfacePanel";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -187,5 +187,29 @@ describe("DesktopSurfacePanel", () => {
     expect(container.querySelector('[data-testid="mobile-desktop-start"]')).toBeNull();
     expect(container.querySelector('[data-testid="mobile-desktop-release"]')).toBeNull();
     expect(container.querySelector('[data-testid="mobile-desktop-text-input"]')).toBeNull();
+  });
+
+  it("maps taps through the contained image rectangle and ignores letterbox bars", () => {
+    // 1280x800 frame (1.6 aspect) inside a wide 800x300 stage -> drawn image is 480x300 centered (left=160..640).
+    const stage = { width: 800, height: 300 };
+    const frame = { width: 1280, height: 800 };
+
+    // Left and right letterbox bars produce no pointer event.
+    expect(desktopPointFromStageTap({ x: 80, y: 150 }, stage, frame)).toBeUndefined();
+    expect(desktopPointFromStageTap({ x: 720, y: 150 }, stage, frame)).toBeUndefined();
+
+    // Top-left corner, center, and bottom-right corner of the displayed image map accurately.
+    expect(desktopPointFromStageTap({ x: 160, y: 0 }, stage, frame)).toEqual({ x: 0, y: 0 });
+    expect(desktopPointFromStageTap({ x: 400, y: 150 }, stage, frame)).toEqual({ x: 640, y: 400 });
+    expect(desktopPointFromStageTap({ x: 640, y: 300 }, stage, frame)).toEqual({ x: 1280, y: 800 });
+
+    // Tall 400x500 stage -> drawn image is 400x250 centered vertically (top=125..375).
+    const tallStage = { width: 400, height: 500 };
+    expect(desktopPointFromStageTap({ x: 200, y: 40 }, tallStage, frame)).toBeUndefined();
+    expect(desktopPointFromStageTap({ x: 200, y: 460 }, tallStage, frame)).toBeUndefined();
+    expect(desktopPointFromStageTap({ x: 200, y: 250 }, tallStage, frame)).toEqual({
+      x: 640,
+      y: 400,
+    });
   });
 });

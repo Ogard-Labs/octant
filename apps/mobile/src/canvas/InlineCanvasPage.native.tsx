@@ -7,6 +7,7 @@ import {
   INLINE_CANVAS_MAX_HEIGHT,
   INLINE_CANVAS_MIN_HEIGHT,
   inlineCanvasAllowsLoad,
+  inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   readInlineCanvasHeightMessage,
   type InlineCanvasPageProps,
@@ -17,8 +18,9 @@ export { resolveInlineCanvasPageUrl, type InlineCanvasPageProps } from "./inline
 /**
  * Sandboxed WebView loading one single-use `/api/canvas/design-page?ticket=...`
  * page from the paired computer inside an `<iframe sandbox="allow-scripts">`
- * hosted by a local `about:blank` shell so the request carries
- * `Sec-Fetch-Dest: iframe` and keeps desktop/web's opaque-origin sandbox.
+ * hosted by a local shell whose `baseUrl` is the paired host's origin, so the
+ * frame request carries `Sec-Fetch-Dest: iframe` and `Sec-Fetch-Site: same-origin`
+ * while the untrusted design stays in a strict opaque origin.
  */
 export function InlineCanvasPage(props: InlineCanvasPageProps) {
   const { colors } = useTheme();
@@ -32,6 +34,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
     () => inlineCanvasHostShellHtml(props.src, props.title),
     [props.src, props.title],
   );
+  const baseUrl = useMemo(() => inlineCanvasHostBaseUrl(props.src), [props.src]);
   const style = useMemo(
     () =>
       StyleSheet.create({
@@ -77,7 +80,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       originWhitelist={["*"]}
       setSupportMultipleWindows={false}
       sharedCookiesEnabled={false}
-      source={{ html: shellHtml, baseUrl: "about:blank" }}
+      source={{ html: shellHtml, baseUrl }}
       style={style}
       testID={props.testID}
       thirdPartyCookiesEnabled={false}

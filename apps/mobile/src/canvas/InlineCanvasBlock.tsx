@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { runMobileCanvasDesign, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
@@ -39,29 +39,40 @@ export function InlineCanvasBlock(props: {
   const { colors, scheme } = useTheme();
   const [state, setState] = useState<VisualState>({ kind: "idle" });
   const { transport, origin, canvasId, versionId, block, autoLoad } = props;
+  const loadGenRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | undefined>(undefined);
 
   const load = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const gen = ++loadGenRef.current;
     if (origin === undefined) {
       setState({ kind: "unavailable", reason: "Connect to this computer to view this visual." });
       return;
     }
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setState({ kind: "loading" });
     try {
-      const outcome = await runMobileCanvasDesign(transport, {
-        canvasId: decodeCanvasId(canvasId),
-        versionId: decodeCanvasVersionId(versionId),
-        blockId: decodeCanvasBlockId(String(block.blockId)),
-        frameTheme: {
-          scheme,
-          tokens: [
-            ["--oct-bg", colors.surface],
-            ["--oct-fg", colors.textPrimary],
-            ["--oct-muted", colors.textSecondary],
-            ["--oct-accent", colors.accent],
-            ["--oct-border", colors.hairlineStrong],
-          ],
+      const outcome = await runMobileCanvasDesign(
+        transport,
+        {
+          canvasId: decodeCanvasId(canvasId),
+          versionId: decodeCanvasVersionId(versionId),
+          blockId: decodeCanvasBlockId(String(block.blockId)),
+          frameTheme: {
+            scheme,
+            tokens: [
+              ["--oct-bg", colors.surface],
+              ["--oct-fg", colors.textPrimary],
+              ["--oct-muted", colors.textSecondary],
+              ["--oct-accent", colors.accent],
+              ["--oct-border", colors.hairlineStrong],
+            ],
+          },
         },
-      });
+        controller.signal,
+      );
+      if (controller.signal.aborted || loadGenRef.current !== gen) return;
       if (outcome.kind === "ready") {
         const src = resolveInlineCanvasPageUrl(origin, outcome.page);
         if (src === undefined) {
@@ -79,6 +90,7 @@ export function InlineCanvasBlock(props: {
             : outcome.reason,
       });
     } catch {
+      if (controller.signal.aborted || loadGenRef.current !== gen) return;
       setState({ kind: "unavailable", reason: "Could not load this visual from the computer." });
     }
   }, [
@@ -97,6 +109,10 @@ export function InlineCanvasBlock(props: {
 
   useEffect(() => {
     if (autoLoad === true) void load();
+    return () => {
+      loadGenRef.current += 1;
+      loadAbortRef.current?.abort();
+    };
   }, [autoLoad, load]);
 
   return (

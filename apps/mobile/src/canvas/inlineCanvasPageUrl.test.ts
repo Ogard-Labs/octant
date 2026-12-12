@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import {
   INLINE_CANVAS_MAX_HEIGHT,
   INLINE_CANVAS_MIN_HEIGHT,
   inlineCanvasAllowsLoad,
+  inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   readInlineCanvasHeightMessage,
   resolveInlineCanvasPageUrl,
@@ -14,6 +16,11 @@ const PAGE = `/api/canvas/design-page?ticket=${TICKET}`;
 const SRC = `https://mac.tail1.ts.net${PAGE}`;
 
 describe("inline canvas native WebView rules", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    delete (window as unknown as Record<string, unknown>).ReactNativeWebView;
+  });
+
   it("accepts only single-use design-page URLs on the paired host origin", () => {
     expect(resolveInlineCanvasPageUrl("https://mac.tail1.ts.net/", PAGE)).toBe(SRC);
     expect(
@@ -29,19 +36,71 @@ describe("inline canvas native WebView rules", () => {
     expect(resolveInlineCanvasPageUrl("javascript:alert(1)", PAGE)).toBeUndefined();
   });
 
-  it("wraps the ticketed design page in a sandboxed iframe shell that relays height messages", () => {
+  it("derives the same-origin baseUrl for the local WebView shell so iframe requests stay same-origin", () => {
+    expect(inlineCanvasHostBaseUrl(SRC)).toBe("https://mac.tail1.ts.net/");
+    expect(inlineCanvasHostBaseUrl("not-a-url")).toBe("about:blank");
+  });
+
+  it("wraps the ticketed design page in a sandboxed iframe shell that relays real bridge size messages", () => {
     const html = inlineCanvasHostShellHtml(SRC, 'Revenue "Q4" <draft>');
     expect(html).toContain('sandbox="allow-scripts"');
     expect(html).not.toContain("allow-same-origin");
     expect(html).toContain(`src="${SRC}"`);
     expect(html).toContain('title="Revenue &quot;Q4&quot; &lt;draft&gt;"');
     expect(html).toContain(JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL));
+
+    // Execute the shell script directly in jsdom and send the real `type: "size"`
+    // payload emitted by `canvasDesignPage.ts`.
+    const posted: string[] = [];
+    (window as unknown as Record<string, unknown>).ReactNativeWebView = {
+      postMessage: vi.fn((payload: string) => {
+        posted.push(payload);
+      }),
+    };
+    const frame = document.createElement("iframe");
+    frame.id = "octant-frame";
+    document.body.append(frame);
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch?.[1]).toBeDefined();
+    new Function(scriptMatch![1]!)();
+
+    // Real bridge payload from `canvasDesignPage.ts`: `{ channel, type: "size", height }`.
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 412 },
+      }),
+    );
+    // Wrong type or wrong source must be ignored.
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "heartbeat", height: 999 },
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 500 },
+      }),
+    );
+
+    expect(posted).toEqual([JSON.stringify({ height: 412 })]);
   });
 
-  it("restricts top-frame loads to the local shell and subframe loads to the exact ticket URL", () => {
+  it("restricts top-frame loads to the local shell origin and subframe loads to the exact ticket URL", () => {
+    expect(
+      inlineCanvasAllowsLoad(SRC, { url: "https://mac.tail1.ts.net/", isTopFrame: true }),
+    ).toBe(true);
+    expect(inlineCanvasAllowsLoad(SRC, { url: "https://mac.tail1.ts.net", isTopFrame: true })).toBe(
+      true,
+    );
     expect(inlineCanvasAllowsLoad(SRC, { url: "about:blank", isTopFrame: true })).toBe(true);
     expect(inlineCanvasAllowsLoad(SRC, { url: "about:srcdoc", isTopFrame: true })).toBe(true);
     expect(inlineCanvasAllowsLoad(SRC, { url: SRC, isTopFrame: true })).toBe(false);
+    expect(
+      inlineCanvasAllowsLoad(SRC, { url: "https://mac.tail1.ts.net/other", isTopFrame: true }),
+    ).toBe(false);
     expect(inlineCanvasAllowsLoad(SRC, { url: "https://evil.example", isTopFrame: true })).toBe(
       false,
     );
