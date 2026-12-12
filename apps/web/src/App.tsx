@@ -7072,11 +7072,19 @@ function LaunchedShell(
     openReviewForThread(String(thread.threadId));
   }
 
-  function openProjectPullRequestChat(detail: CodeProjectPullRequestDetailObserved): void {
+  function openProjectPullRequestChat(
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ): void {
     const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
-    const prompt = [`Help me understand pull request #${detail.number}: ${title}`, detail.url].join(
-      "\n",
-    );
+    const trimmed = question?.trim() ?? "";
+    const prompt = [
+      trimmed.length > 0 ? trimmed : `Help me understand pull request #${detail.number}: ${title}`,
+      trimmed.length > 0 ? `Pull request #${detail.number}: ${title}` : undefined,
+      detail.url,
+    ]
+      .filter((line): line is string => line !== undefined && line.length > 0)
+      .join("\n");
     void afterDraftKept(resetNewTaskDraft("chat"), () => {
       closeWorkspaceReaders();
       setDraftError(undefined);

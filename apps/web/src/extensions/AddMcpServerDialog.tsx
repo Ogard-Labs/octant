@@ -359,7 +359,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
         </OctantAlert>
       )}
       <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Cancel
         </OctantButton>
         <OctantButton
@@ -367,7 +367,6 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
           onClick={() => {
             installOnly.current = true;
           }}
-          size="sm"
           type="submit"
           variant="outline"
         >
@@ -378,7 +377,6 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
           onClick={() => {
             installOnly.current = false;
           }}
-          size="sm"
           type="submit"
         >
           {submitting ? "Adding…" : "Add server"}

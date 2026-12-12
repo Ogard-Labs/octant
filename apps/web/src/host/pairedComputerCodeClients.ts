@@ -15,6 +15,11 @@ import {
   type ThreadVideoResults,
 } from "@octant/client-runtime/video-generation-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
+import {
+  createCommandCredentialsClient,
+  type CommandCredentialsClient,
+} from "@octant/client-runtime/command-credentials-client";
 
 export interface PairedComputerCodeClients {
   readonly desktop: DesktopPaneClient;
@@ -30,6 +35,8 @@ export interface PairedComputerCodeClients {
    * used, so a first load carries none.
    */
   readonly threadSecrets: PairedThreadSecretsPort;
+  readonly credentialRequests: PairedCredentialRequestsPort;
+  readonly commandCredentials: CommandCredentialsClient;
 }
 
 // The remote session owns the destination, so the base URL only shapes the
@@ -60,5 +67,7 @@ export function createPairedComputerCodeClients(
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),
     threadSecrets: port,
+    credentialRequests: port,
+    commandCredentials: createCommandCredentialsClient(port),
   };
 }

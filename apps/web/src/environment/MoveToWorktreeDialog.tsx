@@ -89,14 +89,14 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
         </p>
       )}
       <div className="project-dialog__actions">
+        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+          {moved === undefined ? "Cancel" : "Close"}
+        </OctantButton>
         {moved === undefined ? (
           <OctantButton disabled={busy} onClick={() => void move()} type="button" variant="solid">
             Move
           </OctantButton>
         ) : null}
-        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
-          {moved === undefined ? "Cancel" : "Close"}
-        </OctantButton>
       </div>
     </OctantDialog>
   );

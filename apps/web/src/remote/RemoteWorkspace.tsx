@@ -25,6 +25,7 @@ import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import {
+  RemoteCodePullRequest,
   RemoteCodeReview,
   RemoteCodeSimulator,
   RemotePortForwardsPanel,
@@ -39,6 +40,10 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
+import {
+  ServerCodeProjectsContext,
+  useServerCodeProjectsSource,
+} from "../projects/serverProjectEntries";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -278,6 +283,14 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       props.mode,
     ],
   );
+  const serverProjectsClient = useMemo(() => {
+    if (props.actsAsHostPerson !== true || props.clients.serverProjects === undefined) {
+      return undefined;
+    }
+    if (props.connected && props.readOnly !== true) return props.clients.serverProjects;
+    return { read: props.clients.serverProjects.read };
+  }, [props.actsAsHostPerson, props.clients.serverProjects, props.connected, props.readOnly]);
+  const serverCodeProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
   const [canvas, setCanvas] = useState<{
     readonly card: CanvasThreadReferenceCard;
     readonly client: RemoteProductClients["canvas"];
@@ -356,7 +369,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       break;
   }
   return (
-    <>
+    <ServerCodeProjectsContext.Provider value={serverCodeProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
         <HostProviderAccountsContext value={providerController.instances}>
           {surface}
@@ -379,9 +392,6 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           projectBrowserClient={props.clients.projectBrowser}
           projectClient={props.clients.project}
           projectTerminalClient={props.clients.projectTerminal}
-          {...(props.clients.serverProjects === undefined
-            ? {}
-            : { serverProjectsClient: props.clients.serverProjects })}
         />
       ) : null}
       <OctantDialogPresence>
@@ -406,7 +416,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           </OctantDialog>
         )}
       </OctantDialogPresence>
-    </>
+    </ServerCodeProjectsContext.Provider>
   );
 }
 
@@ -537,6 +547,9 @@ function RemoteChatSurface(
               {...(props.clients.browserAutomation === undefined
                 ? {}
                 : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(props.actsAsHostPerson && props.readOnly !== true
+                ? { memoryProposalClient: props.clients.project }
+                : {})}
               narrow
               readOnly={props.readOnly === true}
               onOpenCanvas={props.onOpenCanvas}
@@ -669,6 +682,9 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
                 pairedThreadSecrets={
                   props.actsAsHostPerson ? props.clients.threadSecrets : undefined
                 }
+                {...(props.actsAsHostPerson && props.readOnly !== true
+                  ? { memoryProposalClient: props.clients.project }
+                  : {})}
                 providerGroups={props.providerGroups}
                 {...(props.extensionClient === undefined
                   ? {}
@@ -757,6 +773,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly threadSecrets?: RemoteProductClients["threadSecrets"];
+    readonly credentialRequests?: RemoteProductClients["credentialRequests"];
+    readonly commandCredentials?: RemoteProductClients["commandCredentials"];
     readonly externalContent?: RemoteProductClients["externalContent"];
     readonly externalContentHostPerson?: RemoteProductClients["externalContentHostPerson"];
   };
@@ -1080,6 +1098,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 [
                   ["files", "Files", listingClient !== undefined],
                   ["review", "Review", true],
+                  ["pull-request", "Pull request", !threadReadOnly],
                   [
                     "simulator",
                     "Simulator",
@@ -1138,6 +1157,19 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 : { extensionClient: props.extensionClient })}
               pairedDevice
               pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
+              pairedCredentialRequests={
+                props.actsAsHostPerson && !threadReadOnly
+                  ? props.clients.credentialRequests
+                  : undefined
+              }
+              commandCredentialsClient={
+                props.actsAsHostPerson && !threadReadOnly
+                  ? props.clients.commandCredentials
+                  : undefined
+              }
+              {...(props.actsAsHostPerson && !threadReadOnly
+                ? { memoryProposalClient: props.clients.project }
+                : {})}
               {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
               {...(listingClient === undefined
                 ? {}
@@ -1173,6 +1205,21 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   key={activeThread.id}
                   {...(listingClient === undefined ? {} : { listingClient })}
                   {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}
+                  {...(deviceApprovals.operation === undefined
+                    ? {}
+                    : { requestApproval: deviceApprovals.operation })}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "pull-request" && !threadReadOnly && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Pull request">
+                {deviceApprovals.prompt}
+                <RemoteCodePullRequest
+                  controller={controller}
+                  key={activeThread.id}
+                  {...(browserClient === undefined
+                    ? {}
+                    : { browserAutomationClient: browserClient })}
                   {...(deviceApprovals.operation === undefined
                     ? {}
                     : { requestApproval: deviceApprovals.operation })}

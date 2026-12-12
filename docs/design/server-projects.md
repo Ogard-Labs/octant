@@ -1125,15 +1125,17 @@ service stays out of scope
   is refused before it launches, and every call, terminal and preview stream
   to its server is refused before ssh starts, with "This machine is suspended;
   resume it first in Settings › Permissions › Servers." instead of failing as
-  an unreachable server. Opening that server Project (a new draft or an
-  existing Code or Work thread) at a local window or a person-paired device
-  sends `wake-cloud-machine-for-project` once per observed suspension, shows a
-  live waking notice above the composer (with Check status while the provider
-  finishes resuming, or Try again on refusal), and refreshes the catalog once
-  awake; concurrent opens of the same Project share one provider call, and
-  agents, routines, and restricted devices are refused `needs-person`. The
-  Project's row in Settings › Permissions › Servers also says so and offers
-  Resume there.
+  an unreachable server. Opening that server Project (a new draft, an existing
+  Code or Work thread, a thread's Terminal/Git/Files/Tests tab, or Project
+  tools) at a local window or a person-paired device sends
+  `wake-cloud-machine-for-project` once per observed suspension, shows a live
+  waking notice inline (above the composer, inside the tab, or in Project
+  tools, with Check status while the provider finishes resuming, or Try again
+  on refusal), and refreshes the catalog and active surface once awake;
+  concurrent opens of the same Project (and an in-flight Settings resume)
+  share one provider call, and agents, routines, and restricted or read-only
+  devices are refused `needs-person`. The Project's row in Settings ›
+  Permissions › Servers also says so and offers Resume there.
 - **Reported cost only.** A target may report the provider's own hourly
   cost (`costPerHour`: the amount as the provider wrote it, an ISO 4217
   currency, and the provider record it came from), with creation or any

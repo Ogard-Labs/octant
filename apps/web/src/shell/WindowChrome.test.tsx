@@ -638,9 +638,9 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    expect(cssRule(".project-dialog")).toContain("width: min(100%, 380px)");
+    expect(cssRule(".project-dialog")).toContain("--octant-dialog-width: 380px");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
-    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-base)");
+    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-lg)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {

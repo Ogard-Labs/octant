@@ -1,6 +1,8 @@
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import { decodeBrowserThreadId, decodeWorkspaceTab, type ProjectId } from "@octant/contracts";
+import type { CodeOperationResult, CodePullRequestReview } from "@octant/contracts/code-operations";
+import { decidesCodeEffectsByApproval } from "@octant/domain";
 import {
   lazy,
   Suspense,
@@ -8,12 +10,18 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
 import type { CodeController } from "../code/useCodeController";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import { CodeRepositoryPicker } from "../code/CodeRepositoryPicker";
+import {
+  defaultGitCheckoutId,
+  reachableGitRepositoriesForThread,
+} from "../code/threadRepositories";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
 import type {
@@ -31,6 +39,9 @@ import type { DeviceApprovals } from "./deviceApprovals";
 const AppleWorkbenchSurface = lazy(() =>
   import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
 );
+const CodePullRequestPane = lazy(() =>
+  import("../code/CodePullRequestPane").then((module) => ({ default: module.CodePullRequestPane })),
+);
 const DockReviewTool = lazy(() =>
   import("../shell/DockReviewTool").then((module) => ({ default: module.DockReviewTool })),
 );
@@ -39,7 +50,13 @@ const BrowserWorkspace = lazy(() =>
 );
 
 /** The tools a thread opens beside its conversation in a paired browser. */
-export type RemoteThreadTool = "files" | "review" | "simulator" | "browser" | "ports";
+export type RemoteThreadTool =
+  | "files"
+  | "review"
+  | "pull-request"
+  | "simulator"
+  | "browser"
+  | "ports";
 
 export interface RemoteThreadPortForwards {
   readonly open: (
@@ -155,6 +172,211 @@ export function RemoteCodeReview(props: {
         {...(props.listingClient === undefined ? {} : { watchClient: props.listingClient })}
       />
     </Suspense>
+  );
+}
+
+type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
+
+/**
+ * A Code thread's Pull request form and review over the device session. A
+ * device the host's own person paired at Full also reads and attaches the
+ * thread's Browser proof; every other device is offered no proof option and
+ * is refused proof reads by the host.
+ */
+export function RemoteCodePullRequest(props: {
+  readonly controller: CodeController;
+  readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly requestApproval?: DeviceApprovals["operation"];
+}) {
+  const activeView = props.controller.activeView;
+  const client = props.controller.client;
+  const repositories = useMemo(
+    () => (activeView === undefined ? [] : reachableGitRepositoriesForThread(activeView)),
+    [activeView],
+  );
+  const defaultCheckout = activeView === undefined ? undefined : defaultGitCheckoutId(activeView);
+  const [selectedCheckoutId, setSelectedCheckoutId] = useState(defaultCheckout);
+  useEffect(() => {
+    setSelectedCheckoutId(defaultCheckout);
+  }, [activeView?.thread.id, defaultCheckout]);
+  const effectiveCheckoutId =
+    defaultCheckout === undefined
+      ? undefined
+      : repositories.length === 0 ||
+          repositories.some((repo) => String(repo.checkoutId) === String(selectedCheckoutId))
+        ? (selectedCheckoutId ?? defaultCheckout)
+        : defaultCheckout;
+  const threadId = activeView?.thread.id;
+  // Key scope by thread and checkout IDs so unrelated activeView refreshes
+  // (such as a thread rename) do not unmount the PR form and wipe drafts.
+  const effectiveScope = useMemo(
+    () =>
+      threadId === undefined || effectiveCheckoutId === undefined
+        ? undefined
+        : { threadId, checkoutId: effectiveCheckoutId },
+    [threadId, effectiveCheckoutId],
+  );
+  const [review, setReview] = useState<CodePullRequestReview>();
+  const [failure, setFailure] = useState<string>();
+  const reviewRequestRef = useRef(0);
+  const observe = useCallback(async () => {
+    if (effectiveScope === undefined) return;
+    const requestId = (reviewRequestRef.current += 1);
+    setFailure(undefined);
+    try {
+      const result = await client.executeOperation({
+        kind: "observe-pull-request",
+        operationId: crypto.randomUUID() as never,
+        maxDiffBytes: 1024 * 1024,
+        ...effectiveScope,
+      });
+      if (reviewRequestRef.current !== requestId) return;
+      if (result.kind === "pull-request-review") setReview(result);
+      else if (result.kind === "operation-failed") setFailure(result.failure.message);
+      else setFailure("The pull request could not be read.");
+    } catch {
+      if (reviewRequestRef.current !== requestId) return;
+      setFailure("The pull request is unavailable. Reconnect and retry.");
+    }
+  }, [client, effectiveScope]);
+
+  useEffect(() => {
+    setReview(undefined);
+    void observe();
+    return () => {
+      reviewRequestRef.current += 1;
+    };
+  }, [observe]);
+
+  const [gitObservation, setGitObservation] = useState<GitObservation>();
+  const gitRequestRef = useRef(0);
+  const observeGit = useCallback(async () => {
+    if (effectiveScope === undefined) return;
+    const requestId = (gitRequestRef.current += 1);
+    try {
+      const result = await client.executeOperation({
+        kind: "observe-git",
+        operationId: crypto.randomUUID() as never,
+        gitOperationId: crypto.randomUUID() as never,
+        maxDiffBytes: 1,
+        ...effectiveScope,
+      });
+      if (gitRequestRef.current !== requestId) return;
+      setGitObservation(result.kind === "git-observed" ? result : undefined);
+    } catch {
+      if (gitRequestRef.current === requestId) setGitObservation(undefined);
+    }
+  }, [client, effectiveScope]);
+  const createsPullRequest = review !== undefined && review.state !== "observed";
+  useEffect(() => {
+    setGitObservation(undefined);
+    if (createsPullRequest) void observeGit();
+    return () => {
+      gitRequestRef.current += 1;
+    };
+  }, [observeGit, createsPullRequest]);
+
+  if (activeView === undefined || effectiveScope === undefined) {
+    return <OctantEmpty state="loading" title="Loading pull request" />;
+  }
+  const picker =
+    repositories.length > 1 ? (
+      <CodeRepositoryPicker
+        label="Repository"
+        onSelect={setSelectedCheckoutId}
+        repositories={repositories}
+        selectedCheckoutId={effectiveScope.checkoutId}
+      />
+    ) : null;
+  if (failure !== undefined) {
+    return (
+      <>
+        {picker}
+        <OctantEmpty
+          action={{ label: "Retry", onClick: () => void observe() }}
+          message={failure}
+          role="alert"
+          state="warning"
+          title="Pull request unavailable"
+        />
+      </>
+    );
+  }
+  if (review === undefined) {
+    return (
+      <>
+        {picker}
+        <p role="status">Loading linked pull request…</p>
+      </>
+    );
+  }
+  const policy = activeView.thread.executionPolicy;
+  if (policy === undefined) {
+    return (
+      <OctantEmpty
+        message="This thread's execution policy is not available yet."
+        state="warning"
+        title="Pull request is unavailable"
+      />
+    );
+  }
+  if (
+    review.state !== "observed" &&
+    decidesCodeEffectsByApproval(policy) &&
+    props.requestApproval === undefined
+  ) {
+    return (
+      <OctantEmpty
+        message="Opening a pull request on this thread requires confirmation from a device that can approve actions."
+        state="warning"
+        title="Pull request requires approval"
+      />
+    );
+  }
+  return (
+    <>
+      {picker}
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading pull request" />}>
+        <CodePullRequestPane
+          key={String(effectiveScope.checkoutId)}
+          client={client}
+          createOperationId={() => crypto.randomUUID() as never}
+          executionPolicy={policy}
+          {...(props.browserAutomationClient === undefined
+            ? {}
+            : {
+                browserProof: {
+                  client: props.browserAutomationClient,
+                  threadId: decodeBrowserThreadId(String(effectiveScope.threadId)),
+                },
+              })}
+          review={review}
+          {...(props.requestApproval === undefined
+            ? {}
+            : { requestApproval: props.requestApproval })}
+          {...(gitObservation === undefined
+            ? {}
+            : {
+                git: {
+                  observation: gitObservation,
+                  deliveryBranch: activeView.thread.deliveryTarget.branchIntent,
+                  baseBranch: activeView.thread.deliveryTarget.proposedBaseBranch,
+                  remote: activeView.thread.deliveryTarget.remoteName,
+                  createGitOperationId: () => crypto.randomUUID() as never,
+                  refresh: observeGit,
+                  ...(props.requestApproval === undefined
+                    ? {}
+                    : { requestApproval: props.requestApproval }),
+                },
+              })}
+          onRefresh={() => {
+            void observe();
+            if (createsPullRequest) void observeGit();
+          }}
+          scope={effectiveScope}
+        />
+      </Suspense>
+    </>
   );
 }
 

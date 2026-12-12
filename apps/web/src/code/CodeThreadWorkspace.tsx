@@ -196,6 +196,8 @@ import type { HostId } from "@octant/contracts/host";
 import type { AutomationClient, CodeClient, ThreadMentionClient } from "@octant/client-runtime";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
+import type { CommandCredentialsClient } from "@octant/client-runtime/command-credentials-client";
 import { isImageAttachment, useCodeAttachments } from "./useCodeAttachments";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
@@ -472,6 +474,10 @@ export interface CodeThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** The session's port for one-use credential cards on a paired host. */
+  readonly pairedCredentialRequests?: PairedCredentialRequestsPort | undefined;
+  /** Client for saved-command credential runs; absent falls back to `serverUrl` + `windowCapability`. */
+  readonly commandCredentialsClient?: CommandCredentialsClient | undefined;
   /** Restores the thread's cleaned-up worktree where there is no window capability, over a device's session. */
   readonly worktreePort?: RemoteProductPort;
   readonly messageQueueClient?: ThreadMessageQueueClient;
@@ -549,7 +555,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;
   const cloudMachineWakeNotice = useCloudMachineProjectWake({
     project: serverProject,
-    autoWake: mayRestoreWorktree,
+    autoWake: mayRestoreWorktree && !readOnly,
   });
   const { worktreePort: sessionWorktreePort } = props;
   const worktreeClient = useMemo(
@@ -2682,6 +2688,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
+                      paired={props.pairedCredentialRequests}
                     />
                     {!serverCheckout ? (
                       <ProjectHookResultsPanel
@@ -3679,6 +3686,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               threadId={String(props.threadId)}
               serverUrl={props.serverUrl}
               windowCapability={props.windowCapability}
+              paired={props.pairedCredentialRequests}
             />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
@@ -3846,6 +3854,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   projectId={String(thread.projectId)}
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
+                  {...(props.commandCredentialsClient === undefined
+                    ? {}
+                    : { client: props.commandCredentialsClient })}
                 />
                 <ActiveThreadSecrets
                   threadId={String(props.threadId)}

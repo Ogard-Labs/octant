@@ -659,18 +659,13 @@
 
 .project-dialog {
   /*
-   * Said as the shared dialog's own variable, not as a competing max-width.
-   * These dialogs also carry `.octant-dialog__popup`, whose rule is imported
-   * later at the same specificity, so a flat cap here would simply lose and
-   * the dialog would open at the shared default. Surface, border, radius,
-   * and shadow come from the shared dialog chrome and the material layer.
+   * Said as the shared dialog's own variables, not as competing width/height
+   * overrides. Surface, border, radius, and shadow come from the shared dialog
+   * chrome and the material layer.
    */
   --octant-dialog-width: 380px;
+  --octant-dialog-height: 560px;
 
-  width: min(100%, 380px);
-  max-width: 380px;
-  height: auto;
-  max-height: min(80vh, 560px);
   margin: 0;
   overflow: auto;
   padding: var(--oct-space-4);
@@ -695,10 +690,11 @@
 
 .project-dialog h1 {
   margin: 2px 0 0;
+  color: var(--oct-fg-strong);
   /* Whole-pixel lines in a dialog, so what stands under them does not sit on
      a fraction. */
   line-height: var(--oct-line-tight);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -1611,9 +1607,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 
 .project-action-run {
   --octant-dialog-width: 720px;
-  width: min(720px, calc(100vw - 48px));
-  max-width: min(720px, calc(100vw - 48px));
-  max-height: calc(100dvh - 48px);
+  --octant-dialog-height: 100dvh;
 }
 .project-action-run code {
   overflow-wrap: anywhere;

@@ -387,16 +387,15 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
           </dl>
           <StepList labels={labels} steps={MEMBER_UPDATE_STEPS.map((step) => ({ step }))} />
           <div className="member-install__actions">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
+              Cancel
+            </OctantButton>
             <OctantButton
               disabled={confirming}
               onClick={() => void confirm(state.plan)}
               type="button"
-              variant="secondary"
             >
               Update to {state.plan.toVersion}
-            </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
-              Cancel
             </OctantButton>
           </div>
         </>
@@ -563,6 +562,9 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             steps={MEMBER_REMOVAL_STEPS.map((step) => ({ step }))}
           />
           <div className="member-install__actions">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
+              Cancel
+            </OctantButton>
             <OctantButton
               disabled={confirming}
               onClick={() => void confirm(state.plan)}
@@ -570,9 +572,6 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
               variant="destructive"
             >
               {deleteData ? "Remove Octant and its data" : "Remove Octant"}
-            </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
-              Cancel
             </OctantButton>
           </div>
         </>

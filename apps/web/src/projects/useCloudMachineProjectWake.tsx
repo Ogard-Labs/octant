@@ -3,19 +3,33 @@ import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 import { useServerCodeProjects, type ServerCodeProject } from "./serverProjectEntries";
 
+export interface CloudMachineProjectWakeStatus {
+  readonly kind: "waking" | "resuming" | "failed" | "suspended";
+  readonly tone: "neutral" | "warning";
+  readonly role: "status" | "alert";
+  readonly transient?: true;
+  readonly label?: string;
+  readonly text: string;
+  readonly action?: {
+    readonly label: string;
+    readonly onClick: () => void;
+  };
+}
+
 /**
  * Wakes a suspended cloud machine when the person opens its server Project
- * (draft or existing thread), and reports live waking status or any refusal
- * right above the composer.
+ * (draft, thread, thread tab, or Project tools), and returns the structured
+ * live waking status or refusal for any surface to render.
  *
  * The server enforces person-only authority; `autoWake: false` suppresses the
- * automatic request on read-only or restricted views so they read a plain
- * suspended notice instead of triggering an expected refusal.
+ * automatic request and person-only recovery buttons on read-only or restricted
+ * views so they read a plain suspended notice instead of triggering an expected
+ * refusal.
  */
-export function useCloudMachineProjectWake(input: {
+export function useCloudMachineProjectWakeStatus(input: {
   readonly project: ServerCodeProject | undefined;
   readonly autoWake?: boolean | undefined;
-}): ComposerNoticeItem | undefined {
+}): CloudMachineProjectWakeStatus | undefined {
   const { cloudMachineWake, wakeCloudMachine, refreshCloudMachine } = useServerCodeProjects();
   const project = input.project;
   const projectId = project?.projectId;
@@ -41,7 +55,7 @@ export function useCloudMachineProjectWake(input: {
 
   if (wakeState?.kind === "waking") {
     return {
-      key: "cloud-machine-wake",
+      kind: "waking",
       tone: "neutral",
       role: "status",
       transient: true,
@@ -52,49 +66,37 @@ export function useCloudMachineProjectWake(input: {
 
   if (wakeState?.kind === "failed") {
     return {
-      key: "cloud-machine-wake",
+      kind: "failed",
       tone: "warning",
       role: "alert",
       text: wakeState.message,
-      ...(wakeState.reason === "needs-person" || wakeCloudMachine === undefined
+      ...(!autoWake || wakeState.reason === "needs-person" || wakeCloudMachine === undefined
         ? {}
         : {
-            action: (
-              <OctantButton
-                onClick={() => wakeCloudMachine(project.projectId, { force: true })}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Try again
-              </OctantButton>
-            ),
+            action: {
+              label: "Try again",
+              onClick: () => wakeCloudMachine(project.projectId, { force: true }),
+            },
           }),
     };
   }
 
   if (cloudMachine.state === "resuming" || cloudMachine.state === "provisioning") {
     return {
-      key: "cloud-machine-wake",
+      kind: "resuming",
       tone: "neutral",
       role: "status",
       text:
         cloudMachine.state === "provisioning"
           ? `${project.name} is starting…`
           : `Waking ${project.name}…`,
-      ...(refreshCloudMachine === undefined
+      ...(!autoWake || refreshCloudMachine === undefined
         ? {}
         : {
-            action: (
-              <OctantButton
-                onClick={() => refreshCloudMachine(project.projectId, cloudMachine.machineId)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Check status
-              </OctantButton>
-            ),
+            action: {
+              label: "Check status",
+              onClick: () => refreshCloudMachine(project.projectId, cloudMachine.machineId),
+            },
           }),
     };
   }
@@ -102,7 +104,7 @@ export function useCloudMachineProjectWake(input: {
   if (cloudMachine.state === "suspended") {
     if (autoWake && wakeCloudMachine !== undefined) {
       return {
-        key: "cloud-machine-wake",
+        kind: "waking",
         tone: "neutral",
         role: "status",
         transient: true,
@@ -111,11 +113,41 @@ export function useCloudMachineProjectWake(input: {
       };
     }
     return {
-      key: "cloud-machine-wake",
+      kind: "suspended",
       tone: "warning",
+      role: "status",
       text: `${project.name} is suspended. Resume it in Settings › Permissions.`,
     };
   }
 
   return undefined;
+}
+
+/**
+ * Composer-notice projection of {@link useCloudMachineProjectWakeStatus} shown
+ * above the Code and Work composers.
+ */
+export function useCloudMachineProjectWake(input: {
+  readonly project: ServerCodeProject | undefined;
+  readonly autoWake?: boolean | undefined;
+}): ComposerNoticeItem | undefined {
+  const status = useCloudMachineProjectWakeStatus(input);
+  if (status === undefined) return undefined;
+  return {
+    key: "cloud-machine-wake",
+    tone: status.tone,
+    role: status.role,
+    ...(status.transient === true ? { transient: true as const } : {}),
+    ...(status.label === undefined ? {} : { label: status.label }),
+    text: status.text,
+    ...(status.action === undefined
+      ? {}
+      : {
+          action: (
+            <OctantButton onClick={status.action.onClick} size="sm" type="button" variant="ghost">
+              {status.action.label}
+            </OctantButton>
+          ),
+        }),
+  };
 }

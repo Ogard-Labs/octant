@@ -205,6 +205,55 @@ describe("useServerCodeProjectsSource", () => {
         screen.getByText("Service is suspended. Resume it in Settings › Permissions."),
       ).toBeInTheDocument(),
     );
+    expect(screen.queryByRole("button", { name: "Check status" })).toBeNull();
+    expect(cloudMachinesCommand).not.toHaveBeenCalled();
+  });
+
+  it("hides Check status for a resuming Project on a read-only view", async () => {
+    const read = vi.fn(async () => ({
+      projects: [
+        {
+          id: projectId,
+          name: "Service",
+          serverId,
+          folder: "/home/build/service",
+          boundAt: "2026-10-30T10:00:00.000Z",
+          cloudMachine: {
+            machineId: "88888888-8888-4888-8888-888888888888",
+            targetId: "octant.boat/cloud-machine",
+            state: "resuming",
+            stateObservedAt: "2026-10-30T10:05:00.000Z",
+          },
+        },
+      ],
+    }));
+    const cloudMachinesCommand = vi.fn();
+
+    function Probe() {
+      const source = useServerCodeProjectsSource(
+        { read: read as never, cloudMachinesCommand: cloudMachinesCommand as never },
+        undefined,
+      );
+      return (
+        <ServerCodeProjectsContext.Provider value={source}>
+          <ReadOnlyResumingProject project={source.projects[0]} />
+        </ServerCodeProjectsContext.Provider>
+      );
+    }
+
+    function ReadOnlyResumingProject(props: { readonly project: ServerCodeProject | undefined }) {
+      const notice = useCloudMachineProjectWake({ project: props.project, autoWake: false });
+      return (
+        <div>
+          <span>{notice?.text ?? "None"}</span>
+          {notice?.action}
+        </div>
+      );
+    }
+
+    render(<Probe />);
+    await waitFor(() => expect(screen.getByText("Waking Service…")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Check status" })).toBeNull();
     expect(cloudMachinesCommand).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { Schema } from "effect";
 import {
+  createPairedCredentialRequestsClient,
+  type PairedCredentialRequestsPort,
+} from "@octant/client-runtime/paired-credential-requests-client";
+import {
   CredentialRequestView,
   type CredentialRequestAnswer,
 } from "@octant/contracts/credential-request";
@@ -14,6 +18,8 @@ interface CredentialRequestsInput {
   readonly threadId: string;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
+  /** A host this device acts as the person on: reads and answers over that session instead. */
+  readonly paired?: PairedCredentialRequestsPort | undefined;
 }
 
 interface CredentialRequestsState {
@@ -22,12 +28,20 @@ interface CredentialRequestsState {
   readonly unavailable: boolean;
 }
 
+interface CredentialRequestsSource {
+  readonly read: (signal: AbortSignal) => Promise<CredentialRequestView>;
+  readonly answer: (value: CredentialRequestAnswer) => Promise<boolean>;
+  readonly refreshMs: number;
+}
+
 const NOTHING: CredentialRequestsState = { view: { requests: [] }, unavailable: false };
 const REFRESH_MS = 1_000;
+const PAIRED_REFRESH_MS = 2_000;
 
 /**
  * The one-use token cards waiting on the person, in the stack above the
- * composer. Only this computer's own window reads or answers them.
+ * composer. Read and answered by this computer's own window or a paired device
+ * that acts as the host's person (`paired`).
  */
 export function CredentialRequests(props: CredentialRequestsInput) {
   const { view, unavailable } = useCredentialRequests(props);
@@ -66,18 +80,16 @@ export function CredentialRequestResults(props: CredentialRequestsInput) {
   );
 }
 
-/** One thread's requests, read once a second while anything shows them. */
+/** One thread's requests, read while anything shows them. */
 class CredentialRequestsFeed {
-  readonly #url: string;
-  readonly #windowCapability: string;
+  readonly #source: CredentialRequestsSource;
   readonly #listeners = new Set<() => void>();
   #state = NOTHING;
   #abort: AbortController | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(url: string, windowCapability: string) {
-    this.#url = url;
-    this.#windowCapability = windowCapability;
+  constructor(source: CredentialRequestsSource) {
+    this.#source = source;
   }
 
   get state(): CredentialRequestsState {
@@ -97,23 +109,28 @@ class CredentialRequestsFeed {
     };
   }
 
+  async answer(value: CredentialRequestAnswer): Promise<boolean> {
+    try {
+      return await this.#source.answer(value);
+    } finally {
+      if (this.#listeners.size > 0) this.#start();
+    }
+  }
+
   #start(): void {
+    this.#abort?.abort();
+    clearTimeout(this.#timer);
     const abort = new AbortController();
     this.#abort = abort;
     const refresh = async () => {
       try {
-        const response = await fetch(this.#url, {
-          headers: { "x-octant-window-capability": this.#windowCapability },
-          signal: abort.signal,
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error("unavailable");
-        const view = Schema.decodeUnknownSync(CredentialRequestView)(await response.json());
+        const view = await this.#source.read(abort.signal);
         if (!abort.signal.aborted) this.#set({ view, unavailable: false });
       } catch {
         if (!abort.signal.aborted) this.#set({ view: this.#state.view, unavailable: true });
       } finally {
-        if (!abort.signal.aborted) this.#timer = setTimeout(() => void refresh(), REFRESH_MS);
+        if (!abort.signal.aborted)
+          this.#timer = setTimeout(() => void refresh(), this.#source.refreshMs);
       }
     };
     void refresh();
@@ -126,22 +143,89 @@ class CredentialRequestsFeed {
 }
 
 const feeds = new Map<string, CredentialRequestsFeed>();
+const pairedKeys = new WeakMap<PairedCredentialRequestsPort, number>();
+let pairedPorts = 0;
+
+function keyOf({ threadId, serverUrl, windowCapability, paired }: CredentialRequestsInput): string {
+  if (paired === undefined) return JSON.stringify([threadId, serverUrl, windowCapability]);
+  let key = pairedKeys.get(paired);
+  if (key === undefined) {
+    pairedPorts += 1;
+    key = pairedPorts;
+    pairedKeys.set(paired, key);
+  }
+  return JSON.stringify([threadId, "paired", key]);
+}
+
+function sourceOf(input: CredentialRequestsInput): CredentialRequestsSource | undefined {
+  if (input.paired !== undefined) {
+    const client = createPairedCredentialRequestsClient(input.paired);
+    return {
+      read: (signal) => client.read(input.threadId, signal),
+      answer: (value) => client.answer(value),
+      refreshMs: PAIRED_REFRESH_MS,
+    };
+  }
+  const readUrl = endpoint(input.serverUrl, input.threadId);
+  const answerUrl = endpoint(input.serverUrl);
+  const { windowCapability } = input;
+  if (readUrl === undefined || answerUrl === undefined || windowCapability === undefined) {
+    return undefined;
+  }
+  return {
+    read: async (signal) => {
+      const response = await fetch(readUrl, {
+        headers: { "x-octant-window-capability": windowCapability },
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("unavailable");
+      return Schema.decodeUnknownSync(CredentialRequestView)(await response.json());
+    },
+    answer: async (value) => {
+      const response = await fetch(answerUrl, {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-window-capability": windowCapability,
+        },
+        body: JSON.stringify(value),
+      });
+      const body: unknown = await response.json();
+      return (
+        response.ok &&
+        typeof body === "object" &&
+        body !== null &&
+        "status" in body &&
+        body.status === "accepted"
+      );
+    },
+    refreshMs: REFRESH_MS,
+  };
+}
 
 function useCredentialRequests(input: CredentialRequestsInput): CredentialRequestsState {
-  const { threadId, serverUrl, windowCapability } = input;
-  const key = JSON.stringify([threadId, serverUrl, windowCapability]);
+  const { threadId, serverUrl, windowCapability, paired } = input;
+  const key = keyOf({ threadId, serverUrl, windowCapability, paired });
   const subscribe = useCallback(
     (listener: () => void) => {
-      const url = endpoint(serverUrl, threadId);
-      if (url === undefined || windowCapability === undefined) return () => undefined;
-      const feed = feeds.get(key) ?? new CredentialRequestsFeed(url, windowCapability);
+      const existing = feeds.get(key);
+      let feed: CredentialRequestsFeed;
+      if (existing !== undefined) {
+        feed = existing;
+      } else {
+        const source = sourceOf({ threadId, serverUrl, windowCapability, paired });
+        if (source === undefined) return () => undefined;
+        feed = new CredentialRequestsFeed(source);
+      }
       feeds.set(key, feed);
       const leave = feed.subscribe(listener);
       return () => {
         if (leave()) feeds.delete(key);
       };
     },
-    [key, serverUrl, threadId, windowCapability],
+    [key, paired, serverUrl, threadId, windowCapability],
   );
   return useSyncExternalStore(subscribe, () => feeds.get(key)?.state ?? NOTHING);
 }
@@ -150,25 +234,10 @@ async function answerRequest(
   input: CredentialRequestsInput,
   value: CredentialRequestAnswer,
 ): Promise<boolean> {
-  const url = endpoint(input.serverUrl);
-  if (url === undefined || input.windowCapability === undefined) return false;
-  const response = await fetch(url, {
-    method: "POST",
-    cache: "no-store",
-    headers: {
-      "content-type": "application/json",
-      "x-octant-window-capability": input.windowCapability,
-    },
-    body: JSON.stringify(value),
-  });
-  const body: unknown = await response.json();
-  return (
-    response.ok &&
-    typeof body === "object" &&
-    body !== null &&
-    "status" in body &&
-    body.status === "accepted"
-  );
+  const existing = feeds.get(keyOf(input));
+  if (existing !== undefined) return existing.answer(value);
+  const source = sourceOf(input);
+  return source === undefined ? false : source.answer(value);
 }
 
 function endpoint(serverUrl: string | undefined, threadId?: string): string | undefined {
