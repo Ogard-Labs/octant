@@ -18,6 +18,7 @@ function candidates(
   snapshot: ExtensionSnapshot,
   platform: NodeJS.Platform,
   compatibility: ((packageState: ExtensionPackageState) => boolean) | undefined,
+  windowsConfinementAvailable: boolean | undefined,
 ) {
   return snapshot.packages.flatMap((pkg) =>
     pkg.components.flatMap((state) => {
@@ -35,6 +36,7 @@ function candidates(
         packageState: pkg,
         componentId: String(state.component.id),
         compatible,
+        ...(windowsConfinementAvailable === undefined ? {} : { windowsConfinementAvailable }),
       });
       if (effective.kind !== "effective") return [];
       return [
@@ -74,69 +76,75 @@ export function cloudMachinePluginTargets(options: {
   readonly snapshot: () => ExtensionSnapshot;
   readonly compatibility?: (packageState: ExtensionPackageState) => boolean;
 }): ReadonlyArray<CloudMachineTargetContribution> {
-  return candidates(options.snapshot(), options.worker.platform, options.compatibility).map(
-    (candidate) => {
-      const current = () =>
-        candidates(options.snapshot(), options.worker.platform, options.compatibility).some(
-          (entry) => entry.identity === candidate.identity,
-        );
-      const https = options.handles.createPort({
-        targetId: candidate.declaration.targetId,
-        hosts: () => candidate.declaration.hosts,
-      });
-      const runAct = async (
-        act: "describe" | "suspend" | "resume" | "destroy",
-        input: CloudMachineActInput,
-      ): Promise<CloudMachineActResult> => {
-        const outcome = await runCloudMachineWorker(options.worker, {
-          reference: candidate.reference,
-          componentId: candidate.componentId,
-          current,
-          https,
-          request: {
-            act,
-            providerMachineId: input.providerMachineId,
-            credential: input.credential,
-            ...(input.sshPublicKey === undefined ? {} : { sshPublicKey: input.sshPublicKey }),
-          },
-        });
-        if (outcome.kind !== "act-result") {
-          throw new Error("Cloud machine target worker did not complete.");
-        }
-        return outcome.result;
-      };
-      return {
-        targetId: candidate.declaration.targetId,
-        displayName: candidate.displayName,
-        facts: { installed: true, trusted: true, enabled: true },
-        target: {
-          kind: CLOUD_MACHINE_TARGET_CONTRIBUTION_KIND,
-          hosts: candidate.declaration.hosts,
-          create: async (input): Promise<CloudMachineCreateResult> => {
-            const outcome = await runCloudMachineWorker(options.worker, {
-              reference: candidate.reference,
-              componentId: candidate.componentId,
-              current,
-              https,
-              request: {
-                act: "create",
-                name: input.name,
-                recipe: input.recipe,
-                credential: input.credential,
-                ...(input.sshPublicKey === undefined ? {} : { sshPublicKey: input.sshPublicKey }),
-              },
-            });
-            if (outcome.kind !== "create-result") {
-              throw new Error("Cloud machine target worker did not complete.");
-            }
-            return outcome.result;
-          },
-          describe: (input) => runAct("describe", input),
-          suspend: (input) => runAct("suspend", input),
-          resume: (input) => runAct("resume", input),
-          destroy: (input) => runAct("destroy", input),
+  return candidates(
+    options.snapshot(),
+    options.worker.platform,
+    options.compatibility,
+    options.worker.windowsConfinementAvailable,
+  ).map((candidate) => {
+    const current = () =>
+      candidates(
+        options.snapshot(),
+        options.worker.platform,
+        options.compatibility,
+        options.worker.windowsConfinementAvailable,
+      ).some((entry) => entry.identity === candidate.identity);
+    const https = options.handles.createPort({
+      targetId: candidate.declaration.targetId,
+      hosts: () => candidate.declaration.hosts,
+    });
+    const runAct = async (
+      act: "describe" | "suspend" | "resume" | "destroy",
+      input: CloudMachineActInput,
+    ): Promise<CloudMachineActResult> => {
+      const outcome = await runCloudMachineWorker(options.worker, {
+        reference: candidate.reference,
+        componentId: candidate.componentId,
+        current,
+        https,
+        request: {
+          act,
+          providerMachineId: input.providerMachineId,
+          credential: input.credential,
+          ...(input.sshPublicKey === undefined ? {} : { sshPublicKey: input.sshPublicKey }),
         },
-      };
-    },
-  );
+      });
+      if (outcome.kind !== "act-result") {
+        throw new Error("Cloud machine target worker did not complete.");
+      }
+      return outcome.result;
+    };
+    return {
+      targetId: candidate.declaration.targetId,
+      displayName: candidate.displayName,
+      facts: { installed: true, trusted: true, enabled: true },
+      target: {
+        kind: CLOUD_MACHINE_TARGET_CONTRIBUTION_KIND,
+        hosts: candidate.declaration.hosts,
+        create: async (input): Promise<CloudMachineCreateResult> => {
+          const outcome = await runCloudMachineWorker(options.worker, {
+            reference: candidate.reference,
+            componentId: candidate.componentId,
+            current,
+            https,
+            request: {
+              act: "create",
+              name: input.name,
+              recipe: input.recipe,
+              credential: input.credential,
+              ...(input.sshPublicKey === undefined ? {} : { sshPublicKey: input.sshPublicKey }),
+            },
+          });
+          if (outcome.kind !== "create-result") {
+            throw new Error("Cloud machine target worker did not complete.");
+          }
+          return outcome.result;
+        },
+        describe: (input) => runAct("describe", input),
+        suspend: (input) => runAct("suspend", input),
+        resume: (input) => runAct("resume", input),
+        destroy: (input) => runAct("destroy", input),
+      },
+    };
+  });
 }

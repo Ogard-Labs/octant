@@ -883,10 +883,9 @@ token.
 | 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
 | 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
-| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                         |
+| 32     | button `lg`; `--oct-nav-row-h`; `--oct-rail-face-h`                                                  | A large button, a navigation row, and a face on the icon rail holding its 20px drawing                                                                                                                                                   |
 | 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
 | 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | A face on the icon rail, holding its 20px drawing                                                                                                                                                                                        |
 | 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
@@ -922,7 +921,7 @@ the one exception.
 | ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                      |
 | 16   | `--oct-icon-md` | The default and every control but the rail's: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips |
-| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's) and the icon rail's controls rendered 1:1 in their 36px faces               |
+| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's) and the icon rail's controls rendered 1:1 in their 32px faces               |
 | 24   | none            | Reserved for larger standalone marks where registered                                                                                                           |
 
 Faces did not change with the glyphs: a header control is still a 28px face
@@ -1249,7 +1248,7 @@ the tokens in `octant.css`; what each region holds is in
 | `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
 | `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 48px                   | The icon rail                                                                                                       |
+| `--oct-rail-w`        | 46px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1447,25 +1446,25 @@ top-row header drags the window; a side panel tab there is dragged along its bar
 by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
-**Icon rail.** `--oct-rail-w`, 48px, from y 34 to the window's bottom edge, with no
-fill and no outer line. One 1px hairline (`--oct-border-faint`) parts it from the list, or
-from the page while the list is hidden, from the top of the rail's first face (y 38) to 8px above
-the window's bottom edge, level with the foot of its last face. Its faces are 36px (`--oct-rail-face-h`) rounded squares (`--oct-radius-sm`, 8px) with
-the family's 20px glyphs rendered 1:1 in the meta ink (`--oct-meta`), 8px apart (the button's `rail` variant), so the first face
-stands at y 38, one destination is 44px from the next and every face has 6px lateral clearance inside the 48px rail (maintainer redesign, 2026-12-11). A divider is a 16px rule centred in an 8px box, which keeps every face under
+**Icon rail.** `--oct-rail-w`, 46px, from y 34 to the window's bottom edge, with no
+fill and no outer line. One 1px hairline (`--oct-hairline`) parts it from the list, or
+from the page while the list is hidden, from the top of the rail's first face (y 34) to 8px above
+the window's bottom edge, level with the foot of its last face. Its faces are 32px (`--oct-rail-face-h`) rounded squares (`--oct-radius-sm`, 8px) with
+the family's 20px glyphs rendered 1:1 in the meta ink (`--oct-meta`), 4px apart (the button's `rail` variant), so the first face
+stands at y 34, one destination is 36px from the next and every face has 7px lateral clearance inside the 46px rail. A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
 A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
-tucked inside the face's top right (`top: 6px; right: 6px`) with a 2px ring of the ground round it, while the exact count stays in the hover tooltip and accessible name. The
+tucked cleanly inside the face's top right (`top: 4px; right: 4px`) with no opaque ground cutout ring so hovered, selected, and translucent faces never show a mismatched halo, while the exact count stays in the hover tooltip and accessible name. The
 rail holds no mode switch: Home is its first face, and the switch stands in the
 list's head. The foot is Navigator over a divider, then the person's
-account face, a round 36px face holding their 24px avatar. Plan usage shows
+account face, a round 32px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
 decision, 2026-12-07); a Usage button above the face, a rail button with the
 20px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
 card of every account with a reading; or neither. The ring is
-32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
+32px, a 2px arc flush with the circular face whose inner edge
 stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
 hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
 to a limit, on an ink 12% track; an empty track in the warning ink once
@@ -1476,39 +1475,33 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row pairs the mode switch on the left with
-compact icon actions on the right (the collapsible Search threads toggle, Home
-when no rail stands beside it, and New thread): with the Dropdown style the
+the thread rows under them. The top row (`28px` high) pairs the mode switch on the left with
+compact icon actions on the right (the collapsible Search threads toggle and Home
+when no rail stands beside it): with the Dropdown style the
 mode's name reads in strong ink with its chevron after it, the name on the
 rows' text edge and its menu dropping from the name's start; the icon pair
-stands in the same place, its first glyph on the same edge. Clicking the Search
-toggle or pressing `thread-search` expands the inline search row directly
-underneath ("Search threads", or "Search" off the Mac whose longer key hint
-needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
+stands in the same place, its first glyph on the same edge. Directly below sits
+a full-width, borderless **New thread** action row (`30px` high, `13px` medium
+label and `16px` compose icon aligned to the navigation inset, subtle hover wash;
+in Code mode a trailing borderless chevron menu offers **New coordinator**).
+Clicking the Search toggle or pressing `thread-search` expands the inline search
+row directly underneath ("Search threads", or "Search" off the Mac whose longer
+key hint needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
 it holds text, and the key hint while empty; leaving or pressing Escape on an
-empty field collapses the search row back into the header icon. The scope row
-says what the list shows: the Project scope with its chevron or borderless view
-pills, and the view-and-filter control the list hands up into the row, 4px
-apart; it takes no room while the list hands it nothing. The
-Work and Code switch is 54px wide. In Code, New thread and its options
-chevron form one outline split button. Both square faces follow the icon
-button size (26px at the default 13px interface size) and share a straight
-1px seam. Only the outside corners are rounded. The collapsed window
-controls use the same button and reserve its full width before the first
-pane title. The other header icon buttons have 28px faces. All use 16px
-drawings. Each row is a navigation row, 32px (28px compact): the
-first two were 36px until the maintainer found them loose beside the list
-(2026-12-10). While the person is using the search (a press on it, the
-thread-search key, or typing in it) or it holds text, the field takes a quiet
-fill, the typed text runs from the glyph to a 24px Clear, and the key hint shows
-only where there is room; the rows round it stay as they are. An empty field
-that loses focus is at rest again. Nothing in the head comes or goes with what
-the list holds, so the row under it does not move. The head was one row from
-2026-12-07 to 2026-12-10, with the switch among the window's controls; with the
-switch beside the scope in that one row, the scope's name had about 38px at the
-sidebar's default width. For the morning of 2026-12-10 the switch ended the
-scope's row, where it read as one more control beside the view; the maintainer
-asked for it above the search.
+empty field collapses the search row back into the header icon. When the person
+has saved custom Project views, the scope row surfaces the view switcher
+(borderless inline pills or dropdown) alongside the filter menu; when they have
+no custom Project views, the scope row stays hidden in Project tree view and the
+quiet **Projects** section header carries the subtle `24×24` hairline-free
+Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
+directly. The Work and Code switch is 54px wide. While the sidebar is hidden,
+the window controls use the compact outline split button in Code and reserve its
+full width before the first pane title. The other header icon buttons have 28px
+faces. All use 16px drawings. While the person is using the search (a press on
+it, the thread-search key, or typing in it) or it holds text, the field takes a
+quiet fill, the typed text runs from the glyph to a 24px Clear, and the key hint
+shows only where there is room; the rows round it stay as they are. An empty
+field that loses focus is at rest again.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
@@ -2501,11 +2494,17 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
-The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
-196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
-in front; maintainer decision, 2026-12-10). The Browser is one of those tabs;
+The side panel's own tabs wear the pane tabs' visual recipe (28px, transparent
+at rest, hover wash, selected wash with a hairline edge in front, hover-reveal ×
+in reserved trailing padding with zero layout shift) while sizing naturally to
+their tool labels (`flex: 0 1 auto`, up to 200px, inactive tabs shrinking first
+only when space is tight so short names like Terminal, Review, and Files do not
+truncate prematurely). The Browser is one of those tabs;
 its pages are a 32px row of 160px page tabs under its address bar, drawn only
 with two or more pages, in the toolbar's inset with a hairline under it.
+In the Files pane, a top-level file already named in the pane's tab bar does not
+repeat its bare filename in a stacked sub-header bar underneath unless there is
+a nested directory path, read-only status, or a preview toggle to show.
 
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a

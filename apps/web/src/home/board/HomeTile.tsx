@@ -451,11 +451,11 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         )}
       </span>
       <span className="home-meter__track">
-        {/* A provider can call a window exhausted with a few percent unused,
-            and that sliver would read as plan still left. */}
+        {/* A reached limit fills the track in danger ink instead of drawing an
+            empty grey track, which reads as 0% used rather than exhausted. */}
         <span
           className="home-meter__fill"
-          style={{ width: meter.level === "spent" ? 0 : `${String(percent)}%` }}
+          style={{ width: meter.level === "spent" ? "100%" : `${String(percent)}%` }}
         />
         {meter.pace === undefined || meter.pace <= 0.02 || meter.pace >= 0.98 ? null : (
           <span

@@ -116,6 +116,7 @@ async function temporaryRoot(): Promise<string> {
 async function processes(
   options: {
     readonly platform?: NodeJS.Platform;
+    readonly windowsConfinementAvailable?: boolean;
     readonly runtime?: OutsideDriverRuntime | undefined;
     readonly refuse?: boolean;
     readonly exitAtStart?: boolean;
@@ -132,6 +133,9 @@ async function processes(
   const owner = new OutsideDriverProcesses({
     supervisor: fake.supervisor,
     platform: options.platform ?? "darwin",
+    ...(options.windowsConfinementAvailable === undefined
+      ? {}
+      : { windowsConfinementAvailable: options.windowsConfinementAvailable }),
     runtime: "runtime" in options ? options.runtime : runtime,
     temporaryRoot: root,
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -176,11 +180,64 @@ function driverEnd(process: FakeProcess): InMemoryDriverEnd {
 }
 
 describe("outside driver processes", () => {
-  it("never starts a driver on Windows, which runs none", async () => {
+  it("refuses to start a driver on Windows when native Windows confinement is unavailable", async () => {
     const context = await processes({ platform: "win32" });
-
     expect(await context.start()).toEqual({ status: "refused", reason: "host-prohibited" });
     expect(context.processes).toHaveLength(0);
+    expect(await readdir(context.root)).toEqual([]);
+
+    const disabled = await processes({ platform: "win32", windowsConfinementAvailable: false });
+    expect(await disabled.start()).toEqual({ status: "refused", reason: "host-prohibited" });
+    expect(disabled.processes).toHaveLength(0);
+    expect(await readdir(disabled.root)).toEqual([]);
+  });
+
+  it("starts a driver on Windows under the driver launch when native Windows confinement is available, and removes its temporary folder on stop", async () => {
+    const winRuntime: OutsideDriverRuntime = {
+      kind: "electron-node",
+      path: "C:\\Program Files\\Octant\\Octant.exe",
+    };
+    const winPackageRoot = "C:\\Plugins\\outside-driver";
+    const winEntryPoint = "C:\\Plugins\\outside-driver\\dist\\main.mjs";
+    const context = await processes({
+      platform: "win32",
+      windowsConfinementAvailable: true,
+      runtime: winRuntime,
+    });
+
+    // Entry point outside packageRoot must still refuse on Windows.
+    expect(
+      await context.owner.start({
+        instanceId: instanceA,
+        driver,
+        packageRoot: winPackageRoot,
+        entryPoint: "C:\\Plugins\\other\\main.mjs",
+      }),
+    ).toEqual({ status: "refused", reason: "start-failed" });
+    expect(context.processes).toHaveLength(0);
+
+    const started = await context.owner.start({
+      instanceId: instanceA,
+      driver,
+      packageRoot: winPackageRoot,
+      entryPoint: winEntryPoint,
+    });
+    expect(started.status).toBe("started");
+    expect(context.processes).toHaveLength(1);
+    expect(context.processes[0]?.input).toMatchObject({
+      command: winRuntime.path,
+      args: [winEntryPoint],
+      cwd: winPackageRoot,
+      env: {},
+      sandbox: {
+        kind: "outside-driver",
+        runtime: "electron-node",
+        instanceId: String(instanceA),
+        packageRoot: winPackageRoot,
+      },
+    });
+    expect(await readdir(context.root)).toHaveLength(1);
+    await context.owner.stop(instanceA);
     expect(await readdir(context.root)).toEqual([]);
   });
 

@@ -176,6 +176,12 @@ export interface MonacoEditorPaneProps {
   readonly filesCloseScope?: string;
   /** Offers "Open in main area" in the file menu: the file as a workspace tab. */
   readonly onOpenInMainArea?: () => void;
+  /**
+   * True when a file tab strip right above this pane already names the file,
+   * so a top-level file does not repeat its bare filename in a stacked
+   * sub-header bar directly underneath the tab strip.
+   */
+  readonly tabShowsFileName?: boolean;
   /** Language-service timing, for tests. */
   readonly languageTiming?: { readonly debounceMs?: number; readonly pollMs?: number };
 }
@@ -1057,16 +1063,22 @@ function AvailableEditor(
   // Hosted in a dock tile the actions stand in the tile's bar; shown on its own
   // (a workspace tab, Files with no tile around it) they end the path's row.
   const placement = useDockBarControls(barItems);
+  const hasNestedPath = props.file.path.includes("/");
+  const hasExtraControls = !writable || previewKind !== undefined;
+  const repeatFileNameSuppressed = props.tabShowsFileName === true && !hasNestedPath;
+  const showHostedCrumbs = !repeatFileNameSuppressed || hasExtraControls;
   const crumbs = (
     <nav aria-label="File location" className="code-editor-pane__crumbs">
-      <span className="code-editor-pane__path">
-        {props.file.path.split("/").map((part, index) => (
-          <span key={index}>
-            {index > 0 ? <span aria-hidden="true"> / </span> : null}
-            {part}
-          </span>
-        ))}
-      </span>
+      {repeatFileNameSuppressed ? null : (
+        <span className="code-editor-pane__path">
+          {props.file.path.split("/").map((part, index) => (
+            <span key={index}>
+              {index > 0 ? <span aria-hidden="true"> / </span> : null}
+              {part}
+            </span>
+          ))}
+        </span>
+      )}
       {!writable ? (
         <span className="code-editor-pane__crumb-note">
           {props.readOnly === true ? "Read only on this device" : "Plan · read-only"}
@@ -1098,11 +1110,13 @@ function AvailableEditor(
         else if (language.state.kind === "off") retryLanguage();
       }}
     >
-      {/* The file's name is its tab's; the pane names it once more only as
-          the quiet path. A title row of its own drew "package.json" three
-          times (tab, title, path). Unhosted, the actions end the path's row. */}
+      {/* When hosted under a Files tab strip, omit the stacked sub-header for
+          top-level files that add neither a nested directory path nor extra
+          read-only/preview controls, so the bare filename is never repeated. */}
       {placement !== undefined ? (
-        crumbs
+        showHostedCrumbs ? (
+          crumbs
+        ) : null
       ) : (
         <header className="code-editor-pane__head">
           <h1 className="sr-only">{props.file.path}</h1>

@@ -23,12 +23,14 @@ Slice 3 (wire protocol and host proxy) is built: the protocol schemas in
 the ceiling clamp, and closed reasons (see
 [Wire protocol rules](#wire-protocol-rules)). Slice 4 (confined driver
 process) is built: one supervised process per instance under the driver
-profile from the shared confinement builder (macOS Seatbelt and Linux
-Bubblewrap + Landlock + process-deny seccomp), a fixed environment, the
-process's stdio as the proxy's channel, and the crash limit with its journaled
-hold (see [Driver process rules](#driver-process-rules)); its acceptance,
-the escape tests on macOS and Linux, runs in CI (`macos-15` and
-`Desktop Linux client trust`). Slice 5 (admission end
+profile from the shared confinement builder (macOS Seatbelt, Linux
+Bubblewrap + Landlock + process-deny seccomp, and Windows AppContainer +
+kill-on-close Job Object via `octant-windows-confine.exe`), a fixed
+environment, the process's stdio as the proxy's channel, and the crash limit
+with its journaled hold (see [Driver process rules](#driver-process-rules));
+its acceptance, the escape tests on macOS, Linux, and Windows, runs in CI
+(`macos-15`, `Desktop Linux client trust`, `Server Full access tests on
+Windows`, and `Windows native confinement`). Slice 5 (admission end
 to end) is built: trusting the source admits the selected digest, a provider
 is added from an effective driver (off, at a local window), its first check
 starts the driver's process, the host runs Verify tools through the proxy,
@@ -438,12 +440,15 @@ confirmation.
   temporary folder, and for Electron only the switch that makes it run as
   Node). No inherited variables, no provider or cloud keys, no broker
   coordinates, no Project or checkout path.
-- **Platforms.** Both macOS (Seatbelt) and Linux (Bubblewrap + process-deny
-  seccomp) confine outside provider drivers under the shared confinement
-  builder, with the same fixed environment, read-only package root, private
-  temporary folder, no network, no exec beyond the runtime, and no fork.
-  Windows has no extension-process confinement yet, so the component reports
-  `host-prohibited` there.
+- **Platforms.** macOS (Seatbelt), Linux (Bubblewrap + Landlock +
+  process-deny seccomp), and Windows (AppContainer + kill-on-close Job Object
+  via `octant-windows-confine.exe` with `--active-process-limit 1`) confine
+  outside provider drivers under the shared confinement builder, with the same
+  fixed environment, read-only package root, private temporary folder, no
+  network, no exec beyond the runtime, and no fork. On Windows, the component
+  is admitted only when `octant-windows-confine.exe` is available and stays
+  `host-prohibited` when the launcher is absent, never falling back to an
+  unwrapped spawn.
 - **Bounds.** The supervisor's ready handshake, startup deadline, bounded
   stderr, crash limit (two restarts per minute, then `quarantined`), and a
   per-message size cap. The host owns every request deadline.
@@ -592,8 +597,10 @@ the fail-closed option.
   argument, in the package root, under the `outside-driver` sandbox bound to
   that root, for an entry the receipt records as not executable.
 - **Platforms.** `outsideDriverHostLaunch` (`@octant/plugin-host/activation`)
-  decides it once: macOS `confined`, Linux `confined`, any other host
-  `prohibited`. On a prohibited host (Windows) the component is `host-prohibited`
+  decides it once: macOS `confined`, Linux `confined`, Windows `confined` only
+  when `octant-windows-confine.exe` is available (`windowsConfinementAvailable:
+true`), and any other host (including Windows without the launcher)
+  `prohibited`. On a prohibited host the component is `host-prohibited`
   on the activation ladder, which the ladder reports before quarantine or trust,
   and both the process owner and the process port refuse before a folder or
   process exists. On Linux the ladder admits the driver under the same
@@ -603,8 +610,17 @@ the fail-closed option.
   runtime binary, process-deny seccomp denying fork/vfork/non-thread
   clone/execveat, read-only package root and runtime folder, private temporary
   folder with shared `/tmp` remounted read-only, fixed minimal environment,
-  `/etc/hosts` and `/etc/ssl` masked). Canvas export and
-  cloud-machine target workers share the same Linux Bubblewrap launch class.
+  `/etc/hosts` and `/etc/ssl` masked). On Windows, when
+  `octant-windows-confine.exe` is available, the ladder admits the driver
+  under the same installation, trust, enablement, and Strict rules, and the
+  process port confines it through the shared Windows AppContainer +
+  kill-on-close Job Object builder (`--active-process-limit 1`, zero network
+  capabilities, read-only package root and `.exe` runtime folder, one fresh
+  empty private temporary folder, stripped minimal environment with
+  `ELECTRON_RUN_AS_NODE=1` only for `electron-node`, `--preserve-symlinks` /
+  `--preserve-symlinks-main` for Node/Electron, and durable pre-ACL lease
+  cleanup). Canvas export and cloud-machine target workers share the same
+  macOS, Linux, and Windows isolated worker launch classes.
   A start decides admission once more after the host verifies the driver's
   files and just before the process starts, so trust withdrawn during that
   read starts nothing (built).
@@ -1327,22 +1343,22 @@ The attacker is the driver package (malicious or compromised) or whoever can
 put a package in front of the person. Controls marked new are this design's;
 "built" marks one a landed slice has made real.
 
-| Threat                                                           | Control                                                                                                                                                                            |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Exfiltrates prompts, code, or files                              | New, built (escape tests pass on macOS): no network, read only its package, no Project path; only egress is the brokered call to the configured origin                             |
-| Steals or replays a credential                                   | New, built for the brokered call: never holds one; host injects the header per request and strips it from responses; broker coordinates absent from the environment                |
-| Uses another instance's or provider's credential                 | New, built: one process and one request channel per instance; the lease is keyed by that instance                                                                                  |
-| Escapes to the host (files, processes, other extensions)         | New, built (escape tests pass on macOS): deny-default Seatbelt without exec or fork; no read under `/System`; of `/etc`, only the zone link; Linux runs it unconfined, labelled    |
-| Over-claims capabilities (tools, approvals, resume)              | New, built: host ceiling clamp; `admitTurn` computed by the host; host-run Verify tools                                                                                            |
-| Fabricates tool calls or injects instructions in output          | Existing: model output is untrusted; the harness offers, approves, and runs tools under thread authority; taint rules apply                                                        |
-| Puts attacker text in Settings or diagnostics                    | New, built: closed reasons only; stderr bounded and kept out of clients                                                                                                            |
-| Swaps code under a trusted name (update, mirror, typosquat)      | New, built: digest-bound trust and records; held updates and rollbacks that move an instance only on trust and clear its verification; publisher key pin                           |
-| Points the key at an internal service or attacker host           | Existing endpoint rule, built for the brokered call: HTTPS or loopback HTTP, origin-checked before the key is read; no redirect                                                    |
-| Exhausts the host (floods, hangs, crash loops)                   | Existing supervisor bounds; new, built: per-message cap, host-owned deadlines, bounded brokered calls, per-instance crash limit and journaled hold                                 |
-| An agent, mention, routine, or hub device installs or trusts one | Existing and new, built: lifecycle, add-provider, and Verify tools only from the host's own person, at a window or a device they paired; references stay inert; held until trusted |
-| Impersonates a bundled provider                                  | New, built: one reserved family; package-name identity with an outside label; no bundled logo, account profile, or sign-in dialect                                                 |
-| An image driver names its own price, or bills past it            | New, built: prices only from the trusted, digest-bound declaration; reserved before dispatch, never settled above it; unpriced models refused under a spend limit                  |
-| An image driver points the host at an address to fetch           | New, built: fetched only when the provider's relayed answer named it, over HTTPS or the configured origin, without the key, then sniffed by the host                               |
+| Threat                                                           | Control                                                                                                                                                                                                         |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exfiltrates prompts, code, or files                              | New, built (escape tests pass on macOS, Linux, and Windows CI): no network, read only its package, no Project path; only egress is the brokered call to the configured origin                                   |
+| Steals or replays a credential                                   | New, built for the brokered call: never holds one; host injects the header per request and strips it from responses; broker coordinates absent from the environment                                             |
+| Uses another instance's or provider's credential                 | New, built: one process and one request channel per instance; the lease is keyed by that instance                                                                                                               |
+| Escapes to the host (files, processes, other extensions)         | New, built (escape tests pass on macOS, Linux, and Windows CI): deny-default Seatbelt on macOS, Bubblewrap + Landlock + seccomp on Linux, and AppContainer + Job Object (`--active-process-limit 1`) on Windows |
+| Over-claims capabilities (tools, approvals, resume)              | New, built: host ceiling clamp; `admitTurn` computed by the host; host-run Verify tools                                                                                                                         |
+| Fabricates tool calls or injects instructions in output          | Existing: model output is untrusted; the harness offers, approves, and runs tools under thread authority; taint rules apply                                                                                     |
+| Puts attacker text in Settings or diagnostics                    | New, built: closed reasons only; stderr bounded and kept out of clients                                                                                                                                         |
+| Swaps code under a trusted name (update, mirror, typosquat)      | New, built: digest-bound trust and records; held updates and rollbacks that move an instance only on trust and clear its verification; publisher key pin                                                        |
+| Points the key at an internal service or attacker host           | Existing endpoint rule, built for the brokered call: HTTPS or loopback HTTP, origin-checked before the key is read; no redirect                                                                                 |
+| Exhausts the host (floods, hangs, crash loops)                   | Existing supervisor bounds; new, built: per-message cap, host-owned deadlines, bounded brokered calls, per-instance crash limit and journaled hold                                                              |
+| An agent, mention, routine, or hub device installs or trusts one | Existing and new, built: lifecycle, add-provider, and Verify tools only from the host's own person, at a window or a device they paired; references stay inert; held until trusted                              |
+| Impersonates a bundled provider                                  | New, built: one reserved family; package-name identity with an outside label; no bundled logo, account profile, or sign-in dialect                                                                              |
+| An image driver names its own price, or bills past it            | New, built: prices only from the trusted, digest-bound declaration; reserved before dispatch, never settled above it; unpriced models refused under a spend limit                                               |
+| An image driver points the host at an address to fetch           | New, built: fetched only when the provider's relayed answer named it, over HTTPS or the configured origin, without the key, then sniffed by the host                                                            |
 
 Residual risk: the configured endpoint receives what the person sends it, as
 for any endpoint; a trusted driver can mistranslate (send a different model id,

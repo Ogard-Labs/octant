@@ -497,7 +497,10 @@ it, one plain fix per problem, and precise protocol terms only in Diagnostics.
 Skill rows show the source class and one effective state;
 filesystem paths, qualified identifiers, hashes, requested/effective
 breakdowns, and content size live behind Details. Usage opens on requests,
-input, output, and measurement quality. Its thread table uses the same figures
+input, output, and measurement quality. When activity rows exist, the Activity
+section draws a compact accent SVG bar chart directly above the daily, weekly,
+or cumulative breakdown table (matching Home › Today's visual language without
+a card frame). Its thread table uses the same figures
 as the figures in Thread info: cache, speed, and first token are columns,
 omitted when unavailable, and opening a row lists that thread's turns. The
 table stays a hairline table, not a card. Reasoning, cache, execution time, and

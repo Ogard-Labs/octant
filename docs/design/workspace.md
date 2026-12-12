@@ -382,11 +382,10 @@ folder's top level labelled with the folder's name. Rules for what an extra fold
 in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
 row of one line: the title, then the New activity, Follow-up and Pinned tags,
 then the status as a small dot and a word in
-a column of its own (the board's marks: the dot is hollow for ready, filled in
-the page's ink for in progress, filled in the secondary ink for waiting and
-done, red for interrupted; the word always says it. Waiting is a status, not a
-warning: it took the amber warning ink here until 2026-12-07, while the board
-drew it plain),
+a column of its own (semantic tokens under Colour: `--oct-success` for ready,
+`--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
+`--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
+falling back to neutral ink in Mono; the word always says it),
 then the age in its short form (`2m`, `1d`); the date and time are Last
 activity in Details. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader

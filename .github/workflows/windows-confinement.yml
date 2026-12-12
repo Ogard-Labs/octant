@@ -11,8 +11,13 @@ on:
       - apps/server/src/process/windowsConfinement*
       - apps/server/src/process/seatbeltProfile.ts
       - apps/server/src/process/secretGuard.ts
+      - apps/server/src/extensions/nodeExtensionProcessPort.ts
+      - apps/server/src/extensions/windowsExtensionConfinement.windows.test.ts
+      - apps/server/src/providers/outsideDriverProcess.ts
+      - apps/server/src/cloudMachines/cloudMachineWorkerProcess.ts
       - packages/domain/src/windowsConfinementPolicy*
       - packages/domain/src/secretGuardPolicy.ts
+      - packages/plugin-host/src/activation.ts
       - scripts/smoke-windows-confinement.ts
   workflow_dispatch:
 

@@ -3,6 +3,7 @@ import {
   decodeCodeOperationId,
 } from "@octant/contracts/code-operations";
 import { CodeTurnAttributionRevealContext } from "./codeTurnAttributionReveal";
+import { DockBarContext } from "../shell/dockBarControls";
 import { createWorkspaceViewStore, WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
@@ -1121,6 +1122,63 @@ describe("MonacoEditorPane", () => {
     ]) {
       expect(await screen.findByRole("menuitem", { name })).toBeVisible();
     }
+  });
+
+  it("omits the redundant stacked file location bar for top-level files hosted under a file tab strip, while keeping it for nested paths and previewable files", async () => {
+    const dockBar = { placement: "side" as const, set: vi.fn() };
+    const topLevelFixture = runtime();
+    const { rerender } = render(
+      <DockBarContext.Provider value={dockBar}>
+        <MonacoEditorPane
+          checkoutLabel="main"
+          client={client()}
+          file={{
+            ...textFile(),
+            path: "package.json" as ReturnType<typeof textFile>["path"],
+          }}
+          loadRuntime={topLevelFixture.loadRuntime}
+          tabShowsFileName
+        />
+      </DockBarContext.Provider>,
+    );
+    await screen.findByRole("region", { name: "Editor for package.json" });
+    expect(screen.queryByRole("navigation", { name: "File location" })).not.toBeInTheDocument();
+
+    const nestedFixture = runtime();
+    rerender(
+      <DockBarContext.Provider value={dockBar}>
+        <MonacoEditorPane
+          checkoutLabel="main"
+          client={client()}
+          file={textFile()}
+          loadRuntime={nestedFixture.loadRuntime}
+          tabShowsFileName
+        />
+      </DockBarContext.Provider>,
+    );
+    await screen.findByRole("region", { name: "Editor for src/index.ts" });
+    const nestedCrumbs = screen.getByRole("navigation", { name: "File location" });
+    expect(nestedCrumbs).toHaveTextContent("src / index.ts");
+
+    const markdownFixture = runtime();
+    rerender(
+      <DockBarContext.Provider value={dockBar}>
+        <MonacoEditorPane
+          checkoutLabel="main"
+          client={client()}
+          file={{
+            ...textFile(),
+            path: "README.md" as ReturnType<typeof textFile>["path"],
+          }}
+          loadRuntime={markdownFixture.loadRuntime}
+          tabShowsFileName
+        />
+      </DockBarContext.Provider>,
+    );
+    const mdCrumbs = await screen.findByRole("navigation", { name: "File location" });
+    expect(mdCrumbs).not.toHaveTextContent("README.md");
+    expect(within(mdCrumbs).getByRole("button", { name: "Source" })).toBeVisible();
+    expect(within(mdCrumbs).getByRole("button", { name: "Preview" })).toBeVisible();
   });
 });
 

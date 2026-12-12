@@ -784,8 +784,15 @@ function AutomationListBody(props: {
                       </span>
                     </span>
                     {cells.length === 0 ? (
-                      <span className="oct-meta automation-row__no-runs" id={`${rowId}-runs`}>
-                        No runs yet
+                      <span
+                        className="oct-meta automation-row__no-runs"
+                        id={`${rowId}-runs`}
+                        title="No runs yet"
+                      >
+                        <span aria-hidden="true" className="automation-row__no-runs-dash">
+                          —
+                        </span>
+                        <span className="sr-only">No runs yet</span>
                       </span>
                     ) : (
                       <span

@@ -798,6 +798,86 @@ interface ActivitySectionProps {
   readonly isNarrow: boolean;
 }
 
+function ActivityChart({
+  series,
+  view,
+}: {
+  readonly series: ActivitySectionProps["series"];
+  readonly view: ActivityView;
+}) {
+  if (series.length === 0) return null;
+  const totals = series.map((point) => point.input + point.output);
+  const peak = Math.max(...totals, 1);
+  const chartWidth = 480;
+  const plotHeight = 76;
+  const slotWidth = chartWidth / series.length;
+  const barGap = series.length > 24 ? 1 : series.length > 10 ? 2 : 4;
+  const barWidth = Math.max(2, Math.min(28, slotWidth - barGap));
+  const firstLabel = series[0]?.label ?? "";
+  const middleLabel =
+    series.length >= 3 ? (series[Math.floor(series.length / 2)]?.label ?? "") : "";
+  const lastLabel = series.length >= 2 ? (series[series.length - 1]?.label ?? "") : "";
+
+  return (
+    <div className="usage-activity-chart" data-view={view}>
+      <div className="usage-activity-chart__meta">
+        <span className="oct-meta">Total tokens</span>
+        <span className="oct-meta usage-activity-chart__peak">Peak {formatNumber(peak)}</span>
+      </div>
+      <svg
+        aria-hidden="true"
+        className="usage-activity-chart__svg"
+        preserveAspectRatio="none"
+        viewBox={`0 0 ${String(chartWidth)} ${String(plotHeight)}`}
+      >
+        <line
+          className="usage-activity-chart__guide"
+          x1={0}
+          x2={chartWidth}
+          y1={plotHeight / 2}
+          y2={plotHeight / 2}
+        />
+        <line
+          className="usage-activity-chart__baseline"
+          x1={0}
+          x2={chartWidth}
+          y1={plotHeight - 0.5}
+          y2={plotHeight - 0.5}
+        />
+        {series.map((point, index) => {
+          const total = point.input + point.output;
+          const height =
+            total === 0 ? 2 : Math.max(4, Math.round((total / peak) * (plotHeight - 4)));
+          const x = index * slotWidth + (slotWidth - barWidth) / 2;
+          const y = plotHeight - height;
+          return (
+            <rect
+              className={
+                total === 0
+                  ? "usage-activity-chart__bar usage-activity-chart__bar--empty"
+                  : "usage-activity-chart__bar"
+              }
+              height={height}
+              key={point.label}
+              rx={2}
+              width={barWidth}
+              x={x}
+              y={y}
+            >
+              <title>{`${point.label}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+      <div aria-hidden="true" className="usage-activity-chart__axis">
+        <span>{firstLabel}</span>
+        <span>{middleLabel}</span>
+        <span>{lastLabel}</span>
+      </div>
+    </div>
+  );
+}
+
 function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySectionProps) {
   return (
     <section aria-label="Activity" className="surface-section usage-dashboard__section">
@@ -816,6 +896,7 @@ function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySecti
           <OctantToggleGroupItem value="cumulative">Cumulative</OctantToggleGroupItem>
         </OctantToggleGroup>
       </div>
+      <ActivityChart series={series} view={view} />
       <table
         aria-label={`${view} activity`}
         className={`usage-dashboard__table${isNarrow ? " usage-dashboard__table--narrow" : ""}`}

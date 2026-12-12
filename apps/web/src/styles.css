@@ -1074,10 +1074,10 @@ strong {
   --octant-project-view-color: var(--octant-palette-pink);
 }
 
-/* Groups stand 20px apart so sections read with airy native-app rhythm. */
+/* Groups stand 12px apart so flat Activity/Status lists read compactly. */
 .activity-nav {
   display: grid;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-3);
 }
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
@@ -1167,7 +1167,7 @@ strong {
 
 .activity-nav__threads {
   display: grid;
-  gap: var(--oct-space-1);
+  gap: 2px;
 }
 
 .sidebar-profile {
@@ -2975,19 +2975,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 /* The provider rail down the leading edge, beside the search header, the model
-   list and the settings footer. The frame is one size whatever it lists: 392px
-   tall, and shorter only where the window leaves it less room. The rail and
-   the model list each scroll inside it. A frame as tall as its content was a
-   different size for each list (measured 174px with three models and 294px
-   with seven) and grew when a longer list replaced a shorter one (maintainer
-   request, 2026-12-09). */
+   list and the settings footer. The frame is one fixed size whatever it lists:
+   320px tall, and shorter only where the window leaves it less room, trimming
+   excessive blank space above the footer for small provider lists while keeping
+   the non-jumping fixed-frame guarantee. */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(380px, calc(100vw - 24px));
-  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
+  height: min(320px, calc(100dvh - 24px), var(--available-height, 320px));
   padding: 0;
   overflow: hidden;
 }
@@ -4930,6 +4928,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
      alone it boxed the title and left the × outside. */
   position: relative;
 }
+/* Side-panel tool tabs size naturally to their labels (Terminal, Review,
+   Files) rather than claiming equal 196px tracks that prematurely truncate
+   short labels when plenty of space remains. When space is genuinely tight,
+   inactive tabs shrink first while the active tab holds its label cleanly. */
+.side-panel-bar__tabs .content-tab {
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 200px;
+}
+.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"]) {
+  flex-shrink: 0.2;
+  min-width: 0;
+}
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
@@ -4956,6 +4967,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-height: 28px;
   max-width: none;
   padding: 0 var(--oct-space-8) 0 8px;
+}
+.side-panel-bar__tabs .content-tab > .content-tab__select {
+  padding: 0 var(--oct-space-7) 0 var(--oct-space-2);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
   width: 22px;
