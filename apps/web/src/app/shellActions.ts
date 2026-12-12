@@ -164,8 +164,8 @@ export type ShellActions = {
   readonly handleDraftCreateThread: NonNullable<WorkspaceViewProps["onDraftCreateThread"]>;
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly handleSelectVisibleMode: (mode: VisibleMode) => void;
-  /** The switch's Orchestrator choice: Code, narrowed to its coordinators. */
-  readonly selectOrchestrator: () => void;
+  readonly setCoordinatorFilter: (active: boolean) => void;
+  readonly startNewCoordinator: () => void;
   readonly loadCodeBoard: NonNullable<Parameters<typeof DockThreadOverviewContent>[0]["loadBoard"]>;
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
@@ -460,9 +460,8 @@ export type ShellActions = {
   readonly snoozeCodeThread: CodeController["snoozeThread"];
   readonly spendRevealTurn: () => void;
   readonly splitPane: ShellController["splitPane"];
-  /** New thread's own button: a coordinator while the switch is on Orchestrator. */
   readonly startNewThread: () => void;
-  readonly startNewThreadDraft: (mode: OctantMode) => void;
+  readonly startNewThreadDraft: (mode: OctantMode, coordinator?: boolean) => void;
   readonly toggleDock: (opener: HTMLElement) => void;
   readonly runDockToolMenu: (surface: RightUtilityDockSurfaceId, value: string) => void;
   /** Takes a tool from the bottom panel back to the side panel, as a tab in front. */

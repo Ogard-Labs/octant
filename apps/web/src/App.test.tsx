@@ -1035,7 +1035,7 @@ describe("App", () => {
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
         );
         const composer = within(
-          await screen.findByRole("dialog", { name: "Approve planner proposal" }),
+          await screen.findByRole("dialog", { name: "Approve coordinator proposal" }),
         );
         expect(
           composer.getByRole("button", { name: /^Where this thread works: New worktree/ }),
@@ -1790,8 +1790,22 @@ describe("App", () => {
         document.querySelector(".sidebar-rail")?.querySelector('[aria-label^="Workspace mode"]') ??
           null,
       ).toBeNull();
-      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
-      for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
+      expect(names()).toEqual([
+        "Show sidebar",
+        "Back",
+        "Forward",
+        "Search",
+        "New thread",
+        "New thread options",
+      ]);
+      for (const name of [
+        "Show sidebar",
+        "Back",
+        "Forward",
+        "Search",
+        "New thread",
+        "New thread options",
+      ]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
       await user.click(within(cluster).getByRole("button", { name: "Search" }));
@@ -1838,7 +1852,16 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
   });
 
-  it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
+  async function toggleCoordinators(
+    user: ReturnType<typeof userEvent.setup>,
+    sidebar: HTMLElement,
+  ) {
+    await user.click(within(sidebar).getByRole("button", { name: /Project view filters/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Coordinators" }));
+    await user.keyboard("{Escape}");
+  }
+
+  it("filters coordinators without changing the open thread or the New thread action", async () => {
     const user = userEvent.setup();
     const api = codes();
     const base = await api.bootstrap();
@@ -1875,60 +1898,36 @@ describe("App", () => {
     await waitFor(() => expect(row("Release train")).not.toBeNull());
     expect(row("Controller foundation")).not.toBeNull();
 
-    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
-    expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(within(modeSwitch).queryByRole("button", { name: "Orchestrator" })).toBeNull();
+    await toggleCoordinators(user, sidebar);
     expect(row("Release train")).not.toBeNull();
     expect(row("Controller foundation")).toBeNull();
-    // Only the list narrowed: the thread that was open stays open.
     expect(page).toBeVisible();
-    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBe("1");
-
-    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
     expect(within(modeSwitch).getByRole("button", { name: "Code" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    await toggleCoordinators(user, sidebar);
     expect(row("Controller foundation")).not.toBeNull();
-    // Widening the list is no mode switch either: the open thread is not left.
     expect(page).toBeVisible();
-    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
-
-    // The palette offers the same choice, and a route to a new thread that is
-    // not named New coordinator starts an ordinary one.
-    await user.keyboard("{Control>}k{/Control}");
-    const search = await screen.findByRole("combobox", { name: "Search commands" });
-    await waitFor(() => expect(search).toHaveFocus());
-    await user.keyboard("Switch to Orchestrator{Enter}");
-    await waitFor(() =>
-      expect(within(modeSwitch).getByRole("button", { name: "Orchestrator" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      ),
-    );
-    await user.keyboard("{Control>}k{/Control}");
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Search commands" })).toHaveFocus(),
-    );
-    await user.keyboard("New Code thread{Enter}");
+    await toggleCoordinators(user, sidebar);
+    await user.click(within(sidebar).getByRole("button", { name: "New thread" }));
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
     );
     await screen.findByRole("textbox", { name: "First message" });
     expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
-
-    // New thread's own button is named New coordinator: it asks for the
-    // Project as always and then opens a coordinator's draft.
-    await user.click(within(sidebar).getByRole("button", { name: "New coordinator" }));
-    await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
-    );
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("New coordinator{Enter}");
+    const picker = await screen.findByRole("dialog", { name: "Start a coordinator in" });
+    expect(within(picker).queryByRole("option", { name: /No project/ })).toBeNull();
+    await user.click(within(picker).getByText("Octant"));
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
   });
 
-  it("narrows the Projects on your servers to coordinators and their workers on Orchestrator, like the rest of Code's list", async () => {
+  it("applies the coordinator filter to server Projects as well", async () => {
     const user = userEvent.setup();
     const api = codes();
     const base = await api.bootstrap();
@@ -1978,11 +1977,7 @@ describe("App", () => {
       const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
       await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
 
-      await user.click(
-        within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
-          name: "Orchestrator",
-        }),
-      );
+      await toggleCoordinators(user, sidebar);
       expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
       expect(within(servers).queryByText("Remote ordinary")).toBeNull();
     } finally {
@@ -1990,9 +1985,8 @@ describe("App", () => {
     }
   });
 
-  it("reaches Orchestrator from Work by switching to Code, and a chosen mode ends it", async () => {
+  it("can clear the coordinator filter even when no coordinators match", async () => {
     const user = userEvent.setup();
-    window.sessionStorage.setItem("octant.shell.orchestrator-view.v1", "1");
     render(
       <App
         chatClient={chats()}
@@ -2002,26 +1996,20 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(codeShellBootstrap())}
       />,
     );
-
     const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
-    const mode = (name: string) =>
-      within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
-        name,
-      });
-    // The view was kept from the last visit, and Work is still what is on.
-    expect(mode("Work")).toHaveAttribute("aria-current", "page");
-    expect(mode("Orchestrator")).not.toHaveAttribute("aria-current");
-
-    await user.click(mode("Orchestrator"));
-    await waitFor(() => expect(mode("Orchestrator")).toHaveAttribute("aria-current", "page"));
-    expect(mode("Code")).not.toHaveAttribute("aria-current");
-
-    await user.click(mode("Work"));
-    await waitFor(() => expect(mode("Work")).toHaveAttribute("aria-current", "page"));
-    expect(window.sessionStorage.getItem("octant.shell.orchestrator-view.v1")).toBeNull();
+    const ordinary = () => within(sidebar).queryByRole("button", { name: /Controller foundation/ });
+    await waitFor(() => expect(ordinary()).not.toBeNull());
+    await toggleCoordinators(user, sidebar);
+    expect(ordinary()).toBeNull();
+    expect(within(sidebar).getByText(/No threads match/)).toBeVisible();
+    await user.click(
+      within(sidebar).getByRole("button", { name: /Project view filters, 1 active/ }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
+    await waitFor(() => expect(ordinary()).not.toBeNull());
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
@@ -8425,9 +8413,10 @@ describe("App", () => {
     const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
     expect(searchToggle).toBeVisible();
     expect(searchToggle).toHaveClass("window-no-drag");
-    const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
-    expect(newThread).toHaveClass("window-no-drag");
-    expect(newThread).toHaveClass("shell-icon-button");
+    const start = within(sidebar).getByRole("group", { name: "Start a thread" });
+    expect(start).toHaveClass("octant-split-button");
+    expect(within(start).getByRole("button", { name: "New thread" })).toBeVisible();
+    expect(within(start).getByRole("button", { name: "New thread options" })).toBeVisible();
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");

@@ -194,7 +194,7 @@ export type ThreadCoordinatorActions = Pick<
  * planner coordinates because of its designation, which a person removes
  * from the Project overview, so the role item would do nothing there.
  */
-function coordinatorMenuChoices(
+export function coordinatorMenuChoices(
   thread: ChatThreadNavigationItem,
   actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">,
 ) {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OctantTooltip } from "./OctantTooltip";
 import { ChevronDown } from "../icons";
 import { cn } from "../shadcn/utils";
 import { OctantButton, octantButtonClassName } from "./OctantButton";
@@ -9,6 +10,12 @@ export interface OctantSplitButtonProps {
   readonly groupLabel: string;
   /** The main half's content: the default action, named in words. */
   readonly children: ReactNode;
+  /** Compact actions use a glyph and carry the same name in a tooltip. */
+  readonly iconAction?: {
+    readonly label: string;
+    readonly shortcut?: string | undefined;
+    readonly navigationId?: string | undefined;
+  };
   readonly onClick: () => void;
   /** The chevron half's menu: the other choices, each acted on when chosen. */
   readonly menu: Pick<OctantMenuProps, "items" | "onValueChange" | "triggerLabel" | "value">;
@@ -25,20 +32,36 @@ export interface OctantSplitButtonProps {
  * only the outside corners are rounded.
  */
 export function OctantSplitButton(props: OctantSplitButtonProps) {
+  const action = (
+    <OctantButton
+      aria-label={props.iconAction?.label}
+      data-navigation-id={props.iconAction?.navigationId}
+      className={cn(
+        "min-w-0 flex-1 rounded-e-none",
+        !props.iconAction && "justify-start",
+        props.actionClassName,
+      )}
+      onClick={props.onClick}
+      size={props.iconAction ? "icon" : "default"}
+      type="button"
+      variant="outline"
+    >
+      {props.children}
+    </OctantButton>
+  );
   return (
     <div
       aria-label={props.groupLabel}
       className={cn("octant-split-button flex min-w-0", props.className)}
       role="group"
     >
-      <OctantButton
-        className={cn("min-w-0 flex-1 justify-start rounded-e-none", props.actionClassName)}
-        onClick={props.onClick}
-        type="button"
-        variant="outline"
-      >
-        {props.children}
-      </OctantButton>
+      {props.iconAction === undefined ? (
+        action
+      ) : (
+        <OctantTooltip label={props.iconAction.label} shortcut={props.iconAction.shortcut}>
+          {action}
+        </OctantTooltip>
+      )}
       <OctantMenu
         items={props.menu.items}
         onValueChange={props.menu.onValueChange}

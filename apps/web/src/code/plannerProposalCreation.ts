@@ -24,8 +24,7 @@ export async function plannerReply<A>(reply: Promise<A>): Promise<A> {
       reply,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () =>
-            reject(new Error("Planner reply timed out. Refresh before making another decision.")),
+          () => reject(new Error("The reply timed out. Refresh before making another decision.")),
           30_000,
         );
       }),
@@ -68,7 +67,10 @@ export async function createPlannerProposalTask(
         "This proposal is no longer pending in this Project. Refresh proposals before continuing.",
     };
   if (client.executePlannerProposal === undefined)
-    return { status: "unconfirmed", message: "This computer cannot approve planner proposals." };
+    return {
+      status: "unconfirmed",
+      message: "This computer cannot approve coordinator proposals.",
+    };
   const reservation = reservePlannerAttempt(review, threadId, storage);
   if (reservation.status === "unavailable")
     return {

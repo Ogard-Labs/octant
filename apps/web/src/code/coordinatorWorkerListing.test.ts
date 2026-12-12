@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
-  orchestratorThreads,
+  coordinatorThreads,
   sidebarThreadsWithWorkers,
   workerListingFor,
 } from "./coordinatorWorkerListing";
@@ -104,15 +104,15 @@ describe("where a coordinator's workers are listed", () => {
   });
 });
 
-describe("what Orchestrator lists", () => {
+describe("what the coordinator filter lists", () => {
   it("keeps each coordinator and each worker a coordinator started, and no ordinary thread", () => {
-    expect(ids(orchestratorThreads(threads))).toEqual(["coordinator", "w1", "w2", "w3"]);
+    expect(ids(coordinatorThreads(threads))).toEqual(["coordinator", "w1", "w2", "w3"]);
   });
 
   it("lists a coordinator alone when Show workers keeps its workers out of the sidebar", () => {
     const listed = sidebarThreadsWithWorkers(threads, undefined).threads;
     // The orphan's coordinator is gone, so the sidebar keeps it as a row.
-    expect(ids(orchestratorThreads(listed))).toEqual(["coordinator", "w3"]);
-    expect(orchestratorThreads(listed)[0]?.hiddenWorkers).toEqual({ working: 1, attention: 1 });
+    expect(ids(coordinatorThreads(listed))).toEqual(["coordinator", "w3"]);
+    expect(coordinatorThreads(listed)[0]?.hiddenWorkers).toEqual({ working: 1, attention: 1 });
   });
 });

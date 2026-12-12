@@ -151,27 +151,18 @@ the existing pane title row, the 32px header, rather than adding a second header
 The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two or three
-compact icon buttons: a conversation mark for Work, a code mark for Code, and
-after them the Orchestrator choice described below, which is not a mode. They
-head the sidebar, on a row of their own above the search, at the list's start,
-and stand among the window's own controls, after Forward, while the sidebar is
-hidden
-([Icon rail and window controls](#icon-rail-and-window-controls); maintainer
-decisions, 2026-12-10). From 2026-12-07 the pair stood among the window's
-controls in both sidebar states, for a day it headed the rail as a tray stood
-on end, and on the morning of 2026-12-10 it ended the head's scope row, where
-it read as one more control beside the view; the maintainer asked for it above
-the search, as the sidebar's title. The dropdown style stands in the same row
+**Code**. Work reopens on the kind last used. The sidebar header offers a
+conversation icon for Work and a code icon for Code, or just a label when
+only one is enabled. With the sidebar hidden the command palette still
+switches modes. The dropdown style stands in the same row
 as the sidebar's title: the mode's name at the large step (`--oct-text-lg`) in
 strong ink at 500, then its chevron, and its menu drops from the name's start.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
 the primary text at 12%, one step over the tray's 6%: the selection role drew
-as the tray itself (1.01:1 in light). With Work
-the only mode on, and in the remote client with any one mode on, it is a single
-label and no control. Settings still
+as the tray itself (1.01:1 in light). With one mode enabled the remote client
+also shows a single label. Settings still
 offers a dropdown that names the current mode, in the same places as the
 segments; a host that stored that choice keeps it. The dropdown and the single
 label name the mode alone ("Code", not "Octant Code"): the window already says
@@ -251,33 +242,14 @@ rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's wake time pinned at the end of the top line; a thread's state
 word still ends that line.
 
-**Orchestrator.** The switch has a third choice after Code, a network mark
-named Orchestrator, offered while Code is on (maintainer request, 2026-12-10).
-It is not a mode. The server's mode is Code, every thread it lists is a Code
-thread with Code's authority, and the host is told nothing: it is a view this
-window keeps (session storage, so a reload returns to it and another window
-does not share it; a first build kept it in local storage, where one window
-choosing a mode ended it for the next reload of another). It narrows the
-sidebar's thread list, in every arrangement, to coordinators and the workers
-the sidebar lists ([Coordinators](workspace.md#coordinators)), so an open thread that is
-neither has no row; Home, the board, search, Needs you and the Inbox are not
-narrowed. While it is on, New thread's own button is named New coordinator, in
-the sidebar's head and among the window's controls: the button and its
-shortcut ask for the Project as always and open the New coordinator draft
-there, even over an ordinary draft that holds words (those words are kept as a
-saved draft, as for any other new draft), and with no Code Project they open
-Code's ordinary New thread, where a folder can be added. Every other way to a new thread keeps its name and starts
-an ordinary thread: the palette's New Code thread, Start thread on Home, the
-Inbox and the start screen, thread search, and the menu bar's Start new agent.
-Chosen from Work, Orchestrator
-switches to Code first. Choosing Code from it widens the list and leaves the
-open page where it is, and choosing any mode ends the view. Only a choice ends
-it: Back, Forward and opening another mode's thread leave it as it was, so
-returning to Code returns to it. The command palette offers Switch to
-Orchestrator, and Switch to Code while it is on. With Code the only mode on,
-the switch still stands, as Code and Orchestrator. A coordinator could be
-started only from a Code Project's own menu, which was hard to find. The remote
-client's own switch and the phone do not offer it.
+**Coordinators filter.** Code’s Project view filters include **Coordinators**
+in every list arrangement. It narrows only the Code sidebar rows across
+Projects to coordinators and their already visible workers, respecting each
+Project’s **Show workers** choice. The Project conversation stays outside the
+list. Clear the checkbox or choose **Reset filters**, even with no matches.
+The window remembers the preference across reloads and mode changes. The
+filter leaves the open page, Home, the board, search, Needs you, Inbox and
+all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
 **The default row** (maintainer decision, 2026-12-07). A view the person never
 customised draws the default row; a layout they saved, the earlier default
@@ -614,11 +586,9 @@ group named "Window controls" at the window's top-left corner. The
 window places them, not the sidebar, the rail or the sheet, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
-screen, Windows, Linux, a browser). While the sidebar is hidden, the mode
-switch, Search and New thread follow Forward in that order, because the
-list whose head offers them is away; nothing before them moves. The switch
-stands 8px after Forward and keeps its own width. Search there opens the thread search overlay, and New thread starts one
-in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
+screen, Windows, Linux, a browser). While the sidebar is hidden, Search
+and New thread follow Forward. Search opens the thread search overlay. The
+Code split button keeps New coordinator in its menu in both layouts. While Zen needs recovery, **Recover Zen** is the group's last
 item in both sidebar states, announced as "Zen needs recovery.", and nothing
 else in the window repeats it. The group comes before the
 rail and the list in the document, so Tab moves through the window in reading
@@ -704,9 +674,8 @@ outlined at icon size in the icons' muted ink, on the rail's own 36px squircle f
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its two-row head (the search
-field and New thread, then the Project scope, the view-and-filter control and
-the mode switch,
+maintainer request, 2026-11-25). The sidebar keeps its two-row head (the mode
+switch, Search and New thread, then the Project scope and view-and-filter control,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
 control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
@@ -808,7 +777,7 @@ being dropped. What is left is the Icon rail choice:
   before the sheet, which then keeps its 4px from the window's left edge too.
 
 The window's controls are the same in both sidebar states under each choice, so
-Show sidebar, Back, Forward, the mode switch, Search and New thread are
+Show sidebar, Back, Forward, Search and New thread are
 always at hand while the sidebar is hidden, with one exception: in a window
 840px wide or narrower, with the sidebar hidden and the side panel open, the
 row is too crowded for all of them, and Back and Forward give way first (they
@@ -2192,6 +2161,9 @@ key press, in a browser and in the desktop app alike. Bound to `Mod+Z`, Dictate
 undid the text and started recording; bound to `Mod+C`, it recorded instead of
 copying.
 
+In Code, **New coordinator** defaults to `Mod+Alt+C`. **New thread** keeps
+`Mod+N` in every mode. Both can be rebound.
+
 Zen's default is `Mod+Alt+E`. Its first default, `Mod+Shift+Z`, is Redo, and
 its second, `Mod+Shift+E`, now opens the effort picker. A chord saved for Zen
 that another action also holds stays with that action, and Settings marks Zen as
@@ -2207,7 +2179,7 @@ turns a letter into another character (Option+R types ®), so with Command and
 Option held the chord is read from the physical key, by its place on a US
 layout, so on AZERTY or Dvorak the chord sits where that letter is on QWERTY.
 Elsewhere the typed key counts, because Control+Alt is AltGr on many European
-layouts (Control+Alt+E types € on a German or Polish keyboard): there the three
+layouts (Control+Alt+E types € on a German or Polish keyboard): there the
 `Mod+Alt` chords type their character and run nothing, and the person records
 another chord in Settings › Keybindings. They keep their defaults on Windows
 and Linux because no plain `Control+Shift` letter is free there: the browser

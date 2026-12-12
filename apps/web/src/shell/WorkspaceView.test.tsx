@@ -105,7 +105,7 @@ describe("WorkspaceView welcome", () => {
       codeAccessPersistence: "current-session",
     }) as never;
 
-  it("opens a confirmed planner task before the ordinary navigation list has refreshed", async () => {
+  it("opens an approved coordinator proposal's thread before the ordinary navigation list has refreshed", async () => {
     const project = codeProject("active");
     const props = propsFor({
       id: decodeWorkspaceTabId(ids.tab),
@@ -167,13 +167,13 @@ describe("WorkspaceView welcome", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    // The button appears only after the lazily loaded planner and its read
+    // The button appears only after the lazily loaded coordinator panel and its read
     // settle; under CI load that took longer than the default one second.
-    // No proposal waits, so the planner's row is shut until it is pressed.
+    // No proposal waits, so the coordinator row is shut until it is pressed.
     await userEvent.click(
       await screen.findByRole(
         "button",
-        { name: "Manage Planner and workers" },
+        { name: "Manage Coordinator and workers" },
         { timeout: 10_000 },
       ),
     );

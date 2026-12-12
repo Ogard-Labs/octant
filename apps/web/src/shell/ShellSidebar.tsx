@@ -7,7 +7,8 @@ import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, Search, SquarePen } from "../ui/icons";
+import { NewThreadButton } from "./NewThreadButton";
+import { House, Search } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -119,11 +120,7 @@ export interface ShellSidebarProps {
    * Absent, or with one choice to offer, the head draws no switch.
    */
   readonly onSelectMode?: (mode: VisibleMode) => void;
-  /**
-   * Orchestrator, the switch's last choice (shell/orchestratorView.ts). While
-   * it is active New thread starts a coordinator, and says so.
-   */
-  readonly orchestrator?: { readonly active: boolean; readonly onSelect: () => void };
+  readonly onNewCoordinator?: () => void;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -180,7 +177,6 @@ export interface ShellSidebarProps {
 const NEW_THREAD_DESTINATIONS = new Set(["new-chat", "new-code-thread", "new-work-thread"]);
 
 export function ShellSidebar(props: ShellSidebarProps) {
-  const newThreadShortcut = useActionShortcut("new-thread");
   const searchShortcut = useActionShortcut("thread-search");
   const hostFirstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const search = props.threadSearch;
@@ -319,17 +315,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // not read (maintainer decision, 2026-12-07).
   const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
   const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
-  const orchestratorActive = props.orchestrator?.active === true && activeMode === "code";
   const newThreadLabel =
-    newThreadId === undefined
-      ? undefined
-      : orchestratorActive
-        ? "New coordinator"
-        : sidebarNavigationDescriptor(newThreadId).label;
-  // Orchestrator is a choice of its own, so Code alone still has two to offer.
-  const switchChoiceCount =
-    visibleModes(modes).length +
-    (props.orchestrator !== undefined && modes.includes("code") ? 1 : 0);
+    newThreadId === undefined ? undefined : sidebarNavigationDescriptor(newThreadId).label;
+  const switchChoiceCount = visibleModes(modes).length;
   const destinationRows = destinationLayout.rows.filter((id) => !NEW_THREAD_DESTINATIONS.has(id));
   const secondaryActions = destinationLayout.menu.flatMap((descriptor) => {
     const action = navigationActions[descriptor.id];
@@ -532,17 +520,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
                   />
                 )}
                 {newThread === undefined || newThreadLabel === undefined ? null : (
-                  <OctantTooltip label={newThreadLabel} shortcut={newThreadShortcut}>
-                    <IconButton
-                      className="sidebar__new-thread"
-                      data-navigation-id={newThreadId}
-                      icon={SquarePen}
-                      label={newThreadLabel}
-                      onClick={() => newThread()}
-                      // The tooltip names the button; a native title would say it twice.
-                      title=""
-                    />
-                  </OctantTooltip>
+                  <NewThreadButton
+                    label={newThreadLabel}
+                    navigationId={newThreadId}
+                    onNewThread={() => newThread()}
+                    onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
+                  />
                 )}
               </span>
             );
@@ -556,9 +539,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       onSelectMode={(mode) => {
                         if (mode !== "chat") props.onSelectMode?.(mode);
                       }}
-                      {...(props.orchestrator === undefined
-                        ? {}
-                        : { orchestrator: props.orchestrator })}
                       presentation={props.settings.modeSwitcherPresentation}
                     />
                     {primaryActions}

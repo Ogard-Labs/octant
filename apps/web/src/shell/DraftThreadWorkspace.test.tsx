@@ -1,4 +1,6 @@
 import {
+  decodeNativeHarnessProjectRoutingOverride,
+  decodeNativeHarnessRoutingSettings,
   decodeProjectWorkingFolderId,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -193,6 +195,120 @@ describe("DraftThreadWorkspace", () => {
     expect(onChoicesChange).toHaveBeenLastCalledWith({
       workerLevel: "full-access",
       bounds: { rounds: 9 },
+    });
+  });
+  describe("a new coordinator's worker models", () => {
+    const slot = (id: string, ...models: string[]) => ({
+      id,
+      candidates: models.map((modelId) => ({
+        hostId: LOCAL_HOST_ID,
+        providerInstanceId: "00000000-0000-4000-8000-000000000222",
+        modelId,
+      })),
+    });
+    const settings = (...slots: ReadonlyArray<ReturnType<typeof slot>>) =>
+      decodeNativeHarnessRoutingSettings({
+        configuration: { slots, jobSlots: [] },
+        updatedAt: "2026-11-15T12:00:00.000Z",
+        version: 1,
+      });
+
+    function draft(
+      host: ReturnType<typeof settings>,
+      project: ReturnType<typeof settings> | null = null,
+    ) {
+      const modelRouting = {
+        settingsOpen: false,
+        client: {
+          routing: vi.fn(async () => host),
+          projectRoutingState: vi.fn(async () => ({
+            override:
+              project === null
+                ? null
+                : decodeNativeHarnessProjectRoutingOverride({
+                    ...project,
+                    projectId: codeProjectId,
+                  }),
+            version: project?.version ?? 0,
+          })),
+        },
+        onOpenSettings: vi.fn(),
+        onOpenProject: vi.fn(),
+      };
+      const coordinator = {
+        projectId: codeProjectId,
+        onCancel: vi.fn(),
+        onChoicesChange: vi.fn(),
+        modelRouting,
+      };
+      const props = { ...baseProps, mode: "code" as const, projects, projectId: codeProjectId };
+      return { modelRouting, props, coordinator };
+    }
+
+    it("defaults to the coordinator's model without Builder even when another role has a model", async () => {
+      const { modelRouting, props, coordinator } = draft(settings(slot("slow", "review")));
+      const { rerender } = render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      const group = screen.getByRole("group", { name: "Coordinator settings" });
+      expect(await within(group).findByText(/coordinator’s model by default/)).toBeVisible();
+      expect(modelRouting.client.projectRoutingState).toHaveBeenCalledWith(
+        codeProjectId,
+        expect.anything(),
+      );
+      await userEvent.click(within(group).getByRole("button", { name: "Edit model routing" }));
+      expect(modelRouting.onOpenSettings).toHaveBeenCalledOnce();
+      rerender(<DraftThreadWorkspace {...props} />);
+      expect(screen.queryByText(/coordinator’s model by default/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit model routing" })).toBeNull();
+    });
+
+    it("names the Builder preference from Settings when the Project only overrides a non-worker role", async () => {
+      const { props, coordinator } = draft(
+        settings(slot("default", "standard"), slot("task", "scout")),
+        settings(slot("task", "scout")),
+      );
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(
+        await screen.findByText(/Worker models vary by role.*Builder prefers standard.*Settings/),
+      ).toBeVisible();
+      expect(screen.queryByText(/Project overrides/)).toBeNull();
+    });
+
+    it("refreshes the draft's model roles after editing them in the Settings sheet", async () => {
+      const { props, coordinator, modelRouting } = draft(settings());
+      const { rerender } = render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText(/coordinator’s model by default/)).toBeVisible();
+      rerender(
+        <DraftThreadWorkspace
+          {...props}
+          coordinator={{ ...coordinator, modelRouting: { ...modelRouting, settingsOpen: true } }}
+        />,
+      );
+      modelRouting.client.routing.mockResolvedValue(settings(slot("default", "updated")));
+      rerender(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText(/Builder prefers updated/)).toBeVisible();
+    });
+
+    it("shows the Project's preferred Builder and points to Models for its overrides", async () => {
+      const { props, coordinator, modelRouting } = draft(
+        settings(slot("default", "standard", "local"), slot("slow", "review")),
+        settings(slot("default", "local"), slot("slow", "review")),
+      );
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(
+        await screen.findByText(
+          /Builder prefers local.*Project overrides Settings for Builder, Reviewer/,
+        ),
+      ).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: /Project overview.*Models/ }));
+      expect(modelRouting.onOpenProject).toHaveBeenCalledOnce();
+    });
+
+    it("does not promise the coordinator's model when a routing read fails", async () => {
+      const { props, coordinator, modelRouting } = draft(settings());
+      modelRouting.client.projectRoutingState.mockRejectedValueOnce(new Error("Offline"));
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText("Worker model routing is unavailable.")).toBeVisible();
+      expect(screen.queryByText(/coordinator’s model by default/)).toBeNull();
     });
   });
   it("keeps a new coordinator's settings above the start screen's suggested prompts", () => {

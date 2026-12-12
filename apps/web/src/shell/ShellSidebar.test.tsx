@@ -425,37 +425,30 @@ describe("ShellSidebar", () => {
     },
   );
 
-  it("offers Orchestrator in the head's switch with Code alone on, and names New thread New coordinator while it is on", async () => {
+  it("starts ordinary threads and coordinators separately when only Code is enabled", async () => {
     const user = userEvent.setup();
-    const selectOrchestrator = vi.fn();
+    const onNewCoordinator = vi.fn();
     const newThread = vi.fn();
-    const sidebar = (active: boolean) => (
+    render(
       <ShellSidebar
         codeNavigation={{ actions: { "new-code-thread": newThread } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
-        orchestrator={{ active, onSelect: selectOrchestrator }}
+        onNewCoordinator={onNewCoordinator}
         projectSection={null}
         settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-      />
+      />,
     );
-    const { rerender } = render(sidebar(false));
-
-    const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
-    expect(
-      within(modeSwitch)
-        .getAllByRole("button")
-        .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Code", "Orchestrator"]);
-    expect(bandButton("New thread")).toBeVisible();
-    await user.click(within(modeSwitch).getByRole("button", { name: "Orchestrator" }));
-    expect(selectOrchestrator).toHaveBeenCalledOnce();
-
-    rerender(sidebar(true));
-    await user.click(bandButton("New coordinator"));
+    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    await user.click(bandButton("New thread"));
+    expect(newThread).toHaveBeenCalledOnce();
+    expect(onNewCoordinator).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "New thread options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New coordinator" }));
+    expect(onNewCoordinator).toHaveBeenCalledOnce();
     expect(newThread).toHaveBeenCalledOnce();
   });
 

@@ -19,6 +19,7 @@ export type OctantKeybindingActionId =
   | "toggle-sidebar"
   | "home"
   | "new-thread"
+  | "new-coordinator"
   | "new-todo"
   | "next-waiting-thread"
   | "reply-detail-cycle"
@@ -139,6 +140,12 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   },
   { id: "home", label: "Go to the home screen", area: "Shell", defaultChord: "Mod+Shift+H" },
   { id: "new-thread", label: "Start a new thread", area: "Shell", defaultChord: "Mod+N" },
+  {
+    id: "new-coordinator",
+    label: "Start a new Code coordinator",
+    area: "Shell",
+    defaultChord: "Mod+Alt+C",
+  },
   // L for list. Held by no other default and no desktop menu item. Like the
   // home chord it answers in a text field, where a thought to note down often
   // arrives.

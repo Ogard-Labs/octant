@@ -1,10 +1,6 @@
 import { decodePlaybooksView } from "@octant/contracts/playbook";
 import CoordinatorPlaybooksPanel from "../code/CoordinatorPlaybooksPanel";
-import {
-  CoordinatorDoneWhenButton,
-  CoordinatorPlaybooksButton,
-  CoordinatorWorkersToggle,
-} from "../code/CoordinatorWorkersPanel";
+import { CoordinatorMenu, CoordinatorWorkersToggle } from "../code/CoordinatorWorkersPanel";
 import CoordinatorWorkersPanel from "../code/CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
 import { VISUAL_NOW } from "./fixtures";
@@ -100,10 +96,12 @@ function HeaderAndWorkersScene() {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
       <span className="coordinator-header-controls">
-        <CoordinatorDoneWhenButton count={2} onClick={() => undefined} />
         <CoordinatorWorkersToggle coordinatorThreadId={THREAD} needsYouCount={1} workerCount={2} />
-        <CoordinatorPlaybooksButton
-          coordinatorThreadId={THREAD}
+        <CoordinatorMenu
+          thread={{ threadId: THREAD, title: "Backlog", coordinator: true, messageWake: true }}
+          actions={{ onEditCoordinatorBounds: () => undefined, onSetMessageWake: () => undefined }}
+          doneWhenCount={2}
+          onOpenModelRouting={() => undefined}
           serverUrl="http://127.0.0.1:1"
           windowCapability="visual-check"
         />

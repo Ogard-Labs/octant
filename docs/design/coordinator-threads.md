@@ -612,9 +612,9 @@ workers itself.
   carrying only closed-set host facts for the unmet items (never PR titles,
   comments, check logs, or agent-written thread titles, so checking does not
   mark the coordinator). The host never starts or proposes workers itself.
-- **Controls.** A running coordinator's pane header offers **Done when**
-  (showing the configured count) beside **Workers**, opening **Coordinator
-  limits** where the person views, adds, removes, or clears done-when items
+- **Controls.** A running Code coordinator keeps **Workers** in its pane
+  header. **Coordinator → Limits and Done when…** shows the configured count where
+  available and opens **Coordinator limits** where the person views, adds, removes, or clears done-when items
   alongside the coordinator's bounds.
 
 ## Playbooks
@@ -731,8 +731,8 @@ a way to keep a plan and see it resume. Journaling the plan and its results, and
 leaving the running to the coordinator, keeps authority where it was: the host
 never starts work the coordinator's agent did not start.
 
-- **The person's side.** The **Playbooks** button beside **Workers** in the
-  coordinator's pane header ([Workspace: Coordinators](workspace.md#coordinators))
+- **The person's side.** **Coordinator → Playbooks** in the
+  pane header ([Workspace: Coordinators](workspace.md#coordinators))
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there; the
   three limits sit in Settings › Octant Harness. Its routes (`/api/playbooks`)
@@ -1049,12 +1049,14 @@ limit or an outage continues on its role's next model under the role's
 (maintainer decision, 2026-11-15). The rules are in
 [Coordinator threads]().
 
-**The Project planner thread proposes work for a person to review.** A Code Project may
-designate one of its own Code threads as its planner, whose agent surveys the
-Project's board and proposes new Code threads for a person to accept. The
+**A board survey is a coordinator designation.** A person can designate
+one Code thread of the Project to survey its board and propose work. Every
+start needs approval, whatever the ordinary worker start setting. The designation
+is independent of the Project conversation and the Planner model role.
+The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
 client-runtime transport implement it. On the Code Project overview, the
-**Planner** part of the **Planner and workers** row lets a person designate an
+**Board survey** part of the **Coordinator and workers** row lets a person designate an
 existing same-Project thread, inspect proposals, remove the designation and
 approve or decline. A paired
 browser and phone approve or decline a coordinator's proposed worker as it was

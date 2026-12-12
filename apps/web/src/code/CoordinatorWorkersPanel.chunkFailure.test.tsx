@@ -18,7 +18,7 @@ vi.mock("./CoordinatorPlaybooksPanel", () => ({
 }));
 
 import {
-  CoordinatorPlaybooksButton,
+  CoordinatorMenu,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
 } from "./CoordinatorWorkersPanel";
@@ -50,19 +50,22 @@ describe("a coordinator part that fails to load", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says Playbooks could not load beside its button, and Retry loads it", async () => {
+  it("says Playbooks could not load beside the Coordinator menu, and Retry loads it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const user = userEvent.setup();
     render(
-      <CoordinatorPlaybooksButton
-        coordinatorThreadId="c"
+      <CoordinatorMenu
+        actions={{}}
+        thread={{ threadId: "c", title: "Backlog", coordinator: true }}
+        onOpenModelRouting={vi.fn()}
         serverUrl="http://127.0.0.1:1"
         windowCapability="cap"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Playbooks" }));
+    await user.click(screen.getByRole("button", { name: "Coordinator" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Playbooks" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Playbooks could not load.");
-    expect(screen.getByRole("button", { name: "Playbooks" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Coordinator" })).toBeVisible();
 
     failing.playbooks = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));

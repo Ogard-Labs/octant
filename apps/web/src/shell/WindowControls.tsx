@@ -1,6 +1,7 @@
-import { PanelLeftClose, PanelLeftOpen, Search, SquarePen, TriangleAlert } from "../ui/icons";
+import { PanelLeftClose, PanelLeftOpen, Search, TriangleAlert } from "../ui/icons";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { NewThreadButton } from "./NewThreadButton";
 import { IconButton } from "./IconButton";
 import type { WindowHistory } from "./windowHistory";
 import { WindowHistoryButtons } from "./WindowHistoryButtons";
@@ -20,6 +21,7 @@ export interface WindowControlsProps {
   readonly newThreadLabel: string;
   /** Starts a thread; drawn here only while the list that offers it is hidden. */
   readonly onNewThread: () => void;
+  readonly onNewCoordinator?: (() => void) | undefined;
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
 }
@@ -33,7 +35,6 @@ export interface WindowControlsProps {
  * and command palette rather than floating in a collapsed top bar.
  */
 export function WindowControls(props: WindowControlsProps) {
-  const newThreadShortcut = useActionShortcut("new-thread");
   const searchShortcut = useActionShortcut("thread-search");
   return (
     <div
@@ -65,16 +66,11 @@ export function WindowControls(props: WindowControlsProps) {
               title=""
             />
           </OctantTooltip>
-          <OctantTooltip label={props.newThreadLabel} shortcut={newThreadShortcut}>
-            <IconButton
-              className="window-chrome__button"
-              icon={SquarePen}
-              label={props.newThreadLabel}
-              onClick={props.onNewThread}
-              // The tooltip names the button; a native title would say it twice.
-              title=""
-            />
-          </OctantTooltip>
+          <NewThreadButton
+            label={props.newThreadLabel}
+            onNewThread={props.onNewThread}
+            onNewCoordinator={props.onNewCoordinator}
+          />
         </>
       ) : null}
       {props.onRecoverZen === undefined ? null : (

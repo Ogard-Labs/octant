@@ -346,12 +346,11 @@ ages and the chevrons one right edge. Until 2026-12-08 every section was a
 card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's planner, Starting workers and Show workers are settings, set once and
-seldom read, so they wait behind one row, **Planner and workers**, first in
-Access and limits (**Workers** on a host that has no planner). Its panel holds
-the three as parts under their own headings, the planner's refresh an icon
-control at its heading's end. The row's line names the planner thread once one
-is designated. A proposal waits on the person's decision, so while one waits
+Project's **Coordinator and workers** row comes first in Access and limits.
+It holds **Board survey**, **Starting workers** and **Show workers**. The
+survey heading ends in a refresh control. The row names the designated
+coordinator and says it always proposes. Hosts without board surveys show
+**Workers** with just the two worker settings. A proposal waits on the person's decision, so while one waits
 the line says how many do and the row stands open without a press. A refused
 Starting workers or Show workers choice says so in place of that part's
 one-line description, so the panel neither grows nor keeps a blank line for
@@ -604,8 +603,12 @@ after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
 The conversation stays outside thread lists (the Project page's Threads among
 them), status buckets, and the Board.
-It shows worker activity, pending decisions and reports linked to their workers.
-Project-wide listings name each worker’s coordinator. Opening a worker lets the
+Opening Conversation gets or creates the Project’s permanent coordinator on
+demand. It shows worker activity, pending decisions and reports. Each report
+links to its worker and names its coordinator. A report from another active
+coordinator links there, one from this conversation says so, and a former or
+unavailable owner has no action. Opening a report never transfers ownership.
+Opening a worker lets the
 person inspect and steer it. **Open beside** focuses a visible worker or opens a
 second pane, preserving the Project draft. A narrow window opens the worker in
 place and offers a return to the Project conversation. Read state and pending
@@ -644,23 +647,24 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled) stays an ordinary row. The Project's
-  designated planner is listed among its coordinators.
+  designated board survey coordinator is listed among its coordinators.
 - **Status arrangement.** Coordinators are listed under **Pinned**. Workers
   are left out unless Show workers lists them in the sidebar, and then keep
   their ordinary headings, with their coordinator's name as secondary text on
   the row.
 - **Board.** A coordinator is never a board card: the host's board read
-  leaves it out, the designated planner included. With Show workers off for the
+  leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
   Filters popover has no Coordinator choice for it. With it on, each worker's
   card carries the worker mark and names its coordinator (the id comes from the
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **Menus.** A Code Project's sidebar menu has **New coordinator**, and New
-  thread's own button becomes it while the mode switch is on Orchestrator
-  ([Sidebar](workspace-presentation.md#sidebar)). It
-  opens the ordinary Code draft under a "New coordinator" heading and makes the
+- **New coordinator.** In Code, **New thread** always starts or resumes an
+  ordinary draft. Its chevron offers **New coordinator**, also available
+  from the palette or `Mod+Alt+C`. Choose or add a Code Project. Escape
+  cancels the coordinator picker. A Project’s own **New coordinator** menu
+  item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first
   message is sent. The heading says in one line what a coordinator does, with
   **Start an ordinary thread instead** on its own line, and the composer comes
@@ -671,9 +675,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   settings**: **Workers start at** (this thread's level or lower, or always at
   one named level, Full access included) and a stepper per bound, each named
   with what it limits and its default
-  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The settings
-  sat above the composer as a select and three number fields until 2026-11-15;
-  most people keep the defaults, and the box for the work came after them. A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). A Code thread's row menu has **Make coordinator**, a submenu
+  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The draft
+  also shows the default worker model choice. Without a configured Builder,
+  workers default to the coordinator’s model. With roles, the draft names the
+  preferred Builder and any Project overrides. **Edit model routing** opens
+  Settings and **Project overview → Models** reaches overrides. Unavailable
+  routing is shown as unavailable. This is a preference. The host selects an
+  available candidate for each task when the worker starts.
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -686,16 +695,16 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. On the designated
-  planner the role item is left out, since its role follows the designation.
+  header), above Close pane, through the same handlers. The board survey coordinator’s role follows its designation,
+  so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
   Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
-  for approval) and its own **Show workers** choice after the Project planner,
-  behind the page's **Planner and workers** row.
+  for approval) and its own **Show workers** choice under **Coordinator and
+  workers**. The coordinator designated for board surveys always proposes.
 - **Show workers.** Settings › Code › Coordinators › **Show workers** has two
   checkboxes, both off by default: **In the sidebar** (workers listed folded
   under their coordinator) and **On the board** (worker cards and the
@@ -707,13 +716,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   `coordinatorWorkerListingByProject`). It carries no authority: it never
   changes what a worker may do or who sees its requests, and only a person,
   at a local window, changes it.
-- **Workers panel.** A coordinator's pane header has a **Done when** button
-  (showing the configured condition count and opening **Coordinator limits**)
-  beside its **Workers** button
-  (with the worker count, and a screen-reader note of how many need you) that
-  opens a panel beside the transcript, and a sheet over it on a narrow window.
-  The panel loads on first open. A **Playbooks** button beside **Workers** in
-  the pane header opens a dialog with each live run of this
+- **Workers panel.** A Code coordinator’s pane header keeps **Workers**
+  visible with its count and an accessible count of workers needing a decision.
+  It opens a panel beside the transcript or a sheet on a narrow window. The
+  adjacent **Coordinator** menu offers Playbooks and Model routing and, where
+  available, **Limits and Done when…** with the count of conditions and
+  **Wake when a message arrives**. Requests stay
+  above the composer. The panel loads on first open. **Playbooks** opens
+  a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done
   step, where its result came from; a waiting ask step's question, choices,
   reason field where its author allows one, and when it is recorded
@@ -1590,10 +1600,12 @@ and reads are specified in [Start screen](start-screen.md).
 - **New thread starts from a list of Projects.** The compose button, Mod+N and
   the palette open a palette-shaped list of the mode's Projects (search, each
   with its computer and folder, the current one first and marked, Mod+1 to
-  Mod+9, No project where the mode allows it); Enter picks and Escape changes
-  nothing. Picking opens a ready draft whose question names the Project as its
-  own picker, and whose one tool is Environment. New thread returns to an
-  unsent draft instead of listing.
+  Mod+9, No project where the mode allows it). Enter picks a Project.
+  Escape opens an ordinary draft directly. **New coordinator** requires a Code
+  Project and Escape cancels. Each action resumes a draft of its own kind
+  that holds words. Switching kinds keeps the words in Drafts before starting
+  fresh. Reopening the current draft preserves its kind. Saved content carries
+  no coordinator designation or worker settings.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
   Save draft (beside Send, or Mod+S in the draft's composer) keeps it and opens
@@ -2463,9 +2475,9 @@ explains where checks run, that Plan skips them, and that shell commits have
 their own lifecycle. See [Project hooks](code-worktrees.md#project-actions-hooks-and-worktree-setup)
 for the host's execution and authority rules.
 
-## Project planner
+## Board survey
 
-The **Planner** part of a Code Project page's **Planner and workers** row
+The **Board survey** part of a Code Project’s **Coordinator and workers** row
 designates an existing thread of that Project, shows its current proposals and
 offers versioned approve/decline decisions. The row stands open while a
 proposal waits (see [Navigation and Projects](#navigation-and-projects)). Proposal review keeps the exact intent and Project
@@ -2480,10 +2492,9 @@ or missing task never releases it. Only confirmed creation or a newer host-prove
 precreation failure allows progress; an explicit retry reviews that new version.
 A disconnect disables decisions until the
 current host state has been refreshed. Resulting tasks remain reachable from
-approved proposals. See the [Project planner rule](coordinator-threads.md#coordinator-and-planner-threads).
-The designated planner is a [coordinator](coordinator-threads.md) whose starts
-always need approval, and coordinators' proposals appear both here and as a
-card in the coordinator's own thread.
+approved proposals. See the [board survey rule](coordinator-threads.md#coordinator-and-planner-threads).
+Every worker proposed by a [board survey coordinator](coordinator-threads.md)
+needs approval. Proposals appear here and in the coordinator’s own thread.
 
 ## Local-server ownership
 

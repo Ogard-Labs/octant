@@ -4,7 +4,6 @@ import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import { ORCHESTRATOR_DESCRIPTION, ORCHESTRATOR_LABEL } from "../shell/orchestratorView";
 import { resolveSnoozePresets } from "@octant/domain";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
 import {
@@ -25,15 +24,7 @@ export interface OctantCommandSources {
   readonly activeMode: OctantMode;
   readonly modes: ReadonlyArray<OctantMode>;
   readonly onSelectMode: (mode: OctantMode) => void;
-  /**
-   * The mode switch's Orchestrator choice, with the same callbacks its
-   * segments use. Absent where the switch does not offer it.
-   */
-  readonly orchestrator?: {
-    readonly active: boolean;
-    readonly onSelect: () => void;
-    readonly onSelectCode: () => void;
-  };
+  readonly onNewCoordinator?: () => void;
   readonly onNewThread: () => void;
   readonly onOpenSearch: () => void;
   readonly onOpenSettings: () => void;
@@ -222,30 +213,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: () => sources.onSelectMode(mode) },
     });
   }
-  // Orchestrator is Code with its list narrowed, so on it Code is not the
-  // choice in front: the switch offers it again, and so does the palette.
-  const orchestrator = sources.orchestrator;
-  if (orchestrator !== undefined && sources.modes.includes("code")) {
-    if (orchestrator.active && sources.activeMode === "code") {
-      commands.push({
-        id: "mode:code",
-        title: `Switch to ${MODE_LABEL.code}`,
-        group: "Modes",
-        keywords: ["mode", MODE_LABEL.code],
-        action: { kind: "run", run: orchestrator.onSelectCode },
-      });
-    } else {
-      commands.push({
-        id: "mode:orchestrator",
-        title: `Switch to ${ORCHESTRATOR_LABEL}`,
-        group: "Modes",
-        detail: ORCHESTRATOR_DESCRIPTION,
-        keywords: ["mode", "coordinator", "coordinators", "workers"],
-        action: { kind: "run", run: orchestrator.onSelect },
-      });
-    }
-  }
-
   for (const destination of sources.destinations ?? []) {
     commands.push({
       id: `destination:${destination.id}`,
@@ -274,6 +241,16 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     keywords: ["create", "draft", "start"],
     action: { kind: "run", run: sources.onNewThread },
   });
+  if (sources.activeMode === "code" && sources.onNewCoordinator !== undefined) {
+    commands.push({
+      id: "thread:new:coordinator",
+      title: "New coordinator",
+      group: "Threads",
+      detail: "Start a separate effort with its own workers",
+      keywords: ["start", "workers", "create"],
+      action: { kind: "run", run: sources.onNewCoordinator },
+    });
+  }
   commands.push({
     id: "thread:search",
     title: `Search ${MODE_LABEL[sources.activeMode]} threads`,
