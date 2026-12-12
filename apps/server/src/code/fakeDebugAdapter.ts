@@ -69,13 +69,73 @@ function log(launchArgs, line) {
 // One DAP connection and the program it debugs: the session's own on stdio,
 // or a child's on a connection to the child port.
 function connection(write, role, close) {
-  const self = { breakpoints: new Map(), launchArgs: {}, program: undefined, control: undefined, resume: undefined, stepping: false, locals: {}, line: 0, childId: undefined };
+  const self = { breakpoints: new Map(), launchArgs: {}, attached: false, attachSocket: undefined, program: undefined, control: undefined, resume: undefined, stepping: false, locals: {}, line: 0, childId: undefined };
   const send = (message) => write(frame(message));
   const respond = (request, body, success = true, message) =>
     send({ type: "response", request_seq: request.seq, command: request.command, success, ...(body === undefined ? {} : { body }), ...(message === undefined ? {} : { message }) });
   const event = (name, body) => send({ type: "event", event: name, ...(body === undefined ? {} : { body }) });
   self.event = event;
   self.send = send;
+
+  function startAttachedSession() {
+    const args = self.launchArgs;
+    const targetPid = Number(args.processId || 0);
+    const targetPort = Number(args.port || (args.connect && args.connect.port) || 0);
+    const targetHost = (args.connect && args.connect.host) || args.host || "127.0.0.1";
+    const finalizeStop = (extraLocals) => {
+      const lines = self.breakpoints.get(args.program) || new Set();
+      const stopLine = lines.size > 0 ? Math.min(...lines) : 1;
+      self.line = stopLine;
+      self.locals = {
+        count: 42,
+        attachedPid: targetPid,
+        ...(targetPort > 0 ? { attachedPort: targetPort } : {}),
+        secret: "hunter2-attach-value",
+        ...(extraLocals || {}),
+      };
+      event("output", { category: "stdout", output: "attached to " + args.program + "\\n" });
+      self.resume = () => {
+        event("continued", { threadId: 1, allThreadsContinued: true });
+      };
+      event("stopped", {
+        reason: lines.size > 0 ? "breakpoint" : "pause",
+        threadId: 1,
+        allThreadsStopped: true,
+        description: "Attached in " + args.program,
+      });
+    };
+    if (targetPort > 0) {
+      const socket = net.connect({ host: targetHost, port: targetPort });
+      self.attachSocket = socket;
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString("utf8");
+        if (data.includes("\\n")) {
+          const line = data.slice(0, data.indexOf("\\n")).trim();
+          socket.end();
+          let extra = {};
+          try { extra = JSON.parse(line); } catch {}
+          finalizeStop(extra);
+        }
+      });
+      socket.on("error", (err) => {
+        event("output", { category: "stderr", output: "port attach error: " + String(err.message) + "\\n" });
+        event("terminated");
+      });
+      return;
+    }
+    if (targetPid > 0) {
+      try {
+        process.kill(targetPid, 0);
+      } catch {
+        event("terminated");
+        return;
+      }
+      finalizeStop({});
+      return;
+    }
+    event("terminated");
+  }
 
   function startProgram() {
     const args = self.launchArgs;
@@ -153,10 +213,24 @@ function connection(write, role, close) {
         respond(request);
         return;
       case "attach":
-        if (role !== "child") return respond(request, undefined, false, "attach on the session's connection");
         self.launchArgs = args;
-        self.childId = args.childId;
-        log(args, "child " + args.childId + " attached" + (args.connect === undefined ? "" : " with connect"));
+        if (role === "child") {
+          self.childId = args.childId;
+          log(args, "child " + args.childId + " attached" + (args.connect === undefined ? "" : " with connect"));
+          respond(request);
+          return;
+        }
+        self.attached = true;
+        log(
+          args,
+          "session attached" +
+            (args.processId !== undefined ? " pid=" + String(args.processId) : "") +
+            (args.port !== undefined
+              ? " port=" + String(args.port)
+              : args.connect && args.connect.port !== undefined
+                ? " port=" + String(args.connect.port)
+                : ""),
+        );
         respond(request);
         return;
       case "setBreakpoints": {
@@ -172,6 +246,10 @@ function connection(write, role, close) {
         respond(request);
         if (role === "child" && self.launchArgs.env && self.launchArgs.env.FIXTURE_CHILD_EXITS === "1") {
           event("terminated");
+          return;
+        }
+        if (self.attached) {
+          startAttachedSession();
           return;
         }
         startProgram();
@@ -237,12 +315,27 @@ function connection(write, role, close) {
         if (role === "session") {
           const env = self.launchArgs.env || {};
           if (env.FIXTURE_ANNOUNCE_ON_DISCONNECT === "1") announce(self, 99);
-          log(self.launchArgs, "session disconnected");
+          log(
+            self.launchArgs,
+            self.attached
+              ? "session detached terminateDebuggee=" + String(args.terminateDebuggee)
+              : "session disconnected",
+          );
         } else {
           log(self.launchArgs, "child " + self.childId + " disconnected");
         }
         respond(request);
-        if (self.program && self.program.exitCode === null) self.program.kill("SIGKILL");
+        if (self.attachSocket) {
+          self.attachSocket.destroy();
+          self.attachSocket = undefined;
+        }
+        if (self.attached) {
+          if (args.terminateDebuggee === true && Number(self.launchArgs.processId) > 1) {
+            try { process.kill(Number(self.launchArgs.processId), "SIGKILL"); } catch {}
+          }
+        } else if (self.program && self.program.exitCode === null) {
+          self.program.kill("SIGKILL");
+        }
         setTimeout(close, 50);
         return;
       default:
@@ -397,5 +490,33 @@ async function main() {
   process.exit(0);
 }
 main();
+`;
+}
+
+/**
+ * A standalone checkout script for attach process tests: stays alive until
+ * explicitly terminated by the test harness, optionally listening on an
+ * ephemeral loopback TCP port and reporting `READY <port>` on stdout.
+ */
+export function fakeAttachableProgram(options: { readonly listenLoopback?: boolean } = {}): string {
+  if (options.listenLoopback === true) {
+    return `"use strict";
+const net = require("node:net");
+const server = net.createServer((socket) => {
+  socket.write(JSON.stringify({ status: "alive", pid: process.pid }) + "\\n");
+  socket.end();
+});
+server.listen(0, "127.0.0.1", () => {
+  const addr = server.address();
+  console.log("READY " + String(addr.port));
+});
+const keepAlive = setInterval(() => {}, 60_000);
+process.on("SIGTERM", () => { clearInterval(keepAlive); server.close(() => process.exit(0)); });
+`;
+  }
+  return `"use strict";
+console.log("READY " + String(process.pid));
+const keepAlive = setInterval(() => {}, 60_000);
+process.on("SIGTERM", () => { clearInterval(keepAlive); process.exit(0); });
 `;
 }

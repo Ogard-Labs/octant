@@ -7,12 +7,15 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
 import type {
+  CodeDebugAdapterAttachMode,
   CodeDebugAdapterSummary,
   CodeDebugApprovalScope,
+  CodeDebugAttachTarget,
   CodeDebugConfiguration,
   CodeDebugConfigurationsResult,
 } from "@octant/contracts/code-debug";
-import { Bug, Play, Plus, RotateCw } from "../ui/icons";
+import type { ExtensionComponentQualifiedId } from "@octant/contracts/extensions";
+import { Bug, Play, Plug, Plus, RotateCw } from "../ui/icons";
 import { InfoTip } from "../shell/PaneBar";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
@@ -37,13 +40,17 @@ import { DebugSessionView } from "./DebugSessionView";
 import {
   adapterIdentity,
   adapterName,
+  attachAnswerText,
+  emptyAttachDraft,
   emptyDraft,
   LOCAL_ONLY_TEXT,
+  readAttachDraft,
   readDraft,
   refusalText,
   sameConfiguration,
   startAnswerText,
   unmappableText,
+  type AttachDraft,
   type ConfigurationDraft,
 } from "./runDebugPanelModel";
 import { useFocusWhenShown } from "./useFocusWhenShown";
@@ -59,6 +66,7 @@ type Listing =
 type Editing =
   | { readonly kind: "none" }
   | { readonly kind: "draft"; readonly draft: ConfigurationDraft; readonly message?: string }
+  | { readonly kind: "attach"; readonly draft: AttachDraft; readonly message?: string }
   | {
       readonly kind: "confirm";
       readonly configuration: CodeDebugConfiguration;
@@ -267,6 +275,61 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
     [admission, checkoutId, client, failed, key, store, threadId, validation.revalidate, warn],
   );
 
+  const attach = useCallback(
+    async (adapter: ExtensionComponentQualifiedId, target: CodeDebugAttachTarget) => {
+      setPending("attach");
+      setNotice(undefined);
+      setEnded(undefined);
+      setReturnedToList(false);
+      try {
+        const selection = store.read(key).breakpoints;
+        await validation.revalidate();
+        if (!mounted.current || currentAdmission.current !== admission) return;
+        const current = store.read(key);
+        if (current.breakpoints !== selection) {
+          warn(
+            "The breakpoint selection changed while checking. Review it and press Attach again. Nothing was attached.",
+          );
+          return;
+        }
+        if (
+          current.breakpointFiles !== undefined &&
+          [...current.breakpoints.keys()].some(
+            (path) => current.breakpointFiles?.get(path)?.status !== "verified",
+          )
+        ) {
+          warn(
+            "Review or remove unresolved breakpoint locations before attaching. Nothing was attached.",
+          );
+          return;
+        }
+        const answer = await client.attach({
+          threadId,
+          checkoutId,
+          adapter,
+          target,
+          breakpoints: fileBreakpoints(store.read(key)),
+        });
+        if (!mounted.current || currentAdmission.current !== admission) return;
+        if (answer.status === "attached") {
+          setEditing({ kind: "none" });
+          store.setSession(key, {
+            sessionId: answer.sessionId,
+            name: answer.name,
+            attached: true,
+          });
+          return;
+        }
+        warn(attachAnswerText(answer));
+      } catch (error) {
+        if (currentAdmission.current === admission) failed(error);
+      } finally {
+        if (mounted.current && currentAdmission.current === admission) setPending(undefined);
+      }
+    },
+    [admission, checkoutId, client, failed, key, store, threadId, validation.revalidate, warn],
+  );
+
   const confirm = useCallback(
     async (configuration: CodeDebugConfiguration, scope: CodeDebugApprovalScope) => {
       setPending(scope);
@@ -376,13 +439,16 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
           </div>
         ) : session !== undefined ? (
           <DebugSessionView
+            {...(session.attached === true ? { attached: true } : {})}
             checkoutId={checkoutId}
             client={client}
             key={String(session.sessionId)}
             name={session.name}
             onEnded={(text, reason) => {
               store.setSession(key, undefined);
-              setEndedByRestart(reason === "host-restarted" ? session.name : undefined);
+              setEndedByRestart(
+                reason === "host-restarted" && session.attached !== true ? session.name : undefined,
+              );
               if (text === LOCAL_ONLY_TEXT) setLocalOnly(true);
               else setEnded(text);
               void refresh();
@@ -424,6 +490,9 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
               <Configurations
                 focusHeading={returnedToList}
                 listing={listing}
+                onAttach={(adapters) =>
+                  setEditing({ kind: "attach", draft: emptyAttachDraft(adapters) })
+                }
                 onConfirm={(configuration, unusedFields) =>
                   setEditing({ kind: "confirm", configuration, unusedFields })
                 }
@@ -445,6 +514,24 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                       : { kind: "draft", draft, message: reading.message },
                   );
                 }}
+              />
+            ) : editing.kind === "attach" ? (
+              <AttachForm
+                adapters={listing.kind === "listed" ? listing.result.adapters : []}
+                draft={editing.draft}
+                {...(editing.message === undefined ? {} : { message: editing.message })}
+                onAttach={(draft) => {
+                  const adapters = listing.kind === "listed" ? listing.result.adapters : [];
+                  const reading = readAttachDraft(draft, adapters);
+                  if (reading.status === "invalid") {
+                    setEditing({ kind: "attach", draft, message: reading.message });
+                    return;
+                  }
+                  setEditing({ kind: "attach", draft });
+                  void attach(reading.adapter, reading.target);
+                }}
+                onCancel={showList}
+                pending={pending}
               />
             ) : (
               <ConfirmationCard
@@ -494,6 +581,7 @@ function Configurations(props: {
   readonly focusHeading: boolean;
   readonly listing: Listing;
   readonly pending: string | undefined;
+  readonly onAttach: (adapters: ReadonlyArray<CodeDebugAdapterSummary>) => void;
   readonly onStart: (configuration: CodeDebugConfiguration) => void;
   readonly onConfirm: (
     configuration: CodeDebugConfiguration,
@@ -502,6 +590,7 @@ function Configurations(props: {
   readonly onWrite: (adapter: string | undefined) => void;
 }) {
   const confirmedId = useId();
+  const attachId = useId();
   const proposedId = useId();
   const { listing } = props;
   const heading = useFocusWhenShown<HTMLHeadingElement>(
@@ -521,6 +610,8 @@ function Configurations(props: {
   }
   const { adapters, approved, launchFile } = listing.result;
   const canStartUnconfirmed = listing.result.canStartUnconfirmed === true;
+  const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
+  const canAttach = listing.result.canAttach === true && attachAdapters.length > 0;
   if (adapters.length === 0) {
     return (
       <Refusal
@@ -596,6 +687,35 @@ function Configurations(props: {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+      <section aria-labelledby={attachId} className="run-debug__section">
+        <div className="run-debug__section-head">
+          <h3 className="run-debug__heading" id={attachId}>
+            Attach to running process
+          </h3>
+          <OctantButton
+            disabled={!canAttach || props.pending !== undefined}
+            focusableWhenDisabled
+            onClick={() => props.onAttach(attachAdapters)}
+            size="xs"
+            type="button"
+            variant="ghost"
+          >
+            <Plug aria-hidden="true" size={16} />
+            Attach
+          </OctantButton>
+        </div>
+        {canAttach ? (
+          <p className="run-debug__empty">
+            Attach to your own running process in this checkout by PID or loopback port.
+          </p>
+        ) : (
+          <p className="run-debug__empty">
+            {attachAdapters.length === 0
+              ? "No installed debug adapter supports attaching to a running process."
+              : "Switch this thread to Full access to attach to a running process."}
+          </p>
         )}
       </section>
       {launchFile.status === "absent" ? null : (
@@ -789,6 +909,147 @@ function ConfigurationForm(props: {
         </OctantButton>
         <OctantButton size="sm" type="submit">
           Review
+        </OctantButton>
+      </div>
+    </form>
+  );
+}
+
+function AttachForm(props: {
+  readonly adapters: ReadonlyArray<CodeDebugAdapterSummary>;
+  readonly draft: AttachDraft;
+  readonly message?: string;
+  readonly pending: string | undefined;
+  readonly onAttach: (draft: AttachDraft) => void;
+  readonly onCancel: () => void;
+}) {
+  const attachAdapters = props.adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
+  const [draft, setDraft] = useState(props.draft);
+  const ids = {
+    heading: useId(),
+    processId: useId(),
+    port: useId(),
+  };
+  const targetField = useFocusWhenShown<HTMLInputElement>();
+  const selectedAdapter = attachAdapters.find(
+    (candidate) => String(candidate.adapter) === draft.adapter,
+  );
+  const modes: ReadonlyArray<CodeDebugAdapterAttachMode> = selectedAdapter?.attachModes ?? [
+    "process",
+  ];
+  const activeMode: CodeDebugAdapterAttachMode = modes.includes(draft.mode)
+    ? draft.mode
+    : (modes[0] ?? "process");
+  const change = (patch: Partial<AttachDraft>) => setDraft({ ...draft, ...patch });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    props.onAttach({ ...draft, mode: activeMode });
+  };
+  return (
+    <form aria-labelledby={ids.heading} className="run-debug__form" noValidate onSubmit={submit}>
+      <h3 className="run-debug__heading" id={ids.heading}>
+        Attach to running process
+      </h3>
+      <div className="run-debug__field">
+        <span aria-hidden="true">Adapter</span>
+        <OctantSelectField
+          aria-label="Adapter"
+          onValueChange={(adapter) => {
+            const next = attachAdapters.find((candidate) => String(candidate.adapter) === adapter);
+            const nextModes = next?.attachModes ?? ["process"];
+            change({
+              adapter,
+              mode: nextModes.includes(draft.mode) ? draft.mode : (nextModes[0] ?? "process"),
+            });
+          }}
+          options={attachAdapters.map((adapter) => ({
+            id: String(adapter.adapter),
+            label: adapterName(attachAdapters, String(adapter.adapter)),
+          }))}
+          value={draft.adapter}
+        />
+      </div>
+      {modes.length > 1 ? (
+        <div className="run-debug__field">
+          <span aria-hidden="true">Attach by</span>
+          <OctantSelectField
+            aria-label="Attach by"
+            onValueChange={(mode) => change({ mode: mode === "port" ? "port" : "process" })}
+            options={[
+              { id: "process", label: "Process ID (PID)" },
+              { id: "port", label: "Loopback port" },
+            ]}
+            value={activeMode}
+          />
+        </div>
+      ) : null}
+      {activeMode === "process" ? (
+        <label className="run-debug__field" htmlFor={ids.processId}>
+          <span>Process ID (PID)</span>
+          <OctantInput
+            autoComplete="off"
+            id={ids.processId}
+            inputMode="numeric"
+            onChange={(event) => change({ processId: event.currentTarget.value })}
+            placeholder="12345"
+            ref={targetField}
+            spellCheck={false}
+            value={draft.processId}
+          />
+        </label>
+      ) : (
+        <>
+          <div className="run-debug__field">
+            <span aria-hidden="true">Loopback address</span>
+            <OctantSelectField
+              aria-label="Loopback address"
+              onValueChange={(host) =>
+                change({
+                  host: host === "localhost" || host === "::1" ? host : "127.0.0.1",
+                })
+              }
+              options={[
+                { id: "127.0.0.1", label: "127.0.0.1" },
+                { id: "localhost", label: "localhost" },
+                { id: "::1", label: "::1" },
+              ]}
+              value={draft.host}
+            />
+          </div>
+          <label className="run-debug__field" htmlFor={ids.port}>
+            <span>Loopback port</span>
+            <OctantInput
+              autoComplete="off"
+              id={ids.port}
+              inputMode="numeric"
+              onChange={(event) => change({ port: event.currentTarget.value })}
+              placeholder="9229"
+              ref={targetField}
+              spellCheck={false}
+              value={draft.port}
+            />
+          </label>
+        </>
+      )}
+      <p className="run-debug__hint">
+        Runs the adapter outside Octant&apos;s sandbox at Full access for a process inside this
+        checkout. Detaching leaves the process running.
+      </p>
+      {props.message === undefined ? null : (
+        <OctantAlert tone="warning">{props.message}</OctantAlert>
+      )}
+      <div className="run-debug__card-actions">
+        <OctantButton onClick={props.onCancel} size="sm" type="button" variant="ghost">
+          Cancel
+        </OctantButton>
+        <OctantButton
+          disabled={props.pending !== undefined}
+          focusableWhenDisabled
+          size="sm"
+          type="submit"
+        >
+          <Plug aria-hidden="true" size={16} />
+          {props.pending === "attach" ? "Attaching…" : "Attach"}
         </OctantButton>
       </div>
     </form>

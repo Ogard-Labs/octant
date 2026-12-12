@@ -361,13 +361,9 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           )}
 
           <div className="member-install__actions">
-            {plan.steps.length > 0 ? (
-              <OctantButton disabled={running} onClick={() => void startRun(false)} type="button">
-                {plan.actionableMachineCount === 1
-                  ? "Update 1 computer"
-                  : `Update ${plan.actionableMachineCount} computers`}
-              </OctantButton>
-            ) : null}
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
+              {plan.steps.length > 0 ? "Cancel" : "Close"}
+            </OctantButton>
             {plan.hasLocalAppUpdate ? (
               <OctantButton
                 disabled={running}
@@ -378,9 +374,13 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                 Later
               </OctantButton>
             ) : null}
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
-              {plan.steps.length > 0 ? "Cancel" : "Close"}
-            </OctantButton>
+            {plan.steps.length > 0 ? (
+              <OctantButton disabled={running} onClick={() => void startRun(false)} type="button">
+                {plan.actionableMachineCount === 1
+                  ? "Update 1 computer"
+                  : `Update ${plan.actionableMachineCount} computers`}
+              </OctantButton>
+            ) : null}
           </div>
         </>
       ) : null}

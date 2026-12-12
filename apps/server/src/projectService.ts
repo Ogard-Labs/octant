@@ -60,6 +60,7 @@ import {
   changeWorkProjectAutoReviewer,
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
+  changeWorkProjectDesktopRecipe,
   changeCodeProjectNewThreadWorkspace,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
@@ -142,6 +143,7 @@ export interface ProjectServiceApi {
     authenticatedWindowId: WindowId,
     command: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ) => Promise<ProjectCommandResult>;
   readonly memory: (projectId: unknown) => Promise<ProjectMemoryView>;
   readonly executeMemory: (command: unknown, actor?: EventActor) => Promise<MemoryCommandResult>;
@@ -687,9 +689,10 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     try {
-      return await this.#executeProject(authenticatedWindowId, input, actor);
+      return await this.#executeProject(authenticatedWindowId, input, actor, options);
     } finally {
       this.#bootstrapMemo = undefined;
     }
@@ -699,6 +702,7 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     eventActor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     let command: ReturnType<typeof decodeProjectCommand>;
     try {
@@ -737,18 +741,22 @@ export class ProjectService implements ProjectServiceApi {
       // What the result says beside the Project.
       let resultFacts: Readonly<Record<string, unknown>> = {};
 
+      const scratchActorPermitted =
+        eventActor?.kind === "local-user" ||
+        (eventActor?.kind === "remote-device" && options?.actsAsHostPerson === true);
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
-        (isRoutineHostScope(authenticatedWindowId) || eventActor?.kind !== "local-user")
+        (isRoutineHostScope(authenticatedWindowId) || !scratchActorPermitted)
       ) {
         // A scratch folder is a new place on this computer that a thread gets
-        // file and shell tools in, so only the person at a window makes or
-        // promotes one; whether a paired device may is decided separately.
-        // Agent tools call this service with no actor, so an absent actor is
-        // refused too: the routes always name the person.
+        // file and shell tools in, so only the host's own person (a local
+        // window, or a device they paired at Full whose route confirmed
+        // actsAsHostPerson) may make or promote one. Routines, agent tools
+        // (no actor), and restricted or hub-introduced devices are refused.
         throw new ProjectServiceError({
           category: "unauthorized",
-          message: "A thread's own folder is made at a window on this computer.",
+          message:
+            "Only you can create or promote a thread's own folder, from a window on this computer or a device you paired.",
         });
       }
 
@@ -1302,15 +1310,22 @@ export class ProjectService implements ProjectServiceApi {
           project = changeProjectLinearTarget(current, command.linearTarget, timestamp);
           kind = "project-linear-target-changed";
           eventName = "project.linear-target-changed@1";
-        } else if (command.kind === "change-code-project-desktop-recipe") {
+        } else if (
+          command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe"
+        ) {
           const offered = this.#offeredDesktopProviders();
-          const saved = current.type === "code" ? current.desktopRecipe : undefined;
+          const saved =
+            current.type === "code" || current.type === "work" ? current.desktopRecipe : undefined;
           const recipe = desktopRecipeWithKey(command, saved, offered, () =>
             decodeDesktopCredentialRef(this.#uuid().toLowerCase()),
           );
           // The policy judges the recipe before any key is stored, so a
           // refused recipe leaves nothing in the credential store.
-          project = changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
+          project =
+            command.kind === "change-work-project-desktop-recipe"
+              ? changeWorkProjectDesktopRecipe(current, recipe, offered, timestamp)
+              : changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
           if (command.key?.action === "enter" && recipe?.credentialRef !== undefined) {
             const stored = await this.#desktopRecipeKeys?.save(
               recipe.credentialRef,
@@ -1330,8 +1345,14 @@ export class ProjectService implements ProjectServiceApi {
           ) {
             retiredKey = saved.credentialRef;
           }
-          kind = "code-project-desktop-recipe-changed";
-          eventName = "project.code-desktop-recipe-changed@1";
+          kind =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "work-project-desktop-recipe-changed"
+              : "code-project-desktop-recipe-changed";
+          eventName =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "project.work-desktop-recipe-changed@1"
+              : "project.code-desktop-recipe-changed@1";
         } else {
           if (current.type === "chat")
             throw new ProjectServiceError({
@@ -1603,7 +1624,9 @@ export class ProjectService implements ProjectServiceApi {
 function desktopRecipeWithKey(
   command: Extract<
     ReturnType<typeof decodeProjectCommand>,
-    { readonly kind: "change-code-project-desktop-recipe" }
+    {
+      readonly kind: "change-code-project-desktop-recipe" | "change-work-project-desktop-recipe";
+    }
   >,
   saved: DesktopRecipe | undefined,
   offered: ReadonlyArray<LeasableDesktopProvider>,

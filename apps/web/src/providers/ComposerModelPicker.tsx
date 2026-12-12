@@ -169,6 +169,25 @@ interface ModelRow {
   readonly group: PickerGroup;
 }
 
+/** Maps a reasoning/effort level label to 1–4 visual signal bars. */
+function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined {
+  if (level === undefined) return undefined;
+  const normalized = level.trim().toLowerCase();
+  if (normalized === "minimal" || normalized === "low" || normalized === "fast") return 1;
+  if (normalized === "medium" || normalized === "default" || normalized === "balanced") return 2;
+  if (normalized === "high") return 3;
+  if (
+    normalized === "max" ||
+    normalized === "xhigh" ||
+    normalized === "extra high" ||
+    normalized === "extra-high" ||
+    normalized === "highest"
+  ) {
+    return 4;
+  }
+  return undefined;
+}
+
 export function ComposerModelPicker(props: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [selectionPending, setSelectionPending] = useState(false);
@@ -1225,11 +1244,28 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               />
             )}
             <span className="composer-model-picker__trigger-label">{selectedLabel}</span>
-            {/* The level rides on the trigger in quieter ink, so the level the
-                next turn runs at is read without opening the menu. The model's
-                name gives way first: the level never truncates. */}
+            {/* The level rides on the trigger in quieter ink alongside a compact
+                signal-bar indicator so the reasoning depth reads at a glance. */}
             {triggerLevel === undefined ? null : (
-              <span className="composer-model-picker__trigger-level">{` · ${triggerLevel}`}</span>
+              <span className="composer-model-picker__trigger-level">
+                {` · ${triggerLevel}`}
+                {(() => {
+                  const bars = effortSignalBars(triggerLevel);
+                  if (bars === undefined) return null;
+                  return (
+                    <span
+                      aria-hidden="true"
+                      className="composer-effort-bars"
+                      data-bars={String(bars)}
+                    >
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  );
+                })()}
+              </span>
             )}
             <ChevronDown aria-hidden="true" className="composer-model-picker__chevron" size={12} />
           </>

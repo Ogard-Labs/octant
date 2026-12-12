@@ -65,6 +65,7 @@ function fixture() {
     ),
     approve: vi.fn(async () => ({ status: "refused", reason: "no-debug-adapter" }) as const),
     start: vi.fn(async () => ({ status: "refused", reason: "no-debug-adapter" }) as const),
+    attach: vi.fn(async () => ({ status: "refused", reason: "full-access-required" }) as const),
     session: vi.fn(async () => ({ status: "refused", reason: "no-session" }) as const),
   };
   let currentMetadata = metadata;

@@ -1,5 +1,9 @@
 import { spawn as spawnProcess } from "node:child_process";
 import {
+  decodeSimulatorUiDescription,
+  type SimulatorUiDescription,
+} from "@octant/contracts/simulator-device";
+import {
   createNativeHelperShutdown,
   type NativeHelperChild,
   type NativeHelperStopOutcome,
@@ -53,7 +57,13 @@ export type DeviceHelperRequest =
    */
   | { readonly op: "rotate"; readonly orientation?: "portrait" | "landscape" }
   /** Reads which way the Simulator shows its screen now, from a screenshot's size; changes nothing. */
-  | { readonly op: "orientation" };
+  | { readonly op: "orientation" }
+  /** Reads the booted Simulator's live accessibility hierarchy in tap pixels; changes nothing. */
+  | {
+      readonly op: "describe-ui";
+      readonly maxElements?: number;
+      readonly timeoutMs?: number;
+    };
 
 export type DeviceHelperReply =
   | {
@@ -62,6 +72,8 @@ export type DeviceHelperReply =
       readonly screen?: { readonly width: number; readonly height: number };
       /** After a rotate: which way the Simulator sits now. */
       readonly orientation?: "portrait" | "landscape";
+      /** After a `describe-ui`: the Simulator's on-screen accessibility elements in tap pixels. */
+      readonly ui?: SimulatorUiDescription;
     }
   /** The helper answered and refused: a bad request, or a Simulator it cannot reach. */
   | { readonly status: "refused"; readonly code: string; readonly message: string }
@@ -176,8 +188,28 @@ function replyFrom(value: unknown): DeviceHelperReply {
     readonly code?: unknown;
     readonly message?: unknown;
     readonly device?: { readonly screen?: { readonly width?: unknown; readonly height?: unknown } };
+    readonly elements?: unknown;
+    readonly total?: unknown;
+    readonly truncated?: unknown;
   };
   if (reply.ok === true) {
+    if (reply.elements !== undefined) {
+      try {
+        return {
+          status: "delivered",
+          ui: decodeSimulatorUiDescription({
+            elements: reply.elements,
+            total: reply.total,
+            truncated: reply.truncated,
+          }),
+        };
+      } catch {
+        return {
+          status: "unavailable",
+          message: "The device helper answered with an unreadable UI hierarchy.",
+        };
+      }
+    }
     const width = reply.device?.screen?.width;
     const height = reply.device?.screen?.height;
     return typeof width === "number" && typeof height === "number" && width > 0 && height > 0
@@ -408,7 +440,10 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
     const id = helper.nextId;
     helper.nextId += 1;
     const delivers =
-      request.op !== "hello" && request.op !== "stream-start" && request.op !== "stream-stop";
+      request.op !== "hello" &&
+      request.op !== "stream-start" &&
+      request.op !== "stream-stop" &&
+      request.op !== "describe-ui";
     return new Promise<DeviceHelperReply>((resolve) => {
       // The helper works through one request at a time and cannot be asked to
       // drop one. A cancel that arrives before its answer therefore stops the

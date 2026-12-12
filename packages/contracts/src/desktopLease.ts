@@ -685,7 +685,11 @@ export const DesktopPaneRefusal = Schema.Struct({
 });
 export type DesktopPaneRefusal = typeof DesktopPaneRefusal.Type;
 
-const paneThread = { threadId: GuidString };
+const paneThread = {
+  threadId: GuidString,
+  /** The thread's mode; absent defaults to `"code"` for older callers. */
+  mode: Schema.optional(DesktopLeaseMode),
+};
 const paneLease = { ...paneThread, leaseId: DesktopLeaseId };
 const paneView = { ...paneLease, viewId: DesktopViewId };
 

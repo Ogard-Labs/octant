@@ -182,6 +182,7 @@ export const DESKTOP_IPC_CHANNELS = {
   remoteServerPageSigned: "octant:remote-server-page:signed",
   remoteServerPageForgetHost: "octant:remote-server-page:forget-host",
   remotePortForwardOpen: "octant:remote-port-forward:open",
+  remotePortForwardClose: "octant:remote-port-forward:close",
 } as const;
 
 /**

@@ -1,5 +1,13 @@
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -59,11 +67,16 @@ import {
 import { deriveCodeFileId } from "./codeFileIdentity";
 import { withProjectExtraFolders } from "./codeProjectFolderRoot";
 import { CodeDebugService } from "./codeDebugService";
+import {
+  createLiveDebugAttachTargetInspector,
+  type DebugAttachTargetInspector,
+} from "./debugAttachTargetInspector";
 import { DebugAdapterProcessPort, type DebugAdapterProcess } from "./debugAdapterProcess";
 import { DebugConfigurationApprovalStore } from "./debugConfigurationApprovals";
 import { createDebugSessionEgress } from "./debugSessionEgress";
 import { DebugSessionRecords } from "./debugSessionRecords";
 import {
+  fakeAttachableProgram,
   fakeDebugAdapterScript,
   fakeDebugProgram,
   type FakeDebugAdapterMode,
@@ -77,6 +90,7 @@ const roots: string[] = [];
 const markers: string[] = [];
 const services: CodeDebugService[] = [];
 const listeners: Server[] = [];
+const spawnedTargets: ChildProcess[] = [];
 const actor = decodeEventActor({
   kind: "local-user",
   actorId: "50000000-0000-4000-8000-000000000001",
@@ -90,6 +104,13 @@ const seatbelt = process.platform === "darwin" && existsSync("/usr/bin/sandbox-e
 
 afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.close()));
+  for (const target of spawnedTargets.splice(0)) {
+    try {
+      target.kill("SIGKILL");
+    } catch {
+      // Already exited.
+    }
+  }
   await Promise.all(
     listeners.splice(0).map((listener) => new Promise((resolve) => listener.close(resolve))),
   );
@@ -133,7 +154,11 @@ async function hostListener(): Promise<{
 function adapterFolder(
   root: string,
   mode: FakeDebugAdapterMode = "normal",
-  options: { readonly declareChildren?: boolean } = {},
+  options: {
+    readonly declareChildren?: boolean;
+    readonly attach?: "none" | "process" | "both";
+    readonly slugSuffix?: string;
+  } = {},
 ): string {
   const children =
     options.declareChildren === false
@@ -143,7 +168,39 @@ function adapterFolder(
         : mode === "children-start-debugging"
           ? { childSessions: 1, childAnnouncement: { kind: "start-debugging" } }
           : {};
-  const folder = join(root, `fixture-adapter-${mode}`);
+  const attach =
+    options.attach === "process"
+      ? {
+          attach: {
+            processArguments: {
+              type: "fixture",
+              processId: "{{processId}}",
+              program: "{{program}}",
+              cwd: "{{cwd}}",
+            },
+          },
+        }
+      : options.attach === "both"
+        ? {
+            attach: {
+              processArguments: {
+                type: "fixture",
+                processId: "{{processId}}",
+                program: "{{program}}",
+                cwd: "{{cwd}}",
+              },
+              portArguments: {
+                type: "fixture",
+                processId: "{{processId}}",
+                connect: { host: "{{host}}", port: "{{port}}" },
+                program: "{{program}}",
+                cwd: "{{cwd}}",
+              },
+            },
+          }
+        : {};
+  const suffix = options.slugSuffix ?? "";
+  const folder = join(root, `fixture-adapter-${mode}${suffix}`);
   mkdirSync(join(folder, "bin"), { recursive: true });
   writeFileSync(join(folder, "bin", "adapter"), fakeDebugAdapterScript(mode), { mode: 0o755 });
   const capabilities = ["filesystem", "shell", "network"];
@@ -152,7 +209,7 @@ function adapterFolder(
     JSON.stringify({
       manifest: {
         manifestVersion: 1,
-        slug: `fixture-adapter-${mode}`,
+        slug: `fixture-adapter-${mode}${suffix}`,
         displayName: "Fixture adapter",
         version: "1.0.0",
         provenance: { publisher: "Example", canonicalUrl: "https://example.com/adapter" },
@@ -179,6 +236,7 @@ function adapterFolder(
               importTypes: ["fixture"],
               debugPorts: 0,
               ...children,
+              ...attach,
             },
           },
         ],
@@ -194,7 +252,10 @@ const passthrough: ProcessConfinementPort = {
 
 async function host(
   confinement: ProcessConfinementPort,
-  options: { readonly hostPort?: number } = {},
+  options: {
+    readonly hostPort?: number;
+    readonly attachInspector?: DebugAttachTargetInspector;
+  } = {},
 ) {
   const root = realpathSync(await mkdtemp(join(tmpdir(), "octant-debug-session-")));
   roots.push(root);
@@ -376,8 +437,15 @@ async function host(
         if (outcome.status === "launched") running = outcome.process;
         return outcome;
       },
+      launchAttach: async (input) => {
+        launches += 1;
+        const outcome = await processes.launchAttach(input);
+        if (outcome.status === "launched") running = outcome.process;
+        return outcome;
+      },
       proxies: processes.proxies,
     },
+    ...(options.attachInspector === undefined ? {} : { attachInspector: options.attachInspector }),
     records,
     platform: process.platform === "darwin" ? "macos" : "linux",
     stateRoot: join(root, "state"),
@@ -440,6 +508,8 @@ async function host(
     processPort,
     launches: () => launches,
     running: () => running,
+    caller,
+    installed,
     configuration,
     install: async (folder: string) => {
       const registered = await folders.register(folder);
@@ -2177,5 +2247,675 @@ describe("the agent's debug tool", () => {
     } finally {
       configureSandboxRestrictionsAuthority(undefined);
     }
+  });
+});
+
+async function spawnAttachTarget(
+  scriptPath: string,
+  cwd: string,
+): Promise<{ readonly child: ChildProcess; readonly pid: number; readonly readyValue: number }> {
+  const child = spawn(process.execPath, [scriptPath], {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  spawnedTargets.push(child);
+  const pid = child.pid;
+  if (pid === undefined) throw new Error("target did not expose a pid");
+  const readyValue = await new Promise<number>((resolve, reject) => {
+    let buffered = "";
+    const timer = setTimeout(() => reject(new Error("target did not report READY")), 5_000);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      buffered += chunk.toString("utf8");
+      const match = /READY (\d+)/.exec(buffered);
+      if (match?.[1] !== undefined) {
+        clearTimeout(timer);
+        resolve(Number(match[1]));
+      }
+    });
+    child.once("exit", () => {
+      clearTimeout(timer);
+      reject(new Error("target exited before READY"));
+    });
+  });
+  return { child, pid, readyValue };
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("attaching to a running process", () => {
+  it("refuses attach below Full access with full-access-required (never asks), refuses in Plan, and enforces adapter attach declarations", async () => {
+    const test = await host(passthrough);
+    const folder = adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-proc" });
+    const inspected = await test.inspect(folder);
+    expect(inspected.kind).toBe("package-inspected");
+    if (inspected.kind !== "package-inspected") throw new Error("expected package-inspected");
+    // Package review surfaces the declared attach body before install.
+    expect(inspected.preview.review.components[0]?.debugAdapter?.attach).toEqual({
+      processArguments: {
+        type: "fixture",
+        processId: "{{processId}}",
+        program: "{{program}}",
+        cwd: "{{cwd}}",
+      },
+    });
+    await test.install(folder);
+    await test.enable();
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    // Below Full access: refused with full-access-required, both directly and via octant_debug (never asks!).
+    expect(
+      await test.service.attach(test.caller(), {
+        threadId: test.thread().id,
+        checkoutId: test.thread().checkoutId,
+        adapter: adapterId,
+        target: { kind: "process", processId: 99_999 },
+        breakpoints: [],
+      }),
+    ).toEqual({ status: "refused", reason: "full-access-required" });
+
+    const toolsBelowFull = agentTools(test);
+    const belowFullAnswer = await toolsBelowFull.call({
+      operation: "attach",
+      adapterId,
+      processId: 99_999,
+    });
+    expect(belowFullAnswer.isError).toBe(true);
+    expect(belowFullAnswer.result).toMatchObject({ error: "full-access-required" });
+    expect(toolsBelowFull.asked).toEqual([]);
+
+    // Plan refuses attach.
+    test.threads[0] = { ...test.thread(), executionPolicy: "plan" };
+    expect(
+      await test.service.attach(test.caller(), {
+        threadId: test.thread().id,
+        checkoutId: test.thread().checkoutId,
+        adapter: adapterId,
+        target: { kind: "process", processId: 99_999 },
+        breakpoints: [],
+      }),
+    ).toEqual({ status: "refused", reason: "plan-read-only" });
+
+    // At Full access, an adapter that only declares processArguments refuses port attach.
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    expect(
+      await test.service.attach(test.caller(), {
+        threadId: test.thread().id,
+        checkoutId: test.thread().checkoutId,
+        adapter: adapterId,
+        target: { kind: "port", port: 9229 },
+        breakpoints: [],
+      }),
+    ).toEqual({ status: "refused", reason: "attach-unsupported" });
+
+    // An adapter declaring no attach body is never used to attach.
+    const noAttachHost = await host(passthrough);
+    await noAttachHost.install(adapterFolder(noAttachHost.root, "normal", { attach: "none" }));
+    await noAttachHost.enable();
+    noAttachHost.threads[0] = { ...noAttachHost.thread(), executionPolicy: "full-access" };
+    const noAttachAdapterId = `${String(noAttachHost.installed().extensionId)}/adapter` as never;
+    expect(
+      await noAttachHost.service.attach(noAttachHost.caller(), {
+        threadId: noAttachHost.thread().id,
+        checkoutId: noAttachHost.thread().checkoutId,
+        adapter: noAttachAdapterId,
+        target: { kind: "process", processId: 99_999 },
+        breakpoints: [],
+      }),
+    ).toEqual({ status: "refused", reason: "attach-unsupported" });
+  });
+
+  it("refuses Octant processes, descendants, active capsules, Octant ports, other UIDs, outside programs, symlink escapes, and non-loopback hosts at Full access", async () => {
+    const uid = process.getuid?.() ?? 501;
+    let fakeProcesses = new Map<
+      number,
+      {
+        readonly parentPid: number;
+        readonly uid: number;
+        readonly executablePath: string;
+        readonly commandLine?: ReadonlyArray<string>;
+        readonly cwd?: string;
+      }
+    >();
+    let fakeListeners = new Map<
+      number,
+      ReadonlyArray<{
+        readonly pid: number;
+        readonly uid: number;
+        readonly port: number;
+        readonly bindAddress: string;
+      }>
+    >();
+    const octantServerPid = 7000;
+    const octantChildPid = 7001;
+    const octantPort = 13_773;
+    const processTable = new Map<number, number>([
+      [1, 0],
+      [octantServerPid, 1],
+      [octantChildPid, octantServerPid],
+      [8000, 1],
+      [8001, 8000],
+      [8002, 8000],
+      [8003, 8000],
+      [8004, 8000],
+      [8005, 8000],
+    ]);
+
+    const inspector: DebugAttachTargetInspector = {
+      inspectProcess: async (pid) => {
+        const entry = fakeProcesses.get(pid);
+        if (entry === undefined) return { status: "not-found" };
+        return {
+          status: "inspected",
+          currentUid: uid,
+          process: {
+            pid,
+            parentPid: entry.parentPid,
+            uid: entry.uid,
+            realUid: entry.uid,
+            executablePath: entry.executablePath,
+            commandLine: entry.commandLine,
+            cwd: entry.cwd,
+          },
+          processTable,
+          octantRootPids: new Set([octantServerPid]),
+          octantServerPids: new Set([octantServerPid]),
+          octantListeningPorts: new Set([octantPort]),
+        };
+      },
+      inspectLoopbackPort: async (_host, port) => {
+        if (port === octantPort) return { status: "prohibited" };
+        const listeners = fakeListeners.get(port);
+        if (listeners === undefined || listeners.length === 0) return { status: "not-found" };
+        const targetPid = listeners[0]?.pid ?? 0;
+        const entry = fakeProcesses.get(targetPid);
+        if (entry === undefined) return { status: "not-found" };
+        return {
+          status: "inspected",
+          currentUid: uid,
+          process: {
+            pid: targetPid,
+            parentPid: entry.parentPid,
+            uid: entry.uid,
+            realUid: entry.uid,
+            executablePath: entry.executablePath,
+            commandLine: entry.commandLine,
+            cwd: entry.cwd,
+          },
+          processTable,
+          octantRootPids: new Set([octantServerPid]),
+          octantServerPids: new Set([octantServerPid]),
+          octantListeningPorts: new Set([octantPort]),
+          port,
+          resolvedHost: "127.0.0.1",
+          listeners,
+        };
+      },
+    };
+
+    const test = await host(passthrough, { attachInspector: inspector });
+    await test.install(adapterFolder(test.root, "normal", { attach: "both", slugSuffix: "-sec" }));
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    const inCheckoutProgram = join(test.checkout, "src", "main.js");
+    const outsideProgram = join(test.root, "outside-script.js");
+    writeFileSync(outsideProgram, "console.log('outside');\n");
+    const escapeSymlink = join(test.checkout, "src", "escape-link.js");
+    symlinkSync(outsideProgram, escapeSymlink);
+
+    fakeProcesses = new Map([
+      // Octant server itself (even if executable pointed into checkout)
+      [
+        octantServerPid,
+        { parentPid: 1, uid, executablePath: inCheckoutProgram, cwd: test.checkout },
+      ],
+      // Child of Octant server (e.g. provider runtime / broker / capsule)
+      [
+        octantChildPid,
+        { parentPid: octantServerPid, uid, executablePath: inCheckoutProgram, cwd: test.checkout },
+      ],
+      // Process owned by another user
+      [
+        8001,
+        { parentPid: 8000, uid: uid + 1, executablePath: inCheckoutProgram, cwd: test.checkout },
+      ],
+      // Process whose program is outside the checkout
+      [
+        8002,
+        {
+          parentPid: 8000,
+          uid,
+          executablePath: process.execPath,
+          commandLine: [process.execPath, outsideProgram],
+          cwd: test.root,
+        },
+      ],
+      // Process running a symlink inside checkout pointing outside checkout
+      [
+        8003,
+        {
+          parentPid: 8000,
+          uid,
+          executablePath: process.execPath,
+          commandLine: [process.execPath, escapeSymlink],
+          cwd: test.checkout,
+        },
+      ],
+      // Valid in-checkout process (used to test non-loopback host & Octant port)
+      [
+        8004,
+        {
+          parentPid: 8000,
+          uid,
+          executablePath: process.execPath,
+          commandLine: [process.execPath, inCheckoutProgram],
+          cwd: test.checkout,
+        },
+      ],
+    ]);
+    fakeListeners = new Map([
+      [9229, [{ pid: 8004, uid, port: 9229, bindAddress: "127.0.0.1" }]],
+      [9230, [{ pid: octantChildPid, uid, port: 9230, bindAddress: "127.0.0.1" }]],
+      [9231, [{ pid: 8003, uid, port: 9231, bindAddress: "127.0.0.1" }]],
+    ]);
+
+    const tryAttach = (target: Parameters<CodeDebugService["attach"]>[1]["target"]) =>
+      test.service.attach(test.caller(), {
+        threadId: test.thread().id,
+        checkoutId: test.thread().checkoutId,
+        adapter: adapterId,
+        target,
+        breakpoints: [],
+      });
+
+    expect(await tryAttach({ kind: "process", processId: octantServerPid })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "process", processId: octantChildPid })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "process", processId: 8001 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "process", processId: 8002 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "process", processId: 8003 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "process", processId: 99_999 })).toEqual({
+      status: "refused",
+      reason: "target-not-found",
+    });
+    expect(await tryAttach({ kind: "port", host: "192.168.1.10", port: 9229 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", host: "0.0.0.0", port: 9229 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", host: "example.com", port: 9229 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", port: octantPort })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", port: 9230 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", port: 9231 })).toEqual({
+      status: "refused",
+      reason: "target-prohibited",
+    });
+    expect(await tryAttach({ kind: "port", port: 9999 })).toEqual({
+      status: "refused",
+      reason: "target-not-found",
+    });
+  });
+
+  it("attaches to a real in-checkout process by PID at Full access, reads state and evaluates, journals PID and program, and Stop detaches leaving the target alive", async () => {
+    // Use the real OS inspector on this host with no synthetic test-runner PID
+    // blocking the spawned fixture target process.
+    const liveInspector = createLiveDebugAttachTargetInspector({
+      octantServerPids: () => new Set(),
+      octantRootPids: () => new Set(),
+      octantListeningPorts: () => new Set(),
+    });
+    const test = await host(passthrough, { attachInspector: liveInspector });
+    await test.install(adapterFolder(test.root, "normal", { attach: "both", slugSuffix: "-pid" }));
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    const targetScript = join(test.checkout, "src", "running-target.js");
+    writeFileSync(targetScript, fakeAttachableProgram());
+    const target = await spawnAttachTarget(targetScript, test.checkout);
+
+    const attached = await test.service.attach(test.caller(), {
+      threadId: test.thread().id,
+      checkoutId: test.thread().checkoutId,
+      adapter: adapterId,
+      target: { kind: "process", processId: target.pid },
+      breakpoints: [
+        { path: decodeCodeRelativePath("src/running-target.js"), breakpoints: [{ line: 2 }] },
+      ],
+    });
+    expect(attached).toMatchObject({
+      status: "attached",
+      pid: target.pid,
+      program: "src/running-target.js",
+    });
+    if (attached.status !== "attached") throw new Error("expected attached");
+
+    // Unconfined attach receipt is written while the session runs.
+    expect((await readdir(join(test.root, "receipts"))).length).toBe(1);
+
+    // Listing exposes attachModes, canAttach, and the attached running session.
+    const listed = await test.service.configurations(test.caller(), {
+      threadId: test.thread().id,
+      checkoutId: test.thread().checkoutId,
+    });
+    expect(listed).toMatchObject({
+      status: "listed",
+      canAttach: true,
+      adapters: [expect.objectContaining({ attachModes: ["process", "port"] })],
+      session: { sessionId: attached.sessionId, attached: true },
+    });
+
+    const stopped = await test.waitFor(
+      attached.sessionId,
+      (result) => result.status === "state" && result.state.status === "stopped",
+    );
+    expect(stopped).toMatchObject({
+      status: "state",
+      state: { status: "stopped", reason: "breakpoint" },
+    });
+
+    const evaluated = await test.ask(attached.sessionId, {
+      kind: "evaluate",
+      expression: "attachedPid",
+      context: "repl",
+    });
+    expect(evaluated).toMatchObject({
+      status: "evaluated",
+      result: { value: String(target.pid) },
+    });
+
+    // Stop detaches cleanly (`terminateDebuggee: false`), reaps the adapter and
+    // receipt, journals start (with PID + program) and end, and leaves target alive!
+    expect(await test.ask(attached.sessionId, { kind: "stop" })).toEqual({
+      status: "ended",
+      endReason: "stopped",
+    });
+    expect(processAlive(target.pid)).toBe(true);
+    expect(await readdir(join(test.root, "receipts"))).toEqual([]);
+    const logText = readFileSync(join(test.checkout, "adapter-log.txt"), "utf8");
+    expect(logText).toContain(`session attached pid=${String(target.pid)}`);
+    expect(logText).toContain("session detached terminateDebuggee=false");
+
+    const sessionEvents = test.journal.sessions();
+    expect(sessionEvents.map((event) => event.eventName)).toEqual([
+      "code.debug-session-started@1",
+      "code.debug-session-ended@1",
+    ]);
+    expect(sessionEvents[0]?.payload).toMatchObject({
+      sessionId: attached.sessionId,
+      network: "allow",
+      attach: { pid: target.pid, program: "src/running-target.js" },
+    });
+    expect(sessionEvents[1]?.payload).toMatchObject({
+      sessionId: attached.sessionId,
+      endReason: "stopped",
+    });
+  });
+
+  it("attaches to a real loopback port through octant_debug, redacts/marks output, journals agent actor, and detaches leaving target alive", async () => {
+    const liveInspector = createLiveDebugAttachTargetInspector({
+      octantServerPids: () => new Set(),
+      octantRootPids: () => new Set(),
+      octantListeningPorts: () => new Set(),
+    });
+    const test = await host(passthrough, { attachInspector: liveInspector });
+    await test.install(adapterFolder(test.root, "normal", { attach: "both", slugSuffix: "-port" }));
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+
+    const targetScript = join(test.checkout, "src", "port-target.js");
+    writeFileSync(targetScript, fakeAttachableProgram({ listenLoopback: true }));
+    const target = await spawnAttachTarget(targetScript, test.checkout);
+    const listenPort = target.readyValue;
+
+    const tools = agentTools(test);
+    const listed = await tools.call({ operation: "configurations" });
+    expect(listed.isError).toBe(false);
+    expect(listed.result.attachAdapters).toEqual([
+      expect.objectContaining({
+        adapterId: `${String(test.installed().extensionId)}/adapter`,
+        modes: ["process", "port"],
+      }),
+    ]);
+
+    // Omit adapterId to exercise default sole attach-capable adapter resolution.
+    const attached = await tools.call({
+      operation: "attach",
+      port: listenPort,
+      breakpoints: [{ path: "src/port-target.js", lines: [2] }],
+    });
+    expect(attached.isError).toBe(false);
+    expect(attached.result).toMatchObject({
+      attached: {
+        pid: target.pid,
+        program: "src/port-target.js",
+        port: listenPort,
+      },
+      session: "stopped",
+      reason: "breakpoint",
+    });
+    expect(tools.asked).toEqual([]);
+    expect(tools.marks.length).toBeGreaterThan(0);
+
+    const evaluated = await tools.call({ operation: "evaluate", expression: "attachedPort" });
+    expect(evaluated.isError).toBe(false);
+    expect(evaluated.result).toMatchObject({
+      result: { name: "attachedPort", value: String(listenPort) },
+    });
+
+    // Leaving Full access ends the attach session immediately and detaches without killing the target!
+    const stopped = await tools.call({ operation: "stop" });
+    expect(stopped.isError).toBe(false);
+    expect(stopped.result).toMatchObject({ session: "ended", endReason: "stopped" });
+    expect(processAlive(target.pid)).toBe(true);
+    expect(await readdir(join(test.root, "receipts"))).toEqual([]);
+
+    const rawEvents = test.journalStore.replayAggregateType({
+      aggregateType: CODE_DEBUG_SESSION_AGGREGATE,
+      afterSequence: 0,
+      limit: 1_000,
+    });
+    expect(rawEvents).toHaveLength(2);
+    expect(rawEvents[0]?.actor).toMatchObject({
+      kind: "agent",
+      providerInstanceId: String(test.thread().providerInstanceId),
+    });
+    expect(rawEvents[0]?.payload).toMatchObject({
+      attach: { pid: target.pid, program: "src/port-target.js", port: listenPort },
+    });
+    expect(rawEvents[1]?.actor).toMatchObject({
+      kind: "agent",
+      providerInstanceId: String(test.thread().providerInstanceId),
+    });
+  });
+
+  it("allows attaching to a process in an extra folder and ends the session immediately when leaving Full access", async () => {
+    const liveInspector = createLiveDebugAttachTargetInspector({
+      octantServerPids: () => new Set(),
+      octantRootPids: () => new Set(),
+      octantListeningPorts: () => new Set(),
+    });
+    const test = await host(passthrough, { attachInspector: liveInspector });
+    await test.install(
+      adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-extra" }),
+    );
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    const extraDir = join(test.root, "extra-lib");
+    mkdirSync(extraDir, { recursive: true });
+    test.extraFolders.push(extraDir);
+    const extraScript = join(extraDir, "worker.js");
+    writeFileSync(extraScript, fakeAttachableProgram());
+    const target = await spawnAttachTarget(extraScript, extraDir);
+
+    const attached = await test.service.attach(test.caller(), {
+      threadId: test.thread().id,
+      checkoutId: test.thread().checkoutId,
+      adapter: adapterId,
+      target: { kind: "process", processId: target.pid },
+      breakpoints: [],
+    });
+    expect(attached).toMatchObject({
+      status: "attached",
+      pid: target.pid,
+      program: extraScript,
+    });
+    if (attached.status !== "attached") throw new Error("expected attached");
+
+    // Moving thread below Full access immediately ends the attach session and leaves target alive.
+    test.threads[0] = { ...test.thread(), executionPolicy: "approval-gated" };
+    await test.service.sweep();
+    expect(test.service.running).toBe(0);
+    expect(processAlive(target.pid)).toBe(true);
+    expect(await test.ask(attached.sessionId, { kind: "state" })).toMatchObject({
+      status: "state",
+      state: { status: "ended", endReason: "network-changed" },
+    });
+  });
+
+  it("refuses attaching from another thread to an active debug session's adapter or capsule process", async () => {
+    const liveInspector = createLiveDebugAttachTargetInspector({
+      octantServerPids: () => new Set(),
+      octantRootPids: () => new Set(),
+      octantListeningPorts: () => new Set(),
+    });
+    const test = await host(passthrough, { attachInspector: liveInspector });
+    await test.install(
+      adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-capsule" }),
+    );
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    const secondThread = decodeCodeThread({
+      ...test.thread(),
+      id: "20000000-0000-4000-8000-000000000099",
+      title: "Second thread",
+      executionPolicy: "full-access",
+    });
+    test.threads.push(secondThread);
+
+    const sessionId = await startedSession(test);
+    const activeAdapterPid = test.running()?.pid;
+    expect(activeAdapterPid).toBeGreaterThan(1);
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    expect(
+      await test.service.attach(test.caller(), {
+        threadId: secondThread.id,
+        checkoutId: secondThread.checkoutId,
+        adapter: adapterId,
+        target: { kind: "process", processId: activeAdapterPid ?? 1 },
+        breakpoints: [],
+      }),
+    ).toEqual({ status: "refused", reason: "target-prohibited" });
+
+    await test.ask(sessionId, { kind: "stop" });
+  });
+
+  it("refuses attach without launching the adapter when the thread leaves Full access during target inspection", async () => {
+    const uid = process.getuid?.() ?? 501;
+    let releaseInspect: (() => void) | undefined;
+    let markInspectEntered: (() => void) | undefined;
+    const inspectEntered = new Promise<void>((resolve) => {
+      markInspectEntered = resolve;
+    });
+    const inspectGate = new Promise<void>((resolve) => {
+      releaseInspect = resolve;
+    });
+
+    let targetPath = "";
+    let checkoutPath = "";
+    const inspector: DebugAttachTargetInspector = {
+      inspectProcess: async (pid) => {
+        markInspectEntered?.();
+        await inspectGate;
+        return {
+          status: "inspected",
+          currentUid: uid,
+          process: {
+            pid,
+            parentPid: 8000,
+            uid,
+            realUid: uid,
+            executablePath: process.execPath,
+            commandLine: [process.execPath, targetPath],
+            cwd: checkoutPath,
+          },
+          processTable: new Map<number, number>([
+            [1, 0],
+            [8000, 1],
+            [pid, 8000],
+          ]),
+          octantRootPids: new Set<number>(),
+          octantServerPids: new Set<number>(),
+          octantListeningPorts: new Set<number>(),
+        };
+      },
+      inspectLoopbackPort: async () => ({ status: "not-found" }),
+    };
+
+    const test = await host(passthrough, { attachInspector: inspector });
+    await test.install(
+      adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-reauth" }),
+    );
+    await test.enable();
+    test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
+    checkoutPath = test.checkout;
+    targetPath = join(test.checkout, "src", "main.js");
+    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+
+    const attaching = test.service.attach(test.caller(), {
+      threadId: test.thread().id,
+      checkoutId: test.thread().checkoutId,
+      adapter: adapterId,
+      target: { kind: "process", processId: 8010 },
+      breakpoints: [],
+    });
+
+    await inspectEntered;
+    // Thread downgrades out of Full access while inspection is in flight and sweep() sees no session yet.
+    test.threads[0] = { ...test.thread(), executionPolicy: "plan" };
+    await test.service.sweep();
+    releaseInspect?.();
+
+    expect(await attaching).toEqual({ status: "refused", reason: "plan-read-only" });
+    expect(test.service.running).toBe(0);
+    expect(test.launches()).toBe(0);
+    expect(test.journal.sessions()).toEqual([]);
   });
 });

@@ -223,26 +223,7 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
     readonly imported: ImportedTerminalSession | undefined;
     readonly delivered: boolean;
   } {
-    let events;
-    try {
-      events = this.#journal.replayAggregate({
-        aggregateType: THREAD_TERMINAL_SESSION_AGGREGATE,
-        aggregateId: threadId,
-        afterVersion: 0,
-        limit: 10,
-      });
-    } catch {
-      return { imported: undefined, delivered: false };
-    }
-    let imported: ImportedTerminalSession | undefined;
-    let delivered = false;
-    for (const event of events) {
-      if (event.eventName === THREAD_TERMINAL_SESSION_EVENT_NAMES.imported) {
-        imported = decodeTerminalSessionImportedPayload(event.payload).imported;
-      }
-      if (event.eventName === THREAD_TERMINAL_SESSION_EVENT_NAMES.delivered) delivered = true;
-    }
-    return { imported, delivered };
+    return readTerminalSessionJournalState(this.#journal, threadId);
   }
 
   #append(
@@ -275,6 +256,46 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
       ],
     });
   }
+}
+
+function readTerminalSessionJournalState(
+  journal: Pick<Journal, "replayAggregate">,
+  threadId: string,
+): {
+  readonly imported: ImportedTerminalSession | undefined;
+  readonly delivered: boolean;
+} {
+  let events;
+  try {
+    events = journal.replayAggregate({
+      aggregateType: THREAD_TERMINAL_SESSION_AGGREGATE,
+      aggregateId: threadId,
+      afterVersion: 0,
+      limit: 10,
+    });
+  } catch {
+    return { imported: undefined, delivered: false };
+  }
+  let imported: ImportedTerminalSession | undefined;
+  let delivered = false;
+  for (const event of events) {
+    if (event.eventName === THREAD_TERMINAL_SESSION_EVENT_NAMES.imported) {
+      imported = decodeTerminalSessionImportedPayload(event.payload).imported;
+    }
+    if (event.eventName === THREAD_TERMINAL_SESSION_EVENT_NAMES.delivered) delivered = true;
+  }
+  return { imported, delivered };
+}
+
+/**
+ * The imported terminal session journaled on a thread, read-only for fork and
+ * provider-switch handoffs.
+ */
+export function readJournaledTerminalSessionHistory(
+  journal: Pick<Journal, "replayAggregate">,
+  threadId: string,
+): ImportedTerminalSession | undefined {
+  return readTerminalSessionJournalState(journal, threadId).imported;
 }
 
 /** The history as one block of outside data, with who said what. */

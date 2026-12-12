@@ -619,6 +619,52 @@ describe("CodeProjectPullRequests", () => {
     ).toBeVisible();
   });
 
+  it("opens the checks popover from a pull-request row without selecting the row", async () => {
+    const user = userEvent.setup();
+    const onSelectRow = vi.fn();
+    const base = view().rows[0];
+    if (base === undefined) throw new Error("fixture has a row");
+    const rows = [
+      {
+        ...base,
+        number: 42,
+        title: "Checks popover row",
+        checks: "pending" as const,
+        checkCounts: { passed: 118, total: 120 },
+        checkRuns: [
+          {
+            name: "ci/build",
+            state: "pending" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/1",
+          },
+          {
+            name: "ci/lint",
+            state: "success" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/2",
+          },
+        ],
+      },
+    ];
+    renderWorkspace({
+      load: async () => ({ ...view(), rows }),
+      onSelectRow,
+    });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Checks for pull request #42: 1 of 120 running" }),
+    );
+    expect(onSelectRow).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("1 of 120 running")).toBeVisible();
+    expect(within(dialog).getByText("ci/build")).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: "Details for ci/build" })).toHaveAttribute(
+      "href",
+      "https://github.com/octant/octant/actions/runs/42/job/1",
+    );
+  });
+
   it("guides setup instead of offering refresh and search before a Code Project exists", async () => {
     renderWorkspace({
       load: vi.fn(async () => view({ projects: [], rows: [] })),
@@ -1891,6 +1937,262 @@ describe("CodeProjectPullRequests", () => {
     expect(ruleBody(stylesheet, '.work-list__row[aria-pressed="true"]')).toContain(
       "background: var(--oct-selection);",
     );
+  });
+
+  it("groups pull requests into collapsible categories by involvement and lets the person pin rows to the top", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const snapshot = view({
+      rows: [
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 21,
+          title: "Review requested PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          reviewRequestedFrom: ["henrik"],
+          baseBranch: "main",
+          headBranch: "feature/review-me",
+          updatedAt: "2026-08-22T07:30:00.000Z",
+          checks: "passing",
+          review: "pending",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 22,
+          title: "My authored PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "henrik",
+          baseBranch: "main",
+          headBranch: "feature/mine",
+          updatedAt: "2026-08-22T07:15:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 23,
+          title: "Another team PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "someone-else",
+          baseBranch: "main",
+          headBranch: "feature/other",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "none",
+          linkedThreads: [],
+        },
+      ],
+    });
+
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Review requested PR");
+    expect(screen.getByText("Needs your review")).toBeVisible();
+    expect(screen.getByText("Your pull requests")).toBeVisible();
+    expect(screen.getByText("Other open")).toBeVisible();
+    expect(screen.queryByText("Pinned")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Pin pull request #23" }));
+    expect(screen.getByText("Pinned")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpin pull request #23" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Unpin pull request #23" }));
+    expect(screen.queryByText("Pinned")).toBeNull();
+  });
+
+  it("keeps a persisted pinned pull request visible in Pinned even when it falls past the first page", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const rows = Array.from({ length: 55 }, (_, index) => {
+      const number = index + 1;
+      const day = String(Math.max(1, 28 - Math.floor(index / 2))).padStart(2, "0");
+      const hour = String(23 - (index % 24)).padStart(2, "0");
+      return {
+        projectId: projectA,
+        projectName: "Octant",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number,
+        title: `Pull request ${String(number)}`,
+        draft: false,
+        state: "open" as const,
+        mergeability: "mergeable" as const,
+        author: "someone-else",
+        baseBranch: "main",
+        headBranch: `feature/pr-${String(number)}`,
+        updatedAt: `2026-08-${day}T${hour}:00:00.000Z`,
+        checks: "passing" as const,
+        review: "none" as const,
+        linkedThreads: [],
+      };
+    });
+    const snapshot = view({ rows });
+
+    const first = render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+    await screen.findByText("Pull request 1");
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    await user.click(screen.getByRole("button", { name: "Pin pull request #55" }));
+    first.unmount();
+
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Pull request 55");
+    expect(screen.getByText("Pinned")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpin pull request #55" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Show more" })).toBeVisible();
+  });
+
+  it("keeps stacked pull request layers together bottom-first across review categories and pinning", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const snapshot = view({
+      rows: [
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 31,
+          title: "Stack base layer",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          baseBranch: "main",
+          headBranch: "stack/base",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 32,
+          title: "Stack top layer",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "teammate",
+          reviewRequestedFrom: ["henrik"],
+          baseBranch: "stack/base",
+          headBranch: "stack/top",
+          updatedAt: "2026-08-22T09:00:00.000Z",
+          checks: "passing",
+          review: "pending",
+          linkedThreads: [],
+        },
+        {
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 33,
+          title: "Unrelated open PR",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "someone-else",
+          baseBranch: "main",
+          headBranch: "feature/solo",
+          updatedAt: "2026-08-22T08:00:00.000Z",
+          checks: "passing",
+          review: "none",
+          linkedThreads: [],
+        },
+      ],
+    });
+
+    const { container } = render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={storage}
+        viewerLogin="henrik"
+      />,
+    );
+
+    await screen.findByText("Stack base layer");
+    // The review request on the upper layer moves the whole stack together into
+    // Needs your review, keeping base (31) before top (32) with connecting join.
+    const reviewGroup = screen.getByText("Needs your review").closest("details");
+    expect(reviewGroup).not.toBeNull();
+    if (reviewGroup !== null) {
+      const titles = [...reviewGroup.querySelectorAll(".work-list__title")].map(
+        (node) => node.textContent,
+      );
+      expect(titles).toEqual(["Stack base layer", "Stack top layer"]);
+      expect(
+        [...reviewGroup.querySelectorAll("[data-stack-join]")].map((node) =>
+          node.getAttribute("data-stack-join"),
+        ),
+      ).toEqual(["next", "previous"]);
+    }
+
+    // Pinning the upper layer moves the entire stack together into Pinned,
+    // still ordered bottom first with connecting stack lines intact.
+    await user.click(screen.getByRole("button", { name: "Pin pull request #32" }));
+    const pinnedGroup = screen.getByText("Pinned").closest("details");
+    expect(pinnedGroup).not.toBeNull();
+    if (pinnedGroup !== null) {
+      const titles = [...pinnedGroup.querySelectorAll(".work-list__title")].map(
+        (node) => node.textContent,
+      );
+      expect(titles).toEqual(["Stack base layer", "Stack top layer"]);
+      expect(
+        [...pinnedGroup.querySelectorAll("[data-stack-join]")].map((node) =>
+          node.getAttribute("data-stack-join"),
+        ),
+      ).toEqual(["next", "previous"]);
+    }
+    expect(container.querySelectorAll(".work-list__stack")).toHaveLength(2);
   });
 
   it("scrolls a long dock list inside the dock instead of letting the dock clip it", () => {

@@ -84,4 +84,60 @@ describe("thread board pull-request contracts", () => {
       }),
     ).toThrow();
   });
+
+  it("decodes per-check runs with HTTPS details links and refuses unsafe or credential-bearing links", () => {
+    const base = {
+      identity: { projectId, repositoryOwner: "octant", repositoryName: "octant", number: 12 },
+      title: "Board pull request",
+      state: "open",
+      checks: "pending",
+      review: "none",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    };
+    const decoded = decodeThreadBoardPullRequestSummaries({
+      items: [
+        {
+          ...base,
+          checkRuns: [
+            {
+              name: "test (core)",
+              state: "pending",
+              detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/7",
+            },
+            { name: "lint", state: "success" },
+          ],
+        },
+        base,
+      ],
+      hiddenCount: 0,
+    });
+    expect(decoded.items[0]?.checkRuns).toEqual([
+      {
+        name: "test (core)",
+        state: "pending",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/42/job/7",
+      },
+      { name: "lint", state: "success" },
+    ]);
+    expect(decoded.items[1]?.checkRuns).toBeUndefined();
+    for (const badUrl of [
+      "javascript:alert(1)",
+      "http://github.com/octant/octant/actions/runs/1",
+      "https://user:pass@github.com/octant/octant/actions/runs/1",
+    ]) {
+      expect(() =>
+        decodeThreadBoardPullRequestSummaries({
+          items: [
+            {
+              ...base,
+              checkRuns: [{ name: "ci", state: "failure", detailsUrl: badUrl }],
+            },
+          ],
+          hiddenCount: 0,
+        }),
+      ).toThrow();
+    }
+  });
 });

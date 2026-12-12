@@ -5226,3 +5226,41 @@ it("refreshes pending Work requests within a bounded delay during continuous 200
     vi.useRealTimers();
   }
 });
+
+it("opens a file cited in a Work reply through onOpenCitedFile", async () => {
+  const onOpenCitedFile = vi.fn();
+  const user = userEvent.setup();
+  const citedTurn = workTurn({
+    transcript: [
+      { role: "user", text: "Where is the plan?" },
+      { role: "assistant", text: "See [the plan](notes/plan.md#L12) for details." },
+    ],
+  });
+  const clients = queuedWorkClients("completed");
+  vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+    decodeWorkThreadTranscript({ threadId, turns: [citedTurn] }),
+  );
+  vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+    decodeWorkThreadTranscriptWindow({
+      version: 1,
+      threadId,
+      turns: [citedTurn],
+      liveCursor: 0,
+      hasEarlier: false,
+      hasLater: false,
+    }),
+  );
+
+  render(
+    <WorkThreadWorkspace
+      initialThread={workThread()}
+      onOpenCitedFile={onOpenCitedFile}
+      {...clients}
+      threadId={threadId}
+      title="Draft brief"
+    />,
+  );
+
+  await user.click(await screen.findByRole("button", { name: "the plan" }));
+  expect(onOpenCitedFile).toHaveBeenCalledWith({ path: "notes/plan.md", line: 12 });
+});

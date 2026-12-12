@@ -101,6 +101,7 @@
   --oct-accent-hover: color-mix(in oklab, var(--oct-accent), white 12%);
   --oct-accent-on: var(--octant-accent-foreground);
   --oct-accent-soft: color-mix(in oklab, var(--oct-accent) 16%, transparent);
+  --oct-accent-tint: color-mix(in oklab, var(--oct-accent) 13%, transparent);
   --octant-accent: #1f6feb;
   --octant-accent-foreground: #ffffff;
   --octant-accent-sheen: none;
@@ -286,8 +287,11 @@
   --oct-elev-raised: var(--octant-shadow-overlay);
   --oct-elev-ring: var(--octant-shadow-hairline);
   --oct-elev-subtle: none;
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
   --octant-shadow-control: none;
   --octant-shadow-control-pressed: none;
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   --octant-shadow-lg: none;
   --octant-shadow-md: none;
@@ -447,6 +451,9 @@
   --octant-palette-yellow: #8a6218;
   --octant-focus: #0169cc;
   --octant-focus-ring: #0169cc;
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
   --oct-glass-highlight: rgba(255, 255, 255, 0.85);
@@ -537,6 +544,9 @@
     --octant-palette-yellow: #8a6218;
     --octant-focus: #0169cc;
     --octant-focus-ring: #0169cc;
+    --octant-shadow-card-float:
+      inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
+    --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
     --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
     --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
     --oct-glass-highlight: rgba(255, 255, 255, 0.85);

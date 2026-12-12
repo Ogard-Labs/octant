@@ -8,7 +8,7 @@ import { DesktopSpendCapSettings } from "../settings/DesktopSpendCapSettings";
 import { SettingsSection } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
 export interface RemoteHostDesktopRecipesProps {
   readonly projectClient?: Pick<ProjectClient, "bootstrap" | "executeProject">;
@@ -23,7 +23,7 @@ export interface RemoteHostDesktopRecipesProps {
  */
 export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
   const { projectClient, desktopClient } = props;
-  const [projects, setProjects] = useState<ReadonlyArray<CodeProjectSummary>>([]);
+  const [projects, setProjects] = useState<ReadonlyArray<DesktopRecipeProjectSummary>>([]);
   const [loaded, setLoaded] = useState(projectClient === undefined);
   const [selectedId, setSelectedId] = useState<string>();
 
@@ -34,11 +34,11 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
     }
     try {
       const bootstrap = await projectClient.bootstrap();
-      const codeProjects = bootstrap.active.filter(
-        (project): project is CodeProjectSummary =>
-          project.type === "code" && project.lifecycle === "active",
+      const desktopProjects = bootstrap.active.filter(
+        (project): project is DesktopRecipeProjectSummary =>
+          (project.type === "code" || project.type === "work") && project.lifecycle === "active",
       );
-      setProjects(codeProjects);
+      setProjects(desktopProjects);
     } catch {
       // Leave the previous project list if bootstrap fails.
     } finally {
@@ -56,14 +56,20 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
   const handleChange = useCallback(
     async (recipe: DesktopRecipe | null, key?: DesktopRecipeKeyChange): Promise<boolean> => {
       if (activeProject === undefined || projectClient === undefined) return false;
+      const isWork = activeProject.type === "work";
       const result = await projectClient.executeProject({
-        kind: "change-code-project-desktop-recipe",
+        kind: isWork ? "change-work-project-desktop-recipe" : "change-code-project-desktop-recipe",
         projectId: activeProject.id,
         expectedVersion: activeProject.version,
         recipe,
         ...(key === undefined ? {} : { key }),
       });
-      if (result.kind !== "code-project-desktop-recipe-changed") return false;
+      if (
+        result.kind !==
+        (isWork ? "work-project-desktop-recipe-changed" : "code-project-desktop-recipe-changed")
+      ) {
+        return false;
+      }
       await reload();
       return true;
     },
@@ -75,20 +81,22 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
       {desktopClient === undefined ? null : <DesktopSpendCapSettings client={desktopClient} />}
       {projectClient === undefined ? null : !loaded ? (
         <SettingsSection title="Desktop recipes">
-          <p className="text-xs text-muted-foreground">Loading Code Projects…</p>
+          <p className="text-xs text-muted-foreground">Loading Projects…</p>
         </SettingsSection>
       ) : activeProject === undefined ? (
         <SettingsSection title="Desktop recipes">
-          <p className="text-xs text-muted-foreground">No Code Projects on this computer yet.</p>
+          <p className="text-xs text-muted-foreground">
+            No Code or Work Projects on this computer yet.
+          </p>
         </SettingsSection>
       ) : (
         <SettingsSection
-          description="Choose the disposable desktop provider, screen size, and lease limits each Code Project uses."
+          description="Choose the disposable desktop provider, screen size, and lease limits each Code or Work Project uses."
           title="Desktop recipes"
         >
           {projects.length > 1 ? (
             <OctantSelectField
-              aria-label="Code Project"
+              aria-label="Project"
               onValueChange={setSelectedId}
               options={projects.map((project) => ({
                 id: String(project.id),

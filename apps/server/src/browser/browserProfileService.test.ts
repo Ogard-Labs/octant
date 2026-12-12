@@ -350,6 +350,157 @@ describe("Browser profiles service", () => {
 
     expect(clear).not.toHaveBeenCalled();
   });
+
+  describe("profile-scoped passkey cleanup", () => {
+    it("cleans up only the target profile's passkeys on full sign-out and Project purge without touching sibling profiles or cookies-only clears", async () => {
+      const siblingProjectId = decodeProjectId("a0000000-0000-4000-8000-000000000005");
+      const cleaned: Array<StoredBrowserProfile> = [];
+      const order: string[] = [];
+      const live = journal();
+      const service = new BrowserProfileService({
+        runtime: {
+          available: async () => true,
+          nativeAvailable: async () => true,
+          profiles: {
+            list: async () => [
+              { profile: { kind: "personal" }, sizeBytes: 10 },
+              { profile: { kind: "project", projectId }, sizeBytes: 20 },
+              { profile: { kind: "project", projectId: siblingProjectId }, sizeBytes: 30 },
+            ],
+            clear: async () => void order.push("store-cleared"),
+            syncExtensions: async () => undefined,
+            importCookies: async () => ({ imported: 0, skipped: 0 }),
+          },
+          createContext: async () => undefined,
+          inspectTarget: async () => ({ sensitive: false }),
+          act: async () => ({}),
+          closeContext: async () => undefined,
+          closeAll: async () => undefined,
+        },
+        readProject: (id) => (String(id) === String(projectId) ? project() : undefined),
+        journal: live,
+        actor: decodeEventActor({ kind: "local-user", actorId }),
+        closePages: async () => void order.push("pages-closed"),
+        cleanupPasskeys: async (profile) => {
+          order.push("passkeys-cleaned");
+          cleaned.push(profile);
+          return { status: "cleared" };
+        },
+        uuid: randomUUID,
+        clock: () => now,
+      });
+
+      // Clearing cookies alone leaves passkeys alone.
+      await service.execute("local-window", {
+        kind: "clear",
+        profile: { kind: "project", projectId },
+        scope: "cookies",
+      });
+      expect(cleaned).toEqual([]);
+
+      // Full sign-out clears only the requested profile's passkeys after closing pages and clearing storage.
+      order.length = 0;
+      const result = await service.execute("local-window", {
+        kind: "clear",
+        profile: { kind: "project", projectId },
+        scope: "all",
+      });
+      expect(result).toEqual({
+        kind: "browser-profile-cleared",
+        profile: { kind: "project", projectId },
+        scope: "all",
+        passkeyCleanup: "cleared",
+      });
+      expect(order).toEqual(["pages-closed", "store-cleared", "passkeys-cleaned"]);
+      expect(cleaned).toEqual([{ kind: "project", projectId }]);
+
+      // Repeating full sign-out is idempotent and never touches sibling profiles.
+      await service.eraseProject(projectId);
+      expect(cleaned).toEqual([
+        { kind: "project", projectId },
+        { kind: "project", projectId },
+      ]);
+      expect(
+        cleaned.some(
+          (p) => p.kind === "project" && String(p.projectId) === String(siblingProjectId),
+        ),
+      ).toBe(false);
+    });
+
+    it("reports partial failure and platform unavailability honestly in both the response and journal without leaking credentials", async () => {
+      const live = journal();
+      let mode: "throw" | "unavailable" | "partial-failure" = "throw";
+      const service = new BrowserProfileService({
+        runtime: {
+          available: async () => true,
+          nativeAvailable: async () => true,
+          profiles: {
+            list: async () => [{ profile: { kind: "personal" }, sizeBytes: 10 }],
+            clear: async () => undefined,
+            clearPasskeys: async () => {
+              if (mode === "throw") throw new Error("keychain denied credential-id-secret");
+              return { status: mode };
+            },
+            syncExtensions: async () => undefined,
+            importCookies: async () => ({ imported: 0, skipped: 0 }),
+          },
+          createContext: async () => undefined,
+          inspectTarget: async () => ({ sensitive: false }),
+          act: async () => ({}),
+          closeContext: async () => undefined,
+          closeAll: async () => undefined,
+        },
+        readProject: () => undefined,
+        journal: live,
+        actor: decodeEventActor({ kind: "local-user", actorId }),
+        closePages: async () => undefined,
+        uuid: randomUUID,
+        clock: () => now,
+      });
+
+      const thrown = await service.execute("local-window", {
+        kind: "clear",
+        profile: { kind: "personal" },
+        scope: "all",
+      });
+      expect(thrown).toEqual({
+        kind: "browser-profile-cleared",
+        profile: { kind: "personal" },
+        scope: "all",
+        passkeyCleanup: "partial-failure",
+      });
+
+      mode = "unavailable";
+      const unavailable = await service.execute("local-window", {
+        kind: "clear",
+        profile: { kind: "personal" },
+        scope: "all",
+      });
+      expect(unavailable).toEqual({
+        kind: "browser-profile-cleared",
+        profile: { kind: "personal" },
+        scope: "all",
+        passkeyCleanup: "unavailable",
+      });
+
+      mode = "partial-failure";
+      await service.eraseProject(projectId);
+
+      const replayed = live
+        .replayAggregateType({
+          aggregateType: BROWSER_PROFILE_AGGREGATE,
+          afterSequence: 0,
+          limit: 10,
+        })
+        .map((event) => decodeBrowserProfileCleared(event.payload));
+      expect(replayed.map((entry) => entry.passkeyCleanup)).toEqual([
+        "partial-failure",
+        "unavailable",
+        "partial-failure",
+      ]);
+      expect(JSON.stringify(replayed)).not.toContain("credential-id-secret");
+    });
+  });
 });
 
 describe("Browser profile cookie import", () => {

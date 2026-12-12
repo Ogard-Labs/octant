@@ -20,7 +20,9 @@ import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { PullRequestLinkId } from "./pullRequestIdentity";
 import {
+  MAX_PULL_REQUEST_CHECK_RUNS,
   PullRequestCheckCounts,
+  PullRequestCheckItem,
   PullRequestLineCount,
   PullRequestMerging,
 } from "./threadBoardPullRequests";
@@ -1033,6 +1035,17 @@ export const CodeProjectPullRequestRow = Schema.Struct({
    */
   checkCounts: Schema.optional(PullRequestCheckCounts),
   /**
+   * Individual check runs from the same rollup as `checks`, sorted failing then
+   * pending first and bounded to `MAX_PULL_REQUEST_CHECK_RUNS`. Absent on
+   * snapshots recorded before individual runs were carried or when no check was
+   * named.
+   */
+  checkRuns: Schema.optional(
+    Schema.Array(PullRequestCheckItem).check(Schema.isMaxLength(MAX_PULL_REQUEST_CHECK_RUNS)),
+  ),
+  /** Set when the host capped `checkRuns` from a larger rollup. */
+  checkRunsTruncated: Schema.optional(Schema.Boolean),
+  /**
    * Set only on an open pull request that is on its way in: auto-merge is on
    * (`auto-merge`) or it sits in the merge queue (`queued`; absent when the
    * queue could not be read). Absent otherwise, and on a snapshot from before
@@ -1174,6 +1187,10 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
   commits: boundedReviewArray(CodePullRequestReviewCommit),
   files: boundedReviewArray(CodePullRequestReviewChangedFile),
   checks: boundedReviewArray(CodePullRequestReviewCheck),
+  /** Counted checks (`passed`/`total`) from the full rollup when available. */
+  checkCounts: Schema.optional(PullRequestCheckCounts),
+  /** Set when the host capped `checks` from a larger rollup. */
+  checksTruncated: Schema.optional(Schema.Boolean),
   reviews: boundedReviewArray(CodePullRequestReviewOpinion),
   comments: boundedReviewArray(CodePullRequestReviewComment),
 });

@@ -1,4 +1,4 @@
-import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
+import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { attachAllowingFiles } from "../../composer/attachmentMediaType";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
@@ -32,6 +32,8 @@ import {
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -55,15 +57,18 @@ import {
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
-import { lazyOr } from "../../lib/lazyOr";
+import {
+  captureDraftStartOutcome,
+  draftStartModelLabel,
+  type DraftStartStay,
+} from "../../composer/draftStartStay";
+import { useDraftStayStarts } from "../../composer/useDraftStayStarts";
 import {
   MAX_FAN_OUT_MODELS,
   startEachModel,
   toggleFanOutModel,
   type CodeDraftStartOutcome,
-  type CodeFanOutResult,
 } from "./codeFanOut";
-import type { CodeStartResultsProps } from "./CodeStartResults";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   branchNameTaken,
@@ -345,7 +350,7 @@ export interface CodeComposerSubmitInput {
    * models): the window does not open the new thread, and what the start
    * reached is reported here rather than on the draft.
    */
-  readonly stay?: { readonly report: (outcome: CodeDraftStartOutcome) => void };
+  readonly stay?: DraftStartStay;
   /** This one thread's provider and model, when one prompt starts on several. */
   readonly providerSelection?: ModelPickerSelection;
 }
@@ -356,20 +361,6 @@ export interface CodeComposerSubmitInput {
  * have.
  */
 const LAST_RESORT_BASE_BRANCH = "development";
-const LazyCodeStartResults = lazyOr<CodeStartResultsProps>(
-  async () => (await import("./CodeStartResults")).CodeStartResults,
-  ({ results, label }) => (
-    <>
-      {results
-        .map((result) =>
-          result.outcome.status === "started"
-            ? `${label(result)}: started.`
-            : `${label(result)}: ${result.outcome.reason}`,
-        )
-        .join(" ")}
-    </>
-  ),
-);
 const WorktreeLaunchProgress = lazy(() =>
   import("../WorktreeLaunchProgress").then(({ WorktreeLaunchProgress }) => ({
     default: WorktreeLaunchProgress,
@@ -384,20 +375,16 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     [props.providerGroups, isServer],
   );
   const [draftPrompt, setPrompt] = useNewTaskPrompt();
-  // A start the composer stays on settles later, against the draft as it is then.
-  const latestDraftPrompt = useRef(draftPrompt);
-  latestDraftPrompt.current = draftPrompt;
-  const latestStashSource = useRef(props.stashSource);
-  latestStashSource.current = props.stashSource;
-  // New thread remounts this composer on the same draft scope; a start from
-  // the composer that was replaced must not write its source into the new one.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const primaryModel: ModelPickerSelection | undefined =
+    props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
+      ? undefined
+      : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
+  const stayStarts = useDraftStayStarts({
+    providerGroups,
+    fallbackSelection: primaryModel,
+    prompt: draftPrompt,
+    stashSource: props.stashSource,
+  });
   const typedScope = useNewTaskTypedScope();
   const prompt = props.fixedPrompt ?? draftPrompt;
   const drafts = useContext(NewTaskDraftsContext);
@@ -517,6 +504,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     setPrompt(suggestion.prompt);
     textareaRef.current?.focus();
   };
+  const serverCodeProject = serverCodeProjectFor(useServerCodeProjects().projects, props.projectId);
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverCodeProject });
   const mentionListId = useId();
   const images = useWorkComposerImages();
   // A model that cannot read images may still take one when Sees images can
@@ -602,9 +591,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // Branches handed to starts this composer stayed on that the host may not
   // list yet: the next draft's name must not reuse one.
   const [branchesInFlight, setBranchesInFlight] = useState<ReadonlyArray<string>>([]);
-  // Starts this composer stays on run one after another, so one start's
-  // refusal is never read as another's.
-  const stayStarts = useRef<Promise<void>>(Promise.resolve());
   // Unknown until the host says. Neither caller supplies a branch for a
   // Project-bound composer, so seeding a literal here meant the tray asserted
   // `development` for every repository, including the ones on `main`.
@@ -732,8 +718,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const [fanOutModels, setFanOutModels] = useState<ReadonlyArray<ModelPickerSelection>>(
     keptCheckout?.fanOutModels ?? [],
   );
-  // What the starts this composer stayed on reached, until the person dismisses it.
-  const [startResults, setStartResults] = useState<ReadonlyArray<CodeFanOutResult>>([]);
   // A notice about the Project no longer applies once another is chosen.
   useEffect(() => setSendNotice(undefined), [props.projectId]);
   // Whether the chosen model is one the server runs. Neither this nor the
@@ -1130,10 +1114,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const latestQuestion = useRef(currentQuestion);
   latestQuestion.current = currentQuestion;
 
-  const primaryModel: ModelPickerSelection | undefined =
-    props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
-      ? undefined
-      : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   // A model chosen as the main one is no longer an extra.
   const extraModels = fanOutModels.filter(
     (each) =>
@@ -1147,10 +1127,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const fanOutOffered =
     startsInBackground && props.fixedPrompt === undefined && primaryModel !== undefined;
   const fanningOut = fanOutOffered && extraModels.length > 0;
-  const modelLabel = (selection: ModelPickerSelection | undefined): string => {
-    const found = findPickerModel(providerGroups, selection)?.model.displayName;
-    return found ?? (selection === undefined ? "The chosen model" : String(selection.modelId));
-  };
+  const modelLabel = (selection: ModelPickerSelection | undefined): string =>
+    draftStartModelLabel(providerGroups, selection);
 
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
@@ -1277,6 +1255,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         ? [primaryModel, ...extraModels]
         : [primaryModel];
       const sentReceipts = extensionDraft.stagedReceipts;
+      const sentMentionChips = threadMentions.chips;
+      const resolveMentions = threadMentions.resolveForSend;
       const sentSource = props.stashSource?.current;
       setPrompt("");
       images.clearAfterAccepted();
@@ -1284,88 +1264,78 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       // a plugin or connector choice, or a Create from issue or terminal
       // session, into threads it was never chosen for.
       extensionDraft.clear();
+      threadMentions.clear();
       if (sentSource !== undefined) props.stashSource?.change(undefined);
       setShortId(newShortId());
-      const run = async () => {
-        const [threadMentionIds, resolvedBranch] = await Promise.all([
-          threadMentions.resolveForSend(),
-          resolveSemanticBranch(),
-        ]);
-        // Every model's thread starts from the source this submission captured.
-        const base: CodeComposerSubmitInput = {
-          ...input(threadMentionIds, resolvedBranch),
-          ...(sentSource?.kind === "github" ? { issueContext: sentSource.request } : {}),
-          ...(sentSource?.kind === "linear" ? { linearIssueContext: sentSource.request } : {}),
-          ...(sentSource?.kind === "terminal" ? { terminalSession: sentSource.request } : {}),
-        };
-        const startOne = async (
-          selection: ModelPickerSelection | undefined,
-          branch: string,
-        ): Promise<CodeDraftStartOutcome> => {
-          let reported: CodeDraftStartOutcome | undefined;
-          // A model added beside the chosen one starts on its own default
-          // options, and takes the plugin and connector choices only from
-          // the same provider family: both were made for the chosen model.
-          const added = selection !== primaryModel;
-          const { modelOptionValues: _options, extensionSelections: _extensions, ...shared } = base;
-          const created = await props.onCreateThread({
-            ...shared,
-            ...(added || base.modelOptionValues === undefined
-              ? {}
-              : { modelOptionValues: base.modelOptionValues }),
-            ...(base.extensionSelections === undefined ||
-            (added &&
-              providerFamilyForThread(providerGroups, selection?.providerInstanceId) !==
-                selectedFamily)
-              ? {}
-              : { extensionSelections: base.extensionSelections }),
-            ...(fanningOut ? { workspace: "managed-worktree" as const } : {}),
-            deliveryTarget: { ...base.deliveryTarget, branchIntent: branch },
-            ...(selection === undefined ? {} : { providerSelection: selection }),
-            stay: {
-              report: (outcome) => {
-                reported = outcome;
-              },
+      stayStarts.enqueue(
+        async () => {
+          const [threadMentionIds, resolvedBranch] = await Promise.all([
+            resolveMentions(),
+            resolveSemanticBranch(),
+          ]);
+          // Every model's thread starts from the source this submission captured.
+          const base: CodeComposerSubmitInput = {
+            ...input(threadMentionIds, resolvedBranch),
+            ...(sentSource?.kind === "github" ? { issueContext: sentSource.request } : {}),
+            ...(sentSource?.kind === "linear" ? { linearIssueContext: sentSource.request } : {}),
+            ...(sentSource?.kind === "terminal" ? { terminalSession: sentSource.request } : {}),
+          };
+          const startOne = (
+            selection: ModelPickerSelection | undefined,
+            branch: string,
+          ): Promise<CodeDraftStartOutcome> =>
+            captureDraftStartOutcome((stay) => {
+              // A model added beside the chosen one starts on its own default
+              // options, and takes the plugin and connector choices only from
+              // the same provider family: both were made for the chosen model.
+              const added = selection !== primaryModel;
+              const {
+                modelOptionValues: _options,
+                extensionSelections: _extensions,
+                ...shared
+              } = base;
+              return props.onCreateThread({
+                ...shared,
+                ...(added || base.modelOptionValues === undefined
+                  ? {}
+                  : { modelOptionValues: base.modelOptionValues }),
+                ...(base.extensionSelections === undefined ||
+                (added &&
+                  providerFamilyForThread(providerGroups, selection?.providerInstanceId) !==
+                    selectedFamily)
+                  ? {}
+                  : { extensionSelections: base.extensionSelections }),
+                ...(fanningOut ? { workspace: "managed-worktree" as const } : {}),
+                deliveryTarget: { ...base.deliveryTarget, branchIntent: branch },
+                ...(selection === undefined ? {} : { providerSelection: selection }),
+                stay,
+              });
+            });
+          const results = await startEachModel(
+            models,
+            resolvedBranch,
+            takenNames,
+            (selection, branch) => {
+              setBranchesInFlight((current) => [...current, branch]);
+              return startOne(selection, branch);
             },
-          });
-          return (
-            reported ??
-            (created === false
-              ? { status: "refused", reason: "The thread could not be started." }
-              : { status: "started" })
           );
-        };
-        const results = await startEachModel(
-          models,
-          resolvedBranch,
-          takenNames,
-          (selection, branch) => {
-            setBranchesInFlight((current) => [...current, branch]);
-            return startOne(selection, branch);
-          },
-        );
-        setStartResults((current) => [...current, ...results]);
-        loadBranchNames();
-        // Nothing was even created: the prompt and its files come back, unless
-        // the person already began the next prompt. A thread that exists keeps
-        // its prompt in its own draft instead, and its row offers Open.
-        if (
-          results.every(
-            (result) =>
-              result.outcome.status === "refused" && result.outcome.threadId === undefined,
-          )
-        ) {
-          const nextDraftStarted =
-            latestDraftPrompt.current !== "" || latestStashSource.current?.current !== undefined;
+          loadBranchNames();
+          return results;
+        },
+        ({ mounted, nextDraftStarted, restoreSource }) => {
+          // Nothing was even created: the prompt and its files come back, unless
+          // the person already began the next prompt. A thread that exists keeps
+          // its prompt in its own draft instead, and its row offers Open.
+          if (!mounted || nextDraftStarted) return;
+          if (typedClaim.typedByPerson === true) noteTypedComposerText(typedScope, sentPrompt);
           setPrompt((current) => (current === "" ? sentPrompt : current));
           if (staged.length > 0) images.restore(staged);
           if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
-          if (sentSource !== undefined && mounted.current && !nextDraftStarted) {
-            latestStashSource.current?.change(sentSource);
-          }
-        }
-      };
-      stayStarts.current = stayStarts.current.then(run, run).catch(() => undefined);
+          if (sentMentionChips.length > 0) threadMentions.restore(sentMentionChips);
+          if (sentSource !== undefined) restoreSource(sentSource);
+        },
+      );
     },
     [
       extensionDraft,
@@ -1390,7 +1360,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       primaryModel,
       extraModels,
       startsInBackground,
+      stayStarts,
       takenNames,
+      typedScope,
       providerGroups,
       selectedFamily,
       props,
@@ -1634,33 +1606,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                     },
                   ]
                 : []),
-              ...(startResults.length === 0
-                ? []
-                : [
-                    {
-                      key: "start-results",
-                      tone: startResults.some((result) => result.outcome.status === "refused")
-                        ? ("warning" as const)
-                        : ("neutral" as const),
-                      role: "status" as const,
-                      text: (
-                        <LazyCodeStartResults
-                          label={(result) => modelLabel(result.selection ?? primaryModel)}
-                          results={startResults}
-                        />
-                      ),
-                      action: (
-                        <OctantButton
-                          onClick={() => setStartResults([])}
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          Dismiss
-                        </OctantButton>
-                      ),
-                    },
-                  ]),
+              ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
               // A refusal answers the Send just pressed, so it is the card
               // directly above the composer, not a line below the start screen.
               ...(props.errorMessage !== undefined || sendNotice !== undefined
@@ -1685,6 +1631,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ...(serverRefusal !== undefined && props.errorMessage === undefined
                 ? [{ key: "server-refusal", tone: "warning" as const, text: serverRefusal }]
                 : []),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(placedGroup === undefined || placementKey === undefined
                 ? []
                 : placementOpen || !placementSeen.has(placementKey)

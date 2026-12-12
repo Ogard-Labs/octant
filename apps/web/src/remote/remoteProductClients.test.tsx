@@ -6,7 +6,11 @@ import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-w
 import {
   canvasClientFor,
   createRemoteProductClients,
+  createRemoteProviderDeviceSignIn,
+  externalContentClientFor,
   remoteProductPort,
+  replicaMembershipClientFor,
+  toolCallRecordsClientFor,
 } from "./remoteProductClients";
 
 describe("remote product clients", () => {
@@ -64,6 +68,9 @@ describe("remote product clients", () => {
 
   describe("the Canvas controls only the host's own person has", () => {
     const personControls = [
+      "create",
+      "importHtml",
+      "recipes",
       "networkAccess",
       "setNetworkAccess",
       "renewNetworkPage",
@@ -101,6 +108,139 @@ describe("remote product clients", () => {
     it("offers a hub-introduced, restricted or read-only browser none of them", () => {
       const canvas = canvasClientFor(clients(), false);
       for (const control of personControls) expect(canvas).not.toHaveProperty(control);
+    });
+  });
+
+  it("exposes replica membership and tool-call records clients only for host-person sessions", async () => {
+    const sent: URL[] = [];
+    const bridge = await readyPairedBridge(sent);
+    const clients = createRemoteProductClients(bridge);
+
+    expect(replicaMembershipClientFor(clients, false)).toBeUndefined();
+    expect(toolCallRecordsClientFor(clients, false)).toBeUndefined();
+
+    const membership = replicaMembershipClientFor(clients, true);
+    expect(membership).toBeDefined();
+    await membership?.read().catch(() => undefined);
+    expect(sent.some((url) => url.pathname === "/api/replica-membership/state")).toBe(true);
+
+    const records = toolCallRecordsClientFor(clients, true);
+    expect(records).toBeDefined();
+    await records
+      ?.readToolCallRecords({
+        mode: "work",
+        threadId: "a1b2c3d4-0000-4000-8000-000000000001",
+        turnId: "a1b2c3d4-0000-4000-8000-000000000002",
+      })
+      .catch(() => undefined);
+    expect(sent.some((url) => url.pathname === "/api/threads/tool-call-records")).toBe(true);
+  });
+
+  it("sends paired organization device-code sign-in requests over the paired provider routes and never desktop routes", async () => {
+    const sent: URL[] = [];
+    const bridge = await readyPairedBridge(sent);
+    const deviceSignIn = createRemoteProviderDeviceSignIn(bridge);
+
+    await deviceSignIn({
+      kind: "begin",
+      instance: "00000000-0000-4000-8000-000000000912",
+      acknowledgeTerms: false,
+    }).catch(() => undefined);
+    await deviceSignIn({
+      kind: "poll",
+      instance: "00000000-0000-4000-8000-000000000912",
+      attemptId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }).catch(() => undefined);
+
+    const paths = sent.map((url) => url.pathname);
+    expect(paths).toContain("/api/providers/device-sign-in/begin");
+    expect(paths).toContain("/api/providers/device-sign-in/poll");
+    expect(paths.some((path) => path.startsWith("/api/desktop/"))).toBe(false);
+  });
+
+  describe("the thread outside-content mark over a paired session", () => {
+    const threadId = "40000000-0000-4000-8000-000000000001";
+    const markedState = {
+      threadId,
+      externalContentIngested: true,
+      version: 3,
+      ingestionCount: 2,
+      sources: [
+        {
+          sourceLabel: "web-fetch",
+          ingestionCount: 2,
+          firstIngestedAt: "2026-10-12T10:00:00.000Z",
+          lastIngestedAt: "2026-10-12T10:05:00.000Z",
+        },
+      ],
+    };
+    const clearedState = {
+      threadId,
+      externalContentIngested: false,
+      version: 4,
+      ingestionCount: 0,
+      sources: [],
+    };
+
+    it("enables reading and clearing only for host-person-paired sessions and sends nothing otherwise", async () => {
+      const sent: URL[] = [];
+      const bodies: unknown[] = [];
+      const bridge = await readyPairedBridge(sent, {
+        actsAsHostPerson: true,
+        wrapFetch: (inner) => async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.pathname === "/api/thread-external-content") {
+            const raw =
+              typeof init?.body === "string"
+                ? init.body
+                : init?.body !== undefined && init.body !== null
+                  ? await new Response(init.body).text()
+                  : input instanceof Request
+                    ? await input.clone().text()
+                    : "";
+            const parsed: unknown = JSON.parse(raw);
+            bodies.push(parsed);
+            return typeof parsed === "object" &&
+              parsed !== null &&
+              "kind" in parsed &&
+              parsed.kind === "clear"
+              ? Response.json({ kind: "cleared", state: clearedState })
+              : Response.json(markedState);
+          }
+          return inner(input, init);
+        },
+      });
+      const clients = createRemoteProductClients(bridge);
+
+      // The ungated base client and any non-host-person session stay unavailable and make no calls.
+      expect(clients.externalContent?.externalContentAvailable).toBe(false);
+      const restricted = externalContentClientFor(clients, false);
+      expect(restricted?.externalContentAvailable).toBe(false);
+      await expect(
+        restricted?.readExternalContent({ mode: "code", threadId }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      await expect(
+        restricted?.clearExternalContent({ mode: "code", threadId, expectedVersion: 3 }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      expect(sent.filter((url) => url.pathname === "/api/thread-external-content")).toEqual([]);
+
+      // A host-person-paired session reads and clears over the paired origin.
+      const hostPerson = externalContentClientFor(clients, true);
+      expect(hostPerson?.externalContentAvailable).toBe(true);
+      await expect(hostPerson?.readExternalContent({ mode: "code", threadId })).resolves.toEqual(
+        markedState,
+      );
+      await expect(
+        hostPerson?.clearExternalContent({ mode: "code", threadId, expectedVersion: 3 }),
+      ).resolves.toEqual({ kind: "cleared", state: clearedState });
+
+      const calls = sent.filter((url) => url.pathname === "/api/thread-external-content");
+      expect(calls).toHaveLength(2);
+      for (const call of calls) expect(call.origin).toBe(ORIGIN);
+      expect(bodies).toEqual([
+        { kind: "read", mode: "code", threadId },
+        { kind: "clear", mode: "code", threadId, expectedVersion: 3 },
+      ]);
     });
   });
 });

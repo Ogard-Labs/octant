@@ -228,6 +228,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.theme-import-export",
       "reset-appearance",
       "appearance.scheme.accent",
+      "appearance.scheme.backdrop",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);

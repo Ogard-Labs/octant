@@ -28,10 +28,10 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
 export interface ProjectDesktopRecipeSectionProps {
-  readonly project: CodeProjectSummary;
+  readonly project: DesktopRecipeProjectSummary;
   /** Asks the host which providers a recipe may name; absent when this window has no route to it. */
   readonly client?: Pick<DesktopPaneClient, "request">;
   /**

@@ -1,5 +1,6 @@
 import {
   CUSTOM_THEME_PRESET_ID,
+  DEFAULT_APP_BACKGROUND,
   DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
   type ThemeCustomContrast,
@@ -11,7 +12,10 @@ import {
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { THEME_PRESETS } from "@octant/theme";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import {
+  carryAppBackgroundTuning,
+  type BackgroundImageLibrary,
+} from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -111,9 +115,12 @@ export function ThemeAppearanceEditor(props: {
     );
   }
   const shownAccent = currentAccentSwatch(draft);
+  const shownAccentLabel =
+    ACCENT_SWATCHES.find((candidate) => candidate.id === shownAccent)?.label ?? "Custom";
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
+  const backdropPlain = draft.appBackground.kind === "none" || draft.appBackground.kind === "theme";
   const smoothText = draft.fontSmoothing !== "off";
   const setTypography = (surface: "ui" | "editor" | "terminal", patch: Record<string, unknown>) => {
     void theme.applyPatch({
@@ -170,17 +177,35 @@ export function ThemeAppearanceEditor(props: {
                       className={`settings-scheme__preview settings-scheme__preview--${option.value}`}
                     >
                       <span className="settings-scheme__preview-pane settings-scheme__preview-pane--light">
-                        <span className="settings-scheme__preview-sidebar" />
+                        <span className="settings-scheme__preview-sidebar">
+                          <span className="settings-scheme__preview-dots">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                          <span className="settings-scheme__preview-nav settings-scheme__preview-nav--active" />
+                          <span className="settings-scheme__preview-nav" />
+                        </span>
                         <span className="settings-scheme__preview-content">
                           <span />
                           <span />
+                          <span className="settings-scheme__preview-composer" />
                         </span>
                       </span>
                       <span className="settings-scheme__preview-pane settings-scheme__preview-pane--dark">
-                        <span className="settings-scheme__preview-sidebar" />
+                        <span className="settings-scheme__preview-sidebar">
+                          <span className="settings-scheme__preview-dots">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                          <span className="settings-scheme__preview-nav settings-scheme__preview-nav--active" />
+                          <span className="settings-scheme__preview-nav" />
+                        </span>
                         <span className="settings-scheme__preview-content">
                           <span />
                           <span />
+                          <span className="settings-scheme__preview-composer" />
                         </span>
                       </span>
                     </span>
@@ -274,7 +299,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDensity === "comfortable"}
                 defaultValue="Comfortable"
-                description="Compact takes less room: shorter navigation and Settings rows, a narrower thread gutter, and a tighter prompt."
+                description="Controls spacing across navigation, Settings rows, and the prompt."
                 focused={focusedSetting === "appearance.density"}
                 label="Density"
                 scope="app"
@@ -295,8 +320,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="Colour gives Octant an accent, status hues, and coloured tiles, board marks, and Project accents."
-                more="Mono keeps everything grey."
+                description="Use colour for accents and status marks, or Mono for monochrome grey."
                 focused={focusedSetting === "appearance.scheme.style"}
                 label="Style"
                 scope="app"
@@ -316,53 +340,182 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="The mark on what is chosen: a checked box, a slider, text selected in a field."
-                more="Mono is the grey look and sets Style to Mono."
+                description="Highlights checked controls, active rings, and selections."
                 focused={focusedSetting === "appearance.scheme.accent"}
                 label="Accent"
                 scope="app"
                 settingId="appearance.scheme.accent"
               >
-                <OctantRadioGroup
-                  aria-label="Accent colour"
-                  className="settings-accent"
-                  onValueChange={(next) => {
-                    const swatch = ACCENT_SWATCHES.find((candidate) => candidate.id === next);
-                    if (swatch === undefined) return;
-                    void theme.applyPatch({
-                      ...(swatch.id === "mono" ? { style: "mono" as const } : {}),
-                      semanticOverrides: overridesForAccent(
-                        draft.semanticOverrides,
-                        swatch.id,
-                        draft.style,
-                      ),
-                    });
+                <div className="settings-accent-wrap">
+                  <OctantRadioGroup
+                    aria-label="Accent colour"
+                    className="settings-accent"
+                    onValueChange={(next) => {
+                      const swatch = ACCENT_SWATCHES.find((candidate) => candidate.id === next);
+                      if (swatch === undefined) return;
+                      void theme.applyPatch({
+                        ...(swatch.id === "mono" ? { style: "mono" as const } : {}),
+                        semanticOverrides: overridesForAccent(
+                          draft.semanticOverrides,
+                          swatch.id,
+                          draft.style,
+                        ),
+                      });
+                    }}
+                    value={shownAccent}
+                  >
+                    {ACCENT_SWATCHES.map((swatch) => (
+                      <OctantRadioGroupItem
+                        aria-label={swatch.label}
+                        className="settings-accent__swatch hover:no-underline"
+                        key={swatch.id}
+                        style={
+                          {
+                            "--settings-accent-swatch":
+                              swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
+                          } as CSSProperties
+                        }
+                        title={swatch.label}
+                        value={swatch.id}
+                        variant="link"
+                      >
+                        <span aria-hidden="true" className="settings-accent__dot" />
+                      </OctantRadioGroupItem>
+                    ))}
+                  </OctantRadioGroup>
+                  <div className="settings-accent__meta">
+                    <span className="settings-accent__name">{shownAccentLabel}</span>
+                    {shownAccent === "blue" ? null : (
+                      <OctantButton
+                        onClick={() =>
+                          void theme.applyPatch({
+                            ...(draft.style === "mono" ? { style: "default" as const } : {}),
+                            semanticOverrides: overridesForAccent(
+                              draft.semanticOverrides,
+                              "blue",
+                              draft.style,
+                            ),
+                          })
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Reset
+                      </OctantButton>
+                    )}
+                  </div>
+                </div>
+              </SettingRow>
+              <SettingRow
+                description="Show the atmospheric welcome backdrop, or switch to a plain canvas."
+                focused={focusedSetting === "appearance.scheme.backdrop"}
+                label="Start-screen backdrop"
+                scope="app"
+                settingId="appearance.scheme.backdrop"
+              >
+                <OctantToggleGroup<"backdrop" | "plain">
+                  aria-label="Start-screen backdrop"
+                  onValueChange={(value) => {
+                    const selected = value[0];
+                    if (selected === undefined) return;
+                    if (selected === "plain" && !backdropPlain) {
+                      void theme.applyPatch({
+                        appBackground: {
+                          ...carryAppBackgroundTuning(draft.appBackground),
+                          kind: "none",
+                        },
+                      });
+                    } else if (selected === "backdrop" && backdropPlain) {
+                      void theme.applyPatch({
+                        appBackground: {
+                          ...DEFAULT_APP_BACKGROUND,
+                          scope: draft.appBackground.scope,
+                          coversSidebar: draft.appBackground.coversSidebar,
+                        },
+                      });
+                    }
                   }}
-                  value={shownAccent}
+                  value={[backdropPlain ? "plain" : "backdrop"]}
                 >
-                  {ACCENT_SWATCHES.map((swatch) => (
-                    <OctantRadioGroupItem
-                      aria-label={swatch.label}
-                      className="settings-accent__swatch hover:no-underline"
-                      key={swatch.id}
-                      style={
-                        {
-                          "--settings-accent-swatch":
-                            swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
-                        } as CSSProperties
-                      }
-                      title={swatch.label}
-                      value={swatch.id}
-                      variant="link"
-                    >
-                      <span aria-hidden="true" className="settings-accent__dot" />
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
+                  <OctantToggleGroupItem value="backdrop">Backdrop</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="plain">Plain</OctantToggleGroupItem>
+                </OctantToggleGroup>
               </SettingRow>
             </div>
           </SettingsSection>
           {props.afterScheme}
+          <SettingsSection
+            className="settings-theme-editor__fonts"
+            id="settings-appearance-fonts"
+            title="Fonts"
+          >
+            <div className="setgroup">
+              <SettingRow
+                description="Face used across menus, headings, and reading prose."
+                focused={focusedSetting === "appearance.typography.ui.family"}
+                label="UI font"
+                scope="app"
+                settingId="appearance.typography.ui.family"
+              >
+                <FontFamilyPicker
+                  label="UI font"
+                  onChange={(family) => setTypography("ui", { family })}
+                  surface="ui"
+                  value={draft.typography.ui.family}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Monospace face used in diffs, code blocks, and editors."
+                focused={focusedSetting === "appearance.typography.editor.family"}
+                label="Code font"
+                scope="app"
+                settingId="appearance.typography.editor.family"
+              >
+                <FontFamilyPicker
+                  label="Code font"
+                  onChange={(family) => setTypography("editor", { family })}
+                  surface="editor"
+                  value={draft.typography.editor.family}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Base text size across navigation, Settings, and transcripts."
+                focused={focusedSetting === "appearance.typography.ui.size"}
+                label="Font size"
+                scope="app"
+                settingId="appearance.typography.ui.size"
+              >
+                <OctantNumberStepper
+                  field
+                  label="Interface typography font size"
+                  max={32}
+                  min={8}
+                  onChange={(size) => setTypography("ui", { size })}
+                  suffix="px"
+                  value={draft.typography.ui.size}
+                />
+              </SettingRow>
+              {runsOnMac() ? (
+                <SettingRow
+                  description="Smooth, even edges on text."
+                  more="Off draws the system's fuller, grainier strokes."
+                  focused={focusedSetting === "appearance.typography.smoothing"}
+                  label="Smooth text"
+                  scope="app"
+                  settingId="appearance.typography.smoothing"
+                >
+                  <OctantSwitch
+                    checked={smoothText}
+                    label="Smooth text"
+                    onCheckedChange={(value) =>
+                      void theme.applyPatch({ fontSmoothing: value ? "on" : "off" })
+                    }
+                  />
+                </SettingRow>
+              ) : null}
+            </div>
+          </SettingsSection>
           <SettingsSection
             className="settings-theme-editor__accessibility"
             id="settings-accessibility"
@@ -548,31 +701,53 @@ function CustomSeedsEditor(props: {
     setRefusal(undefined);
     props.onChange(next);
   };
-  const colour = (field: "ground" | "ink" | "accent", label: string) => (
-    <SettingRow
-      focused={props.focusedSetting === `appearance.custom.${props.mode}.${field}`}
-      label={`${modeLabel} ${label}`}
-      scope="app"
-      settingId={`appearance.custom.${props.mode}.${field}`}
-    >
-      <OctantInput
-        aria-label={`${modeLabel} ${label} colour`}
-        className="settings-view__select"
-        defaultValue={String(seeds[field])}
-        key={String(seeds[field])}
-        maxLength={7}
-        onBlur={(event) => {
-          const value = event.currentTarget.value.trim();
-          if (!HEX_COLOR.test(value)) {
-            setRefusal(`${label} needs a six-digit colour such as #1b1d23.`);
-            return;
-          }
-          commit({ ...seeds, [field]: decodeThemeHexColor(value) });
-        }}
-        spellCheck={false}
-      />
-    </SettingRow>
-  );
+  const defaults = DEFAULT_CUSTOM_SEEDS[props.mode];
+  const colour = (field: "ground" | "ink" | "accent", label: string) => {
+    const value = String(seeds[field]);
+    const isDefault = value.toLowerCase() === String(defaults[field]).toLowerCase();
+    return (
+      <SettingRow
+        focused={props.focusedSetting === `appearance.custom.${props.mode}.${field}`}
+        label={`${modeLabel} ${label}`}
+        scope="app"
+        settingId={`appearance.custom.${props.mode}.${field}`}
+      >
+        <div className="settings-color-seed">
+          <span
+            aria-hidden="true"
+            className="settings-color-seed__swatch"
+            style={{ "--settings-seed-swatch": value } as CSSProperties}
+          />
+          <OctantInput
+            aria-label={`${modeLabel} ${label} colour`}
+            className="settings-color-seed__input"
+            defaultValue={value}
+            key={value}
+            maxLength={7}
+            onBlur={(event) => {
+              const next = event.currentTarget.value.trim();
+              if (!HEX_COLOR.test(next)) {
+                setRefusal(`${label} needs a six-digit colour such as #1b1d23.`);
+                return;
+              }
+              commit({ ...seeds, [field]: decodeThemeHexColor(next) });
+            }}
+            spellCheck={false}
+          />
+          {isDefault ? null : (
+            <OctantButton
+              onClick={() => commit({ ...seeds, [field]: defaults[field] })}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Reset
+            </OctantButton>
+          )}
+        </div>
+      </SettingRow>
+    );
+  };
   return (
     <>
       {colour("ground", "ground")}

@@ -13,7 +13,7 @@ import {
   commandCredentialDefinitionAllowed,
   commandCredentialPostureAllowed,
 } from "@octant/domain/command-credential-policy";
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, type EventActor } from "@octant/contracts";
 export interface CommandCredentialContext {
   readonly windowId: string;
   readonly threadId: string;
@@ -42,11 +42,19 @@ interface Pending {
   receipt: CommandCredentialReceipt | undefined;
   settledAt: number | undefined;
   revoked: boolean;
+  actor: EventActor | undefined;
 }
 export interface CommandCredentialBindingsOptions {
   readonly now: () => number;
   readonly uuid: () => string;
+  /** Who may save or remove bindings for this Project (local windows only). */
   readonly canConfigure: (windowId: string, projectId: string) => boolean;
+  /**
+   * Who may view saved bindings and review, approve, deny, or cancel runs for
+   * this Project: a local window or a device the host's person paired at Full.
+   * Defaults to `canConfigure`.
+   */
+  readonly canRun?: (windowId: string, projectId: string) => boolean;
   readonly context: (
     windowId: string,
     threadId: string,
@@ -68,7 +76,7 @@ export interface CommandCredentialBindingsOptions {
     current: () => boolean,
     onStart: () => void,
   ) => Promise<Outcome>;
-  readonly record: (record: CommandCredentialJournalRecord) => void;
+  readonly record: (record: CommandCredentialJournalRecord, actor?: EventActor) => void;
   readonly records: ReadonlyArray<CommandCredentialJournalRecord>;
 }
 const refused = (
@@ -99,7 +107,7 @@ export class CommandCredentialBindings {
       bindings: [...this.#bindings.values()].filter(
         (binding) =>
           (projectId === undefined || String(binding.definition.projectId) === projectId) &&
-          this.#options.canConfigure(windowId, String(binding.definition.projectId)),
+          this.#canRun(windowId, String(binding.definition.projectId)),
       ),
       requests: [...this.#pending.values()]
         .filter(
@@ -277,13 +285,18 @@ export class CommandCredentialBindings {
       receipt: undefined,
       settledAt: undefined,
       revoked: false,
+      actor: undefined,
       abort: new AbortController(),
       wait,
       finish,
     });
     return this.view(windowId, context.projectId);
   }
-  async approve(windowId: string, requestId: string): Promise<CommandCredentialResult> {
+  async approve(
+    windowId: string,
+    requestId: string,
+    actor?: EventActor,
+  ): Promise<CommandCredentialResult> {
     const entry = this.#pending.get(requestId);
     if (entry === undefined || entry.context.windowId !== windowId)
       return refused("unauthorized", "This request is not available to this window.");
@@ -298,6 +311,7 @@ export class CommandCredentialBindings {
         output: "",
         truncated: false,
       });
+    entry.actor = actor;
     entry.state = "running";
     const epoch = this.#linkEpoch;
     const current = () => this.#current(entry) && this.#linkEpoch === epoch;
@@ -339,7 +353,12 @@ export class CommandCredentialBindings {
       });
     }
   }
-  cancel(windowId: string, requestId: string, denied = false): CommandCredentialResult {
+  cancel(
+    windowId: string,
+    requestId: string,
+    denied = false,
+    actor?: EventActor,
+  ): CommandCredentialResult {
     const entry = this.#pending.get(requestId);
     if (entry === undefined || entry.context.windowId !== windowId)
       return refused("unauthorized", "This request is not available to this window.");
@@ -347,6 +366,7 @@ export class CommandCredentialBindings {
       return this.#visible(entry)
         ? (entry.receipt ?? refused("stale", "This request has settled."))
         : refused("unauthorized", "This request is no longer available.");
+    if (actor !== undefined) entry.actor = actor;
     entry.abort.abort();
     const result = {
       status: denied ? ("denied" as const) : ("cancelled" as const),
@@ -368,13 +388,16 @@ export class CommandCredentialBindings {
       return refused("unauthorized", "This request is not available.");
     return this.#published(entry, entry.receipt ?? (await entry.wait));
   }
+  #canRun(windowId: string, projectId: string): boolean {
+    return (this.#options.canRun ?? this.#options.canConfigure)(windowId, projectId);
+  }
   #visible(entry: Pending): boolean {
     try {
       return (
         !this.#closed &&
         !entry.revoked &&
         entry.callerCurrent() &&
-        this.#options.canConfigure(entry.context.windowId, entry.context.projectId) &&
+        this.#canRun(entry.context.windowId, entry.context.projectId) &&
         entry.context.current()
       );
     } catch {
@@ -427,17 +450,20 @@ export class CommandCredentialBindings {
     effect: CommandCredentialReceipt["effect"],
     exitCode?: number,
   ): void {
-    this.#options.record({
-      name: "command-binding.run",
-      requestId: entry.request.requestId,
-      bindingId: entry.request.binding.bindingId,
-      revision: entry.request.binding.revision,
-      threadId: entry.request.threadId,
-      windowId: decodeWindowId(entry.context.windowId),
-      status,
-      effect,
-      ...(exitCode === undefined ? {} : { exitCode }),
-    });
+    this.#options.record(
+      {
+        name: "command-binding.run",
+        requestId: entry.request.requestId,
+        bindingId: entry.request.binding.bindingId,
+        revision: entry.request.binding.revision,
+        threadId: entry.request.threadId,
+        windowId: decodeWindowId(entry.context.windowId),
+        status,
+        effect,
+        ...(exitCode === undefined ? {} : { exitCode }),
+      },
+      entry.actor,
+    );
   }
   #settle(entry: Pending, outcome: Outcome): CommandCredentialReceipt {
     const receipt = decodeCommandCredentialReceipt({

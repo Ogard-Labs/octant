@@ -183,6 +183,8 @@ export class CloudMachineService {
   readonly #versions = new Map<string, number>();
   /** Machines with an act in flight; a second act on one is refused, never queued. */
   readonly #busy = new Set<string>();
+  /** In-flight wake-on-open acts keyed by machine id so concurrent opens share one provider call. */
+  readonly #waking = new Map<string, Promise<CloudMachinesChange>>();
   readonly #confirmations = new Map<
     string,
     { readonly machineId: string; readonly expiresAt: number; readonly ownerKey: string }
@@ -232,17 +234,33 @@ export class CloudMachineService {
 
   /** The machine behind a server Project, as the Project shows it. */
   machineForProject(projectId: string): ServerProjectCloudMachine | undefined {
-    for (const machine of this.#machines.values()) {
-      if (String(machine.projectId) !== projectId) continue;
-      if (machine.state === undefined || machine.stateObservedAt === undefined) return undefined;
-      return {
-        machineId: machine.id,
-        targetId: machine.targetId,
-        state: machine.state,
-        stateObservedAt: machine.stateObservedAt,
-      };
+    const live = this.#liveForProject(projectId);
+    const chosen =
+      live ??
+      [...this.#machines.values()].find((machine) => String(machine.projectId) === projectId);
+    if (
+      chosen === undefined ||
+      chosen.state === undefined ||
+      chosen.stateObservedAt === undefined
+    ) {
+      return undefined;
     }
-    return undefined;
+    return {
+      machineId: chosen.id,
+      targetId: chosen.targetId,
+      state: chosen.state,
+      stateObservedAt: chosen.stateObservedAt,
+    };
+  }
+
+  /** The most recently requested live created machine bound to this server Project. */
+  #liveForProject(projectId: string): CloudMachine | undefined {
+    let found: CloudMachine | undefined;
+    for (const machine of this.#machines.values()) {
+      if (machine.lifecycle !== "created" || String(machine.projectId) !== projectId) continue;
+      if (found === undefined || machine.requestedAt >= found.requestedAt) found = machine;
+    }
+    return found;
   }
 
   /**
@@ -459,6 +477,65 @@ export class CloudMachineService {
   }
 
   /**
+   * Wakes a suspended cloud machine when the person opens its server Project.
+   * Same authority boundary as an explicit resume (person at a local window or
+   * person-paired device; agents, routines and restricted devices are refused
+   * `needs-person`), but idempotent when the machine is already running or
+   * waking and deduplicated across concurrent opens of the same Project.
+   */
+  async wakeForProject(input: {
+    readonly projectId: string;
+    readonly principal: CloudMachinePrincipal;
+  }): Promise<CloudMachinesChange> {
+    const admitted = this.#admit(input.principal);
+    if (admitted === undefined) return refused("needs-person");
+    const found = this.#liveForProject(input.projectId);
+    if (found === undefined || found.providerMachineId === undefined) {
+      return refused("machine-not-found");
+    }
+    const machineId = String(found.id);
+    const inFlight = this.#waking.get(machineId);
+    if (inFlight !== undefined) return inFlight;
+    if (found.state === "running" && !this.#busy.has(machineId)) {
+      return { kind: "changed", machine: found };
+    }
+    const ready = this.#ready(machineId);
+    if (ready.kind === "refused") return ready;
+    const { target, providerMachineId } = ready;
+    this.#busy.add(machineId);
+    let settled = false;
+    const wake = (async (): Promise<CloudMachinesChange> => {
+      try {
+        let machine = ready.machine;
+        if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
+          const observed = await this.#observe(machine, target, providerMachineId, admitted);
+          if (observed.kind === "refused") return observed;
+          const current = this.#machines.get(machineId);
+          if (current?.lifecycle !== "created") return observed;
+          machine = current;
+        }
+        if (
+          machine.state === "running" ||
+          machine.state === "resuming" ||
+          machine.state === "provisioning"
+        ) {
+          return { kind: "changed", machine };
+        }
+        if (machine.state !== "suspended") return refused("machine-not-suspended");
+        const answer = await this.#ask(machine, target, providerMachineId, "resume");
+        if (answer.kind === "refused") return answer;
+        return this.#settle(machine, "resume", answer.result, admitted);
+      } finally {
+        settled = true;
+        this.#busy.delete(machineId);
+        this.#waking.delete(machineId);
+      }
+    })();
+    if (!settled) this.#waking.set(machineId, wake);
+    return wake;
+  }
+
+  /**
    * The one question a destroy asks. It changes nothing: it hands the person's
    * window or paired device session a single-use confirmation for exactly this
    * machine, which the destroy must carry back from that same principal before
@@ -552,27 +629,34 @@ export class CloudMachineService {
     if (ready.kind === "refused") return ready;
     const { target, providerMachineId } = ready;
     this.#busy.add(input.machineId);
-    try {
-      let machine = ready.machine;
-      // A journaled in-between state is only what the provider said when it
-      // accepted the last act. Gating on it would refuse every act forever,
-      // so read where the machine stands first.
-      if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
-        const observed = await this.#observe(machine, target, providerMachineId, admitted);
-        if (observed.kind === "refused") return observed;
-        const current = this.#machines.get(input.machineId);
-        if (current?.lifecycle !== "created") return observed;
-        machine = current;
+    let settled = false;
+    const run = (async (): Promise<CloudMachinesChange> => {
+      try {
+        let machine = ready.machine;
+        // A journaled in-between state is only what the provider said when it
+        // accepted the last act. Gating on it would refuse every act forever,
+        // so read where the machine stands first.
+        if (machine.state === undefined || IN_BETWEEN_STATES.has(machine.state)) {
+          const observed = await this.#observe(machine, target, providerMachineId, admitted);
+          if (observed.kind === "refused") return observed;
+          const current = this.#machines.get(input.machineId);
+          if (current?.lifecycle !== "created") return observed;
+          machine = current;
+        }
+        if (act === "suspend" && machine.state !== "running") return refused("machine-not-running");
+        if (act === "resume" && machine.state !== "suspended")
+          return refused("machine-not-suspended");
+        const answer = await this.#ask(machine, target, providerMachineId, act);
+        if (answer.kind === "refused") return answer;
+        return this.#settle(machine, act, answer.result, admitted);
+      } finally {
+        settled = true;
+        this.#busy.delete(input.machineId);
+        if (act === "resume") this.#waking.delete(input.machineId);
       }
-      if (act === "suspend" && machine.state !== "running") return refused("machine-not-running");
-      if (act === "resume" && machine.state !== "suspended")
-        return refused("machine-not-suspended");
-      const answer = await this.#ask(machine, target, providerMachineId, act);
-      if (answer.kind === "refused") return answer;
-      return this.#settle(machine, act, answer.result, admitted);
-    } finally {
-      this.#busy.delete(input.machineId);
-    }
+    })();
+    if (act === "resume" && !settled) this.#waking.set(input.machineId, run);
+    return run;
   }
 
   async #observe(

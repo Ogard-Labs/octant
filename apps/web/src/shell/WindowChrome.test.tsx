@@ -330,14 +330,14 @@ describe("WindowChrome", () => {
     // neutral wash and hairline as a selected thread (2026-12-07), and never
     // the theme's accent.
     const activeProject = cssRule('.project-row[data-active="true"]');
-    expect(activeProject).toContain("color: var(--oct-fg);");
+    expect(activeProject).toContain("color: var(--oct-fg-strong);");
     expect(activeProject).toContain("background: var(--oct-wash-selected);");
-    expect(activeProject).toContain("box-shadow: inset 0 0 0 1px var(--oct-border-faint);");
+    expect(activeProject).not.toContain("box-shadow: inset 0 0 0 1px");
     expect(activeProject).not.toMatch(/accent|purple/i);
     expect(styles).not.toMatch(/\.project-row__mark\[data-type=/);
   });
 
-  it("draws one selected look on a thread row, a destination row, a Project row, a foot row, a rail face and Navigator", () => {
+  it("draws one borderless selected look on a thread row, a destination row, a Project row, a foot row, a rail face and Navigator", () => {
     const systemStyles = readFileSync(
       resolve(process.cwd(), "src/styles/octant.css"),
       "utf8",
@@ -357,7 +357,7 @@ describe("WindowChrome", () => {
     ];
     for (const look of looks) {
       expect(look).toMatch(/(?:background|--sidebar-rail-fill): var\(--oct-wash-selected\);/);
-      expect(look).toContain("box-shadow: inset 0 0 0 1px var(--oct-border-faint);");
+      expect(look).not.toContain("box-shadow");
     }
     // A foot row (Working, Snoozed, Settled) is a list row: no fill or rim of
     // its own at rest, which read as selected, and no second selected rule.
@@ -638,9 +638,9 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    expect(cssRule(".project-dialog")).toContain("width: min(100%, 380px)");
+    expect(cssRule(".project-dialog")).toContain("--octant-dialog-width: 380px");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
-    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-base)");
+    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-lg)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {
@@ -1099,16 +1099,14 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-pane__close")).toContain("margin-inline-start: auto");
   });
 
-  it("starts every pane's title at its own inset, since the window's controls never stand on a pane's row", () => {
-    // With the sidebar hidden the sheet starts under the controls' row, so no
-    // pane keeps room for them, the first of a split no more than the second.
+  it("clears the floating window controls on the leading pane header when the sidebar is hidden", () => {
     expect(cssRule(".workspace-pane__header")).toContain(
       "padding: 2px 0 2px var(--pane-header-inset);",
     );
     expect(styles).not.toMatch(/window-controls-reach|pane-header-start/);
-    // One reading for both hosts and both header kinds, so a host cannot keep
-    // a start of its own for a hidden sidebar.
-    expect(styles).not.toMatch(/shell--sidebar-collapsed[^{]*\.workspace-pane__header/);
+    expect(styles).toMatch(
+      /shell--sidebar-collapsed[\s\S]*?\.workspace-pane\[data-top-left-pane="true"\][\s\S]*?\.workspace-pane__header/,
+    );
   });
 
   it("keeps the window controls above the pane header rather than tied with it", () => {

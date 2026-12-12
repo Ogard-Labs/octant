@@ -113,7 +113,9 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/remote/auth/rotate-key" },
   { method: "POST", path: "/api/remote/auth/revoke-self" },
   { method: "POST", path: "/api/server-proxy/grants" },
+  { method: "GET", path: "/api/server-proxy/forwards" },
   { method: "POST", path: "/api/server-proxy/forwards" },
+  { method: "POST", path: "/api/server-proxy/forwards/close" },
   { method: "GET", path: "/api/host/resources" },
   { method: "POST", path: "/api/code/local-servers/commands" },
   { method: "POST", path: "/api/code/desktops" },
@@ -136,6 +138,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   ...[
     "/api/chat/commands",
     "/api/work/threads/commands",
+    "/api/work/coordinator/commands",
+    "/api/work/coordinator/proposals/commands",
     "/api/work/turns",
     "/api/work/turns/cancel",
     "/api/work/turns/rewind",
@@ -154,6 +158,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/turns/transcript/:id",
     "/api/work/turns/window/:id",
     "/api/work/turns/stream/:id",
+    "/api/work/coordinator/:id",
     "/api/code/content/:id",
     "/api/chat/attachments/:id",
   ].map((path) => ({ method: "GET" as const, path })),
@@ -174,6 +179,13 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/commands" },
   { method: "POST", path: "/api/code/evidence/batch" },
   { method: "PUT", path: "/api/code/evidence" },
+  // Restoring a cleaned-up worktree before the next turn on a paired Code
+  // thread; the remote host admits only its own person's device.
+  { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
+  // Coordinator proposals on a paired Code thread: reading a Project's pending
+  // proposals (keyed by Project UUID) and approving or declining one.
+  { method: "GET", path: "/api/code/planner/:id" },
+  { method: "POST", path: "/api/code/planner/proposals/commands" },
   { method: "GET", path: "/api/projects/bootstrap" },
   // Choosing a folder on that computer and making a Code Project from it, as
   // its own person; the host refuses any other device.
@@ -184,7 +196,19 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/clone/cancel" },
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
+  // Project memory confirmation cards, one-use credential cards, and saved-command
+  // run approvals for a person-paired Full session; the remote host refuses any
+  // restricted, guest, or agent session and keeps binding save/remove local-only.
+  { method: "GET", path: "/api/projects/memory/proposals" },
+  { method: "POST", path: "/api/projects/memory/proposals/decide" },
+  { method: "GET", path: "/api/credential-requests" },
+  { method: "POST", path: "/api/credential-requests" },
+  { method: "GET", path: "/api/secret-stores/command-bindings" },
+  { method: "POST", path: "/api/secret-stores/command-bindings" },
   { method: "GET", path: "/api/providers/bootstrap" },
+  // Reading already-observed provider usage limits from a directly paired
+  // computer for the pooled Limits view; never triggers a remote refresh.
+  { method: "GET", path: "/api/provider-usage-limits" },
   // Provider CLI updates and version checks on person-paired computers; the
   // remote host refuses every restricted or hub-introduced device itself.
   {
@@ -192,14 +216,42 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     path: "/api/providers/commands",
     timeoutMs: PAIRED_COMPUTER_REQUEST_LIMITS.providerCommandTimeoutMs,
   },
+  // Organization and subscription sign-in on person-paired computers; the
+  // remote host refuses every restricted, read-only, or hub-introduced device.
+  { method: "POST", path: "/api/providers/oauth" },
+  { method: "POST", path: "/api/providers/device-sign-in/begin" },
+  { method: "POST", path: "/api/providers/device-sign-in/poll" },
+  // Saved Project terminal actions and terminal shells on person-paired computers;
+  // the remote host refuses every restricted, read-only, or hub-introduced device.
+  { method: "POST", path: "/api/code/project-terminals" },
+  // Structured tool-call records for Chat and Work threads on person-paired
+  // computers; the remote host refuses restricted and hub-introduced devices.
+  { method: "POST", path: "/api/threads/tool-call-records" },
+  // Artifact sync status, replica store, replica membership, and artifact mirror
+  // administration; the remote host enforces Full host-person standing on mutations
+  // and membership reads.
+  { method: "GET", path: "/api/replica-sync/status" },
+  { method: "GET", path: "/api/replica-store/settings" },
+  { method: "POST", path: "/api/replica-store/commands" },
+  { method: "GET", path: "/api/replica-membership/state" },
+  { method: "POST", path: "/api/replica-membership/commands" },
+  { method: "GET", path: "/api/artifacts/mirror" },
+  { method: "POST", path: "/api/artifacts/mirror" },
   // Intent-only host-owned Octant updates on person-paired computers; the
   // remote host refuses every restricted, hub-introduced, or agent session.
   { method: "POST", path: "/api/host-control/update" },
+  // Reading confirmed thread-purge tombstones so locally stashed drafts and
+  // attachments are cleared when their remote source thread is purged; writing
+  // retention policy or requesting purges remains refused here.
+  { method: "GET", path: "/api/host-control/thread-retention" },
   { method: "GET", path: "/api/pending-requests" },
   { method: "GET", path: "/api/active-work" },
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },
+  // Listing and answering a thread's secret cards from a paired computer; the
+  // host admits only its own person's device and keeps linked stores off it.
+  { method: "POST", path: "/api/thread-secrets/paired" },
   { method: "POST", path: "/api/hub/guest", hubMemberOnly: true },
 ];
 

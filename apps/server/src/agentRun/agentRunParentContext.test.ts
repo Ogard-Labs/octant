@@ -44,7 +44,23 @@ import {
   admittedParentWorkContext,
   MAX_PARENT_CONTEXT_SOURCE_BYTES,
   MAX_PARENT_CONTEXT_CODE_PAGES,
+  type ImportedConversationHistory,
 } from "./agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "./importedConversationHistory";
+import {
+  decodeEventActor,
+  decodeUtcTimestamp,
+  NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
+  NativeSessionHistoryImported,
+  decodeProviderInstanceId,
+  decodeTerminalSessionId,
+} from "@octant/contracts";
+import { nativeSessionHistoryAppend } from "../providers/nativeSessionHistory";
+import {
+  registerTerminalSessionEvents,
+  TerminalSessionImports,
+  TERMINAL_SESSION_TEXT_CONTINUITY,
+} from "../terminalSessions/terminalSessionImports";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const projectId = decodeProjectId(id(1));
@@ -1224,5 +1240,292 @@ describe("admitted Chat conversation context", () => {
     if (result.status !== "available") return;
     expect(result.blocks[0]?.text).toContain("handed over because the thread moved");
     expect(result.blocks[1]?.text).toContain("Earlier conversation source");
+  });
+});
+
+describe("imported session continuity across fork and provider-switch handoffs", () => {
+  const importedTerminalHistory: ImportedConversationHistory = {
+    origin: "imported-terminal-session",
+    provider: "claude",
+    sessionId: "cli-session-1",
+    importedAt: at,
+    messages: [
+      { role: "user", text: "Inspect the failing migration." },
+      { role: "assistant", text: "The index name collides on SQLite 3.45." },
+    ],
+  };
+
+  it("carries imported terminal-session messages chronologically ahead of native turns in Code fork and provider-switch handoffs", () => {
+    for (const purpose of ["fork", "provider-switch"] as const) {
+      const result = admittedParentCodeContext({
+        ...codeInput([codeTurn(1)]),
+        purpose,
+        ...(purpose === "fork" ? { throughOperationId: id(301) } : {}),
+        readImportedHistory: () => importedTerminalHistory,
+      });
+
+      expect(result.status).toBe("available");
+      if (result.status !== "available") return;
+      expect(result.blocks.map((block) => block.kind)).toEqual([
+        "conversation-summary",
+        "user-message",
+        "assistant-message",
+        "user-message",
+        "assistant-message",
+      ]);
+      expect(result.blocks[0]?.text).toContain('"origin":"imported-terminal-session"');
+      expect(result.blocks[0]?.text).toContain("imported session source");
+      expect(result.blocks[1]?.text).toContain("Imported session source:");
+      expect(result.blocks[1]?.text).toContain('"terminalSessionId":"cli-session-1"');
+      expect(result.blocks[1]?.text).toContain("Inspect the failing migration.");
+      expect(result.blocks[2]?.text).toContain("The index name collides on SQLite 3.45.");
+      expect(result.blocks[3]?.text).toContain(`body ${id(401)}`);
+      expect(result.blocks[4]?.text).toContain(`body ${id(501)}`);
+      expect(decodeAgentRunAdmittedContext(result.blocks)).toEqual(result.blocks);
+    }
+  });
+
+  it("carries inherited imported messages once when a forked Code thread switches providers", () => {
+    const sourceThreadId = decodeCodeThreadId(id(30));
+    const forkThreadId = decodeCodeThreadId(id(31));
+    const sourceTurn = codeTurn(1);
+    const forkTurn = codeTurn(2);
+    const result = admittedParentCodeContext({
+      ...codeInput([forkTurn]),
+      threadId: forkThreadId,
+      purpose: "provider-switch",
+      readThread: (tid) =>
+        String(tid) === String(sourceThreadId)
+          ? { ...codeThread, id: sourceThreadId }
+          : { ...codeThread, id: forkThreadId },
+      readActivity: (tid) => ({ threadId: tid, lastSequence: 20 as never }),
+      conversation: (query): CodeConversationPage => ({
+        version: 3,
+        threadId: query.threadId,
+        turns: String(query.threadId) === String(sourceThreadId) ? [sourceTurn] : [forkTurn],
+        nextCursor: 10,
+        hasMore: false,
+      }),
+      inherited: {
+        threadId: sourceThreadId,
+        throughOperationId: String(sourceTurn.operationId),
+        externalContentIngested: true,
+      },
+      readImportedHistory: (tid) =>
+        String(tid) === String(sourceThreadId) ? importedTerminalHistory : undefined,
+    });
+
+    expect(result.status).toBe("available");
+    if (result.status !== "available") return;
+    expect(result.blocks.map((block) => block.kind)).toEqual([
+      "conversation-summary",
+      "user-message",
+      "assistant-message",
+      "user-message",
+      "assistant-message",
+      "user-message",
+      "assistant-message",
+    ]);
+    expect(result.blocks[1]?.text).toContain("Forked imported session source:");
+    expect(result.blocks[1]?.text).toContain("Inspect the failing migration.");
+    expect(result.blocks[3]?.text).toContain("Forked conversation source:");
+    expect(result.blocks[5]?.text).toContain("Earlier conversation source:");
+    expect(result.inherited?.messages).toBe(4);
+  });
+
+  it("bounds imported and native messages together and leaves imported history out of fork-merge-back and child-delegation", () => {
+    const manyImported: ImportedConversationHistory = {
+      origin: "imported-native-session",
+      providerInstanceId: id(5),
+      sessionId: "native-99",
+      omittedEarlierMessages: 3,
+      messages: Array.from({ length: 24 }, (_, index) => ({
+        role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        text: `imported ${index + 1}`,
+      })),
+    };
+    const switched = admittedParentCodeContext({
+      ...codeInput([codeTurn(1)]),
+      purpose: "provider-switch",
+      readImportedHistory: () => manyImported,
+    });
+    expect(switched.status).toBe("available");
+    if (switched.status !== "available") return;
+    expect(switched.blocks).toHaveLength(MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS);
+    // 24 imported + 2 native = 26 messages; 23 fit -> 3 trimmed + 3 already omitted = 6.
+    expect(switched.omissions.earlierMessages).toBe(6);
+    expect(switched.blocks.at(-1)?.text).toContain(`body ${id(501)}`);
+    expect(JSON.stringify(switched.blocks)).not.toContain("imported 1\n");
+
+    const delegated = admittedParentCodeContext({
+      ...codeInput([codeTurn(1)]),
+      purpose: "child-delegation",
+      readImportedHistory: () => importedTerminalHistory,
+    });
+    expect(delegated.status).toBe("available");
+    if (delegated.status !== "available") return;
+    expect(JSON.stringify(delegated.blocks)).not.toContain("Inspect the failing migration.");
+
+    const mergeBack = admittedParentCodeContext({
+      ...codeInput([codeTurn(1), codeTurn(2)]),
+      purpose: "fork-merge-back",
+      afterOperationId: id(301),
+      throughOperationId: id(302),
+      readImportedHistory: () => importedTerminalHistory,
+    });
+    expect(mergeBack.status).toBe("available");
+    if (mergeBack.status !== "available") return;
+    expect(JSON.stringify(mergeBack.blocks)).not.toContain("Inspect the failing migration.");
+  });
+
+  it("carries imported session messages in Work fork and provider-switch handoffs and resolves ancestor imports through the journal", () => {
+    const connection = openSqlite(":memory:");
+    try {
+      applyMigrations(connection, MIGRATIONS, () => at);
+      const registry = registerTerminalSessionEvents(new EventRegistry()).register(
+        NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
+        1,
+        NativeSessionHistoryImported,
+      );
+      const journal = new Journal({
+        connection,
+        registry,
+        projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
+        clock: () => at,
+      });
+      const sourceThreadId = decodeWorkThreadId(id(50));
+      const forkThreadId = decodeWorkThreadId(id(51));
+      const foreignProjectThreadId = decodeWorkThreadId(id(52));
+      const nativeThreadId = decodeWorkThreadId(id(53));
+      const imports = new TerminalSessionImports({
+        journal,
+        roots: () => ({ claudeProjects: "/nonexistent", codexSessions: "/nonexistent" }),
+        clock: () => at,
+        uuid: (() => {
+          let n = 7_000;
+          return () => id(n++);
+        })(),
+        actor: decodeEventActor({ kind: "system", actorId: id(9) }),
+      });
+      imports.journalImported(String(sourceThreadId), {
+        mark: { sourceLabel: "terminal-session", contentReference: "terminal-session-claude-1" },
+        imported: {
+          provider: "claude",
+          sessionId: decodeTerminalSessionId("cli-work-1"),
+          title: "Terminal investigation",
+          continuity: TERMINAL_SESSION_TEXT_CONTINUITY,
+          updatedAt: decodeUtcTimestamp(at),
+          importedAt: decodeUtcTimestamp(at),
+          truncated: false,
+          entries: [
+            { role: "user", text: "Check the invoice parser." },
+            { role: "assistant", text: "Found a rounding bug in cents." },
+          ],
+        },
+      });
+      journal.append(
+        nativeSessionHistoryAppend({
+          threadId: String(nativeThreadId),
+          mode: "work",
+          providerInstanceId: decodeProviderInstanceId(id(5)),
+          nativeSessionId: "native-work-1",
+          history: {
+            status: "imported",
+            messages: [
+              { role: "person", text: "Earlier adopted question." },
+              { role: "agent", text: "Earlier adopted answer." },
+            ],
+            omittedMessages: 2,
+          },
+          eventId: id(7_900),
+          correlationId: id(7_901),
+          actor: decodeEventActor({ kind: "system", actorId: id(9) }),
+          occurredAt: at,
+        }),
+      );
+
+      const threads = new Map([
+        [String(sourceThreadId), { id: String(sourceThreadId), projectId: String(projectId) }],
+        [
+          String(forkThreadId),
+          {
+            id: String(forkThreadId),
+            projectId: String(projectId),
+            forkedFrom: { threadId: String(sourceThreadId) },
+          },
+        ],
+        [
+          String(foreignProjectThreadId),
+          {
+            id: String(foreignProjectThreadId),
+            projectId: id(999),
+            forkedFrom: { threadId: String(sourceThreadId) },
+          },
+        ],
+        [String(nativeThreadId), { id: String(nativeThreadId), projectId: String(projectId) }],
+      ]);
+
+      const readImported = (tid: typeof workThreadId) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal,
+          threadId: String(tid),
+          mode: "work",
+          readThread: (candidate) => threads.get(candidate),
+        });
+
+      const forkedWork = admittedParentWorkContext({
+        threadId: forkThreadId,
+        purpose: "fork",
+        externalContentIngested: true,
+        readThread: () => ({ ...workThread, id: forkThreadId }),
+        readTurns: () => [{ ...workTurn(1), threadId: forkThreadId }],
+        readImportedHistory: readImported,
+      });
+      expect(forkedWork.status).toBe("available");
+      if (forkedWork.status !== "available") return;
+      expect(forkedWork.blocks.map((block) => block.kind)).toEqual([
+        "conversation-summary",
+        "user-message",
+        "assistant-message",
+        "user-message",
+        "assistant-message",
+      ]);
+      expect(forkedWork.blocks[1]?.text).toContain("Forked imported session source:");
+      expect(forkedWork.blocks[1]?.text).toContain("Check the invoice parser.");
+      expect(forkedWork.blocks[2]?.text).toContain("Found a rounding bug in cents.");
+      expect(forkedWork.blocks[3]?.text).toContain("question 1");
+
+      // Cross-Project fork links never leak an ancestor's imported history.
+      expect(readImported(foreignProjectThreadId)).toBeUndefined();
+
+      // Stopping at an already-scanned inherited ancestor prevents duplication.
+      expect(
+        readImportedConversationHistoryWithForkAncestors({
+          journal,
+          threadId: String(forkThreadId),
+          mode: "work",
+          readThread: (candidate) => threads.get(candidate),
+          stopAtThreadId: String(sourceThreadId),
+        }),
+      ).toBeUndefined();
+
+      // Provider switch on an adopted native session carries its imported messages and omission count.
+      const switchedWork = admittedParentWorkContext({
+        threadId: nativeThreadId,
+        purpose: "provider-switch",
+        externalContentIngested: true,
+        readThread: () => ({ ...workThread, id: nativeThreadId }),
+        readTurns: () => [{ ...workTurn(1), threadId: nativeThreadId }],
+        readImportedHistory: readImported,
+      });
+      expect(switchedWork.status).toBe("available");
+      if (switchedWork.status !== "available") return;
+      expect(switchedWork.omissions.earlierMessages).toBe(2);
+      expect(switchedWork.blocks[1]?.text).toContain("Imported session source:");
+      expect(switchedWork.blocks[1]?.text).toContain("Earlier adopted question.");
+      expect(switchedWork.blocks[2]?.text).toContain("Earlier adopted answer.");
+    } finally {
+      connection.close();
+    }
   });
 });

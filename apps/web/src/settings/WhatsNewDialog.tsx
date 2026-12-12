@@ -46,9 +46,11 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
           </div>
         </>
       )}
-      <OctantButton onClick={props.onClose} type="button" variant="outline">
-        Close
-      </OctantButton>
+      <div className="octant-dialog__actions">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
+          Close
+        </OctantButton>
+      </div>
     </OctantDialog>
   );
 }

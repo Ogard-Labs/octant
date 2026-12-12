@@ -95,6 +95,8 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberId);
 
 export const HUB_ADMINISTRATION_ROUTES = {
   status: "/api/desktop/hub/status",
+  /** Reads connected hub members' plan-limit readings when this computer is the hub. */
+  usage: "/api/desktop/hub/usage",
   enable: "/api/desktop/hub/enable",
   disable: "/api/desktop/hub/disable",
   joinCode: "/api/desktop/hub/join-codes",
@@ -292,6 +294,15 @@ export function createHubAdministrationRouteHandler(
       return failure(error instanceof WindowAuthorityError ? "unauthorized" : "invalid", 401);
     }
 
+    if (route === HUB_ADMINISTRATION_ROUTES.usage) {
+      if (request.method !== "GET") return failure("invalid", 400);
+      const outcome = await options.hub.readMembersUsage();
+      if (outcome.status === "refused") {
+        return Response.json(outcome, { status: 409 });
+      }
+      return Response.json({ members: outcome.members });
+    }
+
     if (route === HUB_ADMINISTRATION_ROUTES.status) {
       if (request.method !== "GET") return failure("invalid", 400);
       return Response.json({
@@ -450,11 +461,19 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.alertDismiss: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? options.hub.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.alertRemove: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? await options.hub.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.grant: {
           return outcome(

@@ -91,6 +91,7 @@ export type ModelEndpointDetailProps = Pick<
   | "onProviderCredentialStatus"
   | "onClearProviderCredential"
   | "onProviderOAuth"
+  | "onProviderDeviceSignIn"
   | "onOpenExternalUrl"
   | "onSetEnabled"
   | "onDataTagsChange"
@@ -362,6 +363,9 @@ function AccessSection(
               {...(props.onProviderOAuth === undefined
                 ? {}
                 : { onProviderOAuth: props.onProviderOAuth })}
+              {...(props.onProviderDeviceSignIn === undefined
+                ? {}
+                : { onProviderDeviceSignIn: props.onProviderDeviceSignIn })}
               {...(props.onOpenExternalUrl === undefined
                 ? {}
                 : { onOpenExternalUrl: props.onOpenExternalUrl })}
@@ -377,12 +381,16 @@ function AccessSection(
               {...(props.onProviderOAuth === undefined
                 ? {}
                 : { onProviderOAuth: props.onProviderOAuth })}
+              {...(props.onProviderDeviceSignIn === undefined
+                ? {}
+                : { onProviderDeviceSignIn: props.onProviderDeviceSignIn })}
               {...(props.onOpenExternalUrl === undefined
                 ? {}
                 : { onOpenExternalUrl: props.onOpenExternalUrl })}
             />
           )}
           {props.credentialManagementAvailable ||
+          props.onProviderOAuth !== undefined ||
           instance.driverKind === "amazon-bedrock" ? null : (
             <p className="endpoint-detail__note">
               Sign-in starts from the Octant app or a browser on {computer}.

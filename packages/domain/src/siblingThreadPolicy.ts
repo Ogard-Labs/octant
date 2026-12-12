@@ -614,7 +614,7 @@ export function threadsToolOperations(input: {
     operations.push("board");
   }
   if (
-    input.mode === "code" &&
+    (input.mode === "code" || input.mode === "work") &&
     input.coordinatorLevel !== undefined &&
     input.coordinatorLevel !== "plan" &&
     input.profileAllowsStart === true

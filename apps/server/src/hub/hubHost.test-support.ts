@@ -19,8 +19,10 @@ import {
   type KeyObject,
 } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { connect as connectTcp, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -71,7 +73,7 @@ import { HubRelayService, hubRelayAddress } from "./hubRelayService";
 import { hubPublicOrigin } from "./hubPublicOrigin";
 import { SpokeRelayService } from "./spokeRelayService";
 import type { PublicEntrance } from "./publicEntrance";
-import { forwardToActingHub } from "./publicEntranceForwarding";
+import { createForwardRelayToActingHub, forwardToActingHub } from "./publicEntranceForwarding";
 import { openRelayTunnel, spokeRelayHubPort } from "./relayLinks";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
@@ -369,6 +371,8 @@ export interface HubTestHost {
   readonly forwardPublicRequest: (
     envelope: PublicForwardEnvelope,
   ) => Promise<PublicForwardAnswer | undefined>;
+  /** Forwards an admitted `/relay/v1` WebSocket upgrade to the acting hub over the signed private transport. */
+  readonly forwardPublicRelay: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 
 function isThreadActionsGrantChange(
@@ -643,6 +647,9 @@ export async function startHubTestHost(input: {
     onWindowAdmitted: (device) => {
       pairedDeviceAlerts.raise(device);
     },
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
+    },
     now: Date.now,
   });
   const spoke = new SpokeLinkService({
@@ -689,6 +696,9 @@ export async function startHubTestHost(input: {
     transport: input.failoverTransport?.(transport) ?? transport,
     spoke,
     record: (change) => records.push(change),
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
+    },
     now: Date.now,
     ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
     noteHubWakeGeneration: (generation) => spokeWake.noteHubWakeGeneration(generation),
@@ -697,6 +707,7 @@ export async function startHubTestHost(input: {
       : { failoverAfterMs: () => input.failoverAfterMs }),
     handBackPublic: (link) =>
       handBackPublicQueue({ webhooks, link, identity, transport, now: Date.now }),
+    onStandInFrozen: () => relayHub.closeAll(),
   });
   const wakeNow = input.wakeClock ?? Date.now;
   const magicPackets: Uint8Array[] = [];
@@ -908,7 +919,7 @@ export async function startHubTestHost(input: {
     transport,
     now: wakeNow,
     standbyGranted,
-    own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors }),
+    own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors, relay: relayHub, spokeRelay }),
   };
   const servesPublicNow = () =>
     servesPublicEntrance({ hubEnabled: hub.status().enabled, state: state.load() });
@@ -982,17 +993,27 @@ export async function startHubTestHost(input: {
   });
   const relayHub = new HubRelayService({
     state,
-    serving: () => hub.status().enabled,
+    serving: servesPublicNow,
+    standingIn: () => !hub.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(state.load()),
-    hubMemberId: () => hub.hubMemberId(),
+    hubMemberId: () =>
+      hub.status().enabled
+        ? hub.hubMemberId()
+        : String(state.load().link?.hubMemberId ?? hub.hubMemberId()),
     openTunnel: (targetMemberId, fingerprint) =>
       openRelayTunnel(
-        { ...webhookLinks, selfMemberId: () => hub.hubMemberId(), network: input.network.network },
+        {
+          ...webhookLinks,
+          selfMemberId: () => hub.hubMemberId(),
+          network: input.network.networkFor(input.address),
+        },
         targetMemberId,
         fingerprint,
       ),
     record: (change) => records.push(change),
-    address: input.relayAddress ?? (() => hubRelayAddress(state.load(), hub.hubMemberId())),
+    address:
+      input.relayAddress ??
+      (() => (hub.status().enabled ? hubRelayAddress(state.load(), hub.hubMemberId()) : undefined)),
   });
   const spokeRelay = new SpokeRelayService({
     state,
@@ -1008,6 +1029,14 @@ export async function startHubTestHost(input: {
     serve: (socket, facts) => gateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: (change) => records.push(change),
   });
+  const forwardRelay = createForwardRelayToActingHub({
+    state,
+    identity: () => identity,
+    now: Date.now,
+    followingStandby: () => failover.status().followingStandby,
+    network: input.network.networkFor(input.address),
+  });
+  input.cleanups.push(() => forwardRelay.closeAll());
   let attachedPublicEntrance: Pick<PublicEntrance, "dispatchForwarded"> | undefined;
   const hubLinkRoutes = createHubLinkRouteHandler({
     hub,
@@ -1323,6 +1352,10 @@ export async function startHubTestHost(input: {
         pairedDeviceAlerts.dropDevice(deviceId);
         void spokeRelay.deviceRemoved(deviceId);
       },
+      onDeviceKeyRotated: () => {
+        spokeRelay.sweep();
+        void spokeRelay.publish().catch(() => undefined);
+      },
       ...(input.productDispatch === undefined ? {} : { productDispatch: input.productDispatch }),
       serve,
       clock: isoNow,
@@ -1499,6 +1532,8 @@ export async function startHubTestHost(input: {
         transport,
         envelope,
         now: Date.now(),
+        followingStandby: failover.status().followingStandby,
       }),
+    forwardPublicRelay: forwardRelay.handle,
   };
 }

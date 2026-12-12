@@ -586,6 +586,17 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-1);
+  margin-inline-end: var(--oct-space-1);
+}
+
+.environment-thread-pr[data-step][data-interactive-checks="true"] {
+  min-height: 54px;
+}
+
+.environment-thread-pr[data-step][data-interactive-checks="true"]
+  .environment-thread-pr__checks-end {
+  align-self: flex-start;
+  padding-top: var(--oct-space-1);
 }
 
 .environment-thread-pr__checks-line {

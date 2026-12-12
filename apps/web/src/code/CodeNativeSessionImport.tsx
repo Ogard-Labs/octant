@@ -198,7 +198,12 @@ export function CodeNativeSessionImport<Id extends string>(props: {
           </OctantButton>
         ) : (
           <>
-            <OctantButton type="button" size="sm" onClick={() => void importAll()}>
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void importAll()}
+            >
               Import all
             </OctantButton>
             <OctantButton
