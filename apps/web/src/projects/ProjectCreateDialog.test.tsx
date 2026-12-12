@@ -432,7 +432,9 @@ describe("ProjectCreateDialog GitHub source", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "GitHub" }));
-    fireEvent.click(await screen.findByText("octant/repo-1"));
+    // First open loads GitHubRepositoryOnboarding via React.lazy(), which can
+    // exceed Testing Library's 1 s default timeout on loaded CI test shards.
+    fireEvent.click(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 }));
 
     expect(await screen.findByText("Where should it be cloned?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
@@ -494,7 +496,9 @@ describe("ProjectCreateDialog GitHub source", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "GitHub" }));
-    fireEvent.click(await screen.findByText("octant/repo-1"));
+    // First open loads GitHubRepositoryOnboarding via React.lazy(), which can
+    // exceed Testing Library's 1 s default timeout on loaded CI test shards.
+    fireEvent.click(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 }));
 
     await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
     expect(await screen.findByText("Project creation could not be completed.")).toBeVisible();
@@ -576,7 +580,9 @@ describe("ProjectCreateDialog GitHub source on a headless host", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "GitHub" }));
-    fireEvent.click(await screen.findByText("octant/repo-1"));
+    // First open loads GitHubRepositoryOnboarding via React.lazy(), which can
+    // exceed Testing Library's 1 s default timeout on loaded CI test shards.
+    fireEvent.click(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 }));
 
     await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
     expect(await screen.findByText("Choose clone destination")).toBeInTheDocument();
