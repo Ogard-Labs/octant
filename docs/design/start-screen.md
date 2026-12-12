@@ -256,28 +256,34 @@ counts as holding none.
 
 ### The page
 
-- **Header.** "Home" in the page title role, with the date and when the board
-  last answered under it ("Tuesday, July 21 · Updated 3 minutes ago"). At its
-  end: the timeframe that This week counts over, **Refresh Home** and
-  **Customize Home**. The header never wraps, so it keeps its height when the
-  board answers.
+- **Header.** The default page puts the date and last update above "Home".
+  The header offers the timeframe for This week, **Refresh Home**, **Customize**
+  and **New thread**. New thread opens the usual draft in the current mode.
+  Customize and New thread become named icon buttons on narrow pages. The
+  actions can move below the title when space is tight. An update to the time
+  keeps the header's height.
 - **Status line.** One line under the header: "2 need you · 3 working · 5 open
   pull requests". The first two are the counts New thread's foot line shows;
   the pull requests part stands where GitHub is on. A count not yet known is a
   bar at its size.
-- **Loading.** While the page's code loads, its outline stands in its place
-  from start-up styles: the header and the status line as the page draws them,
-  and one outlined tile per placement at its stored size, with the same
-  placeholder bars in its slots. A generic page outline, then Home's list
-  outline, then the page stood there one after another before (review,
-  2026-12-04).
+- **Loading.** The opening outline shares the page's header, status line and
+  layout. Each placement starts with placeholder bars in its own section.
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
   2026-12-03). It reads on the veil every destination page lays over the
   ground, and its tiles are the in-page card on it, with no blur.
 
 ### The board
 
-The board is a grid of tiles in reading order: four columns from 1,080px of
+**Default overview.** Home centres a measure up to 1,000px wide. **Needs you**
+spans the measure in a single card, with the existing answers available on
+each request. On narrow cards the answers sit below the request. Working now,
+Your pull requests, Recent work and New issues follow in a list. Usage, Today
+and This week occupy a quieter column alongside it, moving below the list when
+the board is narrower than 48rem. The reading and keyboard order stays the same.
+Empty sections keep their heading and one sentence. Unused slots collapse.
+
+**Customize and saved boards.** These use a grid of tiles in reading order,
+four columns from 1,080px of
 board width, two from 576px and one below. The columns follow the board's own
 width, never the window's. A widget takes one of three sizes: **Small**, one
 column by one row; **Wide**, two columns by one row; and **Large**, two by two.
@@ -291,20 +297,19 @@ instead of drawing an empty grey track. In light mode, opaque Home steps its
 page ground to `--octant-surface-inset` and keeps tiles on `--octant-workspace`
 so cards separate crisply off the page.
 
-A tile's box follows from its size and the board's width alone, never from
+A grid tile's box follows from its size and the board's width alone, never from
 what it holds: it is the same while it loads, when it is empty, partly filled
 and full (maintainer decision, 2026-12-03, accepting blank space in a sparse
 tile). Every placed widget has its box from the first frame, in the stored
 order, and a read changes only what its slots say. No tile is added or removed
 while the page is open except by the person arranging the board.
 
-**The default board.** With nothing stored: Needs you (Wide), Working now
-(Small) and Usage (Small); Your pull requests (Wide) and Today (Wide); Recent
-work (Small), New issues (Small) and This week (Wide). In the desktop app
-Handovers (Small) follows, because Home is the only place a handover can be
-continued; a browser window's default leaves it out. The board packs with no
-holes at four columns and at two. A default widget the person switched off on
-the start screen before the board existed stays off until **Reset**.
+**Initial grid.** Customize starts with Needs you (Wide), Working now (Small),
+Usage (Small), Your pull requests (Wide), Today (Wide), Recent work (Small),
+New issues (Small) and This week (Wide). A saved board keeps its own grid even
+when it matches those placements. A widget switched off before the board
+existed stays off in the grid until **Reset**. Leaving Customize without any
+changes to the default board or after Reset brings the overview back.
 
 **Storage.** The board is the `board` field of the `homeCards` shell setting,
 so the host's windows and paired browsers share it: a list of placements, each
@@ -321,9 +326,9 @@ the desktop app."), so nothing moves when the cause clears.
 
 ### A tile
 
-A tile is the in-page card every page shares ([DESIGN.md:
+A grid tile is the in-page card every page shares ([DESIGN.md:
 OctantCard](../../DESIGN.md#octantcard)): the float's glass step, a hairline that
-takes no room, the large radius, no frost and no shadow. Its 40px head holds the widget's glyph; its name (a
+takes no room, the large radius, no frost and no shadow. Its 36px head holds the widget's glyph; its name (a
 plugin's widget adds " · {plugin}" after it, so its controls never pass as
 Octant's); the count of what its read lists, three digits wide whatever it
 says and blank while loading; and **See all**, to the place that owns the whole
@@ -332,7 +337,7 @@ frame. A list that has no page of its own and can only be acted on from Home
 (Handovers) opens its whole list in a dialog over Home, each row as it is in a
 slot, so a row past the tile's slots can still be reached. Under the head, the body is one of three host-drawn pieces:
 
-- **A list**: 48px slots, three in a Small or Wide tile and seven in a Large
+- **A list**: 40px slots, three in a Small or Wide tile and seven in a Large
   one. A row is a glyph, the title over one line of facts, and a status chip
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
@@ -344,7 +349,7 @@ slot, so a row past the tile's slots can still be reached. Under the head, the b
 - **A chart**: today's bars by hour under the day's total, with four ticks at
   the quarters of the day.
 
-A tile draws every state in the same box. **Loading** is placeholder bars in
+A grid tile draws every state in the same box. **Loading** is placeholder bars in
 its slots with the shared skeleton's sheen, which holds still under reduced
 motion, so a tile that waits shows that it is loading and never changes size
 (maintainer request, 2026-12-05: "all cards must be persistent in size, and
@@ -846,8 +851,8 @@ later Octant widgets reach it.
 
 ### The widget gallery
 
-The gallery floats where Environment does, at its width and corner, as the
-same float: a head that names it ("Widgets") with **Close widgets**, a search
+The gallery floats in the same corner as Environment and keeps its own width
+of up to 308px. Its header names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a

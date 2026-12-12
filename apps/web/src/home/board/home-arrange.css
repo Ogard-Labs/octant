@@ -97,11 +97,10 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   background: var(--oct-wash-pressed);
 }
 
-/* The gallery is a float (components.css) in Environment's place and at its
-   width and corner, with a head that names it, a search field and a body
-   that scrolls under them. */
+/* The gallery shares Environment's host but sizes to its own controls. */
 .home-gallery {
   display: flex;
+  width: min(308px, 100vw - 20px);
   min-height: 0;
   flex: 0 1 auto;
   flex-direction: column;

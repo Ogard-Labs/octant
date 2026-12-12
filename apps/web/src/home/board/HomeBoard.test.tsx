@@ -422,6 +422,16 @@ describe("Home's board", () => {
     expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
   });
 
+  it("keeps the saved order of the default widgets when another window resets Home", () => {
+    const board = homeBoardOf(NO_CHOICES);
+    const sources = boardSources();
+    const { container, rerenderPage } = renderPage(sources, { ...NO_CHOICES, board });
+    const order = () => tiles(container).map(({ widget }) => widget);
+    expect(order()).toEqual(board.map(({ id }) => id));
+    rerenderPage(sources, { ...NO_CHOICES, board: null });
+    expect(order()).toEqual(board.map(({ id }) => id));
+  });
+
   it("adds or removes no widget while the page is open, even when GitHub turns out to be off", () => {
     const stored: HomeCardCustomization = {
       ...NO_CHOICES,
@@ -1048,7 +1058,8 @@ describe("Home's figures and chart", () => {
 
     const pinned = tile(customWidget.id);
     expect(pinned).toHaveAttribute("data-size", "small");
-    expect(await within(pinned).findByText("421")).toBeVisible();
+    // A cold load still imports the Canvas renderer after the read answers.
+    expect(await within(pinned).findByText("421", {}, { timeout: 5000 })).toBeVisible();
     expect(within(pinned).getByText("units")).toBeVisible();
     expect(pinned).toHaveAttribute("data-state", "ready");
     expect(get).toHaveBeenCalledTimes(1);
