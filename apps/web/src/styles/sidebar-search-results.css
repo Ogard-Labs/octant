@@ -62,13 +62,17 @@
   --oct-meta: var(--octant-text-secondary);
 }
 
-/* Active and open search results share the sidebar's borderless wash fill;
-   keyboard focus inherits the global :focus-visible edge from octant.css
-   instead of painting a permanent 1px outline box around every active hit. */
-.sidebar-search-result[data-open="true"],
+/* The open thread keeps the open row's fill, as in the list; the row the
+   keyboard is on gets a quiet inset edge, because DOM focus stays on the
+   search input via aria-activedescendant. One row can be both, and neither
+   reads as the other. */
+.sidebar-search-result[data-open="true"] {
+  background: var(--oct-wash-selected);
+}
+
 .sidebar-search-result[data-active="true"],
 .sidebar-search-results__show-all[data-active="true"] {
-  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oct-fg) 50%, transparent);
 }
 
 .sidebar-search-result__head {
