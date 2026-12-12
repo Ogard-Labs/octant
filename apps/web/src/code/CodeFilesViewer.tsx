@@ -536,6 +536,7 @@ function ActiveFile(props: {
         {...(props.defaultView === undefined ? {} : { defaultView: props.defaultView })}
         {...(props.readOnly === true ? { readOnly: true } : {})}
         {...(props.revealAt === undefined ? {} : { revealAt: props.revealAt })}
+        tabShowsFileName
         {...(response === undefined ? {} : { agentResponse: response.text })}
         {...(editorFile.openError === undefined ? {} : { openError: editorFile.openError })}
         {...(openExternal === undefined || view.checkout.kind === "remote-root"

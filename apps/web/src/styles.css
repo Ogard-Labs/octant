@@ -891,10 +891,10 @@ strong {
   --octant-project-view-color: var(--octant-palette-pink);
 }
 
-/* Groups stand 20px apart so sections read with airy native-app rhythm. */
+/* Groups stand 12px apart so flat Activity/Status lists read compactly. */
 .activity-nav {
   display: grid;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-3);
 }
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
@@ -984,7 +984,7 @@ strong {
 
 .activity-nav__threads {
   display: grid;
-  gap: var(--oct-space-1);
+  gap: 2px;
 }
 
 .sidebar-profile {
@@ -4747,6 +4747,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
      alone it boxed the title and left the × outside. */
   position: relative;
 }
+/* Side-panel tool tabs size naturally to their labels (Terminal, Review,
+   Files) rather than claiming equal 196px tracks that prematurely truncate
+   short labels when plenty of space remains. When space is genuinely tight,
+   inactive tabs shrink first while the active tab holds its label cleanly. */
+.side-panel-bar__tabs .content-tab {
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 200px;
+}
+.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"]) {
+  flex-shrink: 0.2;
+  min-width: 0;
+}
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
@@ -4773,6 +4786,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-height: 28px;
   max-width: none;
   padding: 0 var(--oct-space-8) 0 8px;
+}
+.side-panel-bar__tabs .content-tab > .content-tab__select {
+  padding: 0 var(--oct-space-7) 0 var(--oct-space-2);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
   width: 22px;
