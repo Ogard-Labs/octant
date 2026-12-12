@@ -6352,16 +6352,16 @@ describe("App", () => {
     }
 
     const [chat, work, code] = boards;
-    // A browser window cannot continue a handover, so Octant's default board
-    // there is these eight tiles.
+    // The default overview reads through active work before the summary.
+    // A browser window cannot continue a handover.
     expect(chat).toEqual([
       "needs-you wide Needs you",
       "working-now small Working now",
-      "usage small Usage",
       "pull-requests wide Your pull requests",
-      "today wide Today",
       "recent-work small Recent work",
       "new-issues small New issues",
+      "usage small Usage",
+      "today wide Today",
       "activity wide This week",
     ]);
     expect(work).toEqual(chat);
