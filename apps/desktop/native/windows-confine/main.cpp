@@ -14,6 +14,7 @@
 //   octant-windows-confine --full-access --cwd PATH -- PROGRAM.exe [ARG]...
 //   octant-windows-confine --recover --container Octant.Confined.<32 hex>
 //     [--grant-path PATH]...
+//   octant-windows-confine --read-git-pointer PATH
 //
 // A refusal or setup failure exits 125 with one line on stderr; otherwise the
 // exit code is the command's.
@@ -234,13 +235,16 @@ public:
   // A junction or link anywhere on the way down is refused: an ACE set
   // through `C:\alias\.aws`, with `C:\alias` a junction to the home folder,
   // would land on the real `.aws`, which the plan judged under another name.
-  Edit hold(const std::wstring& path) {
+  Edit hold(const std::wstring& path, DWORD leaf_access = FILE_READ_ATTRIBUTES) {
     size_t next = 3;  // past `C:\`
     for (;;) {
       const size_t separator = path.find(L'\\', next);
       const std::wstring component = path.substr(0, separator == std::wstring::npos ? path.size() : separator);
       const std::wstring opened = component.size() == 2 ? component + L"\\" : component;
-      HANDLE handle = CreateFileW(opened.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+      const bool leaf = separator == std::wstring::npos;
+      const DWORD access = leaf ? leaf_access : FILE_READ_ATTRIBUTES;
+      const DWORD sharing = FILE_SHARE_READ | (leaf && leaf_access == GENERIC_READ ? 0 : FILE_SHARE_WRITE);
+      HANDLE handle = CreateFileW(opened.c_str(), access, sharing, nullptr,
         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
       if (handle == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
@@ -267,11 +271,30 @@ public:
   }
 
   DWORD attributes() const { return attributes_; }
+  HANDLE leaf() const { return handles_.back(); }
 
 private:
   std::vector<HANDLE> handles_;
   DWORD attributes_ = 0;
 };
+
+// These small text pointers are read by the host to prove linked-worktree
+// reciprocity before it grants any external Git directory to an AppContainer.
+int read_git_pointer(const std::wstring& path) {
+  if (!drive_absolute(path)) return refused_exit;
+  const std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
+  if (name != L".git" && name != L"gitdir" && name != L"commondir") return refused_exit;
+  HeldPath held;
+  if (held.hold(path, GENERIC_READ) != Edit::applied ||
+      (held.attributes() & FILE_ATTRIBUTE_DIRECTORY) != 0) return refused_exit;
+  constexpr DWORD limit = 4096;
+  char bytes[limit + 1];
+  DWORD count = 0;
+  if (!ReadFile(held.leaf(), bytes, limit + 1, &count, nullptr) || count > limit) return refused_exit;
+  DWORD written = 0;
+  return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), bytes, count, &written, nullptr) && written == count
+    ? 0 : refused_exit;
+}
 
 struct Object {
   HeldPath held;
@@ -884,6 +907,7 @@ int run(const Options& options) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc == 3 && std::wcscmp(argv[1], L"--read-git-pointer") == 0) return read_git_pointer(argv[2]);
   Options options;
   if (!parse(argc, argv, options)) {
     report(L"refused malformed arguments");

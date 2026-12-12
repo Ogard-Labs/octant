@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, constants, existsSync, fstatSync, readSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { openConfinedPathSync } from "../confinedPathOpen";
 import {
   makeProcessConfinementLive,
@@ -107,6 +108,8 @@ export function gitShimExtraRules(platform: NodeJS.Platform): ReadonlyArray<stri
 }
 
 export interface GitLinkedWorktreeMetadataOptions {
+  /** The packaged Windows launcher can prove a pointer open without traversing a reparse point. */
+  readonly windowsLauncherPath?: string;
   /**
    * Whether the launch may write the out-of-root metadata. Staging, committing
    * and checkpoint restore do; observing history does not. It defaults to
@@ -147,23 +150,34 @@ export function gitLinkedWorktreeMetadataPaths(
   options: GitLinkedWorktreeMetadataOptions = {},
 ): GitLinkedWorktreeMetadataPaths {
   try {
+    const { windowsLauncherPath } = options;
+    const equal = (left: string, right: string) =>
+      windowsLauncherPath === undefined
+        ? left === right
+        : left.toLowerCase() === right.toLowerCase();
     const canonicalRoot = realpathSync(checkoutRoot);
     const marker = join(canonicalRoot, ".git");
-    const match = /^gitdir:\s*(.+?)\s*$/m.exec(readGitPointerSync(marker));
+    const match = /^gitdir:\s*(.+?)\s*$/m.exec(readGitPointerSync(marker, windowsLauncherPath));
     const raw = match?.[1];
     if (raw === undefined || raw === "") return { readPaths: [], writePaths: [] };
     const gitdir = realpathSync(isAbsolute(raw) ? raw : resolve(canonicalRoot, raw));
-    if (basename(dirname(gitdir)) !== "worktrees") return { readPaths: [], writePaths: [] };
-    const backlink = realpathSync(resolve(gitdir, readGitPointerSync(join(gitdir, "gitdir"))));
+    if (!equal(basename(dirname(gitdir)), "worktrees")) return { readPaths: [], writePaths: [] };
+    const backlink = realpathSync(
+      resolve(gitdir, readGitPointerSync(join(gitdir, "gitdir"), windowsLauncherPath)),
+    );
     // Compared with the canonical marker path rather than `realpath(marker)`:
     // the marker is in the agent-writable checkout, and a marker swapped for a
     // link after it was read made both sides resolve to another repository's
     // linked-worktree marker, so its metadata passed as this checkout's.
-    if (backlink !== marker) return { readPaths: [], writePaths: [] };
+    if (!equal(backlink, marker)) return { readPaths: [], writePaths: [] };
     const commonDirectory = realpathSync(
-      resolve(gitdir, readGitPointerSync(join(gitdir, "commondir"))),
+      resolve(gitdir, readGitPointerSync(join(gitdir, "commondir"), windowsLauncherPath)),
     );
-    if (commonDirectory !== dirname(dirname(gitdir))) return { readPaths: [], writePaths: [] };
+    if (
+      !equal(commonDirectory, dirname(dirname(gitdir))) ||
+      (windowsLauncherPath !== undefined && !equal(basename(commonDirectory), ".git"))
+    )
+      return { readPaths: [], writePaths: [] };
     const roots = [gitdir, commonDirectory];
     return {
       readPaths: roots,
@@ -181,7 +195,17 @@ export function gitLinkedWorktreeMetadataPaths(
  * could be split by a swap: the `lstat` saw a regular file and the open
  * followed a link. Every fact here comes from the one proved open instead.
  */
-function readGitPointerSync(path: string): string {
+function readGitPointerSync(path: string, windowsLauncherPath?: string): string {
+  if (windowsLauncherPath !== undefined) {
+    const name = windowsNativePath(path);
+    if (name === undefined) throw new Error("Invalid Windows Git metadata pointer");
+    return execFileSync(windowsLauncherPath, ["--read-git-pointer", name], {
+      encoding: "utf8",
+      timeout: 1_000,
+      maxBuffer: 4096,
+      windowsHide: true,
+    }).trimEnd();
+  }
   const fd = openConfinedPathSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
@@ -237,6 +261,7 @@ export function createGitSeatbeltConfinement(options: GitSeatbeltPortOptions = {
   readonly gitExecutable: string;
   readonly temporaryDirectory: string;
   readonly networkEgress: OsNetworkEgress;
+  readonly windowsGit?: { readonly gitExecutable?: string };
 } {
   const platform = options.platform ?? process.platform;
   return {
@@ -254,6 +279,12 @@ export function createGitSeatbeltConfinement(options: GitSeatbeltPortOptions = {
           : { usersDirectory: options.seatbeltUsersDirectory }),
       }),
     gitExecutable: resolveGitExecutable(options.gitExecutable, platform),
+    ...(process.platform === "win32" && platform === "win32" && options.confinement === undefined
+      ? {
+          windowsGit:
+            options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable },
+        }
+      : {}),
     temporaryDirectory:
       options.temporaryDirectory ??
       process.env.TMPDIR ??

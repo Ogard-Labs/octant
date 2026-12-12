@@ -35,6 +35,44 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("reads the Windows patch and totals together and preserves the observed checkout state", async () => {
+    const repository = createRepository();
+    git(repository, "mv", "README.md", "Renamed note.md");
+    writeFileSync(join(repository, "edited.txt"), "worktree change\n");
+    git(repository, "add", "--", "edited.txt");
+    const serial = await new GitObservationPort(confinedOptions()).observe(repository);
+    expect(serial.status).toBe("ready");
+
+    const calls: Array<readonly string[]> = [];
+    const windows = recordingPort((args) => calls.push(args), undefined, "win32");
+    expect(await windows.observe(repository)).toEqual(serial);
+    expect(calls.filter((args) => args.includes("diff"))).toEqual([
+      expect.arrayContaining(["--numstat", "--patch", "-z"]),
+    ]);
+  });
+
+  it("uses separate Windows reads when combined output cannot fit the command buffer", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "README.md"), "worktree change\n");
+    const expected = await new GitObservationPort(confinedOptions()).observe(repository);
+    expect(expected.status).toBe("ready");
+    const calls: Array<readonly string[]> = [];
+    const windows = recordingPort(
+      (args) => calls.push(args),
+      (args) =>
+        args.includes("--numstat") && args.includes("--patch")
+          ? { exitCode: 1, stdout: "" }
+          : undefined,
+      "win32",
+    );
+    expect(await windows.observe(repository)).toEqual(expected);
+    expect(calls.filter((args) => args.includes("diff"))).toEqual([
+      expect.arrayContaining(["--numstat", "--patch"]),
+      expect.not.arrayContaining(["--numstat"]),
+      expect.arrayContaining(["--numstat"]),
+    ]);
+  });
+
   it("observes exact checkout state without mutating the repository", async () => {
     const root = temporaryDirectory();
     const repository = join(root, "repository");
@@ -937,8 +975,13 @@ function recordingPort(
   onCall: (args: readonly string[]) => void,
   override: (args: readonly string[]) => { exitCode: number; stdout: string } | undefined = () =>
     undefined,
+  platform?: NodeJS.Platform,
 ): GitObservationPort {
-  return new GitObservationPort(confinedOptions(), {
+  const options = {
+    ...confinedOptions(),
+    ...(platform === undefined ? {} : { platform }),
+  };
+  return new GitObservationPort(options, {
     realpath,
     execFile: (file, args, environment, signal) =>
       new Promise((resolve) => {
