@@ -1064,8 +1064,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           backgroundColor: colors.surfaceElevatedSolid,
         },
         chipActive: {
-          backgroundColor: colors.accent,
-          borderColor: colors.accent,
+          backgroundColor: colors.send,
+          borderColor: colors.send,
         },
         chipLabel: {
           color: colors.textPrimary,
@@ -1148,7 +1148,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         primaryButton: {
           minHeight: 48,
           borderRadius: radii.md,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           alignItems: "center",
           justifyContent: "center",
           paddingHorizontal: space.md,
@@ -2168,7 +2168,7 @@ function HostFolderBrowserSheet(props: {
                       paddingHorizontal: space.sm,
                       paddingVertical: 6,
                       borderRadius: radii.sm,
-                      backgroundColor: colors.accent,
+                      backgroundColor: colors.send,
                     }}
                   >
                     <Text

@@ -56,6 +56,26 @@ describe("agent prompt size", () => {
     expect(report.harness.code.laterTurn).toEqual(report.harness.code.firstPrompt);
   });
 
+  it.each(AGENT_PROMPT_RUNTIMES)(
+    "guides %s leads to delegate useful parallel work once and leaves managed children out",
+    (runtime) => {
+      for (const context of AGENT_PROMPT_CONTEXTS) {
+        const guidance = promptInstructionTexts(runtime, context).filter((text) =>
+          /proactively delegate/i.test(text),
+        );
+        if (context.endsWith("-child")) {
+          expect(guidance).toEqual([]);
+          continue;
+        }
+        expect(guidance).toHaveLength(1);
+        expect(guidance[0]).toContain("independent work in parallel");
+        expect(guidance[0]).toContain("octant_agents");
+        expect(guidance[0]).toContain("work alone");
+        expect(guidance[0]).toContain("another provider or model");
+      }
+    },
+  );
+
   it("measures Claude's artifact delivery rule where a Work or Code turn can carry it", () => {
     const artifactRule = nativeArtifactDeliveryInstructions({
       toolName: "Artifact",
