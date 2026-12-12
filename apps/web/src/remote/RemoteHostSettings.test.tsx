@@ -4,6 +4,7 @@ import {
   decodeDirectoryClientId,
   decodeDirectoryTenantId,
   decodeProviderInstance,
+  decodeProviderObservedState,
 } from "@octant/contracts";
 import type { DesktopPaneAnswer, DesktopPaneRequest } from "@octant/contracts/desktop-lease";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
@@ -11,6 +12,7 @@ import {
   decodeReplicaMembershipView,
   decodeReplicaSyncStatusView,
 } from "@octant/contracts/replica-entry";
+import { defaultShellSettings } from "@octant/domain";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -19,6 +21,8 @@ import { RemoteHostSettings } from "./RemoteHostSettings";
 const codeProjectId = "65000000-0000-4000-8000-000000000001";
 const workProjectId = "65000000-0000-4000-8000-000000000002";
 const chatProjectId = "65000000-0000-4000-8000-000000000003";
+const claudeId = "65000000-0000-4000-8000-000000000010";
+const now = "2026-11-12T10:00:00.000Z";
 const foundryId = "65000000-0000-4000-8000-000000000010";
 const bedrockId = "65000000-0000-4000-8000-000000000011";
 const memberId = "65000000-0000-4000-8000-000000000020";
@@ -182,6 +186,203 @@ describe("RemoteHostSettings", () => {
     expect(await screen.findByRole("checkbox", { name: "Code Repo" })).toBeVisible();
     expect(screen.getByRole("checkbox", { name: "Work Docs" })).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Chat Notes" })).not.toBeInTheDocument();
+  });
+
+  it("lets a Full person-paired browser toggle Claude artifacts in Providers and Browser downloads in Permissions", async () => {
+    let claude = decodeProviderInstance({
+      id: claudeId,
+      driverKind: "claude",
+      displayName: "Claude personal",
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      configuration: {
+        kind: "claude-agent-sdk",
+        binaryPath: "/usr/local/bin/claude",
+        authentication: "subscription",
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const observed = decodeProviderObservedState({
+      instanceId: claudeId,
+      readiness: "ready",
+      processState: "running",
+      observedAt: now,
+      capabilities: {
+        streaming: "supported",
+        resume: "supported",
+        interruption: "supported",
+        approvals: "supported",
+        userQuestions: "supported",
+        reasoning: "supported",
+        usage: "supported",
+        toolActivity: "supported",
+        fileChanges: "supported",
+        diffs: "supported",
+        taskProgress: "supported",
+        nativeChildAgents: "unsupported",
+        harnessAutoReview: "supported",
+        nativeAttachments: "supported",
+        nativeWebResearch: "unsupported",
+        appManagedTools: "supported",
+        citations: "unsupported",
+        nativeArtifacts: { chat: "unsupported", work: "supported", code: "supported" },
+      },
+      models: [
+        {
+          id: "claude-sonnet-4-6",
+          displayName: "Claude Sonnet 4.6",
+          reasoning: "supported",
+          inputModalities: ["text"],
+          options: [],
+          source: "discovered",
+          verification: "verified",
+        },
+      ],
+    });
+    const executeProvider = vi.fn(
+      async (command: { readonly kind: string; readonly enabled?: boolean }) => {
+        if (command.kind === "set-claude-artifact-delivery" && claude.driverKind === "claude") {
+          const { artifactDelivery: _prev, ...rest } = claude.configuration;
+          claude = decodeProviderInstance({
+            ...claude,
+            configuration: command.enabled === true ? { ...rest, artifactDelivery: true } : rest,
+            version: claude.version + 1,
+          });
+          return { kind: "provider-updated" as const, instance: claude };
+        }
+        return { kind: "provider-updated" as const, instance: claude };
+      },
+    );
+
+    let shellSettings = defaultShellSettings();
+    let shellVersion = 2;
+    const remoteFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/shell/settings" && (init?.method ?? "GET") === "GET") {
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      if (path === "/api/shell/settings" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          readonly settings: typeof shellSettings;
+        };
+        shellSettings = body.settings;
+        shellVersion += 1;
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      if (path === "/api/browser/profiles") {
+        return Response.json({ kind: "browser-profiles", profiles: [] });
+      }
+      if (path === "/api/browser/download-permissions") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
+        return Response.json(
+          body.kind === "targets"
+            ? { kind: "download-permission-targets", targets: [] }
+            : { kind: "download-permissions", permissions: [] },
+        );
+      }
+      return Response.json({ entries: [], version: 1 });
+    });
+
+    const user = userEvent.setup();
+    render(
+      <RemoteHostSettings
+        agentGrants={{} as never}
+        diagnosticsClient={{} as never}
+        extensionClient={{} as never}
+        origin="https://192.168.1.20:8443"
+        pairedDevices={{} as never}
+        personPort={{
+          baseUrl: "http://127.0.0.1",
+          fetch: remoteFetch as never,
+          windowCapability: "",
+        }}
+        projectClient={{
+          bootstrap: vi.fn(async () => ({
+            active: [{ id: codeProjectId, name: "Code Repo", type: "code", lifecycle: "active" }],
+            archived: [],
+          })) as never,
+        }}
+        providerClient={{
+          bootstrap: async () => ({
+            instances: [claude],
+            defaults: { permissionPersistence: "current-session", version: 1 as never },
+            observedStates: [observed],
+          }),
+          execute: executeProvider as never,
+          probe: vi.fn(async () => observed),
+        }}
+        providerKeys={{} as never}
+        providerOAuth={vi.fn(async () => undefined)}
+        reachable={new Set(["provider-setup"])}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Providers" }));
+    await user.click(await screen.findByRole("button", { name: /Claude personal/i }));
+    const connectionDetails = await screen.findByRole("button", { name: "Connection details" });
+    if (connectionDetails.getAttribute("aria-expanded") === "false") {
+      await user.click(connectionDetails);
+    }
+    const artifactsSwitch = await screen.findByRole("switch", {
+      name: "Enable Claude artifacts for Claude personal",
+    });
+    await user.click(artifactsSwitch);
+    await user.click(await screen.findByRole("button", { name: "Enable Claude artifacts" }));
+    await waitFor(() =>
+      expect(executeProvider).toHaveBeenCalledWith({
+        kind: "set-claude-artifact-delivery",
+        instanceId: claudeId,
+        expectedVersion: 1,
+        enabled: true,
+      }),
+    );
+    // Turning it off is direct with no confirmation dialog.
+    await waitFor(() => expect(artifactsSwitch).toHaveAttribute("aria-checked", "true"));
+    await user.click(artifactsSwitch);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() =>
+      expect(executeProvider).toHaveBeenCalledWith({
+        kind: "set-claude-artifact-delivery",
+        instanceId: claudeId,
+        expectedVersion: 2,
+        enabled: false,
+      }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Permissions" }));
+    const downloadsSwitch = await screen.findByRole(
+      "switch",
+      { name: "Let agents download files" },
+      { timeout: 5_000 },
+    );
+    expect(downloadsSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(downloadsSwitch);
+    // Direct toggle with no extra confirmation modal.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(downloadsSwitch).toHaveAttribute("aria-checked", "true"));
+    expect(await screen.findByText("Recurring downloads")).toBeVisible();
+  });
+
+  it("hides Providers and Permissions when the session is restricted or not host-person", () => {
+    render(
+      <RemoteHostSettings
+        agentGrants={{} as never}
+        diagnosticsClient={{} as never}
+        extensionClient={{} as never}
+        origin="https://192.168.1.20:8443"
+        pairedDevices={{} as never}
+        projectClient={{ bootstrap: vi.fn(async () => ({ active: [], archived: [] })) as never }}
+        providerClient={{} as never}
+        providerKeys={{} as never}
+        providerOAuth={vi.fn(async () => undefined)}
+        reachable={new Set(["agent-revoke"])}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Providers" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Permissions" })).toBeNull();
   });
 
   it("mounts editable Sync and replica membership only for Full host-person sessions and hides it when read-only or restricted", async () => {

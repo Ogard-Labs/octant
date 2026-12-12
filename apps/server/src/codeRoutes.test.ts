@@ -1515,6 +1515,133 @@ describe("Code routes", () => {
     );
   });
 
+  it("admits terminal Browser grant start and switch-off for a Full person-paired device and refuses switch-off for restricted devices", async () => {
+    const executeOperation = vi.fn(async (_windowId, command) => ({
+      kind: "operation-accepted",
+      operationId: command.operationId,
+    }));
+    const route = routeFixture({ execute: vi.fn(), executeOperation });
+    const fullDeviceId = "00000000-0000-4000-8000-000000000922";
+    const terminalId = "00000000-0000-4000-8000-000000000923";
+
+    const fullStart = request("/api/code/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "start-terminal",
+        operationId: "00000000-0000-4000-8000-000000000924",
+        threadId,
+        checkoutId,
+        terminalId,
+        columns: 100,
+        rows: 30,
+        credentialRefs: [],
+        browserGrant: "on",
+      }),
+    });
+    bindPrincipalRouteContext(fullStart, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000925" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: fullDeviceId as never,
+    });
+    expect((await route(fullStart))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenCalledWith(
+      fullDeviceId,
+      expect.objectContaining({ kind: "start-terminal", browserGrant: "on" }),
+      {
+        initiator: "user",
+        actor: { kind: "remote-device", actorId: fullDeviceId, deviceId: fullDeviceId },
+      },
+    );
+
+    const revokeBody = JSON.stringify({
+      kind: "revoke-terminal-browser-grant",
+      operationId: "00000000-0000-4000-8000-000000000926",
+      threadId,
+      checkoutId,
+      terminalId,
+    });
+    for (const principal of [
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000927" as never,
+        admittedBy: "hub-roster",
+      }),
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000928" as never,
+        admittedBy: "host-person",
+        accessLevel: "approve-and-steer",
+      }),
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000929" as never,
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      }),
+    ]) {
+      const restrictedRevoke = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: revokeBody,
+      });
+      bindPrincipalRouteContext(restrictedRevoke, { principal, scopeId: fullDeviceId as never });
+      expect((await route(restrictedRevoke))?.status).toBe(403);
+    }
+    expect(executeOperation).toHaveBeenCalledTimes(1);
+
+    const fullRevoke = request("/api/code/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: revokeBody,
+    });
+    bindPrincipalRouteContext(fullRevoke, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000930" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: fullDeviceId as never,
+    });
+    expect((await route(fullRevoke))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenLastCalledWith(
+      fullDeviceId,
+      expect.objectContaining({ kind: "revoke-terminal-browser-grant", terminalId }),
+      {
+        initiator: "user",
+        actor: { kind: "remote-device", actorId: fullDeviceId, deviceId: fullDeviceId },
+      },
+    );
+  });
+
   it("carries a Project terminal command with the window and caller the host proved", async () => {
     const execute = vi.fn(async (_windowId, _caller, command) => ({
       kind: "project-terminal-refused",

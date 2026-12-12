@@ -1205,6 +1205,54 @@ describe("browser automation routes", () => {
       );
     });
 
+    it("lists a thread's journaled downloads for a local window or Full person-paired device and refuses restricted devices", async () => {
+      const downloadEntry = {
+        kind: "saved" as const,
+        threadId,
+        origin: "https://example.com",
+        path: "downloads/report.pdf",
+        sizeBytes: 128,
+        mediaType: "application/pdf",
+        sha256: "a".repeat(64),
+        savedAt: "2026-11-01T09:00:00.000Z",
+      };
+      const listDownloads = vi.fn(() => [downloadEntry]);
+      const downloadsRoute = createBrowserAutomationRouteHandler({
+        service: service as any,
+        listDownloads: listDownloads as never,
+        windowCanOpenThread: async () => true,
+        authority: {
+          canAccessWindow: () => true,
+          resolve: () => authority,
+        },
+        windowAuthorityStore: store,
+        maxRequestBodySize: 64_000,
+      });
+      const downloadsRequest = () =>
+        new Request("http://127.0.0.1/api/browser/downloads", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ threadId }),
+        });
+
+      const fromLocal = await downloadsRoute(downloadsRequest());
+      expect(fromLocal?.status).toBe(200);
+      expect(await fromLocal?.json()).toEqual({ downloads: [downloadEntry] });
+
+      const fromFullDevice = await downloadsRoute(
+        asPairedDevice(downloadsRequest(), "host-person"),
+      );
+      expect(fromFullDevice?.status).toBe(200);
+      expect(await fromFullDevice?.json()).toEqual({ downloads: [downloadEntry] });
+
+      // Unproved and hub-introduced paired devices are refused before listDownloads runs.
+      expect((await downloadsRoute(asPairedDevice(downloadsRequest())))?.status).toBe(403);
+      expect((await downloadsRoute(asPairedDevice(downloadsRequest(), "hub-roster")))?.status).toBe(
+        403,
+      );
+      expect(listDownloads).toHaveBeenCalledTimes(2);
+    });
+
     it("refuses a caller with no window capability", async () => {
       const { captures, handler: capturing } = withCaptures();
       for (const [path, payload] of [

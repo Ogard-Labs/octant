@@ -3,10 +3,12 @@ import {
   AggregateVersion,
   BROWSER_DOWNLOAD_AGGREGATE_TYPE,
   BROWSER_DOWNLOAD_EVENT_NAMES,
+  MAX_BROWSER_DOWNLOAD_HISTORY_ENTRIES,
   decodeBrowserDownloadRefused,
   decodeBrowserDownloadSaved,
   decodeBrowserDownloadSelectedSaved,
   type BrowserDownloadDestinationReceipt,
+  type BrowserDownloadEntry,
   decodeEventActor,
   EventId,
   EventName,
@@ -153,4 +155,48 @@ export function createBrowserDownloadJournal(
       );
     },
   };
+}
+
+/**
+ * Reads a thread's recent journaled agent download receipts (saved or refused),
+ * newest first, bounded to the most recent entries. Never returns file bytes.
+ */
+export function listBrowserDownloads(
+  options: {
+    readonly journal: Pick<Journal, "replayAggregate">;
+    readonly connection: SqliteConnection;
+  },
+  threadId: BrowserThreadId,
+  limit = MAX_BROWSER_DOWNLOAD_HISTORY_ENTRIES,
+): ReadonlyArray<BrowserDownloadEntry> {
+  const capped = Math.max(1, Math.min(MAX_BROWSER_DOWNLOAD_HISTORY_ENTRIES, Math.floor(limit)));
+  const aggregateId = String(threadId);
+  const head = readAggregateVersion(
+    options.connection,
+    BROWSER_DOWNLOAD_AGGREGATE_TYPE,
+    aggregateId,
+  );
+  if (head === 0) return [];
+  const events = options.journal.replayAggregate({
+    aggregateType: BROWSER_DOWNLOAD_AGGREGATE_TYPE,
+    aggregateId,
+    afterVersion: Math.max(0, head - capped),
+    limit: capped,
+  });
+  const entries: BrowserDownloadEntry[] = [];
+  for (const event of events) {
+    try {
+      if (event.eventName === BROWSER_DOWNLOAD_EVENT_NAMES.saved) {
+        entries.push({ kind: "saved", ...decodeBrowserDownloadSaved(event.payload) });
+      } else if (event.eventName === BROWSER_DOWNLOAD_EVENT_NAMES.selectedSaved) {
+        entries.push({ kind: "saved", ...decodeBrowserDownloadSelectedSaved(event.payload) });
+      } else if (event.eventName === BROWSER_DOWNLOAD_EVENT_NAMES.refused) {
+        entries.push({ kind: "refused", ...decodeBrowserDownloadRefused(event.payload) });
+      }
+    } catch {
+      // Ignore unrecognized or malformed historical entries rather than breaking the list.
+    }
+  }
+  entries.reverse();
+  return entries;
 }

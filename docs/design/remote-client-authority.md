@@ -338,12 +338,18 @@
     new device's request. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread mode
-    picker, Default modes, starting a Work or Code thread, tool prompts,
-    Project memory confirmation cards, one-use credential cards and saved-command
-    run approvals, a coordinator's proposed workers, Settings › Extensions and Providers
-    (key entry included), Agent access, and Paired devices; the phone offers
-    Project memory confirmation cards, one-use credential cards, saved-command
-    run approvals, and a coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
+    picker, Default modes (including "Ask again" for retained Project image and
+    video generation choices, and Chat mode generation choices when retained),
+    starting a Work or Code thread, tool prompts, Project memory confirmation
+    cards, one-use credential cards and saved-command run approvals, a
+    coordinator's proposed workers, Code thread Terminal with the Browser grant
+    switch, Browser downloads view and direct "Let agents download files"
+    toggle in the thread Browser panel, Computer settings › Extensions,
+    Providers (key entry and Claude artifacts switch included), Permissions
+    (including Browser uploads and downloads and Recurring downloads), Agent
+    access, and Paired devices; the phone offers Project memory confirmation
+    cards, one-use credential cards, saved-command run approvals, and a
+    coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
     Always allow in this Project on a rememberable tool prompt.
   - **What stays on the host.** The private listener forwards these to no
     device, a person-paired one included: the listener's own controls

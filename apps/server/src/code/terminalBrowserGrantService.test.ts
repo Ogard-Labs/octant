@@ -1257,3 +1257,40 @@ it("refuses a stale terminal profile read instead of falling back to the thread'
   expect(execute).toHaveBeenCalledOnce();
   expect(fixture.actSpy).not.toHaveBeenCalled();
 });
+
+it("journals grant issuance and switch-off under the paired device actor when provided", async () => {
+  const fixture = harness();
+  const deviceActor = {
+    kind: "remote-device" as const,
+    actorId: Schema.decodeUnknownSync(ActorId)("90000000-0000-4000-8000-000000000099"),
+    deviceId: "90000000-0000-4000-8000-000000000099" as never,
+  };
+  const opening = await fixture.service.open({
+    caller: "local-window",
+    windowId,
+    threadId: threadA,
+    terminalId: terminalA,
+    actor: deviceActor,
+  });
+  expect(opening.kind).toBe("granted");
+  const switched = await fixture.service.switchOff({
+    windowId,
+    threadId: threadA,
+    terminalId: terminalA,
+    actor: deviceActor,
+  });
+  expect(switched.status).toBe("revoked");
+  const events = fixture.journal.replay(decodeReplayCursor({ afterSequence: 0, limit: 100 }));
+  const grantEvents = events.filter(
+    (entry) =>
+      entry.eventName === "code.terminal-browser-grant-issued@1" ||
+      entry.eventName === "code.terminal-browser-grant-revoked@1",
+  );
+  expect(grantEvents).toHaveLength(2);
+  for (const event of grantEvents) {
+    expect(event.actor).toMatchObject({
+      kind: "remote-device",
+      actorId: "90000000-0000-4000-8000-000000000099",
+    });
+  }
+});
