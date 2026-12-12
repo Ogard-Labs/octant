@@ -1648,6 +1648,113 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
 
+  it("forwards the Browser reveal callback from a Chat thread's live Browser preview", async () => {
+    const user = userEvent.setup();
+    const now = "2026-07-28T16:00:00.000Z";
+    const providerId = "20000000-0000-4000-8000-000000000001";
+    const thread = {
+      id: ids.thread,
+      title: "Release plan",
+      lifecycle: "active" as const,
+      providerInstanceId: providerId,
+      modelId: "model-a",
+      researchEnabled: false,
+      researchRouting: "automatic" as const,
+      personalityInstructions: "Be concise.",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const view = decodeChatThreadView({
+      thread,
+      turns: [],
+      lastSequence: 0,
+      contents: [],
+      attachments: [],
+      citations: [],
+      workItems: [],
+      workListVersion: 0,
+      followUpVersion: 0,
+    });
+    const chatClient = {
+      bootstrap: vi.fn(async () =>
+        decodeChatBootstrap({
+          settings: {
+            defaultProviderInstanceId: providerId,
+            defaultModelId: "model-a",
+            defaultResearchEnabled: false,
+            defaultResearchRouting: "automatic",
+            defaultPersonalityInstructions: "Be concise.",
+            version: 1,
+            updatedAt: now,
+          },
+          threads: [thread],
+        }),
+      ),
+      execute: vi.fn(),
+      search: vi.fn(async () => []),
+      subscribe: vi.fn(async function* () {}),
+      thread: vi.fn(async () => view),
+      threadWindow: vi.fn(async () => ({
+        version: 1 as const,
+        view,
+        hasEarlier: false,
+        hasLater: false,
+        supersededTurnCount: 0,
+      })),
+      upload: vi.fn(),
+      discard: vi.fn(),
+    } as never;
+    const inspectThread = vi.fn(async () => ({
+      status: "running",
+      threadId: ids.thread,
+      context: {
+        contextId: "30000000-0000-4000-8000-000000000009",
+        threadId: ids.thread,
+        policy: {
+          profileMode: "isolated",
+          allowedOrigins: ["https://chat.example.com"],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: 1,
+          sessionTimeoutMs: 300_000,
+        },
+        state: "active",
+      },
+      observation: {
+        title: "Chat docs",
+        url: "https://chat.example.com",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        stale: false,
+      },
+      evidence: [],
+    }));
+    const onOpenThreadBrowser = vi.fn();
+    const tab = {
+      id: ids.tab,
+      kind: "chat-thread",
+      mode: "chat",
+      threadId: ids.thread,
+      title: "Release plan",
+    } as WorkspaceTab;
+    render(
+      <WorkspaceView
+        {...propsFor(tab)}
+        browserAutomationClient={{ inspectThread } as never}
+        chatClient={chatClient}
+        chatReadCursorStore={createChatReadCursorStore()}
+        mode="chat"
+        onOpenThreadBrowser={onOpenThreadBrowser}
+      />,
+    );
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    expect(onOpenThreadBrowser).toHaveBeenCalledWith({
+      paneId: ids.pane,
+      threadId: String(ids.thread),
+    });
+  });
+
   it("asks the Chat pane for the page that holds a search hit it has not loaded and spends the hit once shown", async () => {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";

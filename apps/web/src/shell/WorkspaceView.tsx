@@ -2852,7 +2852,7 @@ function renderNonCodeTab(
         {...(props.browserAutomationClient === undefined
           ? {}
           : { browserAutomationClient: props.browserAutomationClient })}
-        browserVisible={threadBrowserPreview(props, paneId, String(tab.threadId)).browserVisible}
+        {...threadBrowserPreview(props, paneId, String(tab.threadId))}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
         active={paneIsActive(props, paneId)}
@@ -4180,6 +4180,7 @@ function ChatThreadWorkspace(props: {
   readonly extensionClient?: ExtensionClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly browserVisible?: boolean;
+  readonly onShowBrowser?: () => void;
   readonly hostBridge?: OctantHostBridge;
   readonly onOpenSettings?: () => void;
   readonly onClearCanvasSelections: () => void;
@@ -4285,6 +4286,7 @@ function ChatThreadWorkspace(props: {
             ? {}
             : { browserClient: props.browserAutomationClient })}
           browserVisible={props.browserVisible === true}
+          {...(props.onShowBrowser === undefined ? {} : { onShowBrowser: props.onShowBrowser })}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           threadId={props.threadId as never}
         >

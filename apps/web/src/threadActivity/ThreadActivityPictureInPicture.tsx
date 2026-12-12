@@ -271,7 +271,13 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
           inFlight = false;
           if (stopped) return;
           refusals += 1;
-          if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) stop();
+          if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) {
+            stop();
+            // Native capture stopped answering; clear the stale native frame so
+            // server screenshot polling resumes instead of freezing the preview.
+            setDesktopPicture({ picture: undefined, answered: true });
+            return;
+          }
           setDesktopPicture((last) => ({ picture: last.picture, answered: true }));
         },
       );
