@@ -45,6 +45,14 @@ const CHECKS: ReadonlyArray<{ readonly id: "start" | "check"; readonly label: st
   { id: "check", label: MOBILE_COPY.newCodeCheckFirst },
 ];
 
+const THREAD_ROLES: ReadonlyArray<{
+  readonly id: "thread" | "coordinator";
+  readonly label: string;
+}> = [
+  { id: "thread", label: "Thread" },
+  { id: "coordinator", label: "Coordinator" },
+];
+
 // The question is large already, and shares what the keyboard leaves with the
 // message, which follows the system size as far as it goes.
 const QUESTION_TEXT_SCALE = 1.3;
@@ -175,8 +183,17 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
                   style={styles.headline}
                 >
-                  {page.mode === "code" ? MOBILE_COPY.newCodeQuestion : MOBILE_COPY.newWorkQuestion}
+                  {page.coordinator?.enabled === true
+                    ? "New coordinator"
+                    : page.mode === "code"
+                      ? MOBILE_COPY.newCodeQuestion
+                      : MOBILE_COPY.newWorkQuestion}
                 </Text>
+                {page.coordinator?.enabled === true ? (
+                  <Text style={styles.contextText}>
+                    One thread plans the work and hands it to workers.
+                  </Text>
+                ) : null}
                 {page.projects.length === 0 || page.selectedProjectId === undefined ? (
                   <Text
                     maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
@@ -271,8 +288,30 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   testID="mobile-new-thread-check"
                   title={MOBILE_COPY.newCodeCheck}
                 />
+                {page.coordinator === undefined ? null : (
+                  <ChoicePill
+                    neutral="thread"
+                    onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
+                    options={THREAD_ROLES}
+                    selected={page.coordinator.enabled ? "coordinator" : "thread"}
+                    testID="mobile-new-thread-coordinator"
+                    title="Role"
+                  />
+                )}
               </ScrollView>
             )}
+            {page.delivery === undefined && page.coordinator !== undefined ? (
+              <View style={styles.source}>
+                <ChoicePill
+                  neutral="thread"
+                  onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
+                  options={THREAD_ROLES}
+                  selected={page.coordinator.enabled ? "coordinator" : "thread"}
+                  testID="mobile-new-thread-coordinator"
+                  title="Role"
+                />
+              </View>
+            ) : null}
             {page.attachments.held.length === 0 ? null : (
               <View style={styles.files} testID="mobile-new-thread-attachments">
                 {page.attachments.held.map((file) => (

@@ -83,6 +83,9 @@ import {
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileModelLabel, mobileThreadHint } from "../copy";
 import { PullRequestReviewPanel } from "../review/PullRequestReviewPanel";
 import { CoordinatorProposalsPanel } from "../review/CoordinatorProposalsPanel";
+import { CoordinatorWorkerAsksBar } from "../review/CoordinatorWorkerAsksBar";
+import { CoordinatorPlaybooksSheet, PlaybookAskCards } from "../review/CoordinatorPlaybooksSheet";
+import { useCoordinatorPlaybooks } from "../review/useCoordinatorPlaybooks";
 import { ThreadRoutinesPanel } from "../review/ThreadRoutinesPanel";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -214,6 +217,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     projectFor,
     projectName,
     refresh: refreshThreads,
+    rows: allThreadRows,
   } = useMobileThreads();
   const draftKey =
     // With the computer's own key: another under its id starts from nothing.
@@ -641,6 +645,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
     return undefined;
   }, [code.thread, offlineDemo, selected?.mode, transport, work.thread]);
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
+  const isCoordinator =
+    selected?.coordinator === true ||
+    (selected?.mode === "code" && code.thread?.coordinator === true);
+  const playbooks = useCoordinatorPlaybooks({
+    transport,
+    threadId: selected?.threadId,
+    enabled: !offlineDemo && selected?.mode === "code" && isCoordinator,
+  });
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = conversationComposerAccess(surfaces);
   const attachProps =
@@ -1764,6 +1777,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 },
               ]
             : []),
+          ...(selected.mode === "code" && isCoordinator
+            ? [
+                {
+                  label: playbooks.summaryLabel ?? "Playbooks",
+                  icon: "play-outline" as const,
+                  onPress: () => setPlaybooksOpen(true),
+                  testID: "mobile-thread-playbooks-open",
+                },
+              ]
+            : []),
           ...(usesInspectorColumn
             ? [
                 {
@@ -2026,17 +2049,37 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         watchingOnly={watchingOnly}
                       />
                     )}
+                    {!offlineDemo &&
+                    selected.mode === "code" &&
+                    transport !== undefined &&
+                    code.thread !== undefined ? (
+                      <CoordinatorProposalsPanel
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        mode="code"
+                        thread={code.thread}
+                        transport={transport}
+                      />
+                    ) : null}
+                    {!offlineDemo &&
+                    selected.mode === "work" &&
+                    isCoordinator &&
+                    transport !== undefined &&
+                    work.thread !== undefined ? (
+                      <CoordinatorProposalsPanel
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        mode="work"
+                        thread={work.thread}
+                        transport={transport}
+                      />
+                    ) : null}
+                    {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+                      <PlaybookAskCards
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        playbooks={playbooks}
+                        watchingOnly={watchingOnly}
+                      />
+                    ) : null}
                   </WaitingAsks>
-                  {!offlineDemo &&
-                  selected.mode === "code" &&
-                  transport !== undefined &&
-                  code.thread !== undefined ? (
-                    <CoordinatorProposalsPanel
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      thread={code.thread}
-                      transport={transport}
-                    />
-                  ) : null}
                   {busy && chat.activeAttempt === undefined ? (
                     // A thread being read for the first time shows where its
                     // turns will stand; one already read only says it is busy.
@@ -2393,6 +2436,33 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }}
               />
             ) : null}
+            {playbooks.summaryLabel === undefined ? null : (
+              <ResumeBar
+                busy={playbooks.busy}
+                offer={{
+                  label: playbooks.summaryLabel,
+                  actionLabel: "Playbooks",
+                  onPress: () => setPlaybooksOpen(true),
+                }}
+              />
+            )}
+            {selected.coordinator === true ||
+            isCoordinator ||
+            selected.coordinatorThreadId !== undefined ? (
+              <View
+                style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
+              >
+                <CoordinatorWorkerAsksBar
+                  onOpenThread={props.onOpenThread}
+                  rows={allThreadRows}
+                  selected={
+                    isCoordinator && selected.coordinator !== true
+                      ? { ...selected, coordinator: true }
+                      : selected
+                  }
+                />
+              </View>
+            ) : null}
             {desktopDestination.visible ? (
               <View
                 style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
@@ -2556,6 +2626,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : {})}
         />
+        {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+          <CoordinatorPlaybooksSheet
+            actsAsHostPerson={standing.actsAsHostPerson}
+            coordinatorThreadId={selected.threadId}
+            onClose={() => setPlaybooksOpen(false)}
+            playbooks={playbooks}
+            visible={playbooksOpen}
+            watchingOnly={watchingOnly}
+          />
+        ) : null}
         <BottomSheet
           onClose={() => setLevelOpen(false)}
           size="fitted"
@@ -2601,6 +2681,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   icon="layers-outline"
                   label={MOBILE_COPY.canvasesTitle}
                   last={
+                    !(selected.mode === "code" && isCoordinator) &&
                     !(
                       selected.mode === "work" &&
                       routinesProjectId !== undefined &&
@@ -2616,6 +2697,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }}
                   testID="mobile-thread-details-canvases"
                 />
+                {selected.mode === "code" && isCoordinator ? (
+                  <ListRow
+                    accessory="chevron"
+                    detail={playbooks.summaryLabel}
+                    icon="play-outline"
+                    label="Playbooks"
+                    last
+                    onPress={() => {
+                      setDetailsOpen(false);
+                      setPlaybooksOpen(true);
+                    }}
+                    testID="mobile-thread-details-playbooks"
+                  />
+                ) : null}
                 {standing.actsAsHostPerson &&
                   !watchingOnly &&
                   staleGate.allowProductMutations &&

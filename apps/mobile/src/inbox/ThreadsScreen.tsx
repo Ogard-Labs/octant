@@ -45,6 +45,7 @@ export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   { id: "chat", label: "Chat" },
   { id: "work", label: "Work" },
   { id: "code", label: "Code" },
+  { id: "coordinators", label: "Coordinators" },
 ];
 
 // Below the list, and the person's to fold.

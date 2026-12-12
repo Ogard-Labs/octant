@@ -4,10 +4,16 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeThread } from "@octant/contracts";
+import { decodeCodeThread, decodeWorkThread } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { CoordinatorProposalsPanel } from "./CoordinatorProposalsPanel";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+}));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const roots: Root[] = [];
 afterEach(() => {
@@ -212,6 +218,131 @@ describe("a coordinator's proposals on the phone", () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(fetchCount).toBe(3);
+  });
+
+  it("loads and approves a Work coordinator proposal over the remote session", async () => {
+    const workCoordinator = decodeWorkThread({
+      id: COORDINATOR,
+      projectId: PROJECT,
+      bindingRevisionId: "70000000-0000-4000-8000-000000000001",
+      workingDirectory: ".",
+      title: "Sprint Work Coordinator",
+      lifecycle: "active",
+      providerInstanceId: "60000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const workPending = {
+      proposal: {
+        id: "70000000-0000-4000-8000-000000000202",
+        projectId: PROJECT,
+        coordinatorThreadId: COORDINATOR,
+        title: "Draft launch checklist",
+        intent: "Prepare launch notes and verify docs.",
+        status: "pending",
+        proposedAt: NOW,
+        workerOptions: { access: "ask-first" },
+      },
+      proposalVersion: 2,
+    };
+    const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
+      [];
+    let created: Record<string, unknown> | undefined;
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (request: { method: string; path: string; body?: string }) => {
+        calls.push(request);
+        const body = request.body === undefined ? undefined : JSON.parse(String(request.body));
+        if (request.path === `/api/work/coordinator/${PROJECT}` && request.method === "GET") {
+          return Response.json({
+            designation: {
+              kind: "designated",
+              projectId: PROJECT,
+              coordinatorThreadId: COORDINATOR,
+              designatedAt: NOW,
+            },
+            designationVersion: 1,
+            proposals: created === undefined ? [workPending] : [],
+          });
+        }
+        if (request.path === "/api/work/coordinator/proposals/commands") {
+          created = {
+            ...workCoordinator,
+            id: body.creation.threadId,
+            title: body.creation.title,
+            coordinatorThreadId: COORDINATOR,
+          };
+          return Response.json({
+            status: "confirmed",
+            proposal: {
+              ...workPending.proposal,
+              status: "confirmed",
+              resolvedAt: NOW,
+              createdThreadId: body.creation.threadId,
+            },
+            creation: { kind: "thread-created", thread: created },
+          });
+        }
+        if (request.path === "/api/work/turns") {
+          return Response.json({
+            kind: "accepted",
+            turn: {
+              requestId: body.requestId,
+              threadId: body.threadId,
+              turnId: body.turnId,
+              projectId: PROJECT,
+              authority: body.authority,
+              status: "accepted",
+              prompt: body.prompt,
+              transcript: [{ role: "user", text: body.prompt }],
+              capabilities: {
+                workspace: "project-backed",
+                confinement: "project-root-confined",
+                shell: "denied",
+                git: "denied",
+                worktree: "denied",
+                pullRequest: "denied",
+                code: "denied",
+              },
+              version: 1,
+              acceptedAt: NOW,
+              updatedAt: NOW,
+            },
+          });
+        }
+        return Response.json({}, { status: 404 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(CoordinatorProposalsPanel, {
+            mode: "work",
+            transport,
+            thread: workCoordinator,
+            actsAsHostPerson: true,
+          }),
+        }),
+      ),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Draft launch checklist");
+    expect(container.textContent).toContain("Requested level: Ask first or lower");
+    await approve(container);
+    expect(calls.some((call) => call.path === "/api/work/coordinator/proposals/commands")).toBe(
+      true,
+    );
+    expect(calls.some((call) => call.path === "/api/work/turns")).toBe(true);
+    expect(container.textContent).toContain("Worker approved and started.");
   });
 });
 

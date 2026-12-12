@@ -38,4 +38,18 @@ describe("Threads", () => {
   it("keeps a Project on one computer apart from the same id on another", () => {
     expect(ids({ project: { hostId: "studio", projectId: "octant" } })).toEqual(["code"]);
   });
+
+  it("narrows to coordinator threads across Code and Work", () => {
+    const mixed = [
+      ...rows,
+      row("code-coord", { mode: "code", projectId: "octant", coordinator: true }),
+      row("work-coord", { mode: "work", projectId: "notes", coordinator: true }),
+      row("worker", { mode: "code", projectId: "octant", coordinatorThreadId: "code-coord" }),
+    ];
+    expect(
+      filterThreads(mixed, { ...NO_THREAD_FILTER, mode: "coordinators" }).map(
+        (item) => item.threadId,
+      ),
+    ).toEqual(["code-coord", "work-coord"]);
+  });
 });

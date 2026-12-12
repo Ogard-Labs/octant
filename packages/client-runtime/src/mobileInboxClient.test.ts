@@ -889,4 +889,41 @@ describe("mobileInboxClient", () => {
     });
     expect(changed.modelId).toBe("model-b");
   });
+
+  it("preserves coordinator and worker metadata on Code and Work inbox rows", () => {
+    const workCoord = decodeWorkThread({
+      id: "00000000-0000-4000-8000-000000000050",
+      projectId: "20000000-0000-4000-8000-000000000001",
+      title: "Work coordinator",
+      lifecycle: "active",
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      version: 1,
+      createdAt: now,
+      updatedAt: later,
+    });
+    const workWorker = decodeWorkThread({
+      id: "00000000-0000-4000-8000-000000000051",
+      projectId: "20000000-0000-4000-8000-000000000001",
+      title: "Work worker",
+      lifecycle: "active",
+      coordinatorThreadId: "00000000-0000-4000-8000-000000000050",
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      version: 1,
+      createdAt: now,
+      updatedAt: mid,
+    });
+    const rows = normalizeMobileInbox({
+      hostId,
+      chatThreads: [],
+      workThreads: [workCoord, workWorker],
+      codeThreads: [],
+      workCoordinatorThreadIds: new Set(["00000000-0000-4000-8000-000000000050"]),
+    });
+    expect(rows.find((row) => row.threadId === String(workCoord.id))?.coordinator).toBe(true);
+    expect(rows.find((row) => row.threadId === String(workWorker.id))?.coordinatorThreadId).toBe(
+      String(workCoord.id),
+    );
+  });
 });

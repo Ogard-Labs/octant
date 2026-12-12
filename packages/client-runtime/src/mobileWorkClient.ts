@@ -5,16 +5,28 @@ import {
   decodeProjectCommand,
   decodeProjectId,
   decodeStartWorkThreadTurnCommand,
+  decodeThreadWorkingDirectory,
+  decodeWorkCoordinatorCommand,
+  decodeWorkCoordinatorProposalCommand,
+  decodeWorkThreadId,
   LOCAL_HOST_ID,
   ProjectCommandResult,
+  type CreateWorkThreadCommand,
   type Project,
   type ProjectAction,
   type ProjectOrigin,
   type ProviderModelOptionValues,
   type StartWorkThreadTurnCommand,
   type TerminalSessionImportRequest,
+  type WorkCoordinatorCommandOutcome,
+  type WorkCoordinatorProposalOutcome,
+  type WorkCoordinatorView,
+  type WorkCoordinatorWorkerLevel,
   type WorkThread,
   type ComputerUseDestinationSelection,
+  WorkCoordinatorCommandOutcome as WorkCoordinatorCommandOutcomeSchema,
+  WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
+  WorkCoordinatorView as WorkCoordinatorViewSchema,
   WorkThreadTranscript,
   type WorkTurnState,
   type ProjectSummary,
@@ -51,7 +63,7 @@ export interface MobileWorkProjectOption {
   readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
-function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
+function workRow(hostId: string, thread: WorkThread, coordinator?: boolean): MobileInboxRow {
   return {
     hostId,
     mode: "work",
@@ -60,6 +72,10 @@ function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
     status: thread.lifecycle,
     freshness: thread.updatedAt,
     projectId: String(thread.projectId),
+    ...(coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -597,6 +613,8 @@ export async function createMobileWorkFromPrompt(input: {
   readonly workingDirectory?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly terminalSession?: TerminalSessionImportRequest;
+  /** When true, designates the created Work thread as the Project's coordinator before its first turn. */
+  readonly coordinator?: boolean;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
    * turn that then fails to start still leaves a thread the caller can name.
@@ -612,6 +630,17 @@ export async function createMobileWorkFromPrompt(input: {
   if (trimmed.length === 0) {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
+  let designationVersion: number | undefined;
+  if (input.coordinator === true) {
+    const view = await loadMobileWorkCoordinator(input.transport, input.projectId);
+    if (view.designation.kind === "designated") {
+      throw new MobileInboxFailure(
+        "rejected",
+        "This Project already has an active coordinator thread.",
+      );
+    }
+    designationVersion = view.designationVersion;
+  }
   const thread = await createWorkThreadOnHost({
     transport: input.transport,
     projectId: input.projectId,
@@ -625,7 +654,20 @@ export async function createMobileWorkFromPrompt(input: {
       : { modelOptionValues: input.modelOptionValues }),
     ...(input.terminalSession === undefined ? {} : { terminalSession: input.terminalSession }),
   });
-  const row = workRow(input.transport.hostId, thread);
+  let isCoordinator = false;
+  if (input.coordinator === true && designationVersion !== undefined) {
+    const designated = await designateMobileWorkCoordinator(input.transport, {
+      projectId: input.projectId,
+      threadId: String(thread.id),
+      expectedVersion: designationVersion,
+    });
+    if (designated.status === "refused") {
+      input.onCreated?.(workRow(input.transport.hostId, thread));
+      throw new MobileInboxFailure("rejected", designated.message);
+    }
+    isCoordinator = designated.status === "designated";
+  }
+  const row = workRow(input.transport.hostId, thread, isCoordinator);
   input.onCreated?.(row);
   try {
     const attachmentIds = input.attach === undefined ? [] : await input.attach(String(thread.id));
@@ -787,4 +829,234 @@ async function sendWorkRequestCommand(
     "The host did not take that answer.",
   );
   return { status: "answered", result };
+}
+
+/** One pending worker proposal from a Work coordinator, with the version a decision echoes. */
+export type MobileWorkCoordinatorProposal = WorkCoordinatorView["proposals"][number];
+
+export const WORK_COORDINATOR_LEVEL_LABELS: Readonly<Record<WorkCoordinatorWorkerLevel, string>> = {
+  "ask-first": "Ask first",
+  "auto-accept-edits": "Auto-accept edits",
+  auto: "Auto",
+  "full-access": "Full access",
+};
+
+export function mobileWorkCoordinatorProposalLevel(
+  entry: MobileWorkCoordinatorProposal,
+): WorkCoordinatorWorkerLevel {
+  return entry.proposal.workerOptions?.access ?? "ask-first";
+}
+
+/** Reads a Work Project's coordinator designation and proposals over a remote session. */
+export async function loadMobileWorkCoordinator(
+  transport: MobileRemoteTransport,
+  projectId: string,
+): Promise<WorkCoordinatorView> {
+  const validated = decodeProjectId(projectId);
+  return decodeJson(
+    await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/work/coordinator/${encodeURIComponent(String(validated))}`,
+    }),
+    decodeHostAnswer(WorkCoordinatorViewSchema),
+    "Work coordinator state could not be loaded from the host.",
+  );
+}
+
+/** Reads a Work coordinator thread's own pending worker proposals. */
+export async function loadMobileWorkCoordinatorProposals(
+  transport: MobileRemoteTransport,
+  thread: Pick<WorkThread, "id" | "projectId">,
+): Promise<ReadonlyArray<MobileWorkCoordinatorProposal>> {
+  const view = await loadMobileWorkCoordinator(transport, String(thread.projectId));
+  return view.proposals.filter(
+    (entry) =>
+      entry.proposal.status === "pending" &&
+      String(entry.proposal.coordinatorThreadId) === String(thread.id),
+  );
+}
+
+/** Designates a Work thread as its Project's coordinator (host-person paired device only). */
+export async function designateMobileWorkCoordinator(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly threadId: string;
+    readonly expectedVersion: number;
+    readonly workerLevel?: WorkCoordinatorWorkerLevel;
+  },
+): Promise<WorkCoordinatorCommandOutcome> {
+  const command = decodeWorkCoordinatorCommand({
+    kind: "designate-work-coordinator-thread",
+    projectId: decodeProjectId(input.projectId),
+    threadId: decodeWorkThreadId(input.threadId),
+    expectedVersion: input.expectedVersion,
+    ...(input.workerLevel === undefined ? {} : { workerLevel: input.workerLevel }),
+  });
+  return decodeJson(
+    await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/work/coordinator/commands",
+      body: JSON.stringify(command),
+      contentType: "application/json",
+    }),
+    decodeHostAnswer(WorkCoordinatorCommandOutcomeSchema),
+    "Work coordinator designation could not be updated on the host.",
+  );
+}
+
+export type MobileWorkCoordinatorProposalApproval =
+  | { readonly status: "approved"; readonly thread: WorkThread }
+  | { readonly status: "not-started"; readonly thread: WorkThread; readonly message: string }
+  | { readonly status: "refused"; readonly message: string };
+
+/**
+ * Approves a Work coordinator's pending worker proposal as it was asked for and
+ * starts the worker's first turn.
+ */
+export async function approveMobileWorkCoordinatorProposal(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly entry: MobileWorkCoordinatorProposal;
+  readonly coordinator: WorkThread;
+  readonly uuid?: () => string;
+}): Promise<MobileWorkCoordinatorProposalApproval> {
+  const { entry, coordinator } = input;
+  const { proposal } = entry;
+  if (
+    proposal.status !== "pending" ||
+    String(proposal.coordinatorThreadId) !== String(coordinator.id) ||
+    String(proposal.projectId) !== String(coordinator.projectId)
+  ) {
+    return {
+      status: "refused",
+      message: "This proposal is no longer waiting in this coordinator. Refresh before deciding.",
+    };
+  }
+  const bindingRevisionId = coordinator.bindingRevisionId;
+  if (bindingRevisionId === undefined) {
+    return {
+      status: "refused",
+      message: "This coordinator thread has no active Project folder binding.",
+    };
+  }
+  const threadId = decodeWorkThreadId((input.uuid ?? (() => globalThis.crypto.randomUUID()))());
+  const level = mobileWorkCoordinatorProposalLevel(entry);
+  const workingDirectory =
+    proposal.workerOptions?.workingDirectory ??
+    coordinator.workingDirectory ??
+    decodeThreadWorkingDirectory(".");
+  const workingFolderId = proposal.workerOptions?.workingFolderId ?? coordinator.workingFolderId;
+  const providerInstanceId =
+    proposal.workerOptions?.providerInstanceId ?? coordinator.providerInstanceId;
+  const modelId = proposal.workerOptions?.modelId ?? coordinator.modelId;
+  const creation: CreateWorkThreadCommand = {
+    kind: "create-work-thread",
+    threadId,
+    hostId: LOCAL_HOST_ID,
+    projectId: proposal.projectId,
+    title: proposal.title,
+    providerInstanceId,
+    modelId,
+    bindingRevisionId,
+    workingDirectory,
+    ...(workingFolderId === undefined ? {} : { workingFolderId }),
+    access: level,
+    ...(coordinator.fullAccessSandbox === true && level === "full-access"
+      ? { fullAccessSandbox: true }
+      : {}),
+  };
+  let outcome: WorkCoordinatorProposalOutcome;
+  try {
+    const command = decodeWorkCoordinatorProposalCommand({
+      kind: "confirm-work-coordinator-proposal",
+      proposalId: proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation,
+    });
+    outcome = await decodeJson(
+      await input.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/work/coordinator/proposals/commands",
+        body: JSON.stringify(command),
+        contentType: "application/json",
+      }),
+      decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),
+      "The proposal decision could not reach the host.",
+    );
+  } catch (cause) {
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "The proposal decision could not reach the host.",
+    };
+  }
+  if (outcome.status === "refused") return { status: "refused", message: outcome.message };
+  if (
+    outcome.status !== "confirmed" ||
+    !("kind" in outcome.creation) ||
+    outcome.creation.kind !== "thread-created" ||
+    String(outcome.creation.thread.id) !== String(threadId)
+  ) {
+    return { status: "refused", message: "The host did not confirm the worker it created." };
+  }
+  const created = outcome.creation.thread;
+  try {
+    await sendMobileWorkTurn({
+      transport: input.transport,
+      thread: {
+        ...created,
+        bindingRevisionId: created.bindingRevisionId ?? bindingRevisionId,
+      },
+      prompt: proposal.intent,
+    });
+    return { status: "approved", thread: created };
+  } catch {
+    return {
+      status: "not-started",
+      thread: created,
+      message: "The worker was created, but its first message could not be sent. Open it to retry.",
+    };
+  }
+}
+
+/** Declines a Work coordinator's proposed worker; nothing is created. */
+export async function declineMobileWorkCoordinatorProposal(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly entry: MobileWorkCoordinatorProposal;
+}): Promise<
+  { readonly status: "declined" } | { readonly status: "refused"; readonly message: string }
+> {
+  try {
+    const command = decodeWorkCoordinatorProposalCommand({
+      kind: "decline-work-coordinator-proposal",
+      proposalId: input.entry.proposal.id,
+      expectedVersion: input.entry.proposalVersion,
+    });
+    const outcome = await decodeJson(
+      await input.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/work/coordinator/proposals/commands",
+        body: JSON.stringify(command),
+        contentType: "application/json",
+      }),
+      decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),
+      "The proposal decision could not reach the host.",
+    );
+    if (outcome.status === "declined") return { status: "declined" };
+    return {
+      status: "refused",
+      message:
+        outcome.status === "refused" ? outcome.message : "The host did not record the decline.",
+    };
+  } catch (cause) {
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "The proposal decision could not reach the host.",
+    };
+  }
 }

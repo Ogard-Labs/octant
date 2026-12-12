@@ -164,6 +164,11 @@ export interface NewThreadPage {
     readonly onOpenPicker: () => void;
     readonly onClear: () => void;
   };
+  /** Start this Code or Work thread as a Coordinator; absent for Chat, scratch Work, or restricted sessions. */
+  readonly coordinator?: {
+    readonly enabled: boolean;
+    readonly onToggle: (enabled: boolean) => void;
+  };
   /**
    * Whether the page being shown was just asked for, and so takes the
    * keyboard; asking once answers it. A page the navigation brings back after
@@ -278,6 +283,7 @@ export function NewThreadProvider(props: {
   const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
   const [codeOutcome, setCodeOutcome] = useState<NewCodeOutcome>("from-message");
   const [codeChecked, setCodeChecked] = useState(false);
+  const [startAsCoordinator, setStartAsCoordinator] = useState(false);
   const [deliveryTargetProposal, setDeliveryTargetProposal] = useState<
     MobileCodeDeliveryTargetProposal | undefined
   >();
@@ -570,6 +576,7 @@ export function NewThreadProvider(props: {
           ...(selectedTerminalSession === undefined || selectedCodeProject.onServer === true
             ? {}
             : { terminalSession: selectedTerminalSession.request }),
+          ...(startAsCoordinator && canStartScratchWork ? { coordinator: true } : {}),
           // What the page already shows is the person's confirmation; the
           // sheet is for one who asked to check the branch first.
           confirmDeliveryTarget: codeChecked ? requestDeliveryTarget : confirmDeliveryAsShown,
@@ -578,6 +585,7 @@ export function NewThreadProvider(props: {
         });
         setPrompt("");
         setCodeRetry(undefined);
+        setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
         setPullRequestSource(undefined);
         void refresh();
@@ -618,11 +626,15 @@ export function NewThreadProvider(props: {
           targetWorkProject.onServer === true
             ? {}
             : { terminalSession: selectedTerminalSession.request }),
+          ...(startAsCoordinator && canStartScratchWork && !usingScratchWork
+            ? { coordinator: true }
+            : {}),
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
         });
         firstFiles.sent();
         setPrompt("");
+        setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
         void refresh();
         onOpenThread(row);
@@ -687,6 +699,7 @@ export function NewThreadProvider(props: {
   // outlives the page that showed its label.
   const openNewThread = useCallback(() => {
     setComposerMode("chat");
+    setStartAsCoordinator(false);
     setTodoSource(undefined);
     setPullRequestSource(undefined);
     setComposerError(undefined);
@@ -884,9 +897,21 @@ export function NewThreadProvider(props: {
             onClear: () => setSelectedTerminalSession(undefined),
           },
         }),
+    ...(canStartScratchWork &&
+    !usingScratchWork &&
+    chosenProject !== undefined &&
+    (composerMode === "code" || composerMode === "work")
+      ? {
+          coordinator: {
+            enabled: startAsCoordinator,
+            onToggle: setStartAsCoordinator,
+          },
+        }
+      : {}),
     onPressModel: () => setModelOpen(true),
     onSelectMode: (mode) => {
       setComposerMode(mode);
+      if (mode === "chat") setStartAsCoordinator(false);
       setComposerError(undefined);
       setCodeRetry(undefined);
       setSelectedTerminalSession(undefined);
@@ -897,7 +922,10 @@ export function NewThreadProvider(props: {
         setCodeProjectId(projectId);
         // Another Project starts where it is used to.
         setCodeWorkspace(undefined);
-      } else setWorkProjectId(projectId);
+      } else {
+        setWorkProjectId(projectId);
+        if (projectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);
+      }
       setCodeRetry(undefined);
       setSelectedTerminalSession(undefined);
     },

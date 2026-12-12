@@ -112,6 +112,10 @@ function codeRow(hostId: string, thread: CodeThread): MobileInboxRow {
     status: thread.lifecycle,
     freshness: thread.updatedAt,
     projectId: String(thread.projectId),
+    ...(thread.coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -371,6 +375,8 @@ export async function createMobileCodeFromPrompt(input: {
   readonly outcomeKind?: CodeDeliveryOutcomeKind;
   /** Optional terminal session handoff (local Projects only). */
   readonly terminalSession?: TerminalSessionImportRequest;
+  /** When true, marks the new Code thread as a coordinator before its first turn. */
+  readonly coordinator?: boolean;
   readonly confirmDeliveryTarget: (
     proposal: MobileCodeDeliveryTargetProposal,
   ) => Promise<CodeDeliveryTarget | undefined>;
@@ -588,6 +594,21 @@ export async function createMobileCodeFromPrompt(input: {
     throw new MobileInboxFailure("unavailable", "The Code task could not be reconciled.");
   }
   const retry = { threadId: String(thread.id), deliveryTarget, operationId, sessionId };
+  if (input.coordinator === true && thread.coordinator !== true) {
+    try {
+      const promoted = await executeCodeCommand(input.transport, {
+        kind: "set-code-thread-coordinator",
+        threadId: thread.id,
+        expectedVersion: thread.version,
+        coordinator: true,
+      });
+      if (promoted.kind === "thread-updated") {
+        thread = promoted.thread;
+      }
+    } catch (cause) {
+      throw codeCreationFailure(cause, retry);
+    }
+  }
   input.onCreated?.(codeRow(input.transport.hostId, thread));
   if (input.retry !== undefined) {
     const reconciled = await findCodeOperationResultForRetry({

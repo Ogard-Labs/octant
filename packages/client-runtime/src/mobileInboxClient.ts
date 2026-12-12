@@ -112,6 +112,10 @@ export interface MobileInboxRow {
   /** Put away (completed) at this time; absent while the thread is on the active list. */
   readonly completedAt?: string;
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
+  /** True when the host marks this Code or Work thread as a coordinator (or legacy planner). */
+  readonly coordinator?: true;
+  /** The coordinator thread that started this worker thread, when it is a worker. */
+  readonly coordinatorThreadId?: string;
 }
 
 function restFields(thread: {
@@ -228,7 +232,12 @@ function chatRow(
   };
 }
 
-function workRow(hostId: string, thread: WorkThread, live?: MobileThreadLiveState): MobileInboxRow {
+function workRow(
+  hostId: string,
+  thread: WorkThread,
+  live?: MobileThreadLiveState,
+  coordinator?: boolean,
+): MobileInboxRow {
   return {
     hostId,
     mode: "work",
@@ -240,6 +249,10 @@ function workRow(hostId: string, thread: WorkThread, live?: MobileThreadLiveStat
     projectId: String(thread.projectId),
     ...restFields(thread),
     ...(live === undefined ? {} : { live }),
+    ...(coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -249,6 +262,7 @@ function codeRow(
   reviewState?: MobileCodeReviewState,
   live?: MobileThreadLiveState,
   lastSequence?: number,
+  planner?: boolean,
 ): MobileInboxRow {
   return {
     hostId,
@@ -264,6 +278,10 @@ function codeRow(
     ...(reviewState === undefined ? {} : { reviewState }),
     ...(live === undefined ? {} : { live }),
     ...(lastSequence === undefined ? {} : { lastSequence }),
+    ...(thread.coordinator === true || planner === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
   };
 }
 
@@ -272,6 +290,8 @@ interface MobileInboxBootstrapRows {
   readonly chatThreads: ReadonlyArray<ChatThread>;
   readonly workThreads: ReadonlyArray<WorkThread>;
   readonly codeThreads: ReadonlyArray<CodeThread>;
+  readonly workCoordinatorThreadIds?: ReadonlySet<string>;
+  readonly codePlannerThreadIds?: ReadonlySet<string>;
   readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
   readonly codeRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
   readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
@@ -297,6 +317,8 @@ export function normalizeMobileInbox(input: {
   readonly chatThreads: ReadonlyArray<ChatThread>;
   readonly workThreads: ReadonlyArray<WorkThread>;
   readonly codeThreads: ReadonlyArray<CodeThread>;
+  readonly workCoordinatorThreadIds?: ReadonlySet<string>;
+  readonly codePlannerThreadIds?: ReadonlySet<string>;
   readonly codeReviewStates?: ReadonlyMap<string, MobileCodeReviewState>;
   readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
   readonly codeRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
@@ -322,6 +344,7 @@ export function normalizeMobileInbox(input: {
         input.hostId,
         thread,
         mobileThreadLiveState(reportFor(input.workRuntime, String(thread.id))),
+        input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
       ),
     ),
     ...input.codeThreads.map((thread) =>
@@ -331,6 +354,7 @@ export function normalizeMobileInbox(input: {
         input.codeReviewStates?.get(String(thread.id)),
         mobileThreadLiveState(reportFor(input.codeRuntime, String(thread.id))),
         input.codeActivity?.get(String(thread.id)),
+        input.codePlannerThreadIds?.has(String(thread.id)) === true,
       ),
     ),
   ]);
@@ -402,6 +426,8 @@ async function fetchMobileInboxBootstrapRows(
     chatThreads: chat?.threads ?? [],
     workThreads: work?.threads ?? [],
     codeThreads: code?.threads ?? [],
+    workCoordinatorThreadIds: new Set((work?.coordinatorThreadIds ?? []).map(String)),
+    codePlannerThreadIds: new Set((code?.plannerThreadIds ?? []).map(String)),
     workRuntime: work?.runtime ?? [],
     codeRuntime: code?.runtime ?? [],
     chatRuntime: chatNavigation.map((thread) => ({

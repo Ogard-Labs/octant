@@ -248,10 +248,30 @@ export const ThreadRow = memo(function ThreadRow(props: {
         },
         pullRequest: { flexDirection: "row", alignItems: "center", gap: 3 },
         pullRequestText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
+        roleBadge: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 3,
+          paddingHorizontal: space.xs,
+          paddingVertical: 1,
+          borderRadius: radii.xs,
+          backgroundColor: colors.control,
+        },
+        roleBadgeText: {
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+          fontWeight: "500",
+        },
       }),
     [colors, inset, large, mark, slim],
   );
   const title = formatScreenshotSafeLabel(row.title);
+  const roleLabel =
+    row.coordinator === true
+      ? "Coordinator"
+      : row.coordinatorThreadId !== undefined
+        ? "Worker"
+        : undefined;
   const place = `${hostLabel(row.hostId)} · ${threadModeLabel(row.mode)}`;
   const sidebarPlace =
     project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
@@ -342,6 +362,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
               row.unread === true ? MOBILE_COPY.unread : "",
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
+              roleLabel ?? "",
               place,
               branch === undefined ? "" : `Branch ${branch}`,
               pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
@@ -438,6 +459,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
                         {named && !large ? "· " : ""}
                         {inset ? sidebarPlace : place}
                       </Text>
+                    )}
+                    {roleLabel === undefined || slim ? null : (
+                      <View
+                        style={styles.roleBadge}
+                        testID={`mobile-thread-row-role-${row.mode}-${row.threadId}`}
+                      >
+                        <Text style={styles.roleBadgeText}>{roleLabel}</Text>
+                      </View>
                     )}
                   </View>
                   {pullRequestChipView}
