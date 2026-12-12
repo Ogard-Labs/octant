@@ -404,6 +404,7 @@ export function NewThreadProvider(props: {
       : modelLabel;
   const setEffectiveModelOptionValue = useCallback(
     (optionId: string, value: string | undefined) => {
+      setCodeRetry(undefined);
       if (linkedModel !== undefined) {
         setLinkedModelOptionValues((previous) => {
           const rest = Object.fromEntries(
@@ -1304,6 +1305,7 @@ export function NewThreadProvider(props: {
           onClearLinkedBranch: () => {
             if (creatingRef.current) return;
             setLinkedBranch(undefined);
+            setCodeRetry(undefined);
           },
         }
       : {}),

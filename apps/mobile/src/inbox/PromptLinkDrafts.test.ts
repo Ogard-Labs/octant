@@ -3,7 +3,7 @@ import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { MobileCodeCreationFailure, type MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
@@ -667,6 +667,109 @@ describe("prompt links in NewThreadContext", () => {
       page?.onSubmit();
       await Promise.resolve();
     });
+    expect(observedBaseBranch).toBe("main");
+  });
+
+  it("invalidates a saved Code retry when clearing a linked base branch after a failed start", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+    const seenRetries: Array<unknown> = [];
+    let observedBaseBranch: string | undefined;
+
+    createCodeMock
+      .mockImplementationOnce(async (input: { readonly retry?: unknown }) => {
+        seenRetries.push(input.retry);
+        throw new MobileCodeCreationFailure("unavailable", "Could not start Code.", {
+          clientRequestId: "req-1",
+          worktreeRoot: "/tmp/wt",
+          deliveryTarget: {
+            branchIntent: "feat/check",
+            remoteName: "origin",
+            proposedBaseRepository: "Ogard-Labs/alpha",
+            proposedBaseBranch: "release/v4",
+            outcomeKind: "local-implementation",
+            confirmedAt: "2026-12-12T12:00:00.000Z",
+          },
+        } as never);
+      })
+      .mockImplementationOnce(
+        async (input: {
+          readonly retry?: unknown;
+          readonly confirmDeliveryTarget: (proposal: {
+            readonly branchIntent: string;
+            readonly remoteName: string;
+            readonly proposedBaseRepository: string;
+            readonly proposedBaseBranch: string;
+            readonly suggestedOutcomeKind: "local-implementation";
+          }) => Promise<{ readonly proposedBaseBranch: string } | undefined>;
+        }) => {
+          seenRetries.push(input.retry);
+          const confirmed = await input.confirmDeliveryTarget({
+            branchIntent: "feat/check",
+            remoteName: "origin",
+            proposedBaseRepository: "Ogard-Labs/alpha",
+            proposedBaseBranch: "main",
+            suggestedOutcomeKind: "local-implementation",
+          });
+          observedBaseBranch = confirmed?.proposedBaseBranch;
+          return {
+            hostId,
+            threadId: "40000000-0000-4000-8000-000000000004",
+            mode: "code" as const,
+            title: "Code thread",
+            updatedAt: "2026-12-12T12:00:00.000Z",
+          };
+        },
+      );
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Start on release v4",
+        removedHiddenChars: 0,
+        projectId: projectAId,
+        branch: "release/v4",
+      });
+    });
+    expect(page?.linkedBranch).toBe("release/v4");
+
+    // First submission fails and stores a retry carrying release/v4.
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(page?.error).toBe("Could not start Code.");
+
+    // Clearing the linked branch must drop the stale retry so the next submit re-confirms main.
+    await act(async () => {
+      page?.onClearLinkedBranch?.();
+    });
+    expect(page?.linkedBranch).toBeUndefined();
+
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(seenRetries).toEqual([undefined, undefined]);
     expect(observedBaseBranch).toBe("main");
   });
 

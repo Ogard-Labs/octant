@@ -2293,6 +2293,18 @@ describe("remote route policy", () => {
     );
     expect(await relayedAuthenticated.text()).toContain("OK");
     expect(authenticatedProduct).toHaveBeenCalledOnce();
+
+    // Browser navigations or frame loads (`document`, `iframe`) are refused before auth strips headers.
+    for (const forbiddenDest of ["document", "iframe", "script"] as const) {
+      const refusedDest = await fixture.route(
+        request(`/api/canvas/design-page-document?ticket=${ticket}`, {
+          headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": forbiddenDest },
+        }),
+        relayedFacts,
+      );
+      expect(refusedDest.status).toBe(403);
+    }
+    expect(authenticatedProduct).toHaveBeenCalledOnce();
     expect(
       classifyProductAction(
         request(`/api/canvas/design-page-document?ticket=${ticket}`, { method: "GET" }),

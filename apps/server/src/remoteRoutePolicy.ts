@@ -2155,12 +2155,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // Authenticated retrieval of a single-use ticketed Canvas design page HTML
   // document for native mobile companions, including over the hub device relay
-  // (where pre-auth routes remain strictly limited to handshake paths).
+  // (where pre-auth routes remain strictly limited to handshake paths). Only
+  // fetch requests (absent or `Sec-Fetch-Dest: empty`) may reach it so browser
+  // document/iframe navigations are refused before auth strips `sec-fetch-*`.
   {
     kind: "exact" as const,
     path: "/api/canvas/design-page-document",
     methods: ["GET"] as const,
     allowQuery: true as const,
+    allowedFetchDestinations: ["empty"] as const,
     responsePolicy: CANVAS_DESIGN_PAGE_POLICY,
   },
   ...[
@@ -2210,6 +2213,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     ...("acceptsAnyAttachmentType" in match
       ? { acceptsAnyAttachmentType: match.acceptsAnyAttachmentType }
       : {}),
+    ...("allowedFetchDestinations" in match
+      ? { allowedFetchDestinations: match.allowedFetchDestinations }
+      : {}),
     ...("responsePolicy" in match ? { responsePolicy: match.responsePolicy } : {}),
     // An exact route takes a query only when it says so: one naming a Project
     // there, or one that declares `allowQuery` because its own handler reads
@@ -2249,6 +2255,12 @@ export interface RemoteRouteDefinition {
   readonly allowQuery?: boolean;
   readonly maxBodyBytes?: number;
   readonly maxResponseBytes?: number;
+  /**
+   * When set, any request that carries a `Sec-Fetch-Dest` header must match one
+   * of these values before reaching the route (checked before authentication
+   * strips `sec-fetch-*` headers).
+   */
+  readonly allowedFetchDestinations?: readonly string[];
   /** The Content-Security-Policy this route's responses carry instead of the default. */
   readonly responsePolicy?: string;
   /**
@@ -2783,6 +2795,14 @@ function inspectRequest(
   const route = routes.find((candidate) => matches(candidate.match, url.pathname));
   if (route === undefined || !routeAllowsQuery(route, url)) return reject(404, facts);
   if (!route.methods.includes(method as RemoteHttpMethod)) return reject(405, facts);
+  const fetchDest = normalizedHeader(request.headers, "sec-fetch-dest");
+  if (
+    route.allowedFetchDestinations !== undefined &&
+    fetchDest !== undefined &&
+    !route.allowedFetchDestinations.includes(fetchDest)
+  ) {
+    return reject(403, facts);
+  }
   const bodyLimit =
     route.maxBodyBytes !== undefined &&
     (!clampBodyToDefault ||
