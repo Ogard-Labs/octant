@@ -773,22 +773,13 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding-inline: var(--oct-nav-inset) var(--oct-space-1);
+  padding-inline-start: var(--oct-nav-inset);
 }
 
 .project-nav__quiet-head > .sidebar-section {
   padding: 0;
-}
-
-.project-nav__quiet-head-actions {
-  opacity: 0.68;
-}
-
-.project-nav__quiet-head:hover .project-nav__quiet-head-actions,
-.project-nav__quiet-head:focus-within .project-nav__quiet-head-actions,
-.project-nav__quiet-head-actions:has([aria-expanded="true"]),
-.project-nav__quiet-head-actions:has([data-popup-open]) {
-  opacity: 1;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-section-head);
 }
 
 .project-nav__quiet-head .code-project-views__filter {

@@ -138,7 +138,9 @@ picker. Switching between the two keeps unsent content in Drafts.
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 3. **The mode's suggestions**, one row of plain chips centred under the box:
    Code's four prompts and Chat's starter ideas; Work has none. A chip fills
-   the composer with its prompt and does nothing more. Once the person types,
+   the composer with its prompt and does nothing more. Each uses reading ink
+   over a quiet wash of the page colour so the artwork stays out of the label.
+   Once the person types,
    Code's chips go out of sight and out of reach and keep their room, and
    Chat's ideas keep their row whether or not Chat has threads, so the row
    never comes or goes. Cards with a glyph and a line each stood here before:
@@ -630,8 +632,9 @@ range begins, and a draft created earlier than that and published inside the
 range is not counted. A count reads partial only when a repository could not
 be read or a range holds more than 200 matches per repository, and it says so
 when its read is partial, stale or unavailable. A signed-out account is the
-Octant fallback with its own line ("GitHub is not connected — showing what
-Octant recorded."); a connected account whose read reached nothing (GitHub
+Octant fallback. Its line reads "Octant only" with the full explanation
+"GitHub is not connected — showing what Octant recorded." on hover and for
+screen readers. A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which
 sat beside that account's own issues and pull requests (maintainer report,

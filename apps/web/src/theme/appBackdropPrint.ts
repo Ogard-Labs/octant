@@ -60,15 +60,6 @@ const WAVE_SECONDS = 1.9;
 const MAX_RATIO = 2;
 /** Behind the sidebar a scene keeps a third of its strength. */
 const CALM_FLOOR = 1 / 3;
-/**
- * Ridges is the bold scene, so it runs at full strength outside the text: its
- * own sky is empty behind the heading and subtitle, and the column is calmed
- * only where the composer and its chips sit, in the foot of the window, to a
- * fifth. At half its crests still ran through the chips, the usage meter and
- * the notice that sit on the ground with no fill of their own.
- */
-const RIDGES_CALM_FLOOR = 0.2;
-const RIDGES_COMPOSER_ZONE = { from: 0.72, to: 0.8 } as const;
 
 function smoothstep(low: number, high: number, value: number): number {
   const x = Math.min(1, Math.max(0, (value - low) / (high - low)));
@@ -345,6 +336,7 @@ export function runMovingPrint(
   let page: { readonly ink: number; readonly accent: number } = DARK_PAGE;
   const sample: SceneSample = { ink: 0, glow: 0 };
   const toned: Toned = { accent: false, alpha: 0 };
+  const ridges = source.scene === "ridges";
 
   // The ink and accent only move when the theme rewrites the root element,
   // which the observer below reports, so they are read then, not per frame.
@@ -353,14 +345,13 @@ export function runMovingPrint(
     const nextInk = parseColor(style.color) ?? [128, 128, 128];
     const nextAccent = parseColor(style.getPropertyValue("--octant-accent").trim()) ?? nextInk;
     const dark = isDarkPage(nextInk);
-    const nextPage =
-      source.scene === "ridges"
-        ? dark
-          ? RIDGES_DARK_PAGE
-          : RIDGES_LIGHT_PAGE
-        : dark
-          ? DARK_PAGE
-          : LIGHT_PAGE;
+    const nextPage = ridges
+      ? dark
+        ? RIDGES_DARK_PAGE
+        : RIDGES_LIGHT_PAGE
+      : dark
+        ? DARK_PAGE
+        : LIGHT_PAGE;
     const changed =
       nextInk[0] !== ink[0] ||
       nextInk[1] !== ink[1] ||
@@ -423,21 +414,14 @@ export function runMovingPrint(
         : createScene(source.scene, columns, sceneRows, source.seed, lead);
     // A scene is calmed behind the start screen's content column, across its
     // full height; a colour picture keeps every cell.
-    shares = new Float32Array(columns * rows);
-    const floor = source.scene === "ridges" ? RIDGES_CALM_FLOOR : columnFloor(isDarkPage(ink));
+    shares = new Float32Array(columns);
+    const floor = columnFloor(isDarkPage(ink));
     const calmed = scene !== undefined || twoTone !== undefined;
     for (let column = 0; column < columns; column += 1) {
       const x = (column + 0.5) * cell;
       const content = calmed ? columnShare(x, contentColumn, floor) : 1;
       const sidebar = calmed ? columnShare(x, sidebarColumn, CALM_FLOOR) : 1;
-      for (let row = 0; row < rows; row += 1) {
-        // Ridges keeps the content column's calm for the foot of the window only.
-        const zone =
-          source.scene === "ridges"
-            ? smoothstep(RIDGES_COMPOSER_ZONE.from, RIDGES_COMPOSER_ZONE.to, row / sceneRows)
-            : 1;
-        shares[row * columns + column] = Math.min(1 - (1 - content) * zone, sidebar);
-      }
+      shares[column] = Math.min(content, sidebar);
     }
   };
 
@@ -471,7 +455,7 @@ export function runMovingPrint(
         if (scene !== undefined || twoTone !== undefined) {
           const sourceColumn = Math.min(columns - 1, Math.max(0, Math.round(column - wave.dx)));
           const sourceRow = Math.min(rows - 1, Math.max(0, Math.round(row - wave.dy)));
-          const calm = shares[row * columns + column] ?? 1;
+          const calm = shares[column] ?? 1;
           if (scene !== undefined) {
             if (sourceRow < sceneRows) scene.read(sourceColumn, sourceRow, sample);
             else {
@@ -490,11 +474,12 @@ export function runMovingPrint(
             sample.ink = (darkPage ? brightness : 1 - brightness) ** 1.6 * (darkPage ? 0.8 : 0.45);
             sample.glow = twoTone.glow[index] ?? 0;
           }
-          // The wave's light goes through the same print as the scene, so the
-          // ring stays in cells rather than a soft blur.
+          // Limit the printed crests under the controls. Dimming before
+          // dithering still lets individual cells reach full ink at two shades.
+          const density = ridges ? 1 : calm;
           toneCell(
-            sample.ink * calm,
-            Math.max(sample.glow * calm, wave.glow * GLOW),
+            sample.ink * density,
+            Math.max(sample.glow * density, wave.glow * GLOW),
             levels,
             dithered,
             column,
@@ -506,7 +491,7 @@ export function runMovingPrint(
           out[at] = color[0];
           out[at + 1] = color[1];
           out[at + 2] = color[2];
-          out[at + 3] = Math.round(255 * toned.alpha);
+          out[at + 3] = Math.round(255 * toned.alpha * (ridges ? calm : 1));
           continue;
         }
         const sourceColumn = Math.min(

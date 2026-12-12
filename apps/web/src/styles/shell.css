@@ -1125,7 +1125,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar__new-thread--row > svg {
   flex: none;
-  color: var(--oct-meta);
+  color: var(--oct-fg-2);
 }
 
 .sidebar__new-thread--row:hover,
@@ -1183,8 +1183,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar__new-thread-options {
   display: inline-flex;
   flex: none;
-  width: 32px;
-  min-width: 32px;
+  /* Share the trailing axis of Search and Add project. */
+  width: calc(2 * var(--oct-nav-inset) + var(--oct-icon-md));
   height: 100%;
   min-height: 0;
   align-items: center;
@@ -1193,14 +1193,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border: 0;
   border-radius: 0 var(--oct-radius-sm) var(--oct-radius-sm) 0;
   background: transparent;
-  color: var(--oct-meta);
-  opacity: 0.72;
+  color: var(--oct-fg-2);
 }
 
 .sidebar__new-thread-split:hover .sidebar__new-thread-options,
 .sidebar__new-thread-split:focus-within .sidebar__new-thread-options,
 .sidebar__new-thread-options[aria-expanded="true"] {
-  opacity: 1;
   color: var(--oct-fg);
 }
 
@@ -1250,6 +1248,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar__head-scope-slot > .project-nav__toolbar {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.sidebar__head-scope-slot > .project-nav__toolbar:not(.project-nav__quiet-head) {
   padding-inline-end: 0;
 }
 
@@ -1422,7 +1423,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* Every control in the toolbar row is a 28px hit area on the 4px grid, with
    4px between neighbours, so the filter and the view switches read as one set. */
-.project-nav__toolbar button {
+.project-nav__toolbar:not(.project-nav__quiet-head) button {
   min-height: 28px;
 }
 

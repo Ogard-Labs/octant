@@ -186,13 +186,19 @@ describe("This week on Home", () => {
   });
 
   it("labels the source honestly when GitHub is not connected", async () => {
-    const source = reads(() => view({ fallback: "no-github-connection", source: "octant" }));
+    const source = reads((query) =>
+      query.kind === "read" && query.card === "runs"
+        ? view({ source: "octant" })
+        : view({ fallback: "no-github-connection", source: "octant" }),
+    );
     render(<Harness read={source.read} />);
     const card = await figure("Pull requests merged");
     expect(card).toHaveAttribute("title", "Pull requests merged · Recorded by Octant");
-    expect(
-      within(card).getByText("GitHub is not connected — showing what Octant recorded."),
-    ).toBeInTheDocument();
+    const explanation = "GitHub is not connected — showing what Octant recorded.";
+    expect(within(card).getByText("Octant only")).toBeVisible();
+    expect(within(card).getByTitle(explanation)).toBeInTheDocument();
+    expect(within(card).getByText(explanation)).toBeInTheDocument();
+    expect(within(await figure("Successful runs")).queryByText("Octant only")).toBeNull();
   });
 
   it("does not call a connected account's unread activity not connected", async () => {

@@ -408,6 +408,11 @@ function HomeCount(props: { readonly count: HomeCountFact }) {
       <span className="oct-meta home-figure__note" title={count.note}>
         {count.note === undefined ? (
           <span aria-hidden="true" className="skeleton home-figure__bar-note" />
+        ) : count.shortNote !== undefined ? (
+          <>
+            <span aria-hidden="true">{count.shortNote}</span>
+            <span className="sr-only">{count.note}</span>
+          </>
         ) : (
           count.note
         )}

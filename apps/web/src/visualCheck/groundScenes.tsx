@@ -200,6 +200,12 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "start",
   },
   {
+    id: "ground-pixels-start",
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
     id: "ground-pixels-ridges-pixelate-everywhere",
     background: { kind: "pixels", scene: "ridges", effect: "pixelate", ...everywhere },
     glass: "off",
