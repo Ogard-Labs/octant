@@ -1,0 +1,450 @@
+/* ── Opt-in sidebar thread folders ──────────────────────────────────────────
+   Loaded lazily only when Settings › Sidebar › Thread folders is turned on.
+   Uses existing semantic palette and spacing tokens; zero backdrop-filter,
+   zero hardcoded colour literals. */
+
+.thread-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.thread-folders__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.thread-folders__toolbar-label {
+  font-size: var(--oct-text-xs);
+  font-weight: 500;
+  color: var(--oct-meta);
+}
+
+.thread-folders__toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.thread-folders__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px;
+  padding: 12px;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.thread-folders__empty-title {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  font-weight: 600;
+  color: var(--oct-fg);
+}
+
+.thread-folders__empty-copy {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.thread-folders__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.thread-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--oct-radius-sm);
+  transition: background-color var(--oct-motion-fast);
+}
+
+.thread-folder[data-drop-lit="true"],
+.thread-folder[data-drag-over="true"] {
+  background: color-mix(in oklab, var(--oct-accent) 12%, transparent);
+  outline: 1px solid color-mix(in oklab, var(--oct-accent) 45%, transparent);
+}
+
+.thread-folder__header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: var(--oct-radius-sm);
+}
+
+.thread-folder__header:hover {
+  background: var(--oct-fill-1);
+}
+
+.thread-folder__trigger {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: 500;
+  text-align: left;
+}
+
+.thread-folder__chevron {
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+  transition: transform var(--oct-motion-fast);
+}
+
+.thread-folder[data-folder-state="open"] .thread-folder__chevron {
+  transform: rotate(90deg);
+}
+
+.thread-folder__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-folder__indicators {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.thread-folder__count {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.thread-folder__pin-icon {
+  color: var(--oct-meta);
+}
+
+.thread-folder__menu-trigger {
+  flex: 0 0 auto;
+  opacity: 0;
+  transition: opacity var(--oct-motion-fast);
+}
+
+.thread-folder__header:hover .thread-folder__menu-trigger,
+.thread-folder__header:focus-within .thread-folder__menu-trigger,
+.thread-folder__menu-trigger[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.thread-folder__rows {
+  padding-left: 8px;
+}
+
+/* ── Folder semantic colour tokens ─────────────────────────────────────── */
+
+.thread-folder-mark {
+  --folder-hue: var(--oct-meta);
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.thread-folder-mark[data-folder-colour="red"] {
+  --folder-hue: var(--octant-palette-red, currentColor);
+}
+.thread-folder-mark[data-folder-colour="orange"] {
+  --folder-hue: var(--octant-palette-orange, currentColor);
+}
+.thread-folder-mark[data-folder-colour="yellow"] {
+  --folder-hue: var(--octant-palette-yellow, currentColor);
+}
+.thread-folder-mark[data-folder-colour="green"] {
+  --folder-hue: var(--octant-palette-green, currentColor);
+}
+.thread-folder-mark[data-folder-colour="teal"] {
+  --folder-hue: var(--octant-palette-teal, currentColor);
+}
+.thread-folder-mark[data-folder-colour="blue"] {
+  --folder-hue: var(--octant-palette-blue, currentColor);
+}
+.thread-folder-mark[data-folder-colour="purple"] {
+  --folder-hue: var(--octant-palette-purple, currentColor);
+}
+.thread-folder-mark[data-folder-colour="pink"] {
+  --folder-hue: var(--octant-palette-pink, currentColor);
+}
+
+:root[data-octant-style="colour"] .thread-folder-mark:not([data-folder-colour="neutral"]) {
+  background: color-mix(in oklab, var(--folder-hue) 18%, transparent);
+  color: var(--folder-hue);
+}
+
+:root[data-octant-style="mono"] .thread-folder-mark {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
+}
+
+/* ── Customize, Rule, and Related dialogs (near-solid, no backdrop-filter) ── */
+
+.thread-folder-dialog {
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: var(--octant-floating);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-lg);
+}
+
+.thread-folder-dialog__header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.thread-folder-dialog__title {
+  margin: 0;
+  font-size: var(--oct-text-base);
+  font-weight: 600;
+  color: var(--oct-fg);
+}
+
+.thread-folder-dialog__description {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.thread-folder-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.thread-folder-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.thread-folder-dialog__label {
+  font-size: var(--oct-text-xs);
+  font-weight: 500;
+  color: var(--oct-meta);
+}
+
+.thread-folder-dialog__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.thread-folder-swatch {
+  --swatch-hue: var(--oct-meta);
+  width: 24px;
+  height: 24px;
+  border-radius: var(--oct-radius-sm);
+  border: 2px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--oct-fill-2);
+}
+
+.thread-folder-swatch[data-folder-colour="red"] {
+  --swatch-hue: var(--octant-palette-red, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="orange"] {
+  --swatch-hue: var(--octant-palette-orange, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="yellow"] {
+  --swatch-hue: var(--octant-palette-yellow, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="green"] {
+  --swatch-hue: var(--octant-palette-green, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="teal"] {
+  --swatch-hue: var(--octant-palette-teal, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="blue"] {
+  --swatch-hue: var(--octant-palette-blue, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="purple"] {
+  --swatch-hue: var(--octant-palette-purple, currentColor);
+  background: var(--swatch-hue);
+}
+.thread-folder-swatch[data-folder-colour="pink"] {
+  --swatch-hue: var(--octant-palette-pink, currentColor);
+  background: var(--swatch-hue);
+}
+
+.thread-folder-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--oct-fg);
+  outline-offset: 2px;
+}
+
+.thread-folder-dialog__icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.thread-folder-icon-choice {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+}
+
+.thread-folder-icon-choice[aria-pressed="true"] {
+  background: var(--oct-fill-2);
+  outline: 1px solid var(--octant-border-strong);
+}
+
+.thread-folder-dialog__checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-sm);
+}
+
+.thread-folder-dialog__check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+}
+
+.thread-folder-dialog__check-meta {
+  color: var(--oct-meta);
+}
+
+.thread-folder-dialog__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface-warm);
+}
+
+.thread-folder-dialog__preview-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+}
+
+.thread-folder-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.thread-folder-dialog__footer-spacer {
+  flex: 1 1 auto;
+}
+
+/* ── Organize into folders proposal card ───────────────────────────────── */
+
+.thread-folder-proposal {
+  margin: 8px;
+}
+
+.thread-folder-proposal__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.thread-folder-proposal__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface-warm);
+}
+
+.thread-folder-proposal__group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.thread-folder-proposal__group-name {
+  flex: 1 1 auto;
+  font-size: var(--oct-text-sm);
+  font-weight: 500;
+  color: var(--oct-fg);
+}
+
+.thread-folder-proposal__rationale {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.thread-folder-proposal__threads {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.thread-folder-proposal__thread-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+}
+
+.thread-folder-proposal__thread-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-folder-proposal__move-select {
+  flex: 0 0 auto;
+  max-width: 140px;
+}

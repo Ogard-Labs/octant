@@ -3117,6 +3117,38 @@ describe("SettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Reset active mode layout" }));
     expect(onResetLayout).toHaveBeenCalledOnce();
   });
+
+  it("shows Thread folders as Experimental and off by default under Settings › Sidebar, revealing sub-settings only when turned on", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    const { rerender } = renderSettings({ onSettingsChange });
+    navigateTo("Sidebar");
+
+    const mainSwitch = screen.getByRole("switch", { name: "Thread folders" });
+    expect(mainSwitch).not.toBeChecked();
+    expect(screen.getByText("Experimental")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Let agents propose folders" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Auto-file new threads" })).toBeNull();
+
+    await user.click(mainSwitch);
+    expect(onSettingsChange).toHaveBeenCalledWith({ threadFoldersEnabled: true });
+
+    rerender(
+      <SettingsView
+        {...defaultProps()}
+        onSettingsChange={onSettingsChange}
+        settings={{ ...defaultShellSettings(), threadFoldersEnabled: true }}
+      />,
+    );
+
+    const agentProposalsSwitch = screen.getByRole("switch", { name: "Let agents propose folders" });
+    const autoFileSwitch = screen.getByRole("switch", { name: "Auto-file new threads" });
+    expect(agentProposalsSwitch).toBeChecked();
+    expect(autoFileSwitch).not.toBeChecked();
+
+    await user.click(autoFileSwitch);
+    expect(onSettingsChange).toHaveBeenCalledWith({ threadFoldersAutoFileEnabled: true });
+  });
 });
 
 describe("every Settings row at rest", () => {

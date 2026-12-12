@@ -569,6 +569,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "thread provider icon avatar logo sidebar compact visibility",
         },
         {
+          id: settingId("thread-folders"),
+          label: "Thread folders",
+          scope: "app",
+          keywords: "thread folders experimental sidebar organize group manual rules agents opt-in",
+        },
+        {
+          id: settingId("thread-folders-agent-proposals"),
+          label: "Let agents propose folders",
+          scope: "app",
+          keywords: "thread folders agents propose organize grouping approval card sidebar",
+        },
+        {
+          id: settingId("thread-folders-auto-file"),
+          label: "Auto-file new threads",
+          scope: "app",
+          keywords: "thread folders auto-file automatic rules sidebar new threads",
+        },
+        {
           id: settingId("sidebar-activity-rows"),
           label: "Activity & Status rows",
           scope: "app",
