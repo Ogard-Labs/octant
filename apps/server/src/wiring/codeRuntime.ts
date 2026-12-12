@@ -3677,6 +3677,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       clock: () => new Date().toISOString(),
     });
     const coordinatorService = new CoordinatorService({
+      linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       isProjectConversation: (thread) =>
         projectConversationId(persistence.journal, thread.projectId) === thread.id,
       messageWakeDefaults: () => {

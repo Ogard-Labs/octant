@@ -44,6 +44,7 @@ import {
   workerClockTime,
   workerModelHandles,
   workerRolesConfigured,
+  workAccessOfPosture,
   type CoordinatorDoneWhenEvaluation,
   type CoordinatorDoneWhenPullRequestFact,
   type CoordinatorDoneWhenScheduleState,
@@ -57,6 +58,11 @@ import {
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import type { EventEnvelope } from "@octant/contracts";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
+import {
+  LINKED_WORKER_GUIDANCE,
+  type LinkedWorkerPort,
+  type LinkedPlacement,
+} from "./linkedWorkers";
 import type { CoordinatorCounts } from "./coordinatorCountStore";
 import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
@@ -72,6 +78,7 @@ const MAX_REMEMBERED_STOPS = 512;
 const HOUR_MS = 60 * 60_000;
 
 interface CoordinatorStartCall {
+  readonly linked?: LinkedPlacement;
   readonly assignmentId?: string;
   readonly callerThreadId: string;
   readonly windowId: WindowId;
@@ -81,6 +88,7 @@ interface CoordinatorStartCall {
 
 /** What the coordinator service reads and does through the host. */
 export interface CoordinatorServicePorts {
+  readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
   readonly readAssignmentProposal?: (id: string) => CodePlannerWorkProposal | undefined;
   readonly isProjectConversation?: (thread: CodeThread) => boolean;
   readonly readThread: (threadId: string) => CodeThread | undefined;
@@ -410,6 +418,10 @@ export class CoordinatorService {
       input.profileAllowsStart &&
       this.#ports.readProject(caller.projectId)?.lifecycle === "active"
     ) {
+      const linked = this.#ports
+        .linkedWorkers?.()
+        ?.replay(input.callerThreadId, input.assignmentId);
+      if (linked !== undefined) return linked;
       const existing = this.#ports.readThread(input.assignmentId);
       if (existing?.coordinatorThreadId === caller.id && existing.projectId === caller.projectId) {
         return {
@@ -466,7 +478,8 @@ export class CoordinatorService {
         overrides: settings?.coordinatorStartingByProject,
         projectId: caller === undefined ? "" : String(caller.projectId),
       }),
-      openWorkers: workers.length,
+      openWorkers:
+        workers.length + (this.#ports.linkedWorkers?.()?.openCount(input.callerThreadId) ?? 0),
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour,
       bounds: caller?.coordinatorBounds,
@@ -479,6 +492,68 @@ export class CoordinatorService {
     const project = this.#ports.readProject(caller.projectId);
     if (project?.type !== "code" || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Code Project is not active.");
+    }
+    if (input.linked !== undefined) {
+      const linked = input.linked;
+      const workersPort = this.#ports.linkedWorkers?.();
+      if (workersPort === undefined)
+        return refusedAnswer("unavailable", "Linked workers are unavailable.");
+      if (
+        call.providerInstanceId !== undefined ||
+        call.modelId !== undefined ||
+        call.task !== undefined ||
+        call.size !== undefined ||
+        call.role !== undefined ||
+        call.model !== undefined ||
+        call.retries !== undefined ||
+        call.reviews !== undefined ||
+        call.why !== undefined ||
+        call.needsImages === true ||
+        call.risk !== undefined
+      )
+        return refusedAnswer(
+          "policy",
+          "A linked worker runs on the other computer's default model. Omit local worker and model options.",
+        );
+      const ask =
+        decision.status === "propose" || this.#ports.isStrict?.(input.callerThreadId) !== false;
+      this.#ports.counts.recordStart(input.callerThreadId, now);
+      return workersPort.start({
+        callerThreadId: input.callerThreadId,
+        assignmentId: input.assignmentId ?? this.#ports.uuid(),
+        linked: {
+          ...linked,
+          current: () => {
+            const current = this.#ports.readThread(input.callerThreadId);
+            const live = this.#ports.readSettings();
+            return (
+              linked.current() &&
+              current !== undefined &&
+              this.#readsAsCoordinator(current) &&
+              current.executionPolicy === caller.executionPolicy &&
+              current.coordinatorWorkerLevel === caller.coordinatorWorkerLevel &&
+              (decision.level !== "full-access" ||
+                current.coordinatorWorkerLevel !== undefined ||
+                this.#ports.isStrict?.(input.callerThreadId) === false ||
+                !this.#ports.isMarked(input.callerThreadId)) &&
+              this.#ports.readProject(current.projectId)?.lifecycle === "active" &&
+              (ask ||
+                (!this.#isPlanner(current) &&
+                  this.#ports.isStrict?.(input.callerThreadId) === false &&
+                  coordinatorStartingFor({
+                    settings: live?.coordinatorStarting,
+                    overrides: live?.coordinatorStartingByProject,
+                    projectId: String(current.projectId),
+                  }) === "start-without-asking"))
+            );
+          },
+        },
+        mode: "code",
+        title: call.title,
+        prompt: call.prompt,
+        level: workAccessOfPosture(decision.level),
+        ask,
+      });
     }
     const roles = this.#ports.readRoles?.(caller.projectId);
     let resolved: ResolvedWorkerModel;
@@ -864,6 +939,7 @@ export class CoordinatorService {
       const state = this.#workerState(worker);
       return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
     });
+    const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
     const changes = [...(notices?.entries() ?? [])].map(([key, notice]) =>
@@ -887,10 +963,14 @@ export class CoordinatorService {
       ...(this.#isPlanner(coordinator)
         ? ["You are this Project's planner: every start becomes a proposal a person approves."]
         : []),
+      LINKED_WORKER_GUIDANCE,
       workers.length === 0
-        ? "You have no workers yet."
+        ? linked.length === 0
+          ? "You have no workers yet."
+          : "You have no local workers."
         : `Your workers (reference: state)${workers.length > rows.length ? `, newest ${String(rows.length)} of ${String(workers.length)}` : ""}:`,
       ...rows,
+      ...linked,
       ...(changes.length === 0 ? [] : ["Changes since your last turn:", ...changes]),
       ...(unmetDoneWhen === undefined || unmetDoneWhen.length === 0
         ? []
@@ -1057,6 +1137,16 @@ export class CoordinatorService {
         this.#notices.set(String(coordinator.id), pending);
         const hop = this.#hopFrom(key);
         if (noticed === undefined || hop < noticed.hop) noticed = { worker: key, hop };
+      }
+      const linked = this.#idle(coordinator)
+        ? await this.#ports.linkedWorkers?.()?.refresh(String(coordinator.id))
+        : undefined;
+      if (
+        linked !== undefined &&
+        noticed === undefined &&
+        this.isCoordinator(String(coordinator.id))
+      ) {
+        noticed = { worker: linked.threadId, hop: this.#hopFrom(String(coordinator.id)) };
       }
       if (noticed !== undefined) {
         this.#noticeHops.set(String(coordinator.id), noticed.hop);

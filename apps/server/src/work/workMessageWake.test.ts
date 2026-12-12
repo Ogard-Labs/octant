@@ -102,6 +102,20 @@ describe("a message waking a Work thread", () => {
     expect(h.started).toEqual([]);
   });
 
+  it("counts linked worker notices in the coordinator's rounds even when their ids change", async () => {
+    const h = harness();
+    h.threads.set(B, idle());
+    for (let round = 0; round < 11; round += 1) {
+      await h.wake.wakeForWorkerNotice({
+        coordinatorThreadId: B,
+        workerThreadId: String(round),
+        state: "idle",
+        linked: true,
+      });
+    }
+    expect(h.started).toHaveLength(10);
+  });
+
   it("stops two Work threads waking each other after ten rounds, until a person runs a turn", async () => {
     const h = harness();
     h.threads.set(A, idle());

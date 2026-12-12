@@ -97,12 +97,14 @@ export class WorkMessageWake {
   async wakeForWorkerNotice(input: {
     readonly coordinatorThreadId: string;
     readonly workerThreadId: string;
+    readonly linked?: true;
     readonly state: CoordinatorWorkerState;
   }): Promise<void> {
     const recipient = this.#ports.readThread(input.coordinatorThreadId);
     if (recipient === undefined) return;
     const now = this.#ports.now();
-    const hop = this.#hopFrom(input.workerThreadId);
+    // The last turn in a linked exchange that this host can verify is its coordinator's.
+    const hop = this.#hopFrom(input.linked ? input.coordinatorThreadId : input.workerThreadId);
     const decision = decideMessageWake({
       recipient: {
         messageWake: recipient.messageWake,

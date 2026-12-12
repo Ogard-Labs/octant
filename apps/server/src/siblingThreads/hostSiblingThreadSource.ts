@@ -35,6 +35,7 @@ import type {
   PeerThreadsOpenRow,
   PeerThreadsStateSummary,
 } from "../hub/peerThreadsService";
+import type { LinkedWorkerPort } from "../coordinator/linkedWorkers";
 import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -76,6 +77,7 @@ export interface HostSiblingThreadsSlot {
 
 /** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
+  readonly linkedWorkers?: LinkedWorkerPort;
   readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
   /**
    * Asks the person to move the calling thread to another of their
