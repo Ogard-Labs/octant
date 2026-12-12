@@ -748,15 +748,15 @@ describe("the side panel's stylesheet", () => {
     expect(selected).not.toMatch(/box-shadow/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    // The side panel's tabs are the pane tabs' recipe, which they share by
-    // selector rather than restate: 28px, 196px shared down to 112px, a faint
-    // wash at rest, a brighter one with a hairline edge in front.
+    // Both rows leave room for the kind icon, title and close. The side
+    // panel keeps its taller hit area and its own narrow layout.
     const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
-    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+216px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toContain("max-width: 216px;");
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
-    expect(sidePanelTab).toContain("max-width: 216px;");
+    expect(sidePanelTab).toContain("width: 216px;");
     expect(sidePanelTab).toContain("height: 32px;");
     expect(
       ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab > .content-tab__close"),

@@ -789,6 +789,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-height: 0;
   padding: 0;
   border: 0;
+  color: var(--oct-fg-2);
 }
 
 .project-nav__quiet-head .code-project-views__filter-dot {
