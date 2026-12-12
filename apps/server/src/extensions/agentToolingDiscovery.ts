@@ -20,6 +20,9 @@ const SECRET_NAME = /(token|secret|key|password|passwd|authorization|credential|
 const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 /** `{env:NAME}`, the form OpenCode and Kilo expand in environment and headers. */
 const OPENCODE_ENV = /\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g;
+/** Both placeholder forms in one pass, so an expanded value is never re-expanded. */
+const PLACEHOLDER =
+  /\{env:([A-Za-z_][A-Za-z0-9_]*)\}|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 /** A configuration larger than this is left unread rather than parsed. */
 const MAX_CONFIG_BYTES = 256 * 1024;
 
@@ -401,9 +404,14 @@ export class AgentToolingDiscovery {
       needsValues.push(name);
       return whole;
     };
-    const withOpenCode = value.replace(OPENCODE_ENV, (whole, name: string) => take(whole, name));
-    const expanded = withOpenCode.replace(VARIABLE, (whole, name: string, fallback?: string) =>
-      take(whole, name, fallback),
+    const expanded = value.replace(
+      PLACEHOLDER,
+      (whole, openCodeName: string | undefined, varName: string | undefined, fallback?: string) =>
+        openCodeName !== undefined
+          ? take(whole, openCodeName)
+          : varName !== undefined
+            ? take(whole, varName, fallback)
+            : whole,
     );
     return { value: expanded, fromEnvironment };
   }
@@ -1141,8 +1149,10 @@ export class AgentToolingDiscovery {
       try {
         return JSON.parse(text) as unknown;
       } catch {
+        const stripped = stripJsonc(text);
+        if (stripped === undefined) return undefined;
         try {
-          return JSON.parse(stripJsoncComments(text)) as unknown;
+          return JSON.parse(stripped) as unknown;
         } catch {
           return undefined;
         }
@@ -1164,7 +1174,7 @@ export class AgentToolingDiscovery {
 
   async #readBounded(path: string): Promise<string | undefined> {
     const text = await this.#fs.readFile(path);
-    if (text.length > MAX_CONFIG_BYTES) return undefined;
+    if (Buffer.byteLength(text, "utf8") > MAX_CONFIG_BYTES) return undefined;
     return text.replace(/^\uFEFF/, "");
   }
 }
@@ -1273,11 +1283,6 @@ function namedServer(value: Record<string, unknown>, http: HttpShape): FoundTran
 }
 
 /**
- * OpenCode 1 wrote servers as `mcp.<name>`; OpenCode 2 writes `mcp.servers.<name>`.
- * A key named `servers` that is itself a server is kept; otherwise the nested
- * map wins for the same name.
- */
-/**
  * Most tools nest servers under `mcpServers`. Copilot's project files may also
  * be a bare map of servers (docs.github.com, Adding MCP servers for Copilot CLI).
  */
@@ -1300,6 +1305,11 @@ function mcpServerMap(
     : undefined;
 }
 
+/**
+ * OpenCode 1 wrote servers as `mcp.<name>`; OpenCode 2 writes `mcp.servers.<name>`.
+ * A key named `servers` that is itself a server is kept; otherwise the nested
+ * map wins for the same name.
+ */
 function openCodeServers(mcp: Record<string, unknown>): ReadonlyArray<readonly [string, unknown]> {
   const nested = isRecord(mcp.servers) && !isOpenCodeServer(mcp.servers) ? mcp.servers : undefined;
   const entries: Array<readonly [string, unknown]> = Object.entries(mcp).filter(
@@ -1316,21 +1326,25 @@ function isOpenCodeServer(value: Record<string, unknown>): boolean {
 
 /**
  * Private identity of one connection: name, transport, argument boundaries,
- * and every environment value or header that would be imported. Distinct
- * connections with the same command line stay separate rows; the listing
+ * and every environment value or header that would be imported. Serialized as
+ * JSON so delimiters inside arguments or values cannot collide; distinct
+ * connections with the same command line stay separate rows, while the listing
  * still shows only the command or address.
  */
 function connectionIdentity(request: UserAddedMcpServerRequest): string {
   const rows = request.server.type === "stdio" ? request.server.env : request.server.headers;
+  const normalizedRows = [...rows]
+    .map((row) => [row.name, row.value, row.secret] as const)
+    .sort((left, right) => {
+      if (left[0] !== right[0]) return left[0] < right[0] ? -1 : 1;
+      if (left[1] !== right[1]) return left[1] < right[1] ? -1 : 1;
+      return Number(left[2]) - Number(right[2]);
+    });
   const transport =
     request.server.type === "stdio"
-      ? ["stdio", request.server.command, ...request.server.args].join("\0")
-      : ["streamable-http", request.server.url].join("\0");
-  const values = [...rows]
-    .map((row) => `${row.name}\0${row.value}\0${row.secret ? "1" : "0"}`)
-    .sort()
-    .join("\n");
-  return `${request.name}\0${transport}\0${values}`;
+      ? (["stdio", request.server.command, request.server.args] as const)
+      : (["streamable-http", request.server.url] as const);
+  return JSON.stringify([request.name, transport, normalizedRows]);
 }
 
 function hasSource(
@@ -1384,9 +1398,13 @@ function vibeHeaders(value: Record<string, unknown>): Readonly<Record<string, un
   return headers;
 }
 
-/** Strips `//` and `/* * /` comments and trailing commas without touching string contents. */
-function stripJsoncComments(content: string): string {
-  let output = "";
+/**
+ * Strips `//` and `/* * /` comments and trailing commas from JSONC text
+ * without touching characters inside quoted string literals. Returns undefined
+ * when a block comment is unterminated.
+ */
+function stripJsonc(content: string): string | undefined {
+  let withoutComments = "";
   let inString = false;
   let escaped = false;
   let lineComment = false;
@@ -1397,7 +1415,7 @@ function stripJsoncComments(content: string): string {
     if (lineComment) {
       if (character === "\n") {
         lineComment = false;
-        output += character;
+        withoutComments += character;
       }
       continue;
     }
@@ -1405,11 +1423,11 @@ function stripJsoncComments(content: string): string {
       if (character === "*" && next === "/") {
         blockComment = false;
         index += 1;
-      } else if (character === "\n") output += character;
+      } else if (character === "\n") withoutComments += character;
       continue;
     }
     if (inString) {
-      output += character;
+      withoutComments += character;
       if (escaped) escaped = false;
       else if (character === "\\") escaped = true;
       else if (character === '"') inString = false;
@@ -1417,7 +1435,7 @@ function stripJsoncComments(content: string): string {
     }
     if (character === '"') {
       inString = true;
-      output += character;
+      withoutComments += character;
       continue;
     }
     if (character === "/" && next === "/") {
@@ -1430,9 +1448,49 @@ function stripJsoncComments(content: string): string {
       index += 1;
       continue;
     }
-    output += character;
+    withoutComments += character;
   }
-  return output.replace(/,\s*([}\]])/g, "$1");
+  if (blockComment) return undefined;
+
+  let output = "";
+  inString = false;
+  escaped = false;
+  let previousToken = "";
+  for (let index = 0; index < withoutComments.length; index += 1) {
+    const character = withoutComments[index] ?? "";
+    if (inString) {
+      output += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') {
+        inString = false;
+        previousToken = '"';
+      }
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      output += character;
+      continue;
+    }
+    if (
+      character === "," &&
+      previousToken !== "" &&
+      previousToken !== "[" &&
+      previousToken !== "{" &&
+      previousToken !== ","
+    ) {
+      let ahead = index + 1;
+      while (ahead < withoutComments.length && /\s/.test(withoutComments[ahead] ?? "")) {
+        ahead += 1;
+      }
+      const following = withoutComments[ahead];
+      if (following === "}" || following === "]") continue;
+    }
+    output += character;
+    if (!/\s/.test(character)) previousToken = character;
+  }
+  return output;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -319,18 +319,44 @@ describe("servers and plugins other agent tools know on this computer", () => {
     });
   });
 
-  it("lists Kilo's servers from kilo.jsonc with the same OpenCode-shaped mcp map", async () => {
+  it("lists Kilo's servers from kilo.jsonc with comments, trailing commas, and string contents kept intact", async () => {
     const found = discovery({
       [`${HOME}/.config/kilo/kilo.jsonc`]: `{
+        /* user servers */
         "mcp": {
-          "files": { "type": "local", "command": ["uvx", "files-mcp"] }
-        }
+          "files": {
+            "type": "local",
+            "command": [
+              "node",
+              "-e",
+              "console.log([1, ], {a: 1, })", // trailing comma before comment
+            ],
+            "environment": {
+              "FILTER": "{keep, }",
+              "SECRET_KEY": "abc,]def,}", // literal credential containing comma-brackets
+            },
+          },
+        },
       }`,
     });
     const listing = await found.list();
     expect(listing.servers.map((server) => [server.name, server.origin])).toEqual([
       ["files", "kilo"],
     ]);
+    expect(listing.servers[0]?.secretNames).toEqual(["SECRET_KEY"]);
+    expect(JSON.stringify(listing)).not.toContain("abc,]def,}");
+    expect(found.server(listing.servers[0]?.id ?? "")).toEqual({
+      name: "files",
+      server: {
+        type: "stdio",
+        command: "node",
+        args: ["-e", "console.log([1, ], {a: 1, })"],
+        env: [
+          { name: "FILTER", value: "{keep, }", secret: false },
+          { name: "SECRET_KEY", value: "abc,]def,}", secret: true },
+        ],
+      },
+    });
   });
 
   it("reads OpenCode 1 servers declared directly under mcp", async () => {
@@ -514,6 +540,98 @@ args = ["mcp-server-fetch"]
     });
     expect(JSON.stringify(listing)).not.toContain("production");
     expect(JSON.stringify(listing)).not.toContain("staging");
+  });
+
+  it("keeps distinct argument boundaries and HTTP headers as separate rows without leaking header secrets", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({
+          mcpServers: {
+            docs: { command: "npx", args: ["-y", "docs-mcp"] },
+            api: {
+              type: "http",
+              url: "https://mcp.example/mcp",
+              headers: { Authorization: "Bearer ${PROD_TOKEN}", "X-Tenant": "acme" },
+            },
+          },
+        }),
+        [`${HOME}/.config/opencode/opencode.json`]: JSON.stringify({
+          mcp: {
+            docs: { type: "local", command: ["npx", "-y docs-mcp"] },
+            api: {
+              type: "remote",
+              url: "https://mcp.example/mcp",
+              headers: { Authorization: "Bearer {env:STAGE_TOKEN}", "X-Tenant": "acme" },
+            },
+          },
+        }),
+      },
+      { env: { PROD_TOKEN: "prod-secret-token", STAGE_TOKEN: "stage-secret-token" } },
+    );
+    const listing = await found.list();
+    expect(listing.servers.map((server) => [server.name, server.origin, server.alsoFound])).toEqual(
+      [
+        ["docs", "claude-code", []],
+        ["api", "claude-code", []],
+        ["docs", "opencode", []],
+        ["api", "opencode", []],
+      ],
+    );
+    expect(found.server(listing.servers[0]?.id ?? "")).toMatchObject({
+      server: { command: "npx", args: ["-y", "docs-mcp"] },
+    });
+    expect(found.server(listing.servers[2]?.id ?? "")).toMatchObject({
+      server: { command: "npx", args: ["-y docs-mcp"] },
+    });
+    expect(found.server(listing.servers[1]?.id ?? "")).toMatchObject({
+      server: {
+        headers: [
+          { name: "Authorization", value: "Bearer prod-secret-token", secret: true },
+          { name: "X-Tenant", value: "acme", secret: false },
+        ],
+      },
+    });
+    expect(found.server(listing.servers[3]?.id ?? "")).toMatchObject({
+      server: {
+        headers: [
+          { name: "Authorization", value: "Bearer stage-secret-token", secret: true },
+          { name: "X-Tenant", value: "acme", secret: false },
+        ],
+      },
+    });
+    expect(JSON.stringify(listing)).not.toContain("prod-secret-token");
+    expect(JSON.stringify(listing)).not.toContain("stage-secret-token");
+  });
+
+  it("combines matching HTTP connections when headers match in a different order", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({
+          mcpServers: {
+            api: {
+              type: "http",
+              url: "https://mcp.example/mcp",
+              headers: { "X-Tenant": "acme", Authorization: "Bearer ${API_TOKEN}" },
+            },
+          },
+        }),
+        [`${HOME}/.config/opencode/opencode.json`]: JSON.stringify({
+          mcp: {
+            api: {
+              type: "remote",
+              url: "https://mcp.example/mcp",
+              headers: { Authorization: "Bearer {env:API_TOKEN}", "X-Tenant": "acme" },
+            },
+          },
+        }),
+      },
+      { env: { API_TOKEN: "shared-secret-token" } },
+    );
+    const listing = await found.list();
+    expect(listing.servers).toHaveLength(1);
+    expect(listing.servers[0]?.origin).toBe("claude-code");
+    expect(listing.servers[0]?.alsoFound).toEqual([{ origin: "opencode", scope: "user" }]);
+    expect(JSON.stringify(listing)).not.toContain("shared-secret-token");
   });
 
   it("lists one row for a server several tools already know, naming every source", async () => {
