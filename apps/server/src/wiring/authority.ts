@@ -155,6 +155,20 @@ export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence">
     readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
   };
 
+export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
+  // A child or terminal can ask on its parent's thread outside the turn's
+  // tool call. Count the ask when it opens, even without a paired phone.
+  const waitingAskAnnouncement: {
+    notify?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+  } = {};
+  const onWaitingAsk = (ask: { readonly threadId: string; readonly askId: string }): void => {
+    const turn = codeActiveTurns.get(ask.threadId);
+    if (turn !== undefined && !turn.closed) turn.hostAsked = true;
+    waitingAskAnnouncement.notify?.(ask);
+  };
+  return { onWaitingAsk, waitingAskAnnouncement };
+}
+
 export function wireAuthority(deps: AuthorityDependencies) {
   const { browserAuthority, options, persistence, personDevices, workThreadProjection } = deps;
 
@@ -388,13 +402,8 @@ export function wireAuthority(deps: AuthorityDependencies) {
       isHostScope: isRoutineHostScope,
     },
   });
-  // The asks these services hold are not journaled when raised, so each says
-  // so here and the paired phones' notifications, wired later, listen.
-  const waitingAskAnnouncement: {
-    notify?: (ask: { readonly threadId: string; readonly askId: string }) => void;
-  } = {};
-  const onWaitingAsk = (ask: { readonly threadId: string; readonly askId: string }): void =>
-    waitingAskAnnouncement.notify?.(ask);
+  const codeActiveTurns: CodeActiveTurns = new Map();
+  const { onWaitingAsk, waitingAskAnnouncement } = waitingAsksForTurns(codeActiveTurns);
   const extensionToolApprovalService = new ExtensionToolApprovalService({
     uuid: randomUUID,
     onAsked: onWaitingAsk,
@@ -530,9 +539,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
   };
   // A child is admitted under the posture its parent's running turn holds, so
   // a turn narrowed to Plan cannot hand a child the thread's wider grant. The
-  // Code runtime, built much later, keeps its running turns here; this area
-  // only reads a turn's posture from them.
-  const codeActiveTurns: CodeActiveTurns = new Map();
+  // Code runtime, built later, maintains the same registry the asks use.
   const codeParentActiveTurn = codeParentActiveTurnFrom(
     options.codeOperationRuntime,
     codeActiveTurns,

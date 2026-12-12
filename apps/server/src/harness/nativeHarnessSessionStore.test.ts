@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   EventActor,
   MAX_NATIVE_HARNESS_VIEW_ENTRIES,
+  decodeNativeHarnessApproval,
   decodeNativeHarnessQuestion,
   decodeNativeHarnessSlotCandidate,
   decodeNativeHarnessTurnRecord,
@@ -328,6 +329,33 @@ describe("waiting asks in a long session", () => {
       status: "pending",
       askedAt: now,
     });
+
+  it("counts answered questions and reviewed approvals only for the turn that asked", () => {
+    const live = storeOn(openConnection());
+    live.ensure({ threadId, mode: "code", leadSlotId: "default" as never, lead });
+    expect(live.hostRequestedInput(threadId)).toBeUndefined();
+    live.markRunning(threadId);
+    const ask = question(uuid());
+    live.askQuestion(threadId, ask);
+    live.settleQuestion(threadId, ask.id, { status: "answered", answer: "main" });
+    expect(live.hostRequestedInput(threadId)).toBe(true);
+    live.settleTurn(threadId);
+    live.markRunning(threadId);
+    expect(live.hostRequestedInput(threadId)).toBe(false);
+    live.askApproval(
+      threadId,
+      decodeNativeHarnessApproval({
+        id: uuid(),
+        toolName: "bash",
+        summary: "Run tests",
+        approvalClass: "terminal",
+        status: "approved",
+        askedAt: now,
+        settledAt: now,
+      }),
+    );
+    expect(live.hostRequestedInput(threadId)).toBe(true);
+  });
 
   it("keeps a waiting question answerable after more asks than the history holds", () => {
     const connection = openConnection();

@@ -58,6 +58,15 @@ describe("turn metrics", () => {
     expect(decodeSessionMetrics({ ...session, measuredTurns: 1 }).precision).toBe("exact");
   });
 
+  it("distinguishes observed host asks from turns recorded before host asks were measured", () => {
+    for (const hostRequestedInput of [true, false, undefined]) {
+      const diagnostics = { toolCalls: 1, toolFailures: 0, hostRequestedInput };
+      expect(
+        decodeTurnMetricsRecord({ ...record, diagnostics }).diagnostics?.hostRequestedInput,
+      ).toBe(hostRequestedInput);
+    }
+  });
+
   it("refuses a recorded turn that ended before it started", () => {
     expect(decodeTurnMetricsRecord(record).stopReason).toBe("end-of-turn");
     expect(() =>

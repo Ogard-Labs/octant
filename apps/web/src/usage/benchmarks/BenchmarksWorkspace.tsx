@@ -5,6 +5,7 @@ import {
   decodeBenchmarkCellId,
   decodeBenchmarkRunId,
   decodeBenchmarkSuiteId,
+  type BenchmarkRating,
   type BenchmarkHistoryResponse,
   type BenchmarkRunExportRequest,
   type BenchmarkRunReadResponse,
@@ -408,6 +409,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
     cellId: string,
     stars: number,
     note: string | undefined,
+    handoff: BenchmarkRating["handoff"],
   ): Promise<string | undefined> => {
     if (runRead === undefined) return undefined;
     try {
@@ -416,6 +418,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         cellId: decodeBenchmarkCellId(cellId),
         stars,
         ...(note === undefined ? {} : { note }),
+        ...(handoff === undefined ? {} : { handoff }),
       });
       await readRun(String(runRead.run.runId));
       // The history's mean stars move with the rating.

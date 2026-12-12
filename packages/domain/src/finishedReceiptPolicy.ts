@@ -227,15 +227,15 @@ export function deriveFinishedReceiptStatus(input: {
 }
 
 /**
- * Evaluate whether a finished report may be recorded. If any check failed,
- * nothing is recorded as finished and the failed items are returned to the
- * agent in the same turn.
+ * A new report needs at least one observed pass and no failed or unavailable
+ * checks. Deriving the status of an older receipt remains independent of this
+ * admission rule so replay preserves the evidence that was recorded.
  */
 export function evaluateFinishedReport(
   items: ReadonlyArray<FinishedReceiptItem>,
 ): FinishedReportEvaluation {
   const counts = countFinishedReceiptItems(items);
-  if (counts.failedCount > 0) {
+  if (counts.failedCount > 0 || counts.unavailableCount > 0 || counts.provenCount === 0) {
     return {
       accepted: false,
       failedItems: items.filter((item) => item.status === "failed"),

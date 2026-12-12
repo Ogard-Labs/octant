@@ -28,7 +28,9 @@ describe("TerminalBrowserApprovalPrompt", () => {
     const browser = client([
       {
         ...approval(),
-        signIn: { reason: "The dashboard needs your account." },
+        profile: { kind: "account", profileId: "abcdef00-0000-4000-8000-000000000001" },
+        profileLabel: "Sales",
+        signIn: { reason: "Open this site in a separate Browser page." },
       } as BrowserToolApproval,
     ]);
     render(
@@ -43,6 +45,9 @@ describe("TerminalBrowserApprovalPrompt", () => {
     // The head names a sign-in, not a permission: the person signs in themselves.
     expect(within(card).getByText("Sign-in")).toBeVisible();
     expect(card).toHaveTextContent("The agent asks you to sign in on https://example.com");
+    expect(card).toHaveTextContent("Sales (abcdef00)");
+    expect(card).toHaveTextContent("Open this site in a separate Browser page.");
+    expect(card).not.toHaveTextContent("Sign in on the Browser page");
     expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
     expect(
       within(card)

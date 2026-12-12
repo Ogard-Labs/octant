@@ -32,7 +32,8 @@ import type {
 import { BrowserAutomationService } from "./browserAutomationService";
 import { createBrowserAppManagedTools } from "./browserAppManagedTools";
 import { BROWSER_TOOL_DEFINITION, BROWSER_TOOL_HELP } from "./browserToolDefinition";
-import { parseBrowserToolInput } from "./browserToolOperations";
+import { browserSecretOrigin, parseBrowserToolInput } from "./browserToolOperations";
+import type { BrowserToolApprovalOutcome } from "./browserToolApprovalService";
 import type { BrowserRuntimePort } from "./browserRuntimePort";
 import {
   decodePersistentBrowserLeaseBinding,
@@ -89,7 +90,7 @@ export function delegatedBrowserToolDefinition(offers: {
   return {
     ...BROWSER_TOOL_DEFINITION,
     description:
-      "Use this delegated caller's own Browser context with an explicitly granted stored profile and HTTPS site. Permission never lends the parent's page or file-transfer authority.",
+      "Use your own Browser with a granted profile and HTTPS site. If signed out, call sign-in to wait for the owner, then revisit a safe page and verify access. No file-transfer authority.",
     inputSchema: {
       ...BROWSER_TOOL_DEFINITION.inputSchema,
       properties: {
@@ -134,12 +135,18 @@ export class BrowserDelegatedChildren {
   tools(input: {
     readonly target: BrowserSessionTarget;
     readonly executionPolicy: ProviderExecutionPolicy;
+    readonly inPlan?: () => boolean;
     readonly current: () => BrowserSessionTarget | undefined;
     /** A host-proven run/session identity, independent of the reusable recipient. */
     readonly executionId?: string;
     readonly contentThreadId?: BrowserThreadId;
     /** The owning or parent thread whose Strict posture governs this delegated execution. */
     readonly strictThreadId?: string;
+    readonly requestSignIn?: (
+      origin: string,
+      profile: StoredBrowserProfile,
+      signal?: AbortSignal,
+    ) => Promise<BrowserToolApprovalOutcome>;
     readonly executionAuthority?: () => ToolActionAuthority | undefined;
     readonly uploadPermissions?: Pick<BrowserUploadPermissions, "prepare" | "choices">;
     readonly downloadPermissions?: Pick<BrowserDownloadPermissions, "prepare" | "choices">;
@@ -150,6 +157,7 @@ export class BrowserDelegatedChildren {
         : input.executionId;
     if (id === undefined)
       throw new Error("A delegated Browser execution needs a host-owned identity.");
+    const inPlan = () => input.executionPolicy === "plan" || input.inPlan?.() === true;
     const ownerKey = this.#options.uuid();
     const threadId = decodeBrowserThreadId(id);
     const strictThreadId =
@@ -175,6 +183,8 @@ export class BrowserDelegatedChildren {
       await entry?.service.close();
     };
     let closing: Promise<void> | undefined;
+    let waitingForSignIn = false;
+    let activeCalls = 0;
     const refusal = (error: string) => ({
       result: {
         error,
@@ -238,7 +248,7 @@ export class BrowserDelegatedChildren {
           (operation.operation === "download-save" && input.downloadPermissions === undefined)
         )
           return refusal("transfer-needs-separate-permission");
-        if (operation.operation === "sign-in") return refusal("browser-needs-login");
+        if (waitingForSignIn && operation.operation !== "stop") return refusal("browser-busy");
         if (operation.operation === "type-secret")
           return refusal("browser-operation-needs-a-local-person");
         if (operation.operation === "run-script")
@@ -248,7 +258,8 @@ export class BrowserDelegatedChildren {
           await close();
           return { result: { status: "stopped" } };
         }
-        const existing = entry?.service.inspectThread(entry.windowId, threadId).context;
+        const page = entry?.service.inspectThread(entry.windowId, threadId);
+        const existing = page?.context;
         const profile =
           storedBrowserProfile(existing?.policy.profile) ??
           (operation.operation === "navigate" && operation.profile !== undefined
@@ -264,6 +275,67 @@ export class BrowserDelegatedChildren {
               : [];
         if (profile === undefined || origins.length === 0)
           return refusal("browser-session-permission-required");
+        if (operation.operation === "sign-in") {
+          if (activeCalls > 1) return refusal("browser-busy");
+          const request = input.requestSignIn;
+          if (
+            entry === undefined ||
+            existing?.state !== "active" ||
+            request === undefined ||
+            inPlan() ||
+            current.grantee.kind === "terminal"
+          )
+            return refusal("browser-needs-login");
+          const original = entry;
+          const origin = browserSecretOrigin(existing, page?.observation?.url);
+          if (origin === undefined || !origins.includes(origin))
+            return refusal("browser-needs-login");
+          const stillGranted = async () => {
+            if (!(await ownerIsCurrent(original))) return false;
+            const live = input.current();
+            const snapshot = original.service.inspectThread(original.windowId, threadId);
+            return (
+              live !== undefined &&
+              !inPlan() &&
+              this.#active.get(ownerKey) === original &&
+              snapshot.context?.contextId === existing.contextId &&
+              snapshot.context.state === "active" &&
+              browserSecretOrigin(snapshot.context, snapshot.observation?.url) === origin &&
+              this.#options.grants.isCurrent(original.grantId, live, profile, [origin]) &&
+              (input.executionAuthority === undefined || input.executionAuthority() !== undefined)
+            );
+          };
+          // The person signs in on a separate page. The execution view stays
+          // hidden and Continue neither renews the grant nor repeats an effect.
+          const held = original.service.holdForAsk(original.windowId, threadId);
+          const ended = async () => {
+            if (this.#active.get(ownerKey) === original) await close();
+            return refusal("browser-session-ended");
+          };
+          waitingForSignIn = true;
+          try {
+            if (!held.signal || !(await stillGranted()) || held.signal.aborted)
+              return await ended();
+            const signal =
+              call.signal === undefined ? held.signal : AbortSignal.any([call.signal, held.signal]);
+            if (signal.aborted) return refusal("browser-sign-in-cancelled");
+            const outcome = await request(origin, profile, signal);
+            if (!(await stillGranted()) || held.signal.aborted) return await ended();
+            if (signal.aborted) return refusal("browser-sign-in-cancelled");
+            if (outcome !== "approved") return refusal(`browser-sign-in-${outcome}`);
+            return {
+              result: {
+                status: "continued",
+                verified: false,
+                message:
+                  "Revisit a safe page in the same profile and verify the signed-in state. Check the previous result before repeating any action.",
+              },
+            };
+          } finally {
+            held.release();
+            waitingForSignIn = false;
+          }
+        }
         if (operation.operation === "download-save" && operation.downloadPermissionId === undefined)
           return {
             result: {
@@ -427,6 +499,7 @@ export class BrowserDelegatedChildren {
             mode: current.authority.mode,
             modelId: current.modelId,
             executionPolicy: input.executionPolicy,
+            inPlan,
             modelBindings: new Map(),
             resolveAuthority: () =>
               input.executionAuthority === undefined
@@ -516,7 +589,20 @@ export class BrowserDelegatedChildren {
         return answer;
       },
     };
-    return withToolFamilyHelp(tools, BROWSER_TOOL_HELP);
+    return withToolFamilyHelp(
+      {
+        ...tools,
+        execute: async (call) => {
+          activeCalls++;
+          try {
+            return await tools.execute(call);
+          } finally {
+            activeCalls--;
+          }
+        },
+      },
+      BROWSER_TOOL_HELP,
+    );
   }
 
   async settle(): Promise<void> {

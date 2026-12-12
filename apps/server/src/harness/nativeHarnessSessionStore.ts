@@ -70,6 +70,7 @@ export interface NativeHarnessSessionStoreOptions {
 }
 
 interface SessionRecord {
+  hostRequestedInput?: boolean;
   session: NativeHarnessSession;
   recoveryIdentity?: string;
   routes: NativeHarnessRouteDecision[];
@@ -128,6 +129,13 @@ export class NativeHarnessSessionStore {
   /** Whether the thread's turn is still running, paused or not. */
   turnInFlight(threadId: string): boolean {
     return this.#turnsInFlight.has(threadId);
+  }
+
+  /** Includes already settled and automatically reviewed asks, even after history truncation. */
+  hostRequestedInput(threadId: string): boolean | undefined {
+    return this.turnInFlight(threadId)
+      ? this.#records.get(threadId)?.hostRequestedInput
+      : undefined;
   }
 
   /** Stable across reads, question expiry, and another restart of the same lost turn. */
@@ -307,6 +315,7 @@ export class NativeHarnessSessionStore {
       sessionId: record.session.id,
       startedAt: now,
     });
+    record.hostRequestedInput = false;
     this.#turnsInFlight.add(threadId);
     this.#openTurnVersions.set(threadId, record.version);
     if (record.session.status !== "idle") return;
@@ -391,6 +400,7 @@ export class NativeHarnessSessionStore {
     const record = this.#records.get(threadId);
     if (record === undefined) return;
     this.#append(record, threadId, NATIVE_HARNESS_SESSION_EVENT_NAMES.approvalAsked, approval);
+    record.hostRequestedInput = true;
     pushAsk(record.approvals, approval);
   }
 
@@ -575,6 +585,7 @@ export class NativeHarnessSessionStore {
     const record = this.#records.get(threadId);
     if (record === undefined) return;
     this.#append(record, threadId, NATIVE_HARNESS_SESSION_EVENT_NAMES.questionAsked, question);
+    record.hostRequestedInput = true;
     pushAsk(record.questions, question);
   }
 

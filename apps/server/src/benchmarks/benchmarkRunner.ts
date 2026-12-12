@@ -17,6 +17,7 @@ import {
   BENCHMARK_CONCURRENCY_LIMITS,
   benchmarkBudgetDecision,
   benchmarkCellMetrics,
+  benchmarkTrialMetrics,
   benchmarkCheckDescription,
   benchmarkCodeBranch,
   benchmarkCommandResult,
@@ -982,10 +983,8 @@ export class BenchmarkRunner {
     for (const cell of run.cells) {
       if (cell.threadId === undefined) continue;
       if (cell.state === "queued" || cell.state === "running") continue;
-      const record = this.#options.turnMetrics.forThread(cell.threadId).at(-1);
-      if (record === undefined) continue;
-      const metrics = benchmarkCellMetrics(record);
-      if (metrics.totalTokens === undefined) continue;
+      const metrics = benchmarkTrialMetrics(this.#options.turnMetrics.forThread(cell.threadId));
+      if (metrics?.totalTokens === undefined) continue;
       measured += 1;
       tokens += metrics.totalTokens;
       costUsd += metrics.costUsd ?? 0;

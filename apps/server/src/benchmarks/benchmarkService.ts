@@ -35,6 +35,8 @@ import {
   benchmarkCodeBranch,
   benchmarkExecutionLevel,
   benchmarkCellMetrics,
+  benchmarkTrialMetrics,
+  isCheckedCodeCase,
   benchmarkLeaderboard,
   benchmarkOverhead,
   planBenchmarkCells,
@@ -143,11 +145,10 @@ export class BenchmarkService {
         models: rankModelsForSuite(
           runs.filter((run) => String(run.suiteId) === String(suite.suiteId)),
           suite.passThreshold,
-          (cell) => {
-            const record =
-              cell.threadId === undefined ? undefined : turnMetrics.forThread(cell.threadId).at(-1);
-            return record === undefined ? undefined : benchmarkCellMetrics(record);
-          },
+          (cell) =>
+            cell.threadId === undefined
+              ? undefined
+              : benchmarkTrialMetrics(turnMetrics.forThread(cell.threadId)),
           now,
         ).filter((model) => contenderAvailable(model.providerInstanceId, model.modelId)),
       })),
@@ -224,9 +225,8 @@ export class BenchmarkService {
     }> = [];
     for (const cell of run.cells) {
       if (cell.threadId === undefined) continue;
-      const record = this.#options.turnMetrics.forThread(cell.threadId).at(-1);
-      if (record === undefined) continue;
-      const metrics = benchmarkCellMetrics(record);
+      const metrics = benchmarkTrialMetrics(this.#options.turnMetrics.forThread(cell.threadId));
+      if (metrics === undefined) continue;
       metricsByThread.set(cell.threadId, metrics);
       cellMetrics.push({ cellId: cell.cellId, metrics });
     }
@@ -264,7 +264,13 @@ export class BenchmarkService {
     if (cell.state !== "answered") {
       return refused("conflict", "Only an answered cell can be rated.");
     }
+    if (
+      request.handoff !== undefined &&
+      !run.cases.some((entry) => entry.caseId === cell.caseId && isCheckedCodeCase(entry))
+    )
+      return refused("conflict", "Handoff reviews require a Code case with a command check.");
     const rating: BenchmarkRating = {
+      ...(request.handoff === undefined ? {} : { handoff: request.handoff }),
       stars: request.stars,
       ...(request.note === undefined || request.note === "" ? {} : { note: request.note }),
       ratedAt: decodeUtcTimestamp(this.#options.clock()),

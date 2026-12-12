@@ -132,7 +132,7 @@ function browserApprovalViewOf(
       label: "Browser sign-in",
       summary: `The agent asks you to sign in on ${site}`,
       detail:
-        "Sign in on the Browser page yourself, then press Continue. The agent waits and never sees what you type",
+        "When you finish signing in, press Continue. The agent waits and never sees what you type",
       site,
       profile,
       files: [],

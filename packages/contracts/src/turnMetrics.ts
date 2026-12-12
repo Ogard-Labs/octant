@@ -221,6 +221,8 @@ export const TurnDiagnostics = Schema.Struct({
   retries: Schema.optional(Schema.Array(TurnRetryTally).check(Schema.isMaxLength(4))),
   approvalRequests: Schema.optional(PositiveInt),
   inputRequests: Schema.optional(PositiveInt),
+  /** Code approvals and questions outside the provider stream. Absent when unmeasured. */
+  hostRequestedInput: Schema.optional(Schema.Boolean),
   /** Rolling-window or bucket reports at warning or exhausted while the turn ran. */
   rateLimitWarnings: Schema.optional(PositiveInt),
   rateLimitExhausted: Schema.optional(Schema.Literal(true)),

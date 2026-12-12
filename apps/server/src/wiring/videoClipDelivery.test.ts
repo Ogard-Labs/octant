@@ -304,6 +304,7 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           const codeTools = codeOptions?.contributedTools?.({
             windowId,
             thread: codeThread,
+            verificationScope: async () => ({ paths: [] }),
             readThread: () => persistence.readCodeThread(codeThread.id),
             folders: [codeProject.root],
             askPerson: async () => "denied",

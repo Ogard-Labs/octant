@@ -198,6 +198,20 @@ describe("benchmark runner", () => {
     expect(run.status).toBe("running");
   });
 
+  it("does not charge a follow-up turn to a trial's budget", async () => {
+    const { store, chat, runner, metrics } = setup();
+    const run = sampleRun({ repetitions: 2, budget: { maxTokens: 1_000 } });
+    store.runStarted({ run });
+    await runner.tick();
+    for (const cell of run.cells.slice(0, 2)) {
+      const id = threadOf(String(cell.cellId));
+      metrics.set(id, [record(id, 10), record(id, 1_500)]);
+      chat.finish(id, "hello");
+    }
+    await runner.tick();
+    expect(chat.starts).toHaveLength(4);
+  });
+
   it("stops on the budget: queued cells are skipped and the run ends budget-reached", async () => {
     const { store, chat, runner, projection, metrics } = setup();
     const run = sampleRun({ repetitions: 3, budget: { maxTokens: 1_000 } });

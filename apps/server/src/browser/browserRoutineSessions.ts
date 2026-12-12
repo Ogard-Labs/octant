@@ -37,7 +37,7 @@ export function withRoutineBrowserProfiles(input: {
         return {
           ...definition,
           description:
-            "Use this routine's Private Browser page with its ordinary site approval, or explicitly select a granted stored profile. Account permission grants no file transfer. Stop the current page before changing profiles.",
+            "Use a Private page with ordinary site approval or a granted stored profile. If the stored profile is signed out, call sign-in and verify access after Continue. Stop before changing profiles. Transfers need separate permission.",
           inputSchema: {
             ...definition.inputSchema,
             properties: {
