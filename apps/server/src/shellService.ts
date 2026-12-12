@@ -1358,12 +1358,18 @@ function resolveTabContext(
     };
   }
   if (tab.kind === "draft-thread") {
+    // Choosing No project in Chat leaves the previous Project. An unresolved
+    // destination would reject the switch and strand the old thread on screen.
+    if (tab.projectId === undefined) {
+      return tab.mode === "chat"
+        ? { host: LOCAL_HOST_ID, mode: "chat", projectId: null, boundRoot: null }
+        : undefined;
+    }
     // A draft that names a Project is an authority transition, not a
     // preference: the composer carries the chosen folder before any thread
     // exists, and a window whose persisted context does not name that Project
     // is refused every Code command about it. Leaving this unresolved reported
     // the refusal to the user as a missing Git checkout.
-    if (tab.projectId === undefined) return undefined;
     const project = persistence.readProject(tab.projectId);
     // A draft in a server Project binds the window to it with no folder of
     // this host, which is what lets that window create its thread.
