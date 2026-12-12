@@ -4,10 +4,16 @@
 // administration channel's alone (see hubAdministrationRoutes); a member's
 // join and leave arrive signed with its identity key (see hubLinkRoutes).
 
+import { randomUUID } from "node:crypto";
 import {
   EventActorDeviceId,
   HubMemberId,
   NO_LISTENER_PIN,
+  NewMemberAlertId,
+  ProviderDriverKind,
+  ProviderUsageLimitsSnapshot,
+  UtcTimestamp,
+  decodeProviderUsageLimitsSnapshot,
   encodeSignedHubRoster,
   type AuditActingPrincipal,
   type HubHeartbeatResponse,
@@ -18,6 +24,7 @@ import {
   type HubThreadActionsGrantChangedPayload,
   type HubReadThreadsScope,
   type HubStandInHandback,
+  type NewMemberAlert,
   type OwnerCandidate,
   type OwnerListEntry,
   type OwnerWindowAcceptance,
@@ -32,6 +39,7 @@ import {
   hubRosterSigningPayload,
   decideStandInHandback,
   mergeStandInMembership,
+  newDevicePrivateAddress,
   orderStandbys,
   ownerDeviceActsAsPerson,
 } from "@octant/domain";
@@ -61,7 +69,13 @@ import type { SpokeDeviceLifecycle } from "./spokeLinkService";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const decodeDeviceId = Schema.decodeUnknownSync(EventActorDeviceId);
+const decodeDriverKind = Schema.decodeUnknownSync(ProviderDriverKind);
+const encodeProviderUsageLimitsSnapshot = Schema.encodeSync(ProviderUsageLimitsSnapshot);
+const decodeAlertId = Schema.decodeUnknownSync(NewMemberAlertId);
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const DEFAULT_FAILOVER_AFTER_SECONDS = 300;
+/** As many new-member alerts as a spoke keeps; the oldest go first. */
+const MAX_HUB_ALERTS = 64;
 
 export interface HubHostIdentity {
   readonly hostId: StableHostId;
@@ -125,6 +139,12 @@ export interface HubServiceOptions {
     readonly deviceKeyFingerprint: string;
     readonly privateAddress?: string;
   }) => void;
+  /**
+   * A paired ticket's device just joined as a spoke member on the hub roster.
+   * Any preliminary direct-pairing alert for that device is replaced by the
+   * hub's own member alert so the hub window sees one alert, not two.
+   */
+  readonly onMemberJoinedDevice?: (deviceId: string) => void;
   readonly now: () => number;
 }
 
@@ -259,12 +279,35 @@ export type HubWindowAdmission =
         | "device-revoked";
     };
 
+export type HubAlertOutcome =
+  | { readonly status: "dismissed"; readonly alertId: string }
+  | { readonly status: "removed"; readonly alertId: string }
+  | { readonly status: "refused"; readonly kind: "hub-role-off" | "no-such-alert" };
+
 export type HubActProjectsOutcome =
   | { readonly status: "changed"; readonly actProjects: ReadonlyArray<ProjectId> }
   | { readonly status: "refused"; readonly kind: "hub-role-off" };
 
 export type HubReadThreadsOutcome =
   | { readonly status: "changed"; readonly readThreads: HubReadThreadsScope | null }
+  | { readonly status: "refused"; readonly kind: "hub-role-off" };
+
+export interface HubMemberUsageProvider {
+  readonly id: string;
+  readonly displayName: string;
+  readonly driverKind: ProviderDriverKind;
+}
+
+export interface HubMemberUsageReading {
+  readonly memberId: HubMemberId;
+  readonly name: string;
+  readonly freshness: "ready" | "stale" | "refused" | "unavailable";
+  readonly limits?: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
+  readonly providers?: ReadonlyArray<HubMemberUsageProvider>;
+}
+
+export type HubMembersUsageOutcome =
+  | { readonly status: "read"; readonly members: ReadonlyArray<HubMemberUsageReading> }
   | { readonly status: "refused"; readonly kind: "hub-role-off" };
 
 const publicKeyPem = (publicKey: string): string => {
@@ -278,6 +321,14 @@ const MAX_REMEMBERED_REMOVALS = 256;
 export class HubService {
   readonly #options: HubServiceOptions;
   readonly #verifier: HubLinkVerifier;
+  readonly #usageCache = new Map<
+    string,
+    {
+      readonly identityKeyFingerprint: string;
+      readonly limits: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
+      readonly providers: ReadonlyArray<HubMemberUsageProvider>;
+    }
+  >();
   #ownerListRevision = 0;
 
   constructor(options: HubServiceOptions) {
@@ -285,12 +336,17 @@ export class HubService {
     this.#verifier = new HubLinkVerifier({ now: options.now });
   }
 
-  /** Whether the hub role is on, and the roster it holds. */
-  status(): { readonly enabled: boolean; readonly roster?: SignedHubRoster } {
+  /** Whether the hub role is on, the roster it holds, and any unsettled new-member alerts. */
+  status(): {
+    readonly enabled: boolean;
+    readonly roster?: SignedHubRoster;
+    readonly alerts: ReadonlyArray<NewMemberAlert>;
+  } {
     const hub = this.#options.state.load().hub;
     return {
       enabled: hub?.enabled === true,
       ...(hub?.roster === undefined ? {} : { roster: hub.roster }),
+      alerts: hub?.enabled === true ? (hub.alerts ?? []) : [],
     };
   }
 
@@ -595,6 +651,7 @@ export class HubService {
         ),
       },
     });
+    this.#usageCache.clear();
     this.#revokeMemberDevices(current.hub.members.map((member) => member.windowDeviceId));
     this.#options.record({ change: "hub-role-disabled", actingPrincipal: principal });
     return { status: "disabled" };
@@ -939,11 +996,19 @@ export class HubService {
       sequence: roster.sequence + 1,
       members: [...roster.members, member],
     });
+    const raisedAlert = asGuest
+      ? undefined
+      : this.#memberAlert(member, decodeTimestamp(new Date(this.#options.now()).toISOString()));
+    const alerts =
+      raisedAlert === undefined
+        ? hub.alerts
+        : [...(hub.alerts ?? []), raisedAlert].slice(-MAX_HUB_ALERTS);
     this.#options.state.save({
       ...current,
       hub: {
         ...hub,
         ...(owners.length === 0 ? {} : { owners }),
+        ...(alerts === undefined ? {} : { alerts }),
         roster: signed,
         members: [
           ...hub.members,
@@ -959,12 +1024,23 @@ export class HubService {
         joinTickets: hub.joinTickets.filter((entry) => entry.ticketId !== request.ticketId),
       },
     });
+    if (raisedAlert !== undefined) {
+      this.#options.onMemberJoinedDevice?.(deviceId);
+    }
     this.#options.record({
       change: "member-added",
       actingPrincipal: { kind: "remote-device", deviceId: decodeDeviceId(deviceId) },
       memberId: member.memberId,
       sequence: signed.roster.sequence,
     });
+    if (raisedAlert !== undefined) {
+      this.#options.record({
+        change: "new-member-alerted",
+        actingPrincipal: { kind: "remote-device", deviceId: decodeDeviceId(deviceId) },
+        memberId: raisedAlert.memberId,
+        sequence: signed.roster.sequence,
+      });
+    }
     if (presented !== undefined) {
       this.#options.record({
         change: "owner-added",
@@ -1278,6 +1354,58 @@ export class HubService {
     });
   }
 
+  /** Dismisses one hub new-member alert without removing the member. */
+  dismissAlert(alertId: string, principal: AuditActingPrincipal): HubAlertOutcome {
+    const current = this.#options.state.load();
+    const hub = current.hub;
+    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
+    const alert = hub.alerts?.find((entry) => String(entry.alertId) === alertId);
+    if (alert === undefined) return { status: "refused", kind: "no-such-alert" };
+    this.#options.state.save({
+      ...current,
+      hub: {
+        ...hub,
+        alerts: (hub.alerts ?? []).filter((entry) => String(entry.alertId) !== alertId),
+      },
+    });
+    this.#options.record({
+      change: "alert-dismissed",
+      actingPrincipal: principal,
+      memberId: alert.memberId,
+    });
+    return { status: "dismissed", alertId };
+  }
+
+  /** Remove on a hub alert: removes the member from the hub roster, revokes its device, and clears the alert. */
+  async removeFromAlert(
+    alertId: string,
+    principal: AuditActingPrincipal,
+  ): Promise<HubAlertOutcome> {
+    const current = this.#options.state.load();
+    const hub = current.hub;
+    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
+    const alert = hub.alerts?.find((entry) => String(entry.alertId) === alertId);
+    if (alert === undefined) return { status: "refused", kind: "no-such-alert" };
+    const outcome = await this.removeMember({ memberId: String(alert.memberId) }, principal);
+    if (outcome.status === "refused" && outcome.kind === "hub-role-off") {
+      return { status: "refused", kind: "hub-role-off" };
+    }
+    if (outcome.status === "refused") {
+      // The member is already gone from the roster; clear the lingering alert.
+      const latest = this.#options.state.load();
+      if (latest.hub !== undefined) {
+        this.#options.state.save({
+          ...latest,
+          hub: {
+            ...latest.hub,
+            alerts: (latest.hub.alerts ?? []).filter((entry) => String(entry.alertId) !== alertId),
+          },
+        });
+      }
+    }
+    return { status: "removed", alertId };
+  }
+
   /** Remove runs on the hub: it revokes the member's device and drops it from the next roster. */
   async removeMember(
     input: { readonly memberId: string },
@@ -1368,7 +1496,25 @@ export class HubService {
     const ordering = orderStandbys({ roster: hub.roster.roster, memberIds });
     if (ordering.status === "refused") return ordering;
     const signed = this.#sign(ordering.roster);
-    this.#options.state.save({ ...current, hub: { ...hub, roster: signed } });
+    const updatedAlerts =
+      hub.alerts === undefined
+        ? undefined
+        : hub.alerts.map((alert) => {
+            const currentMember = ordering.roster.members.find(
+              (entry) => String(entry.memberId) === String(alert.memberId),
+            );
+            return currentMember === undefined || currentMember.role === alert.role
+              ? alert
+              : { ...alert, role: currentMember.role };
+          });
+    this.#options.state.save({
+      ...current,
+      hub: {
+        ...hub,
+        ...(updatedAlerts === undefined ? {} : { alerts: updatedAlerts }),
+        roster: signed,
+      },
+    });
     this.#options.record({
       change: "standby-order-changed",
       actingPrincipal: principal,
@@ -1494,22 +1640,30 @@ export class HubService {
     );
     for (const record of droppedRecords) this.#revokeMemberDevice(record.deviceId);
     const known = new Set(hub.members.map((record) => String(record.memberId)));
+    const newlyAdded = added.filter(
+      (entry) => kept(String(entry.member.memberId)) && !known.has(String(entry.member.memberId)),
+    );
+    const handbackRaisedAt = decodeTimestamp(new Date(this.#options.now()).toISOString());
+    const raisedAlerts = newlyAdded.map((entry) =>
+      this.#memberAlert(entry.member, handbackRaisedAt),
+    );
+    const survivingAlerts = (hub.alerts ?? []).filter((alert) => kept(String(alert.memberId)));
+    const nextAlerts =
+      hub.alerts === undefined && raisedAlerts.length === 0
+        ? undefined
+        : [...survivingAlerts, ...raisedAlerts].slice(-MAX_HUB_ALERTS);
     const signed = this.#sign(merged);
     const nextHub: HubSideState = {
       ...hub,
+      ...(nextAlerts === undefined ? {} : { alerts: nextAlerts }),
       roster: signed,
       members: [
         ...hub.members.filter((record) => kept(String(record.memberId))),
-        ...added
-          .filter(
-            (entry) =>
-              kept(String(entry.member.memberId)) && !known.has(String(entry.member.memberId)),
-          )
-          .map((entry) => ({
-            memberId: entry.member.memberId,
-            identityPublicKey: entry.key,
-            listenerOrigin: entry.origin,
-          })),
+        ...newlyAdded.map((entry) => ({
+          memberId: entry.member.memberId,
+          identityPublicKey: entry.key,
+          listenerOrigin: entry.origin,
+        })),
       ],
       ...(hub.owners === undefined
         ? {}
@@ -1524,6 +1678,14 @@ export class HubService {
     };
     this.#options.state.save({ ...current, hub: nextHub });
     this.#revokeMemberDevices(droppedRecords.map((record) => record.windowDeviceId));
+    for (const alert of raisedAlerts) {
+      this.#options.record({
+        change: "new-member-alerted",
+        actingPrincipal: { kind: "hub", memberId: sender.memberId },
+        memberId: alert.memberId,
+        sequence: signed.roster.sequence,
+      });
+    }
     this.#options.record({
       change: "stand-in-merged",
       actingPrincipal: { kind: "hub", memberId: sender.memberId },
@@ -1633,6 +1795,7 @@ export class HubService {
         .filter((member) => String(member.introducedBy) === memberId)
         .map((member) => String(member.memberId)),
     ]);
+    for (const removedId of leaving) this.#usageCache.delete(removedId);
     const members = roster.members.filter((member) => !leaving.has(String(member.memberId)));
     const signed = this.#sign({
       ...roster,
@@ -1664,6 +1827,9 @@ export class HubService {
             }),
         // A removed member loses its owner powers here with the roster entry.
         ...(hub.owners === undefined ? {} : { owners: withoutOwner(hub.owners, memberId) }),
+        ...(hub.alerts === undefined
+          ? {}
+          : { alerts: hub.alerts.filter((alert) => !leaving.has(String(alert.memberId))) }),
         removals: [
           ...(hub.removals ?? []),
           { memberId: entry.memberId, sequence: signed.roster.sequence },
@@ -1716,6 +1882,96 @@ export class HubService {
   }
 
   /**
+   * Reads each roster spoke's provider plan-limit snapshot over the signed hub
+   * link (`GET /api/hub/usage`). Runs only on the hub itself, never on a
+   * standby standing in; drops cached readings immediately on refusal or
+   * member identity change, and never invents zeros for offline or unread spokes.
+   */
+  async readMembersUsage(): Promise<HubMembersUsageOutcome> {
+    const hub = this.#options.state.load().hub;
+    if (hub?.enabled !== true || hub.roster === undefined) {
+      return { status: "refused", kind: "hub-role-off" };
+    }
+    const identity = this.#options.identity();
+    const senderMemberId = String(hubMemberId(identity));
+    const spokes = hub.roster.roster.members.filter(
+      (member) => member.role !== "hub" && member.role !== "guest",
+    );
+    const activeIds = new Set(spokes.map((member) => String(member.memberId)));
+    for (const cachedId of Array.from(this.#usageCache.keys())) {
+      if (!activeIds.has(cachedId)) this.#usageCache.delete(cachedId);
+    }
+    const members = await Promise.all(
+      spokes.map(async (member): Promise<HubMemberUsageReading> => {
+        const key = String(member.memberId);
+        const cached = this.#usageCache.get(key);
+        const validCache =
+          cached !== undefined && cached.identityKeyFingerprint === member.identityKeyFingerprint
+            ? cached
+            : undefined;
+        if (cached !== undefined && validCache === undefined) {
+          this.#usageCache.delete(key);
+        }
+        const staleOrUnavailable = (): HubMemberUsageReading =>
+          validCache === undefined
+            ? { memberId: member.memberId, name: member.name, freshness: "unavailable" }
+            : {
+                memberId: member.memberId,
+                name: member.name,
+                freshness: "stale",
+                limits: validCache.limits,
+                providers: validCache.providers,
+              };
+        const origin =
+          hub.members.find((record) => String(record.memberId) === key)?.listenerOrigin ??
+          memberOrigin(member);
+        if (origin === undefined) return staleOrUnavailable();
+        const answer = await sendHubLinkRequest({
+          transport: this.#options.transport,
+          target: { origin, pin: listenerPinFromDigest(member.listenerPin) },
+          signHostPayload: identity.signing.signHostPayload,
+          senderMemberId,
+          recipientMemberId: key,
+          method: "GET",
+          path: "/api/hub/usage",
+          now: this.#options.now(),
+        });
+        if (answer.status !== "answered") return staleOrUnavailable();
+        if (answer.response.status === 401 || answer.response.status === 403) {
+          this.#usageCache.delete(key);
+          return { memberId: member.memberId, name: member.name, freshness: "refused" };
+        }
+        if (!answer.response.ok) return staleOrUnavailable();
+        try {
+          const body = (await answer.response.json()) as {
+            readonly limits?: unknown;
+            readonly providers?: unknown;
+          };
+          const limits = encodeProviderUsageLimitsSnapshot(
+            decodeProviderUsageLimitsSnapshot(body.limits),
+          );
+          const providers = parseUsageProviders(body.providers);
+          this.#usageCache.set(key, {
+            identityKeyFingerprint: member.identityKeyFingerprint,
+            limits,
+            providers,
+          });
+          return {
+            memberId: member.memberId,
+            name: member.name,
+            freshness: "ready",
+            limits,
+            providers,
+          };
+        } catch {
+          return staleOrUnavailable();
+        }
+      }),
+    );
+    return { status: "read", members };
+  }
+
+  /**
    * Sends the roster to the listed members that run a listener the hub can
    * reach, standbys included. A member's origin is the one it joined with, or
    * the one its roster entry names when the hub never held it. Failures are not
@@ -1754,6 +2010,19 @@ export class HubService {
     );
   }
 
+  #memberAlert(member: RosterMember, raisedAt: UtcTimestamp): NewMemberAlert {
+    const privateAddress = newDevicePrivateAddress(member.addresses);
+    return {
+      alertId: decodeAlertId(randomUUID()),
+      memberId: member.memberId,
+      name: member.name,
+      role: member.role,
+      identityKeyFingerprint: member.identityKeyFingerprint,
+      raisedAt,
+      ...(privateAddress === undefined ? {} : { privateAddress }),
+    };
+  }
+
   #hubMember(
     identity: HubHostIdentity,
     reading: Extract<ReturnType<typeof readPrivateListener>, { readonly status: "private" }>,
@@ -1780,4 +2049,25 @@ export class HubService {
       signature: signer.sign(hubRosterSigningPayload(roster)),
     };
   }
+}
+
+function parseUsageProviders(value: unknown): ReadonlyArray<HubMemberUsageProvider> {
+  if (!Array.isArray(value)) return [];
+  const providers: HubMemberUsageProvider[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as {
+      readonly id?: unknown;
+      readonly displayName?: unknown;
+      readonly driverKind?: unknown;
+    };
+    if (typeof record.id !== "string" || typeof record.displayName !== "string") continue;
+    try {
+      const driverKind = decodeDriverKind(record.driverKind);
+      providers.push({ id: record.id, displayName: record.displayName, driverKind });
+    } catch {
+      continue;
+    }
+  }
+  return providers;
 }

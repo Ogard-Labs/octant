@@ -65,6 +65,21 @@ export const accountMenuName = (snapshot: string): string | undefined => {
   );
   return row === undefined ? undefined : controlName(row);
 };
+// Work's "In a folder" start composer starts at "No Project" on local desktop
+// windows (scratch folders) and "Choose a Project" where no scratch folder is
+// offered. Chat's start composer also renders "Project: No Project" beside its
+// starter chips ("Write"), so the picker counts as Work's only once those chips
+// have left the tree.
+export const workProjectPickerName = (snapshot: string): string | undefined => {
+  if (hasNamedControl(snapshot, "AXButton", "Write")) return undefined;
+  const rows = namedControlRows(
+    snapshot,
+    "AXPopUpButton",
+    (name) => name === "Project: No Project" || name === "Project: Choose a Project",
+  );
+  const [row] = rows;
+  return rows.length === 1 && row !== undefined ? controlName(row) : undefined;
+};
 // The Project menu's create row is a listbox option, named in its AXValue.
 // Electron 43 exposed a web listbox option as AXMenuItem; Electron 45 exposes
 // it as AXStaticText. The Swift reader reports it under either role with the
@@ -1072,16 +1087,18 @@ end run`;
             );
             await native("reveal", "In a folder");
             await native("click", "In a folder");
-            await wait(
+            const folderDraft = await wait(
               "folder-draft-ready",
-              (s) => s.includes("Project: Choose a Project"),
+              (s) => workProjectPickerName(s) !== undefined,
               12_000,
               500,
             );
+            const projectPicker = workProjectPickerName(folderDraft);
+            if (projectPicker === undefined) throw Error("Native Work Project picker has no name.");
             // Work's compact sidebar deliberately has no Add folder button,
             // and the start screen has no welcome card: the composer's Project
             // picker offers the same Project root chooser.
-            await native("click", "Project: Choose a Project");
+            await native("click", projectPicker);
             await wait("work-folder-picker", workFolderOptionShown);
             // The owned fixture has no saved Projects, so the create row is
             // already on screen. Native click still proves its exact bounds.

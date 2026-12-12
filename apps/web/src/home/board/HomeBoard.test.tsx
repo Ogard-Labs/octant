@@ -1,5 +1,12 @@
 import type { AutomationClient } from "@octant/client-runtime";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CodeProjectPullRequestView } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  decodeCanvasId,
+} from "@octant/contracts/canvas";
+import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeBoardPlacements, HomeCardCustomization } from "@octant/contracts/shell";
 import { HOME_TILE_GEOMETRY, homeBoardOf } from "@octant/domain/home-board";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
@@ -21,6 +28,7 @@ import { resolveActivityRange } from "@octant/domain/activity-range-policy";
 import { PlanUsageProvider } from "../../usage/PlanUsageContext";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { RailAccount } from "../../shell/SidebarProfile";
+import { canvasFixture } from "../../canvas/test-fixtures";
 import { HomeBoard } from "./HomeBoard";
 import { HomeTile } from "./HomeTile";
 import type { HomeBoardRow } from "./reading";
@@ -55,11 +63,16 @@ function deferred<T>() {
 function renderBoard(
   placements: HomeBoardPlacements,
   sources: HomeBoardSources,
-  options: { readonly counts?: HomeThreadCounts; readonly pullRequestsPart?: boolean } = {},
+  options: {
+    readonly counts?: HomeThreadCounts;
+    readonly pullRequestsPart?: boolean;
+    readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
+  } = {},
 ) {
   return render(
     <HomeBoard
       counts={options.counts ?? COUNTS}
+      {...(options.customWidgets === undefined ? {} : { customWidgets: options.customWidgets })}
       generation={0}
       placements={placements}
       pullRequestsPart={options.pullRequestsPart ?? false}
@@ -977,6 +990,143 @@ describe("Home's figures and chart", () => {
     // Each bar carries the shared sheen, so a tile still waiting shows it is
     // loading rather than reading as a blank grey box.
     expect(tile("activity").querySelector(".skeleton--still")).toBeNull();
+  });
+
+  it("renders a pinned Canvas block read-only inside its fixed tile box and opens its source Canvas", async () => {
+    const user = userEvent.setup();
+    const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+    const blockId = decodeCanvasBlockId("metric-1");
+    const onOpenCanvas = vi.fn();
+    const get = vi.fn<CanvasClient["get"]>(async () => ({
+      kind: "ready",
+      version: {
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId,
+        versionId: "22222222-2222-4222-8222-222222222222" as never,
+        sequence: 1,
+        definition: canvasFixture,
+        createdBy: {
+          kind: "local-user",
+          actorId: "88888888-8888-4888-8888-888888888888" as never,
+        },
+        createdAt: "2026-08-01T21:00:00.000Z" as never,
+      },
+    }));
+    const customWidget: HomeCustomWidget = {
+      id: "custom:pinned-metric",
+      kind: "canvas-block",
+      title: "Volume",
+      canvasId,
+      blockId,
+      sourceLabel: "Signed Q3 report",
+      icon: "gauge",
+      sizes: ["small", "wide", "large"],
+      defaultSize: "small",
+    };
+
+    renderBoard(
+      [{ id: customWidget.id, size: "small" }],
+      boardSources({ canvas: { client: { get }, onOpenCanvas } }),
+      { customWidgets: [customWidget] },
+    );
+
+    const pinned = tile(customWidget.id);
+    expect(pinned).toHaveAttribute("data-size", "small");
+    expect(await within(pinned).findByText("421")).toBeVisible();
+    expect(within(pinned).getByText("units")).toBeVisible();
+    expect(pinned).toHaveAttribute("data-state", "ready");
+    expect(get).toHaveBeenCalledTimes(1);
+
+    await user.click(within(pinned).getByRole("button", { name: "See all of Volume" }));
+    expect(onOpenCanvas).toHaveBeenCalledWith({
+      canvasId,
+      mode: "chat",
+      projectId: canvasFixture.provenance.projectId,
+      title: canvasFixture.title,
+    });
+  });
+
+  it("shows an honest unavailable or failed state rather than empty when a pinned Canvas block cannot be read", async () => {
+    const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+    const widget: HomeCustomWidget = {
+      id: "custom:missing-block",
+      kind: "canvas-block",
+      title: "Deleted chart",
+      canvasId,
+      blockId: decodeCanvasBlockId("no-such-block"),
+      icon: "chart",
+      sizes: ["wide", "large"],
+      defaultSize: "wide",
+    };
+
+    // Unauthorized Canvas
+    const unauth = renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn<CanvasClient["get"]>(async () => ({ kind: "unauthorized", canvasId })),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("This Canvas is not authorized in this window."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "unavailable");
+    unauth.unmount();
+
+    // Missing block inside an authorized Canvas
+    const missing = renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn<CanvasClient["get"]>(async () => ({
+              kind: "ready",
+              version: {
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                canvasId,
+                versionId: "22222222-2222-4222-8222-222222222222" as never,
+                sequence: 1,
+                definition: canvasFixture,
+                createdBy: {
+                  kind: "local-user",
+                  actorId: "88888888-8888-4888-8888-888888888888" as never,
+                },
+                createdAt: "2026-08-01T21:00:00.000Z" as never,
+              },
+            })),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("This Canvas block is no longer in the Canvas."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "unavailable");
+    missing.unmount();
+
+    // Failed fetch
+    renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn(async () => {
+              throw new Error("offline");
+            }),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("Octant could not read this Canvas."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "failed");
   });
 });
 

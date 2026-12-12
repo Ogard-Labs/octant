@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen } from "./ThreadScreen";
 
+vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+
 // Everything between the screen's session and the cached file is real: the
 // host's health, the clip list, the byte ranges and the playback copy.
 const { context, cachedFiles, nothing } = vi.hoisted(() => {
@@ -103,6 +105,10 @@ vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPa
 vi.mock("../surfaces/BrowserApprovalCard", () => ({ BrowserApprovalCard: nothing }));
 vi.mock("../surfaces/ExtensionToolApprovalCard", () => ({ ExtensionToolApprovalCard: nothing }));
 vi.mock("../surfaces/ThreadSecretCard", () => ({ ThreadSecretCards: nothing }));
+vi.mock("../surfaces/CredentialRequestCards", () => ({
+  CredentialRequestCards: nothing,
+  CommandCredentialCards: nothing,
+}));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: nothing }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: nothing }));
 vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: nothing }));

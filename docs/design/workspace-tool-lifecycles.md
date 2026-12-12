@@ -396,9 +396,8 @@ after five seconds, and on a failed read drops its figures and history instead
 of showing old ones as current. A window without authority to read the host is
 told so. For a thread in a server Project the tool shows the
 load on that server, read over the Project's SSH connection by
-`GET /api/server-projects/resources` (available on both local windows and
-person-paired browsers; Linux servers only, and it says so for any other and
-stops asking). The tool reads no
+`GET /api/server-projects/resources` (a local window, or a device the host's own person paired, whose paired browser offers Vitals in the thread tools of a server Project thread and in Project tools for a bound server Project; Linux servers only,
+and it says so for any other, and stops asking). The tool reads no
 host until the server Project catalog has answered, so it never shows this
 computer's load under a server thread's name, and a new target starts a new
 history. Side

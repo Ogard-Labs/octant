@@ -219,6 +219,14 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
       ) : null}
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
       <div className="project-dialog__actions">
+        <OctantButton
+          disabled={busy}
+          onClick={() => props.onClose()}
+          type="button"
+          variant="outline"
+        >
+          Cancel
+        </OctantButton>
         {dirty ? (
           <>
             {props.onOpenGit === undefined ? null : (
@@ -256,14 +264,6 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
             Switch
           </OctantButton>
         )}
-        <OctantButton
-          disabled={busy}
-          onClick={() => props.onClose()}
-          type="button"
-          variant="outline"
-        >
-          Cancel
-        </OctantButton>
       </div>
     </OctantDialog>
   );

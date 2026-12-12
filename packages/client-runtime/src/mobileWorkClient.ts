@@ -2,8 +2,14 @@ import { postWithTypedClaim } from "./typedClaim";
 import {
   APPROVAL_ANSWERS_READ,
   decodeBindingRevisionId,
+  decodeProjectCommand,
+  decodeProjectId,
   decodeStartWorkThreadTurnCommand,
   LOCAL_HOST_ID,
+  ProjectCommandResult,
+  type Project,
+  type ProjectAction,
+  type ProjectOrigin,
   type ProviderModelOptionValues,
   type StartWorkThreadTurnCommand,
   type WorkThread,
@@ -33,6 +39,10 @@ export interface MobileWorkProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly bindingRevisionId: string;
+  readonly version?: number;
+  readonly origin?: ProjectOrigin;
+  readonly actions?: ReadonlyArray<ProjectAction>;
+  readonly developerToolsEnabled?: boolean;
 }
 
 function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
@@ -66,7 +76,223 @@ export function listMobileWorkProjects(
       projectId: String(project.id),
       name: project.name,
       bindingRevisionId: String(project.bindingRevisionId),
+      version: project.version,
+      ...(project.origin === undefined ? {} : { origin: project.origin }),
+      ...(project.actions === undefined || project.actions.length === 0
+        ? {}
+        : { actions: project.actions }),
+      ...(project.developerTools?.enabled === true ? { developerToolsEnabled: true } : {}),
     }));
+}
+
+export type MobileScratchProjectCreateResult =
+  | {
+      readonly status: "created";
+      readonly project: MobileWorkProjectOption;
+      readonly warning?: string;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "unauthorized" | "unsupported" | "unavailable";
+      readonly message: string;
+    };
+
+export type MobileScratchProjectPromoteResult =
+  | {
+      readonly status: "promoted";
+      readonly project: MobileWorkProjectOption;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "unauthorized" | "conflict" | "invalid" | "unavailable";
+      readonly message: string;
+    };
+
+function workOptionFromProject(project: Project): MobileWorkProjectOption | undefined {
+  if (project.type !== "work") return undefined;
+  const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
+  if (bindingRevisionId === undefined) return undefined;
+  return {
+    projectId: String(project.id),
+    name: project.name,
+    bindingRevisionId: String(bindingRevisionId),
+    version: project.version,
+    ...(project.origin === undefined ? {} : { origin: project.origin }),
+    ...(project.actions === undefined || project.actions.length === 0
+      ? {}
+      : { actions: project.actions }),
+    ...(project.developerTools?.enabled === true ? { developerToolsEnabled: true } : {}),
+  };
+}
+
+/** Reads the host's current Project summary for one id, or undefined if absent. */
+export async function fetchMobileProjectSummary(
+  transport: MobileRemoteTransport,
+  projectId: string,
+): Promise<ProjectSummary | undefined> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: "/api/projects/bootstrap",
+  });
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 401 || response.status === 403 ? "rejected" : "unavailable",
+      "Could not load Projects from the host.",
+    );
+  }
+  const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
+  return [...bootstrap.active, ...bootstrap.archived].find(
+    (project) => String(project.id) === projectId,
+  );
+}
+
+/**
+ * Ask the host to make a scratch folder and a Work Project bound to it for one
+ * thread started with No project. The host checks platform, symlink/owner rules,
+ * Strict mode, and that this device acts as the host's own person.
+ */
+export async function createMobileScratchProject(
+  transport: MobileRemoteTransport,
+  input: { readonly title: string; readonly projectId?: string },
+): Promise<MobileScratchProjectCreateResult> {
+  const trimmed = input.title.replace(/\s+/g, " ").trim();
+  const title = trimmed.length === 0 ? "New work" : trimmed.slice(0, 200);
+  const command = decodeProjectCommand({
+    kind: "create-scratch-project",
+    projectId: decodeProjectId(input.projectId ?? globalThis.crypto.randomUUID()),
+    expectedVersion: 0,
+    hostId: LOCAL_HOST_ID,
+    title,
+  });
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/projects/commands",
+    body: JSON.stringify(command),
+  });
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const failure = projectFailureParts(body);
+    return {
+      status: "refused",
+      reason:
+        response.status === 401 || response.status === 403 || failure.category === "unauthorized"
+          ? "unauthorized"
+          : failure.category === "unsupported"
+            ? "unsupported"
+            : "unavailable",
+      message:
+        failure.message ??
+        (response.status === 401 || response.status === 403
+          ? "Only a device you paired with full access can start a thread with its own folder."
+          : "This computer could not make a folder for this thread."),
+    };
+  }
+  const decoded = decodeHostAnswer(ProjectCommandResult)(body);
+  if (decoded.kind !== "scratch-project-created") {
+    return {
+      status: "refused",
+      reason: "unavailable",
+      message: "The host returned an unexpected response when creating the thread's folder.",
+    };
+  }
+  const project = workOptionFromProject(decoded.project);
+  if (project === undefined) {
+    return {
+      status: "refused",
+      reason: "unavailable",
+      message: "The host did not return a Work project for this thread's folder.",
+    };
+  }
+  return {
+    status: "created",
+    project,
+    ...(decoded.warning === undefined ? {} : { warning: decoded.warning }),
+  };
+}
+
+/**
+ * Promote a scratch-folder Work Project into a regular Work Project in place.
+ * The host re-checks that the Project is a scratch folder, validates the folder
+ * if Git is initialized, and verifies that this device acts as the host's person.
+ */
+export async function promoteMobileScratchProject(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly expectedVersion: number;
+    readonly name: string;
+    readonly initializeGit?: boolean;
+  },
+): Promise<MobileScratchProjectPromoteResult> {
+  const name = input.name.trim();
+  if (name.length === 0) {
+    return { status: "refused", reason: "invalid", message: "Choose a name for the Project." };
+  }
+  const command = decodeProjectCommand({
+    kind: "promote-scratch-project",
+    projectId: decodeProjectId(input.projectId),
+    expectedVersion: input.expectedVersion,
+    name,
+    ...(input.initializeGit === true ? { initializeGit: true as const } : {}),
+  });
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/projects/commands",
+    body: JSON.stringify(command),
+  });
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const failure = projectFailureParts(body);
+    return {
+      status: "refused",
+      reason:
+        response.status === 401 || response.status === 403 || failure.category === "unauthorized"
+          ? "unauthorized"
+          : response.status === 409 || failure.category === "conflict"
+            ? "conflict"
+            : response.status === 400 || failure.category === "invalid"
+              ? "invalid"
+              : "unavailable",
+      message:
+        failure.message ??
+        (response.status === 401 || response.status === 403
+          ? "Only a device you paired with full access can turn a thread into a Project."
+          : "This computer could not turn this thread into a Project."),
+    };
+  }
+  const decoded = decodeHostAnswer(ProjectCommandResult)(body);
+  if (decoded.kind !== "scratch-project-promoted") {
+    return {
+      status: "refused",
+      reason: "unavailable",
+      message: "The host returned an unexpected response when promoting the Project.",
+    };
+  }
+  const project = workOptionFromProject(decoded.project);
+  if (project === undefined) {
+    return {
+      status: "refused",
+      reason: "unavailable",
+      message: "The host did not return a Work project.",
+    };
+  }
+  return { status: "promoted", project };
+}
+
+function projectFailureParts(body: unknown): {
+  readonly category?: string;
+  readonly message?: string;
+} {
+  if (typeof body !== "object" || body === null) return {};
+  const record = body as Record<string, unknown>;
+  return {
+    ...(typeof record.category === "string" ? { category: record.category } : {}),
+    ...(typeof record.message === "string" && record.message.trim().length > 0
+      ? { message: record.message }
+      : typeof record.error === "string" && record.error.trim().length > 0
+        ? { message: record.error }
+        : {}),
+  };
 }
 
 export async function fetchMobileWorkProjects(

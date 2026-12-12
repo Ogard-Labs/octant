@@ -2130,7 +2130,9 @@ fetch public addresses for it through the host's filtering proxy, which
 refuses loopback, private ranges, link-local addresses and the host's own
 listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
-the host's own person paired offers the switch; the phone does not yet.
+or phone the host's own person paired at Full offers the switch for Canvases
+holding a running design (`runsScript: true`); restricted, watching, and
+hub-introduced sessions never see it and receive `403`.
 
 **A connector app's page.** A connector app
 ([Connectors: connector apps](connectors.md#connector-apps)) is its own page
@@ -2680,10 +2682,10 @@ artifact format and copies no other product's identifiers.
   stays owned by the thread it names, which the create policy checks), and
   journals the create with the device as actor while the version keeps the
   person as its author. A device the hub's roster introduced has no window
-  context and is refused. The paired browser offers **Import HTML…** in a
-  Chat thread's Canvas tools to a device that acts as the host's person, on
-  its own: a device's plain create is not built, so no create draft is
-  shown beside it. The phone offers the same import from a Chat thread's
+  context and is refused. The paired browser offers the Create Canvas form and
+  **Import HTML…** together in a Chat thread's Canvas tools to a device that
+  acts as the host's person, using the same named-Project scope check and
+  device-actor journaling. The phone offers the same import from a Chat thread's
   Views and panes, from a file or pasted markup with an optional title, and
   shows the host's summary of what was taken out or its refusal.
 - **Bounds and refusals.** The page is at most 256 KiB of UTF-8
@@ -3072,13 +3074,13 @@ document as a future version. Frames follow the
   respect authority sees: the same window context, Project, and create-policy
   checks run on the host before the page is read, the server writes the
   Canvas, and a paired device imports and creates as a local window does
-  (maintainer decision, 2026-11-12). Built for import: a device the host's own
-  person paired has no window context, so its import is checked against the
-  mode and Project its request's workspace scope names (an active Project of
-  that mode, or a Chat thread's own Canvas in no Project) and journaled with
-  the device as actor, while the version keeps the person as author; the
-  paired browser offers no create panel yet, and a device's plain create is
-  not built. The host
+  (maintainer decision, 2026-11-12). Built for both plain create and HTML
+  import: a device the host's own person paired has no window context, so both
+  routes check the mode and Project the request's workspace scope names (an
+  active Project of that mode, or a Chat thread's own Canvas in no Project) and
+  journal the create with the device as actor while the version keeps the
+  person as author; the paired browser offers both Create Canvas and
+  **Import HTML…** in a Chat thread's Canvas tools. The host
   bounds the page (256 KiB, and one frame and stylesheet after the import)
   and answers `too-large`, `not-html`, `unparseable`, `empty`, or
   `unsupported` before anything is journaled. The tier is the design policy's
@@ -3189,8 +3191,11 @@ Executable exports use the portable `canvas-export/1` stdio protocol through a
 host-owned supervised worker; package modules never enter the server process.
 Each invocation gets a fresh process and private temporary directory. The OS
 profile denies ambient host data, direct network, child execution and fork.
-macOS uses the existing deny-default native process boundary; Linux and Windows
-remain host-prohibited until their corresponding boundary is implemented and
+macOS uses deny-default Seatbelt and Linux uses Bubblewrap with Landlock
+(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
+read-only package root, private temporary directory with `/tmp` remounted
+read-only, no network, no exec beyond the runtime, and no fork); Windows
+remains host-prohibited until its corresponding boundary is implemented and
 verified. A shared protocol is not evidence of platform confinement.
 
 The reference page-host example includes a local package document naming its

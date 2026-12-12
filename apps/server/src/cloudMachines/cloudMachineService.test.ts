@@ -1,21 +1,58 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLOUD_MACHINES_AGGREGATE,
   CLOUD_MACHINES_EVENT_NAMES,
+  CLOUD_MACHINES_EVENT_NAMES_V2,
   CloudMachinesView,
   MAX_SETTLED_CLOUD_MACHINES_SHOWN,
 } from "@octant/contracts/cloud-machines";
+import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { ServerProject } from "@octant/contracts/server-projects";
 import { Schema } from "effect";
-import type { CloudMachineTarget } from "@octant/plugin-api/cloud-machine-target";
+import {
+  CredentialStoreFailure,
+  startCredentialBroker,
+  type CredentialStore,
+} from "@octant/host-runtime";
+import {
+  cloudMachineHostDeclared,
+  type CloudMachineHttpsPort,
+  type CloudMachineTarget,
+} from "@octant/plugin-api/cloud-machine-target";
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
-import { decodeEventActor, decodeWindowId } from "@octant/contracts";
+import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
+import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { TerminalService } from "../code/terminalService";
 import { Journal } from "../persistence/journal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
+import {
+  BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+  BOAT_CLOUD_MACHINE_HOSTS,
+  BOAT_CLOUD_MACHINE_TARGET_ID,
+  createBoatCloudMachineTarget,
+} from "../plugins/boatCloudMachine/boatCloudMachineTarget";
+import { RemoteSetupChecks } from "../serverProjects/remoteSetupChecks";
+import { ServerConnection } from "../serverProjects/serverConnection";
+import { ServerPreviewTunnels } from "../serverProjects/serverPreviewTunnel";
 import { createServerProjectRouteHandler } from "../serverProjects/serverProjectRoutes";
+import { serverTerminalLogin } from "../serverProjects/serverTerminal";
+import {
+  canRunThrowawaySshd,
+  startThrowawaySshd,
+} from "../serverProjects/throwawaySshd.test-support";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createCloudMachineRouteHandler } from "./cloudMachineRoutes";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -23,7 +60,12 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import {
+  keptKeyServerConnection,
+  openKeptKeyAgentForServer,
+} from "../shield/keptKeyServerConnection";
 import { ShieldServerStore } from "../shield/shieldServerStore";
+import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { CLOUD_MACHINE_SUSPENDED_MESSAGE, CloudMachineService } from "./cloudMachineService";
 import { fakeCloudMachineTarget } from "./fakeCloudMachineTarget.test-support";
 
@@ -833,5 +875,903 @@ describe("machines in the person's cloud account", () => {
     });
     expect(deletedKeys).toEqual([machineId]);
     expect(releasedHandles).toEqual(["h-1", "h-2", "h-3", "h-4"]);
+  });
+
+  it("auto-binds a newly created Boat.dev octant-key cloud machine as a Server Project through keptKeyServerConnection", async () => {
+    const journal = openJournal();
+    const mintedKeys = new Map<string, string>();
+    const authorizedPublicKeys: string[] = [];
+    const seenIdentityAgents: Array<string | undefined> = [];
+    const agentOpenDuringRun: boolean[] = [];
+
+    const boatHttps: CloudMachineHttpsPort = {
+      request: async (req) => {
+        const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+        const body =
+          typeof req.body === "string" && req.body.length > 0
+            ? (JSON.parse(req.body) as Record<string, unknown>)
+            : undefined;
+        const json = (status: number, payload: unknown) => ({
+          status: "answered" as const,
+          httpStatus: status,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(JSON.stringify(payload)),
+        });
+        if (req.method === "POST" && path === "/sandboxes") {
+          return json(202, {
+            ok: true,
+            sandbox: { id: "bx_boatbind1", name: "Boat dev box", state: "ready" },
+          });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_boatbind1/sshkey") {
+          if (typeof body?.key === "string") authorizedPublicKeys.push(body.key);
+          return json(200, {
+            ok: true,
+            success: true,
+            machineIp: "203.0.113.55",
+            sshUser: "user",
+            hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatHostKeyPin1234567890 root@boat",
+          });
+        }
+        return json(404, { ok: false });
+      },
+    };
+    const boatTarget = createBoatCloudMachineTarget({
+      https: boatHttps,
+      idempotencyKey: randomUUID,
+    });
+
+    const servers = new ShieldServerStore({
+      journal,
+      personActor: person,
+      hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+    });
+    servers.load();
+
+    const sshKeys = {
+      ensure: async (serverId: string) => {
+        const line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA==";
+        mintedKeys.set(serverId, line);
+        return line;
+      },
+      publicKey: async (serverId: string) => mintedKeys.get(serverId),
+      signLogin: async () => undefined,
+      delete: async (serverId: string) => mintedKeys.delete(serverId),
+    };
+
+    const connection = keptKeyServerConnection({
+      connection: {
+        run: async (_server, input) => {
+          seenIdentityAgents.push(input.identityAgent);
+          agentOpenDuringRun.push(
+            input.identityAgent !== undefined && existsSync(input.identityAgent),
+          );
+          return {
+            status: "ran",
+            exitCode: 0,
+            output: Buffer.from(`${input.args?.[0] ?? ""}\n`),
+            truncated: false,
+            errorOutput: "",
+          };
+        },
+      },
+      servers: () => servers.servers(),
+      keys: sshKeys,
+    });
+
+    const projects = new ServerProjectStore({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      servers: () => servers.servers(),
+      connection,
+      supportsKeptKey: true,
+    });
+    projects.load();
+
+    const machines = new CloudMachineService({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-11-14T12:00:00.000Z",
+      now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+      targets: () =>
+        offeredCloudMachineTargets([
+          {
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            displayName: "Boat.dev",
+            facts: { installed: true, trusted: true, enabled: true },
+            target: boatTarget,
+          },
+        ]),
+      credentialHandle: async () => ({ handleId: "boat-handle-1" }),
+      sshKeys,
+      servers,
+      projects,
+    });
+    machines.load();
+
+    const created = await machines.create({
+      targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+      name: "Boat dev box",
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+      credentialReference: randomUUID(),
+      folder: "/home/user",
+      principal: "local-window",
+    });
+
+    expect(created.kind).toBe("changed");
+    if (created.kind !== "changed" || created.machine === undefined) {
+      throw new Error("Expected Boat.dev cloud machine to be created");
+    }
+    // Auto-binding succeeded cleanly with no `kept-key-unsupported` error message.
+    expect(created.message).toBeUndefined();
+    expect(created.machine.projectId).toBeDefined();
+    expect(created.machine.serverId).toBe(created.machine.id);
+    expect(authorizedPublicKeys).toEqual(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA=="]);
+    expect(servers.servers()).toEqual([
+      expect.objectContaining({
+        serverId: created.machine.id,
+        alias: "203.0.113.55",
+        user: "user",
+        signIn: "octant-key",
+      }),
+    ]);
+    expect(projects.projects()).toEqual([
+      expect.objectContaining({
+        id: created.machine.projectId,
+        name: "Boat dev box",
+        serverId: created.machine.id,
+        folder: "/home/user",
+      }),
+    ]);
+    expect(seenIdentityAgents).toHaveLength(1);
+    expect(seenIdentityAgents[0]).toContain("/octant-ssh-key-");
+    expect(agentOpenDuringRun).toEqual([true]);
+    expect(existsSync(seenIdentityAgents[0] ?? "")).toBe(false);
+
+    // Setup check also passes for the Boat.dev octant-key server without a personal SSH agent.
+    const setupChecks = new RemoteSetupChecks({
+      servers: () => servers.servers(),
+      agentAvailable: () => false,
+      connection,
+      supportsKeptKey: true,
+    });
+    expect(
+      await setupChecks.check({
+        serverId: created.machine.id,
+        runtime: "octant-harness",
+        folder: "/home/user",
+      }),
+    ).toEqual({
+      status: "connected",
+      reason: "ready",
+      folder: "/home/user",
+    });
+  });
+
+  it.skipIf(!canRunThrowawaySshd)(
+    "binds, checks, streams, and opens a terminal on a Boat.dev octant-key machine over real SSH with no personal SSH agent",
+    async () => {
+      const memoryStore = (): CredentialStore => {
+        const entries = new Map<string, string>();
+        return {
+          set: async (id, value) => void entries.set(id, value),
+          has: async (id) => entries.has(id),
+          resolve: async (id) => {
+            const value = entries.get(id);
+            if (value === undefined) throw new CredentialStoreFailure("missing");
+            return value;
+          },
+          delete: async (id) => void entries.delete(id),
+        };
+      };
+
+      const sshd = await startThrowawaySshd();
+      const broker = await startCredentialBroker(
+        memoryStore(),
+        undefined,
+        undefined,
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        memoryStore(),
+        undefined,
+        memoryStore(),
+      );
+      const workspace = join(sshd.root, "boat-workspace");
+      mkdirSync(workspace);
+      const hostKey = readFileSync(join(sshd.root, "hostkey.pub"), "utf8")
+        .split(" ")
+        .slice(0, 2)
+        .join(" ");
+
+      try {
+        const journal = openJournal();
+        const sshKeys = makeServerSshKeysBrokerClient({ url: broker.url, token: broker.token });
+        const servers = new ShieldServerStore({
+          journal,
+          personActor: person,
+          hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+        });
+        servers.load();
+
+        let pinHostKeys:
+          | ((server: {
+              readonly alias: string;
+              readonly user: string;
+            }) => ReadonlyArray<string> | undefined)
+          | undefined;
+        // No personal SSH agent socket is provided: every SSH operation must sign
+        // exclusively through Octant's broker-kept Ed25519 key and pinned host key.
+        const rawConnection = new ServerConnection({
+          agentSocket: () => undefined,
+          configFile: sshd.configFile,
+          pinnedHostKeys: (server) => pinHostKeys?.(server),
+        });
+        const connection = keptKeyServerConnection({
+          connection: rawConnection,
+          servers: () => servers.servers(),
+          keys: sshKeys,
+        });
+        const projects = new ServerProjectStore({
+          journal,
+          personActor: person,
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+          servers: () => servers.servers(),
+          connection,
+          supportsKeptKey: true,
+        });
+        projects.load();
+
+        const boatHttps: CloudMachineHttpsPort = {
+          request: async (req) => {
+            const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+            const body =
+              typeof req.body === "string" && req.body.length > 0
+                ? (JSON.parse(req.body) as Record<string, unknown>)
+                : undefined;
+            const json = (status: number, payload: unknown) => ({
+              status: "answered" as const,
+              httpStatus: status,
+              headers: { "content-type": "application/json" },
+              body: new TextEncoder().encode(JSON.stringify(payload)),
+            });
+            if (req.method === "POST" && path === "/sandboxes") {
+              return json(202, {
+                ok: true,
+                sandbox: { id: "bx_realssh1", name: "Boat live SSH", state: "ready" },
+              });
+            }
+            if (req.method === "POST" && path === "/sandboxes/bx_realssh1/sshkey") {
+              // Replace authorized_keys so only the broker-minted octant-key can log in.
+              writeFileSync(join(sshd.root, "authorized_keys"), `${String(body?.key)}\n`, {
+                mode: 0o600,
+              });
+              return json(200, {
+                ok: true,
+                success: true,
+                // Use the stranger alias whose known_hosts is empty, proving the API host key pin works too.
+                machineIp: sshd.unknownHostAlias,
+                sshUser: sshd.user,
+                hostKey,
+              });
+            }
+            return json(404, { ok: false });
+          },
+        };
+        const boatTarget = createBoatCloudMachineTarget({
+          https: boatHttps,
+          idempotencyKey: randomUUID,
+        });
+        const machines = new CloudMachineService({
+          journal,
+          personActor: person,
+          uuid: randomUUID,
+          clock: () => "2026-11-14T12:00:00.000Z",
+          now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+          targets: () =>
+            offeredCloudMachineTargets([
+              {
+                targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+                displayName: "Boat.dev",
+                facts: { installed: true, trusted: true, enabled: true },
+                target: boatTarget,
+              },
+            ]),
+          credentialHandle: async () => ({ handleId: "boat-live-handle" }),
+          sshKeys,
+          servers,
+          projects,
+        });
+        machines.load();
+        pinHostKeys = (server) => machines.pinnedHostKeys(server);
+
+        const created = await machines.create({
+          targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+          name: "Boat live SSH",
+          recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+          credentialReference: randomUUID(),
+          folder: workspace,
+          principal: "local-window",
+        });
+        expect(created.kind).toBe("changed");
+        if (created.kind !== "changed" || created.machine === undefined) {
+          throw new Error("Expected Boat.dev cloud machine to be created");
+        }
+        expect(created.message).toBeUndefined();
+        expect(created.machine.projectId).toBeDefined();
+        expect(projects.projects()).toEqual([
+          expect.objectContaining({
+            id: created.machine.projectId,
+            folder: workspace,
+          }),
+        ]);
+
+        // Read-only setup probe works over octant-key without a personal SSH agent.
+        const setupChecks = new RemoteSetupChecks({
+          servers: () => servers.servers(),
+          agentAvailable: () => false,
+          connection,
+          supportsKeptKey: true,
+        });
+        expect(
+          await setupChecks.check({
+            serverId: created.machine.id,
+            runtime: "octant-harness",
+            folder: workspace,
+          }),
+        ).toEqual({
+          status: "connected",
+          reason: "ready",
+          folder: workspace,
+        });
+
+        // Long-running SSH stream (used by Codex / Claude Code on the server) works over octant-key.
+        const address = { alias: sshd.unknownHostAlias, user: sshd.user };
+        const stream = connection.openStream(address, {
+          script: 'printf "stream-ok\\n"; exec cat',
+        });
+        if (stream.status !== "open") throw new Error(stream.message);
+        const chunks: Buffer[] = [];
+        stream.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+        stream.stdin.write("ping\n");
+        stream.stop();
+        expect(await stream.exited).toEqual({ exitCode: 0 });
+        expect(Buffer.concat(chunks).toString("utf8")).toBe("stream-ok\nping\n");
+
+        // Interactive server terminal opens via scoped kept-key IdentityAgent.
+        const login = serverTerminalLogin(connection, address, workspace);
+        if ("kind" in login) throw new Error(login.message);
+        const terminals = new TerminalService({
+          port: { start: vi.fn() } as never,
+          inheritedEnvironment: {},
+          credentials: { resolve: async () => "never" },
+        });
+        await terminals.launch({
+          terminalId: "boat-octant-key-term",
+          shell: "/bin/sh",
+          cwd: workspace,
+          stateScope: "server",
+          columns: 100,
+          rows: 30,
+          credentialReferences: [],
+          server: login,
+        });
+        terminals.write("boat-octant-key-term", "pwd -P; echo boat-key-ok\n");
+        await vi.waitFor(
+          () =>
+            expect(terminals.attach("boat-octant-key-term").transcript.chunks.join("")).toContain(
+              "boat-key-ok",
+            ),
+          { timeout: 15_000 },
+        );
+        await terminals.terminate("boat-octant-key-term");
+
+        // Dev-server preview forwards HTTP over `ssh -W` using the scoped octant-key agent.
+        const remoteApp = createHttpServer((_req, res) => res.end("boat-preview-ok"));
+        await new Promise<void>((resolve) => remoteApp.listen(0, "127.0.0.1", resolve));
+        const appAddress = remoteApp.address();
+        if (appAddress === null || typeof appAddress === "string") {
+          throw new Error("Expected remote app port");
+        }
+        const tunnels = new ServerPreviewTunnels({
+          now: () => Date.now(),
+          address: () => ({ server: address, identity: "boat-preview" }),
+          ownerCurrent: () => true,
+          agentSocket: () => undefined,
+          configFile: sshd.configFile,
+          pinnedKnownHosts: (server) => connection.pinnedKnownHostsFile(server),
+          openKeptKeyAgent: (server) =>
+            openKeptKeyAgentForServer({
+              server,
+              servers: () => servers.servers(),
+              keys: sshKeys,
+            }),
+          record: () => true,
+        });
+        try {
+          const opened = await tunnels.start(
+            String(created.machine.projectId),
+            "local-window",
+            appAddress.port,
+            0,
+          );
+          if (opened.kind !== "tunnel") {
+            throw new Error(`Expected preview tunnel, got ${opened.reason}`);
+          }
+          expect(await (await fetch(opened.view.endpoint)).text()).toBe("boat-preview-ok");
+        } finally {
+          await tunnels.close();
+          remoteApp.closeAllConnections();
+          await new Promise<void>((resolve) => remoteApp.close(() => resolve()));
+        }
+      } finally {
+        await broker.close();
+        sshd.stop();
+      }
+    },
+    30_000,
+  );
+
+  it("wakes a suspended machine when the person opens its Project, deduplicates concurrent wakes, and refuses non-person principals", async () => {
+    const journal = openJournal();
+    let resumeStarted!: () => void;
+    const resumeReached = new Promise<void>((resolve) => {
+      resumeStarted = resolve;
+    });
+    let releaseResume: (() => void) | undefined;
+    let resumeCalls = 0;
+    const base = fakeCloudMachineTarget();
+    const target: CloudMachineTarget = {
+      ...base.target,
+      resume: async (input) => {
+        resumeCalls += 1;
+        resumeStarted();
+        await new Promise<void>((resolve) => {
+          releaseResume = resolve;
+        });
+        return base.target.resume(input);
+      },
+    };
+    const { machines } = host(journal, target);
+    const created = await machines.create({ ...createInput, principal: "local-window" });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected bound machine");
+    }
+    const machineId = String(created.machine.id);
+    const projectId = String(created.machine.projectId);
+
+    // Already running: waking is an idempotent no-op without calling the provider.
+    expect(await machines.wakeForProject({ projectId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+      machine: { state: "running" },
+    });
+    expect(resumeCalls).toBe(0);
+
+    await machines.suspend({ machineId, principal: "local-window" });
+
+    // Non-person principals are refused before the target is asked.
+    for (const principal of ["agent", "routine", "remote-device"] as const) {
+      expect(await machines.wakeForProject({ projectId, principal })).toEqual({
+        kind: "refused",
+        reason: "needs-person",
+      });
+    }
+    expect(resumeCalls).toBe(0);
+
+    // Two panes opening the same suspended Project share one provider resume call.
+    const first = machines.wakeForProject({ projectId, principal: "local-window" });
+    await resumeReached;
+    const second = machines.wakeForProject({
+      projectId,
+      principal: {
+        kind: "person-paired-device",
+        deviceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        sessionId: "ssssssss-ssss-4sss-8sss-ssssssssssss",
+        credentialGeneration: 1,
+        actor: person,
+      },
+    });
+    // An agent still cannot join an in-flight person wake.
+    expect(await machines.wakeForProject({ projectId, principal: "agent" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    releaseResume?.();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(resumeCalls).toBe(1);
+    expect(firstResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(secondResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(
+      machines.suspendedRefusal({ alias: "build.machines.test", user: "build" }),
+    ).toBeUndefined();
+
+    // Unbound or unknown Project is refused honestly.
+    expect(
+      await machines.wakeForProject({
+        projectId: "99999999-9999-4999-8999-999999999999",
+        principal: "local-window",
+      }),
+    ).toEqual({ kind: "refused", reason: "machine-not-found" });
+
+    // Opening the Project while an explicit Settings resume is already in flight joins it instead of failing machine-busy.
+    await machines.suspend({ machineId, principal: "local-window" });
+    let settingsResumeStarted = () => {};
+    const settingsResumeReached = new Promise<void>((resolve) => {
+      settingsResumeStarted = resolve;
+    });
+    resumeStarted = settingsResumeStarted;
+    const settingsResume = machines.resume({ machineId, principal: "local-window" });
+    await settingsResumeReached;
+    const wakeDuringSettingsResume = machines.wakeForProject({
+      projectId,
+      principal: "local-window",
+    });
+    releaseResume?.();
+    const [settingsResult, joinedWakeResult] = await Promise.all([
+      settingsResume,
+      wakeDuringSettingsResume,
+    ]);
+    expect(resumeCalls).toBe(2);
+    expect(settingsResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(joinedWakeResult).toMatchObject({ kind: "changed", machine: { state: "running" } });
+  });
+
+  it("wakes a suspended Project through /api/cloud-machines for a local window and host-person-paired device, and refuses restricted or read-only devices", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget();
+    const { machines } = host(journal, fake.target);
+    const created = await machines.create({ ...createInput, principal: "local-window" });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected bound machine");
+    }
+    const machineId = String(created.machine.id);
+    await machines.suspend({ machineId, principal: "local-window" });
+    const windowId = decodeWindowId("00000000-0000-4000-8000-000000000936");
+    const capability = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA";
+    const windows = new WindowAuthorityStore();
+    windows.register({ windowId, capability, now: 0 });
+    const route = createCloudMachineRouteHandler({
+      service: machines,
+      windowAuthorityStore: windows,
+      now: () => 1,
+    });
+    const body = JSON.stringify({
+      kind: "wake-cloud-machine-for-project",
+      projectId: created.machine.projectId,
+    });
+    const hostId = "00000000-0000-4000-8000-000000000937" as StableHostId;
+    const sessionId = "00000000-0000-4000-8000-000000000938" as RemoteSessionId;
+
+    // A hub-introduced guest device is refused 403 without touching the target.
+    const guest = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" as DeviceId,
+        credentialGeneration: 1,
+        origin: "https://guest.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId,
+      }),
+      scopeId: windowId,
+    });
+    expect((await route(guest))?.status).toBe(403);
+
+    // A read-only paired device is also refused 403.
+    const readOnlyDevice = new Request("http://127.0.0.1/api/cloud-machines", {
+      method: "POST",
+      body,
+    });
+    bindPrincipalRouteContext(readOnlyDevice, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" as DeviceId,
+        credentialGeneration: 1,
+        origin: "https://tablet.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId,
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      }),
+      scopeId: windowId,
+    });
+    expect((await route(readOnlyDevice))?.status).toBe(403);
+    expect(machines.machineForProject(String(created.machine.projectId))?.state).toBe("suspended");
+
+    // A host-person-paired device wakes the machine and journals itself as the v2 actor.
+    const pairedDeviceId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc" as DeviceId;
+    const paired = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
+    bindPrincipalRouteContext(paired, {
+      principal: createRemoteDevicePrincipal({
+        hostId,
+        deviceId: pairedDeviceId,
+        credentialGeneration: 2,
+        origin: "https://phone.example",
+        protocolVersion: 1,
+        capabilityDigest: "c".repeat(64),
+        sessionId,
+        admittedBy: "host-person",
+      }),
+      scopeId: windowId,
+    });
+    const pairedResponse = await route(paired);
+    expect(pairedResponse?.status).toBe(200);
+    expect(await pairedResponse?.json()).toMatchObject({
+      kind: "cloud-machines-updated",
+      view: { machines: [{ state: "running" }] },
+    });
+    const replayed = journal.replayAggregateType({
+      aggregateType: CLOUD_MACHINES_AGGREGATE,
+      afterSequence: 0,
+      limit: 50,
+    });
+    expect(replayed.at(-1)).toMatchObject({
+      eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+      actor: { kind: "remote-device", actorId: pairedDeviceId },
+      payload: {
+        act: "resume",
+        state: "running",
+        principal: { kind: "person-paired-device", credentialGeneration: 2 },
+      },
+    });
+
+    // A local window can also wake a suspended machine over the route.
+    await machines.suspend({ machineId, principal: "local-window" });
+    const local = await route(
+      new Request("http://127.0.0.1/api/cloud-machines", {
+        method: "POST",
+        body,
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+    expect(local?.status).toBe(200);
+    expect(await local?.json()).toMatchObject({
+      kind: "cloud-machines-updated",
+      view: { machines: [{ state: "running" }] },
+    });
+  });
+
+  it("wakes a suspended Boat.dev machine through suspended -> resuming -> running, re-authorizes octant-key, preserves the pinned host key, and releases every credential handle", async () => {
+    const journal = openJournal();
+    const hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatWakePinnedHostKey";
+    let sandboxState: "ready" | "archiving" | "archived" | "provisioning" = "ready";
+    let sshReady = true;
+    const sshKeyPosts: Array<string> = [];
+    const resumePosts: Array<string> = [];
+    const issuedHandles: Array<{ readonly id: string; readonly act: string }> = [];
+    const releasedHandles: Array<string> = [];
+    const mintedKeys = new Map<string, string>();
+    let clock = 0;
+
+    const https: CloudMachineHttpsPort = {
+      request: async (req) => {
+        if (!cloudMachineHostDeclared(req.url, BOAT_CLOUD_MACHINE_HOSTS)) {
+          return { status: "refused", reason: "host-not-declared" };
+        }
+        const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+        const parsed =
+          typeof req.body === "string" && req.body.length > 0 ? JSON.parse(req.body) : undefined;
+        const reply = (httpStatus: number, body: unknown) => ({
+          status: "answered" as const,
+          httpStatus,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(JSON.stringify(body)),
+        });
+        if (req.method === "POST" && path === "/sandboxes") {
+          sandboxState = "ready";
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: "ready" } });
+        }
+        if (req.method === "GET" && path === "/sandboxes/bx_wake_01") {
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: sandboxState } });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/stop") {
+          sandboxState = "archived";
+          return reply(200, { ok: true, sandbox: { id: "bx_wake_01", state: "archived" } });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/resume") {
+          resumePosts.push(path);
+          sandboxState = "provisioning";
+          return reply(202, {
+            ok: true,
+            status: "resuming",
+            sandbox: { id: "bx_wake_01", state: "provisioning" },
+          });
+        }
+        if (req.method === "POST" && path === "/sandboxes/bx_wake_01/sshkey") {
+          const key = (parsed as { readonly key?: string } | undefined)?.key ?? "";
+          sshKeyPosts.push(key);
+          if (!sshReady) {
+            return reply(409, { ok: false, code: "sandbox_securing", message: "Still securing." });
+          }
+          return reply(200, {
+            ok: true,
+            machineIp: "203.0.113.55",
+            sshUser: "user",
+            hostKey: `${hostKey} root@boat`,
+          });
+        }
+        return reply(404, { ok: false });
+      },
+    };
+
+    const target = createBoatCloudMachineTarget({
+      https,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      idempotencyKey: () => "idem-boat-wake",
+      resumeTimeoutMs: 100,
+      pollIntervalMs: 50,
+    });
+
+    const servers = new ShieldServerStore({
+      journal,
+      personActor: person,
+      hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+      uuid: randomUUID,
+      clock: () => "2026-12-11T12:00:00.000Z",
+    });
+    servers.load();
+    const boundProjectId = decodeProjectId(randomUUID());
+    const decodeServerProject = Schema.decodeUnknownSync(ServerProject);
+    const projects = {
+      bind: async (input: {
+        readonly name: string;
+        readonly serverId: string;
+        readonly folder: string;
+        readonly mode?: "work" | undefined;
+      }) => ({
+        kind: "changed" as const,
+        project: decodeServerProject({
+          id: boundProjectId,
+          name: input.name,
+          serverId: input.serverId,
+          folder: input.folder,
+          ...(input.mode === undefined ? {} : { mode: input.mode }),
+          boundAt: "2026-12-11T12:00:00.000Z",
+        }),
+      }),
+    };
+
+    let handleSeq = 0;
+    const machines = new CloudMachineService({
+      journal,
+      personActor: person,
+      uuid: randomUUID,
+      clock: () => "2026-12-11T12:00:00.000Z",
+      now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+      targets: () =>
+        offeredCloudMachineTargets([
+          {
+            targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+            displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+            facts: { installed: true, trusted: true, enabled: true },
+            target,
+          },
+        ]),
+      credentialHandle: async ({ act }) => {
+        const id = `boat-h-${++handleSeq}`;
+        issuedHandles.push({ id, act });
+        return { handleId: id };
+      },
+      releaseCredentialHandle: (handle) => releasedHandles.push(handle.handleId),
+      sshKeys: {
+        ensure: async (serverId) => {
+          const line = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoatKey${serverId.slice(0, 8)}`;
+          mintedKeys.set(serverId, line);
+          return line;
+        },
+        publicKey: async (serverId) => mintedKeys.get(serverId),
+        delete: async (serverId) => mintedKeys.delete(serverId),
+      },
+      servers,
+      projects,
+    });
+    machines.load();
+
+    const created = await machines.create({
+      targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+      name: "Boat Box",
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+      credentialReference: CREDENTIAL_REFERENCE,
+      folder: "/home/user",
+      principal: "local-window",
+    });
+    if (created.kind !== "changed" || created.machine?.projectId === undefined) {
+      throw Error("Expected created and bound Boat.dev machine");
+    }
+    const machineId = String(created.machine.id);
+    const projectId = String(created.machine.projectId);
+    const expectedKey = mintedKeys.get(machineId);
+    expect(expectedKey).toBeDefined();
+    expect(machines.pinnedHostKeys({ alias: "203.0.113.55", user: "user" })).toEqual([hostKey]);
+
+    // Suspend -> suspended refusal active.
+    expect(await machines.suspend({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+      machine: { state: "suspended" },
+    });
+    expect(machines.suspendedRefusal({ alias: "203.0.113.55", user: "user" })).toBe(
+      CLOUD_MACHINE_SUSPENDED_MESSAGE,
+    );
+
+    // Non-person principals never acquire a credential handle or contact Boat.dev.
+    const handlesBeforeRefusal = issuedHandles.length;
+    expect(await machines.wakeForProject({ projectId, principal: "agent" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    expect(await machines.wakeForProject({ projectId, principal: "routine" })).toEqual({
+      kind: "refused",
+      reason: "needs-person",
+    });
+    expect(issuedHandles.length).toBe(handlesBeforeRefusal);
+
+    // First wake times out while Boat.dev is still booting -> journals suspended -> resuming.
+    const deviceActor = decodeEventActor({
+      kind: "remote-device",
+      actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      deviceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    });
+    const pairedPrincipal = {
+      kind: "person-paired-device" as const,
+      deviceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      credentialGeneration: 3,
+      actor: deviceActor,
+    };
+    const waking = await machines.wakeForProject({ projectId, principal: pairedPrincipal });
+    expect(waking).toMatchObject({ kind: "changed", machine: { state: "resuming" } });
+    expect(resumePosts).toHaveLength(1);
+
+    // Boat finishes booting and SSH key re-authorization succeeds on reconcile -> resuming -> running.
+    sandboxState = "ready";
+    sshReady = true;
+    const awake = await machines.wakeForProject({ projectId, principal: pairedPrincipal });
+    expect(awake).toMatchObject({ kind: "changed", machine: { state: "running" } });
+    expect(resumePosts).toHaveLength(1);
+    expect(sshKeyPosts).toEqual([expectedKey, expectedKey]);
+    expect(machines.suspendedRefusal({ alias: "203.0.113.55", user: "user" })).toBeUndefined();
+    expect(machines.pinnedHostKeys({ alias: "203.0.113.55", user: "user" })).toEqual([hostKey]);
+    expect(releasedHandles).toEqual(issuedHandles.map((handle) => handle.id));
+
+    const events = journal.replayAggregateType({
+      aggregateType: CLOUD_MACHINES_AGGREGATE,
+      afterSequence: 0,
+      limit: 50,
+    });
+    expect(events.slice(-2)).toMatchObject([
+      {
+        eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+        actor: deviceActor,
+        payload: {
+          act: "resume",
+          state: "resuming",
+          principal: { kind: "person-paired-device", credentialGeneration: 3 },
+        },
+      },
+      {
+        eventName: CLOUD_MACHINES_EVENT_NAMES_V2.stateChanged,
+        actor: deviceActor,
+        payload: {
+          act: "observe",
+          state: "running",
+          principal: { kind: "person-paired-device", credentialGeneration: 3 },
+        },
+      },
+    ]);
   });
 });

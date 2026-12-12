@@ -888,8 +888,10 @@ rather than being presented as proof that nothing changed.
 - **Project actions.** A Work or Code Project keeps up to twelve named
   actions on its record: a unique name, a one-line command and a relative
   directory. The person saves the list from the Project overview through the
-  existing versioned Project events; paired browsers and mobile companions run
-  saved Project actions too (maintainer decisions, 2026-11-12 and 2026-12-11).
+  existing versioned Project events; a Full host-person paired browser or mobile
+  companion launches saved actions through the same host-resolved preview and
+  `/api/code/project-terminals` commands (maintainer decisions, 2026-11-12 and
+  2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
   A task with a recorded working-folder choice defaults to that approved folder

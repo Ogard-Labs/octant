@@ -724,10 +724,11 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   `project.image-generation-choice-changed@1`: the host journals it when the
   card's answer asks, every thread of the Project then generates with it
   without a card at every level, and Project Overview names the kept model
-  with "Ask again", which drops it. A local window or a paired device sets
-  or drops it and answers the card (maintainer decision, 2026-11-12). Not
-  built yet: the Project command that drops the choice is refused from a
-  paired device.
+  with "Ask again", which drops it. A local window or a Full person-paired
+  device sets or drops it and answers the card (maintainer decision,
+  2026-11-12; built for local windows and Full person-paired browsers under
+  Default modes and Chat generation choices, journaled as that device, while
+  restricted, read-only, hub-introduced, and agent-grant sessions are refused).
   A Chat thread
   outside a Project has no Project to hold a choice and keeps it for that
   thread in host memory, so a restart asks again there. At Full access a

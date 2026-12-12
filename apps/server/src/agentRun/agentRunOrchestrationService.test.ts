@@ -2242,33 +2242,42 @@ describe("managed child waiting for a provider slot", () => {
     });
 
     it("leave a person's next turn the slot a turn just freed, and take it only after the grace", async () => {
-      const provider = fullProvider({ graceMs: 250 });
-      const helper = provider.delegate();
-      provider.finish(0);
-      // A person's message a moment after the other turn ended: long enough
-      // for a helper that asks at once to have won the slot already.
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      const personsTurn = decodeCapacityReservationId("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        const provider = fullProvider({ graceMs: 250 });
+        const helper = provider.delegate();
+        provider.finish(0);
+        // A person's message a moment after the other turn ended: long enough
+        // for several poll ticks to run, so a helper that ignored the grace
+        // would have won the slot already.
+        await vi.advanceTimersByTimeAsync(40);
+        const personsTurn = decodeCapacityReservationId("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
 
-      const submission = provider.scheduler.submit({
-        reservationId: personsTurn,
-        subject: decodeContextSubjectRef({
-          aggregateType: "chat-thread",
-          aggregateId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        }),
-        providerInstanceId: provider.providerInstanceId,
-        modelId: decodeProviderModelId("gpt-4o"),
-        estimatedTokens: 10,
-        requests: 1,
-        origin: "thread",
-      });
+        const submission = provider.scheduler.submit({
+          reservationId: personsTurn,
+          subject: decodeContextSubjectRef({
+            aggregateType: "chat-thread",
+            aggregateId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          }),
+          providerInstanceId: provider.providerInstanceId,
+          modelId: decodeProviderModelId("gpt-4o"),
+          estimatedTokens: 10,
+          requests: 1,
+          origin: "thread",
+        });
 
-      expect(submission.status).toBe("dispatched");
-      provider.scheduler.markRunning(personsTurn);
-      expect(provider.status(helper.id)).toBe("waiting");
-      provider.scheduler.recordTerminal({ reservationId: personsTurn, outcome: "completed" });
-      await vi.waitFor(() => expect(provider.acquire).toHaveBeenCalledOnce(), { timeout: 3_000 });
-      await provider.supervisor.stop(helper.id);
+        expect(submission.status).toBe("dispatched");
+        provider.scheduler.markRunning(personsTurn);
+        expect(provider.status(helper.id)).toBe("waiting");
+        provider.scheduler.recordTerminal({ reservationId: personsTurn, outcome: "completed" });
+        await vi.advanceTimersByTimeAsync(249);
+        expect(provider.acquire).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(provider.acquire).toHaveBeenCalledOnce();
+        await provider.supervisor.stop(helper.id);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("do not spin when the journal keeps refusing the start", async () => {

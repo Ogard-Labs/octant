@@ -236,6 +236,45 @@ describe("Code Project pull-request contracts", () => {
     }
   });
 
+  it("keeps per-check runs with HTTPS details links on project rows and refuses unsafe URLs", () => {
+    const withRuns = {
+      ...connectedView,
+      rows: [
+        {
+          ...connectedView.rows[0],
+          checkRuns: [
+            {
+              name: "unit tests",
+              state: "failure",
+              detailsUrl: "https://github.com/octant/octant/actions/runs/1/job/2",
+            },
+            { name: "lint", state: "success" },
+          ],
+        },
+      ],
+    };
+    expect(decodeCodeProjectPullRequestView(withRuns).rows[0]?.checkRuns).toEqual([
+      {
+        name: "unit tests",
+        state: "failure",
+        detailsUrl: "https://github.com/octant/octant/actions/runs/1/job/2",
+      },
+      { name: "lint", state: "success" },
+    ]);
+    expect(decodeCodeProjectPullRequestView(connectedView).rows[0]?.checkRuns).toBeUndefined();
+    expect(() =>
+      decodeCodeProjectPullRequestView({
+        ...connectedView,
+        rows: [
+          {
+            ...connectedView.rows[0],
+            checkRuns: [{ name: "unit tests", state: "failure", detailsUrl: "javascript:void(0)" }],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+
   it("labels each Project's background refresh state and refuses duplicate entries", () => {
     expect(
       decodeCodeProjectPullRequestView({

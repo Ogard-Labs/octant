@@ -6984,7 +6984,9 @@ describe("CodeService.openCitedFile", () => {
       mkdirSync(join(root, "src"), { recursive: true });
       writeFileSync(join(root, "src", "app.ts"), "export {};\n");
       writeFileSync(join(parent, "concepts.html"), "<h1>Concepts</h1>\n");
-      const fixture = serviceFixture();
+      const fixture = serviceFixture({
+        content: { newContentId: () => randomUUID() },
+      });
       fixture.roots.resolve.mockResolvedValue({
         fileId: ids.file,
         rootPath: root,
@@ -7021,6 +7023,27 @@ describe("CodeService.openCitedFile", () => {
         actsAsHostPerson: false,
       });
       expect(restricted.result).toMatchObject({ status: "refused", reason: "person-only" });
+
+      const pngBytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]);
+      writeFileSync(join(parent, "preview.png"), pngBytes);
+      const image = await fixture.service.openCitedFile(ids.window, {
+        ...at,
+        path: join(parent, "preview.png"),
+        actsAsHostPerson: true,
+      });
+      expect(image.result).toMatchObject({
+        status: "host-image",
+        path: join(parent, "preview.png"),
+        mediaType: "image/png",
+      });
+      if (image.result.status !== "host-image") throw new Error("expected a host image");
+      const imageContent = await fixture.service.readContent(
+        ids.window,
+        image.result.content.contentId,
+      );
+      expect(Buffer.compare(imageContent.bytes, pngBytes)).toBe(0);
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }

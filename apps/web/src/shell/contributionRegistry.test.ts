@@ -29,6 +29,7 @@ describe("first-party plugin catalog", () => {
       "pull-request-reviewer",
       "pull-request-guide-writer",
       "boat-cloud-machine",
+      "git-branch-delivery",
       "github",
       "linear",
       "azure-arm",

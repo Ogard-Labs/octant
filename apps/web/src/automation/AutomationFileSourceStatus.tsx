@@ -187,9 +187,11 @@ export function AutomationFileSourceStatus(props: {
             labelledBy={titleId}
             initialFocus={closeRef}
             restoreFocus={reviewRef}
-            className="automation-editor automation-file-source"
+            className="automation-file-source"
           >
-            <h3 id={titleId}>Review file input</h3>
+            <h2 className="octant-dialog__title" id={titleId}>
+              Review file input
+            </h2>
             <p>
               {review?.automation.displayName}:{" "}
               <code>
@@ -274,7 +276,7 @@ export function AutomationFileSourceStatus(props: {
                 thread.
               </p>
             ) : null}
-            <div className="automation-detail__actions">
+            <div className="octant-dialog__actions">
               <OctantButton ref={closeRef} type="button" variant="outline" onClick={close}>
                 Close review
               </OctantButton>

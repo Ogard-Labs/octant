@@ -10,6 +10,7 @@ import {
   type CodeNewThreadWorkspace,
   CodeOperationResult,
   type CodeThread,
+  type ProjectAction,
   type ProjectSummary,
   type ProviderModelOptionValues,
   CodeBootstrap,
@@ -36,6 +37,8 @@ export interface MobileCodeProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly root: string;
+  readonly version?: number;
+  readonly actions?: ReadonlyArray<ProjectAction>;
   /**
    * The Project's remembered habit. Absent means the owner never chose;
    * readers apply the current-checkout default rather than inventing a worktree.
@@ -130,6 +133,10 @@ export function listMobileCodeProjects(
       projectId: String(project.id),
       name: project.name,
       root: project.binding.canonicalRoot,
+      version: project.version,
+      ...(project.actions === undefined || project.actions.length === 0
+        ? {}
+        : { actions: project.actions }),
       ...(project.newThreadWorkspace === undefined
         ? {}
         : { newThreadWorkspace: project.newThreadWorkspace }),

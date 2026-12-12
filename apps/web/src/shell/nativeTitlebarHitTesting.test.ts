@@ -68,8 +68,13 @@ describe("native titlebar hit-test boundary", () => {
         /([^{}]+)\{[^{}]*--octant-native-traffic-light-leading-width[^{}]*\}/gs,
       ),
     ].map((match) => match[1]?.trim().replace(/\s+/g, " "));
+    // Only the floating window controls cluster and the top-left pane header
+    // when the collapsed sidebar extends flush to the top edge (with no 34px
+    // top bar slab) read the native traffic-light inset.
     expect(readers).toEqual([
       'html[data-octant-native-host="true"] .shell-frame > .window-controls',
+      'html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed .primary-workspace-layer .workspace-pane[data-top-left-pane="true"] > .workspace-pane__header:not([data-header-kind="tools"])',
+      'html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail) .primary-workspace-layer .workspace-pane[data-top-left-pane="true"] > .workspace-pane__header:not([data-header-kind="tools"])',
     ]);
   });
 

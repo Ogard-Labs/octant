@@ -1409,12 +1409,18 @@ main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
 own drew "package.json" three times). The editor boxes its current line only
-while it has the keyboard; an editor just opened boxed line 1. Binary files and files
-larger than 5 MiB open as a read-only metadata notice; on a local desktop window
-for a local checkout that notice offers **Open in default app** through the
-existing desktop file-open bridge (without requiring a configured external code
-editor), while a paired browser or remote session keeps the plain notice with no
-desktop-open button. Tree rows are 28px, 13px
+while it has the keyboard; an editor just opened boxed line 1. Markdown
+(`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
+inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
+strictly sandboxed `<iframe sandbox="">` (no scripts, same-origin, forms,
+popups, or top navigation) and SVG renders as an `<img>` (never inline DOM).
+Verified images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`,
+`.svg`) within the 5 MiB limit render read-only as images; non-image binary
+files and files larger than 5 MiB open as a read-only metadata notice; on a
+local desktop window for a local checkout that notice offers **Open in default
+app** through the existing desktop file-open bridge (without requiring a
+configured external code editor), while a paired browser or remote session keeps
+the plain notice with no desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
 file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
@@ -1489,34 +1495,48 @@ file. Save remains the explicit disk write.
 
 ### Files a reply cites
 
-A file a Code thread's reply cites opens in that thread's Files tool, beside
-the thread (maintainer request, 2026-11-30). A citation is a Markdown link
-whose target is a path (absolute, under `~/`, relative to the thread's folder,
-or a `file://` URL) or inline code that names a path with a folder, either
-with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as code
-when it was written as code ([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows));
-activating it opens the file, never the browser. Where the
-surface cannot show the thread's files, and in Work and Chat for now, a cited
-path is its text, not a link: resolved as a web address, `/Users/me/app.ts`
-pointed at the app's own address.
+A file a Code, Work, or Chat reply cites opens in that thread's Files tool,
+beside the thread (maintainer request, 2026-11-30). A citation is a Markdown
+link whose target is a path (absolute, under `~/`, relative to the thread's
+folder, or a `file://` URL) or inline code that names a path with a folder,
+either with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as
+code when it was written as code
+([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows)); activating it
+opens the file, never the browser. Where a surface cannot show the thread's
+files, a cited path stays plain text rather than a web address.
 
 The renderer sends the path as written and the host places it, because only
-the host knows the checkout's root and its own home. A file inside the
-checkout opens in the editor at the cited line, as a tree click does. A file
-elsewhere on the host, such as an agent's scratch page, opens read-only in a
-tab of its own named by its full path, with no Save, edits or selection to
-the agent; a binary or oversized one shows a notice. Reading outside the
-folder is the person's own act, as a terminal they open is: the host gives it
-to a local window and to a device its person paired at Full, refuses every
-other caller, and refuses a path the person's protected-files list covers for
-everyone. Under Strict it refuses a file outside the thread's checkout and
-extra folders, a link out of them included: this route also opens the paths
-a terminal prints, which Strict keeps inside those folders
-([Links in terminal output](#terminal-output-and-shell-configuration)), and
-the host cannot tell a citation from a click there. The open refuses a link in any part of the path, so the file read
-is the one judged. A server Project's thread places only a path relative to
-its folder, since an absolute one could name either machine. A refusal is
-one line above the editor, naming the path and the host's reason.
+the host knows the thread's folders and its own home.
+
+- **Code**: a file inside the checkout opens in the editor at the cited line,
+  as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
+  no line number was cited, with a one-click **Preview / Source** toggle). A
+  file elsewhere on the host opens read-only in a tab of its own named by its
+  full path, with no Save, edits, or selection to the agent.
+- **Work**: `GET /api/work/files/cited` resolves the path against the Work
+  Project's main folder and extra folders first, returning a host-minted opaque
+  preview reference that opens in Work's file preview. A path outside those
+  folders follows the same host read-only rules as Code and opens read-only in
+  Work's Files tool. A server Work Project refuses with an honest notice because
+  its files have no local preview.
+- **Chat**: Chat has no bound Project folder and its authority is never widened.
+  `POST /api/chat/cited-file` refuses relative paths, refuses all host paths
+  under Strict, refuses protected files, and refuses non-host-person callers;
+  otherwise it opens the file read-only in a Files dock tab for that session
+  (never offered from Chat's `+` tool launcher).
+
+Reading outside a bound folder is the person's own act, as a terminal they open
+is: the host gives it to a local window and to a device its person paired at
+Full, refuses every other caller, and refuses a path the person's
+protected-files list covers for everyone. Under Strict it refuses any file
+outside the thread's bound folders (all host paths in Chat), symbolic links
+included: the open refuses a link in any part of a host path, so the file read
+is the one judged. A verified image within 5 MiB renders read-only via `<img>`;
+HTML renders inside `<iframe sandbox="">` with no scripts or same-origin access;
+SVG renders via `<img>` and never inline DOM; oversized images and non-image
+binaries show the read-only notice. A server Code Project's thread places only a
+path relative to its folder, since an absolute one could name either machine. A
+refusal is one line above the viewer, naming the path and the host's reason.
 
 ### Thread tools in a paired browser
 
@@ -2246,7 +2266,10 @@ turns on GitHub's own auto-merge. Nothing
 here merges, and Merge when ready stays the person's act.
 
 Composer `Create from…` also has a Terminal tab in a Work or Code draft with a
-Project, for a local window. It lists the newest Claude Code and Codex sessions
+Project, for a local window; a paired browser acting as the host's own person
+offers the same **From session…** text-handoff picker in its Work and Code
+thread start controls (and shows the imported session history on the opened
+thread), while restricted and read-only sessions see neither. It lists the newest Claude Code and Codex sessions
 in the Project's canonical bound root and its subfolders. A Code Project also
 includes available managed worktrees whose ready ownership receipt matches its
 current binding, thread, repository and checkout. Clients supply no source
@@ -3069,13 +3092,19 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   path below the person's home folder (the home folder is resolved first, as
   on some Linux systems `/home` is itself a link), owned by another user, or
   writable by others, and a new folder whose owner is not the person. It
-  accepts the commands from a local window or a person-paired device (including
-  mobile companion No-project scratch threads), never from an agent (whose
-  tools name no one) or a routine. Both protect the hard line "Authority is
-  checked on the host before any side effect; a phone or web client never
-  exceeds what the person allowed on the host"
-  ([architecture](../architecture.md#hard-lines)): a linked or shared root, or
-  a folder an agent made itself, would bind a folder nobody chose.
+  accepts the commands only from a local window that names the person or from
+  a non-read-only device paired directly by the host's own person
+  (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
+  hub-introduced session), never from an agent (whose tools name no one) or a
+  routine, and journals paired-device actions with the device as actor. Both
+  protect the hard line "Authority is checked on the host before any side
+  effect; a phone or web client never exceeds what the person allowed on the
+  host" ([architecture](../architecture.md#hard-lines)): a linked or shared
+  root, or a folder an agent made itself, would bind a folder nobody chose.
+  On the phone, New thread in Work mode offers **No project** for host-person
+  sessions (calling `create-scratch-project`), scratch-Project Work threads
+  group under **No Project** while staying hidden from Project pickers, and
+  thread actions offer **Turn into project** (`promote-scratch-project`).
   Work switched off refuses, as for any Work Project. A scratch root inside a
   Git repository protects no hard line, so only Strict (Work's Settings
   default) refuses it; otherwise the thread starts and the result carries a
@@ -3511,8 +3540,12 @@ only, with no telemetry and no copy kept by the shell.
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
   and devices. Worktree setup stays intentionally host-local (maintainer
-  decision, 2026-12-11). Paired browsers and the mobile companion run saved
-  Project actions through the host's action routes. A device the hub's
+  decision, 2026-12-11). The host answers a Full host-person device's
+  saved-action run and its shell in a server Project as it answers a window's;
+  the paired browser's Project tools surfaces both (Work Projects only when
+  Developer tools are enabled; restricted, read-only, and hub-introduced
+  sessions are refused), and the mobile companion runs saved Project actions
+  through the host's action routes. A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain

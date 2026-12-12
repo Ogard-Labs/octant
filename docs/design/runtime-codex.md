@@ -166,9 +166,10 @@ authorize a Strict launch.
   `mode: "default"`; any other session sends no mode and runs as before.
 - A plan item becomes the reply's own paragraph under a **Proposed plan**
   heading when it completes; its deltas are not shown, so the plan reads once.
-  The person accepts it by moving the thread out of Plan. Octant's thread plan
-  (the person's structured proposal) has no path from a provider, so the plan
-  stays reply text (not built yet: a provider-proposed thread plan).
+  Codex itself exposes no upstream `ExitPlanMode` tool; to put a structured
+  `ThreadPlan` before the person on the **Approve plan** / **Request changes**
+  card, Codex (like any tool-capable provider in Plan mode) can call Octant's
+  Plan-only `octant_propose_plan` tool while Plan remains read-only.
 - `item/tool/requestUserInput` reaches the person as one questionnaire for
   the whole set ([Provider question sets](provider-runtimes.md#provider-question-sets)); Codex
   gets one reply mapping each question id to `{ answers: [...] }`. A set with

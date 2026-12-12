@@ -461,7 +461,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           minHeight: 44,
           justifyContent: "center",
         },
-        primaryButton: { backgroundColor: colors.accent, borderColor: colors.accent },
+        primaryButton: { backgroundColor: colors.send, borderColor: colors.send },
         primaryLabel: { ...mobileTypography.body, color: colors.sendLabel, fontWeight: "500" },
         buttonLabel: { ...mobileTypography.body, color: colors.textPrimary },
         disabled: { opacity: 0.45 },

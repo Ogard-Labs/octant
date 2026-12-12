@@ -9,6 +9,7 @@ import {
   decodeAppleSimulatorRecord,
   decodeAppleToolchainDiscovery,
   decodeAppleWorkspaceDiscovery,
+  decodeSimulatorUiDescription,
   DEVICE_RECORDING_LIMIT_SECONDS,
   sameToolActionAuthority,
   type AppleActionProgress,
@@ -23,6 +24,8 @@ import {
   type AppleToolchainDiscovery,
   type AppleToolchainFailure,
   type AppleWorkspaceDiscovery,
+  type SimulatorUiDescription,
+  type SimulatorUiElement,
   type ToolActionCancellation,
 } from "@octant/contracts";
 import {
@@ -270,7 +273,15 @@ interface RecentEvidenceEntry {
 const DISCOVERY_TIMEOUT_MS = 30_000;
 /** How far back a `logs` read looks when the caller names no window. */
 const DEFAULT_LOG_WINDOW_SECONDS = 300;
-/** A log artifact read back for a tool result; a `logs` read writes far less. */
+/**
+ * How much of the screen `describe-ui` hands back. Matches Android's bounds so
+ * a busy screen reports truncation rather than filling the agent's context.
+ */
+const MAX_DESCRIBED_ELEMENTS = 300;
+const MAX_DESCRIBED_BYTES = 32 * 1024;
+/** A field longer than this is cut in the listing; matching a target still uses all of it. */
+const MAX_DESCRIBED_LABEL = 256;
+/** A log artifact read back for a tool result; describe-ui and logs write far less. */
 const MAX_LOG_ARTIFACT_BYTES = 256 * 1024;
 const MAX_CRASH_REPORTS = 3;
 /** The start of a report: its header, the exception, and the crashed thread's first frames. */
@@ -661,9 +672,9 @@ export class AppleToolchainService {
   }
 
   /**
-   * The text a `logs` action kept, for the tool result that asked for it. Like
-   * a screenshot, it is read only through evidence this thread and checkout
-   * already hold.
+   * The text a `describe-ui` or `logs` action kept, for the tool result that
+   * asked for it. Like a screenshot, it is read only through evidence this
+   * thread and checkout already hold.
    */
   async readLogArtifact(
     reference: string,
@@ -1205,6 +1216,45 @@ export class AppleToolchainService {
           [{ kind: "log", reference: logReference }],
           "not-required",
         );
+      } else if (request.kind === "describe-ui") {
+        this.#advance(active, "capturing-screen");
+        const screen = await this.#readScreen(request, context, signal);
+        const logReference = `apple-log-${request.actionId}`;
+        if (screen.kind === "failed") {
+          await this.#writeArtifact(logReference, [
+            new TextEncoder().encode(`${screen.message}\n`),
+          ]);
+          this.#advance(active, "completed", "completed");
+          return evidence(
+            request,
+            screen.outcome,
+            startedAt,
+            this.#options.now(),
+            [{ severity: "note", message: screen.message }],
+            [{ kind: "log", reference: logReference }],
+            screen.cleanup,
+          );
+        }
+        const described = describedAppleElements(screen.description);
+        await this.#writeArtifact(logReference, [new TextEncoder().encode(`${described.text}\n`)]);
+        this.#advance(active, "completed", "completed");
+        return evidence(
+          request,
+          "succeeded",
+          startedAt,
+          this.#options.now(),
+          [
+            {
+              severity: "note",
+              message: described.truncated
+                ? `describe-ui listed ${described.shown} of ${described.total} elements`
+                : `describe-ui listed ${described.total} elements`,
+            },
+          ],
+          [{ kind: "log", reference: logReference }],
+          screen.cleanup,
+          described.truncated,
+        );
       } else if (request.kind === "logs" && request.bundleIdentifier !== undefined) {
         this.#advance(active, "collecting-logs");
         const collected = await this.#collectLogs(
@@ -1338,11 +1388,113 @@ export class AppleToolchainService {
         );
       } else if (!isBuildRequest(request) && isAppleSimulatorInputKind(request.kind)) {
         this.#advance(active, "injecting-input");
-        terminal = await this.#injectInput(request, context, signal);
+        let deliveredRequest = request;
+        let recordedRequest: Pick<
+          AppleSimulatorRequest,
+          "kind" | "text" | "key" | "target" | "point" | "toPoint"
+        > = request;
+        let lookupCleanup: AppleBuildEvidence["cleanup"] = "complete";
+        if (request.kind === "tap" && request.target !== undefined) {
+          const startedMs = Date.now();
+          const { target, requestedBy: _requestedBy, ...describeBase } = request;
+          const screen = await this.#readScreen(
+            { ...describeBase, kind: "describe-ui" },
+            context,
+            signal,
+          );
+          if (screen.kind === "failed") {
+            const logReference = `apple-log-${request.actionId}`;
+            await this.#writeArtifact(logReference, [
+              new TextEncoder().encode(`${screen.message}\n`),
+            ]);
+            this.#advance(active, "completed", "completed");
+            return evidence(
+              request,
+              screen.outcome,
+              startedAt,
+              this.#options.now(),
+              [{ severity: "note", message: screen.message }],
+              [{ kind: "log", reference: logReference }],
+              screen.cleanup,
+            );
+          }
+          lookupCleanup = screen.cleanup;
+          if (
+            screen.description.truncated ||
+            screen.description.total > screen.description.elements.length
+          ) {
+            // Matching a partial accessibility tree could hide a duplicate
+            // element or a higher-priority identifier omitted past the cap.
+            const total = Math.max(screen.description.total, screen.description.elements.length);
+            const countDetail =
+              total > screen.description.elements.length
+                ? `${screen.description.elements.length} of ${total} elements returned`
+                : `${screen.description.elements.length} elements returned before traversal limit`;
+            const message = `target-truncated: the Simulator's accessibility hierarchy was truncated (${countDetail}), so ${JSON.stringify(target)} cannot be matched uniquely; call describe-ui and tap its point`;
+            const logReference = `apple-log-${request.actionId}`;
+            await this.#writeArtifact(logReference, [new TextEncoder().encode(`${message}\n`)]);
+            this.#advance(active, "completed", "completed");
+            return evidence(
+              request,
+              "failed",
+              startedAt,
+              this.#options.now(),
+              [{ severity: "note", message }],
+              [{ kind: "log", reference: logReference }],
+              lookupCleanup,
+              true,
+            );
+          }
+          const matched = matchAppleElement(screen.description.elements, target);
+          if (matched.kind === "refused") {
+            const logReference = `apple-log-${request.actionId}`;
+            await this.#writeArtifact(logReference, [
+              new TextEncoder().encode(`${matched.message}\n`),
+            ]);
+            this.#advance(active, "completed", "completed");
+            return evidence(
+              request,
+              "failed",
+              startedAt,
+              this.#options.now(),
+              [{ severity: "note", message: matched.message }],
+              [{ kind: "log", reference: logReference }],
+              lookupCleanup,
+            );
+          }
+          const remainingMs = request.timeoutMs - (Date.now() - startedMs);
+          if (remainingMs <= 0) {
+            const message =
+              "tap timed-out: reading the Simulator's screen used the action's time; nothing was tapped";
+            const logReference = `apple-log-${request.actionId}`;
+            await this.#writeArtifact(logReference, [new TextEncoder().encode(`${message}\n`)]);
+            this.#advance(active, "completed", "completed");
+            return evidence(
+              request,
+              "timed-out",
+              startedAt,
+              this.#options.now(),
+              [{ severity: "note", message }],
+              [{ kind: "log", reference: logReference }],
+              lookupCleanup,
+            );
+          }
+          const { target: _resolvedTarget, ...tapBase } = request;
+          deliveredRequest = {
+            ...tapBase,
+            point: matched.element.center,
+            timeoutMs: remainingMs,
+          };
+          recordedRequest = {
+            ...request,
+            point: matched.element.center,
+          };
+        }
+        terminal = await this.#injectInput(deliveredRequest, context, signal);
         // Typed text must never land in stdout/stderr artifacts or diagnostics.
         // Success is verified by a later screenshot, log, or assertion.
         const note = succeeded(terminal)
-          ? redactedAppleInputDiagnostic(request)
+          ? redactedAppleInputDiagnostic(recordedRequest)
           : {
               severity: "note" as const,
               message:
@@ -1350,7 +1502,8 @@ export class AppleToolchainService {
                   ? typedTextFailureNote(outcomeFor(terminal), text(terminal.stderr))
                   : inputFailureNote(request, outcomeFor(terminal), text(terminal.stderr), context),
             };
-        cleanup = terminal.cleanupUncertain ? "uncertain" : "complete";
+        cleanup =
+          lookupCleanup === "uncertain" || terminal.cleanupUncertain ? "uncertain" : "complete";
         const logReference = `apple-log-${request.actionId}`;
         await this.#writeArtifact(logReference, [new TextEncoder().encode(`${note.message}\n`)]);
         artifacts = [{ kind: "log", reference: logReference }];
@@ -1854,6 +2007,57 @@ export class AppleToolchainService {
     return undefined;
   }
 
+  async #readScreen(
+    request: AppleSimulatorRequest,
+    context: AppleExecutionContext,
+    signal: AbortSignal,
+  ): Promise<
+    | {
+        readonly kind: "described";
+        readonly description: SimulatorUiDescription;
+        readonly cleanup: AppleBuildEvidence["cleanup"];
+      }
+    | {
+        readonly kind: "failed";
+        readonly outcome: AppleBuildEvidence["outcome"];
+        readonly message: string;
+        readonly cleanup: AppleBuildEvidence["cleanup"];
+      }
+  > {
+    const result = await this.#injectInput(request, context, signal);
+    const cleanup: AppleBuildEvidence["cleanup"] = result.cleanupUncertain
+      ? "uncertain"
+      : "complete";
+    if (!succeeded(result)) {
+      const outcome = outcomeFor(result);
+      const detail =
+        sanitizedOutput([result.stderr, result.stdout], context)
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find((line) => line.length > 0) ?? "";
+      return {
+        kind: "failed",
+        outcome: outcome === "succeeded" ? "failed" : outcome,
+        message: `describe-ui ${outcome}${detail === "" ? "" : `: ${detail}`}`.slice(
+          0,
+          MAX_DIAGNOSTIC_LENGTH,
+        ),
+        cleanup,
+      };
+    }
+    const description = parseAppleUiDescription(text(result.stdout));
+    if (description === undefined) {
+      return {
+        kind: "failed",
+        outcome: "failed",
+        message:
+          "describe-ui failed: the device helper returned an unreadable accessibility hierarchy",
+        cleanup,
+      };
+    }
+    return { kind: "described", description, cleanup };
+  }
+
   async #injectInput(
     request: AppleSimulatorRequest,
     context: AppleExecutionContext,
@@ -1868,6 +2072,16 @@ export class AppleToolchainService {
       );
     }
     const platform = this.#options.platform ?? process.platform;
+    if (request.kind === "describe-ui") {
+      if (platform !== "darwin") {
+        return unavailableInputResult(
+          "Simulator UI inspection is unavailable on this host. Open the thread on the Mac that owns the destination.",
+        );
+      }
+      return unavailableInputResult(
+        "Simulator UI inspection needs the Octant desktop app's device helper. This host has none, and inspection never activates Simulator.app.",
+      );
+    }
     if (platform !== "darwin") {
       return unavailableInputResult(
         "Simulator input injection is unavailable on this host. Open the thread on the Mac that owns the destination.",
@@ -2905,5 +3119,103 @@ function unavailableInputResult(message: string): AppleProcessResult {
     stderr: new TextEncoder().encode(message),
     parserFailed: false,
     cleanupUncertain: false,
+  };
+}
+
+/** Decodes the JSON accessibility hierarchy the native device helper returns for `describe-ui`. */
+export function parseAppleUiDescription(raw: string): SimulatorUiDescription | undefined {
+  try {
+    return decodeSimulatorUiDescription(JSON.parse(raw));
+  } catch {
+    return undefined;
+  }
+}
+
+/** One line per Simulator element, within the listing's element and byte bounds. */
+export function describedAppleElements(description: SimulatorUiDescription): {
+  readonly text: string;
+  readonly shown: number;
+  readonly total: number;
+  readonly truncated: boolean;
+} {
+  const lines: string[] = [];
+  let bytes = 0;
+  for (const element of description.elements) {
+    if (lines.length >= MAX_DESCRIBED_ELEMENTS) break;
+    const line = describedAppleElement(element);
+    const size = new TextEncoder().encode(line).byteLength + 1;
+    if (bytes + size > MAX_DESCRIBED_BYTES) break;
+    lines.push(line);
+    bytes += size;
+  }
+  const total = Math.max(description.total, description.elements.length);
+  return {
+    text: lines.join("\n"),
+    shown: lines.length,
+    total,
+    truncated: description.truncated || lines.length < description.elements.length,
+  };
+}
+
+function describedAppleElement(element: SimulatorUiElement): string {
+  const field = (value: string) => JSON.stringify(value.slice(0, MAX_DESCRIBED_LABEL));
+  const { x, y, width, height } = element.frame;
+  return [
+    element.role || "Element",
+    ...(element.identifier === "" ? [] : [`id=${field(element.identifier)}`]),
+    ...(element.label === "" ? [] : [`label=${field(element.label)}`]),
+    ...(element.title === "" ? [] : [`title=${field(element.title)}`]),
+    ...(element.value === "" ? [] : [`value=${field(element.value)}`]),
+    `center=(${element.center.x},${element.center.y})`,
+    `frame=(${x},${y},${width}x${height})`,
+    ...(element.enabled ? [] : ["disabled"]),
+  ].join(" ");
+}
+
+/**
+ * The one Simulator element a tap target names. An accessibility identifier is
+ * the most specific name an app gives an element, then its accessibility label,
+ * then its title, then its value; the first tier any element matches exactly
+ * decides, and a name more than one element carries is refused rather than
+ * guessed at.
+ */
+export function matchAppleElement(
+  elements: ReadonlyArray<SimulatorUiElement>,
+  target: string,
+):
+  | {
+      readonly kind: "matched";
+      readonly element: SimulatorUiElement;
+      readonly by: "identifier" | "label" | "title" | "value";
+    }
+  | {
+      readonly kind: "refused";
+      readonly reason: "target-not-found" | "target-ambiguous";
+      readonly matches: number;
+      readonly message: string;
+    } {
+  const tiers = [
+    ["identifier", (element: SimulatorUiElement) => element.identifier],
+    ["label", (element: SimulatorUiElement) => element.label],
+    ["title", (element: SimulatorUiElement) => element.title],
+    ["value", (element: SimulatorUiElement) => element.value],
+  ] as const;
+  for (const [by, name] of tiers) {
+    const matches = elements.filter((element) => name(element) === target);
+    const [only] = matches;
+    if (only === undefined) continue;
+    if (matches.length === 1) return { kind: "matched", element: only, by };
+    return {
+      kind: "refused",
+      reason: "target-ambiguous",
+      matches: matches.length,
+      message: `target-ambiguous: ${matches.length} elements on screen have ${by} ${JSON.stringify(target)}; name one by an identifier only it has, or tap its point`,
+    };
+  }
+  return {
+    kind: "refused",
+    reason: "target-not-found",
+    matches: 0,
+    message: `target-not-found: no element on screen has the identifier, label, title, or value ${JSON.stringify(target)} (0 matches); describe-ui lists what is there`,
   };
 }

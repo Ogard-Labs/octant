@@ -1101,13 +1101,42 @@ describe("remote route policy", () => {
         authenticatedRoutes: [
           {
             id: "secret-store-link",
-            match: { kind: "exact", path: "/api/secret-stores" },
+            match: { kind: "exact", path: "/api/secret-stores/commands" },
             surface: "authenticated-product",
             methods: ["GET", "POST"],
           },
         ],
       }),
     ).toThrow("local-only");
+    expect(() =>
+      createRemoteRoutePolicy({
+        origin,
+        authenticatedRoutes: [
+          {
+            id: "secret-store-settings",
+            match: { kind: "exact", path: "/api/secret-stores/settings" },
+            surface: "authenticated-product",
+            methods: ["GET"],
+          },
+        ],
+      }),
+    ).toThrow("local-only");
+    for (const path of ["/api/credential-requests", "/api/secret-stores/command-bindings"]) {
+      expect(inspect(path, "GET")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "GET" }))).toBe(
+        undefined,
+      );
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
   });
 
   it("forwards folder browse and choice for the product dispatch, which admits only the host's own person", () => {
@@ -2141,5 +2170,80 @@ describe("remote route policy", () => {
         }),
       ),
     ).toMatchObject({ kind: "allow" });
+  });
+
+  it("forwards terminal-session handoff and server-project vitals routes for authenticated product dispatch and rejects invalid methods or queries", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, method: "GET" | "POST") =>
+      routePolicy.inspect(
+        request(path, {
+          method,
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST" ? { body: "{}" } : {}),
+        }),
+      );
+
+    for (const path of ["/api/terminal-sessions/list", "/api/terminal-sessions/history"]) {
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "GET")).toMatchObject({ kind: "reject" });
+      expect(inspect(`${path}?projectId=p1`, "POST")).toMatchObject({ kind: "reject" });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
+
+    const resources =
+      "/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001";
+    expect(inspect(resources, "GET")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+    });
+    expect(inspect("/api/server-projects/resources", "POST")).toMatchObject({ kind: "reject" });
+    expect(classifyProductAction(new Request(`${origin}${resources}`, { method: "GET" }))).toBe(
+      undefined,
+    );
+  });
+
+  it("admits paired organization device-code sign-in POST routes while keeping desktop sign-in routes host-local", () => {
+    const defaultPolicy = createRemoteRoutePolicy({ origin });
+    const sameOriginJson = {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+    };
+
+    for (const path of [
+      "/api/providers/device-sign-in/begin",
+      "/api/providers/device-sign-in/poll",
+    ]) {
+      expect(
+        defaultPolicy.inspect(request(path, { method: "POST", headers: sameOriginJson })),
+      ).toMatchObject({ kind: "allow", surface: "authenticated-product" });
+      expect(
+        defaultPolicy.inspect(
+          request(path, {
+            method: "GET",
+            headers: { origin, "sec-fetch-site": "same-origin" },
+          }),
+        ),
+      ).toMatchObject({ kind: "reject" });
+      expect(classifyProductAction(request(path, { method: "POST" }))).toBeUndefined();
+    }
+
+    expect(
+      defaultPolicy.inspect(
+        request("/api/desktop/provider-sign-in/begin", {
+          method: "POST",
+          headers: sameOriginJson,
+        }),
+      ),
+    ).toMatchObject({ kind: "reject" });
   });
 });

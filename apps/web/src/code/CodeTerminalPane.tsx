@@ -57,8 +57,9 @@ export interface CodeTerminalPaneProps {
   readonly onAddSelectionToChat?: (selection: string) => void;
   /**
    * Offers to restart this Code thread terminal with its Browser grant on.
-   * Only a thread terminal this window can restart offers it; the host still
-   * decides, and refuses anyone but the person at a local window.
+   * Only a thread terminal this surface can restart offers it; the host still
+   * decides, admitting a local window or a Full person-paired device and
+   * refusing every other caller.
    */
   readonly offerBrowserGrant?: boolean;
   /** Opens a second terminal for this thread. Absent when tabs cannot open. */
@@ -130,6 +131,8 @@ export interface CodeTerminalPaneProps {
    * and answers none of the queries in it.
    */
   readonly onOpeningDrawn?: () => void;
+  /** Told whenever the pane switches to a replacement shell (restart or Browser grant). */
+  readonly onTerminalIdChange?: (terminalId: CodeTerminalId) => void;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
   /**
    * The thread's working directory inside its checkout, where the shell starts
@@ -194,6 +197,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [runningProgram, setRunningProgram] = useState<string>();
   const onRunningProgram = useRef(props.onRunningProgram);
   onRunningProgram.current = props.onRunningProgram;
+  const onTerminalIdChange = useRef(props.onTerminalIdChange);
+  onTerminalIdChange.current = props.onTerminalIdChange;
   const [browserPending, setBrowserPending] = useState(false);
   const [browserRefusal, setBrowserRefusal] = useState<string>();
   const readSelection = useRef<(() => string) | undefined>(undefined);
@@ -243,6 +248,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     openingOf.current = String(next.terminalId);
     setResult(next);
   };
+
+  useEffect(() => {
+    onTerminalIdChange.current?.(result.terminalId);
+  }, [result.terminalId]);
 
   useEffect(() => {
     if (result.state !== "running") setRunningProgram(undefined);

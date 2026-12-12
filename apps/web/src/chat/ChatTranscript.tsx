@@ -68,6 +68,8 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { followSelectionWithin } from "../transcript/selectionOwner";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
@@ -154,6 +156,8 @@ export interface ChatTranscriptProps {
   readonly revealTurnId?: ChatTurnId;
   /** Called once `revealTurnId` is on screen; the jump is then spent. */
   readonly onTurnRevealed?: () => void;
+  /** Opens a file cited in a reply in this thread's read-only Files preview. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   /**
    * A message the user has already sent that the host has not begun running,
    * because a response was still in flight when it was sent. It belongs at the
@@ -314,20 +318,32 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   // parent workspaces pass fresh inline handler closures on each render.
   const attemptCallbacksRef = useRef({
     onBranchTurn: props.onBranchTurn,
+    onOpenCitedFile: props.onOpenCitedFile,
     onQuoteSelection: props.onQuoteSelection,
     onRetryAttempt: props.onRetryAttempt,
     onStopTurn: props.onStopTurn,
   });
   attemptCallbacksRef.current = {
     onBranchTurn: props.onBranchTurn,
+    onOpenCitedFile: props.onOpenCitedFile,
     onQuoteSelection: props.onQuoteSelection,
     onRetryAttempt: props.onRetryAttempt,
     onStopTurn: props.onStopTurn,
   };
   const hasBranchTurn = props.onBranchTurn !== undefined;
+  const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
   const hasQuoteSelection = props.onQuoteSelection !== undefined;
   const hasRetryAttempt = props.onRetryAttempt !== undefined;
   const hasStopTurn = props.onStopTurn !== undefined;
+  const fileActions = useMemo(
+    () =>
+      hasOpenCitedFile
+        ? {
+            openCitedFile: (file: CitedFile) => attemptCallbacksRef.current.onOpenCitedFile?.(file),
+          }
+        : undefined,
+    [hasOpenCitedFile],
+  );
   const stableBranchTurn = useMemo(
     () =>
       hasBranchTurn
@@ -801,45 +817,54 @@ export function ChatTranscript(props: ChatTranscriptProps) {
             </TurnActionMenu>
             <TurnActionMenu actions={replyActions} label="Reply actions" onAction={onAction}>
               {routeDecision === undefined ? null : <RouteReceipt decision={routeDecision} />}
-              {turn.attempts.map((attempt, index) => (
-                <AttemptBlock
-                  readOnly={props.readOnly === true}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                  attempt={attempt}
-                  responseBody={resolveAttemptResponseBody(attempt, contentById)}
-                  key={attempt.id}
-                  canFork={forkFromReply !== undefined}
-                  onBranchTurn={stableBranchTurn}
-                  forkDisabled={props.busy === true}
-                  onQuoteSelection={stableQuoteSelection}
-                  onRetryAttempt={stableRetryAttempt}
-                  onStopTurn={stableStopTurn}
-                  stoppingTurn={props.stoppingTurn}
-                  previousAttempt={turn.attempts[index - 1]}
-                  handoffRenderedAtTurn={index === 0 && turnHandoff !== undefined}
-                  subagentsFrom={attempt.createdAt}
-                  {...subagentsUntil(
-                    turn.attempts[index + 1]?.createdAt ??
-                      turns
-                        .slice((turnIndexById.get(String(turn.id)) ?? turns.length) + 1)
-                        .find((later) => later.attempts.length > 0)?.attempts[0]?.createdAt,
-                  )}
-                  providerGroups={props.providerGroups}
-                  citations={citationsByAttempt.get(String(attempt.id)) ?? NO_CITATIONS}
-                  tailAttempt={
-                    detached === undefined &&
-                    String(turn.id) === String(turns.at(-1)?.id) &&
-                    index === turn.attempts.length - 1
-                  }
-                  threadUsageResume={props.view.thread.usageResume}
-                  beforeReply={
-                    index === turn.attempts.length - 1 ? props.beforeReply?.(turn) : undefined
-                  }
-                  canvasPreview={props.canvasPreview}
-                  connectorAppClient={props.connectorAppClient}
-                />
-              ))}
+              {(() => {
+                const attempts = turn.attempts.map((attempt, index) => (
+                  <AttemptBlock
+                    readOnly={props.readOnly === true}
+                    serverUrl={props.serverUrl}
+                    windowCapability={props.windowCapability}
+                    attempt={attempt}
+                    responseBody={resolveAttemptResponseBody(attempt, contentById)}
+                    key={attempt.id}
+                    canFork={forkFromReply !== undefined}
+                    onBranchTurn={stableBranchTurn}
+                    forkDisabled={props.busy === true}
+                    onQuoteSelection={stableQuoteSelection}
+                    onRetryAttempt={stableRetryAttempt}
+                    onStopTurn={stableStopTurn}
+                    stoppingTurn={props.stoppingTurn}
+                    previousAttempt={turn.attempts[index - 1]}
+                    handoffRenderedAtTurn={index === 0 && turnHandoff !== undefined}
+                    subagentsFrom={attempt.createdAt}
+                    {...subagentsUntil(
+                      turn.attempts[index + 1]?.createdAt ??
+                        turns
+                          .slice((turnIndexById.get(String(turn.id)) ?? turns.length) + 1)
+                          .find((later) => later.attempts.length > 0)?.attempts[0]?.createdAt,
+                    )}
+                    providerGroups={props.providerGroups}
+                    citations={citationsByAttempt.get(String(attempt.id)) ?? NO_CITATIONS}
+                    tailAttempt={
+                      detached === undefined &&
+                      String(turn.id) === String(turns.at(-1)?.id) &&
+                      index === turn.attempts.length - 1
+                    }
+                    threadUsageResume={props.view.thread.usageResume}
+                    beforeReply={
+                      index === turn.attempts.length - 1 ? props.beforeReply?.(turn) : undefined
+                    }
+                    canvasPreview={props.canvasPreview}
+                    connectorAppClient={props.connectorAppClient}
+                  />
+                ));
+                return fileActions === undefined ? (
+                  attempts
+                ) : (
+                  <MarkdownFileActionsContext.Provider value={fileActions}>
+                    {attempts}
+                  </MarkdownFileActionsContext.Provider>
+                );
+              })()}
             </TurnActionMenu>
             <SteeredChildResults
               rowKey={String(turn.id)}

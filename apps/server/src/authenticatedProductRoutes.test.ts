@@ -4,7 +4,7 @@ import { BrowserAutomationService } from "./browser/browserAutomationService";
 import { createBrowserAutomationRouteHandler } from "./browserAutomationRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
-import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import {
   classifyProductAction,
   createAuthenticatedProductDispatch,
@@ -165,6 +165,7 @@ describe("authenticated product route dispatch", () => {
       "/api/code/debug/configurations",
       "/api/code/debug/approvals",
       "/api/code/debug/start",
+      "/api/code/debug/attach",
       "/api/code/debug/session",
     ]) {
       for (const method of ["POST", "GET"]) {
@@ -270,6 +271,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/diagnostics/bundle", "POST"],
       ["/api/diagnostics/bundle/preview", "GET"],
       ["/api/providers/commands", "POST"],
+      ["/api/providers/oauth", "POST"],
+      ["/api/providers/device-sign-in/begin", "POST"],
+      ["/api/providers/device-sign-in/poll", "POST"],
       ["/api/code/project-terminals", "POST"],
       ["/api/context/commands", "POST"],
       ["/api/providers/credentials/set", "POST"],
@@ -298,6 +302,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/terminal-sessions/list", "POST"],
+      ["/api/terminal-sessions/history", "POST"],
+      ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
     ] as const;
 
     for (const [path, method] of routes) {
@@ -329,6 +336,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/diagnostics/bundle", "POST"],
       ["/api/diagnostics/bundle/preview", "GET"],
       ["/api/providers/commands", "POST"],
+      ["/api/providers/oauth", "POST"],
+      ["/api/providers/device-sign-in/begin", "POST"],
+      ["/api/providers/device-sign-in/poll", "POST"],
       ["/api/code/project-terminals", "POST"],
       ["/api/providers/credentials/set", "POST"],
       ["/api/thread-secrets/paired", "POST"],
@@ -358,6 +368,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/terminal-sessions/list", "POST"],
+      ["/api/terminal-sessions/history", "POST"],
+      ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
     ] as const) {
       expect((await product({ ...handoff(path, method), principal: introduced }))?.status).toBe(
         403,
@@ -390,11 +403,21 @@ describe("authenticated product route dispatch", () => {
     for (const device of [steer, reader]) {
       for (const [path, method] of [
         ["/api/providers/credentials/set", "POST"],
+        ["/api/providers/oauth", "POST"],
+        ["/api/providers/device-sign-in/begin", "POST"],
+        ["/api/providers/device-sign-in/poll", "POST"],
+        ["/api/replica-membership/state", "GET"],
+        ["/api/replica-membership/commands", "POST"],
+        ["/api/code/project-terminals", "POST"],
+        ["/api/threads/tool-call-records", "POST"],
         ["/api/remote/devices/revoke", "POST"],
         ["/api/extensions/lifecycle", "POST"],
         ["/api/agent-runs/parent-summary", "GET"],
         ["/api/agent-runs/cancel", "POST"],
         ["/api/agent-runs/observed/stop", "POST"],
+        ["/api/terminal-sessions/list", "POST"],
+        ["/api/terminal-sessions/history", "POST"],
+        ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
       ] as const) {
         expect((await product({ ...handoff(path, method), principal: device }))?.status).toBe(403);
       }
@@ -1260,4 +1283,132 @@ it("maps POST read-only preview routes to preview.open-authorized and leaves GET
       new Request("https://octant.example/api/preview/handoff", { method: "POST" }),
     ),
   ).toBeUndefined();
+});
+
+it("keeps Project memory confirmation cards, one-use credential cards, and saved-command runs uncatalogued for restricted and guest devices", async () => {
+  const routes = [
+    ["GET", "/api/projects/memory/proposals"],
+    ["POST", "/api/projects/memory/proposals/decide"],
+    ["GET", "/api/credential-requests?threadId=00000000-0000-4000-8000-000000000020"],
+    ["POST", "/api/credential-requests"],
+    ["GET", "/api/secret-stores/command-bindings?projectId=00000000-0000-4000-8000-000000000021"],
+    ["POST", "/api/secret-stores/command-bindings"],
+  ] as const;
+
+  for (const [method, path] of routes) {
+    expect(classifyProductAction(new Request(`https://octant.example${path}`, { method }))).toBe(
+      undefined,
+    );
+  }
+
+  const dispatch = vi.fn(async () => Response.json({ ok: true }));
+  const product = createAuthenticatedProductDispatch({ dispatch });
+  const basePrincipal = {
+    kind: "remote-device" as const,
+    deviceId: "00000000-0000-4000-8000-000000000031" as never,
+    hostId: "00000000-0000-4000-8000-000000000032" as never,
+    sessionId: "00000000-0000-4000-8000-000000000033" as never,
+    credentialGeneration: 1,
+    origin: "https://octant.example",
+    protocolVersion: 1,
+    capabilityDigest: "digest",
+  };
+  const fullPerson = { ...basePrincipal, admittedBy: "host-person" as const };
+  const restrictedPrincipals = [
+    { ...basePrincipal, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+    {
+      ...basePrincipal,
+      admittedBy: "host-person" as const,
+      accessLevel: "approve-and-steer" as const,
+    },
+    { ...basePrincipal, admittedBy: "hub-roster" as const },
+  ];
+
+  for (const [method, path] of routes) {
+    const req = () =>
+      new Request(`https://octant.example${path}`, {
+        method,
+        ...(method === "POST"
+          ? { headers: { "content-type": "application/json" }, body: "{}" }
+          : {}),
+      });
+    const allowed = await product({ request: req(), principal: fullPerson });
+    expect(allowed?.status, `${method} ${path} full`).toBe(200);
+    for (const principal of restrictedPrincipals) {
+      const denied = await product({ request: req(), principal });
+      expect(denied?.status, `${method} ${path} restricted`).toBe(403);
+    }
+  }
+});
+
+it("refuses restricted, hub-introduced, and agent callers with 403 on Canvas mutations, tags, public links, design network, Project actions, and scratch commands while dispatching host-person devices", async () => {
+  const routes: ReadonlyArray<readonly [string, string]> = [
+    ["POST", "/api/projects/commands"],
+    ["POST", "/api/artifacts/tag"],
+    ["POST", "/api/canvas/document-revise"],
+    ["POST", "/api/canvas/plan-revise"],
+    ["POST", "/api/canvas/export-prepare"],
+    ["POST", "/api/canvas/export-decide"],
+    ["POST", "/api/canvas/public-share-revoke"],
+    ["GET", "/api/canvas/network-access?canvasId=00000000-0000-4000-8000-000000000001"],
+    ["POST", "/api/canvas/network-access"],
+    ["POST", "/api/code/project-terminals"],
+  ];
+  const makePrincipal = (overrides: {
+    readonly admittedBy?: "host-person" | "hub-roster";
+    readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+    readonly origin?: string;
+  }) =>
+    createRemoteDevicePrincipal({
+      hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
+      deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
+      credentialGeneration: 1,
+      origin: overrides.origin ?? "https://octant.example",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
+      ...(overrides.admittedBy === undefined ? {} : { admittedBy: overrides.admittedBy }),
+      ...(overrides.accessLevel === undefined ? {} : { accessLevel: overrides.accessLevel }),
+    });
+
+  const dispatch = vi.fn(async () => Response.json({ ok: true }));
+  const product = createAuthenticatedProductDispatch({ dispatch });
+
+  const restrictedPrincipals = [
+    makePrincipal({ admittedBy: "host-person", accessLevel: "read-only" }),
+    makePrincipal({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+    makePrincipal({ admittedBy: "hub-roster" }),
+    makePrincipal({ origin: AGENT_ACCESS_ORIGIN }),
+  ];
+
+  for (const caller of restrictedPrincipals) {
+    for (const [method, path] of routes) {
+      const request = new Request(`https://octant.example${path}`, {
+        method,
+        headers: { host: "octant.example", origin: "https://octant.example" },
+      });
+      const response = await product({
+        request,
+        principal: caller,
+        requestFacts: { method, canonicalPathQuery: path, bodyDigest: "d" },
+      });
+      expect(response?.status).toBe(403);
+    }
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+
+  const hostPerson = makePrincipal({ admittedBy: "host-person", accessLevel: "full" });
+  for (const [method, path] of routes) {
+    const request = new Request(`https://octant.example${path}`, {
+      method,
+      headers: { host: "octant.example", origin: "https://octant.example" },
+    });
+    const response = await product({
+      request,
+      principal: hostPerson,
+      requestFacts: { method, canonicalPathQuery: path, bodyDigest: "d" },
+    });
+    expect(response?.status).toBe(200);
+  }
+  expect(dispatch).toHaveBeenCalledTimes(routes.length);
 });

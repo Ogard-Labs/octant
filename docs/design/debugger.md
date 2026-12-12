@@ -417,7 +417,7 @@ first); asking afresh for each expression once the thread has read outside
 content, the first build (every read of a session marks the thread, so it
 asked at nearly every expression, for code that runs in the program the
 answer named and inside the same capsule). Built. Attach to a running
-process is decided and not built
+process is built
 ([Attach to a running process](#attach-to-a-running-process)).
 
 ## Debugger data and privacy
@@ -749,10 +749,17 @@ the addendum left a choice open.
 Built (maintainer decision, 2026-11-13): `octant_debug` supports `attach`
 under the rules below.
 
-- **Operation.** `attach` takes a process id, or a loopback port for an
-  adapter whose package declares that it attaches by port. The adapter's
-  package document gains an attach body beside its `launch` body, shown in
-  the package review; an adapter that declares none is never used to attach.
+- **Operation.** `attach` takes a process id (`processId`), or a loopback
+  `port` (with optional loopback `host`, defaulting to `127.0.0.1`) for an
+  adapter whose package declares port attach. In `octant-debug-adapter.json`,
+  `debugAdapter.attach` sits beside `launchArguments` with optional
+  `processArguments` (requiring `{{processId}}`, allowing `{{program}}` and
+  `{{cwd}}`) and/or `portArguments` (requiring `{{port}}`, allowing `{{host}}`,
+  `{{processId}}`, `{{program}}`, and `{{cwd}}`), following the same plain-JSON
+  and whole-placeholder rules as `launchArguments`. The package review shows
+  both bodies, adding or editing `attach` on update triggers re-review
+  (ignoring object key order), and an adapter that declares none is never used
+  to attach.
 - **What confinement means for attach.** A launch is confined by
   containment: the adapter starts the program as its own child inside one
   capsule, so the program never runs anywhere else. A process that already
@@ -761,38 +768,44 @@ under the rules below.
   inside it can neither see the host's process ids nor reach the host's
   loopback. On macOS attaching needs the target's task port, which no
   Seatbelt profile Octant writes grants. An adapter that attaches therefore
-  runs outside the capsule, with the reach of the thread's unwrapped shell,
-  and reads the target's memory. Attach cannot be confined the way launch
-  is, on either platform.
+  runs outside the capsule on macOS and Linux, in its own detached process
+  group with its own `debug-attach-session` ownership receipt and per-session
+  state folder, reaped on Stop, disconnect, thread end, host shutdown, and
+  host restart without signalling the attached target process.
 - **Levels.** At Full access attach runs unasked, as every other operation
   does there: the same agent already holds an unwrapped shell that could
   attach a debugger itself. Below Full access attach is refused
-  (`full-access-required`), not asked. Plan refuses it. The decision allowed
-  either an ask whose card says the session is unconfined or a refusal, and
-  asked for the safer; the refusal is the safer. Below Full access
-  everything else the agent starts stays in a capsule, and one click on a
-  card would hand a thread that may have read outside content the only
+  (`full-access-required`), not asked. Plan refuses it (`plan-read-only`). The
+  decision allowed either an ask whose card says the session is unconfined or
+  a refusal, and asked for the safer; the refusal is the safer. Below Full
+  access everything else the agent starts stays in a capsule, and one click on
+  a card would hand a thread that may have read outside content the only
   unconfined program it has, with another process's memory in reach. A card
-  cannot make that safe; it can only say so.
+  cannot make that safe; it can only say so. Leaving Full access while an
+  attach session runs ends it at once (`network-changed`).
 - **What is never attached, at any level.** Octant's own processes (the
-  server, the desktop app, their children, provider runtimes, the credential
-  broker, and another session's capsule); a process of another user; and a
-  process outside what a launch could have started: its program must be a
-  file in the thread's checkout or extra folders with links followed, as a
-  configuration's program must. A port is attached only on loopback, only
-  when the process listening on it passes the same checks, and never when
-  it is a port Octant itself listens on.
-- **Everything else is a session's.** One session per thread, the journaled
-  start (naming the process id and the program, with the agent as the
-  actor) and end, the bounds, redaction, the outside-content mark, the Run
-  and debug panel's listing and Stop, and every reason a session ends. Stop
-  detaches and leaves the process running.
-- **Why it is not built with the one ask.** It needs three things the one
-  ask does not: the attach body in the public package document, which is a
-  seam change of its own; a launch of the adapter outside the capsule, with
-  its own receipt and reaping; and the process checks measured on real
-  hosts (Linux hosts with `ptrace_scope` 1 refuse an attach to a process
-  that is not a descendant, and macOS needs the debugger entitlement).
+  server, the desktop app, their children and descendants, provider runtimes,
+  the credential broker, and another debug or sandbox session's capsule); a
+  process of another user (both effective and real UID must match the current
+  user); and a process outside what a launch could have started: its program
+  must resolve (with symlinks followed) to a regular file in the thread's
+  checkout or extra folders, as a configuration's program must. A port is
+  attached only on loopback (`127.0.0.1`, `::1`, or `localhost`), only when
+  every matching listener belongs to a single eligible process owned by the
+  current user, and never when it is a port Octant itself listens on.
+- **Everything else is a session's.** One session per thread and four per
+  host, the journaled start (`code.debug-session-started@1` naming
+  `attach: { pid, program, port? }` with the person or agent as actor) and
+  end, the bounds, redaction, the outside-content mark, the local-window
+  `/api/code/debug/attach` route, the Run and debug panel's Attach control and
+  Detach/Stop view, and every reason a session ends. Stop sends DAP
+  `disconnect` with `terminateDebuggee: false`, detaching and leaving the
+  target process running.
+- **Host notes.** On real hosts, OS attach prerequisites still apply (Linux
+  hosts with `ptrace_scope` 1 refuse attaching to a non-descendant process,
+  and macOS native debugging requires debugger entitlements); when the OS
+  refuses the adapter, the session ends cleanly as `start-failed` /
+  `adapter-refused`.
 
 ## Debugger panel rules
 
@@ -800,7 +813,7 @@ Sub-slice 8c settled these details, taking the more restrictive option where
 the addendum left a choice open.
 
 - **Where it lives.** Run and debug is a Code dock tool. It reads the
-  thread and checkout the dock follows and calls the four local-window
+  thread and checkout the dock follows and calls the five local-window
   routes through `@octant/client-runtime/code-debug-client`; it decides no
   refusal itself. The listing names the thread's running session, so a
   session this window did not start (the thread's agent's, or another

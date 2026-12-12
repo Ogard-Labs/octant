@@ -12,8 +12,13 @@ import {
   type AgentRunRole,
   type OctantMode,
   type ProviderExecutionPolicy,
+  type ProviderToolDefinition,
 } from "@octant/contracts";
-import { AGENT_RUN_HELPER_LEVELS, type AgentRunHelperLevel } from "@octant/domain";
+import {
+  AGENT_RUN_HELPER_LEVELS,
+  allowedAgentRunRolesForMode,
+  type AgentRunHelperLevel,
+} from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import {
@@ -197,10 +202,24 @@ const REMOTE_WAITING_ON_PERSON_MESSAGE =
 const REMOTE_CANCEL_PENDING_MESSAGE =
   "The member running this helper could not be reached. The helper will be cancelled: the cancel is sent when the member answers, and the helper may start and run briefly before then.";
 
-export const AGENTS_TOOL_DEFINITION = {
+const HELPER_WORKSPACE: Readonly<Record<OctantMode, string>> = {
+  chat: "Chat helpers only research. They have no folder or shell.",
+  work: "Work shares a folder. Keep one writer per file. Plan stays read-only.",
+  code: "Each local Code helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
+};
+
+export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition => ({
   name: AGENTS_TOOL_NAME,
-  description:
-    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren; wait, cancel, steer, answer and follow-up (no expectedVersion) take their requestId as runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one child of this thread. steer delivers an update mid-turn to a running child (runId, message up to 4096 chars) without waiting for it to finish or restarting it, such as when the person changes direction or grants new access. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
+  description: [
+    "Start and supervise helpers in Agents. Prefer available native agents for quick read-only checks. Handle small or tightly coupled tasks yourself. Respect the person's delegation instructions and never bypass a refusal.",
+    "Use delegate once per independent task. Give each helper a standalone brief with its objective, boundaries and expected evidence. Start independent helpers before waiting and keep working on your own part.",
+    HELPER_WORKSPACE[mode],
+    "Use after for dependencies between local helpers. It passes replies, not files. Wait for needed results, review the work, integrate only as authorized, verify the combined result and report blockers.",
+    "capabilities lists allowed roles, targets, unavailableTargets with reasons and whether delegation is blocked. Omit providerInstanceId and modelId for configured routing. Choose explicit targets only from capabilities. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag names the exact route for that part of the request. Use it with the stated reasoning or omit reasoning if unspecified. Report an unavailable route without substituting another.",
+    "delegate returns a runId. compareGroup groups siblings for comparison without ranking. status lists this thread's children without consuming replies. wait takes runId or runIds and returns settled replies and pending ids. Use waitFor any for the first or all (default) for all. timeoutMs 0 reads without blocking. Follow instructions for blocked runs instead of polling.",
+    "Use steer to update a running helper when the request changes. Use follow-up with expectedVersion from status or wait to continue a completed helper in its saved session if supported. cancel stops a child. answer handles only non-secret questions. Approvals stay with the person. For remoteChildren use requestId as runId and omit expectedVersion.",
+    "Delegation can be refused when paused or disabled. Replies may count as outside content. Under Strict below Full access, delegating after reading outside content can require the person's approval.",
+  ].join(" "),
   inputSchema: {
     type: "object",
     properties: {
@@ -224,8 +243,8 @@ export const AGENTS_TOOL_DEFINITION = {
       },
       role: {
         type: "string",
-        enum: ["research", "implementation", "review", "custom"],
-        description: "Child role for delegate; defaults to the first role this mode allows.",
+        enum: allowedAgentRunRolesForMode(mode),
+        description: "Child role for delegate. Defaults to the first listed role.",
       },
       providerInstanceId: {
         type: "string",
@@ -249,7 +268,8 @@ export const AGENTS_TOOL_DEFINITION = {
         minItems: 1,
         maxItems: MAX_AGENT_RUN_DEPENDENCIES,
         uniqueItems: true,
-        description: "Existing sibling run IDs whose successful results this child needs.",
+        description:
+          "Existing sibling run IDs. Start only after all complete successfully and include their replies.",
       },
       compareGroup: {
         type: "string",
@@ -349,7 +369,7 @@ export const AGENTS_TOOL_DEFINITION = {
     additionalProperties: false,
     required: ["operation"],
   },
-} as const;
+});
 
 type AgentsToolFailure =
   | "tool-unavailable"
@@ -1217,7 +1237,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     }
   };
   return {
-    definitions: [AGENTS_TOOL_DEFINITION],
+    definitions: [agentsToolDefinition(options.mode)],
     execute: async ({ name, inputJson, signal }) => {
       if (name !== AGENTS_TOOL_NAME) return failure("tool-unavailable");
       if (signal?.aborted) return failure("tool-interrupted");

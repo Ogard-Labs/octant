@@ -1376,7 +1376,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
   Project's own tools with the Project's running terminals to pick up, and
-  **Import HTML…** alone in a Chat thread's Canvas
+  both Create Canvas and **Import HTML…** in a Chat thread's Canvas
   tools; paired web/phone UI screens for the remaining newly admitted surfaces
   are UI follow-ups. The phone offers the same three from a thread's Views and
   panes (the terminal as plain lines of output and a line to run), and answers

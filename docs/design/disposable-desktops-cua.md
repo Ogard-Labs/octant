@@ -403,24 +403,22 @@ where Cua documents no `network` `none`.
   and the Project desktop recipe editor); Octant never bundles, installs,
   starts, updates, or signs it in (maintainer decision, 2026-11-28).
 - On macOS a Space gives a Mac with or without a screen a local disposable
-  desktop provider. The person's Desktop tab screen and input ship first while
-  [artifact transfer](disposable-desktops.md#artifact-transfer) — and therefore agent app launch and
-  screenshot control that require a transferred app — stays refused
-  (`path-unverifiable`) there until a handle-path check exists for macOS
-  (maintainer decision, 2026-11-28).
+  desktop provider, with both Desktop tab screen/input and confined
+  [artifact transfer](disposable-desktops.md#artifact-transfer) (`O_NOFOLLOW_ANY`
+  via `openConfinedPath`).
 
 ## Threat model additions
 
-| Risk                                                                    | Mitigation                                                                                                                                                                      |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The daemon socket can link clouds, set budgets, share Spaces, shut down | Declared method list in the driver's code, pinned by a test; no MCP or tool-call method; caller headers refused; confined tool launches get no home, so never the socket        |
-| A planted or redirected socket impersonates the daemon                  | Home-relative declared path, no environment override, no symlink on any component, owner and `0600` checks, parent not writable by others, version and feature checks           |
-| A Space outlives a host that died                                       | Labels and journal-before-create; restart reconciliation; a billed placement only with the cloud's own stop, told to the person and reserved in the spend estimate (C5)         |
-| The relay reads the session                                             | Screen refused on `relay_https`; off-machine placements confirm where the Space runs                                                                                            |
-| A Space on this machine reaches the Octant server                       | QEMU VM with network `none`, verified from the create's answer (C7)                                                                                                             |
-| The daemon or Space answers with hostile or oversized data              | Port bounds on time and bytes; frames bounded before decoding; labels and names length-bounded; results taint the thread                                                        |
-| Teardown is reported but billing continues                              | Octant claims only that the person's daemon no longer lists the Space; billed spend bounded by the monthly cap; Hetzner and Azure refused (C5)                                  |
-| Ancestor-directory swap during artifact transfer on macOS               | Node exposes no open-handle path query on macOS, so artifact reads refuse `path-unverifiable` before asking, journaling, or delivering until a macOS handle-path check is built |
+| Risk                                                                    | Mitigation                                                                                                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The daemon socket can link clouds, set budgets, share Spaces, shut down | Declared method list in the driver's code, pinned by a test; no MCP or tool-call method; caller headers refused; confined tool launches get no home, so never the socket |
+| A planted or redirected socket impersonates the daemon                  | Home-relative declared path, no environment override, no symlink on any component, owner and `0600` checks, parent not writable by others, version and feature checks    |
+| A Space outlives a host that died                                       | Labels and journal-before-create; restart reconciliation; a billed placement only with the cloud's own stop, told to the person and reserved in the spend estimate (C5)  |
+| The relay reads the session                                             | Screen refused on `relay_https`; off-machine placements confirm where the Space runs                                                                                     |
+| A Space on this machine reaches the Octant server                       | QEMU VM with network `none`, verified from the create's answer (C7)                                                                                                      |
+| The daemon or Space answers with hostile or oversized data              | Port bounds on time and bytes; frames bounded before decoding; labels and names length-bounded; results taint the thread                                                 |
+| Teardown is reported but billing continues                              | Octant claims only that the person's daemon no longer lists the Space; billed spend bounded by the monthly cap; Hetzner and Azure refused (C5)                           |
+| Ancestor-directory swap during artifact transfer on macOS               | Artifact reads open through `openConfinedPath` with `O_NOFOLLOW_ANY`, refusing ancestor symlink swaps before asking, journaling, or delivering                           |
 
 ## Rejected alternatives
 
@@ -478,8 +476,9 @@ protobuf wire helper (`packages/plugin-api/src/protobufWire.ts`), and Cua driver
   `modal`) drive locality, billing, caps, confirmations, and transfer prompts
   (host copy always says "computer", never the host platform). A placement
   declaring `choosesMachine` (`other-machine`) requires the recipe to name a
-  `machine`, listed for a local window (or person-paired device once UI lands;
-  agents and `system` refuse `not-permitted`) via `recipe-machines` and
+  `machine`, listed for a local window or a Full host-person paired device
+  (agents, `system`, restricted devices, and hub-introduced devices refuse
+  `not-permitted`) via `recipe-machines` and
   `ListHosts` (capped at 64 machines and 128-char trimmed names, queried only
   when that placement is chosen). Creates target `location: "local"`,
   `host:<id>` (refusing `machine-not-found` or `machine-offline`, never

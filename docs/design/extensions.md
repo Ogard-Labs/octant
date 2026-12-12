@@ -210,18 +210,25 @@ that is not yet effective for the thread is refused and never reaches the model.
   `<prefix>/etc/openssl@3`, never the rest of the prefix. It also grants
   `/` and metadata of every parent folder of those roots, because a runtime
   such as node will not start without them. Metadata names a folder; it does
-  not read its contents. An outside provider driver's process runs on the
-  server's own runtime (Bun in development, Electron's Node in the packaged
-  app, whose app bundle is then the runtime's install) and takes a stricter
-  profile from the shared confinement builder (no network, no exec but its
-  runtime, no fork, a read-only package, one temporary folder, of the system
-  only what a runtime reads to start, and a fixed environment). Confined MCP
-  servers and Canvas export workers run inside macOS Seatbelt, Linux Bubblewrap,
-  and Windows AppContainer confinement (maintainer decision, 2026-12-11). An
-  outside provider driver the person installed, trusted, and enabled runs on
-  Linux with the same fixed environment and its provider row says so
-  (maintainer decision, 2026-11-16); on any other host without provider-driver
-  confinement its component is `host-prohibited`
+  not read its contents. On Linux, plugin MCP servers run under the shared
+  Bubblewrap builder (`--unshare-all`, read-only system and plugin roots,
+  writable plugin data folder only, private `/tmp`, and either no network or
+  a host allow-list CONNECT proxy bridged over a private Unix socket into
+  `127.0.0.1:3128` inside the capsule). Outside provider drivers, Canvas
+  export workers, and third-party cloud-machine workers run on the server's
+  own runtime (Bun in development, Electron's Node in the packaged app, whose
+  app bundle on macOS or install folder on Linux is the runtime's install)
+  and take the stricter deny-default profile from the shared confinement
+  builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
+  `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
+  beyond the runtime, no fork, a read-only package, one private temporary
+  folder, and a fixed minimal environment. On Windows, supervised stdio
+  plugin MCP servers and Canvas export workers run under AppContainer and
+  kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
+  closed when the launcher is absent; maintainer decision, 2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
+  while outside provider drivers and third-party cloud-machine workers remain
+  `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`

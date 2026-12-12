@@ -467,8 +467,10 @@ The switch is the account's `artifactDelivery` field, changed only by the
 `set-claude-artifact-delivery` provider command and journaled as an ordinary
 `provider.instance-configuration-changed@1`. Creating an account or saving
 its configuration never sets it; a saved change to API-key or gateway authentication
-clears it. The provider route refuses the command from anything but this
-host's own window, and remote forwarding never admits provider commands. The
+clears it. The provider route and remote forwarding admit the command only from
+this host's own window or a Full person-paired device (journaled as that
+device), exposed in a paired browser under Computer settings › Providers;
+restricted, read-only, hub-introduced, and agent-grant sessions are refused. The
 command keeps the running runtime, its readiness, and its models, and reports
 the account's `nativeArtifacts` capability again at once; the driver reads
 the setting at every launch (one per turn) and every Artifact call. Each

@@ -170,6 +170,11 @@ function accountLabel(account: PasskeyAccount): string {
 /** The only shape of Keychain group a signed Stable build may name. */
 const PASSKEY_KEYCHAIN_GROUP = /^[A-Z0-9]{10}\.app\.octant\.desktop\.webauthn$/;
 
+/** Whether `value` is Octant's own dedicated Touch ID passkey Keychain group. */
+export function isOctantPasskeyKeychainGroup(value: unknown): value is string {
+  return typeof value === "string" && PASSKEY_KEYCHAIN_GROUP.test(value);
+}
+
 /**
  * What `app.configureWebAuthn` is given, or undefined for no call. Only a
  * macOS build whose runtime manifest names Octant's Keychain group serves
@@ -184,6 +189,6 @@ export function passkeyPlatformOptions(
   if (platform !== "darwin" || typeof manifest !== "object" || manifest === null) return undefined;
   const group = (manifest as { readonly octantPasskeyKeychainGroup?: unknown })
     .octantPasskeyKeychainGroup;
-  if (typeof group !== "string" || !PASSKEY_KEYCHAIN_GROUP.test(group)) return undefined;
+  if (!isOctantPasskeyKeychainGroup(group)) return undefined;
   return { touchID: { keychainAccessGroup: group } };
 }

@@ -1,30 +1,47 @@
 import { Schema } from "effect";
 import { CredentialRequestAnswer } from "@octant/contracts/credential-request";
-import { resolvePrincipalRouteContext } from "../principalRouteContext";
+import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
+import { readPrincipalRouteContext, resolvePrincipalRouteContext } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { CredentialRequests } from "./credentialRequests";
 
+type RemotePrincipal = Extract<
+  NonNullable<ReturnType<typeof readPrincipalRouteContext>>["principal"],
+  { readonly kind: "remote-device" }
+>;
+
+export interface CredentialRequestRouteOptions {
+  /** Re-checks that a paired device's session still stands at Full access. */
+  readonly sessionCurrent?: (principal: RemotePrincipal, sessionNow?: () => number) => boolean;
+}
+
 export function createCredentialRequestRoutes(
   service: CredentialRequests,
   store: WindowAuthorityStore,
+  options: CredentialRequestRouteOptions = {},
 ) {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (url.pathname !== "/api/credential-requests") return undefined;
+    const bound = readPrincipalRouteContext(request);
+    const boundRemote = bound?.principal.kind === "remote-device";
     const origin = request.headers.get("origin");
     const headers = {
       "content-type": "application/json",
       "cache-control": "no-store",
-      ...(origin !== null && isAllowedRendererOrigin(origin)
+      ...(!boundRemote && origin !== null && isAllowedRendererOrigin(origin)
         ? { "access-control-allow-origin": origin, vary: "Origin" }
         : {}),
     };
     const reply = (value: unknown, status = 200) =>
       new Response(JSON.stringify(value), { status, headers });
-    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
+    if (
+      !boundRemote &&
+      (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
+    )
       return reply({ status: "refused" }, 403);
-    if (request.method === "OPTIONS")
+    if (!boundRemote && request.method === "OPTIONS")
       return new Response(null, {
         status: 204,
         headers: {
@@ -33,13 +50,32 @@ export function createCredentialRequestRoutes(
           "access-control-allow-headers": "content-type, x-octant-window-capability",
         },
       });
-    let context;
-    try {
-      context = resolvePrincipalRouteContext({ request, store, now: Date.now() });
-    } catch {
-      return reply({ status: "refused" }, 401);
-    }
-    if (context.principal.kind !== "local-window") return reply({ status: "refused" }, 403);
+    const authenticate = ():
+      | { readonly ok: true; readonly scopeId: string }
+      | { readonly ok: false; readonly status: 401 | 403 } => {
+      let context;
+      try {
+        context = resolvePrincipalRouteContext({ request, store, now: Date.now() });
+      } catch {
+        return { ok: false, status: 401 };
+      }
+      if (context.principal.kind === "local-window") {
+        return { ok: true, scopeId: String(context.scopeId) };
+      }
+      if (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal)) {
+        return { ok: false, status: 403 };
+      }
+      if (
+        context.abortSignal?.aborted === true ||
+        (options.sessionCurrent !== undefined &&
+          !options.sessionCurrent(context.principal, context.sessionNow))
+      ) {
+        return { ok: false, status: 401 };
+      }
+      return { ok: true, scopeId: String(context.scopeId) };
+    };
+    const auth = authenticate();
+    if (!auth.ok) return reply({ status: "refused" }, auth.status);
     if (request.method === "GET") {
       const threadId = url.searchParams.get("threadId");
       if (
@@ -48,7 +84,7 @@ export function createCredentialRequestRoutes(
         [...url.searchParams.keys()].some((key) => key !== "threadId")
       )
         return reply({ status: "invalid" }, 400);
-      return reply(service.view(String(context.scopeId), threadId));
+      return reply(service.view(auth.scopeId, threadId));
     }
     if (
       request.method !== "POST" ||
@@ -73,14 +109,11 @@ export function createCredentialRequestRoutes(
         onExcessProperty: "error",
       })(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       // Reauthenticate after reading the body. It may have arrived slowly.
-      const current = resolvePrincipalRouteContext({ request, store, now: Date.now() });
-      if (
-        current.principal.kind !== "local-window" ||
-        String(current.scopeId) !== String(context.scopeId)
-      )
-        return reply({ status: "refused" }, 403);
+      const current = authenticate();
+      if (!current.ok) return reply({ status: "refused" }, current.status);
+      if (current.scopeId !== auth.scopeId) return reply({ status: "refused" }, 403);
       return reply({
-        status: (await service.answer(String(context.scopeId), answer)) ? "accepted" : "refused",
+        status: (await service.answer(auth.scopeId, answer)) ? "accepted" : "refused",
       });
     } catch {
       return reply({ status: "invalid" }, 400);

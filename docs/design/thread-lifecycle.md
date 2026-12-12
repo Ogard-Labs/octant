@@ -538,14 +538,28 @@ already running when the mark lands finishes normally.
 
 ## Delivery and cloud-account scope
 
-**Delivery (`git-branch` ship target, built).** The ship service wires the
-`git-branch` delivery target for Code threads alongside its journaled events,
-observed revision/artifact check, and explicit per-act confirmation bound to
-the target and revision. A ship integration never receives a raw secret: it
-names a credential reference, and the host hands it a bounded, purpose-scoped
-handle at use. Additional non-Git delivery targets remain absent until wired
-with their own artifact observer and per-act approval; a standing grant never
-substitutes for per-act confirmation.
+**Delivery (publishing to a user-owned `git-branch` destination, built).** Octant
+operates no deployment infrastructure and offers no destination of its own: a
+person configures a `git-branch` destination on a Git remote their checkout
+already owns (backed by the switchable bundled `git-branch-delivery` plugin or
+an enabled `ship-target` plugin), starting disabled until explicitly enabled.
+Configured destinations, credential references, and publication receipts are
+journaled under `ship-target` and replayed idempotently on restart. Before
+planning or publishing, the host observes live Git working-tree cleanliness,
+branch `HEAD`, configured remotes, and the latest clean `run-reviewed`
+revision; dirty, detached, or unreviewed checkouts and Plan mode are refused.
+Artifact digests are measured deterministically on disk only after a
+host-watched build or repository test run exits cleanly at the exact `HEAD`
+revision and are re-verified immediately before push to catch post-build
+tampering (`artifact-digest-mismatch`). Publishing requires a short-lived,
+single-use, local-window-bound per-act approval tied to the exact target,
+revision, and artifact digest — a standing grant never substitutes for one —
+and pushes directly without a shell or silent force-push using a bounded
+credential handle (`git:host-helper` or a brokered secret reference) that never
+leaks into events, logs, or UI. The dock offers Delivery once a destination is
+enabled (`hasActionableDelivery`), and Code Environment lets the person
+configure destinations on demand. Additional non-Git delivery targets remain
+absent until wired with their own artifact observer and per-act approval.
 
 **Machines in the person's own cloud account (built).** A cloud machine target
 plugin creates and manages Ubuntu cloud computers in the person's own cloud

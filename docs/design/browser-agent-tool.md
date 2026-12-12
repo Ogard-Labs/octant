@@ -665,9 +665,10 @@ window.
   still receives the file in its private temporary folder first, because the
   size cap and the type sniff need the bytes before they reach the workspace;
   a file over the cap is still stopped; a symbolic link on the path is still
-  refused; and the save is still journaled. A turn on a paired device, which
-  is not at the computer the file would land on, and a routine's manifest,
-  which names its own destination, save nothing this way. Below Full access
+  refused; and the save is still journaled. A turn on a restricted, below-Full,
+  or hub-introduced device, and a routine's manifest, which names its own
+  destination, save nothing this way; a Full person-paired device saves as a
+  local window does. Below Full access
   nothing changes: the file is held, and `download-save` asks under Strict and
   saves with no card outside it (maintainer decision, 2026-12-07).
 - **The person's own download.** A download the person starts in the Browser
@@ -741,9 +742,17 @@ window.
   runtime issued and the server resolves the rest, so no route and no paired
   device can name a host path or save a file. A CLI in a thread terminal and
   Plan mode refuse (`download-needs-a-person`, `plan-mode-read-only`), and
-  such a turn holds no download. A paired device's turn saves as a local
-  window's does (maintainer decision, 2026-11-12; not built yet: today it
-  refuses with `download-needs-this-computer`). A routine's or a subagent's turn follows upload: the question goes
+  such a turn holds no download. A Full person-paired device's turn holds and
+  saves downloads as a local window's does (maintainer decision, 2026-11-12),
+  while restricted, below-Full, and hub-introduced devices remain refused with
+  `download-needs-this-computer`. In a Full person-paired browser, the thread's
+  Browser panel shows the direct "Let agents download files" switch (over
+  `/api/shell/settings`) and the thread's journaled download receipts (over
+  `POST /api/browser/downloads`, admitted only for a local window or Full
+  person-paired device that can open the thread), and Computer settings ›
+  Permissions exposes the full Browser uploads and downloads settings and
+  Recurring downloads manifests; restricted, read-only, and hub-introduced
+  sessions see none of these controls and are refused on the routes. A routine's or a subagent's turn follows upload: the question goes
   to a window that can see the thread, and an unanswered question waits in Needs you and saves nothing until it is answered. A batch cannot hold `download-save`.
 - Rationale: an agent's download is a file written by a page into a folder the
   thread's own file tools and a shell can reach, so below Full access it keeps

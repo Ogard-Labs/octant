@@ -96,12 +96,12 @@ describe("surface language", () => {
     expect(surface).not.toMatch(/font-size:\s*1[12]\.5px/);
   });
 
-  it("sets the start screen's question in the strong ink at medium weight and a window title's size, in every style", () => {
+  it("sets the start screen's question in the strong ink at display title weight and size, in every style", () => {
     const question = read("composer/welcome-heading.css");
     const rule = question.match(/\.welcome__question \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("color: var(--oct-fg-strong);");
-    expect(rule).toContain("font-weight: var(--oct-weight-medium);");
-    expect(rule).toContain("font-size: var(--oct-text-xl);");
+    expect(rule).toContain("font-weight: var(--oct-weight-strong);");
+    expect(rule).toContain("font-size: var(--oct-text-title);");
     // One size at every width: no narrower step to swap to.
     expect(question).not.toMatch(/@media/);
     expect(rule).toContain("letter-spacing: var(--oct-tracking-tight);");

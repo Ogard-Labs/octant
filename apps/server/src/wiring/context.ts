@@ -8,6 +8,7 @@ import {
   BROWSER_TOOL_NAME,
   rememberModelBinding,
 } from "../browser/browserAppManagedTools";
+import { listBrowserDownloads } from "../browser/browserDownloadJournal";
 import { BrowserFlowRuns } from "../browser/browserFlowRuns";
 import type { BrowserFlowCustody } from "../browser/browserAutomationService";
 import type { BrowserFlowTask } from "@octant/contracts/browser-flows";
@@ -1053,6 +1054,11 @@ export function wireContext(deps: ContextDependencies) {
     uploadPermissions: browserUploadPermissions,
     downloadPermissions: browserDownloadPermissions,
     captures: browserCaptures,
+    listDownloads: (threadId) =>
+      listBrowserDownloads(
+        { journal: persistence.journal, connection: persistence.connection },
+        threadId,
+      ),
     windowCanOpenThread: windowCanOpenThreadById,
     projectBrowsers: liveProjectBrowsers,
     projectAgentPages: {

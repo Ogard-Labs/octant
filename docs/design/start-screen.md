@@ -842,15 +842,18 @@ The gallery floats where Environment does, at its width and corner, as the
 same float: a head that names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
-**Octant**, Octant's eighteen widgets, and **From plugins**, the widgets
-enabled plugins offer, each row its glyph, its name, the plugin's name, and
-**Add** or "On Home" when it is placed already. Search matches a widget's name
-or its plugin's name; with no match it says "No widget matches “{text}”." Until
-the host has said which plugins are on, From plugins says "Looking for plugins'
-widgets…"; with none, "No plugin you have on offers a widget." **Add** places
-the widget at the board's end at the size it starts at. A board holds each
-widget once and at most 32 tiles; when full, the gallery says "Home holds 32
-widgets. Remove one to add another." and Add is off.
+**Yours**, the person's own widgets and pinned Canvas blocks with **Make a
+widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
+widgets enabled plugins offer, each row its glyph, its name, the source or
+plugin's name, and **Add** or "On Home" when it is placed already (with
+**Delete** on rows in Yours to remove a personal widget from Yours and from
+the board). Search matches a widget's name, read label, source or plugin's
+name; with no match it says "No widget matches “{text}”." Until the host has
+said which plugins are on, From plugins says "Looking for plugins' widgets…";
+with none, "No plugin you have on offers a widget." **Add** places the widget
+at the board's end at the size it starts at. A board holds each widget once and
+at most 32 tiles; when full, the gallery says "Home holds 32 widgets. Remove
+one to add another." and Add is off.
 
 ### Widgets from plugins
 
@@ -859,11 +862,16 @@ a glyph from the host's icons, the sizes it can take and the one it starts at,
 one read from the list above, and the host-drawn piece that read fills.
 Octant's own widgets are one bundled package of the same components, decoded
 by the same schema. Installation, trust and enablement stay separate steps,
-and a widget gains no authority and no read of its own; the contract is in
-[Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
-A widget a person makes (**Make a widget**, or **Pin to Home** from a Canvas
-block) and the gallery's **Yours** section are built under the same read-only
-Home rules ([Workspace: New thread and Home](workspace.md#new-thread-and-home)).
+each plugin widget's declared read is stated before the person trusts the
+plugin, and a widget gains no authority and no read of its own; the contract is
+in [Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
+Personal widgets are data only in `homeCards.customWidgets`:
+either a read widget created via **Make a widget** in the gallery's **Yours**
+section using Octant's closed reads, sizes and icons, or a read-only pinned
+Canvas block created via **Pin to Home** on displayable blocks of a saved
+Canvas (never running prototype scripts or actions, and drawing an honest
+unavailable or failed state if the Canvas or block cannot be read;
+[Workspace: New thread and Home](workspace.md#new-thread-and-home)).
 
 ## Needs you across surfaces
 
@@ -944,21 +952,26 @@ composer `/` list never carries it.
 ## Welcome screen
 
 Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread):
-one question at the top of a column with one soft composer directly under it;
-once a thread starts, its composer is docked at the pane's foot. No mark stands over
-the question. The hero asks "What are we building today?"
-(the hero role: strong ink, medium weight, tight tracking `--oct-tracking-tight`,
-never the accent in any style; maintainer decision, 2026-12-06) at a window
-title's size, `--oct-text-xl` (20px) on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
-above it at 22px and the question was 26px (24px approved, which the type
-scale has no step for); a logo over a large centred headline read as a web
-page's hero, and the app's mark is already in the Dock and the window
-(maintainer request).
-With a Project chosen the question names it, "What should we build in
-{Project}?", on one line: a long name truncates with an ellipsis and the full
-name is its title, and choosing another Project changes the words in place
-without moving anything below. In a [draft](#new-thread) the name is a picker
-of its own.
+a centered 36px Octant aperture mark above one editorial 28px semibold question
+(`--oct-text-title`, strong weight, tight tracking `--oct-tracking-tight`, never
+the accent in any style; maintainer redesign, 2026-12-11) directly above one
+two-zone composer; once a thread starts, its composer is docked at the pane's
+foot. The hero asks "What are we building today?" by default, and with a Project
+chosen names it, "What should we build in {Project}?", on one line: a long name
+truncates with an ellipsis and the full name is its title, and choosing another
+Project changes the words in place without moving anything below. In a
+[draft](#new-thread) the underlined Project name acts as a direct inline Project
+picker. Fresh installs open welcome screens on the Ridges pixel backdrop (silver
+crests and subtle accent horizon glow with a quiet sky behind the heading,
+respecting Reduced Motion and Increased Contrast) with a one-click **Plain**
+toggle on Settings › Appearance and Settings › Background. On start screens the
+composer holds destination controls (host, Project, branch, worktree, Create
+from…) in a hairline-divided top context strip inside the card, above the prompt
+and bottom toolbar (attach, model with a 4-bar reasoning effort signal indicator,
+non-amber approval mode, and circular Send/Stop button). An empty Code Project
+conversation renders the same centered hero emblem and headline, and outside
+sessions discovered in the folder appear in a quiet, dismissible single-line
+strip above the composer rather than a solid primary button row.
 No quiet line stands under it in any mode: "Pick a project, or just start
 typing" stood under it on Code and Work before (maintainer request,
 2026-12-03), and the composer's placeholder carries the sentence. The start

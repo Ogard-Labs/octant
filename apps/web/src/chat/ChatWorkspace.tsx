@@ -97,6 +97,7 @@ import { attemptCanForceStop } from "./attemptForceStop";
 import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
+import type { CitedFile } from "../markdown/citedFile";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
@@ -222,6 +223,8 @@ export interface ChatWorkspaceProps {
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Opens a file cited in a reply in this thread's read-only Files preview. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   /** Told which Canvas the host wrote when the thread is handed off. */
   readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
   /** The Chat Projects a No-project thread may be filed into, and how to make a new one. */
@@ -1944,6 +1947,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             <ChatTranscript
               readAttachment={props.controller.readAttachment}
               readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
+              {...(props.onOpenCitedFile === undefined
+                ? {}
+                : { onOpenCitedFile: props.onOpenCitedFile })}
               serverUrl={props.serverUrl}
               windowCapability={props.windowCapability}
               {...(props.onReturnSideChatReply === undefined

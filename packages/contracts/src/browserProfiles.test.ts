@@ -120,7 +120,7 @@ describe("Browser profiles contract", () => {
     ).toBe("browser-profiles-refused");
   });
 
-  it("journals a clear as a profile and a scope, with room for nothing else", () => {
+  it("journals a clear as a profile and a scope, with optional passkey cleanup status and nothing else", () => {
     expect(
       decodeBrowserProfileCleared({
         kind: "browser-profile-cleared",
@@ -128,6 +128,29 @@ describe("Browser profiles contract", () => {
         scope: "all",
       }),
     ).toBeDefined();
+    for (const passkeyCleanup of [
+      "cleared",
+      "not-applicable",
+      "unavailable",
+      "partial-failure",
+    ] as const) {
+      expect(
+        decodeBrowserProfileCleared({
+          kind: "browser-profile-cleared",
+          profile: { kind: "personal" },
+          scope: "all",
+          passkeyCleanup,
+        }),
+      ).toMatchObject({ passkeyCleanup });
+    }
+    expect(() =>
+      decodeBrowserProfileCleared({
+        kind: "browser-profile-cleared",
+        profile: { kind: "personal" },
+        scope: "all",
+        passkeyCleanup: "credential-id-leak",
+      }),
+    ).toThrow();
     expect(() =>
       decodeBrowserProfileCleared({
         kind: "browser-profile-cleared",

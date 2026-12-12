@@ -1669,7 +1669,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     const projectsDestination = screen.getByRole("button", { name: "Projects" });
     expect(projectsDestination).toBeVisible();
     await userEvent.click(projectsDestination);
@@ -1697,7 +1699,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show sidebar" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).not.toBeInTheDocument();
@@ -1780,17 +1784,13 @@ describe("App", () => {
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      // Hidden, the switch follows Forward, before Search and New thread.
-      expect(cluster).toContainElement(modeSwitch());
-      expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
-      expect(names()).toEqual([
-        "Show sidebar",
-        "Back",
-        "Forward",
-        ...modes,
-        "Search",
-        "New thread",
-      ]);
+      // Hidden, the top bar drops the mode switch and keeps Search and New thread beside Forward.
+      expect(within(cluster).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+      expect(
+        document.querySelector(".sidebar-rail")?.querySelector('[aria-label^="Workspace mode"]') ??
+          null,
+      ).toBeNull();
+      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
       for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
@@ -1799,7 +1799,7 @@ describe("App", () => {
     },
   );
 
-  it("draws the dropdown mode switch where the icon pair stands: in the sidebar's head, and after Forward while the sidebar is hidden", async () => {
+  it("draws the dropdown mode switch in the sidebar's head and omits it while the sidebar is hidden", async () => {
     const user = userEvent.setup();
     const shell = codeShellBootstrap();
     render(
@@ -1834,8 +1834,8 @@ describe("App", () => {
     expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
 
     await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
-    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
-    expect(screen.getAllByRole("button", { name: "Workspace mode, Code" })).toHaveLength(1);
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
   });
 
   it("narrows Code's list to its coordinators on Orchestrator, widens it on Code without leaving the page, and opens the New coordinator draft from the button named so and from nothing else", async () => {
@@ -2041,15 +2041,14 @@ describe("App", () => {
     expect(
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
     ).toBeVisible();
-    const field = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
-      "combobox",
-      { name: "Search threads" },
-    );
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).queryByRole("combobox", { name: "Search threads" })).toBeNull();
     const searchKey = async () => {
       await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
     };
 
     await searchKey();
+    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
     expect(field).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
 
@@ -2099,9 +2098,9 @@ describe("App", () => {
     }
 
     // Hidden, the list itself leaves, and its head's search field with it.
-    within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("combobox", { name: "Search threads" })
-      .focus();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
+    within(sidebar).getByRole("combobox", { name: "Search threads" }).focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
 
@@ -2202,7 +2201,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
 
@@ -3364,6 +3365,78 @@ describe("App", () => {
     expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Keep going");
   });
 
+  it("starts a Chat thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    const execute = vi.mocked(chatApi.execute);
+    const baseExecute = execute.getMockImplementation();
+    if (baseExecute === undefined) throw new Error("Expected a chat fixture");
+    let sendCount = 0;
+    execute.mockImplementation(async (command) => {
+      if (command.kind === "send-chat-turn") {
+        sendCount += 1;
+        if (sendCount === 2) {
+          throw new Error("Chat model is temporarily unavailable.");
+        }
+      }
+      return await baseExecute(command);
+    });
+    const shellApi = client(chatShellBootstrap());
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+    await backFromLaunchHome(user);
+
+    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const prompt = within(welcome).getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on chat");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "create-chat-thread", title: "Stay on chat" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "send-chat-turn", prompt: "Stay on chat" }),
+      ),
+    );
+    expect(await within(welcome).findByText(/: started\./)).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second chat fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(
+      await within(welcome).findByText(/Chat model is temporarily unavailable\./),
+    ).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Second chat fails");
+  });
+
   it("applies the selected Chat provider and model before starting the first turn", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
@@ -4231,6 +4304,97 @@ describe("App", () => {
         }),
       }),
     );
+  });
+
+  it("starts a Work thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const shellApi = client(workDraftShellBootstrap());
+    const secondWorkThreadId = "77777777-7777-4777-8777-777777777772";
+    let createCount = 0;
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [] })),
+      execute: vi.fn(async (command: { readonly title?: string }) => {
+        createCount += 1;
+        return {
+          kind: "thread-created" as const,
+          thread: decodeWorkThread({
+            id: createCount === 1 ? workThreadId : secondWorkThreadId,
+            projectId: workProjectId,
+            title: command.title ?? "Background work",
+            lifecycle: "active",
+            providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+            modelId: "gpt-5" as never,
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+            workingDirectory: "." as never,
+            version: 1,
+            createdAt: "2026-07-26T09:45:00.000Z" as never,
+            updatedAt: "2026-07-26T09:45:00.000Z" as never,
+          }),
+        };
+      }),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi
+        .fn()
+        .mockResolvedValueOnce({ kind: "accepted", turn: { status: "accepted" } })
+        .mockResolvedValueOnce({
+          kind: "not-created",
+          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+          message: "Provider quota reached.",
+        }),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shellApi}
+      />,
+    );
+
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on work");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("GPT-5: started.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByRole("region", { name: "Workspace pane: Stay on work" })).toBeNull();
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second work fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(await screen.findByText("GPT-5: Provider quota reached.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("work", secondWorkThreadId)?.text).toBe("Second work fails");
   });
 
   it("preserves the Work draft tab when create fails before a first turn", async () => {
@@ -8256,9 +8420,11 @@ describe("App", () => {
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    // The head finds with a field, always shown, and starts with an icon button
-    // that opts out of the window's drag like every other control.
-    expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
+    // The head tucks thread search behind its toggle icon at rest, and both
+    // head actions opt out of the window's drag like every other control.
+    const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
+    expect(searchToggle).toBeVisible();
+    expect(searchToggle).toHaveClass("window-no-drag");
     const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
     expect(newThread).toHaveClass("window-no-drag");
     expect(newThread).toHaveClass("shell-icon-button");
@@ -8351,10 +8517,11 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // The head's search field is always shown; Enter on text that matches
+    // Opening the head's search field and pressing Enter on text that matches
     // nothing in the list hands it to the full search, which searches every mode.
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     await user.type(
-      within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("combobox", {
+      within(sidebar).getByRole("combobox", {
         name: "Search threads",
       }),
       "zqxv{Enter}",

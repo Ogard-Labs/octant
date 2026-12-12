@@ -20,7 +20,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import type { CodeThreadRestOutcome } from "./useCodeController";
-import { Markdown } from "../markdown/Markdown";
+import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
 import "./project-pull-request-review.css";
 import { PullRequestConversation } from "./CodeReviewPane";
@@ -42,6 +42,7 @@ import {
   type StackMergeResult,
 } from "./ProjectPullRequestStack";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
+import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import {
   ProjectPullRequestActions,
@@ -54,7 +55,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -494,7 +495,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <p role="status">No description provided.</p>
         ) : (
           <>
-            <Markdown body={detail.description} className="code-pr-review__prose" skipHtml />
+            <PullRequestMarkdown body={detail.description} className="code-pr-review__prose" />
             <OctantCollapsible className="code-pr-review__source" summary="Original description">
               <div className="code-pr-review__diff">
                 <CodeBlock code={detail.description} language="markdown" />
@@ -559,10 +560,13 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <ul className="code-pr-review__checks">
             {detail.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
-                <span>{check.name}</span>
-                <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
-                  {CHECK_STATE_LABELS[check.state]}
-                </OctantStatusChip>
+                <span className="code-pr-review__check-name">{check.name}</span>
+                <span className="code-pr-review__check-trailing">
+                  <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
+                    {CHECK_STATE_LABELS[check.state]}
+                  </OctantStatusChip>
+                  <PullRequestCheckDetailsLink check={check} />
+                </span>
               </li>
             ))}
           </ul>

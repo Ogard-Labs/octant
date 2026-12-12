@@ -271,15 +271,15 @@ describe("ShellFrame", () => {
     }
   });
 
-  describe("the sheet a hidden sidebar leaves", () => {
+  describe("the seamless surface a hidden sidebar leaves", () => {
     const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
     /** Every rule from 681px whose body matches, as the selector a page is held to. */
     const selectorsOf = (body: RegExp) =>
       [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
         .filter((match) => body.test(match[2] ?? ""))
         .map((match) => (match[1] ?? "").trim().replace(/\s+/g, " "));
-    const underTheRow = (shell: Element | null) =>
-      selectorsOf(/--octant-panel-gap-top: var\(--oct-window-row-h\);/).some(
+    const flushToTop = (shell: Element | null) =>
+      selectorsOf(/--octant-panel-gap-top: 0px;/).some(
         (selector) => shell?.matches(selector) === true,
       );
 
@@ -288,19 +288,17 @@ describe("ShellFrame", () => {
       vi.unstubAllGlobals();
     });
 
-    it("starts the sheet under the window's row while the sidebar is hidden, on every host, and draws no line round the controls", () => {
+    it("runs the workspace flush to the top edge with no top bar while the sidebar is hidden, on every host", () => {
       stubWindowMedia(true);
       const { container, rerender } = render(frameFor(true, 232));
       const shell = container.querySelector(".shell-frame");
-      // A Mac window and every other host alike: the controls stand on the
-      // ground above the sheet, so nothing is cut from it for them.
-      expect(underTheRow(shell)).toBe(true);
+      expect(flushToTop(shell)).toBe(true);
       document.documentElement.dataset.octantNativeHost = "true";
-      expect(underTheRow(shell)).toBe(true);
+      expect(flushToTop(shell)).toBe(true);
       expect(container.querySelector(".shell-frame__notch-line")).toBeNull();
 
       rerender(frameFor(false, 232));
-      expect(underTheRow(shell)).toBe(false);
+      expect(flushToTop(shell)).toBe(false);
     });
   });
 

@@ -2,12 +2,17 @@ import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import { decodeCodeThread, type CodeThread } from "@octant/contracts/code";
+import type { CodeThread } from "@octant/contracts/code";
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ProjectSummary } from "@octant/contracts/projects";
-import { decodeThreadWorkingDirectory } from "@octant/contracts";
+import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
+import {
+  decodeThreadWorkingDirectory,
+  type TerminalSessionImportRequest,
+  type TerminalSessionSummary,
+} from "@octant/contracts";
 import { decodeWorkThreadId, type WorkThread } from "@octant/contracts/work-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
@@ -20,7 +25,7 @@ import {
   threadAccessOf,
   type PickerGroup,
 } from "@octant/domain";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { planCodeThreadCreate } from "../code/codeThreadCreate";
 import type { useCodeController } from "../code/useCodeController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
@@ -30,11 +35,100 @@ import { FolderPicker } from "../projects/FolderPicker";
 import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 import { useProjectController } from "../projects/useProjectController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
+import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { PopupSkeletonRows } from "../ui/base/PopupSkeletonRows";
 import { useWorkSettings } from "../work/useWorkSettings";
+
+const LazyCreateFromTerminalSessionPicker = lazy(() =>
+  import("../terminalSessions/CreateFromTerminalSessionPicker").then((module) => ({
+    default: module.CreateFromTerminalSessionPicker,
+  })),
+);
+
+interface SelectedTerminalSession {
+  readonly request: TerminalSessionImportRequest;
+  readonly title: string;
+  readonly label: string;
+}
+
+function selectedTerminalSessionFrom(session: TerminalSessionSummary): SelectedTerminalSession {
+  return {
+    request: {
+      provider: session.provider,
+      sessionId: session.sessionId,
+      continuation: "text-handoff",
+    },
+    title: session.title,
+    label: `${TERMINAL_SESSION_TOOL_NAMES[session.provider]}: ${session.title}`,
+  };
+}
+
+/**
+ * Picks a Claude Code or Codex session in the Project's folder on the host to
+ * start a new Work or Code thread with a labeled text handoff. Rendered only
+ * when the host admits this paired session as its own person.
+ */
+function RemoteSessionHandoffPicker(props: {
+  readonly client: TerminalSessionClient;
+  readonly projectId: ProjectId;
+  readonly disabled: boolean;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly selected: SelectedTerminalSession | undefined;
+  readonly onSelect: (session: TerminalSessionSummary) => void;
+  readonly onClear: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div>
+        <OctantPopover
+          align="start"
+          className="create-from-popup"
+          onOpenChange={props.onOpenChange}
+          open={props.open}
+          side="bottom"
+          title="Create from a session"
+          trigger={<>From session…</>}
+          triggerDisabled={props.disabled}
+          triggerLabel="Start from a terminal session"
+          triggerVariant="ghost"
+        >
+          {props.open ? (
+            <Suspense fallback={<PopupSkeletonRows label="Loading sessions…" />}>
+              <LazyCreateFromTerminalSessionPicker
+                client={props.client}
+                disabled={props.disabled}
+                onSelect={props.onSelect}
+                projectId={props.projectId}
+                {...(props.selected === undefined ? {} : { selected: props.selected.request })}
+              />
+            </Suspense>
+          ) : null}
+        </OctantPopover>
+      </div>
+      {props.selected === undefined ? null : (
+        <span className="create-from-issue-control__selection">
+          <span>{props.selected.label}</span>
+          <OctantButton
+            aria-label="Remove selected terminal session"
+            disabled={props.disabled}
+            onClick={props.onClear}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Remove
+          </OctantButton>
+        </span>
+      )}
+    </div>
+  );
+}
 
 /**
  * The base branch a plain folder's delivery target records. The folder has no
@@ -82,6 +176,11 @@ export interface RemoteWorkThreadStartProps {
   /** False while the session is stale: the host would not hear the command. */
   readonly connected: boolean;
   readonly onCreated: (thread: WorkThread) => void;
+  /**
+   * Claude Code and Codex sessions in the Project's folder on the host, for a
+   * browser the host's own person paired. Absent, no session handoff is offered.
+   */
+  readonly terminalSessionClient?: TerminalSessionClient;
 }
 
 /**
@@ -95,6 +194,13 @@ export function RemoteWorkThreadStart(props: RemoteWorkThreadStartProps) {
   const settings = useWorkSettings(props.workThreadClient).settings;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
+  const [selectedSession, setSelectedSession] = useState<SelectedTerminalSession>();
+  // Sessions are scoped to one Project's folder; changing the Project drops any pick.
+  useEffect(() => {
+    setSelectedSession(undefined);
+    setSessionPickerOpen(false);
+  }, [chosen?.id]);
   if (projects.length === 0) return null;
 
   const saved =
@@ -119,20 +225,27 @@ export function RemoteWorkThreadStart(props: RemoteWorkThreadStartProps) {
     setBusy(true);
     setMessage(undefined);
     try {
+      const handoffTitle = selectedSession?.title.trim();
       const created = await props.workThreadClient.execute({
         kind: "create-work-thread",
         threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
         projectId: chosen.id,
-        title: "New thread",
+        title:
+          handoffTitle !== undefined && handoffTitle.length > 0
+            ? handoffTitle.slice(0, 60)
+            : "New thread",
         providerInstanceId: model.providerInstanceId,
         modelId: model.modelId,
         // The command runs on the host, whose own id is the local one.
         hostId: LOCAL_HOST_ID,
         bindingRevisionId: chosen.bindingRevisionId,
         workingDirectory: decodeThreadWorkingDirectory("."),
+        ...(selectedSession === undefined ? {} : { terminalSession: selectedSession.request }),
       });
-      if ("kind" in created && created.kind === "thread-created") props.onCreated(created.thread);
-      else
+      if ("kind" in created && created.kind === "thread-created") {
+        setSelectedSession(undefined);
+        props.onCreated(created.thread);
+      } else
         setMessage(
           "message" in created ? created.message : "That computer did not create a thread.",
         );
@@ -146,6 +259,21 @@ export function RemoteWorkThreadStart(props: RemoteWorkThreadStartProps) {
   return (
     <div className="flex flex-col gap-1">
       <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
+      {props.terminalSessionClient === undefined || chosen === undefined ? null : (
+        <RemoteSessionHandoffPicker
+          client={props.terminalSessionClient}
+          disabled={!props.connected || busy}
+          onClear={() => setSelectedSession(undefined)}
+          onOpenChange={setSessionPickerOpen}
+          onSelect={(session) => {
+            setSelectedSession(selectedTerminalSessionFrom(session));
+            setSessionPickerOpen(false);
+          }}
+          open={sessionPickerOpen}
+          projectId={chosen.id}
+          selected={selectedSession}
+        />
+      )}
       <OctantButton
         disabled={!props.connected || busy}
         onClick={() => void start()}
@@ -191,6 +319,11 @@ export interface RemoteCodeThreadStartProps {
     readonly projectId: string;
     readonly sequence: number;
   }>;
+  /**
+   * Claude Code and Codex sessions in the Project's folder on the host, for a
+   * browser the host's own person paired. Absent, no session handoff is offered.
+   */
+  readonly terminalSessionClient?: TerminalSessionClient;
 }
 
 /**
@@ -214,9 +347,16 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pickingFolder, setPickingFolder] = useState(false);
+  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
+  const [selectedSession, setSelectedSession] = useState<SelectedTerminalSession>();
   const form = useRef<HTMLFormElement>(null);
   const firstMessage = useRef<HTMLInputElement>(null);
   const submission = useRef<ComposerStashSubmission>(undefined);
+  // Sessions are scoped to one Project's folder; changing the Project drops any pick.
+  useEffect(() => {
+    setSelectedSession(undefined);
+    setSessionPickerOpen(false);
+  }, [chosen?.id]);
   const stash = useNewTaskComposerStash({
     mode: "code",
     host: undefined,
@@ -491,6 +631,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
           proposedBaseBranch: baseBranch,
           outcomeKind: suggestCodeDeliveryOutcome(text),
         },
+        ...(selectedSession === undefined ? {} : { terminalSession: selectedSession.request }),
       },
       modelId: model.modelId,
       prepared,
@@ -512,6 +653,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     // The thread is durable whether or not its first turn starts, so it is
     // opened first and a failed send is retried from there.
     retireStashRecovery?.();
+    setSelectedSession(undefined);
     props.onCreated(created.thread);
     setPrompt("");
     const started = await controller.startThreadTurn({
@@ -546,6 +688,24 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     >
       <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
       {newProject}
+      {props.terminalSessionClient === undefined || chosen === undefined ? null : (
+        <RemoteSessionHandoffPicker
+          client={props.terminalSessionClient}
+          disabled={!props.connected || busy}
+          onClear={() => setSelectedSession(undefined)}
+          onOpenChange={setSessionPickerOpen}
+          onSelect={(session) => {
+            setSelectedSession(selectedTerminalSessionFrom(session));
+            setPrompt((current) =>
+              current.trim() === "" ? "Continue where this session left off." : current,
+            );
+            setSessionPickerOpen(false);
+          }}
+          open={sessionPickerOpen}
+          projectId={chosen.id}
+          selected={selectedSession}
+        />
+      )}
       <ComposerStashControls binding={{ ...stash, submission }} surface={form} />
       <OctantInput
         aria-label="First message"

@@ -44,4 +44,30 @@ describe("SentMessageText", () => {
     expect(container).toHaveTextContent("Continue from #[Elsewhere]");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("highlights slash commands, skills, and file mentions as inline chips without adding buttons", () => {
+    const text = "Run /review with $check-diff on @src/app.ts.";
+    const { container } = renderMessage(text);
+
+    expect(container).toHaveTextContent(text);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const chips = [...container.querySelectorAll("[data-prompt-token]")].map((node) => ({
+      kind: node.getAttribute("data-prompt-token"),
+      text: node.textContent,
+    }));
+    expect(chips).toEqual([
+      { kind: "command", text: "/review" },
+      { kind: "skill", text: "$check-diff" },
+      { kind: "file", text: "@src/app.ts" },
+    ]);
+  });
+
+  it("leaves URLs, Unix paths, email addresses, and currency values as plain text", () => {
+    const text =
+      "Email dev@example.com about https://example.com/review in /usr/local/bin for $100 or $HOME";
+    const { container } = renderMessage(text);
+
+    expect(container).toHaveTextContent(text);
+    expect(container.querySelectorAll("[data-prompt-token]")).toHaveLength(0);
+  });
 });

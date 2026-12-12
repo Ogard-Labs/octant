@@ -56,12 +56,40 @@ export interface ExtensionProcessStartInput {
 
 export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
+  | ExtensionWindowsAppContainerSandbox
+  | ExtensionBubblewrapSandbox
   | OutsideDriverProcessSandbox
-  | CanvasExportProcessSandbox;
+  | CanvasExportProcessSandbox
+  | CloudMachineProcessSandbox;
 
 /** A host-owned protocol worker under the same deny-default isolation as outside drivers. */
 export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "canvas-export";
+  readonly workerEntryPoint: string;
+}
+
+export interface ExtensionWindowsAppContainerSandbox {
+  readonly kind: "windows-appcontainer";
+  readonly scope: {
+    readonly hostId: string;
+    readonly mode: "chat" | "work" | "code";
+    readonly projectId: string | null;
+    readonly threadId: string | null;
+    readonly providerFamily: string;
+  };
+  readonly allowRead: ReadonlyArray<string>;
+  readonly allowWrite: ReadonlyArray<string>;
+  /** Ephemeral private temp folder granted modify; TEMP/TMP point here. */
+  readonly temporaryDirectory: string;
+  /** Denied by default (`capabilities: []`); true only when explicitly declared and authorized. */
+  readonly allowNetwork: boolean;
+  /** Always refused by Windows AppContainer confinement (no host loopback proxy exemption). */
+  readonly allowLoopbackPorts?: ReadonlyArray<number>;
+}
+
+/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap, provider HTTPS via host IPC. */
+export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
+  readonly kind: "cloud-machine";
   readonly workerEntryPoint: string;
 }
 
@@ -83,6 +111,20 @@ export interface ExtensionSeatbeltSandbox {
    * is what limits a process to its listed hosts.
    */
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
+}
+
+export interface ExtensionBubblewrapSandbox {
+  readonly kind: "linux-bubblewrap";
+  readonly scope: ExtensionSeatbeltSandbox["scope"];
+  readonly allowRead: ReadonlyArray<string>;
+  readonly allowWrite: ReadonlyArray<string>;
+  readonly allowNetwork: boolean;
+  /**
+   * Private host Unix socket for a CONNECT allow-list proxy. Inside the
+   * capsule's private network namespace, the egress forwarder exposes this
+   * proxy on loopback (`LINUX_EGRESS_FORWARDER_PORT`) and nothing else.
+   */
+  readonly egressProxySocketPath?: string;
 }
 
 /**
@@ -583,7 +625,17 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
         input.blockReason ?? "Extension component is not effective.",
       );
     }
-    if (!isAbsolute(input.entryPoint) || !isAbsolute(input.command) || !isAbsolute(input.cwd)) {
+    const allowsWindowsPaths =
+      input.sandbox?.kind === "windows-appcontainer" ||
+      (input.sandbox?.kind === "canvas-export" &&
+        /^[A-Za-z]:[\\/]/u.test(input.sandbox.packageRoot));
+    const isAbsoluteLaunchPath = (path: string) =>
+      allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
+    if (
+      !isAbsoluteLaunchPath(input.entryPoint) ||
+      !isAbsoluteLaunchPath(input.command) ||
+      !isAbsoluteLaunchPath(input.cwd)
+    ) {
       throw new ExtensionSupervisorError(
         "invalid",
         "Extension runtime launch metadata is invalid.",
@@ -778,7 +830,11 @@ function sameIdentity(
 
 function sandboxScopeKey(sandbox: ExtensionProcessSandbox | undefined): string {
   if (sandbox === undefined) return "global";
-  if (sandbox.kind === "outside-driver" || sandbox.kind === "canvas-export")
+  if (
+    sandbox.kind === "outside-driver" ||
+    sandbox.kind === "canvas-export" ||
+    sandbox.kind === "cloud-machine"
+  )
     return `${sandbox.kind}\u0000${sandbox.instanceId}`;
   const { scope } = sandbox;
   return [

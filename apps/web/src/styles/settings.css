@@ -14,7 +14,7 @@
   background: var(--octant-app-background);
   font-family: var(--oct-font-display);
   --oct-settings-gutter: clamp(32px, 5vw, 64px);
-  --oct-settings-reading-width: 920px;
+  --oct-settings-reading-width: 760px;
   --oct-settings-control: 180px;
   --oct-settings-control-height: 28px;
   /* A group card is the page with a 2% wash of ink over it and one hairline,
@@ -109,18 +109,22 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     background: var(--octant-window-surface);
   }
 
+  .settings-view:not(.settings-view--narrow) {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+
   .settings-view:not(.settings-view--narrow) > .settings-view__sidebar {
     background: transparent;
-    border-right: 0;
+    border-right: 1px solid var(--octant-border-soft);
     backdrop-filter: none;
   }
 
   .settings-view:not(.settings-view--narrow) > .settings-view__workspace {
     grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
-    margin: var(--oct-space-2);
+    margin: 0;
     background: var(--octant-panel-opaque);
-    border: 1px solid var(--octant-border-soft);
-    border-radius: var(--oct-radius-md);
+    border: 0;
+    border-radius: 0;
   }
 
   /* The native band matches the page's toolbar, so the two read as one band
@@ -421,7 +425,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* The Saved mark has a slot of its own width, so it arriving and leaving moves
@@ -1892,10 +1896,13 @@ textarea.settings-view__text-input {
 
 .settings-scheme__card[aria-checked="true"] {
   background: var(--secondary);
+  outline: 2px solid var(--oct-accent);
+  outline-offset: -2px;
 }
 
 .settings-scheme__card[aria-checked="true"] .settings-scheme__label::before {
   content: "✓ ";
+  color: var(--oct-accent-fg);
 }
 
 /* The panes keep fixed Light and Dark colours, so against the panel they sit
@@ -1904,7 +1911,7 @@ textarea.settings-view__text-input {
 .settings-scheme__preview {
   position: relative;
   display: flex;
-  height: 88px;
+  height: 92px;
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-bottom: 0;
@@ -1914,8 +1921,8 @@ textarea.settings-view__text-input {
 .settings-scheme__preview-pane {
   display: flex;
   flex: 1 1 50%;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-3);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2);
 }
 
 .settings-scheme__preview--light .settings-scheme__preview-pane--dark,
@@ -1927,54 +1934,133 @@ textarea.settings-view__text-input {
    Dark would look like, so they must not follow the theme that is active. */
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light {
-  background: #fafafb;
+  background: #f8f8f7;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark {
-  background: #1e1e1e;
+  background: #0b0b0c;
 }
 
 .settings-scheme__preview-sidebar {
-  width: 24%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  width: 30%;
+  padding: var(--oct-space-1);
   border-radius: 4px;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light .settings-scheme__preview-sidebar {
-  background: #eceded;
+  background: #efefef;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark .settings-scheme__preview-sidebar {
-  background: #191919;
+  background: #141416;
+}
+
+.settings-scheme__preview-dots {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.settings-scheme__preview-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--oct-radius-pill);
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-dots > span {
+  background: #d0d2d7;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-dots > span {
+  background: #35353c;
+}
+
+.settings-scheme__preview-nav {
+  height: 4px;
+  border-radius: 2px;
+  width: 80%;
+}
+
+.settings-scheme__preview-nav--active {
+  width: 100%;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-nav {
+  background: #d8dade;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-nav--active {
+  background: #1f6feb;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-nav {
+  background: #28282f;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-nav--active {
+  background: #1f6feb;
 }
 
 .settings-scheme__preview-content {
   position: relative;
-  display: grid;
+  display: flex;
   flex: 1;
-  align-content: start;
-  gap: var(--oct-space-2);
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding-top: var(--oct-space-2);
 }
 
 .settings-scheme__preview-content > span {
-  height: 6px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light .settings-scheme__preview-content > span {
-  background: #dfe1e4;
+  background: #dfe1e5;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark .settings-scheme__preview-content > span {
-  background: #333333;
+  background: #2b2b31;
 }
 
 .settings-scheme__preview-content > span:nth-child(2) {
-  width: 70%;
+  width: 68%;
+}
+
+.settings-scheme__preview-content > .settings-scheme__preview-composer {
+  margin-top: auto;
+  height: 16px;
+  border-radius: 4px;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light
+  .settings-scheme__preview-content
+  > .settings-scheme__preview-composer {
+  background: #ffffff;
+  border: 1px solid #e2e2e7;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark
+  .settings-scheme__preview-content
+  > .settings-scheme__preview-composer {
+  background: #161619;
+  border: 1px solid #28282d;
 }
 
 .settings-view__slider-field {
@@ -4356,16 +4442,32 @@ html[data-octant-increased-contrast="true"]
 /* Appearance › Accent: one round swatch per colour, the chosen one ringed in
    the primary ink. The dot inside paints the shape and the ring, so the
    shared button recipe is placed but never repainted. */
+.settings-accent-wrap {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
 .settings-accent {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
 
+.settings-accent__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-accent__name {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .settings-accent__swatch {
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   min-height: 0;
   padding: 0;
   place-items: center;
@@ -4373,8 +4475,8 @@ html[data-octant-increased-contrast="true"]
 
 .settings-accent__dot {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: var(--oct-radius-pill);
   background: var(--settings-accent-swatch);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 18%, transparent);
@@ -4383,7 +4485,34 @@ html[data-octant-increased-contrast="true"]
 .settings-accent__swatch[aria-checked="true"] .settings-accent__dot {
   box-shadow:
     0 0 0 2px var(--oct-bg),
-    0 0 0 4px var(--oct-fg);
+    0 0 0 4px var(--oct-accent);
+}
+
+.settings-color-seed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-color-seed__swatch {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--oct-radius-sm);
+  background: var(--settings-seed-swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 22%, transparent);
+}
+
+.settings-color-seed__input {
+  width: 104px;
+  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-app-background__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 /* Touch keeps the 16px dot but widens the hit area to the 44px target. */

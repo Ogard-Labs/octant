@@ -57,7 +57,7 @@ export function PairingCodeScanner(props: PairingCodeScannerProps) {
           lineHeight: 18,
         },
         button: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           paddingVertical: 14,
           alignItems: "center",
           borderRadius: mobileRadii.pill,
