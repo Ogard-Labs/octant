@@ -22,10 +22,17 @@ interface WindowsGitRuntime {
 
 let runtime: WindowsGitRuntime | undefined;
 
+interface WindowsGitRuntimeOptions {
+  readonly unverifiedLauncherPath?: string;
+}
+
 /** The Windows host owns this profile exclusively. Keep Git leases apart from provider leases. */
-export function configureWindowsLocalGit(dataDirectory: string): void {
+export function configureWindowsLocalGit(
+  dataDirectory: string,
+  options?: WindowsGitRuntimeOptions,
+): void {
   if (process.platform !== "win32") return;
-  const launcherPath = resolvePackagedWindowsConfineLauncher();
+  const launcherPath = options?.unverifiedLauncherPath ?? resolvePackagedWindowsConfineLauncher();
   if (launcherPath === undefined) return;
   const leaseStore = new WindowsConfinementLeaseStore({
     leaseDirectory: win32.join(dataDirectory, "windows-git-leases"),
@@ -101,6 +108,8 @@ export async function runWindowsLocalGit(input: WindowsGitCommand): Promise<Wind
       ...(input.additionalWriteRoots ?? []),
       ...(linked?.writePaths ?? []),
     ];
+    const shellRuntimeRoots = writable ? windowsGitWritableRuntimeRoots(executable) : [];
+    const readRoots = deduplicateWindowsPaths([...(linked?.readPaths ?? []), ...shellRuntimeRoots]);
     const launch = buildWindowsConfinedLaunch(
       {
         executable,
@@ -120,7 +129,7 @@ export async function runWindowsLocalGit(input: WindowsGitCommand): Promise<Wind
         allowProcessExec: writable,
         allowProcessFork: writable,
         ownAccountAccess: "none",
-        ...(linked === undefined ? {} : { readRoots: linked.readPaths }),
+        ...(readRoots.length === 0 ? {} : { readRoots }),
         ...(additionalWriteRoots.length === 0 ? {} : { additionalWriteRoots }),
       },
       host,
@@ -137,7 +146,7 @@ export async function runWindowsLocalGit(input: WindowsGitCommand): Promise<Wind
       const environment: NodeJS.ProcessEnv = {
         ...system,
         ...input.environment,
-        PATH: win32.dirname(executable),
+        PATH: windowsGitLaunchPath(executable, shellRuntimeRoots),
         HOME: scratch,
         TEMP: scratch,
         TMP: scratch,
@@ -207,8 +216,88 @@ export async function runWindowsLocalGit(input: WindowsGitCommand): Promise<Wind
 
 const WINDOWS_GIT_TOOLCHAINS = ["ucrt64", "mingw64", "mingw32"];
 
+interface WindowsGitRuntimeFs {
+  readonly isRealDirectory: (path: string) => boolean;
+}
+
+function defaultIsRealDirectory(path: string): boolean {
+  try {
+    const meta = lstatSync(path);
+    if (!meta.isDirectory() || meta.isSymbolicLink()) return false;
+    const canonical = windowsNativePath(realpathSync.native(path));
+    return canonical !== undefined && canonical.toLowerCase() === path.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function deduplicateWindowsPaths(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const path of paths) {
+    const key = path.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(path);
+  }
+  return unique;
+}
+
+/**
+ * Verified Git for Windows runtime directories required when a writable Git
+ * command runs shell hooks or subcommand helpers (such as `usr\bin\sh.exe` and
+ * `<toolchain>\libexec\git-core`) in a per-user or portable installation whose
+ * folders do not inherit `ALL APPLICATION PACKAGES`.
+ */
+export function windowsGitWritableRuntimeRoots(
+  executable: string,
+  fs: WindowsGitRuntimeFs = { isRealDirectory: defaultIsRealDirectory },
+): ReadonlyArray<string> {
+  const normalized = windowsNativePath(executable);
+  if (normalized === undefined) return [];
+  const exeDir = win32.dirname(normalized);
+  const exeFolder = win32.basename(exeDir).toLowerCase();
+  let toolchainDir: string | undefined;
+  if (exeFolder === "bin") {
+    const parent = win32.dirname(exeDir);
+    if (WINDOWS_GIT_TOOLCHAINS.includes(win32.basename(parent).toLowerCase())) {
+      toolchainDir = parent;
+    }
+  } else if (exeFolder === "git-core") {
+    const libexecDir = win32.dirname(exeDir);
+    const parent = win32.dirname(libexecDir);
+    if (
+      win32.basename(libexecDir).toLowerCase() === "libexec" &&
+      WINDOWS_GIT_TOOLCHAINS.includes(win32.basename(parent).toLowerCase())
+    ) {
+      toolchainDir = parent;
+    }
+  }
+  if (toolchainDir === undefined) return [];
+  const installDir = win32.dirname(toolchainDir);
+  const candidates = [
+    win32.join(installDir, "usr", "bin"),
+    win32.join(toolchainDir, "libexec", "git-core"),
+    win32.join(toolchainDir, "bin"),
+  ];
+  const exeDirKey = exeDir.toLowerCase();
+  return deduplicateWindowsPaths(
+    candidates.filter((candidate) => {
+      if (candidate.toLowerCase() === exeDirKey) return false;
+      return windowsNativePath(candidate) !== undefined && fs.isRealDirectory(candidate);
+    }),
+  );
+}
+
+export function windowsGitLaunchPath(
+  executable: string,
+  shellRuntimeRoots: ReadonlyArray<string>,
+): string {
+  return deduplicateWindowsPaths([win32.dirname(executable), ...shellRuntimeRoots]).join(";");
+}
+
 /** Git's cmd and bin shims need to start another process. Use the installed runtime binary. */
-function resolveWindowsGit(explicit: string | undefined): string | undefined {
+export function resolveWindowsGit(explicit: string | undefined): string | undefined {
   const roots = (process.env.Path ?? process.env.PATH ?? "")
     .split(";")
     .map((path) => path.replace(/^"(.*)"$/u, "$1"))
