@@ -1,0 +1,218 @@
+import { decodeHostAnswer, type OctantMode } from "@octant/contracts";
+import {
+  decodeThreadFolderCommand,
+  decodeThreadFolderProposalDecisionRequest,
+  decodeThreadFolderRelatedSuggestionsRequest,
+  decodeThreadFolderRulePreviewRequest,
+  decodeThreadFolderUndoRequest,
+  ThreadFolderProposalDecisionResponse,
+  ThreadFolderProposalListResponse,
+  ThreadFolderRelatedSuggestionsResponse,
+  ThreadFolderRulePreviewResponse,
+  ThreadFolderState,
+  ThreadFolderUndoResponse,
+  type ThreadFolderCommand,
+  type ThreadFolderProposalDecisionRequest,
+  type ThreadFolderProposalDecisionResponse as ThreadFolderProposalDecisionResponseType,
+  type ThreadFolderProposalListResponse as ThreadFolderProposalListResponseType,
+  type ThreadFolderRelatedSuggestionsRequest,
+  type ThreadFolderRelatedSuggestionsResponse as ThreadFolderRelatedSuggestionsResponseType,
+  type ThreadFolderRulePreviewRequest,
+  type ThreadFolderRulePreviewResponse as ThreadFolderRulePreviewResponseType,
+  type ThreadFolderState as ThreadFolderStateType,
+  type ThreadFolderUndoRequest,
+  type ThreadFolderUndoResponse as ThreadFolderUndoResponseType,
+} from "@octant/contracts/thread-folders";
+import { bindFetchPort } from "./bindFetchPort";
+
+export interface ThreadFolderClientOptions {
+  readonly baseUrl: string;
+  readonly fetch: typeof globalThis.fetch;
+  readonly windowCapability: string;
+}
+
+export interface ThreadFolderClient {
+  readState(mode: OctantMode, signal?: AbortSignal): Promise<ThreadFolderStateType>;
+  execute(command: ThreadFolderCommand): Promise<ThreadFolderStateType>;
+  previewRule(
+    request: ThreadFolderRulePreviewRequest,
+  ): Promise<ThreadFolderRulePreviewResponseType>;
+  suggestRelated(
+    request: ThreadFolderRelatedSuggestionsRequest,
+  ): Promise<ThreadFolderRelatedSuggestionsResponseType>;
+  listProposals(
+    mode?: OctantMode,
+    signal?: AbortSignal,
+  ): Promise<ThreadFolderProposalListResponseType>;
+  decideProposal(
+    decision: ThreadFolderProposalDecisionRequest,
+  ): Promise<ThreadFolderProposalDecisionResponseType>;
+  undo(request: ThreadFolderUndoRequest): Promise<ThreadFolderUndoResponseType>;
+}
+
+export class ThreadFolderClientFailure extends Error {
+  readonly category: string;
+
+  constructor(category: string, message: string) {
+    super(message);
+    this.name = "ThreadFolderClientFailure";
+    this.category = category;
+  }
+}
+
+export function createThreadFolderClient(options: ThreadFolderClientOptions): ThreadFolderClient {
+  const fetch = bindFetchPort(options.fetch);
+  const headers = { "x-octant-window-capability": options.windowCapability };
+
+  return {
+    readState(mode, signal) {
+      const url = new URL("/api/thread-folders", options.baseUrl);
+      url.searchParams.set("mode", mode);
+      return request(
+        fetch,
+        url.toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(ThreadFolderState),
+      );
+    },
+    execute(command) {
+      let validated: ThreadFolderCommand;
+      try {
+        validated = decodeThreadFolderCommand(command);
+      } catch {
+        throw new ThreadFolderClientFailure("invalid", "Thread folder command is invalid.");
+      }
+      return request(
+        fetch,
+        new URL("/api/thread-folders/commands", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ThreadFolderState),
+      );
+    },
+    previewRule(previewRequest) {
+      let validated: ThreadFolderRulePreviewRequest;
+      try {
+        validated = decodeThreadFolderRulePreviewRequest(previewRequest);
+      } catch {
+        throw new ThreadFolderClientFailure("invalid", "Folder rule preview request is invalid.");
+      }
+      return request(
+        fetch,
+        new URL("/api/thread-folders/rule-preview", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ThreadFolderRulePreviewResponse),
+      );
+    },
+    suggestRelated(suggestionsRequest) {
+      let validated: ThreadFolderRelatedSuggestionsRequest;
+      try {
+        validated = decodeThreadFolderRelatedSuggestionsRequest(suggestionsRequest);
+      } catch {
+        throw new ThreadFolderClientFailure(
+          "invalid",
+          "Related threads suggestion request is invalid.",
+        );
+      }
+      return request(
+        fetch,
+        new URL("/api/thread-folders/related-suggestions", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ThreadFolderRelatedSuggestionsResponse),
+      );
+    },
+    listProposals(mode, signal) {
+      const url = new URL("/api/thread-folders/proposals", options.baseUrl);
+      if (mode !== undefined) url.searchParams.set("mode", mode);
+      return request(
+        fetch,
+        url.toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(ThreadFolderProposalListResponse),
+      );
+    },
+    decideProposal(decision) {
+      let validated: ThreadFolderProposalDecisionRequest;
+      try {
+        validated = decodeThreadFolderProposalDecisionRequest(decision);
+      } catch {
+        throw new ThreadFolderClientFailure("invalid", "Folder proposal decision is invalid.");
+      }
+      return request(
+        fetch,
+        new URL("/api/thread-folders/proposals/decide", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ThreadFolderProposalDecisionResponse),
+      );
+    },
+    undo(undoRequest) {
+      let validated: ThreadFolderUndoRequest;
+      try {
+        validated = decodeThreadFolderUndoRequest(undoRequest);
+      } catch {
+        throw new ThreadFolderClientFailure("invalid", "Folder undo request is invalid.");
+      }
+      return request(
+        fetch,
+        new URL("/api/thread-folders/undo", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ThreadFolderUndoResponse),
+      );
+    },
+  };
+}
+
+async function request<T>(
+  fetch: typeof globalThis.fetch,
+  url: string,
+  init: RequestInit,
+  decodeSuccess: (input: unknown) => T,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new ThreadFolderClientFailure("unavailable", "Thread folders service is unavailable.");
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ThreadFolderClientFailure("unavailable", "Thread folders service is unavailable.");
+  }
+  if (!response.ok) {
+    const record =
+      typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+    const category = typeof record.category === "string" ? record.category : "unavailable";
+    const message =
+      typeof record.message === "string" ? record.message : "Thread folders request failed.";
+    throw new ThreadFolderClientFailure(category, message);
+  }
+  try {
+    return decodeSuccess(body);
+  } catch {
+    throw new ThreadFolderClientFailure(
+      "unavailable",
+      "Thread folders service returned an unexpected response.",
+    );
+  }
+}

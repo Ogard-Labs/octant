@@ -208,6 +208,9 @@ describe("shell settings policy", () => {
       // The More row is part of the sidebar until the person turns it off.
       sidebarMoreEnabled: true,
       sidebarCountTiles: true,
+      threadFoldersEnabled: false,
+      threadFoldersAgentProposalsEnabled: true,
+      threadFoldersAutoFileEnabled: false,
       spendCeilingShown: false,
       sidebarSearchPresentation: "icon",
       sidebarUsagePresentation: "ring",

@@ -283,3 +283,4 @@ export * from "./hostResourcePolicy";
 export * from "./hostResourceBudgetSnapshot";
 export * from "./providerFolderScan";
 export * from "./octantImport";
+export * from "./threadFolders";

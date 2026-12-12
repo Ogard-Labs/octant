@@ -325,3 +325,4 @@ export * from "./providerFolderScanPolicy";
 export * from "./subagentModelTag";
 
 export * from "./repoLessonPolicy";
+export * from "./threadFolderPolicy";

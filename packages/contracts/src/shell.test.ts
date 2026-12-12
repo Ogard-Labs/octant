@@ -90,6 +90,9 @@ const settings = {
   sidebarPinnedProjects: [],
   sidebarMoreEnabled: true,
   sidebarCountTiles: true,
+  threadFoldersEnabled: false,
+  threadFoldersAgentProposalsEnabled: true,
+  threadFoldersAutoFileEnabled: false,
   spendCeilingShown: false,
   sidebarSearchPresentation: "icon",
   sidebarUsagePresentation: "ring",
@@ -1748,6 +1751,33 @@ describe("spend ceiling row preference", () => {
     expect(decodeShellSettings({ ...settings, spendCeilingShown: true }).spendCeilingShown).toBe(
       true,
     );
+  });
+});
+
+describe("opt-in sidebar thread folders preferences", () => {
+  it("decodes a store that predates them with folders off, agent proposals ready, and auto-file off", () => {
+    const {
+      threadFoldersEnabled: _enabled,
+      threadFoldersAgentProposalsEnabled: _proposals,
+      threadFoldersAutoFileEnabled: _autoFile,
+      ...predatesIt
+    } = settings;
+    const decoded = decodeShellSettings(predatesIt);
+    expect(decoded.threadFoldersEnabled).toBe(false);
+    expect(decoded.threadFoldersAgentProposalsEnabled).toBe(true);
+    expect(decoded.threadFoldersAutoFileEnabled).toBe(false);
+  });
+
+  it("preserves explicit thread folder preference values", () => {
+    const decoded = decodeShellSettings({
+      ...settings,
+      threadFoldersEnabled: true,
+      threadFoldersAgentProposalsEnabled: false,
+      threadFoldersAutoFileEnabled: true,
+    });
+    expect(decoded.threadFoldersEnabled).toBe(true);
+    expect(decoded.threadFoldersAgentProposalsEnabled).toBe(false);
+    expect(decoded.threadFoldersAutoFileEnabled).toBe(true);
   });
 });
 
