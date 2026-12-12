@@ -8,11 +8,13 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import { join as joinPath, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { request as httpRequest } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { createServer as createTcpServer, connect as connectTcp, type Server } from "node:net";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
 import type { HubGrant } from "@octant/contracts";
@@ -38,6 +40,11 @@ import { decodeRelayAddress, type RelayAddress } from "@octant/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance, type PublicEntrance } from "./publicEntrance";
+import {
+  PRIVATE_LISTENER_TEST_CERT,
+  PRIVATE_LISTENER_TEST_KEY,
+} from "../privateListener.test-certs";
+import { X509Certificate } from "node:crypto";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -811,5 +818,84 @@ describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, comma
       );
     },
     60_000,
+  );
+});
+
+// Apple Network.framework enables X25519MLKEM768 by default starting in macOS 26
+// (Darwin 25); older macOS runners (macOS 15 / Darwin 24) fall back to X25519.
+const darwinMajor = process.platform === "darwin" ? Number(release().split(".")[0] ?? "0") : 0;
+const swiftHybridSupported = swiftcFound && darwinMajor >= 25;
+
+describe("the phone's iOS relay stream hybrid TLS key exchange", () => {
+  it.runIf(swiftHybridSupported)(
+    "completes a relayed pinned handshake with a listener accepting only X25519MLKEM768 and with one accepting only X25519",
+    async () => {
+      if (swiftStream === undefined) throw new Error("The iOS stream was not built.");
+      const spki = new X509Certificate(PRIVATE_LISTENER_TEST_CERT).publicKey.export({
+        format: "der",
+        type: "spki",
+      });
+      const pin = `sha256-${createHash("sha256").update(spki).digest("base64url")}`;
+
+      for (const curve of ["X25519MLKEM768", "X25519"] as const) {
+        const port = harnessStreams(() => [swiftStream ?? "", []]);
+        const id = `hybrid-stream-${curve}`;
+        const serverStream = new Duplex({
+          read() {},
+          write(chunk: Buffer, _encoding, callback) {
+            port.push(id, Uint8Array.from(chunk));
+            callback();
+          },
+          final(callback) {
+            port.pushEnd(id);
+            callback();
+          },
+        });
+        const server = createHttpsServer(
+          {
+            cert: PRIVATE_LISTENER_TEST_CERT,
+            key: PRIVATE_LISTENER_TEST_KEY,
+            minVersion: "TLSv1.3",
+            ecdhCurve: curve,
+          },
+          (_request, response) => {
+            response.writeHead(200, { "content-type": "text/plain", connection: "close" });
+            response.end(`relayed-${curve}`);
+          },
+        );
+        server.on("tlsClientError", () => serverStream.destroy());
+        server.emit("connection", serverStream);
+        cleanups.push(() => {
+          serverStream.destroy();
+          server.close();
+        });
+
+        const requestBytes = Buffer.from(
+          "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+          "utf8",
+        );
+        port.open(id, { pins: [pin], request: Uint8Array.from(requestBytes) });
+
+        let openedPin: string | undefined;
+        const replyChunks: Buffer[] = [];
+        for (;;) {
+          const event = await port.pull(id);
+          if (event.status === "send") {
+            serverStream.push(Buffer.from(event.chunk));
+          } else if (event.status === "opened") {
+            openedPin = event.servedPin;
+          } else if (event.status === "data") {
+            replyChunks.push(Buffer.from(event.chunk));
+          } else if (event.status === "end") {
+            break;
+          } else {
+            throw new Error(`Unexpected relay stream event for ${curve}: ${JSON.stringify(event)}`);
+          }
+        }
+        expect(openedPin).toBe(pin);
+        expect(Buffer.concat(replyChunks).toString("utf8")).toContain(`relayed-${curve}`);
+      }
+    },
+    30_000,
   );
 });

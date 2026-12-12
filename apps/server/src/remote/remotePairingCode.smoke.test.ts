@@ -10,7 +10,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { connect as connectTcp, type Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -51,7 +51,7 @@ afterEach(async () => {
 });
 
 /** The host: a real gateway behind a real TLS listener serving its self-made certificate. */
-async function startHost(options: { readonly now: () => number }) {
+async function startHost(options: { readonly now: () => number; readonly ecdhCurve?: string }) {
   const directory = mkdtempSync(join(tmpdir(), "octant-pairing-code-"));
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
   const connection = openSqlite(join(directory, "store.sqlite3"));
@@ -129,29 +129,37 @@ async function startHost(options: { readonly now: () => number }) {
   const requests: string[] = [];
   let requestBytes = 0;
   const connectionsClosed: Array<Promise<void>> = [];
-  const listener: Server = createHttpsServer(certificate.tls, (incoming, outgoing) => {
-    const chunks: Buffer[] = [];
-    incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-    incoming.on("end", () => {
-      requests.push(`${incoming.method} ${incoming.url?.split("?")[0]}`);
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(incoming.headers)) {
-        if (typeof value === "string") headers.set(name, value);
-      }
-      const body = chunks.length === 0 ? undefined : Buffer.concat(chunks);
-      const request = new Request(`${ORIGIN}${incoming.url}`, {
-        method: incoming.method ?? "GET",
-        headers,
-        ...(body === undefined ? {} : { body }),
+  const listener: Server = createHttpsServer(
+    {
+      ...certificate.tls,
+      ...(options.ecdhCurve === undefined
+        ? {}
+        : { minVersion: "TLSv1.3", ecdhCurve: options.ecdhCurve }),
+    },
+    (incoming, outgoing) => {
+      const chunks: Buffer[] = [];
+      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
+      incoming.on("end", () => {
+        requests.push(`${incoming.method} ${incoming.url?.split("?")[0]}`);
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(incoming.headers)) {
+          if (typeof value === "string") headers.set(name, value);
+        }
+        const body = chunks.length === 0 ? undefined : Buffer.concat(chunks);
+        const request = new Request(`${ORIGIN}${incoming.url}`, {
+          method: incoming.method ?? "GET",
+          headers,
+          ...(body === undefined ? {} : { body }),
+        });
+        void (async () => {
+          if (gatewayFetch === undefined) throw new Error("The gateway is not serving.");
+          const response = await gatewayFetch(request, tailscaleFacts);
+          outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+          outgoing.end(Buffer.from(await response.arrayBuffer()));
+        })();
       });
-      void (async () => {
-        if (gatewayFetch === undefined) throw new Error("The gateway is not serving.");
-        const response = await gatewayFetch(request, tailscaleFacts);
-        outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-        outgoing.end(Buffer.from(await response.arrayBuffer()));
-      })();
-    });
-  });
+    },
+  );
   listener.on("secureConnection", (socket) => {
     socket.on("data", (bytes: Buffer) => {
       requestBytes += bytes.byteLength;
@@ -839,6 +847,31 @@ describe.each(phoneExchanges)("pairing a phone from a code over $name", ({ excha
 
       expect(claimed.status).toBe("failed");
       expect(host.administration.listPendingPairings()).toEqual([]);
+    },
+    30_000,
+  );
+});
+
+// Apple Network.framework enables X25519MLKEM768 by default starting in macOS 26
+// (Darwin 25); older macOS runners (macOS 15 / Darwin 24) still fall back to X25519.
+const darwinMajor = process.platform === "darwin" ? Number(release().split(".")[0] ?? "0") : 0;
+const swiftHybridSupported = swiftcFound && darwinMajor >= 25;
+
+describe("the phone's iOS exchange hybrid TLS key exchange", () => {
+  it.runIf(swiftHybridSupported)(
+    "completes a direct pinned handshake with a listener accepting only X25519MLKEM768 and with one accepting only X25519",
+    async () => {
+      if (swiftBinary === undefined) throw new Error("The iOS exchange was not built.");
+      for (const curve of ["X25519MLKEM768", "X25519"] as const) {
+        const host = await startHost({ now: () => Date.now(), ecdhCurve: curve });
+        const transport = phoneTransport(swiftExchange(swiftBinary, host.port))({
+          origin: ORIGIN,
+          trust: { current: { kind: "pinned", pin: host.pin } },
+        });
+        if (transport.status !== "available") throw new Error("No pinned transport.");
+        const response = await transport.fetch(`${ORIGIN}/api/remote/hello`);
+        expect(response.status).toBe(200);
+      }
     },
     30_000,
   );

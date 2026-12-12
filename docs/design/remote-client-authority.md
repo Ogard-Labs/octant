@@ -1122,6 +1122,18 @@
       exception; on Android in its own trust manager after checking the
       connected peer is the dialled address), writes the request only after
       the handshake passed, and then hands the reply back one read at a time.
+      Neither platform exposes a public cross-version API to force a
+      post-quantum TLS key-exchange group without replacing the platform TLS
+      stack or calling private APIs, so both native modules keep platform TLS
+      1.3 defaults: on Apple platforms, Network.framework offers
+      `X25519MLKEM768` by default on macOS 26+ / iOS 26+ (verified directly
+      and through the relay stream on macOS 27.2.1 against an
+      `X25519MLKEM768`-only listener, while older OS versions fall back to
+      classical `X25519`); on Android, `PinnedTlsExchange.kt` and
+      `PinnedTlsStream.kt` use `SSLContext.getInstance("TLSv1.3")` over
+      Conscrypt/BoringSSL defaults (desktop JVM harness runs exercise desktop
+      JDK JSSE rather than Android Conscrypt, so physical iPhone and Android
+      device smokes confirm on-device group negotiation).
       The reply's body is a stream that delivers bytes as they arrive, so the
       phone's Chat event subscription, an NDJSON stream, streams over a
       pinned connection as it does over the platform `fetch`; aborting the
