@@ -27,6 +27,8 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
+  linkSync,
+  symlinkSync,
   renameSync,
   statSync,
   realpathSync,
@@ -2544,7 +2546,7 @@ describe("CodeOperationRuntime", () => {
       checkoutRoot: root,
       projectAccess: () => allowed,
     });
-    const reader = fixture.runtime.readProviderFileReview;
+    const reader = fixture.runtime.providerFileReview;
     if (reader === undefined) throw new Error("Code file reader missing");
     const request = {
       kind: "file" as const,
@@ -2619,6 +2621,139 @@ describe("CodeOperationRuntime", () => {
       finish?.();
       fixture.close();
       applyProtectedFilesChoice(protectedFiles);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("binds decisions to the exact provider snapshot and current unlinked file in a writable thread", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-provider-decision-")));
+    const path = join(root, "sample.txt");
+    writeFileSync(path, "after");
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const resumeCursor = {
+      driverKind: "codex" as const,
+      value: "host-recorded",
+      binding: {
+        instanceId: thread().providerInstanceId,
+        sessionId,
+        projectRoot: root,
+        mode: "code" as const,
+        modelId: thread().modelId,
+      },
+    };
+    vi.mocked(connection.start).mockImplementation((input) =>
+      Effect.succeed({ sessionId: input.sessionId, resumeCursor }),
+    );
+    const scopeId = "native-turn:1";
+    let source: "provider-turn" | "manual-edit" = "provider-turn";
+    let checkpoint = "before";
+    let pending = true;
+    const snapshot = () => ({
+      path: "sample.txt",
+      checkpoint,
+      anchors: [],
+      scopes: [{ id: scopeId, label: "Provider turn 1", source }],
+      comparison: { scopeId, change: "modified" as const, before: "before", after: "after" },
+    });
+    const readFileReview = () =>
+      Effect.succeed({
+        status: "ready" as const,
+        file: snapshot(),
+        ...(pending ? { decidable: true as const } : {}),
+      });
+    const decideFileReview = vi.fn<NonNullable<ProviderConnection["decideFileReview"]>>((input) =>
+      Effect.sync(() => {
+        if (input.decision === "revert") writeFileSync(path, "before");
+        pending = false;
+        return { status: "applied" as const };
+      }),
+    );
+    const fixture = runtimeFixture({
+      provider: {
+        ...providerDriver(connection),
+        kind: "codex",
+        fileReviewReads: true,
+        fileReview: { read: readFileReview, decide: decideFileReview },
+        acquire: () => Effect.succeed(connection),
+      },
+      checkoutRoot: root,
+    });
+    const review = fixture.runtime.providerFileReview;
+    if (review === undefined) throw new Error("Code file review missing");
+    const request = {
+      kind: "file" as const,
+      threadId,
+      checkoutId,
+      path: decodeCodeRelativePath("sample.txt"),
+    };
+    const read = () => review(windowId, request, () => true);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(31),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+      );
+      const ready = await read();
+      if (ready.status !== "ready" || ready.revision === undefined)
+        throw new Error("Expected revision");
+      const decide = (decision: "approve" | "revert", revision = ready.revision ?? "") =>
+        review(windowId, { ...request, kind: "decide", decision, scopeId, revision }, () => true);
+      expect(await decide("approve", "f".repeat(64))).toMatchObject({ status: "refused" });
+      checkpoint = "new";
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      checkpoint = "before";
+      source = "manual-edit";
+      expect(await read()).not.toHaveProperty("revision");
+      source = "provider-turn";
+      fixture.setThread({ ...thread(), executionPolicy: "plan" });
+      expect(await read()).not.toHaveProperty("revision");
+      expect(await decide("approve")).toMatchObject({ status: "refused" });
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      fixture.setThread(thread());
+      writeFileSync(path, "later");
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      expect(await read()).not.toHaveProperty("revision");
+      writeFileSync(path, "after");
+      const other = join(root, "other.txt");
+      linkSync(path, other);
+      expect(await read()).not.toHaveProperty("revision");
+      rmSync(path);
+      symlinkSync(other, path);
+      expect(await read()).not.toHaveProperty("revision");
+      expect(decideFileReview).not.toHaveBeenCalled();
+      rmSync(path);
+      renameSync(other, path);
+      const latest = await read();
+      if (latest.status !== "ready" || latest.revision === undefined)
+        throw new Error("Expected revision");
+      expect(await decide("approve", latest.revision)).toEqual({ status: "applied" });
+      expect(await decide("approve", latest.revision)).toMatchObject({ status: "refused" });
+      pending = true;
+      expect(await decide("revert", latest.revision)).toEqual({ status: "applied" });
+      expect(decideFileReview).toHaveBeenCalledTimes(2);
+      expect(decideFileReview).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sessionId,
+          decision: "revert",
+          path: "sample.txt",
+          scopeId,
+          expected: snapshot(),
+        }),
+      );
+      expect(readFileSync(path, "utf8")).toBe("before");
+      expect(connection.resume).not.toHaveBeenCalled();
+      expect(connection.send).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -14530,6 +14665,57 @@ describe("provider switch handoff", () => {
       expect(vi.mocked(drivers.connection(providerInstance).send).mock.calls[0]?.[0]).toMatchObject(
         { prompt: "/deploy src" },
       );
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it.each([
+    ["fixed model", "handoff"],
+    ["switchable model", "native"],
+    ["unavailable driver", "handoff"],
+  ] as const)("previews a rewind after a model switch with a %s", async (scenario, expected) => {
+    const drivers = twoHarnesses();
+    const original = onProvider(providerInstance, "model-a");
+    vi.mocked(drivers.provider.start).mockImplementationOnce((input) =>
+      Effect.succeed<ProviderSessionHandle>({
+        sessionId: input.sessionId,
+        resumeCursor: {
+          driverKind: "mistral-vibe",
+          value: "source",
+          binding: {
+            instanceId: providerInstance,
+            sessionId: input.sessionId,
+            projectRoot: "/private/exact",
+            mode: "code",
+            modelId: original.modelId,
+          },
+        },
+      }),
+    );
+    const forkSession = vi.fn(() => Effect.succeed(undefined));
+    let available = true;
+    const fixture = runtimeFixture({
+      resolveProviderDriver: async (current) =>
+        available
+          ? {
+              ...(await drivers.resolveProviderDriver(current)),
+              kind: "mistral-vibe",
+              forkSession,
+              ...(scenario === "fixed model" ? { forkRequiresSameModel: true as const } : {}),
+            }
+          : undefined,
+      supportsSessionRollback: () => true,
+    });
+    fixture.setThread(original);
+    try {
+      await finishFirstTurn(fixture, drivers, providerInstance, "assistant-message-1");
+      await finishSecondTurn(fixture, drivers, providerInstance);
+      fixture.setThread(onProvider(providerInstance, "model-b", 2));
+      available = scenario !== "unavailable driver";
+      expect(await previewRollback(fixture, 85)).toBe(expected);
+      expect(forkSession).not.toHaveBeenCalled();
     } finally {
       await fixture.runtime.close();
       fixture.close();

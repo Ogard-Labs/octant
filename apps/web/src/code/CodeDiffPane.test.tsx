@@ -119,6 +119,11 @@ describe("CodeDiffPane", () => {
       screen.getByRole("heading", { name: "Provider checkpoint · src/index.ts" }),
     ).toHaveFocus();
     expect(screen.getByRole("region", { name: "README.md" })).toBeVisible();
+    await waitFor(() =>
+      expect(fixture.options?.modelUriBase).toBe(
+        `octant-code://${ids.checkout}/provider-review/${ids.thread}/src%2Findex.ts/${encodeURIComponent("manual:0")}`,
+      ),
+    );
     expect(code.executeOperation).not.toHaveBeenCalled();
     expect(read).toHaveBeenNthCalledWith(
       2,
@@ -128,6 +133,90 @@ describe("CodeDiffPane", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Close checkpoint" }));
     expect(open).toHaveFocus();
   });
+
+  it.each(["approve", "revert", "unavailable"] as const)(
+    "requires a visible provider comparison for a review action (%s)",
+    async (decision) => {
+      const code = client();
+      const user = userEvent.setup();
+      const onRefresh = vi.fn();
+      const revision = "f".repeat(64);
+      const scopeId = "native-turn:1";
+      const decide = vi.fn<NonNullable<CodeClient["decideProviderFileReview"]>>(async () => ({
+        status: "applied",
+      }));
+      code.decideProviderFileReview = decide;
+      code.readProviderFileReview = async (input) =>
+        input.kind === "availability"
+          ? { status: "available" }
+          : {
+              status: "ready",
+              revision,
+              file: {
+                path: input.path,
+                checkpoint: "before",
+                anchors: [],
+                scopes: [{ id: scopeId, label: "Provider turn 1", source: "provider-turn" }],
+                comparison: { scopeId, change: "modified", before: "before", after: "after" },
+              },
+            };
+      const loadRuntime =
+        decision === "unavailable"
+          ? async () => {
+              throw new Error("Editor unavailable");
+            }
+          : runtime().loadRuntime;
+      render(
+        <CodeDiffPane
+          client={code}
+          diff={available()}
+          executionPolicy="approval-gated"
+          onRefresh={onRefresh}
+          loadRuntime={loadRuntime}
+        />,
+      );
+      const file = within(await screen.findByRole("region", { name: "src/index.ts" }));
+      await user.click(await file.findByRole("button", { name: "Provider checkpoint" }));
+      if (decision === "unavailable") {
+        const checkpoint = within(
+          await screen.findByRole("region", { name: "Provider checkpoint for src/index.ts" }),
+        );
+        expect(await checkpoint.findByRole("alert")).toHaveTextContent(
+          "editor engine is unavailable",
+        );
+        expect(checkpoint.queryByRole("button", { name: /Approve edit|Revert edit/ })).toBeNull();
+        expect(decide).not.toHaveBeenCalled();
+        return;
+      }
+      const action = await screen.findByRole("button", {
+        name: decision === "approve" ? "Approve edit" : "Revert edit",
+      });
+      await user.click(action);
+      if (decision === "revert") {
+        expect(decide).not.toHaveBeenCalled();
+        await user.click(await screen.findByRole("button", { name: "Keep edit" }));
+        await waitFor(() => expect(action).toHaveFocus());
+        expect(decide).not.toHaveBeenCalled();
+        await user.click(action);
+        await user.click(await screen.findByRole("button", { name: "Revert edit" }));
+      }
+      await waitFor(() => expect(decide).toHaveBeenCalledOnce());
+      expect(decide).toHaveBeenCalledWith(
+        {
+          kind: "decide",
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          path: "src/index.ts",
+          scopeId,
+          revision,
+          decision,
+        },
+        expect.any(AbortSignal),
+      );
+      expect(code.executeOperation).not.toHaveBeenCalled();
+      expect(onRefresh).toHaveBeenCalledTimes(decision === "revert" ? 1 : 0);
+    },
+  );
 
   it("cancels a supplementary read when its selected comparison changes and withholds the late answer", async () => {
     const code = client();

@@ -16,8 +16,8 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { MAX_PROVIDER_ATTACHMENTS, personalSignInRefusals } from "@octant/contracts";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
 import type {
-  CodeProviderFileReviewRequest,
-  CodeProviderFileReviewRead,
+  CodeProviderFileReviewCall,
+  CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
 import { createCodeProviderFileReview } from "./codeProviderFileReview";
 import type {
@@ -1378,12 +1378,12 @@ export interface CodeOperationRuntimeOptions {
 
 export interface CodeOperationRuntime {
   readonly ownerApprovals?: () => ReadonlyArray<RuntimeApprovalRecovery>;
-  readProviderFileReview?(
+  providerFileReview?(
     windowId: WindowId,
-    request: CodeProviderFileReviewRequest,
+    request: CodeProviderFileReviewCall,
     current: () => boolean,
     signal?: AbortSignal,
-  ): Promise<CodeProviderFileReviewRead>;
+  ): Promise<CodeProviderFileReviewResult>;
   execute(
     windowId: WindowId,
     command: unknown,
@@ -2188,7 +2188,8 @@ export function createCodeOperationRuntime(
             const driver = await Promise.resolve(options.resolveProviderDriver(thread)).catch(
               () => undefined,
             );
-            if (driver?.forkSession === undefined) return true;
+            if (driver === undefined) return false;
+            if (driver.forkSession === undefined) return true;
             const anchor = options.nativeTurnAnchor?.(thread.id, String(lastKeptTurn));
             if (
               anchor === undefined ||
@@ -2197,6 +2198,8 @@ export function createCodeOperationRuntime(
             )
               return false;
             const binding = anchor.resumeCursor.binding;
+            if (driver.forkRequiresSameModel === true && binding?.modelId !== thread.modelId)
+              return false;
             if (binding !== undefined) {
               if (
                 String(binding.instanceId) !== String(thread.providerInstanceId) ||
@@ -2404,9 +2407,11 @@ export function createCodeOperationRuntime(
       nativeSessions: driver.nativeSessions,
     };
   };
-  const readProviderFileReview = createCodeProviderFileReview({
+  const providerFileReview = createCodeProviderFileReview({
     host: options,
     source: compactableSession,
+    extraFoldersForThread,
+    harnessAutoReview: (thread) => turns.resolveHarnessAutoReview(thread),
     busy: (threadId) =>
       startingTurns.has(threadId) ||
       turns.holdsTurn(threadId) ||
@@ -2641,7 +2646,7 @@ export function createCodeOperationRuntime(
       };
     },
     terminals: terminal,
-    readProviderFileReview,
+    providerFileReview,
     prepareApproval: async (windowId, rawRequest) => {
       if (approvalStore === undefined) return undefined;
       const request = decodeCodeOperationApprovalRequest(rawRequest);
@@ -8852,7 +8857,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const heldKeys = new Set(delivery.held.map((block) => `${block.kind}\u0000${block.text}`));
     const sentNow = (blocks: ReadonlyArray<ProviderContextBlock>) =>
       blocks.filter((block) => !heldKeys.has(`${block.kind}\u0000${block.text}`));
-    const harnessAutoReviewEnabled = this.#resolveHarnessAutoReview(active.thread);
+    const harnessAutoReviewEnabled = this.resolveHarnessAutoReview(active.thread);
     const nativeSetup = this.#options.resolveProviderNativeSetup?.(active.thread);
     const wakeups = this.#options.resolveThreadWakeups?.(active.thread);
     // Read once as the turn launches: the session starts with it, and the
@@ -9431,7 +9436,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * ingested untrusted content, when the provider does not advertise the
    * capability, or when the posture produces no prompts.
    */
-  #resolveHarnessAutoReview(thread: CodeThread): boolean {
+  resolveHarnessAutoReview(thread: CodeThread): boolean {
     if (thread.autoApprove !== true) return false;
     if (this.#options.chosenAutoReviewer?.(thread) === "octant-shield") return false;
     const capabilities = this.#options.resolveProviderCapabilities?.(thread);

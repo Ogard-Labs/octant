@@ -7,9 +7,12 @@ import { createProjectHookClient, type ProjectHookClient } from "./projectHookCl
 import { sendWithTypedClaim } from "./typedClaim";
 import {
   CodeProviderFileReviewRead,
+  decodeCodeProviderFileReviewDecisionRequest,
+  type CodeProviderFileReviewDecisionRequest,
   decodeCodeProviderFileReviewRequest,
   type CodeProviderFileReviewRequest,
 } from "@octant/contracts/code-provider-file-review";
+import { ProviderFileReviewDecision } from "@octant/contracts/provider-file-review";
 import {
   createProviderCloudSessionClient,
   type ProviderCloudSessionClient,
@@ -201,6 +204,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     input: CodeProviderFileReviewRequest,
     signal?: AbortSignal,
   ): Promise<typeof CodeProviderFileReviewRead.Type>;
+  decideProviderFileReview?(
+    input: CodeProviderFileReviewDecisionRequest,
+    signal?: AbortSignal,
+  ): Promise<ProviderFileReviewDecision>;
   readonly providerCloudSessions?: ProviderCloudSessionClient;
   bootstrap(): Promise<CodeBootstrap>;
   navigation(): Promise<CodeNavigation>;
@@ -1306,6 +1313,20 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           ...(signal === undefined ? {} : { signal }),
         },
         decodeHostAnswer(CodeProviderFileReviewRead),
+      );
+    },
+    async decideProviderFileReview(input, signal) {
+      const validated = decodeCodeProviderFileReviewDecisionRequest(input);
+      return request(
+        fetch,
+        new URL("/api/code/provider-file-review", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(ProviderFileReviewDecision),
       );
     },
     async save(input) {

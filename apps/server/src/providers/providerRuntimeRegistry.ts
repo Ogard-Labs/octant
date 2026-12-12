@@ -407,10 +407,21 @@ export class ProviderRuntimeRegistry {
     return this.#stoppedSessionsByInstance.get(instanceId) ?? 0;
   }
 
+  hasIdleNativeSession<T>(
+    instanceId: ProviderInstanceId,
+    identity: string,
+    matches: (idle: T) => boolean,
+  ) {
+    return (
+      !this.executableUpdateInProgress(instanceId) &&
+      this.#idleNativeSessions.has(instanceId, identity, matches)
+    );
+  }
+
   takeNativeSessionRuntime<T>(
     instanceId: ProviderInstanceId,
     identity: string,
-    compatibility: string,
+    compatibility: string | ((idle: T) => boolean),
   ): Promise<RetainedNativeRuntime<T> | undefined> {
     if (this.executableUpdateInProgress(instanceId)) return Promise.resolve(undefined);
     return this.#idleNativeSessions.take(instanceId, identity, compatibility);

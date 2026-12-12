@@ -250,6 +250,73 @@ afterAll(() => {
   }
 });
 
+it("isolates concurrent Vibe model writes but keeps sign-in, setup and native session storage", async () => {
+  const target = fixture(vibe);
+  const host = join(target.root, "profile");
+  const managedHome = join(target.root, "managed");
+  mkdirSync(host);
+  mkdirSync(managedHome);
+  mkdirSync(join(host, "skills"));
+  mkdirSync(join(host, "locks"));
+  writeFileSync(join(host, "config.toml"), 'active_model = "personal"');
+  writeFileSync(join(host, ".env"), "EXAMPLE=fixture");
+  writeFileSync(
+    target.binaryPath,
+    readFileSync(target.binaryPath, "utf8").replace(
+      versionOutputs["mistral-vibe"][0],
+      "vibe-acp 3.2.0",
+    ),
+  );
+  const launcher = port({
+    confinement: {
+      prepare: (input) =>
+        Effect.succeed({
+          command: input.binaryPath,
+          args: [],
+          cwd: input.root,
+          environment: { ...input.environment, VIBE_HOME: host },
+        }),
+    },
+  });
+  const start = (purpose: "probe" | "session") =>
+    launcher.start({
+      profile: vibe,
+      purpose,
+      binaryPath: target.binaryPath,
+      root: target.root,
+      managedHome,
+      mode: "code",
+      executionPolicy: "approval-gated",
+    });
+  const homes = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* start("probe");
+        yield* start("session");
+        const homes = records(target.root)
+          .filter((record) => record.kind === "spawn")
+          .map((record) => (record.environment as Record<string, string>).VIBE_HOME!);
+        expect(new Set(homes).size).toBe(2);
+        for (const home of homes) {
+          expect(home).not.toBe(host);
+          expect(existsSync(join(home, "locks"))).toBe(false);
+          expect(readFileSync(join(home, "config.toml"), "utf8")).toBe('active_model = "personal"');
+          writeFileSync(join(home, "config.toml"), 'active_model = "session"');
+          expect(readFileSync(join(home, ".env"), "utf8")).toBe("EXAMPLE=fixture");
+          expect(realpathSync(join(home, "skills"))).toBe(realpathSync(join(host, "skills")));
+          expect(realpathSync(join(home, "logs"))).toBe(realpathSync(join(host, "logs")));
+        }
+        writeFileSync(join(homes[0]!, "logs", "native"), "saved");
+        expect(readFileSync(join(homes[1]!, "logs", "native"), "utf8")).toBe("saved");
+        return homes;
+      }),
+    ),
+  );
+  for (const home of homes) expect(existsSync(home)).toBe(false);
+  expect(readFileSync(join(host, "config.toml"), "utf8")).toBe('active_model = "personal"');
+  expect(readFileSync(join(host, "logs", "native"), "utf8")).toBe("saved");
+});
+
 describe.each(profiles)("ACP process boundary ($displayName)", (profile) => {
   it("outside Strict passes the host's environment, the person's own tool credentials and another model provider's key included, less Octant's variables and the host names the profile withholds, and lifts only channel guards once the person turns provider telemetry on", () => {
     const host = {

@@ -1,0 +1,135 @@
+import type { ProviderInstanceId, ProviderResumeCursor } from "@octant/contracts";
+import type { ProviderSessionForkRequest } from "@octant/provider-sdk/driver";
+import { createHash } from "node:crypto";
+import { isAbsolute, resolve } from "node:path";
+import { MAX_ACP_REPLAYED_UPDATES } from "./acpNativeSessions";
+import { acpReleaseClaim, type AcpProviderProfile } from "./acpProfiles";
+import type { AcpClient, AcpInitializeResult } from "./acpProtocol";
+import { providerResumeBinding } from "./resumeBinding";
+
+type ForkClient = Pick<AcpClient, "loadSession" | "onNotification" | "call" | "closeSession">;
+
+export function vibeForkAvailable(
+  profile: AcpProviderProfile,
+  version: string | undefined,
+  initialized: AcpInitializeResult,
+): boolean {
+  const { loadSession, sessionCapabilities } = initialized.agentCapabilities;
+  return (
+    profile.kind === "mistral-vibe" &&
+    acpReleaseClaim(profile.forkVersions, version) !== "absent" &&
+    loadSession === true &&
+    sessionCapabilities?.fork !== undefined &&
+    sessionCapabilities.close !== undefined
+  );
+}
+
+export function vibeId(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(value)
+    ? value
+    : undefined;
+}
+
+export function canForkVibeSource(
+  instanceId: ProviderInstanceId,
+  input: ProviderSessionForkRequest,
+): boolean {
+  const { source, projectRoot } = input;
+  return (
+    input.instanceId === instanceId &&
+    source.driverKind === "mistral-vibe" &&
+    source.binding?.instanceId === instanceId &&
+    source.binding.projectRoot === projectRoot &&
+    source.binding.mode === input.mode &&
+    source.binding.modelId === input.modelId &&
+    isAbsolute(projectRoot) &&
+    resolve(projectRoot) === projectRoot &&
+    vibeId(source.value) !== undefined &&
+    vibeId(input.anchor) !== undefined
+  );
+}
+
+/**
+ * Vibe emits the answer's id live but takes the preceding user id for a fork.
+ * Its copies assign fresh imported-* ids, so compare the visible messages as
+ * they replay, keeping only a digest of their contents. A cut must end at the
+ * last answer before the next user message.
+ */
+async function replay(client: ForkClient, cwd: string, sessionId: string, anchor?: string) {
+  const digest = createHash("sha256");
+  const seen = new Set<string>();
+  let lastId: string | undefined;
+  let lastRole: string | undefined;
+  let user: string | undefined;
+  let found = false;
+  let pastCut = false;
+  let invalid = false;
+  const stop = client.onNotification(({ params }) => {
+    if (params.sessionId !== sessionId || invalid) return;
+    const { sessionUpdate: role, messageId, content } = params.update;
+    if (role !== "user_message_chunk" && role !== "agent_message_chunk") return;
+    const id = vibeId(messageId);
+    if (
+      id === undefined ||
+      typeof content !== "object" ||
+      content === null ||
+      (id === lastId && role !== lastRole) ||
+      (id !== lastId && (seen.has(id) || seen.size >= MAX_ACP_REPLAYED_UPDATES))
+    ) {
+      invalid = true;
+      return;
+    }
+    seen.add(id);
+    lastId = id;
+    lastRole = role;
+    if (found && role === "user_message_chunk") pastCut = true;
+    if (pastCut) return;
+    if (found && id !== anchor) {
+      invalid = true;
+      return;
+    }
+    if (role === "user_message_chunk") user = id;
+    if (id === anchor) {
+      if (role !== "agent_message_chunk" || user === undefined) invalid = true;
+      found = true;
+    }
+    digest.update(JSON.stringify([role, content]));
+  });
+  try {
+    const loaded = await client.loadSession(sessionId, cwd);
+    if (loaded.sessionId !== sessionId || invalid || (anchor !== undefined && !found))
+      return undefined;
+    return { user, digest: digest.digest("hex") };
+  } finally {
+    stop();
+  }
+}
+
+export async function forkVibeSession(
+  client: ForkClient,
+  input: ProviderSessionForkRequest,
+): Promise<ProviderResumeCursor | undefined> {
+  const sessionId = input.source.value;
+  const cwd = input.projectRoot;
+  const source = await replay(client, cwd, sessionId, input.anchor);
+  if (source?.user === undefined) return undefined;
+  // The Python ACP router forwards extension fields from _meta. A top-level
+  // messageId is discarded and silently copies the entire session.
+  const reply = await client.call("session/fork", {
+    sessionId,
+    cwd,
+    mcpServers: [],
+    _meta: { messageId: source.user },
+  });
+  if (typeof reply !== "object" || reply === null || !("sessionId" in reply)) return undefined;
+  const child = vibeId(reply.sessionId);
+  if (child === undefined || child === sessionId) return undefined;
+  await client.closeSession(child);
+  const copy = await replay(client, cwd, child);
+  if (copy?.digest !== source.digest) return undefined;
+  return {
+    driverKind: "mistral-vibe",
+    value: child,
+    binding: providerResumeBinding(input),
+  };
+}

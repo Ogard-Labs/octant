@@ -437,7 +437,8 @@ html:not([data-octant-reduced-transparency="true"])
 }
 
 .code-provider-file-review {
-  flex: 0 1 45%;
+  flex: 0 1 auto;
+  max-height: 60%;
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-3);
@@ -462,7 +463,17 @@ html:not([data-octant-reduced-transparency="true"])
 }
 .code-provider-file-review__comparison {
   height: 220px;
-  min-height: 0;
+  margin-block: var(--oct-space-2);
+}
+/* Monaco sizes its own editor to 100% of the mount point. */
+.code-provider-file-review__comparison > .code-diff-pane__editor {
+  height: 100%;
+}
+.code-provider-file-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-block: var(--oct-space-2);
 }
 .code-provider-file-review__anchors {
   color: var(--oct-fg-2);

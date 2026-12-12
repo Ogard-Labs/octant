@@ -40,10 +40,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
 - **Tier-1 deep integrations vs honest generic and ACP runtimes (maintainer
   decision, 2026-12-11).** Claude Code, Codex, and the Octant Harness are
   Tier-1 deep integrations receiving full native workflow support. OpenCode,
-  Pi, Mistral Vibe, and other ACP agents keep the person's own native setup on
-  by default and run cleanly on their honest generic capabilities without
-  chasing bespoke per-CLI feature parity; third-party SDK and protocol ceilings
-  are documented plainly as upstream limits rather than unfinished Octant work.
+  Pi and ACP agents keep native setup on by default and use the shared
+  contracts. The [Mistral Vibe profile](provider-runtimes.md#mistral-vibe-surface)
+  also supports the operations reviewed on `vibe-acp` 3.2.0. Each agent's
+  own protocol and observed capabilities determine what the host can offer.
 - **Key providers run as themselves.** Claude Code, Codex, Mistral Vibe,
   OpenCode, and every other ACP agent run inside Octant as they run on their
   own, plus Octant's journal and views (maintainer decisions, 2026-10-31 and,

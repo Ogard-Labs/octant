@@ -75,12 +75,23 @@ export const ProviderFileReviewRefusalReason = Schema.Literals([
   "cancelled",
   "timeout",
 ]);
+const refusal = Schema.Struct({
+  status: Schema.Literal("refused"),
+  reason: ProviderFileReviewRefusalReason,
+});
+export const ProviderFileReviewDecision = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("applied") }),
+  refusal,
+]);
+export type ProviderFileReviewDecision = typeof ProviderFileReviewDecision.Type;
 export const ProviderFileReviewRead = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("ready"), file: ProviderFileReviewSnapshot }),
   Schema.Struct({
-    status: Schema.Literal("refused"),
-    reason: ProviderFileReviewRefusalReason,
+    status: Schema.Literal("ready"),
+    file: ProviderFileReviewSnapshot,
+    /** The selected native scope is pending and can be decided independently. */
+    decidable: Schema.optional(Schema.Literal(true)),
   }),
+  refusal,
 ]);
 export type ProviderFileReviewRead = typeof ProviderFileReviewRead.Type;
 export const decodeProviderFileReviewPath = Schema.decodeUnknownSync(

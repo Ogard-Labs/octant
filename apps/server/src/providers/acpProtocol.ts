@@ -25,6 +25,8 @@ const InitializeResult = Schema.Struct({
     ),
     sessionCapabilities: Schema.optional(
       Schema.Struct({
+        close: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        fork: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
         list: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
         resume: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
       }),
@@ -88,6 +90,7 @@ const SessionConfigSelectOption = Schema.Struct({
   value: Schema.Trimmed.check(Schema.isNonEmpty()),
   name: Schema.Trimmed.check(Schema.isNonEmpty()),
   description: Schema.optional(Schema.String),
+  _meta: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 const SessionConfigOption = Schema.Struct({
   type: Schema.Literal("select"),

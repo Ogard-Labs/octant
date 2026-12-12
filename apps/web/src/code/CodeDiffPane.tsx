@@ -96,7 +96,11 @@ export interface CodeDiffPaneProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly client: Pick<
     CodeClient,
-    "operationContent" | "executeOperation" | "readProviderFileReview" | "readLineAttribution"
+    | "operationContent"
+    | "executeOperation"
+    | "readProviderFileReview"
+    | "decideProviderFileReview"
+    | "readLineAttribution"
   >;
   readonly createGitOperationId?: () => CodeGitOperationId;
   readonly createOperationId?: () => CodeOperationId;
@@ -761,6 +765,12 @@ function AvailableDiff(
         <CodeProviderFileReview
           key={`${viewKey}:${providerFile.path}`}
           read={providerRead}
+          {...(policy === undefined ||
+          policy === "plan" ||
+          props.client.decideProviderFileReview === undefined
+            ? {}
+            : { decide: props.client.decideProviderFileReview })}
+          {...(props.onRefresh === undefined ? {} : { onRevert: props.onRefresh })}
           threadId={props.diff.threadId}
           checkoutId={props.diff.checkoutId}
           path={providerFile.path}

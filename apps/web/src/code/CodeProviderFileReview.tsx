@@ -6,7 +6,9 @@ import {
   type CodeCheckoutId,
   type CodeThreadId,
 } from "@octant/contracts/code";
-import type { ProviderFileReviewRead } from "@octant/contracts/provider-file-review";
+import type { CodeProviderFileReviewRead } from "@octant/contracts/code-provider-file-review";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -16,31 +18,41 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 type Reader = NonNullable<CodeClient["readProviderFileReview"]>;
 const refusal: Readonly<
-  Record<Extract<ProviderFileReviewRead, { status: "refused" }>["reason"], string>
+  Record<Extract<CodeProviderFileReviewRead, { status: "refused" }>["reason"], string>
 > = {
   unsupported: "This provider runtime does not support checkpoint reads.",
   "no-session": "This thread has no saved provider session to read.",
   "turn-running": "The provider session is busy. Try again when it finishes.",
   stale: "The session, file or access changed. Read the checkpoint again.",
-  unavailable: "The provider checkpoint could not be read. Try again.",
+  unavailable: "The provider could not confirm the request. Check the file before retrying.",
   malformed: "The provider returned an unreadable checkpoint.",
   "too-large": "This checkpoint exceeds the readable size limit.",
   "path-refused": "This file is outside the session's readable files.",
   unauthorized: "Access to this checkpoint is no longer available.",
-  "cold-unavailable": "The provider could not reopen this saved session.",
-  cancelled: "The checkpoint read was cancelled.",
-  timeout: "The checkpoint read timed out. Try again.",
+  "cold-unavailable":
+    "This session no longer has a live checkpoint. You can still review the Git diff.",
+  cancelled: "The checkpoint request was cancelled.",
+  timeout: "The checkpoint request timed out. Check the file before retrying.",
 };
 
 export function CodeProviderFileReview(props: {
   readonly read: Reader;
+  readonly decide?: NonNullable<CodeClient["decideProviderFileReview"]>;
+  readonly onRevert?: () => void;
   readonly threadId: CodeThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly path: string;
   readonly onClose: () => void;
   readonly loadRuntime?: () => Promise<MonacoDiffRuntime>;
 }) {
-  const [result, setResult] = useState<ProviderFileReviewRead>();
+  const [result, setResult] = useState<
+    | Exclude<CodeProviderFileReviewRead, { status: "available" }>
+    | { status: "applied"; decision: "approve" | "revert" }
+  >();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const action = useRef<AbortController | undefined>(undefined);
   const [scopeId, setScopeId] = useState<string>();
   const [revision, setRevision] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -51,6 +63,8 @@ export function CodeProviderFileReview(props: {
     const controller = new AbortController();
     let active = true;
     setResult(undefined);
+    setConfirming(false);
+    setPending(false);
     let path;
     try {
       path = decodeCodeRelativePath(props.path);
@@ -86,9 +100,60 @@ export function CodeProviderFileReview(props: {
     return () => {
       active = false;
       controller.abort();
+      action.current?.abort();
+      action.current = undefined;
     };
   }, [props.read, props.threadId, props.checkoutId, props.path, scopeId, revision]);
   const comparison = result?.status === "ready" ? result.file.comparison : undefined;
+  const canDecide =
+    previewReady &&
+    props.decide !== undefined &&
+    result?.status === "ready" &&
+    result.revision !== undefined &&
+    comparison !== undefined &&
+    comparison.change !== "opaque" &&
+    result.file.scopes.some(
+      (scope) => scope.id === comparison.scopeId && scope.source === "provider-turn",
+    );
+  async function decide(decision: "approve" | "revert") {
+    if (
+      !canDecide ||
+      !props.decide ||
+      !comparison ||
+      result?.status !== "ready" ||
+      !result.revision ||
+      action.current
+    )
+      return;
+    const controller = new AbortController();
+    action.current = controller;
+    setPending(true);
+    try {
+      const response = await props.decide(
+        {
+          kind: "decide",
+          threadId: props.threadId,
+          checkoutId: props.checkoutId,
+          path: decodeCodeRelativePath(props.path),
+          scopeId: comparison.scopeId,
+          revision: result.revision,
+          decision,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setResult(response.status === "applied" ? { status: "applied", decision } : response);
+      if (response.status === "applied" && decision === "revert") props.onRevert?.();
+    } catch {
+      if (!controller.signal.aborted) setResult({ status: "refused", reason: "unavailable" });
+    } finally {
+      if (!controller.signal.aborted) {
+        action.current = undefined;
+        setConfirming(false);
+        setPending(false);
+      }
+    }
+  }
   return (
     <section
       className="code-provider-file-review"
@@ -98,16 +163,22 @@ export function CodeProviderFileReview(props: {
         <h2 ref={heading} tabIndex={-1}>
           Provider checkpoint · {props.path}
         </h2>
-        <OctantButton type="button" size="sm" variant="ghost" onClick={props.onClose}>
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          onClick={props.onClose}
+        >
           Close checkpoint
         </OctantButton>
       </header>
-      <p>Supplementary session history. Git remains the checkout comparison.</p>
+      <p>Compare this edit with the file before the selected turn.</p>
       {result === undefined ? (
         <OctantEmpty state="loading" title="Reading provider checkpoint" />
-      ) : result.status === "refused" ? (
+      ) : result.status === "refused" || result.status === "applied" ? (
         <OctantAlert
-          tone="warning"
+          tone={result.status === "applied" ? "success" : "warning"}
           action={
             <OctantButton
               type="button"
@@ -122,7 +193,11 @@ export function CodeProviderFileReview(props: {
             </OctantButton>
           }
         >
-          {refusal[result.reason]}
+          {result.status === "refused"
+            ? refusal[result.reason]
+            : result.decision === "approve"
+              ? "Edit approved in the provider session."
+              : "Edit reverted in the checkout."}
         </OctantAlert>
       ) : (
         <>
@@ -134,6 +209,7 @@ export function CodeProviderFileReview(props: {
             <OctantSelectField
               aria-label="Provider edit scope"
               options={result.file.scopes}
+              disabled={pending}
               value={comparison?.scopeId ?? ""}
               onValueChange={setScopeId}
             />
@@ -144,15 +220,54 @@ export function CodeProviderFileReview(props: {
             <div className="code-provider-file-review__comparison">
               <MonacoDiffAdapter
                 ariaLabel={`Provider scope for ${props.path}`}
-                modelUriBase={`octant-provider-review://${props.threadId}/${encodeURIComponent(props.path)}/${encodeURIComponent(comparison.scopeId)}`}
+                modelUriBase={`octant-code://${props.checkoutId}/provider-review/${props.threadId}/${encodeURIComponent(props.path)}/${encodeURIComponent(comparison.scopeId)}`}
                 language="plaintext"
                 original={comparison.before}
                 modified={comparison.after}
                 renderSideBySide={false}
+                ignoreTrimWhitespace={false}
+                onReadyChange={setPreviewReady}
                 {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
               />
             </div>
           )}
+          {canDecide ? (
+            <div className="code-provider-file-review__actions">
+              <OctantButton
+                type="button"
+                size="sm"
+                disabled={pending}
+                onClick={() => void decide("approve")}
+              >
+                Approve edit
+              </OctantButton>
+              <OctantButton
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => setConfirming(true)}
+              >
+                Revert edit
+              </OctantButton>
+            </div>
+          ) : null}
+          <OctantDialogPresence>
+            {canDecide && confirming ? (
+              <OctantConfirmDialog
+                title="Revert provider edit?"
+                confirmLabel="Revert edit"
+                cancelLabel="Keep edit"
+                destructive
+                pending={pending}
+                onCancel={() => setConfirming(false)}
+                onConfirm={() => void decide("revert")}
+              >
+                {comparison?.change === "created" ? "Delete" : "Restore"} {props.path} in the
+                checkout? This undoes the selected provider edit and cannot be undone.
+              </OctantConfirmDialog>
+            ) : null}
+          </OctantDialogPresence>
           <OctantCollapsible summary="Session checkpoint">
             {result.file.checkpoint.length === 0 ? (
               <p>The checkpoint is empty.</p>

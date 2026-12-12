@@ -6,12 +6,19 @@ import { stopWindowsProcessTree } from "../process/windowsProcessTree";
 import {
   accessSync,
   chmodSync,
+  closeSync,
   constants,
   existsSync,
+  fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -1882,6 +1889,62 @@ function acquireConnection(
   });
 }
 
+/**
+ * Vibe 3.2.0 writes both ACP selectors (model and thinking) to the user's
+ * config.toml. Its session-only setter isn't exposed over ACP, and a session
+ * pin wins over VIBE_ACTIVE_MODEL. Give each process its own writable config
+ * while keeping the same sign-in, native setup and logs/session store. The
+ * process scope follows a retained session and closes after the child exits.
+ */
+function isolateVibeSettings(launch: AcpLaunchSpec, managedHome: string) {
+  const unavailable = () =>
+    failure("invalid-configuration", "Mistral Vibe could not isolate this session's settings.");
+  return Effect.gen(function* () {
+    const profile = launch.environment.VIBE_HOME;
+    if (!profile || !isAbsolute(profile)) return yield* Effect.fail(unavailable());
+    const home = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => mkdtempSync(join(managedHome, ".vibe-settings-")),
+        catch: unavailable,
+      }),
+      (directory) => Effect.sync(() => rmSync(directory, { recursive: true, force: true })),
+    );
+    return yield* Effect.try({
+      try: () => {
+        // A first session must survive this temporary directory too.
+        mkdirSync(join(profile, "logs"), { recursive: true, mode: 0o700 });
+        for (const entry of readdirSync(profile, { withFileTypes: true })) {
+          const name = entry.name;
+          const source = join(profile, name);
+          const destination = join(home, name);
+          // Its file locks are keyed by the resolved config path. A shared
+          // lock directory would leak one lock per process into the profile.
+          if (name === "locks" || name.startsWith(".vibe-settings-")) continue;
+          if (name.toLowerCase() === "config.toml") {
+            // The host must not copy a protected or redirected file into
+            // the process's account. Vibe resolves symlinks before writing.
+            if (!entry.isFile() || personProtectsPath(source, process.platform)) throw new Error();
+            const fd = openSync(source, constants.O_RDONLY | constants.O_NOFOLLOW);
+            try {
+              if (!fstatSync(fd).isFile()) throw new Error();
+              writeFileSync(destination, readFileSync(fd), { flag: "wx", mode: 0o600 });
+            } finally {
+              closeSync(fd);
+            }
+          } else if (process.platform === "win32" && !entry.isDirectory()) {
+            // A file symlink needs elevation on a standard Windows account.
+            linkSync(source, destination);
+          } else {
+            symlinkSync(source, destination, entry.isDirectory() ? "junction" : "file");
+          }
+        }
+        return { ...launch, environment: { ...launch.environment, VIBE_HOME: home } };
+      },
+      catch: unavailable,
+    });
+  });
+}
+
 export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessPort {
   const platform = options.platform ?? process.platform;
   const confinement = options.confinement ?? makeAcpConfinementLive({ platform });
@@ -2003,11 +2066,16 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
           ...(servers === undefined ? {} : { servers }),
           ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         });
+        const sessionLaunch =
+          profile.kind === "mistral-vibe" &&
+          acpReleaseClaim(profile.modelSwitchVersions, probe.version) !== "absent"
+            ? yield* isolateVibeSettings(launch, input.managedHome)
+            : launch;
         let terminate: (() => Promise<void>) | undefined;
         const managed = yield* Effect.acquireRelease(
           acquireConnection(
             profile,
-            launch,
+            sessionLaunch,
             probe.version,
             input.executionPolicy,
             {

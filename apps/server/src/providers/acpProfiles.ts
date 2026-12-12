@@ -244,12 +244,16 @@ export interface AcpProviderProfile {
    * standard schema (`acpTurnUsage`, `finishAcpReportedTurn`).
    */
   readonly usageVersions?: ReadonlyArray<string>;
-  /** Releases whose signed-in supplementary read and cold-resume semantics passed. */
+  /** Releases reviewed for native checkpoints in a retained, idle session. */
   readonly fileReviewVersions?: ReadonlyArray<string>;
-  /** Releases whose signed-in nonempty compaction and resume semantics passed. */
+  /** Releases reviewed for nonempty compaction and its completion receipt. */
   readonly compactionVersions?: ReadonlyArray<string>;
+  /** Releases with a session model selector and an isolated settings file. */
+  readonly modelSwitchVersions?: ReadonlyArray<string>;
   /** Releases whose native session lifecycle has passed warm-reuse evidence. */
   readonly retainedSessionVersions?: ReadonlyArray<string>;
+  /** Releases reviewed for an exact native fork at an earlier turn. */
+  readonly forkVersions?: ReadonlyArray<string>;
   /**
    * The process stays open between turns on every release, as other ACP
    * clients of the agent keep it, without a pinned one.
@@ -948,6 +952,10 @@ const vibeProfile: AcpProviderProfile = {
   kind: "mistral-vibe",
   usageVersions: ["3.0.3"],
   retainedSessionVersions: ["2.25.0"],
+  forkVersions: ["3.2.0"],
+  modelSwitchVersions: ["3.2.0"],
+  compactionVersions: ["3.2.0"],
+  fileReviewVersions: ["3.2.0"],
   // This release handles HTTP MCP but omits it from initialize. Native evidence
   // covers tool calls across warm turns and a cold native-session resume.
   unadvertisedHttpMcpVersions: ["2.25.0"],
