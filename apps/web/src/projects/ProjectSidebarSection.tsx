@@ -57,7 +57,9 @@ import {
 } from "../ui/icons";
 import {
   groupProjectsForView,
+  matchingSidebarRowLayoutPreset,
   resolveSidebarRowLayouts,
+  setSidebarRowProviderVisibility,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -513,6 +515,38 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
       }),
     [props.rowLayouts, rowProperties, props.showThreadProviderIcons],
   );
+  // Activity and Status share a saved layout. Only the uncustomised feed
+  // gives the title a full line between the Project and the execution details.
+  const feedLayout = useMemo(() => {
+    const layout = resolvedRowLayouts.activity;
+    if (arrangement !== "activity") return undefined;
+    // The editor saves both views at once. A change in Projects or a
+    // hidden provider mark leaves the default Activity arrangement intact.
+    const withProvider = setSidebarRowProviderVisibility(resolvedRowLayouts, true);
+    if (matchingSidebarRowLayoutPreset(withProvider.activity, "activity") !== "default")
+      return undefined;
+    const { top, middle } = layout.lines;
+    return {
+      rowHeight: layout.rowHeight,
+      showLocalEnvironment: true,
+      lines: {
+        top: [
+          ...middle.filter(
+            (item) =>
+              item.kind === "field" &&
+              (item.field === "project-icon" || item.field === "project-name"),
+          ),
+          ...top.filter((item) => item.kind === "spacer" || item.field === "time-and-status"),
+        ],
+        middle: top.filter((item) => item.kind === "field" && item.field === "title"),
+        bottom: middle.filter(
+          (item) =>
+            item.kind === "spacer" ||
+            (item.field !== "project-icon" && item.field !== "project-name"),
+        ),
+      },
+    };
+  }, [arrangement, resolvedRowLayouts]);
   const handleRowLayoutsChange = (next: SidebarRowLayouts): void => {
     if (props.onRowLayoutsChange !== undefined) {
       props.onRowLayoutsChange(next);
@@ -543,8 +577,14 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     [props.archivedProjects],
   );
   const projectNames = useMemo(
-    () => new Map(listedActiveProjects.map((project) => [String(project.id), project.name])),
-    [listedActiveProjects],
+    () =>
+      new Map(
+        [...listedActiveProjects, ...listedArchivedProjects].map((project) => [
+          String(project.id),
+          project.name,
+        ]),
+      ),
+    [listedActiveProjects, listedArchivedProjects],
   );
   /** Resolves the Project name shown in a thread row's hover info card. */
   const projectNameForThread = (thread: ChatThreadNavigationItem): string =>
@@ -1165,7 +1205,9 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     </div>
   ) : projectViewsAvailable && !projectsSectionVisible ? (
     <div className="project-nav__toolbar project-nav__quiet-head">
-      <span className="oct-nav-group sidebar-section">Projects</span>
+      <span className="oct-nav-group sidebar-section">
+        {arrangement === "activity" ? "Activity" : "Projects"}
+      </span>
       <div className="project-section__header-actions project-nav__quiet-head-actions">
         {projectViewFilterMenu}
         {props.onAddProject === undefined ? null : (
@@ -1199,11 +1241,12 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   ) : null;
   return (
     <ThreadFoldersEnabledContext.Provider value={threadFoldersEnabled}>
-      <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.projects}>
+      <SidebarRowLayoutContext.Provider value={feedLayout ?? resolvedRowLayouts.projects}>
         <SidebarRowPropertiesContext.Provider value={rowProperties.projects}>
           <nav
             aria-label="Projects"
             className="project-nav window-no-drag"
+            data-activity-feed={feedLayout === undefined ? undefined : "true"}
             data-sidebar-row-drop="list"
           >
             <div className="project-nav__list">
@@ -1398,7 +1441,9 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                     </LazyPartBoundary>
                   ) : null}
                   {activity.groups.length === 0 && activity.working.length > 0 ? null : (
-                    <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.activity}>
+                    <SidebarRowLayoutContext.Provider
+                      value={feedLayout ?? resolvedRowLayouts.activity}
+                    >
                       <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                         <ActivityThreadList
                           {...(props.activeThreadId === undefined
@@ -1559,7 +1604,9 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
               // in the list above.
               <div aria-label="Working and settled" className="sidebar-live-dock" role="group">
                 {activity.working.length === 0 ? null : (
-                  <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.activity}>
+                  <SidebarRowLayoutContext.Provider
+                    value={feedLayout ?? resolvedRowLayouts.activity}
+                  >
                     <SidebarRowPropertiesContext.Provider value={rowProperties.activity}>
                       <ActivityThreadList
                         {...(props.activeThreadId === undefined
@@ -2316,12 +2363,10 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsStatus = rowLayout === undefined ? shows.status : true;
   const showsLiveStep =
     rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "live-step");
-  // A row names the computer its thread runs on only when that is not this
-  // one: every local row saying "This computer" said nothing.
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    environment.kind === "remote";
+    (environment.kind === "remote" || rowLayout.showLocalEnvironment === true);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

@@ -171,7 +171,8 @@ Use a gap for stacks and groups. A padding or margin off the scale is a defect.
 
 **Control and row heights.** `--oct-rail-button-h` (28px) is the height of an
 icon control and of the default button; `--oct-menu-row-h` (28px) is a menu or
-picker row; `--oct-nav-row-h` (32px) is a navigation or list row;
+picker row. `--oct-nav-row-h` (32px) is a navigation or list row.
+`--oct-rail-face-h` (36px) sets the rail buttons and the mode row height.
 `--oct-pane-header-h` (32px) is every header on the window's sheet,
 `--oct-window-row-h` (34px, that and the sheet's 2px top inset, `--oct-sheet-top`) is where the sidebar and
 a pane's body start, and `--oct-toolbar-h` (44px) is a header that is not on the
@@ -234,14 +235,14 @@ inset shadow or drop shadow; pointing at it or pressing it changes its fill.
 Only what floats casts a shadow. A surface consumes the tokens and never writes
 its own colour.
 
-| Level      | What it is                                                                          | Tokens                                                                                  |
-| ---------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 0 Ground   | The window's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-sidebar-opaque`; no shadow                                                    |
-| 1 Pane     | The stage as one sheet on the ground; its panes are flat and share edges            | `--octant-workspace` fill, one 1px line (`--oct-hairline`) all round, `--oct-radius-md` |
-| 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                        |
-| 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                         |
-| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                 |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`  |
+| Level      | What it is                                                                          | Tokens                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 0 Ground   | The window's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-ground-opaque` from `--octant-workspace-base`, no shadow                                       |
+| 1 Pane     | The stage as one sheet on the ground; its panes are flat and share edges            | `--octant-panel-opaque` from the same base, one 1px line (`--oct-hairline`) all round, `--oct-radius-md` |
+| 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                                         |
+| 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                                          |
+| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                                  |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                   |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept

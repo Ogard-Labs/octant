@@ -1766,7 +1766,7 @@ describe("ProjectSidebarSection activity view", () => {
     try {
       render(
         <ProjectSidebarSection
-          archivedProjects={[]}
+          archivedProjects={[{ ...chatProjectB, lifecycle: "archived" }]}
           availabilityByProject={new Map()}
           now={new Date(now)}
           onArchive={vi.fn()}
@@ -1777,6 +1777,13 @@ describe("ProjectSidebarSection activity view", () => {
           onSelectThread={onSelectThread}
           projects={[chatProjectA]}
           threads={[
+            {
+              threadId: "settled-archived",
+              projectId: String(chatProjectB.id),
+              title: "Filed under the old project",
+              shelf: "completed",
+              completedAt: "2026-08-11T12:00:00.000Z",
+            },
             {
               followUp: true,
               projectId: String(chatProjectA.id),
@@ -1838,11 +1845,21 @@ describe("ProjectSidebarSection activity view", () => {
         }),
       ).toBeVisible();
       expect(within(priority).getAllByText("Test")).toHaveLength(2);
+      for (const title of ["Review sidebar activity features", "Draft the release notes"]) {
+        const card = screen.getByText(title).closest("button");
+        expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
+        expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
+        expect(card?.querySelector('[data-line="bottom"]')).toHaveTextContent("This computer");
+      }
+      await user.click(screen.getByText("Settled"));
+      const settled = screen.getByRole("button", { name: /Filed under the old project/ });
+      expect(settled.querySelector('[data-line="top"]')).toHaveTextContent(chatProjectB.name);
+      expect(settled).toHaveAccessibleName(expect.stringContaining(chatProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, This computer, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
@@ -3615,8 +3632,18 @@ describe("ProjectSidebarSection row property visibility", () => {
       within(screen.getByRole("button", { name: /Planning/ })).getByText("feature/sidebar"),
     ).toBeVisible();
 
-    // The feed never agreed to hide anything; its own defaults are untouched.
+    // Changing the tree leaves Activity’s title on its own line.
     await chooseArrangement(user, "Activity feed");
+    const activityCard = screen.getByRole("button", { name: /Planning/ });
+    expect(activityCard).toHaveAccessibleName(/This computer/);
+    expect(within(activityCard).getByTitle("This computer")).toHaveAttribute(
+      "data-display",
+      "icon-only",
+    );
+    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
+      "data-line",
+      "middle",
+    );
     expect(
       within(screen.getByRole("button", { name: /Planning/ })).getByText("octant"),
     ).toBeVisible();

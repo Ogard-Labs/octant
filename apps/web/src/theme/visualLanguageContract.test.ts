@@ -1954,7 +1954,7 @@ describe("the public-block visual language", () => {
       // A glyph rests in the meta ink and takes the reading ink under the
       // pointer; strong ink is for the current place alone (2026-12-10).
       expect(shell).not.toContain("--sidebar-tile-hue");
-      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-meta\)/);
+      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-muted\)/);
       expect(shell).toMatch(
         /\.sidebar-rail__button:hover \.sidebar-rail__face,\s*\.sidebar-rail__button:focus-visible \.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg\);/,
       );

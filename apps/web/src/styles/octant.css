@@ -21,6 +21,7 @@
   color-scheme: light dark;
 
   /* ── ground and type ── */
+  --oct-workspace-tint: #cec9ae;
   --oct-bg: light-dark(#ffffff, #121214);
   --oct-surface: light-dark(#fcfcfb, #1b1b1e);
   --oct-surface-warm: light-dark(#f0f0ef, #222226);
@@ -306,12 +307,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 46px, so its 32px faces sit symmetrically with 7px
-     either side alongside the thread sidebar. Each face holds a 20px glyph
-     inside an 8px-radius corner. */
+  /* A 24px drawing on a 36px face leaves 5px on each side of the rail. */
   --oct-rail-w: 46px;
   --oct-rail-tab-h: 30px;
-  --oct-rail-face-h: 32px;
+  --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */

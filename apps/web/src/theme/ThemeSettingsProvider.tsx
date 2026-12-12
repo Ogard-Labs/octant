@@ -241,7 +241,7 @@ export function ThemeSettingsProvider(props: {
           const opacity = glassCoat(resolved.mode, accessible.glassTint);
           root.style.setProperty(
             `--octant-${role}-translucent`,
-            `color-mix(in srgb, ${color} ${opacity.subtle}%, transparent)`,
+            `color-mix(in srgb, ${role === "sidebar" ? "var(--octant-workspace-base)" : color} ${opacity.subtle}%, transparent)`,
           );
           root.style.setProperty(
             `--octant-${role}-translucent-subtle`,

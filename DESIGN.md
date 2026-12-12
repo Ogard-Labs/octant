@@ -204,27 +204,27 @@ their rows (maintainer decision, 2026-12-10).
 **Derived surfaces.** These are mixed in the stylesheets, never persisted. The
 resolved values are for the default theme.
 
-| Surface          | Token                                                   | Definition                                                                                                            | Dark            | Light           |
-| ---------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
-| Ground           | `--octant-ground-opaque`                                | workspace 80%, the rest sidebar (dark); sidebar 97% toward the ink (light)                                            | `#181818`       | about `#f3f3f3` |
-| Pane (the sheet) | `--octant-panel-opaque`                                 | workspace 98% (dark) / 99.5% (light) toward the ink                                                                   | about `#1e1e1e` | about `#fefefe` |
-| Bar on the sheet | `--octant-sidebar-fill`                                 | pane 70% toward the ground (90% under Glass), at 90% opacity (100% under reduced transparency and increased contrast) | about `#1c1c1c` | about `#fbfbfb` |
-| Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left                                |                 |                 |
-| Card             | `--octant-card`                                         | workspace 95.5% toward the ink (oklab); workspace in light                                                            | `#222222`       | `#ffffff`       |
-| Float            | `--octant-float`                                        | floating 91% toward the ink (oklab); floating in light                                                                | `#333333`       | `#fdfdfc`       |
-| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float 94 / 89 / 84 / 88% toward the ink; the control roles in light                                                   |                 |                 |
-| Settings group   | `--oct-settings-card-fill`                              | ink 2% over the page                                                                                                  |                 |                 |
-| Well             | `--octant-well`                                         | black 34% (dark), the theme's ink at 5% (light)                                                                       |                 |                 |
+| Surface          | Token                                                   | Definition                                                                             | Dark      | Light     |
+| ---------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------- | --------- |
+| Workspace base   | `--octant-workspace-base`                               | workspace with 6% of the warm tint in dark mode or 2.5% strong ink in light mode       | `#1d1d1d` | `#f9f9f9` |
+| Ground and pane  | `--octant-ground-opaque`, `--octant-panel-opaque`       | shared workspace base                                                                  | `#1d1d1d` | `#f9f9f9` |
+| Bar on the sheet | `--octant-sidebar-fill`                                 | pane at 90% opacity (100% under reduced transparency and increased contrast)           |           |           |
+| Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left |           |           |
+| Card             | `--octant-card`                                         | workspace 95.5% toward the ink (oklab); workspace in light                             | `#222222` | `#ffffff` |
+| Float            | `--octant-float`                                        | floating 91% toward the ink (oklab); floating in light                                 | `#333333` | `#fdfdfc` |
+| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float 94 / 89 / 84 / 88% toward the ink; the control roles in light                    |           |           |
+| Settings group   | `--oct-settings-card-fill`                              | ink 2% over the page                                                                   |           |           |
+| Well             | `--octant-well`                                         | black 34% (dark), the theme's ink at 5% (light)                                        |           |           |
 
-The window's ground is what the rail and the thread list are read on and what
-the sheet lies on. It is one step under the sheet: 1.07:1 in dark and 1.10:1 in
-light at the default theme (see [Translucency](#translucency) for the
-rationale). The dark ground is mixed from the workspace and the sidebar colour,
-so it stays one step under the sheet in a theme that makes the two one colour.
-The sidebar draws no fill of its own. A bar that lies inside the sheet (a lower
-tile's bar, a sticky file name, a code block's head) is the sheet a few steps
-toward the ground, so it reads as a bar with its hairline and not as a second
-panel.
+The opaque rail, thread list, conversation, pinned Environment and tool panes
+share a base colour. Hairlines separate the columns. Toolbars and selected
+items can rise one step. Increased contrast uses the theme's workspace colour
+directly. Sidebar transparency tints the desktop with the same base. Glass
+and background pictures keep their own opacity controls.
+
+Muted text on the dark base takes 28% of the secondary ink. Hovered and
+selected rows in either theme use secondary ink with 10% primary ink to keep
+captions at or above 4.5:1 across the built-in presets.
 
 **Washes.** Interior state is a share of the ink, so it lands at the same
 weight on any fill and on glass:
@@ -470,7 +470,7 @@ under the fill).
 
 | Surface                                                                                | Opaque window                                                                                                                                                                        | Window glass                                                                                                          | Reduced transparency / increased contrast                             |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Rail, thread list                                                                      | the window's ground, one step under the sheet                                                                                                                                        | clear on the ground                                                                                                   | the window's ground, opaque                                           |
+| Rail, thread list                                                                      | the same base as the sheet                                                                                                                                                           | clear on the ground                                                                                                   | the window's ground, opaque                                           |
 | The sheet: stage, tiles, bottom panel                                                  | pane; outline ink 9% (dark), 14% (light)                                                                                                                                             | one small step of the veil over the ground; outline ink 12%                                                           | pane (the opaque window's; strong pane line under increased contrast) |
 | In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | the float's glass step (`--octant-float-glass`), hairline outline inset 1px, no shadow, no blur                                                                                      | the same                                                                                                              | the float, opaque (strong outline under increased contrast)           |
 | Settings group                                                                         | ink 2% + hairline                                                                                                                                                                    | ink 2% + hairline                                                                                                     | ink 2% + hairline                                                     |
@@ -880,9 +880,10 @@ token.
 | 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
 | 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
-| 32     | button `lg`; `--oct-nav-row-h`; `--oct-rail-face-h`                                                  | A large button, a navigation row, and a face on the icon rail holding its 20px drawing                                                                                                                                                   |
+| 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
 | 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
 | 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
+| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it                                                                                                                                                                               |
 | 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
@@ -918,19 +919,12 @@ the one exception.
 | ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                      |
 | 16   | `--oct-icon-md` | The default and every control but the rail's: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips |
-| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's) and the icon rail's controls rendered 1:1 in their 32px faces               |
-| 24   | none            | Reserved for larger standalone marks where registered                                                                                                           |
+| 20   | `--oct-icon-lg` | A standalone mark in an empty state or a dialog header                                                                                                          |
+| 24   | none            | Icon rail controls at native size on 36px faces and larger standalone marks                                                                                     |
 
-Faces did not change with the glyphs: a header control is still a 28px face
-and only its drawing went from 20 to 16, so nothing got harder to press. The
-maintainer compared the rail and headers with a reference at the same scale:
-the headers drew the 20px class where the reference drew the 16px one, and one
-size down gave the air back (maintainer decision, 2026-12-09). The rail went
-one size down with them that morning, to 20px drawings in 32px faces, and came
-back that afternoon after the maintainer compared four candidates at real size
-and asked for bigger, heavier glyphs with the current place fully filled: the
-rail draws the family's 24px drawings in 36px faces, and the current place
-draws Filled (maintainer decision, 2026-12-09). The two panel toggles draw the
+A header control uses a 16px drawing on a 28px face. The rail has no text
+labels, so it uses the family's heavier 24px drawings, Regular at rest and
+Filled for the current destination. The two panel toggles draw the
 family's 16px drawings, a bottom-panel outline for the bottom panel and the
 right panel for the side one, in both states: the pressed face and the
 control's name say whether the panel is shown (maintainer decision,
@@ -1440,20 +1434,21 @@ by its empty run too. Test the row's controls in the packaged app.
 **Icon rail.** `--oct-rail-w`, 46px, from y 34 to the window's bottom edge, with no
 fill and no outer line. One 1px hairline (`--oct-hairline`) parts it from the list, or
 from the page while the list is hidden, from the top of the rail's first face (y 34) to 8px above
-the window's bottom edge, level with the foot of its last face. Its faces are 32px (`--oct-rail-face-h`) rounded squares (`--oct-radius-sm`, 8px) with
-the family's 20px glyphs rendered 1:1 in the meta ink (`--oct-meta`), 4px apart (the button's `rail` variant), so the first face
-stands at y 34, one destination is 36px from the next and every face has 7px lateral clearance inside the 46px rail. A divider is a 16px rule centred in an 8px box, which keeps every face under
+the window's bottom edge, level with the foot of its last face. Each button has a 36px face
+(`--oct-rail-face-h`) with an 8px radius, a 24px drawing in `--oct-muted`
+and 5px clearance on either side. The first face begins at y 34. A 4px gap
+puts the centres 40px apart. A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
 A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
 tucked cleanly inside the face's top right (`top: 4px; right: 4px`) with no opaque ground cutout ring so hovered, selected, and translucent faces never show a mismatched halo, while the exact count stays in the hover tooltip and accessible name. The
 rail holds no mode switch: Home is its first face, and the switch stands in the
 list's head. The foot is Navigator over a divider, then the person's
-account face, a round 32px face holding their 24px avatar. Plan usage shows
+account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
 decision, 2026-12-07); a Usage button above the face, a rail button with the
-20px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+24px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
 card of every account with a reading; or neither. The ring is
 32px, a 2px arc flush with the circular face whose inner edge
 stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
@@ -1466,15 +1461,16 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row (`28px` high) pairs the mode switch on the left with
+the thread rows under them. The top row (`36px` high) pairs the mode switch on the left with
 compact icon actions on the right (the collapsible Search threads toggle and Home
 when no rail stands beside it): with the Dropdown style the
-mode's name reads in strong ink with its chevron after it, the name on the
+mode's name reads in semibold strong ink with its chevron after it, the name on the
 rows' text edge and its menu dropping from the name's start; the icon pair
 stands in the same place, its first glyph on the same edge. Directly below sits
 a full-width, borderless **New thread** action row (`30px` high, `13px` medium
 label and `16px` compose icon aligned to the navigation inset, subtle hover wash;
-in Code mode a trailing borderless chevron menu offers **New coordinator**).
+in Code mode the trailing chevron opens **New coordinator**). The label and
+chevron share a full-height wash and only the outer corners are rounded.
 Clicking the Search toggle or pressing `thread-search` expands the inline search
 row directly underneath ("Search threads", or "Search" off the Mac whose longer
 key hint needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
@@ -1483,7 +1479,7 @@ empty field collapses the search row back into the header icon. When the person
 has saved custom Project views, the scope row surfaces the view switcher
 (borderless inline pills or dropdown) alongside the filter menu; when they have
 no custom Project views, the scope row stays hidden in Project tree view and the
-quiet **Projects** section header carries the subtle `24×24` hairline-free
+quiet **Projects** header (**Activity** in the feed) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
 directly. The Work and Code switch is 54px wide. While the sidebar is hidden,
 the window controls use the compact outline split button in Code and reserve its
@@ -1527,25 +1523,22 @@ the right. A group heading's text starts at the icon column and its count ends
 on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row is up to three
 lines, one button with one accessible name ("title, Project, branch, pull
-request, status or time"). The default row (maintainer decision, 2026-12-07;
-which fields and where are in [Workspace: Sidebar](docs/design/workspace-presentation.md#sidebar))
-is a quiet line, the title, then a quiet line. The sizes of its lines are drawn
-pixels at the 14px default interface size (maintainer decision, 2026-12-02):
+request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
+defines the fields and their order. The default Activity feed gives the title
+its own line. Status and Projects keep the title and time together above the
+details. Saved custom layouts keep their chosen fields and line breaks.
 
-- **First line** (13px, muted ink): the Project's 12px mark (its own icon, or
-  two initials on a rounded square in a hue derived from the Project, the one
-  colour a row spends besides its state) and name, then at the line's end the
-  state and the time. The time is in the muted ink at weight 400, 13px with
+- **Activity header** (meta ink). The 16px Project mark and name start the
+  line. The state and time end it. The time uses regular weight and
   tabular digits: how long a turn has run (9m), how long the thread has waited
   on the person (5m since it last moved) or been held by a wait, how long until
-  a usage limit resets, otherwise how long ago it moved (3h, 2d). The Project
-  tree names the Project in its heading, so there the title takes this line.
+  a usage limit resets, otherwise how long ago it moved (3h, 2d). Projects names the Project in its heading.
 - **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
   a thread with nothing to report, not running, waiting or ready for review,
   reads in the secondary ink, the rest in the text ink; under Glass the idle title takes the text ink too): one line with an
   ellipsis, the strongest text in the row.
-- **Last line** (13px, muted ink), when there is something for it: the computer
-  the thread runs on when it is not this one, the counted marks (running
+- **Last line** (muted ink). The feed identifies a local computer with a monitor
+  and gives linked work priority over its label. Remote computers keep their names. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px

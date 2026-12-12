@@ -241,20 +241,25 @@ The window remembers the preference across reloads and mode changes. The
 filter leaves the open page, Home, the board, search, Needs you, Inbox and
 all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
-**The default row** (maintainer decision, 2026-12-07). A view the person never
-customised draws the default row; a layout they saved, the earlier default
-included, is kept. In Activity & Status it is three lines:
+**The default row** depends on the arrangement. Activity gives a thread three
+lines so a long title can use the full width, even while the thread needs
+attention.
 
-1. Quiet: the Project's mark and name, then at the line's end the state word
-   with its mark and the age (the age alone when there is no state).
-2. The title.
-3. Quiet: the computer the thread runs on, only when it is not this one; the
-   running terminal, agent and issue counts; the pull request; the worktree or
-   branch chip; and the provider's mark at the line's end.
+1. The 16px Project mark and name start the first line. The state and age end it.
+2. The title occupies its own line.
+3. A monitor identifies a local thread. Its **This computer** label yields to
+   a linked issue, pull request or branch and stays in the tooltip and
+   accessible name. A remote computer keeps its name. Terminal and agent
+   counts sit beside the computer. The provider mark ends the line when enabled.
 
-In Projects, whose rows sit under their Project and carry no Project field, the
-default is the title with the state and age at its end, over that same quiet
-line. **Compact** and **Detailed** stay presets of their own, and the live step
+Working, Snoozed and Settled use the same layout in Activity. Status keeps the
+title, state and age together above the 12px Project mark, name and details.
+Projects keeps the same compact layout under each Project heading and omits
+the repeated Project name. Both name only remote computers. Activity and
+Status share a saved layout. Custom arrangements keep their fields and lines.
+Changing Projects or hiding provider icons leaves the default feed intact.
+
+**Compact** and **Detailed** stay presets of their own, and the live step
 is a field the person adds (Detailed carries it). A store saved before slot
 layouts shipped projects its earlier `sidebarRowProperties` and provider-icon
 choices into the slot layout: a property it turned off stays off, and one it
@@ -284,7 +289,7 @@ as two states). The tooltip carries the longer words ("Working 9m", "Limited
 ("Working, 9 minutes", "Needs attention, Permission, 5 minutes", "Limited,
 resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
-the Project's 12px mark and name on the first, and the remote computer, the
+the Project's mark and name on the first Activity line, and the computer, the
 counted marks, the pull request, the branch in the mono face and the provider's
 mark on the last. Who started the thread and a worker's coordinator are said on
 a line of their own. A layout that carries the live step has
@@ -687,7 +692,7 @@ which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 32px squircle face; a
+outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
@@ -698,10 +703,10 @@ views, the quiet Projects section header carries Collapse/Expand all, Sort &
 Filter, and Add folder inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 32px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 4px apart,
-36px from one destination to the next. A
+40px from one destination to the next. A
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
@@ -723,7 +728,7 @@ the sidebar is hidden.
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
 in Settings › Profile, else a person glyph (16px), in a 24px avatar on the
-32px face. Its accessible name is
+36px face. Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
@@ -737,7 +742,7 @@ neither. Some people want the standing in view; others want it one look away.
 The account menu's Usage row and Plan usage group stay in all three, and the
 profile row under an open sidebar is the same in all three.
 
-The ring stands round the account face, flush with the face's own 32px
+The 32px ring sits around the avatar, centred in the 36px account face
 (maintainer decision, 2026-12-07): the rail's foot draws one round control, not
 a ring per account beside it, which with Navigator made five round things that
 read as a row of states. The ring shows the account and window that stop work
