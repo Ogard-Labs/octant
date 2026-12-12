@@ -25,8 +25,8 @@ const REFRESH_MS = 10_000;
 export function ThreadRoutinesPanel(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly mode: "work" | "code";
-  readonly projectId: string;
+  readonly mode: "chat" | "work" | "code";
+  readonly projectId?: string | undefined;
 }) {
   const { colors } = useTheme();
   const { transport, threadId, mode, projectId } = props;
@@ -45,7 +45,11 @@ export function ThreadRoutinesPanel(props: {
       const run = ++generation;
       clearTimeout(timer);
       timer = undefined;
-      const result = await loadMobileThreadRoutines(transport, { threadId, mode, projectId });
+      const result = await loadMobileThreadRoutines(transport, {
+        threadId,
+        mode,
+        ...(projectId === undefined ? {} : { projectId }),
+      });
       if (!disposed && run === generation) {
         switch (result.status) {
           // A list cut short still says what it read; it is true, if not whole.

@@ -7,6 +7,7 @@ import {
   CodeProjectPullRequestView,
   CodeProjectPullRequestWorkThreadOutcome,
   GithubAuthenticationSnapshot,
+  GithubProfileList,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
   type CodeProjectPullRequestConnection,
@@ -148,6 +149,41 @@ export async function readMobileGithubLogin(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Signed-in logins keyed by forge host (lowercase, e.g. `github.com` or an
+ * enterprise host) from `/api/github/profiles`, falling back to
+ * `/api/github/authentication` for hosts that predate multi-profile reads.
+ */
+export async function readMobileGithubLogins(
+  transport: MobileRemoteTransport,
+  signal?: AbortSignal,
+): Promise<ReadonlyMap<string, string>> {
+  const logins = new Map<string, string>();
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/github/profiles",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (response.ok) {
+      const list = decodeHostAnswer(GithubProfileList)(await response.json());
+      for (const profile of list.profiles) {
+        if (profile.state === "ready" && profile.login.length > 0) {
+          logins.set(profile.host.trim().toLowerCase(), profile.login);
+        }
+      }
+      if (logins.size > 0) return logins;
+    }
+  } catch {
+    // Fall back to the single-host authentication route below.
+  }
+  const fallback = await readMobileGithubLogin(transport, signal);
+  if (fallback !== undefined && fallback.length > 0) {
+    logins.set("github.com", fallback);
+  }
+  return logins;
 }
 
 /** Which pull request a switch names, as the overview row gives it. */

@@ -190,8 +190,14 @@ export function PullRequestRow(props: {
     }
   }
 
+  const forgeHost =
+    props.pullRequest.forgeHost !== undefined &&
+    props.pullRequest.forgeHost.toLowerCase() !== "github.com"
+      ? props.pullRequest.forgeHost
+      : undefined;
   const metaParts = [
     props.hideRepository === true ? undefined : repository,
+    forgeHost,
     formatScreenshotSafeLabel(row.author),
     age.length > 0 ? age : undefined,
     props.hostLabel,

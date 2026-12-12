@@ -18,10 +18,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { GuestHubState } from "./hubGuestFlow";
 import { pollWhileActive, type AppActivity } from "../runtime/pollWhileActive";
 import {
+  ownerAlertComputersAmong,
   ownerComputersOf,
   ownerSpokesOf,
   phoneOwnerMergeUnlock,
-  phoneThreadMovesOf,
 } from "./ownerFlow";
 import { createPhoneUnlockKey } from "./ownerUnlockKey";
 
@@ -389,82 +389,18 @@ describe("a phone's unlock for a merge its paired host asks for", () => {
   });
 });
 
-describe("a phone confirming a move a window holds for it", () => {
-  it("lists the moves each spoke holds and confirms one with a single unlock, asking the destination for the ticket first", async () => {
+describe("owner alert computers include hub, standby-hub, and spoke", () => {
+  it("reads hub alerts without failing on spoke-only held-members", async () => {
     const w = await world();
-    const moves = await phoneThreadMovesOf({ ...w, state: joinedState(true) });
-    if (moves === undefined) throw new Error("expected the phone's moves");
-
-    const reading = await moves.read();
-    expect(
-      reading.moves.map((move) => [move.source.name, move.confirmation.destinationName]),
-    ).toEqual([["member 2", "member 3"]]);
-    const [held] = reading.moves;
-    if (held === undefined) throw new Error("expected a held move");
-    w.order.length = 0;
-    w.sentTo.length = 0;
-
-    const result = await moves.confirm(held);
-
-    expect(result.status).toBe("done");
-    expect(w.order.filter((entry) => entry === "unlock-asked")).toHaveLength(1);
-    expect(w.sentTo.filter((entry) => entry.path !== "/api/hub/owner/challenge")).toEqual([
-      { origin: "https://100.101.102.105:8443", path: "/api/hub/owner/thread-moves/ticket" },
-      { origin: "https://100.101.102.104:8443", path: "/api/hub/owner/thread-moves/confirm" },
-    ]);
-  });
-
-  it("lists a move a standby computer holds, and never asks the hub, which moves nothing away", async () => {
-    const w = await world({ presence: "confirmed", holdingAddress: "100.101.102.106" });
-    const joined = joinedState(true);
-    const state: GuestHubState = {
-      ...joined,
-      record: {
-        ...joined.record,
-        roster: {
-          ...joined.record.roster,
-          roster: {
-            ...joined.record.roster.roster,
-            members: [
-              ...joined.record.roster.roster.members,
-              member("4", "standby-hub", "100.101.102.106"),
-            ],
-          },
-        },
-      },
-    };
-    const moves = await phoneThreadMovesOf({ ...w, state });
-    if (moves === undefined) throw new Error("expected the phone's moves");
-    w.sentTo.length = 0;
-
-    const reading = await moves.read();
-
-    expect(reading.moves.map((move) => move.source.name)).toEqual(["member 4"]);
-    const asked = w.sentTo
-      .filter((entry) => entry.path === "/api/hub/owner/thread-moves/confirmations")
-      .map((entry) => entry.origin);
-    expect(asked).toContain("https://100.101.102.106:8443");
-    expect(asked).not.toContain("https://100.101.102.103:8443");
-  });
-
-  it("offers nothing to a phone that did not join with an owner code", async () => {
-    const w = await world();
-    expect(await phoneThreadMovesOf({ ...w, state: joinedState(false) })).toBeUndefined();
-  });
-
-  it("tells the source nothing when the person declines the unlock", async () => {
-    const w = await world({ presence: "denied" });
-    const moves = await phoneThreadMovesOf({ ...w, state: joinedState(true) });
-    const [held] = (await moves?.read())?.moves ?? [];
-    if (moves === undefined || held === undefined) throw new Error("expected a held move");
-    w.sentTo.length = 0;
-
-    expect(await moves.confirm(held)).toEqual({ status: "not-unlocked", reason: "cancelled" });
-    expect(w.sentTo).toEqual([]);
+    const computers = await ownerComputersOf({ ...w, state: joinedState(true) });
+    const alerted = ownerAlertComputersAmong(computers);
+    expect(alerted.map((entry) => entry.role)).toContain("hub");
+    const reading = await readOwnerAlerts(alerted);
+    expect(reading.unanswered).toEqual([]);
   });
 });
 
-describe("keeping the phone's waiting moves current while it is open", () => {
+describe("keeping active polling foreground-only", () => {
   /** An app whose foreground state the test sets. */
   function appActivity(active: boolean) {
     const listeners = new Set<(active: boolean) => void>();
@@ -482,30 +418,6 @@ describe("keeping the phone's waiting moves current while it is open", () => {
     };
     return { activity, set, listeners };
   }
-
-  it("lists a move a computer starts holding after the screen opened, without opening it again", async () => {
-    let holds = false;
-    const w = await world({ presence: "confirmed", holdsMove: () => holds });
-    const moves = await phoneThreadMovesOf({ ...w, state: joinedState(true) });
-    if (moves === undefined) throw new Error("expected the phone's moves");
-    const listed: string[][] = [];
-    const read = () =>
-      void moves
-        .read()
-        .then((reading) =>
-          listed.push(reading.moves.map((move) => move.confirmation.confirmationId)),
-        );
-    const app = appActivity(true);
-
-    read();
-    const stop = pollWhileActive({ run: read, intervalMs: 10, activity: app.activity });
-    await vi.waitFor(() => expect(listed[0]).toEqual([]));
-    holds = true;
-
-    await vi.waitFor(() => expect(listed.at(-1)).toEqual([heldMove.confirmationId]));
-    stop();
-    expect(app.listeners.size).toBe(0);
-  });
 
   it("reads nothing while the app is in the background, and reads at once when it returns", async () => {
     vi.useFakeTimers();

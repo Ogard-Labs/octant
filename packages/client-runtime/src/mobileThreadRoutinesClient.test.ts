@@ -126,6 +126,46 @@ describe("reading a thread's routines over a paired session", () => {
     expect(result.routines[0]).toMatchObject({ name: "Routine 01", followUp: false });
   });
 
+  it("keeps event-triggered routines (webhooks, file arrival, thread finished) in the thread list", async () => {
+    const { transport } = transportOf([
+      {
+        kind: "automation-list",
+        items: [
+          summary("01", {
+            trigger: {
+              kind: "file-arrival",
+              directory: "inbox",
+              includeExtensions: ["md"],
+              excludeDirectories: [],
+              settleSeconds: 5,
+              automaticStartLimit: 1,
+            },
+            nextDueAt: null,
+          }),
+          summary("02", {
+            trigger: {
+              kind: "thread-finished",
+              targetThreadId: OTHER_THREAD,
+              targetMode: "work",
+              targetProjectId: PROJECT,
+              condition: "done",
+              armedAt: "2026-11-11T12:00:00.000Z",
+              expiresAt: "2026-11-12T12:00:00.000Z",
+            },
+            nextDueAt: null,
+          }),
+        ],
+      },
+    ]);
+    const result = await loadMobileThreadRoutines(transport, thread);
+    if (result.status !== "loaded")
+      throw new Error(`Expected a loaded list, got ${result.status}.`);
+    expect(result.routines.map((routine) => routine.trigger.kind)).toEqual([
+      "file-arrival",
+      "thread-finished",
+    ]);
+  });
+
   it("says the host refused when it does not allow this device to read routines", async () => {
     const { transport } = transportOf([], 403);
     expect(await loadMobileThreadRoutines(transport, thread)).toEqual({ status: "refused" });

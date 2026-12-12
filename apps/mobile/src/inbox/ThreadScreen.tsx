@@ -28,8 +28,10 @@ import {
   type RemoteSessionStanding,
   stopMobileLiveTasks,
   stopMobileSubagent,
+  createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
 } from "@octant/client-runtime";
+import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
 import {
   STAGE_BAR_HEIGHT,
@@ -47,7 +49,7 @@ import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
-import { confirmOnPhone } from "../surfaces/confirmOnPhone";
+import { confirmCodeOperationOnPhone, confirmOnPhone } from "../surfaces/confirmOnPhone";
 import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
@@ -61,7 +63,6 @@ import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
-import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
 import {
   conversationComposerAccess,
@@ -329,6 +330,44 @@ export function ThreadScreen(props: ThreadScreenProps) {
         : confirmOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
     [confirmsOwnActions, transport],
   );
+  const confirmCodeOperation = useMemo(
+    () =>
+      transport === undefined || !confirmsOwnActions
+        ? undefined
+        : confirmCodeOperationOnPhone(
+            createMobileCodeOperationApprovalClient(transport),
+            Alert.alert,
+          ),
+    [confirmsOwnActions, transport],
+  );
+  const [cleanedUpWorktree, setCleanedUpWorktree] = useState<CleanedUpWorktree | undefined>();
+  const [restoringWorktree, setRestoringWorktree] = useState(false);
+  const [worktreeRestoreNotice, setWorktreeRestoreNotice] = useState<string | undefined>();
+  useEffect(() => {
+    setCleanedUpWorktree(undefined);
+    setRestoringWorktree(false);
+    setWorktreeRestoreNotice(undefined);
+    if (
+      offlineDemo ||
+      transport === undefined ||
+      selected?.mode !== "code" ||
+      !standing.actsAsHostPerson
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const targetThreadId = selected.threadId;
+    void createMobileArchivedWorktreesClient(transport)
+      .listCleanedUp(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setCleanedUpWorktree(items.find((entry) => String(entry.threadId) === targetThreadId));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCleanedUpWorktree(undefined);
+      });
+    return () => controller.abort();
+  }, [offlineDemo, selected?.mode, selected?.threadId, standing.actsAsHostPerson, transport]);
   const surfaces = useMemo(
     () =>
       listMobileThreadSurfaces({
@@ -501,6 +540,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     chatThread: chat.view?.thread,
     workThread: work.thread,
     codeThread: code.thread,
+    confirmCodeOperation,
   });
 
   const selectedModel = useMemo(
@@ -1160,13 +1200,36 @@ export function ThreadScreen(props: ThreadScreenProps) {
           lineHeight: 16,
         },
         pendingWrap: {
+          flexDirection: "row",
+          flexWrap: "wrap",
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
           paddingBottom: mobileSpacing.xs,
         },
+        pendingChipRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingVertical: 4,
+          paddingLeft: 10,
+          paddingRight: 6,
+          borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+          backgroundColor: colors.surfaceSolid,
+          maxWidth: "100%",
+        },
         pendingChip: {
-          color: colors.textSecondary,
+          color: colors.textPrimary,
           fontSize: typography.meta.fontSize,
+          flexShrink: 1,
+        },
+        pendingChipRemove: {
+          width: 20,
+          height: 20,
+          borderRadius: radii.pill,
+          alignItems: "center",
+          justifyContent: "center",
         },
         viewBar: {
           flexDirection: "row",
@@ -1743,16 +1806,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo ||
                     transport === undefined ||
-                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
-                      <ThreadMoveRequestCards
-                        key={`moves:${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                        thread={{ mode: selected.mode, threadId: selected.threadId }}
-                        transport={transport}
-                        watchingOnly={watchingOnly}
-                      />
-                    )}
-                    {offlineDemo ||
-                    transport === undefined ||
                     (selected.mode !== "chat" && selected.mode !== "code") ? null : (
                       <PendingQuestionCards
                         key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
@@ -1916,11 +1969,70 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {pendingAttachments.length > 0 ? (
               <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
                 {pendingAttachments.map((attachment) => (
-                  <Text key={attachment.id} style={styles.pendingChip}>
-                    {MOBILE_COPY.attachPending}: {attachment.displayName}
-                  </Text>
+                  <View key={attachment.id} style={styles.pendingChipRow}>
+                    <Text numberOfLines={1} style={styles.pendingChip}>
+                      {attachment.displayName}
+                    </Text>
+                    <Pressable
+                      accessibilityLabel={`Remove ${attachment.displayName}`}
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      onPress={() => threadAttachments.removeAttachment(attachment.id)}
+                      style={styles.pendingChipRemove}
+                      testID={`mobile-thread-pending-remove-${attachment.id}`}
+                    >
+                      <Icon color={colors.textSecondary} name="close" size={14} />
+                    </Pressable>
+                  </View>
                 ))}
               </View>
+            ) : null}
+            {selected.mode === "code" && cleanedUpWorktree !== undefined ? (
+              <ResumeBar
+                busy={restoringWorktree}
+                offer={{
+                  label:
+                    worktreeRestoreNotice ??
+                    "This thread's worktree was cleaned up. Restore it to edit or run commands.",
+                  actionLabel: restoringWorktree ? "Restoring…" : "Restore worktree",
+                  onPress: () => {
+                    if (transport === undefined || restoringWorktree) return;
+                    Alert.alert(
+                      "Restore worktree?",
+                      "Octant will recreate this thread's managed worktree on the computer.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Restore",
+                          onPress: () => {
+                            setRestoringWorktree(true);
+                            setWorktreeRestoreNotice(undefined);
+                            void createMobileArchivedWorktreesClient(transport)
+                              .restore(cleanedUpWorktree.threadId)
+                              .then((result) => {
+                                if (result.kind === "cleaned-up-worktree-restored") {
+                                  setCleanedUpWorktree(undefined);
+                                  setWorktreeRestoreNotice(undefined);
+                                  void refresh();
+                                } else {
+                                  setWorktreeRestoreNotice(result.message);
+                                }
+                              })
+                              .catch((caught: unknown) => {
+                                setWorktreeRestoreNotice(
+                                  caught instanceof Error
+                                    ? caught.message
+                                    : "The worktree could not be restored.",
+                                );
+                              })
+                              .finally(() => setRestoringWorktree(false));
+                          },
+                        },
+                      ],
+                    );
+                  },
+                }}
+              />
             ) : null}
             {selected.mode === "code" && code.conversation?.hasLater === true ? (
               <ResumeBar
@@ -2193,20 +2305,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
               />
             ) : null}
             {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
-              <CodeApprovalCards
-                actsAsHostPerson={standing.actsAsHostPerson}
-                threadId={selected.threadId}
-                transport={transport}
-                watchingOnly={watchingOnly}
-              />
-            ) : null}
-            {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
               <PullRequestReviewPanel threadId={selected.threadId} transport={transport} />
             ) : null}
             {!offlineDemo &&
             transport !== undefined &&
-            (selected.mode === "work" || selected.mode === "code") &&
-            routinesProjectId !== undefined ? (
+            (selected.mode === "chat" ||
+              ((selected.mode === "work" || selected.mode === "code") &&
+                routinesProjectId !== undefined)) ? (
               <ThreadRoutinesPanel
                 mode={selected.mode}
                 projectId={routinesProjectId}
@@ -2311,6 +2416,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               projectId={routinesProjectId}
               transport={transport}
               visible={openTool === "terminal"}
+              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
             />
             <ProjectPageSheet
               onClose={() => setOpenTool(undefined)}

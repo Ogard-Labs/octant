@@ -153,6 +153,7 @@ export function useWorkThread(input: ThreadHookInput) {
     attach: attachments.attach,
     pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
+    removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
   };
 }

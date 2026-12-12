@@ -1,4 +1,5 @@
 export * from "./agentRunClient";
+export * from "./archivedWorktreesClient";
 export * from "./agentRunSettingsClient";
 export * from "./agentMessageClient";
 export * from "./agentProfileClient";

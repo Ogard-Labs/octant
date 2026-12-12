@@ -1,6 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
-  parseMobileMovesDeepLink,
   parseMobileNewDevicesDeepLink,
   parseMobileQuickActionDeepLink,
   parseMobileShareDeepLink,
@@ -36,7 +35,7 @@ export function captureMobileDeepLink(
       pendingQuickAction: quickAction,
     };
   }
-  const computers = parseMobileMovesDeepLink(url) ?? parseMobileNewDevicesDeepLink(url);
+  const computers = parseMobileNewDevicesDeepLink(url);
   if (computers !== undefined) {
     return {
       ...(state.pendingShareSignal === undefined

@@ -47,41 +47,45 @@ export function ServiceOfferCard(props: {
   );
   const resource = usePolledResource(load, { intervalMs: 2_000 });
   const listed = resource.value?.offers;
-  const offer = useMemo(() => firstShownOffer(listed ?? []), [listed]);
-  if (offer === undefined) return null;
+  const offers = useMemo(() => shownOffers(listed ?? []), [listed]);
+  if (offers.length === 0) return null;
   return (
-    <AskSlot>
-      <OfferCard
-        key={String(offer.offerId)}
-        authenticator={authenticator}
-        client={client}
-        inProject={inProject}
-        offer={offer}
-        profiles={resource.value?.imageProfiles}
-        reload={resource.reload}
-        stale={resource.error !== undefined}
-      />
-    </AskSlot>
+    <>
+      {offers.map((offer) => (
+        <AskSlot key={String(offer.offerId)}>
+          <OfferCard
+            authenticator={authenticator}
+            client={client}
+            inProject={inProject}
+            offer={offer}
+            profiles={resource.value?.imageProfiles}
+            reload={resource.reload}
+            stale={resource.error !== undefined}
+          />
+        </AskSlot>
+      ))}
+    </>
   );
 }
 
 /**
- * The first waiting offer this build can show whole. The list carries only
+ * Every waiting offer this build can show whole. The list carries only
  * envelopes, so each offer meets its kind's strict decode here, before anything
  * of it is shown: an unknown kind or payload field leaves that offer waiting.
  */
-function firstShownOffer(
+function shownOffers(
   listed: ReadonlyArray<ServiceOfferEnvelope>,
-): MobileServiceOffer | undefined {
+): ReadonlyArray<MobileServiceOffer> {
+  const ready: MobileServiceOffer[] = [];
   for (const envelope of listed) {
     try {
       const offer = decodeServiceOffer(envelope);
-      if (offer.kind !== "repo-lesson") return offer;
+      if (offer.kind !== "repo-lesson") ready.push(offer);
     } catch {
       continue;
     }
   }
-  return undefined;
+  return ready;
 }
 
 function OfferCard(props: {

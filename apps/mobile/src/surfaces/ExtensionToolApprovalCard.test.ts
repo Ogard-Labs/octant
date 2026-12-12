@@ -38,6 +38,7 @@ function hostWithOnePrompt(
   outsideContent?: unknown,
   answerCovers?: "call" | "server" | "server-on-thread",
   askedByApp?: true,
+  appAsks?: "message" | "save-files",
 ) {
   const answers: Array<unknown> = [];
   let answered = false;
@@ -70,6 +71,7 @@ function hostWithOnePrompt(
                 ...(answerCovers === undefined ? {} : { answerCovers }),
                 ...(outsideContent === undefined ? {} : { outsideContent }),
                 ...(askedByApp === undefined ? {} : { askedByApp }),
+                ...(appAsks === undefined ? {} : { appAsks }),
               },
             ],
       );
@@ -188,6 +190,36 @@ describe("MCP tool prompt on the phone", () => {
       (allow as HTMLElement | undefined)?.click();
     });
     expect(answers).toEqual([{ kind: "decide", approvalId, decision: "approved" }]);
+  });
+
+  it("names message and save-files connector app approvals accurately when askedByApp is set", async () => {
+    for (const [appAsks, expectedHeading] of [
+      ["message", "Send the app's message as yours?"],
+      ["save-files", "Save the app's files?"],
+    ] as const) {
+      const { transport } = hostWithOnePrompt(undefined, "call", true, appAsks);
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      roots.push(root);
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            surfaceStyle: "flat",
+            children: createElement(ExtensionToolApprovalCard, {
+              transport,
+              actsAsHostPerson: true,
+              authenticator: confirming(),
+              threadId,
+              refreshIntervalMs: 60_000,
+            }),
+          }),
+        );
+      });
+      expect(container.textContent).toContain(expectedHeading);
+      expect(container.textContent).not.toContain("The app asks to run");
+    }
   });
 
   it("offers the whole server or this tool alone where the host keeps the answer, and says what allowing covers", async () => {

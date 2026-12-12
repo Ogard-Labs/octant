@@ -8,13 +8,15 @@ export interface PendingAttachment {
 export type PendingAttachmentEvent =
   | { readonly type: "uploaded"; readonly attachment: PendingAttachment }
   | { readonly type: "staged"; readonly attachments: ReadonlyArray<PendingAttachment> }
+  | { readonly type: "remove"; readonly id: string }
   | { readonly type: "sent" }
   | { readonly type: "thread-changed" };
 
 /**
- * Attachments leave the composer only when a send succeeds or the thread
- * changes. A thread reload or a model-list reload is deliberately not an
- * event: loading the model list used to clear a just-picked attachment.
+ * Attachments leave the composer when removed by the person, when a send
+ * succeeds, or when the thread changes. A thread reload or a model-list reload
+ * is deliberately not an event: loading the model list used to clear a
+ * just-picked attachment.
  */
 export function pendingAttachmentsReducer(
   current: ReadonlyArray<PendingAttachment>,
@@ -26,6 +28,10 @@ export function pendingAttachmentsReducer(
     const seen = new Set(current.map((item) => item.id));
     const added = event.attachments.filter((item) => !seen.has(item.id));
     return added.length === 0 ? current : [...current, ...added];
+  }
+  if (event.type === "remove") {
+    const next = current.filter((item) => item.id !== event.id);
+    return next.length === current.length ? current : next;
   }
   return current.length === 0 ? current : [];
 }

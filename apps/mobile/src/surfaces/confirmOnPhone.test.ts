@@ -3,9 +3,10 @@ import {
   decodeCodeApprovalId,
   decodeCodeOperationApprovalChallenge,
   type AppleActionRequest,
+  type CodeOperationCommand,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { confirmOnPhone, type PhoneAlert } from "./confirmOnPhone";
+import { confirmCodeOperationOnPhone, confirmOnPhone, type PhoneAlert } from "./confirmOnPhone";
 
 const request = { kind: "open-input" } as unknown as AppleActionRequest;
 const challenge = decodeCodeOperationApprovalChallenge({
@@ -73,5 +74,14 @@ describe("confirming a Simulator action on the phone", () => {
     expect(alert).toHaveBeenCalledWith("Couldn't confirm this", "Not on this device.", [
       { text: "OK" },
     ]);
+  });
+
+  it("confirms a Code operation below Full access and mints the approval on Approve once", async () => {
+    const approvals = client();
+    const alert = pressing("Approve once");
+    const command = { kind: "rewind-code-thread" } as unknown as CodeOperationCommand;
+    await expect(confirmCodeOperationOnPhone(approvals, alert)(command)).resolves.toBe(approvalId);
+    expect(approvals.ask).toHaveBeenCalledWith({ effect: { kind: "operation", command } });
+    expect(approvals.confirm).toHaveBeenCalledWith(challenge);
   });
 });

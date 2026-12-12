@@ -113,6 +113,7 @@ function renderChatTranscript(
     attach: vi.fn(async () => {}),
     pasteImage: vi.fn(async () => {}),
     receiveStagedAttachments: vi.fn(),
+    removeAttachment: vi.fn(),
     attachmentsSent: () => undefined,
     send: vi.fn(async () => undefined),
     stop: vi.fn(async () => {}),

@@ -44,14 +44,6 @@ export interface ExtensionToolApprovalCardProps {
  * this turn says `call`, and the card is then Allow and Deny.
  */
 export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps) {
-  const { colors } = useTheme();
-  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
-  const authenticator = props.authenticator ?? deviceAuthenticator;
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const [note, setNote] = useState<string>();
-  const [expanded, setExpanded] = useState(false);
-
   const load = useCallback(
     () =>
       listMobileExtensionToolApprovals({ transport: props.transport, threadId: props.threadId }),
@@ -60,9 +52,46 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
   // A waiting call holds the turn, so the prompt is read often while the
   // phone is in front of someone and not at all from a pocket.
   const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const pendingList = resource.value ?? [];
+  if (pendingList.length === 0) return null;
 
-  const pending = resource.value?.[0];
-  if (pending === undefined) return null;
+  return (
+    <>
+      {pendingList.map((pending) => (
+        <ExtensionToolApprovalItem
+          key={String(pending.approvalId)}
+          actsAsHostPerson={props.actsAsHostPerson}
+          authenticator={props.authenticator}
+          pending={pending}
+          reload={resource.reload}
+          stale={resource.error !== undefined}
+          transport={props.transport}
+          watchingOnly={props.watchingOnly}
+        />
+      ))}
+    </>
+  );
+}
+
+function ExtensionToolApprovalItem(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly pending: NonNullable<
+    Awaited<ReturnType<typeof listMobileExtensionToolApprovals>>
+  >[number];
+  readonly actsAsHostPerson?: boolean | undefined;
+  readonly watchingOnly?: boolean | undefined;
+  readonly authenticator?: BiometricAuthenticator | undefined;
+  readonly stale: boolean;
+  readonly reload: () => Promise<void>;
+}) {
+  const { pending } = props;
+  const { colors } = useTheme();
+  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
+  const authenticator = props.authenticator ?? deviceAuthenticator;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [note, setNote] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
 
   const decide = async (
     decision: "approved" | "denied",
@@ -100,7 +129,7 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
     } finally {
       busyRef.current = false;
       setBusy(false);
-      void resource.reload();
+      void props.reload();
     }
   };
 
@@ -139,17 +168,27 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
     const appInput = pending.inputJson === "" ? "(empty input)" : pending.inputJson;
     const appInputClamped =
       appInput.split("\n").length > INPUT_LINES || appInput.length > INPUT_LINES * 40;
+    const appTitle =
+      pending.appAsks === "message"
+        ? "Send the app's message as yours?"
+        : pending.appAsks === "save-files"
+          ? "Save the app's files?"
+          : `The app asks to run ${pending.mcpToolName}`;
+    const appDetail =
+      pending.appAsks === "message"
+        ? `Server: ${pending.serverName}. Allowing sends this as your message, once.`
+        : pending.appAsks === "save-files"
+          ? `Server: ${pending.serverName}. Allowing saves these files once.`
+          : `Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`;
     return (
       <AskSlot>
         <View
           style={[styles.card, { borderColor: colors.border }]}
           testID="mobile-extension-tool-approval"
         >
-          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-            {`The app asks to run ${pending.mcpToolName}`}
-          </Text>
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{appTitle}</Text>
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            {`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`}
+            {appDetail}
           </Text>
           <Text
             numberOfLines={expanded ? undefined : INPUT_LINES}
@@ -204,12 +243,7 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
         testID="mobile-extension-tool-approval"
       >
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-          {googleApproval?.title ??
-            (pending.appAsks === "message"
-              ? "Send the app's message as yours?"
-              : pending.appAsks === "save-files"
-                ? "Save the app's files?"
-                : `Allow ${pending.mcpToolName}?`)}
+          {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
         </Text>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {googleApproval === undefined
@@ -285,7 +319,7 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
                   </Text>
                 </Pressable>
               ))}
-        {resource.error === undefined ? null : (
+        {!props.stale ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {MOBILE_COPY.approvalReconnecting}
           </Text>

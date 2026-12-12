@@ -49,10 +49,6 @@ export interface BrowserApprovalCardProps {
  */
 export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
   const { colors } = useTheme();
-  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
-  const authenticator = props.authenticator ?? deviceAuthenticator;
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
   // Prompts this phone's own accepted answer settled, hidden at once so the
   // buttons never come back for a prompt that is already gone.
@@ -70,8 +66,10 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     enabled: props.watchingOnly !== true,
   });
 
-  const pending = resource.value?.find((entry) => !settled.has(String(entry.approvalId)));
-  if (pending === undefined) {
+  const pendingList = (resource.value ?? []).filter(
+    (entry) => !settled.has(String(entry.approvalId)),
+  );
+  if (pendingList.length === 0) {
     return note === undefined ? null : (
       <Text
         accessibilityLiveRegion="polite"
@@ -86,6 +84,47 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     );
   }
 
+  return (
+    <>
+      {pendingList.map((pending) => (
+        <BrowserApprovalItem
+          key={String(pending.approvalId)}
+          actsAsHostPerson={props.actsAsHostPerson}
+          authenticator={props.authenticator}
+          onNote={setNote}
+          onSettled={(id) => setSettled((current) => new Set(current).add(id))}
+          pending={pending}
+          reload={resource.reload}
+          stale={resource.error !== undefined}
+          threadTitle={props.threadTitle}
+          transport={props.transport}
+          watchingOnly={props.watchingOnly}
+        />
+      ))}
+    </>
+  );
+}
+
+function BrowserApprovalItem(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly pending: NonNullable<Awaited<ReturnType<typeof listMobileBrowserApprovals>>>[number];
+  readonly actsAsHostPerson?: boolean | undefined;
+  readonly watchingOnly?: boolean | undefined;
+  readonly threadTitle?: string | undefined;
+  readonly authenticator?: BiometricAuthenticator | undefined;
+  readonly stale: boolean;
+  readonly reload: () => Promise<void>;
+  readonly onSettled: (approvalId: string) => void;
+  readonly onNote: (note: string | undefined) => void;
+}) {
+  const { pending } = props;
+  const { colors } = useTheme();
+  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
+  const authenticator = props.authenticator ?? deviceAuthenticator;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [note, setNote] = useState<string>();
+
   const view = browserApprovalView(pending, {
     actsAsHostPerson: props.actsAsHostPerson === true,
     ...(props.threadTitle === undefined ? {} : { threadTitle: props.threadTitle }),
@@ -95,6 +134,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     busyRef.current = true;
     setBusy(true);
     setNote(undefined);
+    props.onNote(undefined);
     try {
       const send = () =>
         decideMobileBrowserApproval({
@@ -108,17 +148,19 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
           ? { status: "sent", value: await send() }
           : await decideWithConfirmation({ authenticator, reason: "approve", send });
       if (outcome.status === "sent" && outcome.value === "accepted") {
-        setSettled((current) => new Set(current).add(String(pending.approvalId)));
+        props.onSettled(String(pending.approvalId));
       }
-      setNote(
-        outcome.status === "blocked" ? outcome.message : browserApprovalNote(outcome.value, view),
-      );
+      const nextNote =
+        outcome.status === "blocked" ? outcome.message : browserApprovalNote(outcome.value, view);
+      setNote(nextNote);
+      props.onNote(nextNote);
     } catch {
       setNote(MOBILE_COPY.approvalSendFailed);
+      props.onNote(MOBILE_COPY.approvalSendFailed);
     } finally {
       // The buttons stay settled until the host's list shows what is left, so a
       // second tap never meets a prompt this phone already answered.
-      await resource.reload();
+      await props.reload();
       busyRef.current = false;
       setBusy(false);
     }
@@ -207,7 +249,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
             ))}
           </View>
         )}
-        {resource.error === undefined ? null : (
+        {!props.stale ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {MOBILE_COPY.approvalReconnecting}
           </Text>

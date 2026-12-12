@@ -62,6 +62,8 @@ export interface PullRequestCodeThreadSource {
   readonly projectId: string;
   readonly repositoryOwner: string;
   readonly repositoryName: string;
+  /** Forge host when connected to GitHub Enterprise rather than `github.com`. */
+  readonly host?: string | undefined;
   readonly number: number;
   readonly title: string;
   readonly headBranch: string;
@@ -636,9 +638,11 @@ export function NewThreadProvider(props: {
   }, [openPage]);
   const startCodeThreadFromPullRequest = useCallback(
     (source: PullRequestCodeThreadSource) => {
+      const forgeHost = source.host?.trim();
+      const origin = forgeHost && forgeHost.length > 0 ? forgeHost : "github.com";
       const url =
         source.url ??
-        `https://github.com/${source.repositoryOwner}/${source.repositoryName}/pull/${source.number}`;
+        `https://${origin}/${source.repositoryOwner}/${source.repositoryName}/pull/${source.number}`;
       const lines = [
         `Work on pull request #${source.number}: ${source.title}`,
         url,

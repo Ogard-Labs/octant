@@ -50,12 +50,13 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
   // A waiting proposal holds the turn's tool call, so it is read often while
   // the phone is in front of someone.
   const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
-  const pending = resource.value?.[0];
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileMemoryProposal({ transport, proposalId, decision }),
   );
-  const showCard = pending !== undefined && answer.answeredId !== String(pending.proposalId);
-  if (!showCard) {
+  const pendingList = (resource.value ?? []).filter(
+    (item) => answer.answeredId !== String(item.proposalId),
+  );
+  if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
         message={answer.failure}
@@ -64,7 +65,6 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
       />
     );
   }
-  const { change } = pending;
   return (
     <>
       {answer.failure === undefined ? null : (
@@ -74,26 +74,34 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
           testID="mobile-memory-proposal-failed"
         />
       )}
-      <ProposalFrame
-        allowLabel={change.kind === "retract" ? "Retract" : "Save to memory"}
-        answer={answer}
-        denyLabel="Decline"
-        detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
-        onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
-        props={props}
-        stale={resource.error !== undefined}
-        summary={memorySummary(change)}
-        testID="mobile-memory-proposal"
-      >
-        {change.kind === "supersede" ? (
-          <ProposalText>Replaces: {change.previousContent}</ProposalText>
-        ) : null}
-        {change.kind === "retract" ? <ProposalText>Reason: {change.reason}</ProposalText> : null}
-        <ProposalText strong>{change.content}</ProposalText>
-        {pending.outsideContent === undefined ? null : (
-          <OutsideContentNote outsideContent={pending.outsideContent} />
-        )}
-      </ProposalFrame>
+      {pendingList.map((pending) => {
+        const { change } = pending;
+        return (
+          <ProposalFrame
+            key={String(pending.proposalId)}
+            allowLabel={change.kind === "retract" ? "Retract" : "Save to memory"}
+            answer={answer}
+            denyLabel="Decline"
+            detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
+            onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
+            props={props}
+            stale={resource.error !== undefined}
+            summary={memorySummary(change)}
+            testID="mobile-memory-proposal"
+          >
+            {change.kind === "supersede" ? (
+              <ProposalText>Replaces: {change.previousContent}</ProposalText>
+            ) : null}
+            {change.kind === "retract" ? (
+              <ProposalText>Reason: {change.reason}</ProposalText>
+            ) : null}
+            <ProposalText strong>{change.content}</ProposalText>
+            {pending.outsideContent === undefined ? null : (
+              <OutsideContentNote outsideContent={pending.outsideContent} />
+            )}
+          </ProposalFrame>
+        );
+      })}
     </>
   );
 }
@@ -110,12 +118,13 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
     [transport, threadId],
   );
   const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
-  const pending = resource.value?.[0];
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileRoutineProposal({ transport, proposalId, decision }),
   );
-  const showCard = pending !== undefined && answer.answeredId !== String(pending.proposalId);
-  if (!showCard) {
+  const pendingList = (resource.value ?? []).filter(
+    (item) => answer.answeredId !== String(item.proposalId),
+  );
+  if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
         message={answer.failure}
@@ -124,7 +133,6 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
       />
     );
   }
-  const words = routineWords(pending);
   return (
     <>
       {answer.failure === undefined ? null : (
@@ -134,20 +142,26 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
           testID="mobile-routine-proposal-failed"
         />
       )}
-      <ProposalFrame
-        allowLabel={words.allowLabel}
-        answer={answer}
-        denyLabel={words.denyLabel}
-        detail={words.detail}
-        onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
-        props={props}
-        stale={resource.error !== undefined}
-        summary={words.summary}
-        testID="mobile-routine-proposal"
-      >
-        <ProposalText strong>{pending.displayName}</ProposalText>
-        {words.body === undefined ? null : <ProposalText>{words.body}</ProposalText>}
-      </ProposalFrame>
+      {pendingList.map((pending) => {
+        const words = routineWords(pending);
+        return (
+          <ProposalFrame
+            key={String(pending.proposalId)}
+            allowLabel={words.allowLabel}
+            answer={answer}
+            denyLabel={words.denyLabel}
+            detail={words.detail}
+            onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
+            props={props}
+            stale={resource.error !== undefined}
+            summary={words.summary}
+            testID="mobile-routine-proposal"
+          >
+            <ProposalText strong>{pending.displayName}</ProposalText>
+            {words.body === undefined ? null : <ProposalText>{words.body}</ProposalText>}
+          </ProposalFrame>
+        );
+      })}
     </>
   );
 }
@@ -325,7 +339,9 @@ function routineWords(request: RoutineAgentRequest): {
 } {
   if ("kind" in request) {
     if (request.kind === "routine-finish-wait-proposal") {
-      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}`;
+      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}${
+        request.targetMemberId === undefined ? "" : " on another computer"
+      }`;
       const conditionText = request.condition === "done" ? "is marked done" : "finishes its turn";
       const effectText =
         request.action === "same-thread"
@@ -389,14 +405,24 @@ function routineWords(request: RoutineAgentRequest): {
         : inThisThread
           ? ", at this thread's level when it runs"
           : ", asking first";
+  const playbookClause =
+    request.playbookName === undefined
+      ? ""
+      : ` Each run first starts the playbook ${request.playbookName}.`;
+  const missedClause =
+    request.missedRunPolicy === "skip"
+      ? " Missed runs are skipped."
+      : request.missedRunPolicy === "run-once"
+        ? " Runs once if missed while asleep."
+        : "";
   return {
     summary: followUp ? "Schedule a follow-up here?" : "Create this automation?",
     body: request.taskPrompt,
     detail: followUp
-      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.`
+      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.${playbookClause}${missedClause}`
       : inThisThread
-        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.`
-        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.`,
+        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${playbookClause}${missedClause}`
+        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.${playbookClause}${missedClause}`,
     allowLabel: followUp ? "Schedule follow-up" : "Create automation",
     denyLabel: "Decline",
   };

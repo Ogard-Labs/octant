@@ -46,6 +46,8 @@ export interface MobileCodeProjectOption {
   readonly newThreadWorkspace?: CodeNewThreadWorkspace;
   /** The GitHub repository the Project is connected to, as `owner/repository`. */
   readonly connectedRepository?: string;
+  /** The forge host for `connectedRepository` when not `github.com`. */
+  readonly connectedRepositoryHost?: string;
 }
 
 /** Where a new Code thread starts when its Project never chose. */
@@ -144,6 +146,10 @@ export function listMobileCodeProjects(
         ? {}
         : {
             connectedRepository: `${project.connectedRepository.owner}/${project.connectedRepository.repository}`,
+            ...(project.connectedRepository.host === undefined ||
+            project.connectedRepository.host.trim().toLowerCase() === "github.com"
+              ? {}
+              : { connectedRepositoryHost: project.connectedRepository.host }),
           }),
     }));
 }

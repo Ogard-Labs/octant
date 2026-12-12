@@ -4,7 +4,7 @@ import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   listMobilePullRequests,
-  readMobileGithubLogin,
+  readMobileGithubLogins,
   type MobileInboxRow,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -99,7 +99,9 @@ export function PullRequestsScreen(props: {
   const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostPullRequestSnapshot>>(
     () => new Map(),
   );
-  const [viewerLogins, setViewerLogins] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [viewerLogins, setViewerLogins] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, string>>
+  >(() => new Map());
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PullRequestViewFilter>(DEFAULT_PULL_REQUEST_VIEW_FILTER);
@@ -138,7 +140,7 @@ export function PullRequestsScreen(props: {
         Promise.all(
           targets.map(
             async (transport) =>
-              [transport.hostId, await readMobileGithubLogin(transport)] as const,
+              [transport.hostId, await readMobileGithubLogins(transport)] as const,
           ),
         ),
       ]);
@@ -170,8 +172,8 @@ export function PullRequestsScreen(props: {
       );
       setViewerLogins((previous) => {
         const next = new Map(previous);
-        for (const [hostId, login] of logins) {
-          if (login !== undefined && login.length > 0) next.set(hostId, login);
+        for (const [hostId, hostLogins] of logins) {
+          if (hostLogins.size > 0) next.set(hostId, hostLogins);
         }
         return next;
       });
@@ -344,6 +346,7 @@ export function PullRequestsScreen(props: {
           repositoryName: pullRequest.row.repositoryName,
           number: pullRequest.row.number,
         },
+        ...(pullRequest.forgeHost === undefined ? {} : { forgeHost: pullRequest.forgeHost }),
         row: pullRequest.row,
         hostStale: pullRequest.stale === true,
         ...(initialTab === undefined ? {} : { initialTab }),

@@ -111,7 +111,6 @@ vi.mock("../surfaces/CredentialRequestCards", () => ({
 }));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: nothing }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: nothing }));
-vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: nothing }));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: nothing }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: nothing }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: nothing }));

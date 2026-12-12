@@ -172,12 +172,17 @@ export function useThreadAttachments(
     });
   };
 
+  const remove = useCallback((id: string) => {
+    dispatch({ type: "remove", id });
+  }, []);
+
   return {
     pending,
     attach,
     pasteImage,
     attachStaged,
     receiveStaged,
+    remove,
     sent: () => dispatch({ type: "sent" }),
   };
 }

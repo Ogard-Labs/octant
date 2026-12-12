@@ -9,6 +9,7 @@ import {
 import {
   decodeCodeTerminalId,
   decodeProjectId,
+  decodeWorkThreadId,
   type CodeTerminalId,
   type ProjectBrowserView,
   type ProjectTerminalView,
@@ -39,6 +40,8 @@ export interface ProjectTerminalSheetProps {
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
+  /** Set when opened from a Work thread so the host binds the thread's folder and posture. */
+  readonly workThreadId?: string | undefined;
   readonly pollIntervalMs?: number;
 }
 
@@ -89,7 +92,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   // until that output is drawn; sent, they would be typed into the shell.
   const drawingRecentOutput = useRef(false);
   const [choice, setChoice] = useState<ShellChoice>();
-  const { transport, projectId, visible } = props;
+  const { transport, projectId, visible, workThreadId } = props;
 
   // Each time the sheet opens it asks which of the Project's shells are
   // running. With none to pick up (or no answer) it opens a new one at once.
@@ -180,6 +183,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
                 terminalId,
                 columns: startSize.columns,
                 rows: startSize.rows,
+                ...(workThreadId === undefined
+                  ? {}
+                  : { workThreadId: decodeWorkThreadId(workThreadId) }),
               },
         );
         if (startedFor !== generation.current) {
@@ -220,7 +226,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       opening.close();
       setState({ kind: "idle" });
     };
-  }, [visible, transport, projectId, choice]);
+  }, [visible, transport, projectId, workThreadId, choice]);
 
   const openTerminal = state.kind === "open" ? state.terminalId : undefined;
   const shellSender = state.kind === "open" ? state.sender : undefined;

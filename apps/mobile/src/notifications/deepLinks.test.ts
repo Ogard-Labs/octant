@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMobileMovesDeepLink,
   buildMobileThreadDeepLink,
   MOBILE_SHARE_DEEP_LINK,
-  parseMobileMovesDeepLink,
   parseMobileNewDevicesDeepLink,
   parseMobileQuickActionDeepLink,
   parseMobileShareDeepLink,
@@ -26,25 +24,12 @@ describe("mobile deep links", () => {
     expect(parseMobileThreadDeepLink("octant://hosts/only")).toBeUndefined();
   });
 
-  it("round-trips the link a held-move notification opens, and keeps it apart from thread links", () => {
-    const hostId = "11111111-1111-4111-8111-111111111111";
-    expect(parseMobileMovesDeepLink(buildMobileMovesDeepLink(hostId))).toEqual({ hostId });
-    expect(parseMobileMovesDeepLink(`octant:///hosts/${hostId}/moves`)).toEqual({ hostId });
-    expect(parseMobileThreadDeepLink(buildMobileMovesDeepLink(hostId))).toBeUndefined();
-    expect(parseMobileMovesDeepLink(`octant://hosts/${hostId}/moves/extra`)).toBeUndefined();
-    expect(parseMobileMovesDeepLink(`https://hosts/${hostId}/moves`)).toBeUndefined();
-    expect(
-      parseMobileMovesDeepLink(`octant://hosts/${hostId}/threads/chat/thread-1`),
-    ).toBeUndefined();
-  });
-
-  it("reads the link a new-device notification opens, and keeps it apart from thread and move links", () => {
+  it("reads the link a new-device notification opens, and keeps it apart from thread links", () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
     expect(parseMobileNewDevicesDeepLink(`octant://hosts/${hostId}/new-devices`)).toEqual({
       hostId,
     });
     expect(parseMobileThreadDeepLink(`octant://hosts/${hostId}/new-devices`)).toBeUndefined();
-    expect(parseMobileMovesDeepLink(`octant://hosts/${hostId}/new-devices`)).toBeUndefined();
     expect(
       parseMobileNewDevicesDeepLink(`octant://hosts/${hostId}/new-devices/extra`),
     ).toBeUndefined();

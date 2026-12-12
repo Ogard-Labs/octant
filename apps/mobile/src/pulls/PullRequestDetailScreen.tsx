@@ -1929,6 +1929,9 @@ export function PullRequestDetailScreen(props: {
                       projectId: switchTarget.projectId,
                       repositoryOwner: switchTarget.repositoryOwner,
                       repositoryName: switchTarget.repositoryName,
+                      ...(props.pullRequest.forgeHost === undefined
+                        ? {}
+                        : { host: props.pullRequest.forgeHost }),
                       number: switchTarget.number,
                       title,
                       headBranch,

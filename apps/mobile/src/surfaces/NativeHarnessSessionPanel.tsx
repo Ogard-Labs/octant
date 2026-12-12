@@ -31,6 +31,7 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { AskSlot } from "./AskSlot";
 import {
   QuestionnaireCard,
   questionCardAnswerText,
@@ -210,7 +211,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
   const lastRoute = sessionView?.routes.at(-1);
   const lastIntervention = sessionView?.interventions.at(-1);
 
-  return (
+  const card = (
     <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-native-harness">
       {sessionView === undefined ? (
         <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
@@ -241,6 +242,9 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
                         : "pause-native-harness-session",
                       sessionId: String(sessionView.session.id),
                       expectedVersion: sessionView.session.version,
+                      ...(sessionView.session.status === "recovery-required"
+                        ? { continueInterrupted: true }
+                        : {}),
                     });
                     return result.ok ? undefined : (result.message ?? "The host refused that.");
                   });
@@ -540,6 +544,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
       )}
     </View>
   );
+  return approvals.length > 0 || questions.length > 0 ? <AskSlot>{card}</AskSlot> : card;
 }
 
 const styles = StyleSheet.create({

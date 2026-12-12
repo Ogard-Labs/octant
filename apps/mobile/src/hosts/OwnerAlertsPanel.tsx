@@ -19,7 +19,12 @@ import { fonts, useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { GuestHubStore } from "./hubGuestFlow";
 import { OwnerDevicesPanel } from "./OwnerDevicesPanel";
-import { ownerComputersOf, ownerSpokesAmong, type OwnerComputer } from "./ownerFlow";
+import {
+  ownerAlertComputersAmong,
+  ownerComputersOf,
+  ownerSpokesAmong,
+  type OwnerComputer,
+} from "./ownerFlow";
 import type { PhoneUnlockKey } from "./ownerUnlockKey";
 
 export interface OwnerAlertsPanelProps {
@@ -51,6 +56,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
   const [computers, setComputers] = useState<ReadonlyArray<OwnerComputer>>([]);
   const [selfMemberId, setSelfMemberId] = useState<string>();
   const [spokes, setSpokes] = useState<ReadonlyArray<OwnerSpoke>>([]);
+  const [alertComputers, setAlertComputers] = useState<ReadonlyArray<OwnerSpoke>>([]);
   const [reading, setReading] = useState<OwnerAlertReading>();
   const [notice, setNotice] = useState<OwnerActionNotice>();
   const [busy, setBusy] = useState(false);
@@ -71,11 +77,13 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
               unlockKey: props.unlockKey,
             });
       const owned = ownerSpokesAmong(reached);
-      const nextReading = owned.length === 0 ? undefined : await readOwnerAlerts(owned);
+      const alerted = ownerAlertComputersAmong(reached);
+      const nextReading = alerted.length === 0 ? undefined : await readOwnerAlerts(alerted);
       if (operation !== generation.current) return;
       setComputers(reached);
       setSelfMemberId(state?.record.selfMemberId);
       setSpokes(owned);
+      setAlertComputers(alerted);
       setReading(nextReading);
     } catch {
       if (operation !== generation.current) return;
@@ -93,7 +101,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
   }, [load, props.refreshKey]);
 
   const act = async (row: OwnerAlertRow, action: OwnerAlertAction) => {
-    const spoke = spokes.find((entry) => entry.memberId === row.spoke.memberId);
+    const spoke = alertComputers.find((entry) => entry.memberId === row.spoke.memberId);
     if (spoke === undefined) return;
     setBusy(true);
     setNotice(undefined);
@@ -156,7 +164,9 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       />
       <OwnerPosturePanel spokes={spokes} />
       <OwnerApprovalPanel spokes={spokes} />
-      {spokes.length > 0 ? (
+      {spokes.length > 0 ||
+      (reading?.rows.length ?? 0) > 0 ||
+      (reading?.unanswered.length ?? 0) > 0 ? (
         <>
           <Text style={styles.title}>Owner alerts</Text>
           <Text style={styles.help}>

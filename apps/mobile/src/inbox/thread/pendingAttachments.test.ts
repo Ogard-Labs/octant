@@ -15,6 +15,13 @@ describe("pending attachments", () => {
   it("drops attachments when another thread is opened", () => {
     expect(pendingAttachmentsReducer([photo], { type: "thread-changed" })).toEqual([]);
   });
+
+  it("removes one staged attachment without dropping the others", () => {
+    const doc = { id: "att-2", displayName: "spec.pdf" };
+    expect(pendingAttachmentsReducer([photo, doc], { type: "remove", id: photo.id })).toEqual([
+      doc,
+    ]);
+  });
 });
 
 describe("model option for a thread", () => {

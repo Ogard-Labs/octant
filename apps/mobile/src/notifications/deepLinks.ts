@@ -5,9 +5,8 @@ export interface MobileDeepLinkTarget {
 }
 
 /**
- * A computer whose held moves, or new devices, a tapped notification asks the
- * phone to show. Both open the Computers screen, whose lists read each
- * computer themselves.
+ * A computer whose new devices a tapped notification asks the phone to show.
+ * Opens the Computers screen, whose list reads each computer itself.
  */
 export interface MobileComputersDeepLinkTarget {
   readonly hostId: string;
@@ -64,20 +63,6 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
 }
 
 /**
- * Parse `octant://hosts/{hostId}/moves`, the link a notification that a move
- * waits for this phone opens. It names no thread: the Computers screen's
- * Moves waiting for you list reads what waits from each computer itself.
- */
-export function parseMobileMovesDeepLink(url: string): MobileComputersDeepLinkTarget | undefined {
-  const pathSegments = octantLinkSegments(url);
-  if (pathSegments === undefined || pathSegments.length !== 3) return undefined;
-  const [hosts, hostId, moves] = pathSegments;
-  if (hosts !== "hosts" || moves !== "moves") return undefined;
-  if (hostId === undefined || hostId.length === 0) return undefined;
-  return { hostId };
-}
-
-/**
  * Parse `octant://hosts/{hostId}/new-devices`, the link a notification that a
  * new device joined or paired opens. It names no device: the Computers screen's
  * New devices list reads each computer's alerts itself.
@@ -91,10 +76,6 @@ export function parseMobileNewDevicesDeepLink(
   if (hosts !== "hosts" || newDevices !== "new-devices") return undefined;
   if (hostId === undefined || hostId.length === 0) return undefined;
   return { hostId };
-}
-
-export function buildMobileMovesDeepLink(hostId: string): string {
-  return `octant://hosts/${hostId}/moves`;
 }
 
 export function buildMobileThreadDeepLink(target: MobileDeepLinkTarget): string {
