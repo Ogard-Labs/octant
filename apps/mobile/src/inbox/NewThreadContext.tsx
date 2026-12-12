@@ -1133,18 +1133,17 @@ export function NewThreadProvider(props: {
           }
         } else if (next.repo !== undefined && next.mode === "code") {
           const targetIdentity = normalizedRepositoryIdentity(next.repo);
-          const targetRaw = next.repo.trim().toLowerCase();
-          const matched = codeProjects.find((project) => {
-            if (project.connectedRepository !== undefined && targetIdentity !== undefined) {
-              return (
-                normalizedRepositoryIdentity(
-                  project.connectedRepository,
-                  project.connectedRepositoryHost,
-                ) === targetIdentity
-              );
-            }
-            return project.name.trim().toLowerCase() === targetRaw;
-          });
+          const matched =
+            targetIdentity === undefined
+              ? undefined
+              : codeProjects.find(
+                  (project) =>
+                    project.connectedRepository !== undefined &&
+                    normalizedRepositoryIdentity(
+                      project.connectedRepository,
+                      project.connectedRepositoryHost,
+                    ) === targetIdentity,
+                );
           if (matched !== undefined) {
             setCodeProjectId(matched.projectId);
           } else if (codeProjects.length > 0) {

@@ -34,6 +34,14 @@ const {
       connectedRepository: "ogard-labs/alpha",
     },
     {
+      projectId: "20000000-0000-4000-8000-000000000024",
+      name: "ogard-labs/beta",
+    },
+    {
+      projectId: "20000000-0000-4000-8000-000000000025",
+      name: "ogard-labs/unconnected",
+    },
+    {
       projectId: "20000000-0000-4000-8000-000000000022",
       name: "Beta",
       connectedRepository: "ogard-labs/beta",
@@ -957,7 +965,8 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.selectedProjectId).toBe(projectEnterpriseId);
     expect(page?.draftNotice).toBeUndefined();
 
-    // Unqualified owner/name defaults to github.com and selects Beta rather than the enterprise clone.
+    // Unqualified owner/name defaults to github.com and selects the connected Beta Project,
+    // never an earlier unconnected Project whose display name happens to match.
     await act(async () => {
       triggerLink?.({
         mode: "code",
@@ -967,6 +976,18 @@ describe("prompt links in NewThreadContext", () => {
       });
     });
     expect(page?.selectedProjectId).toBe(projectBId);
+
+    // An unconnected Project whose display name equals the hint must not match or hide the warning.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Inspect enterprise build",
+        removedHiddenChars: 0,
+        repo: "ogard-labs/unconnected",
+      });
+    });
+    expect(page?.selectedProjectId).toBe(projectBId);
+    expect(page?.draftNotice).toContain("no Code Project connected to that repository");
 
     // Explicit github.com host matches the default-host Project too.
     await act(async () => {
