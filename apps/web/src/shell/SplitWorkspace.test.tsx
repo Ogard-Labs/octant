@@ -1701,6 +1701,47 @@ describe("a thread header that runs out of room", () => {
     resize();
     expect(header.dataset["nameFolded"]).toBe("true");
   });
+
+  it("counts the hidden breadcrumb slash and its gap before unfolding the Project's name", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.matches(".workspace-pane__context-name")
+          ? 40
+          : this.matches(".workspace-pane__crumb")
+            ? 6
+            : 0;
+        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+      },
+    );
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={secondPaneId}
+        contextLabel="Octant"
+        layout={restingSplit(codeThreadTab())}
+        mode="code"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const header = document.querySelector<HTMLElement>(
+      '[data-workspace-pane-id="' + String(secondPaneId) + '"] .workspace-pane__header',
+    )!;
+    truncated = true;
+    resize();
+    expect(header.dataset["nameFolded"]).toBe("true");
+
+    // Spare room covers name (40) + mark gap (8) + return margin (8) = 56,
+    // plus part of the slash, but not the full slash (6) + grip gap (8) = 70.
+    // Staying folded prevents oscillating between folded and squeezed frames.
+    truncated = false;
+    free = 62;
+    resize();
+    expect(header.dataset["nameFolded"]).toBe("true");
+
+    free = 70;
+    resize();
+    expect(header.dataset["nameFolded"]).toBeUndefined();
+  });
 });
 
 function DragWorkspace(props: {
