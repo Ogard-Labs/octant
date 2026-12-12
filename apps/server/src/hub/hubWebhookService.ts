@@ -36,14 +36,16 @@ import {
 import { Schema } from "effect";
 import {
   decideWebhookDelivery,
-  readWebhookHeaders,
+  hubHybridSealingKeyPayload,
   hubSealingKeyPayload,
+  readWebhookHeaders,
   replacedWebhookSecretVerifies,
 } from "@octant/domain";
 import type { HubHostIdentity } from "./hubService";
 import type { HubStatePort, HubWebhookQueued } from "./hubStateStore";
 import type { PublicAnswer, PublicRequest } from "./publicEntrance";
 import {
+  makeHybridSealingKeyPair,
   makeSealingKeyPair,
   openPreviousWebhookSecret,
   openWebhookSecret,
@@ -113,24 +115,56 @@ export class HubWebhookService {
     this.#options = options;
   }
 
-  /** This hub's sealing key, made on first use and kept in the state file, signed with its identity key. */
-  sealingKey(): HubSealingKey {
+  /**
+   * This hub's sealing keys, made on first use and kept in the state file,
+   * signed with its identity key. Keeps the legacy P-256 key so existing v1
+   * seals still open alongside the v2 hybrid X-Wing key. Callers serving
+   * older spokes that enforce a strict four-field schema pass
+   * `includeHybrid: false` to omit `hybrid`.
+   */
+  sealingKey(options?: { readonly includeHybrid?: boolean }): HubSealingKey {
     const state = this.#options.state.load();
     const held = state.webhookHub;
     const key = held?.sealingKey ?? makeSealingKeyPair();
+    const hybridKey = held?.hybridSealingKey ?? makeHybridSealingKeyPair();
     if (held === undefined) {
       this.#options.state.save({
         ...state,
-        webhookHub: { sealingKey: key, endpoints: [], queue: [], counts: emptyCounts() },
+        webhookHub: {
+          sealingKey: key,
+          hybridSealingKey: hybridKey,
+          endpoints: [],
+          queue: [],
+          counts: emptyCounts(),
+        },
+      });
+    } else if (held.hybridSealingKey === undefined) {
+      this.#options.state.save({
+        ...state,
+        webhookHub: {
+          ...held,
+          hybridSealingKey: hybridKey,
+        },
       });
     }
     const memberId = this.#options.hubMemberId();
     const identity = this.#options.identity();
-    return {
+    const base = {
       memberId: decodeMemberId(memberId),
       sealingPublicKey: key.publicKey,
       signerPublicKey: identity.signing.hostPublicKey,
       signature: identity.signing.signHostPayload(hubSealingKeyPayload(memberId, key.publicKey)),
+    };
+    if (options?.includeHybrid === false) return base;
+    return {
+      ...base,
+      hybrid: {
+        algorithm: hybridKey.algorithm,
+        publicKey: hybridKey.publicKey,
+        signature: identity.signing.signHostPayload(
+          hubHybridSealingKeyPayload(memberId, hybridKey.algorithm, hybridKey.publicKey),
+        ),
+      },
     };
   }
 
@@ -201,7 +235,16 @@ export class HubWebhookService {
     );
     if (endpoint === undefined) return { status: "unknown-endpoint" };
     const receivedAt = queued.envelope.receivedAt;
-    const secrets = this.#secretsFor(endpoint, hub.sealingKey.privateKey, receivedAt);
+    const secrets = this.#secretsFor(
+      endpoint,
+      {
+        privateKey: hub.sealingKey.privateKey,
+        ...(hub.hybridSealingKey === undefined
+          ? {}
+          : { hybridPrivateKey: hub.hybridSealingKey.privateKey }),
+      },
+      receivedAt,
+    );
     if (secrets.length === 0) return { status: "unknown-endpoint" };
     const body = Buffer.from(queued.envelope.body, "base64");
     const reading = readEnvelopeHeaders(endpoint, queued.envelope);
@@ -372,7 +415,16 @@ export class HubWebhookService {
       this.#count("refused");
       return answer(401, { error: reading.kind });
     }
-    const secrets = this.#secretsFor(endpoint, hub.sealingKey.privateKey, now);
+    const secrets = this.#secretsFor(
+      endpoint,
+      {
+        privateKey: hub.sealingKey.privateKey,
+        ...(hub.hybridSealingKey === undefined
+          ? {}
+          : { hybridPrivateKey: hub.hybridSealingKey.privateKey }),
+      },
+      now,
+    );
     if (secrets.length === 0) return NOT_FOUND;
     const verified = verifiedWebhookDeliveryByAny({
       scheme: endpoint.scheme,
@@ -502,24 +554,29 @@ export class HubWebhookService {
    */
   #secretsFor(
     endpoint: HubWebhookEndpoint,
-    privateKey: string,
+    keys: { readonly privateKey: string; readonly hybridPrivateKey?: string },
     receivedAtMs: number,
   ): ReadonlyArray<string> {
+    const recipientMemberId = this.#options.hubMemberId();
     const [current, ...replaced] = endpoint.sealedSecrets.filter(
-      (entry) => String(entry.recipientMemberId) === this.#options.hubMemberId(),
+      (entry) => String(entry.recipientMemberId) === recipientMemberId,
     );
     const endpointId = String(endpoint.endpointId);
+    const openKeys = {
+      endpointId,
+      recipientMemberId,
+      privateKey: keys.privateKey,
+      ...(keys.hybridPrivateKey === undefined ? {} : { hybridPrivateKey: keys.hybridPrivateKey }),
+    };
     const secret =
-      current === undefined
-        ? undefined
-        : openWebhookSecret({ sealed: current, endpointId, privateKey });
+      current === undefined ? undefined : openWebhookSecret({ sealed: current, ...openKeys });
     if (secret === undefined) return [];
     if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) return [secret];
     const now = this.#options.now();
     return [
       secret,
       ...replaced.flatMap((sealed) => {
-        const previous = openPreviousWebhookSecret({ sealed, endpointId, privateKey });
+        const previous = openPreviousWebhookSecret({ sealed, ...openKeys });
         return previous !== undefined &&
           replacedWebhookSecretVerifies({ until: previous.until, receivedAtMs, nowMs: now })
           ? [previous.secret]

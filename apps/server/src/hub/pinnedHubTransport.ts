@@ -9,6 +9,7 @@ import { request as httpRequest } from "node:http";
 import { lookup } from "node:dns/promises";
 import { connect as connectTcp, isIP, type Socket } from "node:net";
 import { connect as connectTls, type TLSSocket } from "node:tls";
+import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { classifyRemoteListenerAddress } from "@octant/domain";
 import { digestFromListenerPin } from "./hubCrypto";
 
@@ -152,6 +153,7 @@ export async function openPinnedSocket(
     // The pin judges the certificate, not a name or a chain.
     rejectUnauthorized: false,
     minVersion: "TLSv1.3",
+    ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
     // No server name: a listener that also holds a certificate for its
     // tailnet name serves that one to a client naming it, and the pin
     // is the key of the listener's own certificate.

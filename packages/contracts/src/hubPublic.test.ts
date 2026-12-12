@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
   PUBLIC_FORWARD_MAX_BODY_BYTES,
   PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
   PUBLIC_FORWARD_MAX_PATH_CHARS,
   PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
   WEBHOOK_QUERY_MAX_CHARS,
   type PublicForwardEnvelope,
   decodeHubRelayDevicesReceipt,
+  decodeHubSealingKey,
+  decodeHubWebhookEndpointsUpdate,
   decodeRelayAddress,
   decodeWebhookDeliveryEnvelope,
   webhookNameMarksCredential,
@@ -110,5 +114,88 @@ describe("a webhook delivery on its way to the spoke", () => {
       Array.from({ length: 65 }, (_, index) => [`x-extra-${index}`, "1"]),
     );
     expect(() => decodeWebhookDeliveryEnvelope({ ...envelope, headers: many })).toThrow();
+  });
+});
+
+describe("hub sealing keys and hybrid sealed webhook secrets", () => {
+  const validHybridKey = {
+    algorithm: "xwing" as const,
+    publicKey: "A".repeat(1622),
+    signature: "B".repeat(86),
+  };
+
+  it("decodes a hub sealing key with or without a hybrid X-Wing key, and fits within 4 KiB", () => {
+    const legacy = {
+      memberId: HUB,
+      sealingPublicKey: "C".repeat(87),
+      signerPublicKey: "D".repeat(122),
+      signature: "E".repeat(86),
+    };
+    expect(decodeHubSealingKey(legacy).hybrid).toBeUndefined();
+    const dual = decodeHubSealingKey({ ...legacy, hybrid: validHybridKey });
+    expect(dual.hybrid?.algorithm).toBe("xwing");
+    expect(Buffer.byteLength(JSON.stringify(dual))).toBeLessThanOrEqual(4_096);
+    expect(() =>
+      decodeHubSealingKey({
+        ...legacy,
+        hybrid: { ...validHybridKey, publicKey: "A".repeat(1621) },
+      }),
+    ).toThrow();
+  });
+
+  it("decodes v2 hybrid and legacy v1 sealed secrets, rejects malformed copies, and fits 64 endpoints with 16 v2 seals inside the route cap", () => {
+    const v2 = {
+      v: 2 as const,
+      algorithm: "xwing" as const,
+      recipientMemberId: HUB,
+      encapsulatedKey: "F".repeat(1494),
+      nonce: "G".repeat(16),
+      ciphertext: "H".repeat(384),
+    };
+    const v1 = {
+      recipientMemberId: HUB,
+      ephemeralPublicKey: "I".repeat(87),
+      nonce: "G".repeat(16),
+      ciphertext: "H".repeat(384),
+    };
+    const update = {
+      endpoints: Array.from({ length: HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE }, (_, index) => ({
+        endpointId: String(index).padStart(22, "e"),
+        spokeMemberId: HUB,
+        scheme: "hmac-sha256" as const,
+        signature: { header: "x-signature", encoding: "hex" as const, prefix: "sha256=" },
+        sealedSecrets: Array.from({ length: 16 }, () => v2),
+      })),
+    };
+    expect(decodeHubWebhookEndpointsUpdate(update).endpoints).toHaveLength(
+      HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
+    );
+    expect(Buffer.byteLength(JSON.stringify(update))).toBeLessThanOrEqual(
+      WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
+    );
+    expect(
+      decodeHubWebhookEndpointsUpdate({
+        endpoints: [
+          {
+            endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+            spokeMemberId: HUB,
+            scheme: "github",
+            sealedSecrets: [v1, v2],
+          },
+        ],
+      }).endpoints[0]?.sealedSecrets,
+    ).toHaveLength(2);
+    expect(() =>
+      decodeHubWebhookEndpointsUpdate({
+        endpoints: [
+          {
+            endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+            spokeMemberId: HUB,
+            scheme: "github",
+            sealedSecrets: [{ ...v2, encapsulatedKey: "F".repeat(1493) }],
+          },
+        ],
+      }),
+    ).toThrow();
   });
 });

@@ -497,6 +497,13 @@ export type HubWebhookQueued = typeof HubWebhookQueued.Type;
  */
 export const HubWebhookHubState = Schema.Struct({
   sealingKey: Schema.Struct({ publicKey: Schema.String, privateKey: Schema.String }),
+  hybridSealingKey: Schema.optionalKey(
+    Schema.Struct({
+      algorithm: Schema.Literal("xwing"),
+      publicKey: Schema.String,
+      privateKey: Schema.String,
+    }),
+  ),
   endpoints: Schema.Array(HubWebhookEndpoint).pipe(Schema.check(Schema.isMaxLength(4_096))),
   queue: Schema.Array(HubWebhookQueued),
   counts: Schema.Struct({

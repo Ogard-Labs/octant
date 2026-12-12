@@ -106,6 +106,7 @@ export * from "./webSearch";
 export * from "./hostDataMap";
 export * from "./hostExport";
 export * from "./remoteAccess";
+export * from "./tls";
 export * from "./hubAndSpokes";
 export * from "./agentAccess";
 export { MovedThreadReference, decodeMovedThreadReference } from "./threadMoveRequests";

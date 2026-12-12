@@ -210,9 +210,18 @@ export function decideWebhookDelivery(input: {
   return { status: "accept", claimKeys: input.dedupeKeys };
 }
 
-/** The text a hub signs for its sealing key. */
+/** The text a hub signs for its v1 P-256 sealing key. */
 export function hubSealingKeyPayload(memberId: string, sealingPublicKey: string): string {
   return `octant/sealing-key/v1|${memberId}|${sealingPublicKey}`;
+}
+
+/** The text a hub signs for its v2 hybrid sealing key. */
+export function hubHybridSealingKeyPayload(
+  memberId: string,
+  algorithm: "xwing",
+  sealingPublicKey: string,
+): string {
+  return `octant/sealing-key/v2|${memberId}|${algorithm}|${sealingPublicKey}`;
 }
 
 /** The text a viewer's key signs for one request. */

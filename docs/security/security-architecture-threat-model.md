@@ -303,6 +303,29 @@ approved tools with the arguments the model gives it, and a network server can s
 arguments out. A publisher who signs removes this case: a signed package's update is accepted only
 under the pinned key.
 
+### AC8 — Harvest-now-decrypt-later capture of TLS traffic or sealed secrets
+
+A passive observer on a LAN, a tailnet path, a public entrance front, or a compromised hub state
+backup records encrypted Octant traffic or persisted sealed webhook secrets today in order to
+decrypt them later with a cryptanalytically relevant quantum computer. Classical ECDH key exchange
+alone (`X25519` or `P-256`) would be retroactively broken once quantum discrete-log attacks become
+practical.
+
+| Layer                  | Control                                                                                                                                                                                                                                                                                                                                                                               | Module                                                                                                                                                                                                                   | State        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Octant TLS servers     | Offer hybrid `X25519MLKEM768` first with classical `X25519` and `P-256` fallback via the single shared `OCTANT_TLS_KEY_EXCHANGE_GROUPS` constant (maintainer decision, 2026-12-12)                                                                                                                                                                                                    | `packages/contracts/src/tls.ts`, `apps/server/src/bunServe.ts`, `apps/server/src/nodeServe.ts`, `apps/server/src/relayedConnection.ts`, `apps/server/src/hub/publicEntrance.ts`                                          | Exists today |
+| Octant TLS clients     | Offer the same `OCTANT_TLS_KEY_EXCHANGE_GROUPS` list on every Octant-to-Octant and local dev-server TLS hop while preserving SPKI pins and the TLS 1.3 minimum                                                                                                                                                                                                                        | `packages/client-runtime/src/remoteListenerTlsNode.ts`, `apps/server/src/hub/pinnedHubTransport.ts`, `apps/server/src/remote/remoteServerProxyRelay.ts`                                                                  | Exists today |
+| Sealed webhook secrets | Spokes seal webhook secrets to the hub and standbys with hybrid X-Wing (`ml_kem768_x25519` from `@noble/post-quantum` + HKDF-SHA256 + AES-256-GCM, v2) whenever the recipient publishes a roster-verified hybrid sealing key, falling back to legacy v1 P-256 only for unupgraded recipients and automatically re-sealing once a hybrid key appears (maintainer decision, 2026-12-12) | `packages/contracts/src/hubPublic.ts`, `packages/domain/src/hubPublicPolicy.ts`, `apps/server/src/hub/publicEntranceCrypto.ts`, `apps/server/src/hub/hubWebhookService.ts`, `apps/server/src/hub/spokeWebhookService.ts` | Exists today |
+
+Rationale and boundaries: offering `X25519MLKEM768` first with classical fallback and sealing
+webhook secrets with hybrid X-Wing protects confidentiality of captured sessions and stored sealed
+secrets between modern peers without locking out classical-only peers, older OS stacks, or hubs
+mid-upgrade. Authentication signatures (P-256 ECDSA, Ed25519, release signing), certificate
+pins, TLS 1.3 minimum enforcement, artifact replica sync files, Tailscale/Funnel/`cloudflared`
+tunnels, and outbound TLS to third-party services remain unchanged because harvest-now-decrypt-later
+targets passive confidentiality rather than live signature forgery and third-party/tunnel hops are
+governed by external stacks.
+
 ## Server-Side Tool-Call Policy Engine
 
 ### What exists today

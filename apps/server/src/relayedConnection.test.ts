@@ -295,4 +295,53 @@ describe("WebSocket upgrades inside a relayed connection", () => {
     serverRaw.destroy();
     server.close();
   });
+
+  it.each(["X25519MLKEM768", "X25519"] as const)(
+    "completes a relayed TLS 1.3 handshake for a client offering only %s",
+    async (curve) => {
+      const [clientRaw, serverRaw] = duplexPair();
+      const server = serveRelayedConnection({
+        socket: serverRaw,
+        tls: { cert: PRIVATE_LISTENER_TEST_CERT, key: PRIVATE_LISTENER_TEST_KEY },
+        origin: "https://100.101.102.103:8443",
+        fetch: async () => new Response("ok", { status: 200 }),
+        facts: {
+          listenerTrust: "remote",
+          sourceClass: "tailscale",
+          sourceKey: "test-relay-source",
+          relayed: true,
+        },
+        maxBodyBytes: 64 * 1024,
+      });
+      const tlsSocket = connectTls({
+        socket: clientRaw,
+        ca: PRIVATE_LISTENER_TEST_CERT,
+        checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+        minVersion: "TLSv1.3",
+        ecdhCurve: curve,
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          tlsSocket.once("secureConnect", () => resolve());
+          tlsSocket.once("error", reject);
+        });
+        const ephemeral = tlsSocket.getEphemeralKeyInfo();
+        expect(ephemeral !== null && "name" in ephemeral ? ephemeral.name : undefined).toBe(curve);
+        const responseText = new Promise<string>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          tlsSocket.on("data", (chunk: Buffer) => chunks.push(chunk));
+          tlsSocket.once("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+          tlsSocket.once("error", reject);
+        });
+        tlsSocket.write(
+          "GET /api/remote/devices HTTP/1.1\r\nHost: 100.101.102.103:8443\r\nConnection: close\r\n\r\n",
+        );
+        expect(await responseText).toContain("HTTP/1.1 200 OK");
+      } finally {
+        tlsSocket.destroy();
+        serverRaw.destroy();
+        server.close();
+      }
+    },
+  );
 });

@@ -12,7 +12,12 @@ import {
   type WebhookEndpointId,
   WEBHOOK_HOLD_MS,
 } from "@octant/contracts";
-import { hubSealingKeyPayload, readWebhookRoutineRules, type WebhookRequest } from "@octant/domain";
+import {
+  hubHybridSealingKeyPayload,
+  hubSealingKeyPayload,
+  readWebhookRoutineRules,
+  type WebhookRequest,
+} from "@octant/domain";
 import {
   existsSync,
   mkdirSync,
@@ -32,7 +37,7 @@ import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./
 import { publicKeyFingerprint } from "./hubCrypto";
 import { HubWebhookService, type HubWebhookServiceOptions } from "./hubWebhookService";
 import type { PublicRequest } from "./publicEntrance";
-import { makeSealingKeyPair } from "./publicEntranceCrypto";
+import { makeHybridSealingKeyPair, makeSealingKeyPair } from "./publicEntranceCrypto";
 import {
   SpokeWebhookService,
   STRIPE_SECRET_BODY_MAX,
@@ -50,7 +55,7 @@ const SIGNER = (() => {
   const spki = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
   return {
     publicKey: spki,
-    sealingKey: (sealingPublicKey: string): HubSealingKey => ({
+    sealingKey: (sealingPublicKey: string, hybridPublicKey?: string): HubSealingKey => ({
       memberId: HUB_ID as HubMemberId,
       sealingPublicKey,
       signerPublicKey: spki,
@@ -58,6 +63,22 @@ const SIGNER = (() => {
         key: privateKey,
         dsaEncoding: "ieee-p1363",
       }).toString("base64url"),
+      ...(hybridPublicKey === undefined
+        ? {}
+        : {
+            hybrid: {
+              algorithm: "xwing" as const,
+              publicKey: hybridPublicKey,
+              signature: sign(
+                "sha256",
+                Buffer.from(hubHybridSealingKeyPayload(HUB_ID, "xwing", hybridPublicKey)),
+                {
+                  key: privateKey,
+                  dsaEncoding: "ieee-p1363",
+                },
+              ).toString("base64url"),
+            },
+          }),
     }),
   };
 })();
@@ -1188,8 +1209,9 @@ describe("webhook deliveries on the spoke", () => {
 });
 
 describe("the spoke's endpoint list on the private link", () => {
-  it("fits the route's request limit with every endpoint and replaced secret at its largest", async () => {
+  it("fits the route's request limit with every endpoint and replaced secret at its largest under hybrid X-Wing sealing", async () => {
     const key = makeSealingKeyPair();
+    const hybridKey = makeHybridSealingKeyPair();
     const sent: HubWebhookEndpointsUpdate[] = [];
     const state = memoryState();
     const longest = (index: number) =>
@@ -1220,7 +1242,7 @@ describe("the spoke's endpoint list on the private link", () => {
       bodies: bodyFiles(),
       hub: {
         targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
-        sealingKey: async () => SIGNER.sealingKey(key.publicKey),
+        sealingKey: async () => SIGNER.sealingKey(key.publicKey, hybridKey.publicKey),
         sendEndpoints: async (_memberId, update) => {
           sent.push(update);
           return true;
@@ -1242,9 +1264,227 @@ describe("the spoke's endpoint list on the private link", () => {
     if (decision.kind !== "allow") throw new Error(decision.kind);
     const update = decodeHubWebhookEndpointsUpdate(sent[0]);
     expect(update.endpoints[0]?.sealedSecrets).toHaveLength(SPOKE_REPLACED_SECRETS_MAX + 1);
+    const firstSeal = update.endpoints[0]?.sealedSecrets[0];
+    expect(firstSeal !== undefined && "v" in firstSeal && firstSeal.v === 2).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(update))).toBeLessThanOrEqual(
       decision.route?.maxBodyBytes ?? 0,
     );
+  });
+
+  it("seals v2 hybrid to a recipient with a verified hybrid key, falls back to v1 P-256 without one, and refuses an unlisted or tampered hybrid key", async () => {
+    const hubLegacy = makeSealingKeyPair();
+    const hubHybrid = makeHybridSealingKeyPair();
+    const standbyLegacy = makeSealingKeyPair();
+    const standbyIdentity = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const standbySpki = standbyIdentity.publicKey
+      .export({ format: "der", type: "spki" })
+      .toString("base64url");
+    const STANDBY_ID = "44444444-4444-4444-8444-444444444444" as HubMemberId;
+    const sent = new Map<string, HubWebhookEndpointsUpdate>();
+
+    const { service } = setup(true, {
+      hub: {
+        targets: () => [
+          { memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) },
+          { memberId: STANDBY_ID, fingerprint: publicKeyFingerprint(standbySpki) },
+        ],
+        sealingKey: async (memberId) =>
+          memberId === HUB_ID
+            ? SIGNER.sealingKey(hubLegacy.publicKey, hubHybrid.publicKey)
+            : {
+                memberId: STANDBY_ID,
+                sealingPublicKey: standbyLegacy.publicKey,
+                signerPublicKey: standbySpki,
+                signature: sign(
+                  "sha256",
+                  Buffer.from(hubSealingKeyPayload(STANDBY_ID, standbyLegacy.publicKey)),
+                  { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
+                ).toString("base64url"),
+              },
+        sendEndpoints: async (memberId, update) => {
+          sent.set(memberId, update);
+          return true;
+        },
+      },
+    });
+    expect(await service.create({ scheme: "github", label: "Pushes" })).toMatchObject({
+      status: "created",
+      published: true,
+    });
+    const hubSeal = sent.get(HUB_ID)?.endpoints[0]?.sealedSecrets[0];
+    const standbySeal = sent.get(STANDBY_ID)?.endpoints[0]?.sealedSecrets[0];
+    expect(hubSeal !== undefined && "v" in hubSeal && hubSeal.v === 2).toBe(true);
+    expect(standbySeal !== undefined && !("v" in standbySeal)).toBe(true);
+
+    // Hybrid sealing key signed by an unlisted roster key is refused without sending.
+    const unlisted = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const unlistedSpki = unlisted.publicKey
+      .export({ format: "der", type: "spki" })
+      .toString("base64url");
+    const unlistedSent: HubWebhookEndpointsUpdate[] = [];
+    const { service: refusedUnlisted } = setup(true, {
+      hub: {
+        targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
+        sealingKey: async () => ({
+          memberId: HUB_ID as HubMemberId,
+          sealingPublicKey: hubLegacy.publicKey,
+          signerPublicKey: unlistedSpki,
+          signature: sign(
+            "sha256",
+            Buffer.from(hubSealingKeyPayload(HUB_ID, hubLegacy.publicKey)),
+            { key: unlisted.privateKey, dsaEncoding: "ieee-p1363" },
+          ).toString("base64url"),
+          hybrid: {
+            algorithm: "xwing",
+            publicKey: hubHybrid.publicKey,
+            signature: sign(
+              "sha256",
+              Buffer.from(hubHybridSealingKeyPayload(HUB_ID, "xwing", hubHybrid.publicKey)),
+              { key: unlisted.privateKey, dsaEncoding: "ieee-p1363" },
+            ).toString("base64url"),
+          },
+        }),
+        sendEndpoints: async (_memberId, update) => {
+          unlistedSent.push(update);
+          return true;
+        },
+      },
+    });
+    expect(await refusedUnlisted.create({ scheme: "github", label: "Blocked" })).toMatchObject({
+      status: "created",
+      published: false,
+    });
+    expect(unlistedSent).toHaveLength(0);
+
+    // A tampered hybrid signature fails closed rather than downgrading to v1.
+    const tamperedSent: HubWebhookEndpointsUpdate[] = [];
+    const validDual = SIGNER.sealingKey(hubLegacy.publicKey, hubHybrid.publicKey);
+    const validHybrid = validDual.hybrid;
+    if (validHybrid === undefined) throw new Error("expected hybrid key");
+    const { service: refusedTampered } = setup(true, {
+      hub: {
+        targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
+        sealingKey: async () => ({
+          ...validDual,
+          hybrid: {
+            ...validHybrid,
+            signature: sign(
+              "sha256",
+              Buffer.from(hubHybridSealingKeyPayload(HUB_ID, "xwing", hubHybrid.publicKey)),
+              { key: unlisted.privateKey, dsaEncoding: "ieee-p1363" },
+            ).toString("base64url"),
+          },
+        }),
+        sendEndpoints: async (_memberId, update) => {
+          tamperedSent.push(update);
+          return true;
+        },
+      },
+    });
+    expect(await refusedTampered.create({ scheme: "github", label: "Tampered" })).toMatchObject({
+      status: "created",
+      published: false,
+    });
+    expect(tamperedSent).toHaveLength(0);
+  });
+
+  it("re-sends and re-seals existing endpoints with v2 when a hub or standby starts publishing a hybrid key", async () => {
+    const hubLegacy = makeSealingKeyPair();
+    const hubHybrid = makeHybridSealingKeyPair();
+    const standbyLegacy = makeSealingKeyPair();
+    const standbyHybrid = makeHybridSealingKeyPair();
+    const standbyIdentity = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const standbySpki = standbyIdentity.publicKey
+      .export({ format: "der", type: "spki" })
+      .toString("base64url");
+    const STANDBY_ID = "44444444-4444-4444-8444-444444444444" as HubMemberId;
+    const standbySealingKey = (withHybrid: boolean) => ({
+      memberId: STANDBY_ID,
+      sealingPublicKey: standbyLegacy.publicKey,
+      signerPublicKey: standbySpki,
+      signature: sign(
+        "sha256",
+        Buffer.from(hubSealingKeyPayload(STANDBY_ID, standbyLegacy.publicKey)),
+        { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
+      ).toString("base64url"),
+      ...(withHybrid
+        ? {
+            hybrid: {
+              algorithm: "xwing" as const,
+              publicKey: standbyHybrid.publicKey,
+              signature: sign(
+                "sha256",
+                Buffer.from(
+                  hubHybridSealingKeyPayload(STANDBY_ID, "xwing", standbyHybrid.publicKey),
+                ),
+                { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
+              ).toString("base64url"),
+            },
+          }
+        : {}),
+    });
+
+    let hubPublishHybrid = false;
+    let standbyPublishHybrid = false;
+    const deliveries: Array<{
+      readonly memberId: string;
+      readonly update: HubWebhookEndpointsUpdate;
+    }> = [];
+    const { service } = setup(true, {
+      hub: {
+        targets: () => [
+          { memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) },
+          { memberId: STANDBY_ID, fingerprint: publicKeyFingerprint(standbySpki) },
+        ],
+        copyEpoch: () => "1",
+        sealingKey: async (memberId) =>
+          memberId === HUB_ID
+            ? hubPublishHybrid
+              ? SIGNER.sealingKey(hubLegacy.publicKey, hubHybrid.publicKey)
+              : SIGNER.sealingKey(hubLegacy.publicKey)
+            : standbySealingKey(standbyPublishHybrid),
+        sendEndpoints: async (memberId, update) => {
+          deliveries.push({ memberId, update });
+          return true;
+        },
+      },
+    });
+
+    expect(await service.create({ scheme: "github", label: "Releases" })).toMatchObject({
+      status: "created",
+      published: true,
+    });
+    expect(deliveries).toHaveLength(2);
+    for (const delivery of deliveries) {
+      const seal = delivery.update.endpoints[0]?.sealedSecrets[0];
+      expect(seal !== undefined && !("v" in seal)).toBe(true);
+    }
+
+    // No re-send while both hub and standby still publish only v1.
+    await service.look();
+    expect(deliveries).toHaveLength(2);
+
+    // Once the hub publishes a verified hybrid key, look() detects it and re-seals hub with v2.
+    hubPublishHybrid = true;
+    await service.look();
+    expect(deliveries).toHaveLength(4);
+    const hubUpgraded = deliveries[2]?.update.endpoints[0]?.sealedSecrets[0];
+    const standbyStillV1 = deliveries[3]?.update.endpoints[0]?.sealedSecrets[0];
+    expect(hubUpgraded !== undefined && "v" in hubUpgraded && hubUpgraded.v === 2).toBe(true);
+    expect(standbyStillV1 !== undefined && !("v" in standbyStillV1)).toBe(true);
+
+    // Once the standby also publishes a verified hybrid key, look() detects it and re-seals standby with v2.
+    standbyPublishHybrid = true;
+    await service.look();
+    expect(deliveries).toHaveLength(6);
+    const standbyUpgraded = deliveries[5]?.update.endpoints[0]?.sealedSecrets[0];
+    expect(standbyUpgraded !== undefined && "v" in standbyUpgraded && standbyUpgraded.v === 2).toBe(
+      true,
+    );
+
+    // After every target is re-sealed with v2, subsequent looks do not re-send.
+    await service.look();
+    expect(deliveries).toHaveLength(6);
   });
 });
 

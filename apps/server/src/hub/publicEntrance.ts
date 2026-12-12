@@ -19,6 +19,7 @@ import { createServer as createTlsServer } from "node:https";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import {
+  OCTANT_TLS_KEY_EXCHANGE_GROUPS,
   PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
   PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE,
   PUBLIC_FORWARD_MAX_BODY_BYTES,
@@ -490,6 +491,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
             maxHeaderSize: PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
             cert: tailnet.tls.cert,
             key: tailnet.tls.key,
+            ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
           },
           onRequest,
         );

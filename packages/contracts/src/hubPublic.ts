@@ -184,17 +184,45 @@ export const PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS = 32;
 export const PUBLIC_ENTRANCE_MAX_HEADER_BYTES = 16 * 1024;
 
 /**
- * A webhook secret sealed to one hub or standby: an ephemeral P-256 key, the
- * AES-256-GCM nonce, and the ciphertext with its tag. Only the recipient's
- * sealing key opens it; the recipient's host identity key is never used for it.
+ * A legacy v1 webhook secret sealed to one hub or standby: an ephemeral P-256
+ * key, the AES-256-GCM nonce, and the ciphertext with its tag. Kept so hubs
+ * continue opening seals from older spokes and persisted state.
  */
-export const SealedWebhookSecret = Schema.Struct({
+export const SealedWebhookSecretV1 = Schema.Struct({
   recipientMemberId: HubMemberId,
   ephemeralPublicKey: base64Url(80, 256),
   nonce: base64Url(16, 16),
   // A full 16-byte GCM tag plus at least one byte of secret.
   ciphertext: base64Url(23, 512),
 });
+export type SealedWebhookSecretV1 = typeof SealedWebhookSecretV1.Type;
+
+/**
+ * A v2 webhook secret sealed to one hub or standby with hybrid X-Wing
+ * (X25519 + ML-KEM-768) KEM, HKDF-SHA256 (`octant/webhook-secret/v2|...`), and
+ * AES-256-GCM. Only the recipient's hybrid sealing key opens it; the
+ * recipient's host identity key is never used for key agreement.
+ */
+export const SealedWebhookSecretV2 = Schema.Struct({
+  v: Schema.Literal(2),
+  algorithm: Schema.Literal("xwing"),
+  recipientMemberId: HubMemberId,
+  // Exact unpadded base64url of the 1,120-byte X-Wing ciphertext (1,088-byte
+  // ML-KEM-768 ciphertext + 32-byte ephemeral X25519 public key).
+  encapsulatedKey: base64Url(1494, 1494),
+  nonce: base64Url(16, 16),
+  // A full 16-byte GCM tag plus at least one byte of secret.
+  ciphertext: base64Url(23, 512),
+});
+export type SealedWebhookSecretV2 = typeof SealedWebhookSecretV2.Type;
+
+/**
+ * A webhook secret sealed to one hub or standby: v2 hybrid X-Wing (preferred
+ * whenever the recipient published a verified hybrid sealing key) or legacy v1
+ * P-256. Only the recipient's sealing key opens it; the recipient's host
+ * identity key is never used for key agreement.
+ */
+export const SealedWebhookSecret = Schema.Union([SealedWebhookSecretV2, SealedWebhookSecretV1]);
 export type SealedWebhookSecret = typeof SealedWebhookSecret.Type;
 
 /** What the hub and standbys hold of one endpoint: never the routine it starts. */
@@ -449,6 +477,15 @@ export const PUBLIC_FORWARD_MAX_ENVELOPE_BYTES =
 export const WEBHOOK_DELIVERY_MAX_WIRE_BYTES = 2 * 1024 * 1024;
 
 /**
+ * The most bytes a spoke's webhook endpoint list takes on the private link:
+ * up to 64 endpoints with up to 16 hybrid X-Wing sealed secrets each (the
+ * schema ceiling; a spoke sends 1 current plus up to 2 replaced secrets per
+ * recipient, about 412 KiB at maximum secret length). Both `remoteRoutePolicy`
+ * and `hubLinkRoutes` enforce this bound.
+ */
+export const WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES = 2_560 * 1024;
+
+/**
  * A request a member's entrance admitted and hands to the acting hub over the
  * pinned private transport, unchanged except for the headers the entrance
  * never passes on (cookies, credentials, and forwarding claims).
@@ -486,16 +523,33 @@ export const decodePublicForwardAnswer = Schema.decodeUnknownSync(
 );
 
 /**
+ * A hub's or standby's hybrid X-Wing (X25519 + ML-KEM-768) public key for
+ * opening v2 sealed webhook secrets, signed with the host identity key over
+ * `octant/sealing-key/v2|<memberId>|xwing|<publicKey>`.
+ */
+export const HubHybridSealingKey = Schema.Struct({
+  algorithm: Schema.Literal("xwing"),
+  // Exact unpadded base64url of the 1,216-byte X-Wing public key (1,184-byte
+  // ML-KEM-768 encapsulation key + 32-byte X25519 public key).
+  publicKey: base64Url(1622, 1622),
+  signature: base64Url(86, 86),
+});
+export type HubHybridSealingKey = typeof HubHybridSealingKey.Type;
+
+/**
  * A hub's or standby's key for opening sealed webhook secrets, signed with its
  * host identity key. A spoke takes it only when the signer's fingerprint is
  * the one the roster lists for `memberId`, so the identity key itself is never
- * used for key agreement.
+ * used for key agreement. Newer hubs publish both the legacy v1 P-256 key and
+ * a v2 hybrid X-Wing key (`hybrid`); spokes seal with v2 when `hybrid` is
+ * present and verified, falling back to v1 otherwise.
  */
 export const HubSealingKey = Schema.Struct({
   memberId: HubMemberId,
   sealingPublicKey: base64Url(80, 128),
   signerPublicKey: base64Url(80, 512),
   signature: base64Url(86, 86),
+  hybrid: Schema.optionalKey(HubHybridSealingKey),
 });
 export type HubSealingKey = typeof HubSealingKey.Type;
 export const decodeHubSealingKey = Schema.decodeUnknownSync(HubSealingKey, STRICT_DECODE_OPTIONS);

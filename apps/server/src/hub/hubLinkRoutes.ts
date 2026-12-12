@@ -32,6 +32,7 @@ import { HUB_HANDBACK_MAX_BODY_BYTES, HUB_WAKE_COPY_MAX_BODY_BYTES } from "../re
 import {
   PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
   WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
+  WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
   decodeHubWebhookEndpointsUpdate,
   decodeHubWebhookHandback,
   decodeWebhookDeliveryEnvelope,
@@ -287,14 +288,15 @@ export function createHubLinkRouteHandler(
         ? HUB_HANDBACK_MAX_BODY_BYTES
         : route === HUB_LINK_ROUTES.wakeCopy
           ? HUB_WAKE_COPY_MAX_BODY_BYTES
-          : route === HUB_LINK_ROUTES.publicWebhookDelivery ||
-              route === HUB_LINK_ROUTES.publicWebhookHandback
-            ? WEBHOOK_DELIVERY_MAX_WIRE_BYTES
-            : route === HUB_LINK_ROUTES.publicForward ||
-                route === HUB_LINK_ROUTES.publicWebhookEndpoints ||
-                route === HUB_LINK_ROUTES.publicVisitorGrants
-              ? PUBLIC_FORWARD_MAX_ENVELOPE_BYTES
-              : MAX_BODY_BYTES,
+          : route === HUB_LINK_ROUTES.publicWebhookEndpoints
+            ? WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES
+            : route === HUB_LINK_ROUTES.publicWebhookDelivery ||
+                route === HUB_LINK_ROUTES.publicWebhookHandback
+              ? WEBHOOK_DELIVERY_MAX_WIRE_BYTES
+              : route === HUB_LINK_ROUTES.publicForward ||
+                  route === HUB_LINK_ROUTES.publicVisitorGrants
+                ? PUBLIC_FORWARD_MAX_ENVELOPE_BYTES
+                : MAX_BODY_BYTES,
     );
     if (body === undefined) return refused(413, "invalid");
     const header = request.headers.get(HUB_LINK_HEADER);
@@ -666,7 +668,26 @@ export function createHubLinkRouteHandler(
       });
       if (verified.status === "refused") return refused(401, verified.kind);
       if (route === HUB_LINK_ROUTES.publicSealingKey) {
-        return Response.json(options.webhooks.sealingKey(), { headers: NO_STORE });
+        // Older spokes send `{}` and reject unknown fields under strict schema
+        // decoding; include `hybrid` only when the caller asks for it.
+        let includeHybrid = false;
+        if (body.trim() !== "") {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            return refused(400, "invalid");
+          }
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+            return refused(400, "invalid");
+          }
+          const acceptHybrid = Reflect.get(parsed, "acceptHybrid");
+          if (acceptHybrid !== undefined && typeof acceptHybrid !== "boolean") {
+            return refused(400, "invalid");
+          }
+          includeHybrid = acceptHybrid === true;
+        }
+        return Response.json(options.webhooks.sealingKey({ includeHybrid }), { headers: NO_STORE });
       }
       let update;
       try {

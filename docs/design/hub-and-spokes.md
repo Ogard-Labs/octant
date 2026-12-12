@@ -509,7 +509,15 @@ the CLI. The hub depends on that:
   administration does, because neither server swaps TLS in place; the
   self-made key, certificate, and pin do not change, and the roster's pin
   never does. One port and one listener, so pinned clients are unaffected and
-  nothing new is exposed.
+  nothing new is exposed. Every Octant TLS server (`bunServe.ts`,
+  `nodeServe.ts`, `relayedConnection.ts`, and the tailnet-bound public
+  entrance) and every Octant TLS client (`pinnedHubTransport.ts`,
+  `remoteListenerTlsNode.ts`, and `remoteServerProxyRelay.ts`) configures
+  `OCTANT_TLS_KEY_EXCHANGE_GROUPS` (`X25519MLKEM768:X25519:P-256` from
+  `@octant/contracts`) so hybrid ML-KEM-768 + X25519 key exchange is preferred
+  with classical fallback (maintainer decision, 2026-12-12). Outbound TLS to
+  third-party services and loopback HTTP behind Funnel or `cloudflared` stay
+  unchanged.
 - **Administration needs window authority.** Turning the hub role on, the
   listener, and the join codes are administered over the loopback channel
   (Settings in a desktop window on the hub, or `octant hub` and
@@ -3691,7 +3699,10 @@ Its rules:
   `octant hub public fronts <address>...` or the loopback administration
   route; each must be a Tailscale address literal (a name, or a LAN, public
   or wildcard address, is refused), at most eight. While any is listed the
-  entrance listens only there, over TLS, and closes a connection from any
+  entrance listens only there, over TLS (using the shared
+  `OCTANT_TLS_KEY_EXCHANGE_GROUPS` hybrid key-exchange list with classical
+  fallback, while loopback HTTP behind Funnel or `cloudflared` stays
+  unchanged), and closes a connection from any
   other address before the handshake; the hub's address comes from
   `tailscale status` (its IPv4 one when it has one, else its IPv6 one), a
   list with no front of that address's family, which could reach nothing,
@@ -3902,16 +3913,39 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   2026-12-08). The URL alone starts nothing, since every delivery must carry
   the endpoint secret's signature, and the secret never leaves the host's
   own window: only the loopback administration routes and the CLI show it.
-- **Sealed to the hub.** The hub keeps a P-256 sealing key in its state file
-  and hands it out signed with its host identity key; a spoke takes it only
-  when the signer's fingerprint is the roster's key for the hub, so no roster
-  field is added and the identity key is never used for key agreement. The
-  spoke then hands the hub every endpoint with its secret sealed to that key,
-  only while its person ticks Public; unticking it withdraws them all. Only
-  a spoke or a standby may hand the hub endpoints, never a guest, and an
-  endpoint id another member already holds stays that member's. A spoke
-  sends one list at a time, and a list that was out while an endpoint
-  changed does not count as the newer one sent.
+- **Sealed to the hub.** The hub and each named standby keep two sealing keys
+  in their state file: a hybrid X-Wing (`X25519` + `ML-KEM-768`) sealing key
+  generated on first use alongside the legacy P-256 sealing key kept for
+  compatibility, and hand them out signed with their host identity key
+  (`octant/sealing-key/v2|<memberId>|xwing|<publicKey>` for the hybrid key and
+  `octant/sealing-key/v1|<memberId>|<publicKey>` for P-256). On
+  `POST /api/hub/public/sealing-key`, the hub omits `hybrid` unless the spoke
+  requests `{ "acceptHybrid": true }`, so older spokes whose strict four-field
+  schema decoder rejects unknown fields continue to fetch the P-256 key and
+  publish endpoints during rolling upgrades (older hubs ignore the request body
+  and return the four-field P-256 response, which upgraded spokes accept). A
+  spoke takes a
+  sealing key only when every signature passes against the roster's identity
+  key for that member (refusing an unlisted key or tampered hybrid signature),
+  so no roster field is added and the identity key is never used for key
+  agreement. The spoke seals each endpoint secret with v2 hybrid X-Wing
+  (`@noble/post-quantum` `ml_kem768_x25519` KEM + HKDF-SHA256 with info
+  `octant/webhook-secret/v2|<endpointId>|<recipientMemberId>` + AES-256-GCM)
+  whenever the recipient published a verified hybrid key, falling back to v1
+  P-256 ECDH only when the recipient has not published one yet (maintainer
+  decision, 2026-12-12: using `@noble/post-quantum`'s pure-JS fixed X-Wing
+  construction lets Bun dev and headless hubs open hybrid seals where Bun lacks
+  `crypto.encapsulate`, avoids a home-made hybrid combiner, and protects stored
+  sealed secrets against harvest-now-decrypt-later compromise of a hub state
+  backup). Recipients open both v2 and existing v1 seals seamlessly, and when
+  a hub or standby starts publishing a hybrid key, spokes detect the upgrade on
+  their next look and re-send their endpoint list so existing endpoints are
+  re-sealed under v2. The spoke hands the hub endpoints only while its person
+  ticks Public; unticking it withdraws them all. Only a spoke or a standby may
+  hand the hub endpoints, never a guest, and an endpoint id another member
+  already holds stays that member's. A spoke sends one list at a time, and a
+  list that was out while an endpoint changed does not count as the newer one
+  sent.
 - **A new scheme needs the hub updated first.** The hub and every named
   standby must run a build that knows a scheme (Stripe, or the signed-body
   `hmac-sha256`) before a spoke makes an endpoint that uses it. An older one
@@ -4035,11 +4069,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   old URL, is there for a person who will not wait. The hard line it
   protects is that an answered delivery is never silently lost. Why two: every
   replaced secret is a further sealed copy in the endpoint list the spoke
-  hands each holder, and that private route takes at most 128 KiB. With 64
-  endpoints and every secret at the longest a paste may be (246 characters),
-  two replaced secrets each make about 121,000 bytes and three about 159,000,
-  and a holder would refuse that list whole and keep checking against its
-  older one. The
+  hands each holder, and keeping replaced secrets bounded to two keeps
+  hand-off lists small and predictable without letting a paste push an
+  unbounded history onto the acting hub. With v2 X-Wing seals carrying a
+  1,120-byte encapsulated key per copy, `/api/hub/public/webhook-endpoints`
+  takes up to 2.5 MiB (`WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES`), which comfortably
+  fits 64 endpoints carrying up to 16 v2 sealed copies each (~2.11 MiB worst
+  case, ~412 KiB for a spoke's 64 endpoints × 3 copies) while staying well
+  under the private listener's 8 MiB ceiling. The
   `Stripe-Signature` header holds `t=<unix seconds>` and one or more
   `v1=<hex HMAC-SHA256 of "<t>.<raw body>">` keyed with the whole secret; a
   delivery passes if any `v1` matches, compared in constant time, and `v0`
@@ -4137,7 +4174,9 @@ between hosts on loopback; what is not built is listed below.
 - **Pinned end to end.** The device opens a WebSocket to the entrance's relay
   route and names one host. The hub carries the bytes to that host over the
   pinned private transport, and the device runs its ordinary TLS connection
-  to that host's private listener inside, checking the certificate pin and
+  to that host's private listener inside (offering `X25519MLKEM768` first with
+  classical fallback on both ends of the inner tunnel), checking the
+  certificate pin and
   the signed host hello it stored at pairing. The hub and the front see only
   ciphertext, the host id, sizes, and timing. Every existing device-key
   proof, session, and origin check applies unchanged inside.

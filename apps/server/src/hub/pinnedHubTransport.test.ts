@@ -1,7 +1,18 @@
-import { createServer, Socket } from "node:net";
+import { createHash, X509Certificate } from "node:crypto";
+import { createServer as createHttpsServer } from "node:https";
+import { connect as connectTcp, createServer, Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  PRIVATE_LISTENER_TEST_CERT,
+  PRIVATE_LISTENER_TEST_KEY,
+} from "../privateListener.test-certs";
 import { listenerPinFromDigest } from "./hubCrypto";
-import { createPinnedHubTransport, SYSTEM_NETWORK, type HubNetwork } from "./pinnedHubTransport";
+import {
+  createPinnedHubTransport,
+  openPinnedSocket,
+  SYSTEM_NETWORK,
+  type HubNetwork,
+} from "./pinnedHubTransport";
 
 const ORIGIN = "https://100.101.102.103:8443";
 const PIN = listenerPinFromDigest("ab".repeat(32));
@@ -81,4 +92,73 @@ describe("the system network's dial", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+});
+
+describe("the pinned hub transport's TLS key exchange", () => {
+  const TEST_PIN = listenerPinFromDigest(
+    createHash("sha256")
+      .update(
+        new X509Certificate(PRIVATE_LISTENER_TEST_CERT).publicKey.export({
+          format: "der",
+          type: "spki",
+        }),
+      )
+      .digest("hex"),
+  );
+
+  function loopbackNetwork(port: number): HubNetwork {
+    return {
+      resolve: async () => ["100.101.102.103"],
+      dial: () =>
+        new Promise<Socket>((resolve, reject) => {
+          const socket = connectTcp({ host: "127.0.0.1", port });
+          socket.once("error", reject);
+          socket.once("connect", () => {
+            Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+            resolve(socket);
+          });
+        }),
+    };
+  }
+
+  it.each(["X25519MLKEM768", "X25519"] as const)(
+    "connects to a peer listener accepting only %s and negotiates that group",
+    async (curve) => {
+      const server = createHttpsServer(
+        {
+          cert: PRIVATE_LISTENER_TEST_CERT,
+          key: PRIVATE_LISTENER_TEST_KEY,
+          minVersion: "TLSv1.3",
+          ecdhCurve: curve,
+        },
+        (_request, response) => response.end("ok"),
+      );
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("no port");
+      try {
+        const origin = `https://100.101.102.103:${address.port}`;
+        const secure = await openPinnedSocket(
+          { origin, pin: TEST_PIN },
+          loopbackNetwork(address.port),
+        );
+        try {
+          const ephemeral = secure.getEphemeralKeyInfo();
+          expect(ephemeral !== null && "name" in ephemeral ? ephemeral.name : undefined).toBe(
+            curve,
+          );
+        } finally {
+          secure.destroy();
+        }
+        const reply = await createPinnedHubTransport(loopbackNetwork(address.port))({
+          origin,
+          pin: TEST_PIN,
+        })(`${origin}/status`);
+        expect(reply.status).toBe(200);
+        expect(await reply.text()).toBe("ok");
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
 });

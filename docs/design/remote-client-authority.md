@@ -925,8 +925,17 @@
       the handshake with Node's own refusal off, so the rule decides; it
       hands over the socket only when the rule accepts. It requires TLS 1.3,
       because TLS 1.2 renegotiation could present a second certificate after
-      the judged one, gives a handshake 10 seconds, and closes the connection
-      when the judgement itself fails. For platform trust it also checks the
+      the judged one, offers the shared hybrid key-exchange group list
+      (`OCTANT_TLS_KEY_EXCHANGE_GROUPS = "X25519MLKEM768:X25519:P-256"` in
+      `@octant/contracts`, matching every Octant TLS server and client so
+      post-quantum hybrid ML-KEM-768 + X25519 is negotiated whenever both
+      sides support it while classical `X25519` and `P-256` peers keep
+      connecting; maintainer decision, 2026-12-12), gives a handshake 10
+      seconds, and closes the connection when the judgement itself fails.
+      Rationale: offering hybrid key exchange first defends captured TLS
+      sessions against harvest-now-decrypt-later without breaking older or
+      classical-only peers; certificates, SPKI pins, signing keys, and the
+      TLS 1.3 minimum stay unchanged. For platform trust it also checks the
       certificate names the origin's host or address itself, since an IP
       origin carries no server name. A name that does not resolve, an
       address that does not answer, and a failed handshake come back as a
@@ -1113,6 +1122,18 @@
       exception; on Android in its own trust manager after checking the
       connected peer is the dialled address), writes the request only after
       the handshake passed, and then hands the reply back one read at a time.
+      Neither platform exposes a public cross-version API to force a
+      post-quantum TLS key-exchange group without replacing the platform TLS
+      stack or calling private APIs, so both native modules keep platform TLS
+      1.3 defaults: on Apple platforms, Network.framework offers
+      `X25519MLKEM768` by default on macOS 26+ / iOS 26+ (verified directly
+      and through the relay stream on macOS 27.2.1 against an
+      `X25519MLKEM768`-only listener, while older OS versions fall back to
+      classical `X25519`); on Android, `PinnedTlsExchange.kt` and
+      `PinnedTlsStream.kt` use `SSLContext.getInstance("TLSv1.3")` over
+      Conscrypt/BoringSSL defaults (desktop JVM harness runs exercise desktop
+      JDK JSSE rather than Android Conscrypt, so physical iPhone and Android
+      device smokes confirm on-device group negotiation).
       The reply's body is a stream that delivers bytes as they arrive, so the
       phone's Chat event subscription, an NDJSON stream, streams over a
       pinned connection as it does over the platform `fetch`; aborting the

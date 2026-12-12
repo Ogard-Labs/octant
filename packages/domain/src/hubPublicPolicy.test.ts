@@ -4,6 +4,8 @@ import {
   decidePublicEntranceBind,
   decideVisitorLink,
   decideWebhookDelivery,
+  hubHybridSealingKeyPayload,
+  hubSealingKeyPayload,
   publicFrontAdmitted,
   readPublicFronts,
   readWebhookHeaders,
@@ -476,5 +478,15 @@ describe("the public address a person types for their own front", () => {
     ]) {
       expect(publicFrontOrigin(text), text).toBeUndefined();
     }
+  });
+});
+
+describe("hub sealing key signing payloads", () => {
+  it("domain-separates v1 P-256 and v2 hybrid sealing key payloads", () => {
+    const memberId = "11111111-1111-4111-8111-111111111111";
+    expect(hubSealingKeyPayload(memberId, "pub")).toBe(`octant/sealing-key/v1|${memberId}|pub`);
+    expect(hubHybridSealingKeyPayload(memberId, "xwing", "pub")).toBe(
+      `octant/sealing-key/v2|${memberId}|xwing|pub`,
+    );
   });
 });

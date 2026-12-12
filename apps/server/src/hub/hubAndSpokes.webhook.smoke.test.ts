@@ -145,6 +145,8 @@ describe("webhook triggers through the hub", () => {
     if (created.status !== "created") throw new Error(created.status);
     expect(created.published).toBe(true);
     expect(hub.webhooks.status().endpoints).toBe(1);
+    const publishedSeal = hub.state.load().webhookHub?.endpoints[0]?.sealedSecrets[0];
+    expect(publishedSeal !== undefined && "v" in publishedSeal && publishedSeal.v === 2).toBe(true);
 
     // Wire the spoke's real automation journal, command service, scheduler, dispatcher, and event sources.
     const autoDir = mkdtempSync(joinPath(tmpdir(), "octant-webhook-smoke-auto-"));
