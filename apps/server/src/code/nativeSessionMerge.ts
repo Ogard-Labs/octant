@@ -11,7 +11,7 @@ import {
 } from "../providers/nativeSessionPaging";
 
 const MAX_CONCURRENT_TARGET_LISTS = 4;
-const MAX_MERGE_REFINEMENT_ROUNDS = 16;
+const MAX_TARGET_SCAN_PAGES = 64;
 
 export type NativeSessionScanTarget =
   | Readonly<{
@@ -133,17 +133,76 @@ async function runBounded<T, R>(
   return results;
 }
 
-interface TargetCursorState {
-  readonly target: NativeSessionScanTarget;
-  cursor: CodeNativeSessionsBefore | undefined;
-  exhausted: boolean;
-  waterline: CodeNativeSessionsBefore | undefined;
+type TargetDrainResult =
+  | Readonly<{ status: "ok"; entries: ReadonlyArray<MergedNativeSession> }>
+  | Readonly<{ status: "unreached" }>
+  | Readonly<{ status: "failed"; message: string }>;
+
+type AuthoritativeMergedSessionsResult =
+  | Readonly<{ status: "ok"; byId: ReadonlyMap<string, MergedNativeSession> }>
+  | Readonly<{ status: "unreached" }>
+  | Readonly<{ status: "failed"; message: string }>;
+
+async function drainTargetSessions(
+  target: NativeSessionScanTarget,
+  listTarget: NativeSessionTargetLister,
+): Promise<TargetDrainResult> {
+  const entries: MergedNativeSession[] = [];
+  let cursor: CodeNativeSessionsBefore | undefined;
+  for (let pageIndex = 0; pageIndex < MAX_TARGET_SCAN_PAGES; pageIndex += 1) {
+    const listed = await listTarget(target, cursor);
+    if (listed.status === "failed") return listed;
+    const { sessions, more } = listed.page;
+    if (more && sessions.length === 0) return { status: "unreached" };
+    for (const raw of sessions) {
+      const entry = decodeDriverSession(raw, target);
+      if (entry !== undefined) entries.push(entry);
+    }
+    if (!more) return { status: "ok", entries };
+    const rawLast = sessions.at(-1);
+    const nextCursor = rawLast === undefined ? undefined : cursorOfRaw(rawLast);
+    if (
+      nextCursor === undefined ||
+      (cursor !== undefined && !isNativeSessionAfterBound(nextCursor, cursor))
+    ) {
+      return { status: "unreached" };
+    }
+    cursor = nextCursor;
+  }
+  return { status: "unreached" };
+}
+
+/**
+ * Collects the authoritative deduplicated winner for every `nativeSessionId`
+ * across all scan targets independently of any page bound or client hint, so
+ * a losing duplicate copy in another worktree can never resurface on a later
+ * page or override the winning checkout during import.
+ */
+async function collectAuthoritativeMergedSessions(
+  targets: ReadonlyArray<NativeSessionScanTarget>,
+  listTarget: NativeSessionTargetLister,
+): Promise<AuthoritativeMergedSessionsResult> {
+  const drained = await runBounded(targets, MAX_CONCURRENT_TARGET_LISTS, (target) =>
+    drainTargetSessions(target, listTarget),
+  );
+  const byId = new Map<string, MergedNativeSession>();
+  for (const result of drained) {
+    if (result.status !== "ok") return result;
+    for (const entry of result.entries) {
+      const id = String(entry.session.nativeSessionId);
+      const existing = byId.get(id);
+      if (existing === undefined || candidateReplacesExisting(existing, entry)) {
+        byId.set(id, entry);
+      }
+    }
+  }
+  return { status: "ok", byId };
 }
 
 /**
  * Lists one merged, newest-first page across the Project's main folder and its
- * discovered non-managed linked worktrees, honoring `before` deterministically
- * without duplicates or dropped sessions.
+ * discovered non-managed linked worktrees, resolving authoritative duplicate
+ * winners before applying `before` so pagination never resurfaces losing copies.
  */
 export async function listMergedNativeSessionsPage(input: {
   readonly targets: ReadonlyArray<NativeSessionScanTarget>;
@@ -178,105 +237,25 @@ export async function listMergedNativeSessionsPage(input: {
     };
   }
 
-  const states: TargetCursorState[] = targets.map((target) => ({
-    target,
-    cursor: input.before,
-    exhausted: false,
-    waterline: undefined,
-  }));
-  const byId = new Map<string, MergedNativeSession>();
+  const collected = await collectAuthoritativeMergedSessions(targets, input.listTarget);
+  if (collected.status !== "ok") return collected;
 
-  for (let round = 0; round < MAX_MERGE_REFINEMENT_ROUNDS; round += 1) {
-    const sortedSoFar = [...byId.values()].sort((left, right) =>
-      compareNativeSessionsNewestFirst(left.session, right.session),
-    );
-    const cutoff = sortedSoFar[pageSize - 1]?.session;
-    const toFetch =
-      round === 0
-        ? states
-        : states.filter((state) => {
-            if (state.exhausted) return false;
-            if (cutoff === undefined) return true;
-            if (state.waterline === undefined) return true;
-            return compareNativeSessionsNewestFirst(state.waterline, cutoff) < 0;
-          });
+  const afterBound = [...collected.byId.values()]
+    .filter((entry) => isNativeSessionAfterBound(entry.session, input.before))
+    .sort((left, right) => compareNativeSessionsNewestFirst(left.session, right.session));
 
-    if (toFetch.length === 0) {
-      return {
-        status: "ok",
-        sessions: sortedSoFar.slice(0, pageSize),
-        more: sortedSoFar.length > pageSize || states.some((state) => !state.exhausted),
-      };
-    }
-
-    const fetched = await runBounded(toFetch, MAX_CONCURRENT_TARGET_LISTS, async (state) => ({
-      state,
-      result: await input.listTarget(state.target, state.cursor),
-    }));
-
-    for (const { state, result } of fetched) {
-      if (result.status === "failed") return result;
-      const { sessions, more } = result.page;
-      if (more && sessions.length === 0) return { status: "unreached" };
-
-      for (const raw of sessions) {
-        const entry = decodeDriverSession(raw, state.target);
-        if (entry === undefined) continue;
-        if (!isNativeSessionAfterBound(entry.session, input.before)) continue;
-        const id = String(entry.session.nativeSessionId);
-        const existing = byId.get(id);
-        if (existing === undefined || candidateReplacesExisting(existing, entry)) {
-          byId.set(id, entry);
-        }
-      }
-
-      if (!more) {
-        state.exhausted = true;
-      } else {
-        const rawLast = sessions.at(-1);
-        const nextCursor = rawLast === undefined ? undefined : cursorOfRaw(rawLast);
-        if (
-          nextCursor === undefined ||
-          (state.cursor !== undefined && !isNativeSessionAfterBound(nextCursor, state.cursor))
-        ) {
-          return { status: "unreached" };
-        }
-        state.cursor = nextCursor;
-        state.waterline = nextCursor;
-      }
-    }
-
-    const sorted = [...byId.values()].sort((left, right) =>
-      compareNativeSessionsNewestFirst(left.session, right.session),
-    );
-    const nextCutoff = sorted[pageSize - 1]?.session;
-    const allPastCutoff =
-      nextCutoff !== undefined
-        ? states.every(
-            (state) =>
-              state.exhausted ||
-              (state.waterline !== undefined &&
-                compareNativeSessionsNewestFirst(state.waterline, nextCutoff) >= 0),
-          )
-        : states.every((state) => state.exhausted);
-
-    if (allPastCutoff) {
-      return {
-        status: "ok",
-        sessions: sorted.slice(0, pageSize),
-        more: sorted.length > pageSize || states.some((state) => !state.exhausted),
-      };
-    }
-  }
-
-  return { status: "unreached" };
+  return {
+    status: "ok",
+    sessions: afterBound.slice(0, pageSize),
+    more: afterBound.length > pageSize,
+  };
 }
 
 /**
  * Finds `nativeSessionId` in the merged newest-first listing across `targets`,
- * trying the page after `hint` first and falling back to walking from the
- * newest page. Returns the authoritative server-discovered scan target where
- * the session lives so import never trusts any client-supplied path.
+ * returning its authoritative server-discovered scan target so import never
+ * trusts any client-supplied path or lets a pagination hint select a losing
+ * duplicate copy from another worktree.
  */
 export async function findMergedListedSession(input: {
   readonly targets: ReadonlyArray<NativeSessionScanTarget>;
@@ -285,51 +264,62 @@ export async function findMergedListedSession(input: {
   readonly pageSize?: number | undefined;
   readonly listTarget: NativeSessionTargetLister;
 }): Promise<MergedListedSessionMatch> {
-  if (input.hint !== undefined) {
-    const hinted = await listMergedNativeSessionsPage({
-      targets: input.targets,
-      before: input.hint,
-      pageSize: input.pageSize,
-      listTarget: input.listTarget,
-    });
-    if (hinted.status === "failed") return hinted;
-    if (hinted.status === "ok") {
-      const match = hinted.sessions.find(
+  const targets = input.targets;
+  if (targets.length === 0) return { status: "absent" };
+
+  if (targets.length === 1) {
+    if (input.hint !== undefined) {
+      const hinted = await listMergedNativeSessionsPage({
+        targets,
+        before: input.hint,
+        pageSize: input.pageSize,
+        listTarget: input.listTarget,
+      });
+      if (hinted.status === "failed") return hinted;
+      if (hinted.status === "ok") {
+        const match = hinted.sessions.find(
+          (entry) => String(entry.session.nativeSessionId) === input.nativeSessionId,
+        );
+        if (match !== undefined) {
+          return { status: "listed", title: match.session.title, target: match.target };
+        }
+      }
+    }
+
+    let before: CodeNativeSessionsBefore | undefined;
+    for (;;) {
+      const page = await listMergedNativeSessionsPage({
+        targets,
+        before,
+        pageSize: input.pageSize,
+        listTarget: input.listTarget,
+      });
+      if (page.status === "failed") return page;
+      if (page.status === "unreached") return { status: "unreached" };
+      const match = page.sessions.find(
         (entry) => String(entry.session.nativeSessionId) === input.nativeSessionId,
       );
       if (match !== undefined) {
         return { status: "listed", title: match.session.title, target: match.target };
       }
+      if (!page.more) return { status: "absent" };
+      const last = page.sessions.at(-1);
+      if (
+        last === undefined ||
+        (before !== undefined && !isNativeSessionAfterBound(last.session, before))
+      ) {
+        return { status: "unreached" };
+      }
+      before = {
+        lastModified: last.session.lastModified,
+        nativeSessionId: last.session.nativeSessionId,
+      };
     }
   }
 
-  let before: CodeNativeSessionsBefore | undefined;
-  for (;;) {
-    const page = await listMergedNativeSessionsPage({
-      targets: input.targets,
-      before,
-      pageSize: input.pageSize,
-      listTarget: input.listTarget,
-    });
-    if (page.status === "failed") return page;
-    if (page.status === "unreached") return { status: "unreached" };
-    const match = page.sessions.find(
-      (entry) => String(entry.session.nativeSessionId) === input.nativeSessionId,
-    );
-    if (match !== undefined) {
-      return { status: "listed", title: match.session.title, target: match.target };
-    }
-    if (!page.more) return { status: "absent" };
-    const last = page.sessions.at(-1);
-    if (
-      last === undefined ||
-      (before !== undefined && !isNativeSessionAfterBound(last.session, before))
-    ) {
-      return { status: "unreached" };
-    }
-    before = {
-      lastModified: last.session.lastModified,
-      nativeSessionId: last.session.nativeSessionId,
-    };
-  }
+  const collected = await collectAuthoritativeMergedSessions(targets, input.listTarget);
+  if (collected.status !== "ok") return collected;
+  const match = collected.byId.get(input.nativeSessionId);
+  if (match === undefined) return { status: "absent" };
+  return { status: "listed", title: match.session.title, target: match.target };
 }

@@ -2253,6 +2253,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         ? new OutsideDriverProcesses({
             supervisor: extensionSupervisor,
             platform: process.platform,
+            ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
             runtime: outsideDriverRuntime,
             temporaryRoot: tmpdir(),
             quarantine: journaledOutsideDriverHold({
@@ -2266,6 +2267,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           };
     const outsideDriverAdmission = new OutsideDriverAdmission({
       platform: process.platform,
+      ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
       packages: () => extensionLifecycleService.snapshot().packages,
       isCompatible: (packageState) =>
         isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
@@ -3229,6 +3231,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         runtime: outsideDriverRuntime,
         workerEntryPoint: cloudMachineWorkerEntryPoint,
         platform: process.platform,
+        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
       },
       extensionRoutes,
       providerToolingRoutes,

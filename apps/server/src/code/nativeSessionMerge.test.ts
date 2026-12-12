@@ -104,11 +104,11 @@ describe("merged multi-worktree native session pagination", () => {
     expect(page).toEqual({ status: "unreached" });
   });
 
-  it("finds a session in a linked worktree via hint first and returns its authoritative server target", async () => {
+  it("uses the hint fast path when only the Project's main folder is scanned", async () => {
     const calls: string[] = [];
     const found = await findMergedListedSession({
-      targets: [mainTarget, wtAlpha, wtBeta],
-      nativeSessionId: "beta-target",
+      targets: [mainTarget],
+      nativeSessionId: "main-target",
       hint: {
         lastModified: 500,
         nativeSessionId: decodeCodeNativeSessionId("prev-session"),
@@ -116,24 +116,138 @@ describe("merged multi-worktree native session pagination", () => {
       pageSize: 10,
       listTarget: async (target, before) => {
         calls.push(`${target.canonicalPath}@${String(before?.lastModified ?? "start")}`);
-        if (target.canonicalPath === wtBeta.canonicalPath) {
-          return {
-            status: "ok",
-            page: {
-              sessions: [{ nativeSessionId: "beta-target", lastModified: 400, title: "Beta work" }],
-              more: false,
-            },
-          };
-        }
-        return { status: "ok", page: { sessions: [], more: false } };
+        return {
+          status: "ok",
+          page: {
+            sessions: [{ nativeSessionId: "main-target", lastModified: 400, title: "Main work" }],
+            more: false,
+          },
+        };
       },
     });
 
     expect(found).toEqual({
       status: "listed",
-      title: "Beta work",
-      target: wtBeta,
+      title: "Main work",
+      target: mainTarget,
     });
-    expect(calls).toEqual(["/repo@500", "/repo-wt-alpha@500", "/repo-wt-beta@500"]);
+    expect(calls).toEqual(["/repo@500"]);
+  });
+
+  it("never resurfaces a losing duplicate session on later pages or lets a hint select the losing worktree", async () => {
+    const byPath = new Map<
+      string,
+      ReadonlyArray<{
+        readonly nativeSessionId: string;
+        readonly lastModified: number;
+        readonly title?: string;
+      }>
+    >([
+      [
+        mainTarget.canonicalPath,
+        [
+          { nativeSessionId: "shared", lastModified: 500, title: "Main copy" },
+          { nativeSessionId: "mid-1", lastModified: 400, title: "Mid 1" },
+          { nativeSessionId: "mid-2", lastModified: 300, title: "Mid 2" },
+          { nativeSessionId: "main-older", lastModified: 150, title: "Main older copy" },
+        ],
+      ],
+      [
+        wtAlpha.canonicalPath,
+        [
+          { nativeSessionId: "main-older", lastModified: 450, title: "Worktree newer copy" },
+          { nativeSessionId: "shared", lastModified: 100, title: "Worktree losing copy" },
+          { nativeSessionId: "alpha-only", lastModified: 50, title: "Alpha only" },
+        ],
+      ],
+    ]);
+
+    const listTarget = async (
+      target: NativeSessionScanTarget,
+      before: { readonly lastModified: number; readonly nativeSessionId: string } | undefined,
+    ) => {
+      const all = byPath.get(target.canonicalPath) ?? [];
+      const after = all.filter(
+        (entry) =>
+          before === undefined ||
+          entry.lastModified < before.lastModified ||
+          (entry.lastModified === before.lastModified &&
+            entry.nativeSessionId > before.nativeSessionId),
+      );
+      return {
+        status: "ok" as const,
+        page: { sessions: after.slice(0, 2), more: after.length > 2 },
+      };
+    };
+
+    const page1 = await listMergedNativeSessionsPage({
+      targets: [mainTarget, wtAlpha],
+      pageSize: 3,
+      listTarget,
+    });
+    expect(page1.status).toBe("ok");
+    if (page1.status !== "ok") return;
+    expect(page1.more).toBe(true);
+    expect(
+      page1.sessions.map((entry) => ({
+        id: entry.session.nativeSessionId,
+        target: entry.target.canonicalPath,
+      })),
+    ).toEqual([
+      { id: "shared", target: "/repo" },
+      { id: "mid-1", target: "/repo" },
+      { id: "mid-2", target: "/repo" },
+    ]);
+
+    const last1 = page1.sessions.at(-1)?.session;
+    expect(last1).toBeDefined();
+    if (last1 === undefined) return;
+    const page2 = await listMergedNativeSessionsPage({
+      targets: [mainTarget, wtAlpha],
+      before: { lastModified: last1.lastModified, nativeSessionId: last1.nativeSessionId },
+      pageSize: 3,
+      listTarget,
+    });
+    expect(page2.status).toBe("ok");
+    if (page2.status !== "ok") return;
+    expect(page2.more).toBe(false);
+    expect(
+      page2.sessions.map((entry) => ({
+        id: entry.session.nativeSessionId,
+        target: entry.target.canonicalPath,
+      })),
+    ).toEqual([
+      { id: "main-older", target: "/repo" },
+      { id: "alpha-only", target: "/repo-wt-alpha" },
+    ]);
+
+    // A later-page hint pointing past `shared@500` must still resolve `shared`
+    // to its authoritative main-folder target, never the losing linked worktree.
+    const foundShared = await findMergedListedSession({
+      targets: [mainTarget, wtAlpha],
+      nativeSessionId: "shared",
+      hint: {
+        lastModified: 200,
+        nativeSessionId: decodeCodeNativeSessionId("mid-2"),
+      },
+      pageSize: 3,
+      listTarget,
+    });
+    expect(foundShared).toEqual({
+      status: "listed",
+      title: "Main copy",
+      target: mainTarget,
+    });
+
+    const foundAlpha = await findMergedListedSession({
+      targets: [mainTarget, wtAlpha, wtBeta],
+      nativeSessionId: "alpha-only",
+      listTarget,
+    });
+    expect(foundAlpha).toEqual({
+      status: "listed",
+      title: "Alpha only",
+      target: wtAlpha,
+    });
   });
 });
