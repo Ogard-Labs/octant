@@ -258,8 +258,12 @@
   gap: var(--oct-space-2);
 }
 
+.code-pr-review__prose {
+  line-height: 1.7;
+}
+
 .code-pr-review__prose > * + * {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .code-pr-review__prose :is(h2, h3, h4) {

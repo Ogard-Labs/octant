@@ -289,6 +289,81 @@ export interface PullRequestRepositoryGroup {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
 }
 
+export interface PullRequestCategoryGroup {
+  readonly id: "pinned" | "needs-review" | "authored" | "other";
+  readonly title: string;
+  readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
+}
+
+/**
+ * Splits a flat pull-request list into scannable collapsible sections when the
+ * person has pinned rows or a signed-in GitHub login differentiates reviews and
+ * authored pull requests from everything else. Stacked pull requests are
+ * categorized as an atomic unit (keeping layers together, bottom first) using
+ * the highest-priority section among their layers (`pinned` > `needs-review` >
+ * `authored` > `other`).
+ */
+export function groupPullRequestsByCategory(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  options: {
+    readonly pinnedKeys: ReadonlySet<string>;
+    readonly keyOf: (row: CodeProjectPullRequestRow) => string;
+    readonly viewerLogin?: string;
+    readonly stacks?: ReadonlyArray<ReadonlyArray<CodeProjectPullRequestRow>>;
+  },
+): ReadonlyArray<PullRequestCategoryGroup> {
+  const viewer = options.viewerLogin?.trim() ?? "";
+  const stackOf = new Map(
+    (options.stacks ?? []).flatMap((stack) => stack.map((row) => [row, stack] as const)),
+  );
+  const shown = new Set(rows);
+  const placed = new Set<CodeProjectPullRequestRow>();
+  const units: Array<ReadonlyArray<CodeProjectPullRequestRow>> = [];
+  for (const row of rows) {
+    if (placed.has(row)) continue;
+    const layers = (stackOf.get(row) ?? [row]).filter((layer) => shown.has(layer));
+    for (const layer of layers) placed.add(layer);
+    if (layers.length > 0) units.push(layers);
+  }
+
+  const pinned: CodeProjectPullRequestRow[] = [];
+  const needsReview: CodeProjectPullRequestRow[] = [];
+  const authored: CodeProjectPullRequestRow[] = [];
+  const other: CodeProjectPullRequestRow[] = [];
+  for (const unit of units) {
+    if (unit.some((row) => options.pinnedKeys.has(options.keyOf(row)))) {
+      pinned.push(...unit);
+      continue;
+    }
+    if (viewer.length > 0) {
+      const wantsReview = unit.some((row) => {
+        const requested = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewer));
+        const isAuthor = sameLogin(row.author, viewer);
+        return requested || (isAuthor && row.review === "changes-requested");
+      });
+      if (wantsReview) {
+        needsReview.push(...unit);
+        continue;
+      }
+      if (unit.some((row) => sameLogin(row.author, viewer))) {
+        authored.push(...unit);
+        continue;
+      }
+    }
+    other.push(...unit);
+  }
+  const groups: PullRequestCategoryGroup[] = [];
+  if (pinned.length > 0) groups.push({ id: "pinned", title: "Pinned", rows: pinned });
+  if (needsReview.length > 0) {
+    groups.push({ id: "needs-review", title: "Needs your review", rows: needsReview });
+  }
+  if (authored.length > 0) {
+    groups.push({ id: "authored", title: "Your pull requests", rows: authored });
+  }
+  if (other.length > 0) groups.push({ id: "other", title: "Other open", rows: other });
+  return groups;
+}
+
 /** Groups keep the order their first row has in the (already sorted) list. */
 export function groupPullRequestsByRepository(
   rows: ReadonlyArray<CodeProjectPullRequestRow>,

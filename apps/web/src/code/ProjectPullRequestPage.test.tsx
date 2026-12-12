@@ -1089,4 +1089,28 @@ describe("a pull request that is a layer of a stack", () => {
     expect(loadPullRequests).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Stack" })).toBeNull();
   });
+
+  it("submits a question from the floating ask bar through onOpenChat", async () => {
+    const user = userEvent.setup();
+    const onOpenChat = vi.fn();
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    render(
+      <ProjectPullRequestReviewPane
+        detail={detail}
+        freshness={{
+          status: "fresh",
+          lastSuccessfulRefreshAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+        }}
+        layout="page"
+        linkedThreads={[]}
+        onOpenChat={onOpenChat}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Ask about this pull request" });
+    await user.type(input, "Does this touch auth middleware?{Enter}");
+    expect(onOpenChat).toHaveBeenCalledWith(detail, "Does this touch auth middleware?");
+    expect(input).toHaveValue("");
+  });
 });

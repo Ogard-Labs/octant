@@ -5274,25 +5274,37 @@ glyph, words and token) used by the review panes, the lists, the chips and the
 Inbox's GitHub rows. Open is green (`--oct-pr-open`) with the pull-request
 glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
 (`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
-the draft glyph; links are blue (`--oct-link`). At the head of a request's own
-page or pane the state is its glyph and word in the state's ink, never a
-filled pill, the title is the largest text, the two branches are mono chips
-read base first, `main ← feature/x`, and the lines added and removed stand in
-the open and closed inks with tabular figures; Merge is the one solid-ink
-button. The header comes first: the state and `repository #number` (a link to
-the pull request, with the actions at the trailing edge), the title, a byline
-of the author's initial mark and name and the age, and the branch line with the
-branch chips at its start and "N files +added −removed" at its end. The tab
-bar sits under the header with a hairline, and the checks said in words (All
-checks passed, 2 failing, 1 of 3 running, No checks) at its right edge. The
-page's other facts (merge status, checks, reviews, comments, linked threads)
-are icon rows: in the side panel and a narrow pane, 32px rows of a 16px icon, a
+the draft glyph; links are blue (`--oct-link`). A pull request's own page leads
+with a fixed 44px top tab and action bar (Summary, Changes, Timeline, and Guide
+tabs with subtle counts, a 16px proportional segmented SVG checks donut ring
+with its checks summary in words, and PR actions with a solid-ink Merge split
+button at the trailing edge). Below the top bar, the scrollable editorial canvas
+opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
+link to GitHub, the 28px display title, and a single-row metadata strip carrying
+a 20px initial avatar, the author and relative age, inline mono branch names
+(`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
+descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+outside code fences, renders `<details><summary>` blocks as native collapsible
+disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
+(surfacing clickable screenshot chips that open a keyboard-navigable zoom
+lightbox only when clicked), and highlights `[P0]`–`[P3]` / severity review
+findings cleanly. Reviews and
+conversation comments sit on a left-rail vertical timeline with ringed dots and
+collapsible entries (auto-collapsing older rows beyond the latest two when a
+thread has more than four entries). In the full-page layout, a floating **Ask
+about this pull request** bar anchors over the bottom edge so a person can open
+a thread with a specific question about the pull request in one keystroke. In
+the Pull requests list, rows clamp titles to two lines with a hover-revealed
+**Pin** button and group cleanly into collapsible sections (**Pinned**, **Needs
+your review**, **Your pull requests**, **Other open**) when pinned items or the
+signed-in GitHub login distinguish them. The page's other facts (merge status,
+checks, reviews, comments, linked threads) are icon rows in the sticky right
+status column: in the side panel and a narrow pane, 32px rows of a 16px icon, a
 label in a 104px column and then the value, label and value centred on one line;
 in the wide layout each fact is stacked, the icon and label on one line in meta
 ink with the values under them from the label's left edge and 12px between
-facts; the author and the branch are the header's, not rows. The author's mark
-is a round 16px initial. A table has one hairline rim
-with the small radius; its cards are the one in-page card
+facts; the author and the branch are the header's, not rows. A table has one
+hairline rim with the small radius; its cards are the one in-page card
 ([DESIGN.md: OctantCard](../../DESIGN.md#octantcard)); a check or review state is
 the shared status chip; and every textual action (View all, a comment count, a
 linked thread) is a link button with a 24px target, never bare text. The description, checks, changed files, commits, diff and conversation
