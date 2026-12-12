@@ -43,7 +43,6 @@ import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
-import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
 import { HomeBoard, homeWidgetName } from "../home/board/HomeBoard";
 import { HomeWidgetGallery } from "../home/board/HomeWidgetGallery";
 import type { HomeBoardSources } from "../home/board/reads/sources";
@@ -263,8 +262,7 @@ function CodeTranscriptScene() {
               workedFor="Worked for 1m 52s"
             />
             <AssistantMessageBody body={REPLY} />
-            <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} />
-            <FinishedReceiptCard receipt={FINISHED_RECEIPT} />
+            <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
             <TurnActions at={beforeNow(60)} copyValue={REPLY} latest={false} outcome="completed" />
           </article>
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
@@ -859,6 +857,7 @@ function HomePageScene() {
           customization={{ order: [], visibility: [] }}
           onClose={noop}
           onCustomizationChange={noop}
+          onNewThread={noop}
           pullRequestsPart
           sources={homeBoardSources()}
         />
@@ -918,8 +917,8 @@ function homeEmptySources(): HomeBoardSources {
 }
 
 /**
- * Home where every read answered with nothing: each tile says so in one
- * sentence in its first slot, in the same box it has when full.
+ * Home where every read answered with nothing. Each section shows one
+ * sentence and collapses its unused slots.
  */
 function HomeEmptyScene() {
   return (
@@ -930,6 +929,7 @@ function HomeEmptyScene() {
           customization={{ order: [], visibility: [] }}
           onClose={noop}
           onCustomizationChange={noop}
+          onNewThread={noop}
           pullRequestsPart
           sources={homeEmptySources()}
         />
@@ -980,13 +980,14 @@ const GALLERY_PLUGIN_WIDGET: HomeWidget = {
 
 /**
  * Home while its page's code loads: the same header, status line and tiles
- * as the page, outlined with placeholder bars at the stored sizes.
+ * as the page, outlined with placeholder bars in the default overview.
  */
 function HomeBoardOutlineScene() {
   return (
     <div className="visual-check__pane">
       <SurfaceLoading
         counts={{ needYou: 1, working: 2 }}
+        overview
         placements={homeBoardOf({ order: [], visibility: [] })}
         pullRequests
         timeframe

@@ -1,131 +1,121 @@
 import "../styles/environment-details.css";
 import "../context/context.css";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { CompactSessionButton, CompactSessionConfirm } from "../context/CompactSession";
 import { composerContextReading } from "../context/composerContextMeterReading";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { compactTokenCount, type ContextWindowSegment } from "../context/contextInspectorModel";
 import { compactionOffer } from "../context/sessionCompactionPresentation";
-import { EnvironmentCard } from "./EnvironmentGroup";
+import { OctantButton } from "../ui/base/OctantButton";
+import { Gauge } from "../ui/icons";
+import { EnvironmentRow } from "./EnvironmentGroup";
 
-/**
- * Environment's fifth group (Context): the context window meter with its
- * legend and Compact session, followed by any mode-specific context rows
- * (Sources, Chat facts, Usage, Outside content). Reads the same answer as the
- * composer's ring so the two cannot disagree, and never invents a zero or a
- * maximum the host did not report.
- */
-export function EnvironmentContextSection(props: { readonly children?: ReactNode }) {
+/** Keep the same reading as the composer's ring, even with no reported maximum. */
+export function EnvironmentContextSection() {
   const scope = useComposerContextMeterScope();
-  // The compaction dialog is owned here, not by the composer's popover: this
-  // button asks the same host path, through the same confirmation.
+  const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState<ContextCompactionExecutor | undefined>(undefined);
-  const hasChildren =
-    props.children !== undefined && props.children !== null && props.children !== false;
-  if (!scope.visible && !hasChildren) return null;
+  if (!scope.visible) return null;
 
-  const reading = scope.visible
-    ? composerContextReading({
-        snapshot: scope.snapshot,
-        fallback: scope.fallback,
-      })
-    : { kind: "none" as const };
-  const compaction = scope.visible ? scope.compaction : undefined;
+  const reading = composerContextReading({
+    snapshot: scope.snapshot,
+    fallback: scope.fallback,
+  });
+  if (reading.kind === "none") {
+    return (
+      <p className="environment-context__none">
+        {noReadingLine(scope.status, scope.usageReporting)}
+      </p>
+    );
+  }
+  const compaction = scope.compaction;
   const offer = compactionOffer(compaction?.controller.state);
-
-  const percent =
-    reading.kind === "window" ? Math.max(0, Math.min(100, reading.percent)) : undefined;
-  const percentText = percent === undefined ? undefined : formatShare(percent);
-  const figure =
-    reading.kind === "window"
-      ? `${compactTokenCount(reading.usedTokens)} / ${compactTokenCount(reading.totalTokens)}`
-      : reading.kind !== "none"
-        ? `${compactTokenCount(reading.usedTokens)} used`
-        : undefined;
-  const segments = reading.kind === "window" ? reading.segments : [];
   const compactable =
     compaction !== undefined && (offer.kind === "available" || offer.kind === "disabled");
-
-  const headerMeta =
-    percentText === undefined && figure === undefined ? undefined : (
-      <span className="environment-context__header-meta">
-        {percentText === undefined ? null : (
-          <span className="environment-context__percent">{`${percentText} used`}</span>
-        )}
-        {figure === undefined ? null : (
-          <span className="environment-context__figure">{figure}</span>
-        )}
-      </span>
-    );
+  const percent =
+    reading.kind === "window" ? Math.max(0, Math.min(100, reading.percent)) : undefined;
+  const used = compactTokenCount(reading.usedTokens);
 
   return (
-    <EnvironmentCard
-      caption="Context"
-      className="environment-context"
-      groupId="context"
-      headerMeta={headerMeta}
-    >
-      {!scope.visible ? null : reading.kind === "none" ? (
-        <p className="environment-context__none">
-          {noReadingLine(scope.status, scope.usageReporting)}
-        </p>
-      ) : (
+    <div className="environment-context">
+      <EnvironmentRow
+        icon={Gauge}
+        label="Context"
+        detail={
+          <span className="environment-context__percent">
+            {`${percent === undefined ? used : formatShare(percent)} used`}
+          </span>
+        }
+      />
+      {reading.kind === "window" && percent !== undefined ? (
         <>
-          {percent === undefined ? null : (
-            <span
-              aria-label={`Context window used, ${reading.kind === "window" ? reading.label : ""}`}
-              aria-valuemax={100}
-              aria-valuemin={0}
-              aria-valuenow={Math.round(percent)}
-              className="environment-context__meter"
-              role="meter"
-            >
-              {segments.length === 0 ? (
-                <span style={{ flexBasis: `${String(percent)}%` }} />
-              ) : (
-                segments.map((segment) => (
-                  <span
-                    data-tone={segment.tone}
-                    key={segment.key}
-                    style={{ flexBasis: `${String(segment.percent ?? 0)}%` }}
-                  />
-                ))
-              )}
-            </span>
-          )}
-          {segments.length === 0 ? null : (
+          <span
+            aria-label={`Context window used, ${reading.label}`}
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={Math.round(percent)}
+            className="environment-context__meter"
+            role="meter"
+          >
+            {expanded && reading.segments.length > 0 ? (
+              reading.segments.map((segment) => (
+                <span
+                  data-tone={segment.tone}
+                  key={segment.key}
+                  style={{ flexBasis: `${String(segment.percent ?? 0)}%` }}
+                />
+              ))
+            ) : (
+              <span style={{ flexBasis: `${String(percent)}%` }} />
+            )}
+          </span>
+          <div className="environment-context__figure">
+            <span>{`${used} of ${compactTokenCount(reading.totalTokens)} tokens`}</span>
+            {reading.segments.length > 0 ? (
+              <OctantButton
+                aria-expanded={expanded}
+                aria-label="Context details"
+                className="environment-context__details"
+                onClick={() => setExpanded((open) => !open)}
+                type="button"
+                variant="bare"
+              >
+                {expanded ? "Hide details" : "Details"}
+              </OctantButton>
+            ) : null}
+          </div>
+          {expanded && reading.segments.length > 0 ? (
             <ul aria-label="What fills the context window" className="environment-context__parts">
-              {segments.map((segment) => (
+              {reading.segments.map((segment) => (
                 <CategoryReading key={segment.key} segment={segment} />
               ))}
             </ul>
-          )}
-          {!compactable ? null : (
-            <CompactSessionButton
-              offer={offer}
-              onRequest={() => {
-                if (offer.kind === "available") setConfirming(offer.executor);
-              }}
-              row
-              starting={compaction.controller.starting}
-            />
-          )}
-          {confirming === undefined || compaction === undefined ? null : (
-            <CompactSessionConfirm
-              executor={confirming}
-              names={compaction.names}
-              onCancel={() => setConfirming(undefined)}
-              onConfirm={() => {
-                void compaction.controller.compact().finally(() => setConfirming(undefined));
-              }}
-              pending={compaction.controller.starting}
-            />
-          )}
+          ) : null}
         </>
+      ) : null}
+      {!compactable ? null : (
+        <CompactSessionButton
+          offer={offer}
+          onRequest={() => {
+            if (offer.kind === "available") setConfirming(offer.executor);
+          }}
+          row
+          starting={compaction.controller.starting}
+        />
       )}
-      {props.children}
-    </EnvironmentCard>
+      {confirming === undefined || compaction === undefined ? null : (
+        <CompactSessionConfirm
+          executor={confirming}
+          names={compaction.names}
+          onCancel={() => setConfirming(undefined)}
+          onConfirm={() => {
+            void compaction.controller.compact().finally(() => setConfirming(undefined));
+          }}
+          pending={compaction.controller.starting}
+        />
+      )}
+    </div>
   );
 }
 

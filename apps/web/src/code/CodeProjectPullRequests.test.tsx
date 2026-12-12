@@ -1895,15 +1895,17 @@ describe("CodeProjectPullRequests", () => {
     expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
   });
 
-  it("shares one grid between the tab bar and the body, centred, and left-aligned at 48px where centring would leave a hole", () => {
+  it("keeps merge status beside the description and stacks it under the title at 760px", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    const shared = ruleBody(page, ".pr-detail__bar,\n.pr-detail__body");
-    expect(shared).toMatch(/grid-template-columns:\s*minmax\(0,\s*720px\)\s+260px/);
-    expect(shared).toMatch(/justify-content:\s*center/);
+    const wide = ruleBody(page, ".pr-detail__tabs .pr-detail__body");
+    expect(wide).toContain('"head head"');
+    expect(wide).toContain('"content status"');
+    expect(wide).toContain("316px");
+    expect(page).toMatch(
+      /@container pr-detail \(max-width: 760px\)\s*\{\s*\.pr-detail__body\s*\{[^}]*"head"\s*"status"\s*"content"/,
+    );
     expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-content:\s*flex-end/);
     expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-self:\s*end/);
-    expect(page).toMatch(/@container pr-detail \(min-width: 1205px\)/);
-    expect(page).toMatch(/justify-content:\s*start;\s*padding-inline:\s*var\(--oct-space-12\)/);
   });
 
   it("keeps the tab bar over what scrolls, so nothing is painted over the pull request", () => {

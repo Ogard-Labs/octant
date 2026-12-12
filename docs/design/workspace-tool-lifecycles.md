@@ -48,7 +48,7 @@ Under the tab bar each tool on screen is a flat pane that shares its edges
 with its neighbour and with the stage: no gap, no corner of its own and no
 shadow, one 1px line between two panes
 ([DESIGN.md](../../DESIGN.md#depth) owns the material). A pane
-has one bar, 32px, that holds the tool's own controls and names nothing, since
+has one bar (32px, or 44px for Browser navigation) for its controls, since
 its tab names it (navigation as words, actions as icons, status as text; when
 they do not fit, each view switch folds into one control naming the current
 view, then every named control — word buttons, view switches, icon actions and
@@ -247,22 +247,22 @@ A comment or reply says it posts under the person's name; a refusal is one
 alert line under the section, and, until a paired device uses the same controls
 (not built yet), it is told only the desktop window can do it.
 
-**The Pull requests reading pane.** The destination reads a pull request beside
-its list; the dock's Review tool keeps the one-column arrangement above with
-the same actions and refusals. The pane has three regions. The header comes
-first: the state pill with "repository #number" (a link to the pull request on
-GitHub) at its start and, at its trailing edge, icon buttons (Open on GitHub,
-Copy link, Refresh), a quiet Open chat button, a **Merge** split button
-(primary; the chevron's menu picks Squash and merge, Merge commit or Rebase and
-merge, squash by default; Merge still asks first in an inline confirmation
-naming the reviewed head) and a "..." menu holding Close or Reopen pull request;
-then the title in the page-title role, a byline (author, age) and the branch line
-(base ← head, with "N files +added −removed" in success and danger ink). Under
-the header a tab row (Summary, Changes, Timeline, and Guide where the host offers
-guides) carries the checks said in words at its trailing edge ("All checks
-passed", "2 failing", "1 of 3 running", "No checks"), with a stale note beside
-them when the checks could not be refreshed and nothing while they load. On
-Summary the description is markdown at 13px with a 720px measure; Summary holds no form. Changes lists commits, changed
+**The Pull requests reading pane.** The destination and the dock size the
+review to the pane. The tab bar stays above the scrolling content. Summary,
+Changes, Timeline and, where the host offers it, Guide occupy the leading
+edge. The trailing actions include Open on GitHub, Copy link, Refresh and Open
+chat where available. A separate More pull request actions menu holds actions
+such as Close or Reopen. The header groups the state, linked repository and
+number, title, author, age, branches (head → base) and file and line counts.
+
+On Summary the description and Merge status begin together under the header.
+The reading column is at most 760px and the sticky status column at most
+316px. In panes 760px wide or narrower the actions wrap below the tabs and
+status folds between the header and description. Changes, Timeline and Guide
+keep the checks summary and Merge in the tab bar and omit the folded status
+section, so the content follows the header directly.
+
+Changes lists commits, changed
 files and the diff (with clickable line numbers and window-local line notes sent
 to a linked Code thread). In a local window each changed file has a Viewed
 checkbox that reads and writes GitHub's own viewed state for the person, a file
@@ -285,25 +285,27 @@ a pull request is open." A guide for an older push still says so there. While a 
 this push…" and looks again every few seconds. The Guide tab and the Viewed
 checkboxes load with their own module the first time they are shown. Timeline lists the reviews and comments, newest last, then
 the labels, review-thread replies, the comment form and the review form
-(Approve, Request changes with a note) at the end. The status column (260px,
-sticky) is icon rows (stacked in the wide layout, inline with labels in a 104px column elsewhere): Merge status (one
-sentence), Checks (failing first, View all), Reviews (each reviewer's latest
-state), Comments (a count that opens Timeline), linked threads, and Automatic
-actions as two compact switch rows whose sentence is a tooltip and still read to
-a screen reader; the freshness line ends it. There is no Request reviewers action: no host command asks a
-reviewer. The header and the tab bar span both columns, above them. The text column (720px) and the status column (260px) sit together with a 32px gap on one grid
-that the header, the tab row and the body share, so the tabs and the title start at the text column's left edge and the
-actions end exactly on the status column's right edge (the actions are 2px apart and fit the
-column; none reaches past it), and switching a tab moves none of them. There is no divider line
-beside the status column. The block is centred in the pane, except where centring would leave
-more than 96px between the pane's edge and the text (a pane wider than 1204px, a window of about
-1900px or more with the sidebar open): then it sits 48px in from the pane's left edge, so the
-reading column stays near the list. The **Merge** control is one split button: the label and a
-20px chevron share the small button's height and radius, divided by one 1px line inside the
-ink fill. The Summary tab opens with a quiet Description disclosure (a 12px label with a chevron, open by default) that folds the prose.
-A description's headings step down from 17px to 14px, its paragraphs read at a 1.6 line height, its lists keep their bullets and numbers, and a table's header cells are 12px meta ink. Where the pane is under 760px the status column folds under the header
-as the same icon rows on Summary; on the other tabs it is not shown, and the header already names the author and the branch. Loading, an
-unavailable read and a missing detail are each one quiet line, not a card.
+(Approve, Request changes with a note) at the end.
+
+Merge status groups the conflict result, checks, latest review per reviewer
+and, on Summary, the merge target and action. A conflict-free result alone
+does not establish readiness. Checks read in words, with a stale note when
+they could not be refreshed. Open the checks summary to see the full list.
+Failures and unfinished checks stay visible first, with View all for longer
+lists. Comments open Timeline. Linked threads, compact Automatic actions
+switches with accessible explanations and the freshness line follow. There
+is no Request reviewers action because the host offers no such command.
+
+The **Merge** label and the 42px method menu share one 36px-high button
+with a straight 1px seam and rounded outer corners. The chevron offers Squash
+and merge (the default), Merge commit and Rebase and merge. Merge still
+requires inline confirmation naming the reviewed head.
+
+The Summary tab opens with a Description disclosure, expanded by default.
+Markdown headings step down through four sizes, paragraphs use a 1.7 line
+height, lists keep their bullets and numbers, and table headers use meta ink.
+Loading, an unavailable read and a missing detail each occupy one quiet line.
+
 Rules and limits
 are owned by
 [Architecture: modes](../architecture.md#modes-chat-work-and-code).
@@ -597,10 +599,15 @@ the one Browser surface scoped to a Project rather than a thread, and the
 person's own page already lives there, so it is where several threads' pages
 sit side by side without giving any thread a view of another's. The tabs use
 the shared tab rail, which wraps rather than scrolls so no tab hides off the
-edge of a narrow dock. **Browser toolbar.** One row under the pane's bar: plain back, forward and reload
-icons, the address field (the control corner, never a pill) with only the
-connection mark inside its start, then trailing icon buttons (status, Take over,
-extensions, profile) and a More menu; the exact rules are in [Design system](../../DESIGN.md). **Browser captures.** The Browser pane toolbar has a
+edge of a narrow dock.
+
+**Browser toolbar.** Navigation, the rounded address field and page controls
+share one row. Trailing controls fold into More as space runs short. See
+[Browser toolbar](workspace-presentation.md#browser-toolbar) for the order
+and [Side panel tabs](workspace-presentation.md#side-panel-tabs) for the
+separate page strip.
+
+**Browser captures.** The Browser pane toolbar has a
 Screenshot item in its More menu (a camera icon, with Open in default browser) that keeps the
 page's picture with the thread, and, in a Work or Code thread's Browser, a
 **Draw on page** item (a pen-line icon after it) that keeps the same capture,

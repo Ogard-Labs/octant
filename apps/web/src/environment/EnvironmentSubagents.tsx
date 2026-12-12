@@ -34,7 +34,7 @@ export interface EnvironmentSubagentsProps {
 }
 
 /**
- * The thread's agents inside Environment's Running group: active agents first
+ * The thread's agents inside Environment's Session group: active agents first
  * with their state or run time, then Previous agents with how long each ran
  * behind "Show N more". Clicking a row opens that agent; Stop lives in each
  * active row's menu. Requests waiting on the person belong above the composer

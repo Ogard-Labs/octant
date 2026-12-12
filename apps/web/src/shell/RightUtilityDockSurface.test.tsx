@@ -598,10 +598,9 @@ describe("the Environment card", () => {
   const card = () => screen.getByRole("region", { name: "Environment" });
   const environmentButton = () => screen.getByRole("button", { name: "Environment" });
 
-  it("names the card Environment with no title row of its own, and keeps its Close in reach", () => {
+  it("names the inspector visibly and keeps Close in reach", () => {
     render(<SidePanel initial={opened("environment")} />);
-    expect(card().querySelector("header")).toBeNull();
-    expect(within(card()).queryAllByRole("heading")).toHaveLength(0);
+    expect(within(card()).getByText("Environment")).toBeVisible();
     expect(within(card()).getByRole("button", { name: "Close Environment" })).toBeVisible();
     expect(within(card()).getByText("Live environment")).toBeVisible();
   });
@@ -703,10 +702,10 @@ describe("the Environment card", () => {
 });
 
 describe("the side panel's stylesheet", () => {
-  it("draws the bar on the thread header's line: as tall, with no fill, its rule over the tools its own", () => {
+  it("separates tool selection from the page strip and keeps the rule inside the bar", () => {
     const body = ruleBody(dockStylesheet, ".side-panel-bar");
-    expect(body).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
-    expect(body).not.toMatch(/background|box-shadow|border/);
+    expect(body).toContain("height: 42px;");
+    expect(body).toContain("background: var(--workspace-tool-chrome);");
     const tabs = ruleBody(dockStylesheet, ".side-panel-bar__tabs");
     expect(tabs).toMatch(/background:\s*transparent/);
     expect(tabs).toMatch(/box-shadow:\s*none/);
@@ -725,13 +724,13 @@ describe("the side panel's stylesheet", () => {
     ).toMatch(/display:\s*none/);
   });
 
-  it("makes every tool's toolbar the pane header's height", () => {
+  it("leaves Browser navigation independent of compact tool headers", () => {
     const rail = dockStylesheet.match(/\.right-utility-dock__tool\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(rail).not.toBeNull();
     for (const toolbar of [
       ".code-file-explorer__head",
       ".code-delivery-pane__toolbar",
-      ".browser-workspace__chrome",
+
       ".side-chat__header",
     ]) {
       expect(rail?.[1]).toContain(toolbar);
@@ -740,7 +739,7 @@ describe("the side panel's stylesheet", () => {
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 
-  it("draws the tab in front like a thread tab, with the shared tab recipe", () => {
+  it("distinguishes tool tabs from thread tabs while reserving room for the close button", () => {
     const selected = ruleBody(
       sharedStylesheet,
       '.content-tab:has([role="tab"][aria-selected="true"])',
@@ -756,17 +755,12 @@ describe("the side panel's stylesheet", () => {
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
-    // Side-panel tool tabs override sizing to flex naturally to their short
-    // labels so active tools like Terminal do not truncate prematurely.
-    const sidePanelTab = ".side-panel-bar__tabs .content-tab";
-    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/flex:\s*0\s+1\s+auto/);
-    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/max-width:\s*200px/);
+    const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
+    expect(sidePanelTab).toContain("max-width: 216px;");
+    expect(sidePanelTab).toContain("height: 32px;");
     expect(
-      ruleBody(
-        sharedStylesheet,
-        '.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"])',
-      ),
-    ).toMatch(/flex-shrink:\s*0;/);
+      ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab > .content-tab__close"),
+    ).toContain("width: 24px;");
     // The close sits above the tab button. Its width and inset must fit
     // inside the label's reserved end padding even when a tool is narrow.
     expect(ruleBody(sharedStylesheet, `${paneTab} > .content-tab__select`)).toContain(

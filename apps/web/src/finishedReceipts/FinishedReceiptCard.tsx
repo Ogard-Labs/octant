@@ -119,7 +119,7 @@ function FinishedReceiptItemRow(props: { readonly item: FinishedReceiptItem }) {
  */
 export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedReceipt }) {
   const { receipt } = props;
-  const { summary, items, diff } = receipt.receipt;
+  const { items, diff } = receipt.receipt;
 
   const failedCount = items.filter((item) => item.status === "failed").length;
   const badge = receipt.stale
@@ -196,6 +196,15 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
           Stale — files changed after this report was recorded.
         </p>
       ) : null}
+      <FinishedReceiptDetails receipt={receipt} />
+    </section>
+  );
+}
+
+export function FinishedReceiptDetails({ receipt }: { readonly receipt: ThreadFinishedReceipt }) {
+  const { summary, items } = receipt.receipt;
+  return (
+    <>
       <p className="finished-receipt__summary">{summary}</p>
       {items.length === 0 ? null : (
         <ul aria-label="Proof checks" className="finished-receipt__items">
@@ -207,6 +216,6 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
           ))}
         </ul>
       )}
-    </section>
+    </>
   );
 }

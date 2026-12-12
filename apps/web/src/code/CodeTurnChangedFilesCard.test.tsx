@@ -1,8 +1,17 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { decodeCodeConversationPage } from "@octant/contracts/code-operations";
+import {
+  decodeCodeConversationPage,
+  decodeCodeTurnReviewCapture,
+} from "@octant/contracts/code-operations";
 import { describe, expect, it, vi } from "vitest";
-import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
+import {
+  decodeFinishedReceiptId,
+  decodeProjectId,
+  decodeUtcTimestamp,
+  type ThreadFinishedReceipt,
+} from "@octant/contracts";
+import { CodeTurnChangedFilesCard, matchingTurnProof } from "./CodeTurnChangedFilesCard";
 
 type ChangedFiles = NonNullable<
   ReturnType<typeof decodeCodeConversationPage>["turns"][number]["changedFiles"]
@@ -44,6 +53,90 @@ function record(paths: ReadonlyArray<string>, extra: Partial<ChangedFiles> = {})
 }
 
 describe("the files a Code turn changed", () => {
+  it("shows matching checks and file counts once, keeping paths, review and command output within reach", async () => {
+    const files = record(["src/app.ts", "README.md"]);
+    const receipt: ThreadFinishedReceipt = {
+      receipt: {
+        receiptId: decodeFinishedReceiptId("11111111-1111-4111-8111-111111111111"),
+        threadId: "22222222-2222-4222-8222-222222222222",
+        mode: "code",
+        projectId: decodeProjectId("33333333-3333-4333-8333-333333333333"),
+        turnId: "task",
+        summary: "Updated the app.",
+        items: [
+          { kind: "check", label: "bun run test", status: "proven", outputTail: "12 passed" },
+        ],
+        diff: { status: "observed", changedFiles: 2, insertions: 3, deletions: 1 },
+        recordedAt: decodeUtcTimestamp("2026-11-19T12:00:00.000Z"),
+      },
+      status: "proven",
+      stale: false,
+      provenCount: 1,
+      claimedCount: 0,
+      failedCount: 0,
+      unavailableCount: 0,
+    };
+    const capture = decodeCodeTurnReviewCapture({
+      checkoutId: "90000000-0000-4000-8000-000000000013",
+      version: 1,
+      cursor: 3,
+      baseline: "a".repeat(40),
+      tree: "b".repeat(40),
+      diff: {
+        contentId: "90000000-0000-4000-8000-000000000014",
+        digest: "c".repeat(64),
+        byteLength: 32,
+        truncated: false,
+      },
+      final: true,
+      capturedAt: receipt.receipt.recordedAt,
+      changedFiles: files,
+    });
+    const preview = { status: "ready", explanation: "Captured turn", capture } as const;
+    expect(
+      matchingTurnProof([receipt], "task", files, { ...preview, status: "unavailable" }),
+    ).toBeUndefined();
+    expect(
+      matchingTurnProof([receipt], "task", files, {
+        ...preview,
+        capture: { ...capture, diff: { ...capture.diff, truncated: true } },
+      }),
+    ).toBeUndefined();
+    expect(matchingTurnProof([receipt], "task", undefined, preview)).toBe(receipt);
+    expect(
+      matchingTurnProof([receipt], "task", {
+        ...files,
+        files: files.files.map((file) => ({ ...file, repository: "linked" })),
+      }),
+    ).toBeUndefined();
+    expect(matchingTurnProof([receipt], "other", files)).toBeUndefined();
+    expect(matchingTurnProof([{ ...receipt, stale: true }], "task", files)).toBeUndefined();
+    expect(matchingTurnProof([{ ...receipt, failedCount: 1 }], "task", files)).toBeUndefined();
+    expect(matchingTurnProof([receipt], "task", record(["a"]))).toBeUndefined();
+    expect(matchingTurnProof([receipt], "task", { ...files, truncated: true })).toBeUndefined();
+    const user = userEvent.setup();
+    const review = vi.fn();
+    render(
+      <CodeTurnChangedFilesCard
+        changedFiles={files}
+        proof={matchingTurnProof([receipt], "task", files)}
+        onReviewAll={review}
+      />,
+    );
+    expect(screen.getByText("+3")).toBeVisible();
+    expect(screen.queryByText("README.md")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(review).toHaveBeenCalledOnce();
+    const toggle = screen.getByRole("button", { name: /1 check passed/ });
+    await user.click(toggle);
+    expect(screen.getByText("README.md")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Output" }));
+    expect(screen.getByText("12 passed")).toBeVisible();
+    expect(screen.getAllByText("+3")).toHaveLength(1);
+    await user.click(toggle);
+    expect(screen.queryByText("12 passed")).toBeNull();
+  });
+
   it("names each path with its line counts, and never says who wrote it", () => {
     render(<CodeTurnChangedFilesCard changedFiles={record(["src/app.ts", "README.md"])} />);
 

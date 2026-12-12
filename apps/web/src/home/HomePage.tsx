@@ -4,8 +4,6 @@ import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import {
   addHomeWidget,
   deleteCustomHomeWidget,
-  homeBoardOf,
-  isDefaultHomeBoard,
   moveHomeWidget,
   removeHomeWidget,
   resetHomeBoard,
@@ -17,11 +15,12 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import { IconButton } from "../shell/IconButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
-import { LayoutGrid, RefreshCw } from "../ui/icons";
+import { RefreshCw, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { HomeBoard, homeWidgetName, type HomeBoardArranging } from "./board/HomeBoard";
 import { HomeWidgetGallery } from "./board/HomeWidgetGallery";
 import type { HomeBoardSources } from "./board/reads/sources";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
+import { homeBoardLayout } from "./homeBoardOutline";
 import { homeDateLabel } from "./homeDate";
 import type { HomeThreadCounts } from "./HomeStatusLine";
 
@@ -30,6 +29,7 @@ export interface HomePageProps {
   /** The person's Home choices: the board and its timeframe. */
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
+  readonly onNewThread?: () => void;
   /** The counts New thread's foot line shows, so the two never disagree. */
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open: GitHub is on. */
@@ -42,9 +42,8 @@ export interface HomePageProps {
 }
 
 /**
- * Home: what waits on the person and what is working, as a board of fixed
- * tiles on a page of its own. It starts nothing itself; a row that starts
- * work hands it to New thread, and Back returns to the workspace under it.
+ * Home leads with decisions and work until the person arranges a board.
+ * New thread hands off to the same draft flow as the sidebar.
  */
 export function HomePage(props: HomePageProps) {
   const boardWindow = {};
@@ -52,7 +51,8 @@ export function HomePage(props: HomePageProps) {
   // arranges it. A read that answers, or a plugin that turns out to be off,
   // changes what a tile says and never which tiles there are: the page moved
   // under the pointer when a tile left.
-  const [placements, setPlacements] = useState(() => homeBoardOf(props.customization, boardWindow));
+  const [layout, setLayout] = useState(() => homeBoardLayout(props.customization));
+  const { placements } = layout;
   // The choices each change starts from: the person's own last change until
   // the settings bring it back. Two quick changes both started from the
   // settings before the first came back, and the second undid the first.
@@ -68,7 +68,7 @@ export function HomePage(props: HomePageProps) {
   };
   const arrange = (next: HomeBoardPlacements) => {
     if (next === placements) return;
-    setPlacements(next);
+    setLayout({ placements: next, overview: false });
     change({ ...choices, board: next });
   };
   const customWidgets = choices.customWidgets ?? [];
@@ -82,7 +82,7 @@ export function HomePage(props: HomePageProps) {
       widget,
     );
     if (result.placed) {
-      setPlacements(homeBoardOf(result.customization, boardWindow));
+      setLayout(homeBoardLayout(result.customization));
     }
     change(result.customization);
     return { placed: result.placed };
@@ -102,7 +102,7 @@ export function HomePage(props: HomePageProps) {
       },
       id,
     );
-    setPlacements((current) => removeHomeWidget(current, id));
+    setLayout((current) => ({ ...current, placements: removeHomeWidget(current.placements, id) }));
     change(nextChoices);
   };
   const [arranging, setArranging] = useState(false);
@@ -147,6 +147,7 @@ export function HomePage(props: HomePageProps) {
     addRef.current?.focus({ preventScroll: true });
   };
   const activity = choices.activity ?? DEFAULT_HOME_ACTIVITY;
+  const overview = !arranging && layout.overview;
   const arrangingBoard: HomeBoardArranging = {
     onMove: (id, toIndex) => arrange(moveHomeWidget(placements, id, toIndex)),
     onResize: (id, size) => arrange(resizeHomeWidget(placements, id, size)),
@@ -164,17 +165,17 @@ export function HomePage(props: HomePageProps) {
   return (
     <Surface
       ariaLabel="Home"
-      className="home-page"
+      className={overview ? "home-page home-page--overview" : "home-page"}
       header={
         arranging ? (
           <SurfaceHeader
             actions={
               <>
-                {isDefaultHomeBoard(choices) ? null : (
+                {layout.overview ? null : (
                   <OctantButton
                     onClick={() => {
                       const reset = resetHomeBoard(choices);
-                      setPlacements(homeBoardOf(reset, boardWindow));
+                      setLayout(homeBoardLayout(reset));
                       change(reset);
                     }}
                     size="sm"
@@ -212,13 +213,30 @@ export function HomePage(props: HomePageProps) {
                   onClick={() => setGeneration((count) => count + 1)}
                   type="button"
                 />
-                <IconButton
-                  icon={LayoutGrid}
-                  label="Customize Home"
+                <OctantButton
+                  aria-label="Customize Home"
+                  className="home-page__action window-no-drag"
                   onClick={() => switchArranging(true)}
                   ref={customizeRef}
+                  title="Customize Home"
                   type="button"
-                />
+                  variant="outline"
+                >
+                  <SlidersHorizontal aria-hidden="true" size={16} />
+                  <span>Customize</span>
+                </OctantButton>
+                {props.onNewThread === undefined ? null : (
+                  <OctantButton
+                    aria-label="New thread"
+                    className="home-page__action window-no-drag"
+                    onClick={props.onNewThread}
+                    title="New thread"
+                    type="button"
+                  >
+                    <SquarePen aria-hidden="true" size={16} />
+                    <span>New thread</span>
+                  </OctantButton>
+                )}
               </>
             }
             detail={detail}
@@ -236,6 +254,7 @@ export function HomePage(props: HomePageProps) {
         customWidgets={customWidgets}
         generation={generation}
         onAnswered={setUpdatedAt}
+        overview={overview}
         placements={placements}
         pullRequestsPart={props.pullRequestsPart}
         sources={props.sources}

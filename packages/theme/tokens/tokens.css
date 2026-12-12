@@ -169,10 +169,10 @@
   --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);
   --oct-text-step: calc(var(--octant-ui-font-size, 13px) / 13);
   --oct-text-title: round(calc(28 * var(--oct-text-step)), 1px);
-  --oct-text-transcript-code: 13px;
+  --oct-text-transcript-code: 14px;
   --oct-text-xl: round(calc(20 * var(--oct-text-step)), 1px);
   --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
-  --oct-transcript-font-size: 14px;
+  --oct-transcript-font-size: 15px;
   --octant-editor-font-size: 13px;
   --octant-terminal-font-size: 12px;
   --octant-ui-font-size: 13px;
@@ -191,7 +191,7 @@
   --oct-leading-heading: 1.14;
   --oct-leading-label: 1.35;
   --oct-leading-meta: 1.4;
-  --oct-leading-reading: 1.55;
+  --oct-leading-reading: 1.6;
   --oct-leading-snug: 1.3;
   --oct-leading-tight: 1.1;
   --octant-editor-line-height: 1.5;

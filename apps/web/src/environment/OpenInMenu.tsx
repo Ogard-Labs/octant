@@ -130,7 +130,7 @@ export function useOpenIn(options: OpenInOptions): {
 
 /**
  * Native-only Open in for the active Code checkout, drawn in Environment's
- * Where group as a row of the list: its label opens the checkout in the
+ * Workspace group as a row of the list: its label opens the checkout in the
  * application last chosen (else the first in Settings' order), and the chevron
  * at its end, the one control that opens a menu, lists every detected one.
  * Choosing from the list opens it and makes it the row's.

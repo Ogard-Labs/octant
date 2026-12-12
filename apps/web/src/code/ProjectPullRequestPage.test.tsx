@@ -141,7 +141,7 @@ describe("the checks summary", () => {
   });
 });
 
-describe("the checks summary in the tab bar", () => {
+describe("refreshing checks", () => {
   function pane(
     extra: Partial<Parameters<typeof ProjectPullRequestReviewPane>[0]>,
     overrides: {
@@ -172,15 +172,25 @@ describe("the checks summary in the tab bar", () => {
   it("says nothing about checks while the detail is still loading and none are known", () => {
     pane({ loadingDetails: true }, { noChecks: true });
     expect(screen.queryByText("No checks")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Checks" })).toBeNull();
+  });
+
+  it("keeps passing checks in the checks popover without repeating each result on Summary", async () => {
+    const user = userEvent.setup();
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    pane({ detail: { ...detail, checks: [{ name: "lint", state: "success" }] } });
+    const checks = screen.getByRole("region", { name: "Checks" });
+    expect(within(checks).queryByText("lint")).toBeNull();
+    await user.click(within(checks).getByRole("button", { name: "Checks: All checks passed" }));
+    expect(within(await screen.findByRole("dialog")).getByText("lint")).toBeVisible();
   });
 
   it("says the checks could not be refreshed beside the summary when they are stale", () => {
     pane({}, { staleSections: ["checks"] });
-    const tabs = screen.getByRole("tablist", { name: "Pull request views" });
-    expect(tabs.parentElement).toHaveTextContent("1 failing");
-    expect(within(tabs.parentElement as HTMLElement).getByRole("note")).toHaveTextContent(
-      "checks could not be refreshed",
-    );
+    const checks = screen.getByRole("region", { name: "Checks" });
+    expect(checks).toHaveTextContent("1 failing");
+    expect(within(checks).getByRole("note")).toHaveTextContent("checks could not be refreshed");
   });
 });
 
@@ -212,7 +222,8 @@ describe("the pull-request reading pane", () => {
     expect(screen.getByText("actions").tagName).toBe("CODE");
   });
 
-  it("keeps Merge and its method menu in one split button", async () => {
+  it("groups Merge and its method with the target branch and keeps them available on Changes", async () => {
+    const user = userEvent.setup();
     renderPage({
       onMerge: async (method) => ({
         status: "merged" as const,
@@ -226,6 +237,14 @@ describe("the pull-request reading pane", () => {
     const method = screen.getByRole("button", { name: "Merge method" });
     expect(merge.parentElement).toBe(method.parentElement);
     expect(merge.parentElement).toHaveClass("pr-detail__split");
+    const status = screen.getByRole("complementary", { name: "Pull request status" });
+    expect(status).toContainElement(merge);
+    expect(status).toHaveTextContent("Merge into development");
+    await user.click(screen.getByRole("tab", { name: "Changes" }));
+    const toolBar = screen.getByRole("group", { name: "Pull request actions" });
+    await user.click(within(toolBar).getByRole("button", { name: "Merge" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(within(toolBar).getByRole("button", { name: "Merge" })).toHaveFocus();
   });
 
   it("lists the failing check first in the status column", async () => {
@@ -268,13 +287,17 @@ describe("the pull-request reading pane", () => {
     expect(within(status).queryByRole("region", { name: "Branch" })).toBeNull();
   });
 
-  it("puts the checks in words at the tab bar's trailing edge", async () => {
+  it("keeps one checks summary beside readiness on Summary and beside the tabs on other views", async () => {
+    const user = userEvent.setup();
     renderPage();
     const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
+    const checks = screen.getByRole("region", { name: "Checks" });
+    expect(checks).toContainElement(screen.getByRole("button", { name: "Checks: 1 failing" }));
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(tabs.parentElement).toHaveTextContent("1 failing");
   });
 
-  it("opens the checks popover from the tab bar and opens check Details externally", async () => {
+  it("opens the checks popover from readiness and opens check Details externally", async () => {
     const user = userEvent.setup();
     const openExternal = vi.fn();
     const baseView = detailView();
@@ -420,7 +443,7 @@ describe("the pull-request reading pane", () => {
       status: "done" as const,
     }));
     renderPage({ act, loadActionContext: actionContext });
-    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Close pull request" }));
     expect(act).toHaveBeenCalledWith({ kind: "close", ...query });
   });
@@ -429,7 +452,7 @@ describe("the pull-request reading pane", () => {
     const user = userEvent.setup();
     const onUnlinkFromThread = vi.fn(async () => ({ status: "ok" }) as const);
     renderPage({ onUnlinkFromThread });
-    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
     const items = await screen.findAllByRole("menuitem");
     expect(items[0]).toHaveAccessibleName("Unlink from this thread");
     await user.click(items[0] as HTMLElement);
@@ -441,7 +464,7 @@ describe("the pull-request reading pane", () => {
     const user = userEvent.setup();
     const message = "This thread changed in another window. Try again.";
     renderPage({ onUnlinkFromThread: async () => ({ status: "refused", message }) as const });
-    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Unlink from this thread" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });

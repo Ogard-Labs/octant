@@ -23,6 +23,7 @@ import {
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { Plus } from "../../ui/icons";
+import { HomeBoardGrid } from "../HomeBoardGrid";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { HomeCanvasBlockTile } from "./HomeCanvasBlockTile";
@@ -41,6 +42,7 @@ export interface HomeBoardProps {
   readonly sources: HomeBoardSources;
   /** Counts the person's Refreshes: each one makes every read on the board look again. */
   readonly generation: number;
+  readonly overview?: boolean;
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open (GitHub is on). */
   readonly pullRequestsPart: boolean;
@@ -164,11 +166,9 @@ function ReadingStep(props: {
 const NO_READINGS: ReadonlyMap<HomeWidgetRead, HomeWidgetReading> = new Map();
 
 /**
- * Home's board: the status line, then one tile per placement in reading
- * order, each at its stored size. Every tile is drawn on the first frame;
- * its box follows from its placement and the board's width and never from
- * what it holds, so a read that answers, fails or turns out to be off
- * changes only what a tile says. Each read a placed widget names is made once
+ * Home draws one tile per placement from the first frame. The overview
+ * groups these under the status line, while a saved board keeps its exact
+ * order and sizes. Each read a placed widget names is made once
  * however many tiles show it, and a widget not on the board reads nothing.
  */
 export function HomeBoard(props: HomeBoardProps) {
@@ -232,7 +232,25 @@ export function HomeBoard(props: HomeBoardProps) {
                 : {})}
             />
             <section aria-label="Home board" className="home-board">
-              <div className="home-board__grid">
+              <HomeBoardGrid
+                overview={props.overview}
+                placements={props.placements}
+                add={
+                  props.arranging === undefined ? null : (
+                    <OctantButton
+                      className="home-tile home-board__add"
+                      data-size="small"
+                      onClick={props.arranging.onAdd}
+                      ref={props.arranging.addRef}
+                      type="button"
+                      variant="bare"
+                    >
+                      <Plus aria-hidden="true" size={16} />
+                      Add a widget
+                    </OctantButton>
+                  )
+                }
+              >
                 {tiles.map(({ placement, tile }, index) => {
                   if (tile.kind === "canvas-block") {
                     return (
@@ -309,20 +327,7 @@ export function HomeBoard(props: HomeBoardProps) {
                     />
                   );
                 })}
-                {props.arranging === undefined ? null : (
-                  <OctantButton
-                    className="home-tile home-board__add"
-                    data-size="small"
-                    onClick={props.arranging.onAdd}
-                    ref={props.arranging.addRef}
-                    type="button"
-                    variant="bare"
-                  >
-                    <Plus aria-hidden="true" size={16} />
-                    Add a widget
-                  </OctantButton>
-                )}
-              </div>
+              </HomeBoardGrid>
             </section>
             <OctantDialogPresence>
               {wholeList === undefined ? null : (

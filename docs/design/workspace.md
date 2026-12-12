@@ -1673,21 +1673,17 @@ and reads are specified in [Start screen](start-screen.md).
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
-  and Back returns to the workspace. Chat, Work and Code open the same board. It
-  has no frosted or glass cards; its tiles are the in-page card, unblurred, on
-  the veil. See
+  and Back returns to the workspace. Chat, Work and Code open the same board. The
+  default overview presents decisions first. See
   [Start screen: Home](start-screen.md#home).
 - **What opens at launch.** A window that puts back no thread opens Home when
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
-- **The board.** Widgets in reading order on four columns from 1,080px of board
-  width, two from 576px and one below, each Small, Wide or Large. A tile's box
-  follows from its size and the board's width alone: it is the same while it
-  loads, when it is empty and when it is full, and no tile comes or goes while
-  the page is open except by the person arranging it. The default board is
-  Needs you, Working now, Usage, Your pull requests, Today, Recent work, New
-  issues and This week, then Handovers in the desktop app.
+- **The board.** Needs you precedes active work and pull requests, with usage
+  and activity alongside or below them. New thread uses the existing draft flow.
+  Customized boards and the arrangement view keep their fixed Small, Wide and
+  Large tiles in the chosen order. Reset restores the overview.
 - **States.** Loading is still bars in a tile's slots; empty is the read's one
   sentence in the first slot; unavailable and failed are one sentence with at
   most one button. A tile is never hidden because its read is unavailable or

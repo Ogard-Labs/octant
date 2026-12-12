@@ -56,7 +56,6 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
           {props.isThisComputer && props.hostName !== "This computer" ? (
             <OctantBadge variant="secondary">This computer</OctantBadge>
           ) : null}
-          <span className="environment-card__controls" data-environment-card-controls="" />
         </div>
         {!canShare ? null : (
           <OctantButton

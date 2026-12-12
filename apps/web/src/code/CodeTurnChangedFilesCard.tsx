@@ -1,7 +1,9 @@
 import "../styles/code-thread.css";
 import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeTurnChangedFile, CodeTurnChangedFiles } from "@octant/contracts/code-operations";
-import { ChevronDown } from "../ui/icons";
+import type { CodeTurnReviewPreview, ThreadFinishedReceipt } from "@octant/contracts";
+import { FinishedReceiptDetails } from "../finishedReceipts/FinishedReceiptCard";
+import { ChevronDown, CircleCheck } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { fileTreeKindOf } from "./fileTreeKinds";
@@ -49,6 +51,57 @@ function LineCounts(props: { readonly insertions: number; readonly deletions: nu
   );
 }
 
+/** Only fold a fully verified report for this exact turn. A stale,
+ * partial or conflicting report keeps its own visible evidence. */
+export function matchingTurnProof(
+  receipts: ReadonlyArray<ThreadFinishedReceipt>,
+  turnId: string,
+  changedFiles: CodeTurnChangedFiles | undefined,
+  preview?: CodeTurnReviewPreview,
+): ThreadFinishedReceipt | undefined {
+  if (
+    preview &&
+    (preview.status !== "ready" || !preview.capture?.final || preview.capture.diff.truncated)
+  )
+    return;
+  const changes = preview ? preview.capture?.changedFiles : changedFiles;
+  if (
+    !changes ||
+    changes.truncated ||
+    changes.total === 0 ||
+    changes.files.length !== changes.total
+  )
+    return;
+  // A receipt observes one checkout, even when the turn spans multiple repositories.
+  if (changes.files.some((file) => file.repository !== undefined || file.checkoutId !== undefined))
+    return;
+  const matches = receipts.filter((item) => item.receipt.turnId === turnId);
+  const [report] = matches;
+  if (
+    matches.length !== 1 ||
+    !report ||
+    report.stale ||
+    report.status !== "proven" ||
+    report.failedCount ||
+    report.claimedCount ||
+    report.unavailableCount
+  )
+    return;
+  const { items, diff } = report.receipt;
+  if (
+    report.receipt.mode !== "code" ||
+    items.length === 0 ||
+    report.provenCount !== items.length ||
+    items.some((item) => item.status !== "proven" || item.kind !== "check") ||
+    diff.status !== "observed" ||
+    diff.changedFiles !== changes.total ||
+    diff.insertions !== changes.files.reduce((sum, file) => sum + file.insertions, 0) ||
+    diff.deletions !== changes.files.reduce((sum, file) => sum + file.deletions, 0)
+  )
+    return;
+  return report;
+}
+
 /**
  * What changed in the checkout while one turn ran.
  *
@@ -63,6 +116,7 @@ function LineCounts(props: { readonly insertions: number; readonly deletions: nu
  */
 export function CodeTurnChangedFilesCard(props: {
   readonly changedFiles: CodeTurnChangedFiles;
+  readonly proof?: ThreadFinishedReceipt | undefined;
   readonly onReviewFile?: (path: string, checkoutId?: CodeCheckoutId) => void;
   readonly onReviewAll?: () => void;
   readonly onUndo?: () => void;
@@ -71,6 +125,7 @@ export function CodeTurnChangedFilesCard(props: {
   readonly comparison?: "current-checkout" | "captured-turn";
 }) {
   const { files, total, truncated } = props.changedFiles;
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const listId = useId();
   if (total === 0 && !truncated) return null;
@@ -125,13 +180,38 @@ export function CodeTurnChangedFilesCard(props: {
       </li>
     );
   };
+  const title =
+    total === 1 ? "1 file changed while this ran" : `${total} files changed while this ran`;
+  const checks = props.proof?.receipt.items.length;
+  const showDetails = props.proof === undefined || expanded;
   const showHeaderActions =
     !truncated || props.onUndo !== undefined || props.onReviewAll !== undefined;
   return (
-    <section aria-label="Files changed while this ran" className="code-turn-files">
+    <section
+      aria-label="Files changed while this ran"
+      className="code-turn-files"
+      data-summary={props.proof ? "true" : undefined}
+    >
       <header className="code-turn-files__head">
         <h3 className="code-turn-files__title">
-          {total === 1 ? "1 file changed while this ran" : `${total} files changed while this ran`}
+          {checks === undefined ? (
+            title
+          ) : (
+            <OctantButton
+              aria-expanded={expanded}
+              className="code-turn-files__summary"
+              onClick={() => setExpanded((value) => !value)}
+              type="button"
+              variant="ghost"
+            >
+              <ChevronDown aria-hidden="true" data-open={expanded} size={16} />
+              <span>{title}</span>
+              <span className="code-turn-files__verified">
+                <CircleCheck aria-hidden="true" size={16} />
+                {checks === 1 ? "1 check passed" : String(checks) + " checks passed"}
+              </span>
+            </OctantButton>
+          )}
         </h3>
         {showHeaderActions ? (
           <div className="code-turn-files__head-actions">
@@ -157,7 +237,7 @@ export function CodeTurnChangedFilesCard(props: {
           </div>
         ) : null}
       </header>
-      {shown.length === 0 ? null : grouped ? (
+      {!showDetails || shown.length === 0 ? null : grouped ? (
         <div className="code-turn-files__groups" id={listId}>
           {groupByRepository(shown).map((group) => (
             <div className="code-turn-files__group" key={group.repository}>
@@ -176,7 +256,7 @@ export function CodeTurnChangedFilesCard(props: {
           {shown.map(renderRow)}
         </ul>
       )}
-      {files.length <= VISIBLE_AT_REST ? null : (
+      {!showDetails || files.length <= VISIBLE_AT_REST ? null : (
         <OctantButton
           aria-controls={listId}
           aria-expanded={open}
@@ -189,6 +269,7 @@ export function CodeTurnChangedFilesCard(props: {
           <ChevronDown aria-hidden="true" data-open={open} size={12} />
         </OctantButton>
       )}
+      {props.proof && expanded ? <FinishedReceiptDetails receipt={props.proof} /> : null}
       {props.reviewUnavailable === undefined ? null : (
         <p className="code-turn-files__note" role="status">
           {props.reviewUnavailable}

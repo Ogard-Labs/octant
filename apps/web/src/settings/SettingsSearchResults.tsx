@@ -131,7 +131,9 @@ function optionId(index: number): string {
 }
 
 function resultKey(result: SettingsSearchResult): string {
-  return result.kind === "setting" ? `setting:${result.settingId}` : `section:${result.sectionId}`;
+  return result.kind === "setting"
+    ? `setting:${result.sectionId}:${result.settingId}`
+    : `section:${result.sectionId}`;
 }
 
 function resultLabel(result: SettingsSearchResult): string {

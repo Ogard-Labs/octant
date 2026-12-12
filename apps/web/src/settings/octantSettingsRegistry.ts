@@ -240,6 +240,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "opacity transparency glass tint see-through darkness window sidebar vibrancy",
         },
         {
+          id: settingId("appearance.scheme.mode"),
+          label: "Theme",
+          scope: "app",
+          keywords: "color colour scheme system light dark theme mode",
+        },
+        {
           id: settingId("appearance.scheme.light-preset"),
           label: "Light preset",
           scope: "app",

@@ -44,6 +44,30 @@ const today = () =>
   );
 
 describe("the Home page", () => {
+  it("puts decisions and work before the default summaries and opens New thread without saving a board", async () => {
+    const onNewThread = vi.fn();
+    const onCustomizationChange = vi.fn();
+    renderHome({
+      customization: { order: [], visibility: [] },
+      onNewThread,
+      onCustomizationChange,
+    });
+
+    expect(boardOrder()).toEqual([
+      "needs-you",
+      "working-now",
+      "pull-requests",
+      "recent-work",
+      "new-issues",
+      "usage",
+      "today",
+      "activity",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "New thread" }));
+    expect(onNewThread).toHaveBeenCalledOnce();
+    expect(onCustomizationChange).not.toHaveBeenCalled();
+  });
+
   it("titles the page Home with today's date, and says just now once its reads have answered", async () => {
     renderHome();
     const page = screen.getByRole("region", { name: "Home" });
@@ -116,6 +140,7 @@ describe("the Home page", () => {
           customization={RECENT_WORK_ONLY}
           onClose={vi.fn()}
           onCustomizationChange={vi.fn()}
+          onNewThread={vi.fn()}
           pullRequestsPart={false}
           sources={boardSources(
             timeframe

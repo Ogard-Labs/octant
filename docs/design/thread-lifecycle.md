@@ -471,8 +471,9 @@ last 2,000 characters of its output in the same turn so the agent can fix and
 report again; outside Strict Octant adds no retry cap and never starts a new
 turn on its own. When no check fails, the host journals
 `thread.finished-receipt-recorded@1` (`thread-finished-receipt` aggregate).
-The receipt renders as a "Finished, with proof" card at the end of the turn
-and above the last reply on the Review page (whose Send back prefills any
+The receipt appears at the end of the turn, grouped with matching file changes
+for a complete, verified Code result as specified in [Thread view](thread-view.md).
+It retains the full "Finished, with proof" card above the last reply on the Review page (whose Send back prefills any
 failed or claimed items), and places a compact "Finished" mark with the proven
 check count on the board card without changing its column and without adding
 Work threads to To review. Any later file-change journal event marks the

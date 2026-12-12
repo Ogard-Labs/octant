@@ -161,7 +161,9 @@ export function BrowserExtensionsButton(props: BrowserExtensionsButtonProps) {
         trigger={
           <>
             <Puzzle aria-hidden="true" size={16} />
-            {props.agentDriving ? <span>{extensions.length}</span> : null}
+            {props.agentDriving ? (
+              <span className="browser-extensions-button__count">{extensions.length}</span>
+            ) : null}
           </>
         }
         triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}

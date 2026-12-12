@@ -1,5 +1,6 @@
 import { decodeEnvironmentCompactIdentity, LOCAL_HOST_ID } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { describe, expect, it, vi } from "vitest";
@@ -92,6 +93,17 @@ describe("the thread environment panel", () => {
         }),
       ).toBeVisible(),
     );
+  });
+
+  it("copies the full checkout path without opening the project action", async () => {
+    const user = userEvent.setup();
+    const onProject = vi.fn();
+    const path = "/Users/ada/Dev/Octant/.worktrees/blue";
+    render(<ThreadEnvironmentPanel open projectAction={onProject} summary={{ identity, path }} />);
+    expect(screen.getByText("~/Dev/Octant/.worktrees/blue")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy checkout path" }));
+    expect(await navigator.clipboard.readText()).toBe(path);
+    expect(onProject).not.toHaveBeenCalled();
   });
 
   it("does not repeat a Project that is named after its folder", () => {
