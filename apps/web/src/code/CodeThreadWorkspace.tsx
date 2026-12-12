@@ -208,7 +208,7 @@ import { useComposerThreadDropRegistration } from "../chat/composerThreadDrop";
 import { CodeAttachmentGallery } from "./CodeAttachmentGallery";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
-import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
+import { CodeTurnChangedFilesCard, matchingTurnProof } from "./CodeTurnChangedFilesCard";
 import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
@@ -249,7 +249,11 @@ import {
 } from "../transcript/TurnHeader";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
-import { FinishedReceiptInline } from "../finishedReceipts/FinishedReceiptCard";
+import {
+  FinishedReceiptCard,
+  finishedReceiptsAfterTurn,
+} from "../finishedReceipts/FinishedReceiptCard";
+import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptProvider";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
@@ -1289,6 +1293,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     () => codeHandoffPlacements(conversation, providerGroups, hostAccounts),
     [conversation, providerGroups, hostAccounts],
   );
+  const receipts = useThreadFinishedReceipts();
   const loadedOperationIds = useMemo(
     () =>
       new Set(
@@ -2833,6 +2838,27 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             String(candidate.operationId) === String(message.operationId),
                         )
                       : undefined;
+                  const turnId =
+                    message.role === "assistant" && message.operationId !== undefined
+                      ? String(message.operationId)
+                      : undefined;
+                  const reports =
+                    turnId === undefined
+                      ? []
+                      : finishedReceiptsAfterTurn(receipts, {
+                          turnId,
+                          last: message === lastReply,
+                          loadedTurnIds: loadedOperationIds,
+                        });
+                  const proof =
+                    turnId !== undefined && message.status === "completed" && reports.length > 0
+                      ? matchingTurnProof(
+                          reports,
+                          turnId,
+                          message.changedFiles,
+                          message.reviewPreview,
+                        )
+                      : undefined;
                   const canUndoTurnFiles =
                     !readOnly &&
                     !serverCheckout &&
@@ -3237,6 +3263,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         left behind, read once the answer has been. */}
                           {message.role === "assistant" && message.reviewPreview !== undefined ? (
                             <CodeTurnReviewPreviewCard
+                              proof={proof}
                               preview={message.reviewPreview}
                               settled={
                                 message.status !== "incomplete" && message.status !== "waiting"
@@ -3283,6 +3310,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             />
                           ) : message.role === "assistant" && message.changedFiles !== undefined ? (
                             <CodeTurnChangedFilesCard
+                              proof={proof}
                               changedFiles={message.changedFiles}
                               {...(canUndoTurnFiles && turnUserMessage !== undefined
                                 ? {
@@ -3365,16 +3393,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               restoring={restoring}
                             />
                           ) : null}
-                          {/* The receipt closes the turn it reports on, so it sits in
-                        the turn's row. After the row, it fell below the turn's
-                        hidden actions and a row gap, about 70px under the files card. */}
-                          {message.role === "assistant" && message.operationId !== undefined ? (
-                            <FinishedReceiptInline
-                              last={message === lastReply}
-                              loadedTurnIds={loadedOperationIds}
-                              turnId={String(message.operationId)}
-                            />
-                          ) : null}
+                          {reports.map((report) =>
+                            report === proof ? null : (
+                              <FinishedReceiptCard
+                                key={String(report.receipt.receiptId)}
+                                receipt={report}
+                              />
+                            ),
+                          )}
                           {!readOnly &&
                           (markedCheckpoint !== undefined ||
                             checkpointDraft?.messageId === message.id) &&

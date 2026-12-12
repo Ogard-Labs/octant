@@ -1,8 +1,13 @@
-import type { CodeTurnReviewCapture, CodeTurnReviewPreview } from "@octant/contracts";
+import type {
+  CodeTurnReviewCapture,
+  CodeTurnReviewPreview,
+  ThreadFinishedReceipt,
+} from "@octant/contracts";
 import { Camera, ChevronRight } from "../ui/icons";
 import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
 
 export function CodeTurnReviewPreviewCard(props: {
+  readonly proof?: ThreadFinishedReceipt | undefined;
   readonly preview: CodeTurnReviewPreview;
   readonly onReviewFile?: (path: string, capture: CodeTurnReviewCapture) => void;
   readonly onUndo?: () => void;
@@ -69,6 +74,7 @@ export function CodeTurnReviewPreviewCard(props: {
       {capture === undefined ? null : (
         <CodeTurnChangedFilesCard
           changedFiles={capture.changedFiles}
+          proof={props.proof}
           comparison="captured-turn"
           {...(props.onReviewFile === undefined
             ? {}

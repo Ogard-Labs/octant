@@ -171,7 +171,7 @@ describe("native feel", () => {
     expect(octant).toMatch(
       /:where\(button, \[role="button"\], \[role="menuitem"\], \[role="option"\], \[role="tab"\]\) \{\s*line-height: var\(--oct-line-chrome\);/,
     );
-    expect(octant).toMatch(/--oct-leading-reading:\s*1\.55;/);
+    expect(octant).toMatch(/--oct-leading-reading:\s*1\.6;/);
     expect(octant).toContain(
       "--oct-line-reading: round(calc(var(--oct-leading-reading) * 1em), 1px);",
     );

@@ -99,8 +99,9 @@ a consumer that sets `--octant-ui-font-size` scales the whole type ramp. Every s
 rounded to a whole pixel (`round(N * --oct-text-step, 1px)`), which `tokens.css` keeps as written
 and `tokens.json` resolves to a dimension at the default: 12, 13, 14, 15, 16, 18, 22, 28, 30, 39
 and 78px for `--oct-text-2xs`, `-xs`, `-detail`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-title`,
-`-3xl` and `-4xl`. `--oct-text-transcript-code` (13px) is inline code beside the default
-transcript size (`--oct-transcript-font-size`, 14px).
+`-3xl` and `-4xl`. `--oct-text-transcript-code` (14px) is inline code beside the default
+transcript size (`--oct-transcript-font-size`, 15px at Medium). The 1.6 reading
+leading gives messages a 24px line at that size.
 
 ## Loading the tokens
 

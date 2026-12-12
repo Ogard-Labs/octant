@@ -295,8 +295,8 @@ inline spans (`--oct-accent-tint` for commands and file mentions,
 `--oct-skill-tint` for skills; neutral fill under Mono) while keeping the
 journal text verbatim and leaving URLs, Unix paths, email addresses, and
 currency amounts as plain text. A reply (`turn-agent`) is bare prose at the
-transcript size, its paragraphs and list items on the 1.55 reading leading in
-whole pixels (22px at the default Medium size) and its table cells on a 20px
+transcript size. Paragraphs, list items and the person's message use 1.6
+leading rounded to whole pixels (24px at Medium). Tables retain their tighter
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
 produced is boxed, and expanded tool-call disclosures stay borderless along a
 left hairline guide rather than stacking grey boxes inside the transcript. In
@@ -355,9 +355,19 @@ at the right as detail text. It always names Shield, never the provider, and
 does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. Counts are
 figures, in the interface face with tabular digits (only paths are mono), and a
 side with no lines is left out rather than shown as "−0", here, on the receipt
-and in Review. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card, inside the turn 12px
-under the files card and before the turn's actions (drawn after the turn's row
-it sat about 70px lower, past the hidden actions and the row gap), showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card in the stack above the composer, one of
+and in Review. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. A completed Code turn can combine these counts with one current,
+fully proven receipt for the same turn. Only host-run checks qualify. The
+observed file and line totals must agree with a complete single-repository
+file list. A captured review must be ready, final and untruncated. The summary
+shows passed checks and line totals with Review and Undo where available.
+Expanding it reveals paths, the completion summary, checks and their output.
+
+Other receipts retain a separate **Finished, with proof** card inside the
+turn, before its actions. This keeps stale, claimed, unavailable or conflicting
+evidence visible. It shows the summary, observed counts or `Diff unavailable`,
+each check or criterion with its status and expandable output, and any
+`Stale` notice. Review keeps the full receipt above the last reply.
+A turn paused on the person is a card in the stack above the composer, one of
 the family whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
 a head naming the kind of ask (Permission, Question, Input, Sign-in, Proposal)
 and, when several wait, the card's place ("2 of 3"), then the question, the
