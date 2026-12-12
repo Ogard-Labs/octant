@@ -732,6 +732,17 @@ describe("the side panel's stylesheet", () => {
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
+    // Side-panel tool tabs override sizing to flex naturally to their short
+    // labels so active tools like Terminal do not truncate prematurely.
+    const sidePanelTab = ".side-panel-bar__tabs .content-tab";
+    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/flex:\s*0\s+1\s+auto/);
+    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/max-width:\s*200px/);
+    expect(
+      ruleBody(
+        sharedStylesheet,
+        '.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"])',
+      ),
+    ).toMatch(/flex-shrink:\s*0\.2/);
     // The long selector wraps onto two lines in the formatted sheet.
     expect(
       sharedStylesheet.match(

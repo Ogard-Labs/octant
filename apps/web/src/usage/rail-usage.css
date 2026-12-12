@@ -2,9 +2,9 @@
    after the window. The arc takes the provider's hue, set on the frame as
    `--rail-usage-hue`; a provider with none keeps the meta ink, so its healthy
    plan is as quiet as the rail's icons. Only a reached limit takes the warning
-   ink, on the track, whatever the provider. The ring is
-   32px in the 36px face: its 2px stroke ends 2px inside the face and stands
-   2px clear of the 24px avatar, which keeps its own size. */
+   ink, on the track, whatever the provider. The ring is 32px, flush with the
+   32px circular face, with its 2px stroke standing 2px clear of the 24px
+   avatar, which keeps its own size. */
 .rail-usage-ring__frame {
   position: absolute;
   inset: 0;

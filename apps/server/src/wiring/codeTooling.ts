@@ -56,10 +56,13 @@ import {
   type CodeRouteDependencies,
 } from "../codeRoutes";
 import {
+  resolveCodeCheckoutRoot,
+  resolveCodeCheckoutRootPathSync,
+} from "../code/codeCheckoutRootResolver";
+import {
   initializeWorktreeSubmodules,
   observeCheckoutSubmodules,
 } from "../code/managedWorktreeSubmodules";
-import { readyWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
 import { threadReachesCheckout } from "@octant/domain";
 import { CodeHomeActivityService } from "../activityHistory/codeHomeActivityService";
 import {
@@ -210,7 +213,11 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
   > &
   Pick<
     FoundationsWiring,
-    "browserAuthority" | "workThreadProjection" | "resolveThreadStrict" | "resolveProjectStrict"
+    | "browserAuthority"
+    | "externalLinkedWorktrees"
+    | "workThreadProjection"
+    | "resolveThreadStrict"
+    | "resolveProjectStrict"
   > &
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
   Pick<
@@ -257,6 +264,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     extensionLifecycleService,
     extensionPackageStore,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     gitObservationPort,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
@@ -864,23 +872,24 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         readThreads: () => [...persistence.readCodeThreads(), ...childCodeThreads.readThreads()],
         readCheckout: codeOrChildCheckout,
         // Read for every proxy decision, so it cannot wait on a receipt file:
-        // a managed worktree's folder is the one its receipt must name, which
-        // derives from the repository root and the thread.
+        // routes through the shared checkout-root resolver synchronously so a
+        // managed worktree derives its receipt folder, an external linked
+        // worktree reads its read-only binding, and an unproven non-main
+        // checkout fails closed instead of falling back to the Project folder.
         readThreadFolder: (thread) => {
           const childFolder = childCodeThreads.folderOf(String(thread.id));
           if (childFolder !== undefined) return childFolder;
           const project = persistence.readProject(thread.projectId);
           const checkout = persistence.readCodeCheckout(thread.checkoutId);
           if (project?.type !== "code" || checkout === undefined) return undefined;
-          const root = project.binding.canonicalRoot;
-          return checkout.kind === "managed-worktree"
-            ? managedThreadFolder(
-                root,
-                String(thread.repositoryId),
-                String(thread.id),
-                String(checkout.id),
-              )
-            : root;
+          return resolveCodeCheckoutRootPathSync({
+            project,
+            thread,
+            checkout,
+            resolveManagedWorktreePathSync: managedThreadFolder,
+            loadExternalLinkedWorktreeSync: (checkoutId) =>
+              externalLinkedWorktrees.loadSync(checkoutId),
+          });
         },
         canAccessProject: canAccessCodeProject,
         // Independent of any current request's AsyncLocalStorage context so
@@ -1379,36 +1388,40 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         source: {
           readThreads: persistence.readCodeThreads,
           readCheckout: persistence.readCodeCheckout,
-          // Only the ownership receipt the host wrote for this thread's own
-          // worktree vouches for the folder; the same fields the Code file
-          // root authority demands, without its Git observation, because this
-          // only names where a listener came from and authorizes nothing.
+          // Only the ownership receipt or external linked-worktree binding the
+          // host wrote for this thread vouches for the folder; the same fields
+          // the Code file root authority demands, without its Git observation,
+          // because this only names where a listener came from and authorizes
+          // nothing.
           managedWorktreeRoot: async (thread, checkout, repositoryRoot) => {
-            const receipt = await managedWorktreeReceipts.load(checkout.ownershipReceiptId);
-            if (receipt !== undefined) {
-              return receipt.state === "ready" &&
-                receipt.receiptId === checkout.ownershipReceiptId &&
-                receipt.threadId === thread.id &&
-                receipt.checkoutId === checkout.id &&
-                receipt.repositoryId === thread.repositoryId &&
-                receipt.repositoryId === checkout.repositoryId &&
-                receipt.canonicalRepositoryPath === repositoryRoot
-                ? receipt.canonicalWorktreePath
-                : undefined;
+            const project = persistence.readProject(thread.projectId);
+            if (project?.type !== "code" || project.binding.canonicalRoot !== repositoryRoot) {
+              return undefined;
             }
-            const loadedSet = await managedWorktreeSetReceipts
-              .loadSetForThread(String(thread.id))
-              .catch(() => undefined);
-            const ready = readyWorktreeSet(loadedSet);
-            if (
-              ready !== undefined &&
-              ready.primary.receiptId === checkout.ownershipReceiptId &&
-              ready.primary.checkoutId === String(checkout.id) &&
-              ready.primary.repositoryId === String(checkout.repositoryId)
-            ) {
-              return ready.primary.canonicalWorktreePath;
+            const resolved = await resolveCodeCheckoutRoot({
+              project,
+              thread,
+              checkout,
+              loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+              loadManagedSetForThread: (threadId) =>
+                managedWorktreeSetReceipts.loadSetForThread(threadId),
+              skipRepositoryObservation: true,
+            });
+            return resolved?.kind === "managed-worktree" ? resolved.rootPath : undefined;
+          },
+          externalWorktreeRoot: async (thread, checkout, repositoryRoot) => {
+            const project = persistence.readProject(thread.projectId);
+            if (project?.type !== "code" || project.binding.canonicalRoot !== repositoryRoot) {
+              return undefined;
             }
-            return undefined;
+            const resolved = await resolveCodeCheckoutRoot({
+              project,
+              thread,
+              checkout,
+              loadExternalLinkedWorktree: (checkoutId) => externalLinkedWorktrees.load(checkoutId),
+              skipRepositoryObservation: true,
+            });
+            return resolved?.kind === "external-linked-worktree" ? resolved.rootPath : undefined;
           },
           ownedPids: () => new Set<number>(),
         },

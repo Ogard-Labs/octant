@@ -474,10 +474,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
             />
           )}
           {/* The list's head: Row 1 pairs the mode switch on the left with
-                primary actions (Search toggle, Home without rail, New thread)
-                on the right. Expanding Search reveals the inline search row
-                directly underneath; the scope slot holds Project view pills
-                and filter controls handed up by the list. */}
+                Search (and Home when no rail stands beside) on the right. Row 2
+                is the full-width borderless New thread action row. Expanding
+                Search reveals the inline search row directly underneath; the
+                scope slot holds custom Project view pills or list tools handed
+                up by the list. */}
           {(() => {
             const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
             const primaryActions = (
@@ -519,14 +520,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     onClick={props.home.onOpen}
                   />
                 )}
-                {newThread === undefined || newThreadLabel === undefined ? null : (
-                  <NewThreadButton
-                    label={newThreadLabel}
-                    navigationId={newThreadId}
-                    onNewThread={() => newThread()}
-                    onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
-                  />
-                )}
               </span>
             );
             return (
@@ -543,8 +536,19 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     />
                     {primaryActions}
                   </div>
-                ) : (
+                ) : search !== undefined || (props.home !== undefined && besideRail === null) ? (
                   <div className="sidebar__head-mode">{primaryActions}</div>
+                ) : null}
+                {newThread === undefined || newThreadLabel === undefined ? null : (
+                  <div className="sidebar__head-create">
+                    <NewThreadButton
+                      label={newThreadLabel}
+                      navigationId={newThreadId}
+                      onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
+                      onNewThread={() => newThread()}
+                      presentation="row"
+                    />
+                  </div>
                 )}
                 {searchVisible && search !== undefined ? (
                   <div className="sidebar__head-row" data-search-open={String(searchOpen)}>

@@ -296,5 +296,103 @@ describe("Code native session", () => {
       expect(screen.queryByRole("button", { name: "Import all" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Choose sessions…" })).toBeNull();
     });
+
+    it("shows the linked worktree branch on sessions discovered outside the Project's main folder", async () => {
+      const user = userEvent.setup();
+      const mainSession = decodeCodeNativeSessionId("main-session-1");
+      const linkedSession = decodeCodeNativeSessionId("linked-session-1");
+      const sessions = [
+        {
+          nativeSessionId: linkedSession,
+          title: "Worktree fix",
+          worktreeBranch: "feat/linked-fix",
+          lastModified: 20_000,
+        },
+        {
+          nativeSessionId: mainSession,
+          title: "Main repo task",
+          lastModified: 10_000,
+        },
+      ];
+      const importNativeSession = vi.fn<NonNullable<CodeSessionClient["importNativeSession"]>>(
+        async (_thread, nativeSessionId) =>
+          nativeSessionId === linkedSession
+            ? { kind: "code-native-session-refused", message: "The linked worktree was removed." }
+            : { kind: "code-native-session-imported", threadId, nativeSessionId },
+      );
+      const value: CodeSessionClient = {
+        liveTasks: async () => ({ threadId, tasks: [], turnRunning: false }),
+        stopLiveTasks: async () => ({ kind: "code-live-tasks-stopped", stopped: false }),
+        nativeSessions: async () => ({ threadId, sessions, more: false }),
+        adoptNativeSession: vi.fn(),
+        importNativeSession,
+      };
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
+
+      expect(
+        await screen.findByText(
+          "2 sessions in this folder and its linked worktrees were started outside Octant",
+        ),
+      ).toBeTruthy();
+
+      // Choose sessions… shows worktreeBranch on linked-worktree rows and omits it on main rows.
+      await user.click(screen.getByRole("button", { name: "Choose sessions…" }));
+      expect(screen.getByText("feat/linked-fix")).toBeVisible();
+      expect(screen.getByRole("checkbox", { name: "Main repo task" })).toBeTruthy();
+      expect(screen.getByRole("checkbox", { name: "Worktree fix feat/linked-fix" })).toBeTruthy();
+
+      // Continue one only offers sessions from this thread's own folder.
+      await user.click(screen.getByRole("button", { name: "Continue one" }));
+      expect(screen.getByRole("radio", { name: /Main repo task/ })).toBeTruthy();
+      expect(screen.queryByRole("radio", { name: /Worktree fix/ })).toBeNull();
+
+      // Import all displays worktreeBranch in refusal rows for linked-worktree sessions.
+      await user.click(screen.getByRole("button", { name: "Import all" }));
+      expect(await screen.findByText("1 imported, 0 skipped, 1 refused")).toBeTruthy();
+      expect(screen.getByRole("list", { name: "Sessions not imported" }).textContent).toContain(
+        "Worktree fix (feat/linked-fix): The linked worktree was removed.",
+      );
+    });
+
+    it("offers import actions even when only a single linked-worktree session is discovered", async () => {
+      const linkedSession = decodeCodeNativeSessionId("linked-only-1");
+      const value: CodeSessionClient = {
+        liveTasks: async () => ({ threadId, tasks: [], turnRunning: false }),
+        stopLiveTasks: async () => ({ kind: "code-live-tasks-stopped", stopped: false }),
+        nativeSessions: async () => ({
+          threadId,
+          sessions: [
+            {
+              nativeSessionId: linkedSession,
+              title: "Solo worktree session",
+              worktreeBranch: "feat/solo",
+              lastModified: 30_000,
+            },
+          ],
+          more: false,
+        }),
+        adoptNativeSession: vi.fn(),
+        importNativeSession: vi.fn(),
+      };
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
+
+      expect(await screen.findByRole("button", { name: "Import all" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Choose sessions…" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Continue one" })).toBeNull();
+    });
   });
 });

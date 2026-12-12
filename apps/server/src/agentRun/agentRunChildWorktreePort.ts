@@ -14,6 +14,14 @@ import {
   type ChildWorktreeSnapshot,
 } from "@octant/contracts";
 import {
+  findObservedPresentWorktree,
+  isProjectMainExistingWorktree,
+  resolveCodeCheckoutRoot,
+} from "../code/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
+import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
+import {
   deriveManagedWorktreeCheckoutId,
   recognizedManagedWorktreeCheckoutId,
 } from "../code/managedCodeThreadCreation";
@@ -37,32 +45,136 @@ import type {
 
 export async function resolveAgentRunCodeWorkspaceContext(input: {
   readonly thread: {
+    readonly id?: string;
     readonly projectId: string;
     readonly bindingRevisionId: string;
     readonly repositoryId: string;
     readonly checkoutId: string;
   };
+  readonly project?: import("@octant/contracts").Project;
   readonly repositoryRoot: string;
   readonly checkout: CodeCheckoutIdentity | undefined;
   readonly loadManagedReceipt: (receiptId: string) => Promise<
     | {
+        readonly receiptId?: string;
+        readonly threadId?: string;
+        readonly checkoutId?: string;
+        readonly repositoryId?: string;
         readonly canonicalRepositoryPath: string;
         readonly canonicalWorktreePath: string;
         readonly state: ManagedWorktreeReceipt["state"];
       }
     | undefined
   >;
+  readonly loadManagedSetForThread?: (
+    threadId: string,
+  ) => Promise<LoadedManagedWorktreeSet | undefined>;
+  readonly loadExternalLinkedWorktree?: (
+    checkoutId: string,
+  ) => Promise<ExternalLinkedWorktreeBinding | undefined>;
+  readonly observeRepository?: (
+    repositoryRoot: string,
+    signal: AbortSignal,
+  ) => Promise<RepositoryIdentityObservation>;
 }): Promise<AgentRunCodeWorkspaceContext | undefined> {
   const checkout = input.checkout;
   if (checkout === undefined || checkout.availability !== "available") return undefined;
   // A plain folder has no revision to branch a child worktree from.
   if (checkout.head.kind === "none") return undefined;
-  let parentCheckoutRoot = input.repositoryRoot;
-  if (checkout.kind === "managed-worktree") {
+  let parentCheckoutRoot: string;
+  if (input.project !== undefined && input.thread.id !== undefined) {
+    const resolved = await resolveCodeCheckoutRoot({
+      thread: {
+        id: decodeCodeThreadId(input.thread.id),
+        projectId: decodeProjectId(input.thread.projectId),
+        bindingRevisionId: decodeBindingRevisionId(input.thread.bindingRevisionId),
+        repositoryId: decodeCodeRepositoryId(input.thread.repositoryId),
+        checkoutId: decodeCodeCheckoutId(input.thread.checkoutId),
+      },
+      checkout,
+      project: input.project,
+      loadManagedReceipt: async (receiptId) => {
+        const receipt = await input.loadManagedReceipt(receiptId);
+        if (
+          receipt === undefined ||
+          receipt.receiptId === undefined ||
+          receipt.threadId === undefined ||
+          receipt.checkoutId === undefined ||
+          receipt.repositoryId === undefined
+        ) {
+          return undefined;
+        }
+        return {
+          receiptId: receipt.receiptId,
+          state: receipt.state,
+          threadId: receipt.threadId,
+          checkoutId: receipt.checkoutId,
+          repositoryId: receipt.repositoryId,
+          canonicalRepositoryPath: receipt.canonicalRepositoryPath,
+          canonicalWorktreePath: receipt.canonicalWorktreePath,
+        };
+      },
+      ...(input.loadManagedSetForThread === undefined
+        ? {}
+        : { loadManagedSetForThread: input.loadManagedSetForThread }),
+      ...(input.loadExternalLinkedWorktree === undefined
+        ? {}
+        : { loadExternalLinkedWorktree: input.loadExternalLinkedWorktree }),
+      ...(input.observeRepository === undefined
+        ? {}
+        : { observeRepository: input.observeRepository }),
+    });
+    if (resolved === undefined || resolved.kind === "plain-folder") return undefined;
+    parentCheckoutRoot = resolved.rootPath;
+  } else if (checkout.kind === "managed-worktree") {
     const receipt = await input.loadManagedReceipt(String(checkout.ownershipReceiptId));
     const ready = readyWorktreePath(receipt);
     if (ready === undefined) return undefined;
     parentCheckoutRoot = ready;
+  } else if (checkout.kind === "existing-worktree") {
+    if (
+      isProjectMainExistingWorktree({
+        projectId: input.thread.projectId,
+        bindingRevisionId: input.thread.bindingRevisionId,
+        repositoryId: input.thread.repositoryId,
+        checkoutId: String(checkout.id),
+        canonicalRoot: input.repositoryRoot,
+      })
+    ) {
+      parentCheckoutRoot = input.repositoryRoot;
+    } else {
+      const binding = await input.loadExternalLinkedWorktree?.(String(checkout.id));
+      if (
+        binding === undefined ||
+        String(binding.projectId) !== input.thread.projectId ||
+        String(binding.bindingRevisionId) !== input.thread.bindingRevisionId ||
+        String(binding.repositoryId) !== input.thread.repositoryId ||
+        String(binding.repositoryId) !== String(checkout.repositoryId) ||
+        binding.canonicalRepositoryPath !== input.repositoryRoot ||
+        binding.canonicalWorktreePath === input.repositoryRoot
+      ) {
+        return undefined;
+      }
+      if (input.observeRepository !== undefined) {
+        const observation = await input
+          .observeRepository(binding.canonicalWorktreePath, new AbortController().signal)
+          .catch(() => undefined);
+        if (
+          observation === undefined ||
+          findObservedPresentWorktree(observation, {
+            repositoryId: String(checkout.repositoryId),
+            observedRepositoryRoot: binding.canonicalWorktreePath,
+            rootPath: binding.canonicalWorktreePath,
+            requiredSiblingRoot: input.repositoryRoot,
+          }) === undefined
+        ) {
+          return undefined;
+        }
+      }
+      parentCheckoutRoot = binding.canonicalWorktreePath;
+    }
+  } else {
+    return undefined;
   }
   const sourceBranch = checkout.head.kind === "branch" ? checkout.head.name : "HEAD";
   return {

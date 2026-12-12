@@ -235,6 +235,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkRequestStateWiring, "runningWorkTurnAccess" | "runningWorkTurnSandbox"> &
   Pick<
     FoundationsWiring,
+    | "externalLinkedWorktrees"
     | "hostDrain"
     | "resolveThreadStrict"
     | "codeBoardEventStore"
@@ -274,6 +275,7 @@ export function wireHarness(deps: HarnessDependencies) {
     contributeChildTools,
     extensionApiService,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     goalService,
     nativeHarnessApprovals,
     providerRuntimeRegistry,
@@ -1537,7 +1539,7 @@ export function wireHarness(deps: HarnessDependencies) {
         cloudCliEnvironment,
         googleCliCredentials: googleCliCommands.prepare,
         fullAccessServerAccess: async (cwd) => {
-          const projectId = resolveRuntimeProject(persistence, cwd);
+          const projectId = resolveRuntimeProject(persistence, cwd, externalLinkedWorktrees);
           const opened = await openRuntimeServerAccess(
             () => shieldServerStore.serversFor(projectId),
             {

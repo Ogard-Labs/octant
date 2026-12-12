@@ -41,6 +41,14 @@ import { type Questionnaire } from "@octant/contracts";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import { CodeTurnReviewCaptureScheduler } from "./codeTurnReviewCaptureScheduler";
 import { boundReviewText } from "./codeReviewComparison";
+import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
+import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore";
+import {
+  findMergedListedSession,
+  listMergedNativeSessionsPage,
+  type NativeSessionScanTarget,
+  type NativeSessionTargetLister,
+} from "./nativeSessionMerge";
 import { DEFAULT_MAX_GIT_DIFF_BYTES } from "./gitObservationPort";
 import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, relative, sep } from "node:path";
@@ -1176,6 +1184,47 @@ export interface CodeOperationRuntimeOptions {
     | { readonly status: "started"; readonly thread: CodeThread }
     | { readonly status: "refused"; readonly message: string }
   >;
+  /**
+   * Starts a thread bound to a server-discovered non-managed user-created
+   * linked Git worktree for importing an outside CLI session that ran there.
+   * Never creates a managed worktree or writes a `ManagedWorktreeReceipt`.
+   */
+  readonly startLinkedWorktreeImportThread?: (
+    windowId: WindowId,
+    input: {
+      readonly projectId: CodeThread["projectId"];
+      readonly title: string;
+      readonly model: {
+        readonly providerInstanceId: CodeThread["providerInstanceId"];
+        readonly modelId: CodeThread["modelId"];
+      };
+      readonly linkedWorktreePath: string;
+    },
+    actor?: EventActor,
+  ) => Promise<
+    | { readonly status: "started"; readonly thread: CodeThread }
+    | { readonly status: "refused"; readonly message: string }
+  >;
+  /**
+   * Discovers user-created linked Git worktrees of a Code Project's repository
+   * strictly via `git worktree list --porcelain -z`, excluding Octant-managed
+   * worktrees and missing/prunable entries.
+   */
+  readonly discoverExternalLinkedWorktrees?: (
+    input: { readonly projectRoot: string; readonly expectedRepositoryId?: string },
+    signal: AbortSignal,
+  ) => Promise<ExternalLinkedWorktreeDiscoveryResult>;
+  /**
+   * Read-only host bindings for imported threads on user-created linked
+   * worktrees. Used to keep external linked worktrees distinct from the
+   * Project's main folder.
+   */
+  readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">;
+  /**
+   * Whether `thread`'s `existing-worktree` checkout is the Project's own main
+   * folder (never a linked worktree).
+   */
+  readonly isMainProjectCheckout?: (thread: CodeThread, checkout: CodeCheckoutIdentity) => boolean;
   /** Archives a thread an import made and could not complete. */
   readonly archiveThread?: (windowId: WindowId, thread: CodeThread) => Promise<void>;
   /** Marks a thread whose runtime read outside content with its own tools. */
@@ -2392,69 +2441,81 @@ export function createCodeOperationRuntime(
       ? forkPointFrom(captured.snapshot)
       : { status: "refused", reason: "unavailable" };
   };
-  /**
-   * Finds a session in its driver's list for the thread's folder. The page
-   * after `hint` (the session the client listed just before it) is read
-   * first, so Import all lists one page per session; a session not there,
-   * because it was written since, is looked for from the newest page on. A
-   * session no longer listed is gone or held by a thread; one the list could
-   * not be followed to is `unreached`, never reported as held.
-   */
-  const findListedSession = async (
-    target: { readonly thread: CodeThread; readonly projectRoot: string } & {
+  const isMainProjectFolderThread = (
+    thread: CodeThread,
+    checkout: CodeCheckoutIdentity | undefined,
+  ): boolean => {
+    if (thread.workingFolderId !== undefined || checkout?.kind !== "existing-worktree") {
+      return false;
+    }
+    if (options.externalLinkedWorktrees?.loadSync(checkout.id) !== undefined) {
+      return false;
+    }
+    if (
+      options.isMainProjectCheckout !== undefined &&
+      !options.isMainProjectCheckout(thread, checkout)
+    ) {
+      return false;
+    }
+    return true;
+  };
+  const nativeSessionScanTargets = async (target: {
+    readonly thread: CodeThread;
+    readonly projectRoot: string;
+  }): Promise<ReadonlyArray<NativeSessionScanTarget>> => {
+    const mainTarget: NativeSessionScanTarget = {
+      kind: "project-main",
+      canonicalPath: target.projectRoot,
+    };
+    const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
+    if (
+      options.discoverExternalLinkedWorktrees === undefined ||
+      !isMainProjectFolderThread(target.thread, checkout)
+    ) {
+      return [mainTarget];
+    }
+    const discovered = await options
+      .discoverExternalLinkedWorktrees(
+        {
+          projectRoot: target.projectRoot,
+          expectedRepositoryId: String(target.thread.repositoryId),
+        },
+        new AbortController().signal,
+      )
+      .catch(() => ({ status: "unavailable" as const }));
+    if (discovered.status !== "available" || discovered.worktrees.length === 0) {
+      return [mainTarget];
+    }
+    return [
+      mainTarget,
+      ...discovered.worktrees.map(
+        (worktree): NativeSessionScanTarget => ({
+          kind: "linked-worktree",
+          canonicalPath: worktree.canonicalPath,
+          worktreeBranch: worktree.worktreeBranch,
+        }),
+      ),
+    ];
+  };
+  const nativeSessionTargetLister =
+    (target: {
+      readonly thread: CodeThread;
       readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
-    },
-    nativeSessionId: string,
-    hint?: CodeNativeSessionsBefore,
-  ): Promise<
-    | { readonly status: "listed"; readonly title: string | undefined }
-    | { readonly status: "absent" }
-    | { readonly status: "unreached" }
-    | { readonly status: "failed"; readonly message: string }
-  > => {
-    const page = (before: CodeNativeSessionsBefore | undefined) =>
-      Effect.runPromise(
+    }): NativeSessionTargetLister =>
+    async (scanTarget, before) => {
+      const listed = await Effect.runPromise(
         Effect.result(
           target.nativeSessions.list({
             instanceId: target.thread.providerInstanceId,
-            projectRoot: target.projectRoot,
+            projectRoot: scanTarget.canonicalPath,
             ...(before === undefined ? {} : { before }),
           }),
         ),
       );
-    if (hint !== undefined) {
-      const hinted = await page(hint);
-      if (hinted._tag === "Failure") return { status: "failed", message: hinted.failure.message };
-      const found = hinted.success.sessions.find(
-        (session) => session.nativeSessionId === nativeSessionId,
-      );
-      if (found !== undefined) return { status: "listed", title: found.title };
-    }
-    let before: CodeNativeSessionsBefore | undefined;
-    for (;;) {
-      const listed = await page(before);
-      if (listed._tag === "Failure") return { status: "failed", message: listed.failure.message };
-      const { sessions, more } = listed.success;
-      const found = sessions.find((session) => session.nativeSessionId === nativeSessionId);
-      if (found !== undefined) return { status: "listed", title: found.title };
-      if (!more) return { status: "absent" };
-      const last = sessions.at(-1);
-      // More promised with no bound to ask from, or a driver that ignored
-      // the bound and would answer the same page forever.
-      if (
-        last === undefined ||
-        (before !== undefined &&
-          (last.lastModified > before.lastModified ||
-            (last.lastModified === before.lastModified &&
-              last.nativeSessionId <= before.nativeSessionId)))
-      )
-        return { status: "unreached" };
-      before = {
-        lastModified: last.lastModified,
-        nativeSessionId: decodeCodeNativeSessionId(last.nativeSessionId),
-      };
-    }
-  };
+      return listed._tag === "Failure"
+        ? { status: "failed", message: listed.failure.message }
+        : { status: "ok", page: listed.success };
+    };
   const importNativeSession = async (
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -2474,34 +2535,76 @@ export function createCodeOperationRuntime(
     if (startProjectThread === undefined) return refused("This host cannot import sessions.");
     const target = await adoptionTarget(windowId, threadId);
     if (target.status === "refused") return refused(target.message);
-    // A new thread starts on the Project's own folder, so only sessions
-    // listed for that folder may be imported from here.
+    // Bulk and linked-worktree import start only from an empty thread on the
+    // Project's own main folder; never from a managed worktree, working folder,
+    // or another external linked worktree.
     const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
-    if (target.thread.workingFolderId !== undefined || checkout?.kind !== "existing-worktree")
+    if (!isMainProjectFolderThread(target.thread, checkout))
       return refused("Import sessions from a thread on the Project's own folder.");
+    const scanTargets = await nativeSessionScanTargets(target);
+    const listTarget = nativeSessionTargetLister(target);
     const unreached =
       "Octant stopped before this session in the provider's list. Try importing it on its own.";
-    const found = await findListedSession(target, nativeSessionId, hint);
+    const found = await findMergedListedSession({
+      targets: scanTargets,
+      nativeSessionId,
+      hint,
+      pageSize: MAX_LISTED_NATIVE_SESSIONS,
+      listTarget,
+    });
     if (found.status === "failed") return refused(found.message);
     if (found.status === "unreached") return refused(unreached);
     if (found.status === "absent") return skipped;
-    const started = await startProjectThread(windowId, {
-      projectId: target.thread.projectId,
-      title: importedThreadTitle(found.title, nativeSessionId),
-      model: {
-        providerInstanceId: target.thread.providerInstanceId,
-        modelId: target.thread.modelId,
-      },
-    });
+    const title = importedThreadTitle(found.title, nativeSessionId);
+    const model = {
+      providerInstanceId: target.thread.providerInstanceId,
+      modelId: target.thread.modelId,
+    };
+    const started =
+      found.target.kind === "linked-worktree"
+        ? options.startLinkedWorktreeImportThread === undefined
+          ? {
+              status: "refused" as const,
+              message: "This host cannot import sessions from linked worktrees.",
+            }
+          : await options.startLinkedWorktreeImportThread(
+              windowId,
+              {
+                projectId: target.thread.projectId,
+                title,
+                model,
+                linkedWorktreePath: found.target.canonicalPath,
+              },
+              importingActor,
+            )
+        : await startProjectThread(windowId, {
+            projectId: target.thread.projectId,
+            title,
+            model,
+          });
     if (started.status === "refused") return refused(started.message);
     const created = started.thread;
     let kept = false;
     try {
-      const changed = "The Project's folder changed during the import. Try again.";
-      if (String(created.checkoutId) !== String(target.thread.checkoutId)) return refused(changed);
+      const changed =
+        found.target.kind === "linked-worktree"
+          ? "The linked worktree changed during the import. Try again."
+          : "The Project's folder changed during the import. Try again.";
+      if (
+        found.target.kind === "project-main" &&
+        String(created.checkoutId) !== String(target.thread.checkoutId)
+      ) {
+        return refused(changed);
+      }
+      if (
+        found.target.kind === "linked-worktree" &&
+        String(created.checkoutId) === String(target.thread.checkoutId)
+      ) {
+        return refused(changed);
+      }
       const createdTarget = await adoptionTarget(windowId, created.id);
       if (createdTarget.status === "refused") return refused(createdTarget.message);
-      if (createdTarget.projectRoot !== target.projectRoot) return refused(changed);
+      if (createdTarget.projectRoot !== found.target.canonicalPath) return refused(changed);
       const adopted = await runtime.nativeSessions?.adopt(
         windowId,
         created.id,
@@ -2511,7 +2614,13 @@ export function createCodeOperationRuntime(
       if (adopted === undefined) return refused("This host cannot import sessions.");
       if (adopted.kind === "code-native-session-refused") {
         // Another thread took the session meanwhile: that is a skip, not a failure.
-        const again = await findListedSession(createdTarget, nativeSessionId, hint);
+        const again = await findMergedListedSession({
+          targets: [found.target],
+          nativeSessionId,
+          hint,
+          pageSize: MAX_LISTED_NATIVE_SESSIONS,
+          listTarget: nativeSessionTargetLister(createdTarget),
+        });
         return again.status === "absent" ? skipped : refused(adopted.message);
       }
       kept = true;
@@ -3149,21 +3258,15 @@ export function createCodeOperationRuntime(
               ? {}
               : { adopted: adoptedWithHistory(threadId, target.adopted) }),
           };
-        const listed = await Effect.runPromise(
-          Effect.result(
-            target.nativeSessions.list({
-              instanceId: target.thread.providerInstanceId,
-              projectRoot: target.projectRoot,
-              ...(before === undefined ? {} : { before }),
-            }),
-          ),
-        );
-        if (listed._tag === "Failure")
-          return { threadId, sessions: [], unavailable: listed.failure.message };
-        const { sessions, more } = listed.success;
-        // More promised on an empty page leaves no session to ask on from:
-        // the driver stopped reading its list before reaching one to offer.
-        if (more && sessions.length === 0)
+        const scanTargets = await nativeSessionScanTargets(target);
+        const page = await listMergedNativeSessionsPage({
+          targets: scanTargets,
+          before,
+          pageSize: MAX_LISTED_NATIVE_SESSIONS,
+          listTarget: nativeSessionTargetLister(target),
+        });
+        if (page.status === "failed") return { threadId, sessions: [], unavailable: page.message };
+        if (page.status === "unreached")
           return {
             threadId,
             sessions: [],
@@ -3172,23 +3275,8 @@ export function createCodeOperationRuntime(
           };
         return {
           threadId,
-          more,
-          sessions: sessions.slice(0, MAX_LISTED_NATIVE_SESSIONS).flatMap((session) => {
-            try {
-              return [
-                {
-                  nativeSessionId: decodeCodeNativeSessionId(session.nativeSessionId),
-                  lastModified: Math.max(0, session.lastModified),
-                  ...(session.title === undefined ? {} : { title: session.title.slice(0, 200) }),
-                  ...(session.gitBranch === undefined
-                    ? {}
-                    : { gitBranch: session.gitBranch.slice(0, 256) }),
-                },
-              ];
-            } catch {
-              return [];
-            }
-          }),
+          more: page.more,
+          sessions: page.sessions.map((entry) => entry.session),
         };
       },
       adopt: async (windowId, threadId, nativeSessionId, adoptingActor) => {
@@ -6571,10 +6659,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       return false;
     }
-    return (
-      this.#options.persistence.readCodeCheckout(active.thread.checkoutId)?.kind ===
-      "existing-worktree"
-    );
+    const checkout = this.#options.persistence.readCodeCheckout(active.thread.checkoutId);
+    if (checkout?.kind !== "existing-worktree") return false;
+    if (this.#options.externalLinkedWorktrees?.loadSync(checkout.id) !== undefined) return false;
+    if (
+      this.#options.isMainProjectCheckout !== undefined &&
+      !this.#options.isMainProjectCheckout(active.thread, checkout)
+    ) {
+      return false;
+    }
+    return true;
   }
 
   /**

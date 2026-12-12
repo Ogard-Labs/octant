@@ -75,6 +75,12 @@ export const CodeNativeSession = Schema.Struct({
   /** When the runtime last wrote the session, in milliseconds since the epoch. */
   lastModified: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   gitBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  /**
+   * Branch (or detached HEAD label) of the user-created linked Git worktree
+   * this session ran in when discovered outside the Project's main folder.
+   * Absent for sessions in the Project's own folder.
+   */
+  worktreeBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
 });
 export type CodeNativeSession = typeof CodeNativeSession.Type;
 
