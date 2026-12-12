@@ -735,18 +735,6 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "Served to a guest's signed request from the phone app, which builds the path inside the guest client in packages/client-runtime (hubGuestClient.ts); no window script names it. Remove when the checker counts packages/client-runtime as a caller of a host route.",
   ]),
   ...[
-    "/api/hub/peer/delegations",
-    "/api/hub/peer/delegations/status",
-    "/api/hub/peer/delegations/cancel",
-    "/api/hub/peer/delegations/read",
-    "/api/hub/peer/delegations/follow-up",
-    "/api/hub/peer/delegations/answer",
-    "/api/hub/peer/delegations/projects",
-  ].map((endpoint): [string, string] => [
-    endpoint,
-    "A delegating spoke signs and sends this over the private listener from apps/server (delegatingSpokeService.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-  ]),
-  ...[
     "/api/hub/peer/threads",
     "/api/hub/peer/threads/read",
     "/api/hub/peer/threads/state",
@@ -756,36 +744,10 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     endpoint,
     "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
-  ...[
-    "/api/hub/peer/thread-moves",
-    "/api/hub/peer/thread-moves/chunk",
-    "/api/hub/peer/thread-moves/finish",
-    "/api/hub/peer/thread-moves/commit",
-    "/api/hub/peer/thread-moves/status",
-    "/api/hub/peer/thread-moves/discard",
-    "/api/hub/peer/thread-moves/projects",
-  ].map((endpoint): [string, string] => [
-    endpoint,
-    "The computer a thread is leaving signs and sends each step of a move here over the private listener from apps/server (threadMoveService.ts), which builds the path itself, against a ticket an owner device made on this host; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-  ]),
-  ...["/api/hub/peer/handovers", "/api/hub/peer/handovers/continued"].map(
-    (endpoint): [string, string] => [
-      endpoint,
-      "A handover's source sends its notice, and its destination the continued report, over the private listener from apps/server (handoverExchange.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-    ],
-  ),
   [
     "/api/hub/peer/credentials",
     "The host that holds an API key signs and sends it here over the private listener from apps/server (ownerCredentialCopy.ts), which builds the path itself, against a ticket an owner device made on the receiving host; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ],
-  ...[
-    "/api/desktop/hub/delegations",
-    "/api/desktop/hub/delegations/read",
-    "/api/desktop/hub/delegations/cancel",
-  ].map((endpoint): [string, string] => [
-    endpoint,
-    "Starts, reads, and cancels a remote child run for one of this spoke's threads. It is the loopback entry point until the agent tool surface carries a target member (docs/design/hub-and-spokes.md, delivery plan slice 6); no window script or desktop bridge operation names it yet. Remove once the agent tool or a window calls it.",
-  ]),
   [
     "/api/desktop/hub/members/held",
     "Lists the members this host holds under Confirm new members. The window reads the same list from the hub status read (apps/web HubSettingsSection), because the desktop bridge's operation list (apps/desktop hubAdministrationControls.ts) does not name this route yet. Remove once the bridge forwards it.",

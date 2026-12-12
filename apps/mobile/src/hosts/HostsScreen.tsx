@@ -33,7 +33,6 @@ import { hostHealthTone } from "./hostHealthTone";
 import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
 import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
-import { OwnerMovesPanel } from "./OwnerMovesPanel";
 import { PairingPanel } from "./PairingPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
 import { RelayChoicePanel } from "./RelayChoicePanel";
@@ -566,13 +565,6 @@ export function HostsScreen(props: {
             {searching ? null : (
               <View style={styles.gutter}>
                 <GuestHubRefusals refused={notAccepted} />
-                {offlineDemo || unlockKey === undefined ? null : (
-                  <OwnerMovesPanel
-                    deviceKeyStore={deviceKeyStore}
-                    guestHubStore={guestHubStore}
-                    unlockKey={unlockKey}
-                  />
-                )}
                 {offlineDemo ? null : (
                   <NewDevicesPanel
                     computerName={computerName}

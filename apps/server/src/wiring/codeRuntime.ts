@@ -35,7 +35,6 @@ import {
   physicalDirectoryIdentity,
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
-import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { rememberModelBinding } from "../browser/browserAppManagedTools";
 import { projectForgeChoicesFor, standingMergeAllowanceFor } from "../code/standingMergeAllowance";
@@ -542,7 +541,6 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
-    | "delegationResultAdmission"
     | "helperQuestions"
     | "finishedReceipts"
     | "structuredOutputs"
@@ -670,8 +668,6 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "threadWakeups"
     | "resolveThreadStrict"
   > & {
-    /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
-    readonly threadMoveHolds: ThreadMoveHolds;
     /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
@@ -813,7 +809,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     shieldServerStore,
     sideTasks,
     sideTaskReportAdmission,
-    delegationResultAdmission,
     helperQuestions,
     finishedReceipts,
     threadFollowUpSuggestions,
@@ -1960,7 +1955,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             threadId,
             deps.connectorAppNoteOff,
           ),
-        moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "code", threadId }),
         // Only Nightly's own host imports from Octant. The service exists only
         // after this runtime does, so it is read lazily.
         ...(managedWorktreeHostScope().continuesImportedThreads
@@ -2108,7 +2102,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         gitMutationPort,
         agentRuns: agentRunPersistence,
         sideTaskReports: sideTaskReportAdmission,
-        delegationResults: delegationResultAdmission,
         helperQuestions,
         resolveSelectedExtensions,
         pinnedExtensionIds,

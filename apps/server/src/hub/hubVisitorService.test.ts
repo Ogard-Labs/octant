@@ -68,7 +68,6 @@ function world() {
         messages: [{ role: "agent", text: edits === 0 ? "Working on it." : `Edit ${edits}` }],
       }),
     },
-    taint: () => true,
     record: (change) => records.push(change),
     now: () => NOW,
   });
@@ -124,14 +123,7 @@ function request(
   headers: ReadonlyMap<string, string>,
   body?: unknown,
 ): PublicRequest {
-  const suffix =
-    route === "visitor-open"
-      ? "/open"
-      : route === "visitor-stream"
-        ? "/stream"
-        : route === "visitor-comments"
-          ? "/comments"
-          : "";
+  const suffix = route === "visitor-open" ? "/open" : route === "visitor-stream" ? "/stream" : "";
   const controller = new AbortController();
   closers.push(() => controller.abort());
   const bytes = Buffer.from(body === undefined ? "" : JSON.stringify(body));
@@ -157,15 +149,9 @@ async function call(
   body?: unknown,
 ): Promise<PublicAnswer> {
   const handlers = hub.handlers();
-  const handler =
-    route === "visitor-open"
-      ? handlers.visitorOpen
-      : route === "visitor-stream"
-        ? handlers.visitorStream
-        : handlers.visitorComments;
+  const handler = route === "visitor-open" ? handlers.visitorOpen : handlers.visitorStream;
   if (handler === undefined) throw new Error("visitor links are off");
-  const suffix =
-    route === "visitor-open" ? "/open" : route === "visitor-stream" ? "/stream" : "/comments";
+  const suffix = route === "visitor-open" ? "/open" : "/stream";
   const method = route === "visitor-stream" ? "GET" : "POST";
   return handler(request(route, linkId, visitor.headers(method, `/v/${linkId}${suffix}`), body));
 }
@@ -180,7 +166,7 @@ async function firstEvent(answer: PublicAnswer): Promise<string> {
 }
 
 async function shareComment(context: ReturnType<typeof world>) {
-  const link = await context.spoke.share({ mode: "code", threadId: "t-1", scope: "comment" });
+  const link = await context.spoke.share({ mode: "code", threadId: "t-1", scope: "read" });
   if (link.status !== "shared") throw new Error(link.kind);
   return { linkId: link.linkId, secret: link.url.split("#k=")[1] ?? "" };
 }
@@ -322,32 +308,6 @@ describe("visitor links on the hub", () => {
     expect(answered()).toEqual({ status: "recorded", count: 0, publicOrigin: origin });
   });
 
-  it("a comment-only visitor cannot answer an approval", async () => {
-    const context = world();
-    const link = await shareComment(context);
-    const visitor = browser();
-    await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    context.waitForApproval();
-    const answer = await call(context.hub, "visitor-comments", link.linkId, visitor, {
-      text: "approve",
-    });
-    expect(answer.status).toBe(202);
-    expect(context.spoke.view().comments.map((comment) => comment.text)).toEqual(["approve"]);
-    expect(context.hub.handlers()).not.toHaveProperty("visitorApprove");
-  });
-
-  it("takes a full-length comment in a script that needs three bytes a character", async () => {
-    const context = world();
-    const link = await shareComment(context);
-    const visitor = browser();
-    await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    const text = "你".repeat(4_000);
-    expect(
-      (await call(context.hub, "visitor-comments", link.linkId, visitor, { text })).status,
-    ).toBe(202);
-    expect(context.spoke.view().comments.map((comment) => comment.text.length)).toEqual([4_000]);
-  });
-
   it("the spoke binds no browser that a hub names without the link's secret", async () => {
     const context = world();
     const link = await shareComment(context);
@@ -372,15 +332,13 @@ describe("visitor links on the hub", () => {
     const link = await shareComment(context);
     const visitor = browser();
     await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    const handler = context.hub.handlers().visitorComments;
-    const path = `/v/${link.linkId}/comments`;
-    const headers = visitor.headers("POST", path);
-    expect(
-      (await handler?.(request("visitor-comments", link.linkId, headers, { text: "Hi" })))?.status,
-    ).toBe(202);
-    expect(
-      (await handler?.(request("visitor-comments", link.linkId, headers, { text: "Hi" })))?.status,
-    ).toBe(401);
+    const handler = context.hub.handlers().visitorStream;
+    const path = `/v/${link.linkId}/stream`;
+    const headers = visitor.headers("GET", path);
+    const first = await handler?.(request("visitor-stream", link.linkId, headers));
+    expect(first?.status).toBe(200);
+    if (first?.body instanceof ReadableStream) await first.body.cancel();
+    expect((await handler?.(request("visitor-stream", link.linkId, headers)))?.status).toBe(401);
     const timestamp = String(NOW - 61_000);
     const nonce = randomBytes(12).toString("base64url");
     const stale = new Map([
@@ -388,13 +346,11 @@ describe("visitor links on the hub", () => {
       [
         "octant-visitor-proof",
         `${timestamp}.${nonce}.${visitor.key.sign(
-          visitorProofPayload({ method: "POST", path, timestamp, nonce }),
+          visitorProofPayload({ method: "GET", path, timestamp, nonce }),
         )}`,
       ],
     ]);
-    expect(
-      (await handler?.(request("visitor-comments", link.linkId, stale, { text: "Hi" })))?.status,
-    ).toBe(401);
+    expect((await handler?.(request("visitor-stream", link.linkId, stale)))?.status).toBe(401);
   });
 
   it("someone holding only the link id cannot spend the visitor's allowance", async () => {
@@ -405,15 +361,13 @@ describe("visitor links on the hub", () => {
     const stranger = browser();
     let limited = false;
     for (let index = 0; index < 130; index += 1) {
-      const answer = await call(context.hub, "visitor-comments", link.linkId, stranger, {
-        text: "spam",
-      });
+      const answer = await call(context.hub, "visitor-stream", link.linkId, stranger);
       if (answer.status === 429) limited = true;
     }
     expect(limited).toBe(true);
-    expect(
-      (await call(context.hub, "visitor-comments", link.linkId, visitor, { text: "Hello" })).status,
-    ).toBe(202);
+    const ok = await call(context.hub, "visitor-stream", link.linkId, visitor);
+    expect(ok.status).toBe(200);
+    if (ok.body instanceof ReadableStream) await ok.body.cancel();
   });
 
   it("one browser holds at most four streams, even when it opens them all at once", async () => {
@@ -511,7 +465,7 @@ describe("visitor links on the hub", () => {
       (await call(hub, "visitor-open", linkB.linkId, visitorB, { secret: linkB.secret })).status,
     ).toBe(200);
 
-    // Flood Link A with wrong-secret opens and unbound comments beyond maxNoncesPerLink.
+    // Flood Link A with wrong-secret opens and unbound streams beyond maxNoncesPerLink.
     for (let index = 0; index < 8; index += 1) {
       expect(
         (
@@ -520,18 +474,16 @@ describe("visitor links on the hub", () => {
           })
         ).status,
       ).toBe(404);
-      expect(
-        (await call(hub, "visitor-comments", linkA.linkId, browser(), { text: "spam" })).status,
-      ).toBe(403);
+      expect((await call(hub, "visitor-stream", linkA.linkId, browser())).status).toBe(403);
     }
 
     // Both Link B's visitor and Link A's real visitor still succeed.
-    expect(
-      (await call(hub, "visitor-comments", linkB.linkId, visitorB, { text: "Hello B" })).status,
-    ).toBe(202);
-    expect(
-      (await call(hub, "visitor-comments", linkA.linkId, visitorA, { text: "Hello A" })).status,
-    ).toBe(202);
+    const streamB = await call(hub, "visitor-stream", linkB.linkId, visitorB);
+    expect(streamB.status).toBe(200);
+    if (streamB.body instanceof ReadableStream) await streamB.body.cancel();
+    const streamA = await call(hub, "visitor-stream", linkA.linkId, visitorA);
+    expect(streamA.status).toBe(200);
+    if (streamA.body instanceof ReadableStream) await streamA.body.cancel();
   });
 
   it("caps rate-limit window entries within a minute instead of growing without bound", async () => {
@@ -556,17 +508,13 @@ describe("visitor links on the hub", () => {
       (await call(hub, "visitor-open", link.linkId, visitor, { secret: link.secret })).status,
     ).toBe(200);
     // Second distinct key fills the remaining window slot.
-    expect(
-      (await call(hub, "visitor-comments", link.linkId, browser(), { text: "other" })).status,
-    ).toBe(403);
+    expect((await call(hub, "visitor-stream", link.linkId, browser())).status).toBe(403);
     // A third distinct key within the same minute is rate-limited instead of growing the map.
-    expect(
-      (await call(hub, "visitor-comments", link.linkId, browser(), { text: "overflow" })).status,
-    ).toBe(429);
+    expect((await call(hub, "visitor-stream", link.linkId, browser())).status).toBe(429);
     // The existing bound visitor's window still works.
-    expect(
-      (await call(hub, "visitor-comments", link.linkId, visitor, { text: "still works" })).status,
-    ).toBe(202);
+    const stream = await call(hub, "visitor-stream", link.linkId, visitor);
+    expect(stream.status).toBe(200);
+    if (stream.body instanceof ReadableStream) await stream.body.cancel();
   });
 
   it("releases the visitor stream slot even if polling fails mid-stream", async () => {
@@ -621,11 +569,7 @@ describe("the viewer page", () => {
     expect(script?.body).toContain("textContent");
     expect(script?.body).not.toContain("innerHTML");
     expect(script?.body).toContain('generateKey({ name: "ECDSA", namedCurve: "P-256" }, false');
-    // The comment form is hidden by default; a display rule on it must not
-    // override that, or a read-only link would show a comment box.
-    const style = [...viewer.assets.values()].find((asset) => asset.type.startsWith("text/css"));
-    expect(style?.body).toContain("[hidden] { display: none !important; }");
-    expect(viewer.page).toMatch(/<form id="comment"[^>]*hidden/);
+    expect(viewer.page).not.toContain("<form");
   });
 
   it("serves only the viewer's own assets, with no inline script on the page", async () => {

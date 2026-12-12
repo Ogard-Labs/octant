@@ -10,9 +10,12 @@ import { Schema } from "effect";
  * unconstrained payload keeps history replayable without pretending the
  * feature still exists — nothing consumes what they decode to.
  *
- * Rootless threads were retired. Remote SSH environments and
- * the provider-runtime egress records only they emitted were removed with the
- * feature.
+ * Rootless threads, remote SSH environments (and their provider-runtime egress
+ * records), multi-member hub delegation, and cross-member thread moving /
+ * handovers were retired. Replay-only compatibility helpers still read
+ * historical delegation, limited-arrival, and pending moved-history records so
+ * existing threads keep their authority fences and undelivered handoffs across
+ * upgrades.
  */
 export const RETIRED_EVENT_NAMES = [
   "rootless.thread-created@1",
@@ -33,6 +36,30 @@ export const RETIRED_EVENT_NAMES = [
   "provider-runtime-egress.launch-started@1",
   "provider-runtime-egress.decisions-recorded@1",
   "provider-runtime-egress.launch-summarized@1",
+  "hub-and-spokes.delegation-recorded@1",
+  "thread.move-started@1",
+  "thread.moved-in@1",
+  "thread.move-requested@1",
+  "thread.move-arrival-adopted@1",
+  "thread.move-committed@1",
+  "thread.moved-out@1",
+  "thread.move-failed@1",
+  "thread.handover-started@1",
+  "thread.moved-out-worktree-removed@1",
+  "thread.move-continued@1",
+  "thread.moved-history-imported@1",
+  "thread.moved-history-delivered@1",
+  "remote.push-move-waiting-delivery-recorded@1",
 ] as const;
+
+/**
+ * Retired events that also wrote rows at event versions above 1.
+ * Replay checks both event name and event version, so each historical version
+ * stays registered alongside version 1.
+ */
+export const RETIRED_EXTRA_EVENT_VERSIONS: ReadonlyArray<{
+  readonly eventName: (typeof RETIRED_EVENT_NAMES)[number];
+  readonly eventVersion: number;
+}> = [{ eventName: "thread.moved-in@1", eventVersion: 2 }];
 
 export const RetiredEventPayload = Schema.Unknown;

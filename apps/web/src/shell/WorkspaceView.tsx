@@ -75,7 +75,6 @@ import { decodeWorkMutationRequestId } from "@octant/contracts";
 import type {
   CodeOperationId,
   CodeProjectPullRequestRow,
-  MovedThreadReference,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
   ThreadTouchedIssues,
@@ -111,10 +110,8 @@ import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectCon
 import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
-import { hubAdministrationOf, ownerUnlockOf, type OctantHostBridge } from "./hostBridge";
+import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
-import { threadMoveClientForBridge } from "../environment/threadMove/threadMoveClient";
-import { ThreadMoveHold } from "../environment/threadMove/ThreadMoveHold";
 import type { ProviderController } from "../providers/useProviderController";
 import {
   modelRolePickerGroups,
@@ -763,10 +760,6 @@ export interface WorkspaceViewProps {
   readonly onWorkStatusFileChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   readonly onOwnToolchainChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   readonly onCodeIssueUpdatesChange?: import("../projects/ProjectOverview").ProjectOverviewProps["onCodeIssueUpdatesChange"];
-  readonly onDelegatedCodeChange?: (
-    projectId: ProjectId,
-    delegatedCode: import("@octant/contracts/projects").CodeProjectDelegatedCode | undefined,
-  ) => Promise<boolean>;
   readonly onWorkDeveloperToolsChange?: (
     projectId: ProjectId,
     enabled: boolean,
@@ -1854,48 +1847,15 @@ function renderTab(
       ...(navRow?.projectId === undefined ? {} : { projectId: navRow.projectId }),
       linkedKeys,
     };
-    const surface = (
+    return (
       <PullRequestThreadScopeContext.Provider value={prThreadScope}>
         <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
           {(controller) => renderCodeTab(tab, props, paneId, controller)}
         </CodeThreadTabSurface>
       </PullRequestThreadScopeContext.Provider>
     );
-    return tab.kind === "code-overview"
-      ? withThreadMoveHold(props, { mode: "code", threadId: String(tab.threadId) }, surface)
-      : surface;
   }
-  const content = renderNonCodeTab(tab, props, paneId, canvasContext, openProviderSettings, drafts);
-  if (tab.kind === "chat-thread") {
-    return withThreadMoveHold(props, { mode: "chat", threadId: String(tab.threadId) }, content);
-  }
-  if (tab.kind === "work-thread") {
-    return withThreadMoveHold(props, { mode: "work", threadId: String(tab.threadId) }, content);
-  }
-  return content;
-}
-
-/**
- * A thread pane as a move leaves it: its tombstone once it moved away, and
- * its composer given to the frozen bar while a move holds it. Only a local
- * desktop window reading this computer has the move routes.
- */
-function withThreadMoveHold(
-  props: WorkspaceViewProps,
-  thread: MovedThreadReference,
-  content: ReactNode,
-): ReactNode {
-  const environment = threadMoveEnvironmentFor(props, thread.mode);
-  return (
-    <ThreadMoveHold
-      client={environment.client}
-      hostName={environment.hostName}
-      key={`${thread.mode}:${thread.threadId}`}
-      thread={thread}
-    >
-      {content}
-    </ThreadMoveHold>
-  );
+  return renderNonCodeTab(tab, props, paneId, canvasContext, openProviderSettings, drafts);
 }
 
 /**
@@ -3711,9 +3671,6 @@ function renderNonCodeTab(
           {...(props.onCodeIssueUpdatesChange === undefined
             ? {}
             : { onCodeIssueUpdatesChange: props.onCodeIssueUpdatesChange })}
-          {...(props.onDelegatedCodeChange === undefined
-            ? {}
-            : { onDelegatedCodeChange: props.onDelegatedCodeChange })}
           {...(props.onWorkDeveloperToolsChange === undefined
             ? {}
             : { onWorkDeveloperToolsChange: props.onWorkDeveloperToolsChange })}
@@ -3990,7 +3947,7 @@ function resolveCodeTabCheckoutId(
 /**
  * The Computer card's facts for a thread in this mode: the host it runs on,
  * and, only when that is this computer and the window is a local desktop
- * window, the move routes and this Mac's unlock key.
+ * window, the loopback hub administration for Share with visitor.
  */
 function threadMoveEnvironmentFor(
   props: WorkspaceViewProps,
@@ -4002,15 +3959,10 @@ function threadMoveEnvironmentFor(
     props.hosts?.find((item) => String(item.hostId) === String(host))?.displayName ??
     (isThisComputer ? "This computer" : String(host));
   const hub = isThisComputer ? hubAdministrationOf(props.hostBridge) : undefined;
-  const unlock = ownerUnlockOf(props.hostBridge);
   return {
     hostName,
     isThisComputer,
-    ...(hub === undefined || props.hostBridge === undefined
-      ? {}
-      : { client: threadMoveClientForBridge(props.hostBridge, hub) }),
-    ...(unlock === undefined ? {} : { unlock }),
-    ...(props.onOpenSettings === undefined ? {} : { onOpenHubSettings: props.onOpenSettings }),
+    ...(hub === undefined ? {} : { hubRequest: hub.hubAdministrationRequest }),
   };
 }
 

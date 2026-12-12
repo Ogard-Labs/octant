@@ -12,8 +12,6 @@
 
 import {
   decodeConfirmNewMembersRequest,
-  decodeDelegationAcceptingRequest,
-  decodeHubAcceptMovedThreadsRequest,
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
@@ -37,7 +35,6 @@ import {
   decodeHubPublicEntranceSwitchRequest,
   decodeHubPublicFunnelRequest,
   decodeHubPublicStandbyServeRequest,
-  decodeHubVisitorCommentRequest,
   decodeHubVisitorLinkRequest,
   decodeHubVisitorShareRequest,
   decodeHubVisitorSwitchRequest,
@@ -59,19 +56,6 @@ import {
   decodeOwnerUnlockRequirementRequest,
   decodePairedMergeUnlockRequest,
   decodeOwnerApprovalAnswerUnlockRequest,
-  decodeHandoverContinueRequest,
-  decodeHandoverControlRequest,
-  decodeHandoverRequest,
-  decodeShutdownChallengeRequest,
-  decodeShutdownPhoneAskRequest,
-  decodeShutdownHandoverRequest,
-  decodeShutdownStartRequest,
-  decodeThreadMoveChallengeRequest,
-  decodeThreadMoveControlRequest,
-  decodeThreadMovePhoneAskRequest,
-  decodeThreadMoveSizesRequest,
-  decodeThreadMoveStartRequest,
-  decodeThreadMoveThreadRequest,
 } from "@octant/contracts";
 import { Schema } from "effect";
 
@@ -90,8 +74,6 @@ const JoinCodeBody = Schema.Struct({ owner: Schema.Boolean });
 const JoinBody = Schema.Struct({
   code: Schema.String.pipe(Schema.check(Schema.isMaxLength(4_096))),
 });
-
-const EmptyBody = Schema.Struct({});
 
 const JoinFinishBody = Schema.Struct({
   unlockPublicKey: Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/))),
@@ -166,11 +148,6 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     path: "/api/desktop/hub/confirm-new-members",
     decodeBody: decodeConfirmNewMembersRequest,
   },
-  "delegation-accepting": {
-    method: "POST",
-    path: "/api/desktop/hub/delegation-accepting",
-    decodeBody: decodeDelegationAcceptingRequest,
-  },
   "paired-merge-unlock": {
     method: "POST",
     path: "/api/desktop/hub/paired-merge-unlock",
@@ -219,11 +196,6 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/wake",
     decodeBody: decodeHubWakeSwitchRequest,
-  },
-  "accept-moved-threads": {
-    method: "POST",
-    path: "/api/desktop/hub/accept-moved-threads",
-    decodeBody: decodeHubAcceptMovedThreadsRequest,
   },
   // The hub's own Act list: the Projects there a member's window may work in.
   "act-projects": {
@@ -310,7 +282,7 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     path: "/api/desktop/hub/webhooks/remove",
     decodeBody: decodeHubWebhookEndpointRequest,
   },
-  // The hub's visitor-link switch, and this spoke's links and the comments waiting on them.
+  // The hub's visitor-link switch, and this spoke's read-only links.
   "visitor-list": { method: "GET", path: "/api/desktop/hub/visitors" },
   visitors: {
     method: "POST",
@@ -326,11 +298,6 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/visitors/stop",
     decodeBody: decodeHubVisitorLinkRequest,
-  },
-  "visitor-comment": {
-    method: "POST",
-    path: "/api/desktop/hub/visitors/comment",
-    decodeBody: decodeHubVisitorCommentRequest,
   },
   // The hub's device relay switch, and which of this host's paired devices may come through it.
   relay: {
@@ -414,128 +381,6 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/sign-in/check",
     decodeBody: decodeHubSignInDecisionRequest,
-  },
-  // Moving one thread to another member, from that thread's Environment tool.
-  "thread-move-destinations": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/destinations",
-    decodeBody: decodeThreadMoveThreadRequest,
-  },
-  "thread-move-challenge": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/challenge",
-    decodeBody: decodeThreadMoveChallengeRequest,
-  },
-  "thread-move-start": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/start",
-    decodeBody: decodeThreadMoveStartRequest,
-  },
-  "thread-move-phone-ask": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/phone-ask",
-    decodeBody: decodeThreadMovePhoneAskRequest,
-  },
-  "thread-move-status": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/status",
-    decodeBody: decodeThreadMoveThreadRequest,
-  },
-  "thread-move-stop-waiting": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/stop-waiting",
-    decodeBody: decodeThreadMoveThreadRequest,
-  },
-  "thread-move-cancel": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/cancel",
-    decodeBody: decodeThreadMoveControlRequest,
-  },
-  "thread-move-take-back": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/take-back",
-    decodeBody: decodeThreadMoveControlRequest,
-  },
-  "thread-move-activate": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/activate",
-    decodeBody: decodeThreadMoveControlRequest,
-  },
-  "thread-move-dismiss": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/dismiss",
-    decodeBody: decodeThreadMoveThreadRequest,
-  },
-  // Remove worktree on a moved thread's tombstone names the move, never a folder.
-  "thread-move-remove-kept-worktree": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/remove-kept-worktree",
-    decodeBody: decodeThreadMoveControlRequest,
-  },
-  "thread-move-sizes": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/sizes",
-    decodeBody: decodeThreadMoveSizesRequest,
-  },
-  // Prepare to shut down: the host's threads, and one unlocked batch per destination.
-  "shutdown-listing": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/listing",
-    decodeBody: Schema.decodeUnknownSync(EmptyBody, { onExcessProperty: "error" }),
-    bodyOptional: true,
-  },
-  "shutdown-challenge": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/challenge",
-    decodeBody: decodeShutdownChallengeRequest,
-  },
-  "shutdown-start": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/start",
-    decodeBody: decodeShutdownStartRequest,
-  },
-  "shutdown-phone-ask": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/phone-ask",
-    decodeBody: decodeShutdownPhoneAskRequest,
-  },
-  // Hand over for a Prepare to shut down row, for the whole host as the batch acts.
-  "shutdown-handover": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/handover",
-    decodeBody: decodeShutdownHandoverRequest,
-  },
-  "shutdown-sizes": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/shutdown/sizes",
-    decodeBody: decodeThreadMoveSizesRequest,
-  },
-  // A Code thread that cannot move hands over through its branch.
-  "handover-preview": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/handover/preview",
-    decodeBody: decodeHandoverRequest,
-  },
-  handover: {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/handover",
-    decodeBody: decodeHandoverRequest,
-  },
-  "handover-take-back": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/handover/take-back",
-    decodeBody: decodeHandoverControlRequest,
-  },
-  "handovers-list": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/handovers/list",
-    decodeBody: Schema.decodeUnknownSync(EmptyBody, { onExcessProperty: "error" }),
-    bodyOptional: true,
-  },
-  "handovers-continue": {
-    method: "POST",
-    path: "/api/desktop/hub/thread-moves/handovers/continue",
-    decodeBody: decodeHandoverContinueRequest,
   },
 } as const satisfies Readonly<Record<string, HubAdministrationRoute>>;
 

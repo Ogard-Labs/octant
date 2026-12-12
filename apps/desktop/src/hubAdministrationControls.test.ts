@@ -292,32 +292,26 @@ describe("hub administration controls", () => {
     await sendHubAdministrationOperation(controls, "visitor-share", {
       mode: "code",
       threadId: "thread-1",
-      scope: "comment",
+      scope: "read",
       lifetimeMs: 3_600_000,
     });
     await sendHubAdministrationOperation(controls, "visitor-stop", { linkId });
-    await sendHubAdministrationOperation(controls, "visitor-comment", {
-      commentId: linkId,
-      action: "send",
-    });
     expect(calls.map((call) => call.url)).toEqual([
       "http://127.0.0.1:4317/api/desktop/hub/visitors",
       "http://127.0.0.1:4317/api/desktop/hub/visitors/share",
       "http://127.0.0.1:4317/api/desktop/hub/visitors/stop",
-      "http://127.0.0.1:4317/api/desktop/hub/visitors/comment",
     ]);
 
     for (const [operation, body] of [
       ["visitor-share", { mode: "code", threadId: "thread-1", scope: "write" }],
       ["visitor-share", { mode: "code", threadId: "thread-1", scope: "read", lifetimeMs: 1 }],
       ["visitor-stop", { linkId: "../admin" }],
-      ["visitor-comment", { commentId: linkId, action: "approve" }],
     ] as const) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(3);
   });
 
   it("reads this host's visitor links alone with a bodiless GET", async () => {
@@ -427,107 +421,31 @@ describe("hub administration controls", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("forwards a thread move only with a body that names exactly the thread, member, and any unlock", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "started" }));
+  it("refuses retired thread-move, handover, delegation, and visitor-comment operations without calling the host", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ status: "ok" }));
     const thread = { mode: "code", threadId: "77777777-7777-4777-8777-777777777777" };
     const destinationMemberId = "11111111-1111-4111-8111-111111111111";
-    const unlock = { challengeId: "22222222-2222-4222-8222-222222222222", signature: "c2ln" };
-
-    await sendHubAdministrationOperation(controls, "thread-move-destinations", { thread });
-    await sendHubAdministrationOperation(controls, "thread-move-start", {
-      thread,
-      destinationMemberId,
-      timing: "now",
-      unlock,
-    });
-    // A move without an unlock goes on the destination's Move in alone.
-    await sendHubAdministrationOperation(controls, "thread-move-start", {
-      thread,
-      destinationMemberId,
-      timing: "now",
-    });
-    await sendHubAdministrationOperation(controls, "thread-move-phone-ask", {
-      thread,
-      destinationMemberId,
-      timing: "now",
-    });
-    await sendHubAdministrationOperation(controls, "thread-move-sizes", {
-      destinationMemberId,
-      threads: [thread],
-    });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/destinations",
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/start",
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/start",
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/phone-ask",
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/sizes",
-    ]);
 
     for (const [operation, body] of [
-      ["thread-move-destinations", { thread: { mode: "code" } }],
-      // Asking the phone carries no unlock: the phone makes its own on the destination.
-      ["thread-move-phone-ask", { thread, destinationMemberId, timing: "now", unlock }],
-      ["thread-move-start", { thread, destinationMemberId, timing: "later", unlock }],
-      ["thread-move-start", { thread, destinationMemberId, timing: "now", unlock, force: true }],
-      ["thread-move-cancel", { moveId: "not-a-move" }],
-      ["thread-move-sizes", { destinationMemberId, threads: [] }],
-      ["shutdown-sizes", { destinationMemberId, threads: [thread], unlock }],
+      ["delegation-accepting", { accepting: false }],
+      ["accept-moved-threads", { enabled: false }],
+      ["visitor-comment", { commentId: "C".repeat(22), action: "dismiss" }],
+      ["thread-move-destinations", { thread }],
+      ["thread-move-start", { thread, destinationMemberId, timing: "now" }],
+      ["shutdown-listing", undefined],
+      ["handovers-list", undefined],
     ] as const) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
         status: 400,
       });
     }
-    expect(calls).toHaveLength(5);
-  });
-
-  it("forwards a Prepare to shut down handover only with exactly the thread and the head's destination", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "refused" }));
-    const thread = { mode: "code", threadId: "77777777-7777-4777-8777-777777777777" };
-    const destinationMemberId = "11111111-1111-4111-8111-111111111111";
-
-    await sendHubAdministrationOperation(controls, "shutdown-handover", {
-      thread,
-      destinationMemberId,
-    });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/shutdown/handover",
-    ]);
-
-    for (const body of [
-      { thread },
-      { thread, destinationMemberId, summarize: true },
-      { thread: { mode: "code" }, destinationMemberId },
-    ]) {
-      expect(
-        await sendHubAdministrationOperation(controls, "shutdown-handover", body),
-      ).toMatchObject({ status: 400 });
-    }
-    expect(calls).toHaveLength(1);
-  });
-
-  it("forwards Remove worktree naming only the move, never a folder", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "removed" }));
-    const moveId = "66666666-6666-4666-8666-666666666666";
-
-    await sendHubAdministrationOperation(controls, "thread-move-remove-kept-worktree", { moveId });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/remove-kept-worktree",
-    ]);
-    for (const body of [{ moveId, folder: "/" }, { folder: "/" }, { moveId: "not-a-move" }]) {
-      expect(
-        await sendHubAdministrationOperation(controls, "thread-move-remove-kept-worktree", body),
-      ).toMatchObject({ status: 400 });
-    }
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual([]);
   });
 
   it("sends the wake switch and the hardware address only with their decoded bodies", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "changed" }));
 
     await sendHubAdministrationOperation(controls, "wake", { enabled: true });
-    expect(
-      await sendHubAdministrationOperation(controls, "accept-moved-threads", { enabled: "no" }),
-    ).toMatchObject({ status: 400 });
     await sendHubAdministrationOperation(controls, "wake-hardware-address", {
       address: "aa:bb:cc:00:11:22",
     });

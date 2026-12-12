@@ -23,7 +23,6 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
-  type Questionnaire,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
@@ -116,10 +115,6 @@ export interface AgentRunDelegationInput {
   readonly after?: ReadonlyArray<string>;
   /** Sibling children with the same label are shown side by side; the host ranks nothing. */
   readonly compareGroup?: string;
-  /** A roster member that runs the child on its own host instead of this one. */
-  readonly targetMemberId?: string;
-  /** The member's own id for the Project to run in; required with a target member. */
-  readonly targetProjectId?: string;
   /** The guardrail level this helper runs at, up to the parent's own; absent is the parent's. */
   readonly level?: AgentRunHelperLevel;
   /**
@@ -127,251 +122,6 @@ export interface AgentRunDelegationInput {
    * `orchestration.start` builds child tools and launches the session.
    */
   readonly beforeStart?: (runId: string) => void;
-}
-
-/**
- * Starts a child on another member of the person's hub. The host behind it
- * applies its own rules to the parent thread and the member's peer grant; this
- * seam only carries the request and its answer.
- */
-export interface RemoteDelegationPort {
-  readonly start: (input: {
-    readonly parentThreadId: string;
-    readonly windowId: string;
-    readonly mode: OctantMode;
-    readonly projectId: string | undefined;
-    readonly targetMemberId: string;
-    /**
-     * The member's id for the Project; `projectId` is this host's, for the
-     * parent check alone. Absent for Code, the member's one Code Project bound
-     * to the parent's repository.
-     */
-    readonly targetProjectId?: string;
-    readonly task: string;
-    /** This host's provider; the member runs the helper on its own provider of the same kind. */
-    readonly providerInstanceId?: string;
-    readonly modelId?: string;
-    readonly reasoning?: string;
-    /** Absent, the parent's own level, lowered to what the member's grant allows. */
-    readonly level?: AgentRunHelperLevel;
-  }) => Promise<AgentRunDelegationResult>;
-  /**
-   * The members this host may delegate to and each one's Projects, as each
-   * member lists them under the grant it gave this host: names and ids only.
-   */
-  readonly listTargets?: () => Promise<
-    ReadonlyArray<{
-      readonly memberId: string;
-      readonly name: string;
-      /** False when the member did not answer just now; it stays listed. */
-      readonly reachable: boolean;
-      readonly projects: ReadonlyArray<{
-        readonly projectId: string;
-        readonly name: string;
-        readonly modes: ReadonlyArray<"work" | "code">;
-      }>;
-      /** False when that member stopped accepting delegated work. */
-      readonly accepting?: boolean;
-      /** How busy that member is: light, busy or heavy. */
-      readonly load?: "light" | "busy" | "heavy";
-    }>
-  >;
-  /**
-   * The helpers this thread started on other members, from this host's own
-   * records. A question one waits on is named without its words: listing
-   * reads nothing from outside, so it marks nothing.
-   */
-  readonly list?: (parentThreadId: string) => ReadonlyArray<RemoteHelperEntry>;
-  /**
-   * The words of the question a helper this thread started waits on, as its
-   * member last reported them. For this host to size an answer with; they
-   * reach the model only after `markQuestionRead` marked the thread.
-   */
-  readonly questionOf?: (
-    parentThreadId: string,
-    requestId: string,
-  ) => RemoteHelperQuestionWords | undefined;
-  /**
-   * Marks the thread as reading that question, once per question however
-   * often it is handed on. False when the mark cannot be recorded, so the
-   * words stay out.
-   */
-  readonly markQuestionRead?: (parentThreadId: string, requestId: string) => boolean;
-  /**
-   * Reads one helper this thread started on another member. Another thread's
-   * request answers `not-found`. A completed helper's text is framed as outside
-   * content, and only after the parent was marked as having read it. With
-   * `piece`, a completed result is read from `piece.offset` only as far as
-   * fits `piece.maxBytes` once framed, so a result larger than one tool
-   * answer can still be read in full.
-   */
-  readonly read?: (
-    parentThreadId: string,
-    requestId: string,
-    piece?: RemoteResultPiece,
-  ) => Promise<RemoteHelperRead>;
-  /**
-   * Records that `wait` handed this helper's result back, so no delivery turn
-   * carries it again. A result a delivery turn already carried stays as it is.
-   */
-  readonly collect?: (parentThreadId: string, requestId: string) => void;
-  /**
-   * Asks the member to stop a helper this thread started there. Another
-   * thread's request answers `not-found` before anything is sent.
-   */
-  readonly cancel?: (parentThreadId: string, requestId: string) => Promise<RemoteHelperCancel>;
-  /**
-   * Sends a helper this thread started on another member a follow-up.
-   * Another thread's request answers `not-found` before anything is sent.
-   */
-  readonly followUp?: (
-    parentThreadId: string,
-    requestId: string,
-    message: string,
-    /** The window the parent's turn runs for, judged as a new delegation's is. */
-    windowId: string,
-  ) => Promise<RemoteHelperFollowUp>;
-  /**
-   * Answers the pending question, not a secret, of a helper this thread
-   * started on another member. Another thread's request answers `not-found`,
-   * and an approval or a secret question is refused, before anything is sent.
-   * `confirm` (the person's ask under Strict) runs only after those checks,
-   * so nobody is asked for an answer that could never be sent.
-   */
-  readonly answer?: (
-    parentThreadId: string,
-    requestId: string,
-    questionId: string,
-    answer: string,
-    confirm?: () => Promise<boolean>,
-  ) => Promise<RemoteHelperAnswer>;
-}
-
-/** Why a follow-up or an answer did not reach a helper on another member. */
-type RemoteHelperControlRefusal =
-  | { readonly status: "not-found" }
-  | {
-      readonly status: "unreachable" | "remote-unsupported" | "refused-by-target";
-      readonly memberId: string;
-    };
-
-export type RemoteHelperFollowUp =
-  | RemoteHelperControlRefusal
-  | { readonly status: "not-started"; readonly memberId: string }
-  /** This host's count, or with `memberId` the member's, holds no room for a new turn. */
-  | { readonly status: "too-many-open-delegations"; readonly memberId?: string }
-  /** Refused here, before anything is sent, by the rules a new delegation meets. */
-  | { readonly status: "refused"; readonly reason: string; readonly message?: string }
-  | { readonly status: "steered"; readonly memberId: string }
-  /** A new turn there; its result reports back under `requestId`, like any helper's. */
-  | { readonly status: "started"; readonly memberId: string; readonly requestId: string };
-
-export type RemoteHelperAnswer =
-  | RemoteHelperControlRefusal
-  | {
-      readonly status:
-        | "request-not-found"
-        | "secret-question-forbidden"
-        | "question-set-withheld"
-        | "declined"
-        /** The question id is not one the member's route could take. */
-        | "invalid-question-id";
-    }
-  /** Set when the question is known to be a question set, which takes only its JSON shape. */
-  | { readonly status: "invalid-answer"; readonly questionSet?: true }
-  /** The member runs a build that takes shorter answers than this host does. */
-  | {
-      readonly status: "answer-too-long";
-      readonly memberId: string;
-      /** Absent when the member said only that the answer is too large to read. */
-      readonly maxCharacters?: number;
-    }
-  | { readonly status: "answered"; readonly memberId: string };
-
-/** A remote helper's question words as its member reported them, and its set if any. */
-export interface RemoteHelperQuestionWords {
-  readonly prompt: string;
-  readonly options: ReadonlyArray<string>;
-  /** A question set, answered only in its own JSON shape. */
-  readonly questionnaire?: Questionnaire;
-  /** A question set the member could not show; only its person answers it. */
-  readonly questionSetWithheld?: true;
-}
-
-/**
- * What a helper on another member waits on its person for. Its member names
- * the request; a question's words are there only once the parent was marked
- * as reading them, and never for an approval or a secret question.
- */
-export type RemoteHelperWait =
-  | { readonly kind: "person-at-member" }
-  | { readonly kind: "approval"; readonly requestId: string }
-  | { readonly kind: "question"; readonly requestId: string; readonly secret: true }
-  | {
-      readonly kind: "question";
-      readonly requestId: string;
-      readonly prompt?: string;
-      readonly options?: ReadonlyArray<string>;
-      readonly questionnaire?: Questionnaire;
-      readonly questionSetWithheld?: true;
-      /** Its words pass a question's bound or this answer's room; the person answers on its card. */
-      readonly wordsWithheld?: true;
-      readonly message?: string;
-    };
-
-/**
- * What cancelling a helper on another member came to. `cancel-pending`: the
- * member could not be reached, so the cancel stays owed and the host's poll
- * sends it. A member's refusal carries none of its words.
- */
-export type RemoteHelperCancel =
-  | { readonly status: "not-found" }
-  | { readonly status: "cancelled" | "already-finished"; readonly memberId: string }
-  | { readonly status: "cancel-pending"; readonly memberId: string }
-  | { readonly status: "refused-by-target"; readonly memberId: string };
-
-/** A helper this thread started on another member, as `status` lists it. */
-export interface RemoteHelperEntry {
-  readonly requestId: string;
-  readonly memberId: string;
-  /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
-  readonly state: string;
-  readonly resultAvailable: boolean;
-  /** Set while the member reports its helper waiting on a person there. */
-  readonly waitingOn?: RemoteHelperWait;
-}
-
-export type RemoteHelperRead =
-  | { readonly status: "not-found" }
-  | {
-      readonly status: "in-progress";
-      readonly memberId: string;
-      readonly state: string;
-      readonly waitingOn?: RemoteHelperWait;
-    }
-  | {
-      readonly status: "ended";
-      readonly memberId: string;
-      /** `completed` only for a result this host no longer keeps. */
-      readonly state: "failed" | "cancelled" | "completed";
-    }
-  /** The member did not answer, or the parent could not be marked before the text was handed on. */
-  | { readonly status: "unreachable"; readonly memberId: string }
-  | { readonly status: "refused-by-target"; readonly memberId: string }
-  /** A piece was asked for from at or past the end of the kept result. */
-  | { readonly status: "offset-past-end"; readonly memberId: string }
-  | {
-      readonly status: "completed";
-      readonly memberId: string;
-      readonly framedText: string;
-      /** Where the next piece starts, when a piece was asked for and the result goes on. */
-      readonly nextOffset?: number;
-    };
-
-/** Which part of a kept result to read: characters of its text from `offset`, framed within `maxBytes`. */
-export interface RemoteResultPiece {
-  readonly offset: number;
-  readonly maxBytes: number;
 }
 
 export interface AgentRunDelegationRouting {
@@ -423,8 +173,6 @@ export interface AgentRunDelegationOptions {
   readonly askMarkedDelegation?: (signal?: AbortSignal) => Promise<boolean>;
   readonly isPaused?: () => boolean;
   readonly projectId?: string | undefined;
-  /** Absent when this host cannot reach other members; a target member is then refused. */
-  readonly remote?: RemoteDelegationPort;
   /**
    * Whether the person's Auto reviewer (the Project's, else Settings') can
    * answer a helper's prompts on `target`, the runtime the helper runs on: a
@@ -440,17 +188,6 @@ export interface AgentRunDelegationOptions {
 }
 
 export type AgentRunDelegationResult =
-  /**
-   * A child another member runs. Its result is recorded on this host as outside
-   * content, so no `runId` exists here to wait on.
-   */
-  | {
-      readonly status: "delegated-remote";
-      readonly requestId: string;
-      readonly targetMemberId: string;
-      readonly state: "accepted" | "pending-acceptance";
-      readonly authority?: { readonly mode: string; readonly posture: string };
-    }
   | {
       readonly status: "accepted";
       readonly runId: string;
@@ -552,12 +289,6 @@ export function agentRunDelegationCapabilities(options: AgentRunDelegationOption
     },
     dependencies: true,
     parentContext: options.admission.parentContext !== undefined,
-    // Reported by what this thread can do: a Work thread sends Work and a Code
-    // thread sends Code; a Chat thread never offers it.
-    remoteDelegation:
-      options.remote !== undefined && (options.mode === "work" || options.mode === "code")
-        ? ("target-member" as const)
-        : ("unavailable" as const),
     targets: options.listTargets(),
     unavailableTargets: options.listUnavailableTargets?.() ?? [],
   } as const;
@@ -585,73 +316,6 @@ export async function startAgentRunDelegation(
     };
   if (await markedDelegationRefused(options, signal))
     return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
-  if (input.targetProjectId !== undefined && input.targetMemberId === undefined)
-    return {
-      status: "refused",
-      reason: "remote-delegation-options-unsupported",
-      message: "A target Project only means something together with a target member.",
-    };
-  if (input.targetMemberId !== undefined) {
-    // The child runs with its own context on its own host, so choices that
-    // only mean something on this host are refused, not dropped.
-    if (
-      input.after !== undefined ||
-      input.compareGroup !== undefined ||
-      input.includeParentContext === true ||
-      input.contextInputPolicy !== undefined ||
-      input.beforeStart !== undefined
-    )
-      return {
-        status: "refused",
-        reason: "remote-delegation-options-unsupported",
-        message:
-          "A helper on another member takes a task, a model and a level: it cannot wait on siblings, request structured output, or receive this thread's conversation.",
-      };
-    if (
-      (input.modelId !== undefined || input.reasoning !== undefined) &&
-      input.providerInstanceId === undefined
-    )
-      return {
-        status: "refused",
-        reason: "delegate-target-unavailable",
-        message: "Name the provider (providerInstanceId) with a model or a reasoning level.",
-      };
-    if (
-      input.reasoning !== undefined &&
-      (input.reasoning.trim() !== input.reasoning ||
-        input.reasoning.length === 0 ||
-        input.reasoning.length > 128)
-    )
-      return { status: "refused", reason: "invalid-delegation" };
-    if (options.remote === undefined)
-      return {
-        status: "refused",
-        reason: "remote-delegation-unavailable",
-        message: "This host cannot start helpers on other members.",
-      };
-    if (input.targetProjectId === undefined && options.mode !== "code")
-      return {
-        status: "refused",
-        reason: "remote-delegation-project-required",
-        message:
-          "Name the Project to run in on that member (targetProjectId): Projects have their own ids on each host.",
-      };
-    return options.remote.start({
-      parentThreadId: options.parentThreadId,
-      windowId: options.windowId,
-      mode: options.mode,
-      projectId: options.projectId,
-      targetMemberId: input.targetMemberId,
-      ...(input.targetProjectId === undefined ? {} : { targetProjectId: input.targetProjectId }),
-      task: input.task,
-      ...(input.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: input.providerInstanceId }),
-      ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
-      ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
-      ...(input.level === undefined ? {} : { level: input.level }),
-    });
-  }
   const role = input.role ?? allowedAgentRunRolesForMode(options.mode)[0];
   let controlRequest: AgentRunControlRequest;
   try {
@@ -1044,33 +708,6 @@ export function isAgentRunTargetEligible(
   );
 }
 
-/**
- * A follow-up to a helper this thread started on another member. It passes
- * every gate a new delegation to a member passes, since a follow-up to a
- * finished helper starts a turn there as a delegation does: these here, then
- * the parent's own rules in the delegating service (mode, Subagents, the
- * personal sign-in refusal, a paused or `recovery-required` session, outside
- * content, and the parent's level as the ceiling). The member checks its own
- * grant and that the helper is this host's.
- */
-export async function followUpRemoteHelper(
-  options: AgentRunDelegationOptions,
-  input: { readonly requestId: string; readonly message: string },
-  signal?: AbortSignal,
-): Promise<RemoteHelperFollowUp> {
-  const followUp = options.remote?.followUp;
-  if (followUp === undefined || (options.mode !== "work" && options.mode !== "code"))
-    return { status: "not-found" };
-  // The turn it starts or joins runs on the member, which holds its own drain.
-  const refusal = await helperSteerRefusal(
-    options,
-    { startsTurnHere: false, mayAsk: true },
-    signal,
-  );
-  if (refusal !== undefined) return { status: "refused", ...refusal };
-  return followUp(options.parentThreadId, input.requestId, input.message, options.windowId);
-}
-
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
 export const REVIEWER_UNAVAILABLE_MESSAGE =
   "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
@@ -1449,30 +1086,25 @@ export interface AgentRunStatusRow<T> {
 }
 
 /**
- * Bounds a `status` answer with one budget across its rows, this host's and
- * those of helpers on other members alike. Room for the least form of every
- * row waiting on its person (its task cut at a whole character, its run and
- * request ids kept) is set aside first, as a task may run to 8,192
+ * Bounds a `status` answer with one budget across its rows. Room for the least
+ * form of every row waiting on its person (its task cut at a whole character,
+ * its run and request ids kept) is set aside first, as a task may run to 8,192
  * three-byte characters. Waiting rows then take their task back, then the
  * other rows are added in listing order until one does not fit, then
  * question words in listing order while they fit. Five helpers each waiting
  * on a 14 KiB question set so all keep their request ids, and the later ones
  * are named without words rather than cut whole. Only when even the least
- * forms overflow, which takes hundreds of helpers on other members waiting
- * at once, are the newest waiting rows left out, and counted.
+ * forms overflow are the newest waiting rows left out, and counted.
  */
-export function budgetedAgentRunChildren<T, H extends object, R = never>(
+export function budgetedAgentRunChildren<T, H extends object>(
   rows: ReadonlyArray<AgentRunStatusRow<T>>,
   header: Readonly<H>,
-  remoteRows: ReadonlyArray<AgentRunStatusRow<R>> = [],
 ): Readonly<H> & {
   readonly children: ReadonlyArray<T>;
-  readonly remoteChildren?: ReadonlyArray<R>;
   readonly bounds: {
     readonly truncated: boolean;
     readonly returnedChildren: number;
     readonly omittedChildren: number;
-    readonly omittedRemoteChildren?: number;
   };
 } {
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -1480,21 +1112,15 @@ export function budgetedAgentRunChildren<T, H extends object, R = never>(
   const start = <F>(row: AgentRunStatusRow<F>): F | undefined =>
     row.waiting ? (row.least ?? row.bare) : undefined;
   const local = rows.map(start);
-  const remote = remoteRows.map(start);
   const response = () => {
     const children = local.filter((form) => form !== undefined);
-    const remoteChildren = remote.filter((form) => form !== undefined);
     return {
       ...header,
       children,
-      ...(remoteRows.length === 0 ? {} : { remoteChildren }),
       bounds: {
-        truncated: children.length + remoteChildren.length < rows.length + remoteRows.length,
+        truncated: children.length < rows.length,
         returnedChildren: children.length,
         omittedChildren: rows.length - children.length,
-        ...(remoteRows.length === 0
-          ? {}
-          : { omittedRemoteChildren: remoteRows.length - remoteChildren.length }),
       },
     };
   };
@@ -1519,10 +1145,7 @@ export function budgetedAgentRunChildren<T, H extends object, R = never>(
       },
     };
   };
-  const slots = [
-    ...rows.map((row, index) => slot(row, local, index)),
-    ...remoteRows.map((row, index) => slot(row, remote, index)),
-  ];
+  const slots = rows.map((row, index) => slot(row, local, index));
   for (let index = slots.length - 1; index >= 0 && !fits(); index -= 1) slots[index]?.leaveOut();
   for (const each of slots) if (each.waiting && each.is("least")) each.tryForm("bare");
   for (const each of slots) if (!each.waiting && !each.tryForm("bare")) break;

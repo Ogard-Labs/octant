@@ -242,10 +242,9 @@ export interface SpokeLinkOptions {
     readonly followReason?: HubFollowReason;
   }) => void;
   readonly serverBuildVersion: string;
-  /** What the spoke's status read says about placing work here: its load, and whether it takes delegated work. */
+  /** What the spoke's status read reports about its current load. */
   readonly placement?: {
     readonly load: () => MemberLoadLevel;
-    readonly accepting: () => boolean;
   };
   readonly now: () => number;
 }
@@ -2605,7 +2604,6 @@ export class SpokeLinkService {
         ? {}
         : {
             load: this.#options.placement.load(),
-            acceptingDelegatedWork: this.#options.placement.accepting(),
           }),
     };
   }

@@ -6103,44 +6103,6 @@ describe("WorkTurnService", () => {
       expect(await newest()).toBeUndefined();
     });
 
-    it("refuses a turn whose thread a move froze while the turn was still being prepared", async () => {
-      // Clear when the turn is admitted, held by the time its context is ready.
-      let reads = 0;
-      const run = vi.fn();
-      const fixture = serviceFixture({
-        moveHold: () => {
-          reads += 1;
-          return reads > 1;
-        },
-        turnRuntime: { run },
-      });
-
-      await expect(
-        fixture.service.startFirstTurn(ids.window, startCommand()),
-      ).rejects.toMatchObject({ message: expect.stringContaining("moving") });
-      expect(run).not.toHaveBeenCalled();
-      expect((await fixture.service.transcript(ids.window, ids.thread)).turns).toEqual([]);
-    });
-
-    it("refuses to rewind a thread a move holds, so the conversation it carries stays whole", async () => {
-      let moving = false;
-      const fixture = serviceFixture({ moveHold: () => moving });
-      await fixture.service.startFirstTurn(ids.window, startCommand());
-      await fixture.waitForIdle();
-      await fixture.service.startFirstTurn(ids.window, secondCommand());
-      await fixture.waitForIdle(secondRequest);
-      moving = true;
-
-      await expect(
-        fixture.service.rewindThread(ids.window, rewindFrom(secondRequest)),
-      ).rejects.toMatchObject({ message: expect.stringContaining("moving") });
-      expect(
-        (await fixture.service.transcript(ids.window, ids.thread)).turns.map(
-          (turn) => turn.requestId,
-        ),
-      ).toEqual([ids.request, secondRequest]);
-    });
-
     it("removes the turns, returns the removed prompt, and hands only the kept turns to a fresh session", async () => {
       const { fixture, run } = await twoTurns(true);
 
@@ -7034,19 +6996,20 @@ describe("WorkTurnService", () => {
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
   });
 
-  it("refuses a window's turn that claims a remote result", async () => {
-    const owed = vi.fn(() => true);
-    const { service } = serviceFixture({
-      delegationResults: { owed, claim: () => true, delivered: () => undefined },
-    });
+  it("refuses a turn that claims a retired remote result", async () => {
+    const { service } = serviceFixture();
     await expect(
       service.startFirstTurn(ids.window, {
         ...startCommand(),
         delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
-    // Refused before the delegating service was even asked.
-    expect(owed).not.toHaveBeenCalled();
+    await expect(
+      service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
 
   it("refuses a window's turn that claims a helper question", async () => {
@@ -7086,82 +7049,6 @@ describe("WorkTurnService", () => {
       kind: "accepted",
       turn: { delivery: { kind: "helper-question" } },
     });
-  });
-
-  it("refuses a mark naming another thread's request", async () => {
-    const ownRequest = crypto.randomUUID();
-    const otherThreadsRequest = crypto.randomUUID();
-    const claim = vi.fn(() => true);
-    const settled = vi.fn();
-    const fixture = serviceFixture({
-      delegationResults: {
-        owed: (parentThreadId, requestIds) =>
-          parentThreadId === String(ids.thread) &&
-          requestIds.every((requestId) => requestId === ownRequest),
-        claim,
-        delivered: settled,
-      },
-    });
-    const deliver = (requestId: string, turnId: string, requestIds: ReadonlyArray<string>) =>
-      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-        ...startCommand(),
-        requestId: decodeWorkTurnRequestId(requestId),
-        turnId: decodeWorkTurnId(turnId),
-        delivery: { kind: "delegation-result", requestIds },
-      });
-    await expect(
-      deliver("cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "dddddddd-dddd-4ddd-8ddd-ddddddddddd1", [
-        otherThreadsRequest,
-      ]),
-    ).rejects.toMatchObject({ failure: { category: "invalid" } });
-    expect(claim).not.toHaveBeenCalled();
-    expect(settled).not.toHaveBeenCalled();
-    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
-
-    // The thread's own owed result is taken, claimed once, and a retry answers the same turn.
-    const delivered = await deliver(
-      "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
-      "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
-      [ownRequest],
-    );
-    expect(delivered).toMatchObject({
-      kind: "accepted",
-      turn: { delivery: { kind: "delegation-result", requestIds: [ownRequest] } },
-    });
-    expect(claim).toHaveBeenCalledTimes(1);
-    // Settled as delivered only once the turn was journaled.
-    expect(settled).toHaveBeenCalledTimes(1);
-    expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
-    if (delivered.kind !== "accepted") throw new Error(delivered.kind);
-    await fixture.waitForIdle();
-    await expect(
-      deliver("cccccccc-cccc-4ccc-8ccc-ccccccccccc3", "dddddddd-dddd-4ddd-8ddd-ddddddddddd3", [
-        ownRequest,
-      ]),
-    ).resolves.toMatchObject({ kind: "accepted", turn: { requestId: delivered.turn.requestId } });
-    expect(claim).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps a person's snooze when the host delivers a remote helper's result", async () => {
-    const requestId = crypto.randomUUID();
-    const onTurnRequested = vi.fn();
-    const onReportAdmitted = vi.fn();
-    const fixture = serviceFixture({
-      onTurnRequested,
-      onReportAdmitted,
-      delegationResults: { owed: () => true, claim: () => true, delivered: () => undefined },
-    });
-
-    const delivered = await fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-      ...startCommand(),
-      delivery: { kind: "delegation-result", requestIds: [requestId] },
-    });
-
-    expect(delivered.kind).toBe("accepted");
-    // Not the person asking: the rest changes only as an admitted report's does.
-    expect(onTurnRequested).not.toHaveBeenCalled();
-    expect(onReportAdmitted).toHaveBeenCalledTimes(1);
-    await fixture.waitForIdle();
   });
 
   it("keeps a person's snooze when the host wakes the thread for a helper's question", async () => {
@@ -7942,7 +7829,6 @@ function serviceFixture(
     readonly onPlanApproved?: WorkTurnServiceDependencies["onPlanApproved"];
     readonly agentRuns?: WorkTurnServiceDependencies["agentRuns"];
     readonly sideTaskReports?: WorkTurnServiceDependencies["sideTaskReports"];
-    readonly delegationResults?: WorkTurnServiceDependencies["delegationResults"];
     readonly helperQuestions?: WorkTurnServiceDependencies["helperQuestions"];
     readonly runningAccess?: RunningWorkTurnAccess;
     readonly toolStepSettings?: WorkTurnServiceDependencies["toolStepSettings"];
@@ -7956,7 +7842,6 @@ function serviceFixture(
     readonly externalContentIngested?: boolean;
     readonly serverProjects?: WorkTurnServiceDependencies["serverProjects"];
     /** Read on every admission and rewind, so a test can freeze the thread for a move. */
-    readonly moveHold?: (threadId: string) => boolean;
     readonly recordAdoptedSession?: WorkTurnServiceDependencies["recordAdoptedSession"];
     readonly readImportedSessionHistory?: WorkTurnServiceDependencies["readImportedSessionHistory"];
     readonly stopKeptSession?: WorkTurnServiceDependencies["stopKeptSession"];
@@ -8214,7 +8099,6 @@ function serviceFixture(
     ...(options.onReportAdmitted === undefined
       ? {}
       : { onReportAdmitted: options.onReportAdmitted }),
-    ...(options.moveHold === undefined ? {} : { moveHold: options.moveHold }),
     ...(options.recordAdoptedSession === undefined
       ? {}
       : { recordAdoptedSession: options.recordAdoptedSession }),
@@ -8229,9 +8113,6 @@ function serviceFixture(
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
-    ...(options.delegationResults === undefined
-      ? {}
-      : { delegationResults: options.delegationResults }),
     ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.runningAccess === undefined ? {} : { runningAccess: options.runningAccess }),
     ...(options.toolStepSettings === undefined

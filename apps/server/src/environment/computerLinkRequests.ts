@@ -356,32 +356,14 @@ export const NO_SUCH_COMPUTER: ComputerLinkRefusal = {
 
 /**
  * Whether a thread acts for another computer: one that computer's agent
- * started here, one that moved in limited to it, or a helper it delegated here
- * while the delegated turn still runs. Once that turn has ended the thread's
- * later turns are the person's here, so it acts for this computer again. A
- * delegated turn that cannot be read counts as running, so the check fails
- * closed.
+ * started here. Such a thread acts under that computer's grant, which never
+ * covers who this computer trusts.
  */
 export async function actsForAnotherComputer(input: {
-  readonly threadId: string;
   readonly startedByAnotherComputer: boolean;
-  readonly arrivedLimited: boolean;
-  readonly received: ReadonlyArray<{ readonly threadId: string; readonly turnId: string }>;
-  readonly readTurn: (
-    threadId: string,
-    turnId: string,
-  ) => Promise<{ readonly state: string } | undefined>;
 }): Promise<boolean> {
-  if (input.startedByAnotherComputer || input.arrivedLimited) return true;
-  for (const delegation of input.received) {
-    if (delegation.threadId !== input.threadId) continue;
-    const reading = await input.readTurn(delegation.threadId, delegation.turnId);
-    if (reading === undefined || !DELEGATED_TURN_ENDED.has(reading.state)) return true;
-  }
-  return false;
+  return input.startedByAnotherComputer;
 }
-
-const DELEGATED_TURN_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
 
 /**
  * An agent's forget does what the person's own action for that computer

@@ -119,7 +119,6 @@ describe("Home widgets", () => {
       ["recent-work", "Recent work"],
       ["new-issues", "New issues"],
       ["activity", "This week"],
-      ["handovers", "Handovers"],
       ["running-services", "Local servers"],
       ["computers", "Computers"],
       ["automations", "Automations"],
@@ -138,7 +137,6 @@ describe("Home widgets", () => {
       "running-services",
       "pull-requests",
       "ci-failures",
-      "handovers",
       "computers",
     ]) {
       expect(widgets.some((widget) => widget.id === stored)).toBe(true);
@@ -166,10 +164,9 @@ describe("Home widgets", () => {
     }
   });
 
-  it("starts Handovers small, so it can join the desktop board after This week, and reads new issues for New issues", () => {
+  it("reads new issues for New issues and open issues for Open issues", () => {
     const declaration = (id: string) =>
       octantHomeWidgets().find((widget) => widget.id === id)?.declaration;
-    expect(declaration("handovers")?.defaultSize).toBe("small");
     expect(declaration("new-issues")?.read).toBe("new-issues");
     expect(declaration("open-issues")?.read).toBe("open-issues");
   });

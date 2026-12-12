@@ -22,12 +22,11 @@ export type VisitorLinkId = typeof VisitorLinkId.Type;
 export const VisitorLinkSecret = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/));
 export type VisitorLinkSecret = typeof VisitorLinkSecret.Type;
 
-export const VisitorLinkScope = Schema.Literals(["read", "comment"]);
+export const VisitorLinkScope = Schema.Literal("read");
 export type VisitorLinkScope = typeof VisitorLinkScope.Type;
 
 export const VISITOR_LINK_DEFAULT_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export const VISITOR_LINK_MAX_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-export const VISITOR_COMMENT_MAX_CHARACTERS = 4_000;
 /**
  * The most a visitor projection takes as JSON. The spoke keeps the newest
  * messages that fit, so the answer crosses the pinned private link, and a
@@ -36,9 +35,7 @@ export const VISITOR_COMMENT_MAX_CHARACTERS = 4_000;
 export const VISITOR_PROJECTION_MAX_BYTES = 384 * 1024;
 /** What a spoke's answer to a visitor fetch may take on the private link, the projection and its wrapper. */
 export const VISITOR_FETCH_ANSWER_MAX_BYTES = 448 * 1024;
-export const VISITOR_LINK_MAX_PENDING_COMMENTS = 20;
 export const VISITOR_LINK_REQUESTS_PER_MINUTE = 120;
-export const VISITOR_LINK_COMMENTS_PER_MINUTE = 10;
 
 /**
  * What the spoke that owns a thread signs for one visitor link, and what the
@@ -622,7 +619,7 @@ export const VisitorProjection = Schema.Struct({
   state: Schema.Literals(["working", "idle", "owner-deciding"]),
   messages: Schema.Array(
     Schema.Struct({
-      role: Schema.Literals(["person", "agent", "visitor"]),
+      role: Schema.Literals(["person", "agent"]),
       text: Schema.String.check(Schema.isMaxLength(32_000)),
     }),
   ).check(Schema.isMaxLength(200)),
@@ -638,8 +635,7 @@ export const VisitorFetchRequest = Schema.Struct({
   linkId: VisitorLinkId,
   revision: PositiveInt,
   binding: digest,
-  kind: Schema.Literals(["open", "read", "comment"]),
-  comment: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_000))),
+  kind: Schema.Literals(["open", "read"]),
   /** On `open` only: the secret from the link's fragment, so the spoke itself checks it before it binds. */
   secret: Schema.optional(base64Url(43, 43)),
 });
@@ -657,8 +653,6 @@ export const VISITOR_FETCH_REFUSAL_KINDS = [
   "ended",
   "not-bound",
   "bound-elsewhere",
-  "comment-not-allowed",
-  "comments-full",
   // The spoke's person paused remote access.
   "paused",
 ] as const;
@@ -700,17 +694,6 @@ export const decodeHubVisitorShareRequest = Schema.decodeUnknownSync(
 export const HubVisitorLinkRequest = Schema.Struct({ linkId: VisitorLinkId });
 export const decodeHubVisitorLinkRequest = Schema.decodeUnknownSync(
   HubVisitorLinkRequest,
-  STRICT_DECODE_OPTIONS,
-);
-
-/** A window on a spoke sends or dismisses a visitor's comment. */
-export const HubVisitorCommentRequest = Schema.Struct({
-  commentId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),
-  action: Schema.Literals(["send", "dismiss"]),
-});
-export type HubVisitorCommentRequest = typeof HubVisitorCommentRequest.Type;
-export const decodeHubVisitorCommentRequest = Schema.decodeUnknownSync(
-  HubVisitorCommentRequest,
   STRICT_DECODE_OPTIONS,
 );
 

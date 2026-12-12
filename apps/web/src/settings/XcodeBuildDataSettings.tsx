@@ -1,7 +1,7 @@
 import type { DiskCleanupClient } from "@octant/client-runtime/disk-cleanup-client";
 import type { XcodeBuildData, XcodeBuildDataList } from "@octant/contracts/disk-cleanup";
 import { useCallback, useEffect, useState } from "react";
-import { formatBytes } from "../environment/threadMove/threadMoveSize";
+import { formatBytes } from "../ui/formatBytes";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantFieldError } from "../ui/base/OctantField";

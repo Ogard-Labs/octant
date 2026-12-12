@@ -18,8 +18,6 @@ export function homeWidgetControlsNote(read: HomeWidgetRead): string | undefined
       return "Shows Octant's Approve, Deny, and Answer controls on its tile.";
     case "local-servers":
       return "Shows Octant's Open and Stop controls on its tile.";
-    case "handovers":
-      return "Shows Octant's Continue control on its tile.";
     default:
       return undefined;
   }

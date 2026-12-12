@@ -294,7 +294,6 @@ function fixture(
     resolveDriver: (id, _source, requestFetch) =>
       id === provider.id ? makeDriver(requestFetch) : undefined,
     accountUnavailable: () => undefined,
-    isHeld: () => false,
     leavesNoTrace: () => false,
     spendCeiling,
     scratchRoot: "/tmp",

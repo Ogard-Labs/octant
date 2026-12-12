@@ -1971,42 +1971,6 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
-  it("leaves the parent's Done mark and snooze alone when the host delivers a remote helper's result", async () => {
-    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    const connection = providerConnection(queue);
-    const onProviderTurnRequested = vi.fn();
-    const claimed: string[] = [];
-    const fixture = runtimeFixture({
-      provider: providerDriver(connection),
-      approvalValidator: false,
-      onProviderTurnRequested,
-      delegationResults: {
-        owed: () => true,
-        claim: (_threadId, requestIds) => {
-          claimed.push(...requestIds);
-          return true;
-        },
-        delivered: () => undefined,
-      },
-    });
-    const requestId = "77777777-7777-4777-8777-777777777771";
-
-    await fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
-      kind: "start-provider-turn",
-      operationId: operationId(14),
-      threadId,
-      checkoutId,
-      sessionId,
-      prompt: fixture.prompt,
-      delivery: { kind: "delegation-result", requestIds: [requestId] },
-    } as never);
-
-    // The turn was admitted, and the host's delivery is not the person asking.
-    expect(claimed).toEqual([requestId]);
-    expect(onProviderTurnRequested).not.toHaveBeenCalled();
-    fixture.close();
-  });
-
   it("keeps the parent's snooze and marks it just before journaling when the host wakes it for a helper's question", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -16923,7 +16887,6 @@ function runtimeFixture(options: {
   throwRuntimeWorkReporter?: boolean;
   onProviderTurnRequested?: (threadId: CodeThreadId) => void;
   onPersonTurnRequested?: (threadId: CodeThreadId) => void;
-  delegationResults?: Parameters<typeof createCodeOperationRuntime>[0]["delegationResults"];
   helperQuestions?: Parameters<typeof createCodeOperationRuntime>[0]["helperQuestions"];
   onSideTaskReportAdmitted?: Parameters<
     typeof createCodeOperationRuntime
@@ -17486,9 +17449,6 @@ function runtimeFixture(options: {
     ...(options.onProviderTurnRequested === undefined
       ? {}
       : { onProviderTurnRequested: options.onProviderTurnRequested }),
-    ...(options.delegationResults === undefined
-      ? {}
-      : { delegationResults: options.delegationResults }),
     ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}

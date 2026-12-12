@@ -34,7 +34,6 @@ export type PublicRouteName =
   | "visitor-asset"
   | "visitor-open"
   | "visitor-stream"
-  | "visitor-comments"
   | "webhook"
   | "relay"
   | "health";
@@ -58,7 +57,6 @@ const TABLE: ReadonlyArray<{
   { name: "visitor-page", methods: ["GET"], pattern: new RegExp(`^/v/${ID}$`) },
   { name: "visitor-open", methods: ["POST"], pattern: new RegExp(`^/v/${ID}/open$`) },
   { name: "visitor-stream", methods: ["GET"], pattern: new RegExp(`^/v/${ID}/stream$`) },
-  { name: "visitor-comments", methods: ["POST"], pattern: new RegExp(`^/v/${ID}/comments$`) },
   // Senders use each of these; the method reaches the routine with the delivery.
   { name: "webhook", methods: WEBHOOK_METHODS, pattern: new RegExp(`^/hooks/${ID}$`) },
   { name: "relay", methods: ["GET"], pattern: /^\/relay\/v1$/ },
@@ -138,7 +136,6 @@ export interface PublicEntranceHandlers {
   readonly visitorAsset?: PublicRouteHandler;
   readonly visitorOpen?: PublicRouteHandler;
   readonly visitorStream?: PublicRouteHandler;
-  readonly visitorComments?: PublicRouteHandler;
   readonly webhook?: PublicRouteHandler;
   /** Takes over the raw connection after the WebSocket upgrade request. */
   readonly relay?: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
@@ -233,8 +230,6 @@ function handlerFor(
       return handlers.visitorOpen;
     case "visitor-stream":
       return handlers.visitorStream;
-    case "visitor-comments":
-      return handlers.visitorComments;
     case "webhook":
       return handlers.webhook;
     case "relay":
@@ -399,9 +394,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
     if (
       role === "forward" &&
       !input.forwarded &&
-      (match.name === "visitor-open" ||
-        match.name === "visitor-stream" ||
-        match.name === "visitor-comments")
+      (match.name === "visitor-open" || match.name === "visitor-stream")
     ) {
       // A live stream does not cross members yet, and an open forwarded from
       // here would bind the link to a key this origin keeps, which the hub's

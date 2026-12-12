@@ -359,22 +359,14 @@ import {
   formatRedactedHostDiagnostics,
   hostStateLabel,
   decodeMenuBarOpenThread,
-  decodeMenuBarShutdownProgress,
   MenuBarFleet,
   menuBarTitle,
   openMenuBarOffer,
   type MenuBarOpenThread,
-  type MenuBarShutdownProgress,
 } from "./menuBar";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
 import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from "./menuBarIcon";
-import { ShutdownBatchOwner } from "./shutdownBatchOwner";
-import {
-  MOVE_THREADS_FIRST_RESPONSE,
-  askQuitConfirmation,
-  buildQuitConfirmation,
-  evaluateQuitRequest,
-} from "./quitGuard";
+import { askQuitConfirmation, buildQuitConfirmation, evaluateQuitRequest } from "./quitGuard";
 import { writeDiagnostic } from "./diagnosticLog";
 import {
   destroyFailureWindows,
@@ -449,7 +441,6 @@ import {
   installProviderDeviceSignInIpcHandlers,
   ProviderDeviceSignInFailure,
 } from "./providerDeviceSignInControls";
-import { openMovedThreadThere } from "./threadMoveOpenThere";
 import {
   installPairedComputerIpcHandlers,
   type PageStoragePort,
@@ -703,24 +694,7 @@ export function installHubAdministrationIpcHandlers(options: {
     handler: (event: unknown, ...args: readonly unknown[]) => unknown,
   ) => void;
   readonly runtimeFor: (event: unknown) => HubAdministrationControlRuntime;
-  /** Hands a validated page to the person's default browser. */
-  readonly openExternal: (url: string) => Promise<void>;
 }): void {
-  // Open there on a moved thread's tombstone. The window names the thread and
-  // nothing else; the page comes from the host's own answer for it.
-  options.handle(IPC_CHANNELS.threadMoveOpenThere, async (event, thread) => {
-    let runtime: HubAdministrationControlRuntime;
-    try {
-      runtime = options.runtimeFor(event);
-    } catch {
-      throw new Error("Octant rejected an unauthorized hub request.");
-    }
-    try {
-      return await openMovedThreadThere({ runtime, thread, openExternal: options.openExternal });
-    } catch {
-      throw new Error("Octant hub controls are unavailable.");
-    }
-  });
   options.handle(IPC_CHANNELS.hubAdministrationRequest, async (event, operation, body) => {
     let runtime: HubAdministrationControlRuntime;
     try {
@@ -741,10 +715,8 @@ export function installHubAdministrationIpcHandlers(options: {
 }
 
 /**
- * Prepare to shut down's requests from an owned window: whether this host can
- * offer Move threads first… at Quit, how far a running batch has come for the
- * menu bar, and Quit Octant at the end of the dialog, which goes through the
- * same guarded quit as the menu's.
+ * Guarded quit request from an owned window, which goes through the same
+ * guarded quit as the menu's.
  */
 export function installShutdownIpcHandlers(options: {
   readonly handle: (
@@ -752,19 +724,8 @@ export function installShutdownIpcHandlers(options: {
     handler: (event: unknown, ...args: readonly unknown[]) => unknown,
   ) => void;
   readonly resolveOwnedWindow: (event: unknown) => void;
-  /** The id of the owned window that sent a request. */
-  readonly senderWindowId: (event: unknown) => number;
-  readonly onMovesOffered: (offered: boolean) => void;
-  readonly onProgress: (windowId: number, progress: MenuBarShutdownProgress | undefined) => void;
   readonly onRequestQuit: () => void;
 }): void {
-  options.handle(IPC_CHANNELS.shutdownMovesOffered, (event, offered) => {
-    options.resolveOwnedWindow(event);
-    options.onMovesOffered(offered === true);
-  });
-  options.handle(IPC_CHANNELS.shutdownProgress, (event, progress) => {
-    options.onProgress(options.senderWindowId(event), decodeMenuBarShutdownProgress(progress));
-  });
   options.handle(IPC_CHANNELS.requestQuit, (event) => {
     options.resolveOwnedWindow(event);
     options.onRequestQuit();
@@ -3706,11 +3667,7 @@ function updateHostTray(): void {
   if (hostTray === undefined) return;
   const snapshot = hostLifecycle.snapshot();
   const fleet = snapshot.state === "stopped" ? [] : menuBarFleet.threads();
-  const shutdownProgress = shutdownBatch.progress();
-  const items = buildMenuBarItems(snapshot, fleet, {
-    offered: shutdownMovesOffered,
-    ...(shutdownProgress === undefined ? {} : { progress: shutdownProgress }),
-  });
+  const items = buildMenuBarItems(snapshot, fleet);
   const toTemplate = (item: (typeof items)[number]): MenuItemConstructorOptions => {
     if (item.id === "separator") return { type: "separator" };
     const thread = item.thread;
@@ -3748,8 +3705,7 @@ function updateHostTray(): void {
     };
   };
   const toolTip = `Octant — ${hostStatusLabel()}`;
-  const title =
-    process.platform === "darwin" ? menuBarTitle(snapshot, fleet, shutdownProgress) : undefined;
+  const title = process.platform === "darwin" ? menuBarTitle(snapshot, fleet) : undefined;
   const signature = JSON.stringify({ items, toolTip, title });
   if (signature === lastHostTraySignature) return;
   lastHostTraySignature = signature;
@@ -3958,19 +3914,6 @@ async function runMenuBarAction(
       };
       if (mainWindow !== undefined && !mainWindow.isDestroyed())
         await dialog.showMessageBox(mainWindow, diagnosticsOptions);
-    } else if (action === "prepare-to-shut-down") {
-      // Brings back a hidden dialog's running batch in its own window, or
-      // opens a new one in the main window when no batch runs.
-      const owner = shutdownBatchWindow();
-      if (owner === undefined) {
-        await ensureMenuWindow();
-        mainWindow?.show();
-        mainWindow?.focus();
-      } else {
-        owner.show();
-        owner.focus();
-      }
-      openPrepareToShutDown({ fromQuit: false });
     } else if (action === "fully-quit") {
       requestInteractiveQuit();
     }
@@ -4170,23 +4113,6 @@ function installIpcHandlers(): void {
   installShutdownIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
     resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
-    senderWindowId: (event) => ownedWindowContext(event as IpcMainInvokeEvent).window.id,
-    onMovesOffered: (offered) => {
-      if (shutdownMovesOffered === offered) return;
-      shutdownMovesOffered = offered;
-      updateHostTray();
-    },
-    onProgress: (windowId, progress) => {
-      const owned = shutdownBatch.windowToOpen() !== undefined;
-      if (!shutdownBatch.report(windowId, progress)) return;
-      // The window that starts owning a batch lets go of it when it closes.
-      if (!owned && shutdownBatch.windowToOpen() === windowId) {
-        BrowserWindow.fromId(windowId)?.once("closed", () => {
-          if (shutdownBatch.windowClosed(windowId)) updateHostTray();
-        });
-      }
-      updateHostTray();
-    },
     onRequestQuit: requestInteractiveQuit,
   });
   const hubAdministrationRuntimeFor = (event: unknown): HubAdministrationControlRuntime => {
@@ -4204,7 +4130,6 @@ function installIpcHandlers(): void {
   installHubAdministrationIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
     runtimeFor: hubAdministrationRuntimeFor,
-    openExternal: (url) => shell.openExternal(url),
   });
   installAgentAccessIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
@@ -5988,8 +5913,7 @@ function windowForQuestion(purpose: "quit" | "notice"): BrowserWindow | undefine
 async function confirmQuitWithActiveWork(
   snapshot: ReturnType<typeof hostLifecycle.snapshot>,
 ): Promise<boolean> {
-  const offerMove = shutdownMovesOffered;
-  const copy = buildQuitConfirmation(snapshot, { offerMove });
+  const copy = buildQuitConfirmation(snapshot);
   const options = {
     type: "warning" as const,
     ...copy,
@@ -6017,43 +5941,7 @@ async function confirmQuitWithActiveWork(
         : await dialog.showMessageBox(mainWindow, options)
       ).response,
   });
-  // Move threads first… opens Prepare to shut down instead of quitting; it
-  // ends with Quit Octant, which comes back through this same confirmation.
-  if (offerMove && response === MOVE_THREADS_FIRST_RESPONSE) {
-    openPrepareToShutDown({ fromQuit: true });
-    return false;
-  }
   return response === 1;
-}
-
-/**
- * Whether the trusted window last reported this host in a hub with another
- * member. Only then does the quit confirmation offer Move threads first….
- */
-let shutdownMovesOffered = false;
-
-/** The running Prepare to shut down batch, the window whose dialog runs it, and its progress. */
-const shutdownBatch = new ShutdownBatchOwner();
-
-/** The window whose dialog runs the batch, while that window is still open. */
-function shutdownBatchWindow(): BrowserWindow | undefined {
-  const windowId = shutdownBatch.windowToOpen();
-  const window = windowId === undefined ? null : BrowserWindow.fromId(windowId);
-  return window === null || window.isDestroyed() ? undefined : window;
-}
-
-/**
- * Opens Prepare to shut down in the window whose dialog runs the batch, so a
- * hidden running batch comes back rather than a fresh dialog in another
- * window; with no batch running, in the focused Octant window or the main one.
- */
-function openPrepareToShutDown(request: { readonly fromQuit: boolean }): void {
-  const focused = BrowserWindow.getFocusedWindow();
-  const window =
-    shutdownBatchWindow() ??
-    (focused !== null && trustedRendererWebContentsIds.has(focused) ? focused : mainWindow);
-  if (window === undefined || window.isDestroyed()) return;
-  window.webContents.send(IPC_CHANNELS.prepareToShutDown, request);
 }
 
 function logQuitProblem(message: string): void {
@@ -6635,7 +6523,6 @@ function installApplicationMenu(): void {
       if (window === undefined || window.isDestroyed()) return;
       window.webContents.send(IPC_CHANNELS.openSettings);
     },
-    onPrepareToShutDown: () => openPrepareToShutDown({ fromQuit: false }),
   };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(

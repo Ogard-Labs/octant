@@ -30,8 +30,6 @@ export interface HomePageProps {
   /** The person's Home choices: the board and its timeframe. */
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
-  /** Whether this window can continue a handover, which decides Octant's default board. */
-  readonly continuesHandovers: boolean;
   /** The counts New thread's foot line shows, so the two never disagree. */
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open: GitHub is on. */
@@ -49,7 +47,7 @@ export interface HomePageProps {
  * work hands it to New thread, and Back returns to the workspace under it.
  */
 export function HomePage(props: HomePageProps) {
-  const boardWindow = { continuesHandovers: props.continuesHandovers };
+  const boardWindow = {};
   // The board as it stood when the page opened, and then as the person
   // arranges it. A read that answers, or a plugin that turns out to be off,
   // changes what a tile says and never which tiles there are: the page moved

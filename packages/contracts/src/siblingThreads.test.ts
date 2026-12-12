@@ -93,7 +93,6 @@ describe("the sibling threads contract", () => {
       "worktree-status",
       "worktree-list",
       "move-to-worktree",
-      "move",
     ]);
   });
 

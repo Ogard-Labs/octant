@@ -1708,19 +1708,10 @@ describe("an agent forgetting a computer", () => {
     expect(forgotten).toEqual([]);
   });
 
-  it("refuses a helper thread another computer delegated here while its delegated turn runs, and lets the person's later turns forget once it ended", async () => {
+  it("refuses a thread started by another computer's agent and lets the person's own thread forget a computer", async () => {
     const { hub, b } = await startWorld();
-    // The same check guards link and forget.
-    let state: string | undefined = "running";
-    const acting = (threadId: string) =>
-      actsForAnotherComputer({
-        threadId,
-        startedByAnotherComputer: false,
-        arrivedLimited: false,
-        received: [{ threadId: THREAD, turnId: "delegated-turn" }],
-        readTurn: async (_thread, turnId) =>
-          turnId === "delegated-turn" && state !== undefined ? { state } : undefined,
-      });
+    let startedByAnotherComputer = true;
+    const acting = () => actsForAnotherComputer({ startedByAnotherComputer });
     const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
     const forget = forgetComputer({
       hub: hub.hub,
@@ -1733,15 +1724,10 @@ describe("an agent forgetting a computer", () => {
     expect(await forget(thread, b.hostId)).toMatchObject({
       error: "acting-for-another-computer",
     });
-    state = "waiting-for-approval";
-    expect(await acting(THREAD)).toBe(true);
-    // A delegated turn that cannot be read counts as running.
-    state = undefined;
-    expect(await acting(THREAD)).toBe(true);
     expect(forgotten).toEqual([]);
 
-    state = "completed";
-    expect(await acting(THREAD)).toBe(false);
+    startedByAnotherComputer = false;
+    expect(await acting()).toBe(false);
     expect(await forget(thread, b.hostId)).toMatchObject({ status: "forgotten" });
     expect(changes(hub, "member-removed")).toHaveLength(1);
   });

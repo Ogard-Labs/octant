@@ -11,7 +11,6 @@ import {
   HubPublicOrigin,
   PUBLIC_ENTRANCE_MAX_VISITOR_STREAMS,
   VISITOR_KEY_HEADER,
-  VISITOR_LINK_COMMENTS_PER_MINUTE,
   VISITOR_LINK_REQUESTS_PER_MINUTE,
   VISITOR_PROOF_HEADER,
   VISITOR_PROOF_SKEW_MS,
@@ -34,9 +33,7 @@ const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const isPublicOrigin = Schema.is(HubPublicOrigin);
 const MINUTE_MS = 60_000;
 const DEFAULT_POLL_MS = 2_000;
-// A comment is up to 4,000 characters, which as UTF-8 inside JSON may take
-// four bytes each and six for an escaped control character.
-const BODY_MAX_BYTES = 32 * 1024;
+const BODY_MAX_BYTES = 4 * 1024;
 const NONCES_PER_LINK_MAX = 1_024;
 const STREAMS_PER_BROWSER = 4;
 // Windows are keyed per browser key, which anyone can mint, so idle ones go.
@@ -113,11 +110,8 @@ function refusalAnswer(answer: Extract<VisitorFetchAnswer, { status: "refused" }
     case "expired":
     case "ended":
       return GONE;
-    case "comments-full":
-      return json(429, { error: answer.kind });
     case "not-bound":
     case "bound-elsewhere":
-    case "comment-not-allowed":
       return json(403, { error: answer.kind });
   }
 }
@@ -125,7 +119,6 @@ function refusalAnswer(answer: Extract<VisitorFetchAnswer, { status: "refused" }
 export class HubVisitorService {
   readonly #options: HubVisitorServiceOptions;
   readonly #rate = new Map<string, number[]>();
-  readonly #commentRate = new Map<string, number[]>();
   /** Nonces scoped per linkId so bogus requests to one link can never exhaust another link's table. */
   readonly #nonces = new Map<string, Map<string, number>>();
   #streams = 0;
@@ -239,7 +232,6 @@ export class HubVisitorService {
           }),
       visitorOpen: (request) => this.#open(request),
       visitorStream: (request) => this.#stream(request),
-      visitorComments: (request) => this.#comment(request),
     };
   }
 
@@ -281,7 +273,7 @@ export class HubVisitorService {
     if (!this.#commitNonce(linkId, verified.nonce)) {
       return json(401, { error: "proof" });
     }
-    const answer = await this.#ask(signed, verified.binding, "open", undefined, secret);
+    const answer = await this.#ask(signed, verified.binding, "open", secret);
     if (answer === undefined) return json(503, { error: "unavailable" });
     if (answer.status === "refused") {
       if (answer.kind === "bound-elsewhere" || answer.kind === "not-bound") {
@@ -390,36 +382,6 @@ export class HubVisitorService {
       headers: { "content-type": "text/event-stream; charset=utf-8" },
       body,
     };
-  }
-
-  async #comment(request: PublicRequest): Promise<PublicAnswer> {
-    const admitted = this.#admitSigned(request);
-    if (admitted.status === "refused") return admitted.answer;
-    const linkId = String(admitted.signed.grant.linkId);
-    const window = `${linkId}|${admitted.binding}`;
-    if (
-      !take(
-        this.#commentRate,
-        window,
-        VISITOR_LINK_COMMENTS_PER_MINUTE,
-        this.#options.now(),
-        this.#maxRateWindows(),
-      )
-    ) {
-      return json(429, { error: "rate-limited" });
-    }
-    const body = await this.#readJson(request);
-    const text = typeof body?.["text"] === "string" ? body["text"].trim() : "";
-    if (text === "" || text.length > 4_000) return json(400, { error: "invalid" });
-    const answer = await this.#ask(admitted.signed, admitted.binding, "read", text);
-    if (answer === undefined) return json(503, { error: "unavailable" });
-    if (answer.status === "refused") {
-      if (answer.kind === "bound-elsewhere" || answer.kind === "not-bound") {
-        this.#releaseNonce(linkId, admitted.nonce);
-      }
-      return refusalAnswer(answer);
-    }
-    return json(202, { waiting: true });
   }
 
   /** The switch, the grant check, the browser's proof, the per-link cap, and per-link nonce commit. */
@@ -533,7 +495,6 @@ export class HubVisitorService {
     signed: SignedVisitorLinkGrant,
     binding: string,
     kind: "open" | "read",
-    comment?: string,
     secret?: string,
   ): Promise<VisitorFetchAnswer | undefined> {
     return this.#options
@@ -541,8 +502,7 @@ export class HubVisitorService {
         linkId: signed.grant.linkId,
         revision: signed.grant.revision,
         binding,
-        kind: comment === undefined ? kind : "comment",
-        ...(comment === undefined ? {} : { comment }),
+        kind,
         ...(secret === undefined ? {} : { secret }),
       })
       .catch(() => undefined);

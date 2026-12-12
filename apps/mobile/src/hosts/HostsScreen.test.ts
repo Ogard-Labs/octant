@@ -114,7 +114,6 @@ vi.mock("./OwnerAlertsPanel", () => ({
     return null;
   },
 }));
-vi.mock("./OwnerMovesPanel", () => ({ OwnerMovesPanel: none }));
 vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
 vi.mock("./RemoveHostPanel", () => ({
   RemoveHostPanel: (props: { readonly onRemove: () => void }) =>

@@ -84,7 +84,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["todos/TodosView.tsx", "an empty state's mark"],
   ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
   ["navigator/NavigatorPanel.tsx", "the setup card's mark"],
-  ["environment/threadMove/PrepareToShutDownDialog.tsx", "a dialog header's mark"],
   ["settings/harness/ModelEndpointDetail.tsx", "a page header's endpoint mark"],
   ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
 ]);

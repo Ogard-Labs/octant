@@ -1,6 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
-import { MovedThreadHistory } from "../hub/movedThreadHistory";
+import { HistoricalMovedThreadHistory } from "../hub/historicalMovedThreads";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -637,9 +637,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       uuid: randomUUID,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     });
-    // A Work or Code thread moved here from another of the person's computers
-    // keeps its earlier conversation; its first turn here carries it.
-    const movedThreadHistory = new MovedThreadHistory({
+    // Replay-only delivery for moved conversations or handover notes journaled
+    // before thread moves were retired and still waiting on their first turn.
+    const historicalMovedThreadHistory = new HistoricalMovedThreadHistory({
       journal: persistence.journal,
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
@@ -653,18 +653,19 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         ? {}
         : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     });
-    // A thread starts from at most one outside source: an issue, or a
-    // terminal session. Its first admitted turn carries it.
+    // A thread starts from at most one outside source: an issue, a terminal
+    // session, or a pending historical moved-thread handoff. Its first
+    // admitted turn carries it.
     const peekCreateFromIssueFramed = (threadId: string) =>
       githubIssueContextService.peekFramedForFirstTurn(threadId) ??
       linearIssueContextService.peekFramedForFirstTurn(threadId) ??
       terminalSessionImports.peekFramedForFirstTurn(threadId) ??
-      movedThreadHistory.peekFramedForFirstTurn(threadId);
+      historicalMovedThreadHistory.peekFramedForFirstTurn(threadId);
     const consumeCreateFromIssueFramed = (threadId: string) => {
       githubIssueContextService.consumeFramedForFirstTurn(threadId);
       linearIssueContextService.consumeFramedForFirstTurn(threadId);
       terminalSessionImports.consumeFramedForFirstTurn(threadId);
-      movedThreadHistory.consumeFramedForFirstTurn(threadId);
+      historicalMovedThreadHistory.consumeFramedForFirstTurn(threadId);
     };
     const integrationRoutes = createIntegrationRouteHandler({
       windowAuthorityStore,
@@ -720,7 +721,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       pullRequestMergeSource: mergeSource.current,
       siblingThreadsService,
       terminalSessionImports,
-      movedThreadHistory,
       terminalSessionRoutes,
       threadOutsideContentMarks,
       toolEgressRules,

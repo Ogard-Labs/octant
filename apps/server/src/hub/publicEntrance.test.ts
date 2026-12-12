@@ -8,7 +8,6 @@ import { PUSH_SENDER_ROUTES } from "../push/pushSenderRoutes";
 import { HUB_ADMINISTRATION_ROUTES } from "./hubAdministrationRoutes";
 import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { HUB_OWNER_ROUTES } from "./hubOwnerRoutes";
-import { PEER_DELEGATION_ROUTES } from "./peerDelegationRoutes";
 import {
   PRIVATE_LISTENER_TEST_CERT,
   PRIVATE_LISTENER_TEST_KEY,
@@ -22,7 +21,6 @@ import {
   type PublicRequest,
 } from "./publicEntrance";
 import type { PublicForwardEnvelope } from "@octant/contracts";
-import { THREAD_MOVE_ROUTES } from "./threadMoveService";
 
 const open: PublicEntrance[] = [];
 
@@ -68,8 +66,6 @@ const PRIVATE_PATHS: ReadonlyArray<string> = [
   ...Object.values(HUB_LINK_ROUTES),
   ...Object.values(HUB_ADMINISTRATION_ROUTES),
   ...Object.values(HUB_OWNER_ROUTES),
-  ...Object.values(PEER_DELEGATION_ROUTES),
-  ...Object.values(THREAD_MOVE_ROUTES),
   ...Object.values(PUSH_SENDER_ROUTES),
 ].map((path) => path.replace(/:[A-Za-z]+/g, "x"));
 
@@ -87,7 +83,6 @@ describe("the route table", () => {
         visitorAsset: answer,
         visitorOpen: answer,
         visitorStream: answer,
-        visitorComments: answer,
         webhook: answer,
       },
     });
@@ -280,7 +275,6 @@ describe("health", () => {
     for (const [method, path] of [
       ["POST", `/v/${link}/open`],
       ["GET", `/v/${link}/stream`],
-      ["POST", `/v/${link}/comments`],
     ] as const) {
       expect((await fetch(`${base}${path}`, { method })).status).toBe(501);
     }

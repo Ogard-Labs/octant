@@ -1,7 +1,5 @@
 import type {
   AgentProfileId,
-  DelegatedAuthority,
-  DelegationRequest,
   HostOwnerEntry,
   HubGrant,
   HubGrantItem,
@@ -9,7 +7,6 @@ import type {
   HubRoster,
   NewMemberConfirmation,
   OwnerWindowAcceptance,
-  PeerDelegationMode,
   PeerDelegationPosture,
   PeerGrant,
   PeerProjectScope,
@@ -44,11 +41,6 @@ const postureRank: Record<PeerDelegationPosture, number> = {
   auto: 3,
   "full-access": 4,
 };
-
-const narrowerPosture = (
-  a: PeerDelegationPosture,
-  b: PeerDelegationPosture,
-): PeerDelegationPosture => (postureRank[a] <= postureRank[b] ? a : b);
 
 /**
  * Whether a child may run at `requested` under a parent running at `ceiling`.
@@ -94,74 +86,6 @@ export function authorizePeer(input: {
   const grant = input.grants.find((entry) => sameId(entry.memberId, input.memberId));
   if (grant === undefined) return { status: "refused", kind: "no-peer-grant" };
   return { status: "authorized", member, grant };
-}
-
-/** What the receiving spoke's own Project allows, whatever any peer asks for. */
-export type DelegationProjectAuthority = {
-  readonly projectId: ProjectId;
-  readonly modes: ReadonlyArray<PeerDelegationMode>;
-  /** `full-access` only when the Project itself allows Full access. */
-  readonly ceiling: PeerDelegationPosture;
-};
-
-export type DelegationClamp =
-  | { readonly status: "clamped"; readonly authority: DelegatedAuthority }
-  | {
-      readonly status: "refused";
-      readonly kind:
-        | "guest-cannot-delegate"
-        | "delegation-not-granted"
-        | "project-mismatch"
-        | "project-not-granted"
-        | "mode-not-granted"
-        | "profile-not-granted";
-    };
-
-/**
- * The authority a delegated run gets: the request, narrowed to the smaller of
- * the peer grant and the receiving Project. It never widens. Full access needs
- * an owner's recorded choice for this Project on the peer grant and a Project
- * that allows it; either one missing narrows the run to the grant's level.
- */
-export function clampDelegation(input: {
-  readonly peer: AuthorizedPeer;
-  readonly request: DelegationRequest;
-  readonly project: DelegationProjectAuthority;
-}): DelegationClamp {
-  const { peer, request, project } = input;
-  if (peer.member.role === "guest") return { status: "refused", kind: "guest-cannot-delegate" };
-  const delegation = peer.grant.delegation;
-  if (delegation === undefined) return { status: "refused", kind: "delegation-not-granted" };
-  if (!sameId(request.projectId, project.projectId)) {
-    return { status: "refused", kind: "project-mismatch" };
-  }
-  if (delegation.projects !== "all" && !includesId(delegation.projects, project.projectId)) {
-    return { status: "refused", kind: "project-not-granted" };
-  }
-  const { mode, profileId } = request.authority;
-  if (!delegation.modes.includes(mode) || !project.modes.includes(mode)) {
-    return { status: "refused", kind: "mode-not-granted" };
-  }
-  const profileAllowed =
-    profileId === undefined
-      ? delegation.providerProfiles.allowDefault
-      : includesId(delegation.providerProfiles.profileIds, profileId);
-  if (!profileAllowed) return { status: "refused", kind: "profile-not-granted" };
-
-  // A helper takes at most the grant's delegation level, or Full access where
-  // the grant gives it for the Project; the Project's own ceiling and the
-  // level asked for lower it further.
-  const grantCeiling: PeerDelegationPosture = fullAccessCovers(delegation, project.projectId)
-    ? "full-access"
-    : delegation.posture;
-  const posture = narrowerPosture(
-    request.authority.posture,
-    narrowerPosture(grantCeiling, project.ceiling),
-  );
-  return {
-    status: "clamped",
-    authority: profileId === undefined ? { mode, posture } : { mode, posture, profileId },
-  };
 }
 
 export type RosterReplacement =
@@ -630,12 +554,6 @@ function holdsEarlierFullMemberItems(grant: PeerGrant): boolean {
 
 const scopeCovers = (scope: PeerProjectScope, projectId: ProjectId): boolean =>
   scope === "all" || includesId(scope, projectId);
-
-const fullAccessCovers = (
-  delegation: NonNullable<PeerGrant["delegation"]>,
-  projectId: ProjectId,
-): boolean =>
-  delegation.fullAccess !== undefined && scopeCovers(delegation.fullAccess.projects, projectId);
 
 /**
  * The Projects where a member's agents may start and steer threads here, or

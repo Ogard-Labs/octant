@@ -8,7 +8,7 @@ import { useContinueCards } from "../code/useContinueCards";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { IssuesReadSource } from "../home/board/reads/sources";
-import { continuesHandoversIn, homeBoardOutline, homeChoicesOf } from "../home/homeBoardOutline";
+import { homeBoardOutline, homeChoicesOf } from "../home/homeBoardOutline";
 import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
@@ -128,7 +128,6 @@ export function HomePageContainer({
   if (board === undefined) return <SurfaceLoading variant="board" {...homeBoardOutline(sources)} />;
   return (
     <HomePage
-      continuesHandovers={continuesHandoversIn(boardSources)}
       counts={counts}
       customization={customization}
       onClose={onClose}

@@ -466,33 +466,19 @@ describe("per-user service managers", () => {
     await expect(manager.stop()).resolves.toBeUndefined();
   });
 
-  it("writes the macOS LaunchDaemon plist atomically and boots out any existing system daemon before bootstrapping", async () => {
+  it("refuses to create a boot-without-login hub service on macOS", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-hub-launchdaemon-"));
     roots.push(root);
-    const boot = createHubBootService({
-      paths: paths(root),
-      uid: 501,
-      home: "/Users/henrik",
-      userName: "henrik",
-      executable: "/opt/octant/bin/octant",
-      platform: "darwin",
-    });
-
-    const plan = boot.installPlan();
-    const script = plan.administratorCommand[3] ?? "";
-
-    // Writes to a temporary file first, sets root:wheel 644 on it, then moves it atomically.
-    expect(script).toMatch(/mktemp \/Library\/LaunchDaemons\/app\.octant\.server\.plist\./);
-    expect(script).not.toContain("> /Library/LaunchDaemons/app.octant.server.plist");
-    expect(script).toMatch(
-      /\/bin\/mv -f "\$tmp" \/Library\/LaunchDaemons\/app\.octant\.server\.plist/,
-    );
-    // Boots out any existing system LaunchDaemon before bootstrapping the replacement.
-    const systemBootout = "(/bin/launchctl bootout system/app.octant.server 2>/dev/null || true)";
-    const bootstrap =
-      "/bin/launchctl bootstrap system /Library/LaunchDaemons/app.octant.server.plist";
-    expect(script).toContain(systemBootout);
-    expect(script.indexOf(systemBootout)).toBeLessThan(script.indexOf(bootstrap));
+    expect(() =>
+      createHubBootService({
+        paths: paths(root),
+        uid: 501,
+        home: "/Users/henrik",
+        userName: "henrik",
+        executable: "/opt/octant/bin/octant",
+        platform: "darwin",
+      }),
+    ).toThrow(/no boot service/);
   });
 });
 

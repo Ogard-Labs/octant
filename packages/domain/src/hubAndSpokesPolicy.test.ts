@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeDelegationRequest,
   decodePeerGrant,
   decodeSignedHubRoster,
-  type DelegationRequest,
   type HostOwnerEntry,
   type HubMemberId,
   type HubRoster,
@@ -19,7 +17,6 @@ import {
   authorizeHubRequest,
   authorizeOwnerRequest,
   authorizePeer,
-  clampDelegation,
   decideHubFollow,
   decideHubIntroducedAct,
   decideHubOwnAct,
@@ -122,39 +119,6 @@ const grant = (overrides: Record<string, unknown> = {}): PeerGrant =>
     },
   });
 
-const request = (authority: Record<string, unknown> = {}): DelegationRequest =>
-  decodeDelegationRequest({
-    requestId: id(9),
-    projectId: project,
-    task: "Run the tests",
-    authority: { mode: "code", posture: "approval-gated", ...authority },
-    delegatedFrom: { kind: "code", memberId: hub, threadId: thread },
-  });
-
-const projectAuthority = {
-  projectId: project as DelegationRequest["projectId"],
-  modes: ["work", "code"] as const,
-  ceiling: "full-access" as const,
-};
-
-const peerFor = (grantValue: PeerGrant, role: RosterMember["role"] = "spoke") => ({
-  member: { ...member(3, role) },
-  grant: grantValue,
-});
-
-const clampPosture = (
-  grantValue: PeerGrant,
-  posture: string,
-  ceiling: "plan" | "approval-gated" | "full-access" = "full-access",
-) => {
-  const result = clampDelegation({
-    peer: peerFor(grantValue),
-    request: request({ posture }),
-    project: { ...projectAuthority, ceiling },
-  });
-  return result.status === "clamped" ? result.authority.posture : result.kind;
-};
-
 describe("newDevicePrivateAddress", () => {
   it("names a new device by its private-network address and never a public one", () => {
     expect(newDevicePrivateAddress(["fd7a:115c:a1e0::5", "100.101.102.103"])).toBe(
@@ -166,99 +130,6 @@ describe("newDevicePrivateAddress", () => {
       undefined,
     );
     expect(newDevicePrivateAddress([])).toBe(undefined);
-  });
-});
-
-describe("clampDelegation", () => {
-  it("never widens a request past the peer grant", () => {
-    expect(clampPosture(grant(), "full-access")).toBe("approval-gated");
-    expect(clampPosture(grant({ posture: "plan" }), "approval-gated")).toBe("plan");
-    expect(clampPosture(grant(), "plan")).toBe("plan");
-  });
-
-  it("never widens a request past the receiving Project", () => {
-    expect(clampPosture(grant(), "approval-gated", "plan")).toBe("plan");
-    const owned = grant({
-      fullAccess: { chosenBy: phone, chosenAt: "2026-10-28T10:00:00.000Z", projects: [project] },
-    });
-    expect(clampPosture(owned, "full-access", "approval-gated")).toBe("approval-gated");
-  });
-
-  it("grants Full access only when an owner chose it for this Project and the Project allows it", () => {
-    const owned = grant({
-      fullAccess: { chosenBy: phone, chosenAt: "2026-10-28T10:00:00.000Z", projects: [project] },
-    });
-    expect(clampPosture(owned, "full-access")).toBe("full-access");
-    const otherOnly = grant({
-      fullAccess: {
-        chosenBy: phone,
-        chosenAt: "2026-10-28T10:00:00.000Z",
-        projects: [otherProject],
-      },
-    });
-    expect(clampPosture(otherOnly, "full-access")).toBe("approval-gated");
-  });
-
-  it("keeps the requested profile and mode when the grant allows them", () => {
-    const result = clampDelegation({
-      peer: peerFor(grant({ providerProfiles: { allowDefault: false, profileIds: [profile] } })),
-      request: request({ profileId: profile }),
-      project: projectAuthority,
-    });
-    expect(result).toEqual({
-      status: "clamped",
-      authority: { mode: "code", posture: "approval-gated", profileId: profile },
-    });
-  });
-
-  it("refuses a Project, mode, or profile the grant does not name", () => {
-    const refusal = (g: PeerGrant, r = request()) => {
-      const result = clampDelegation({ peer: peerFor(g), request: r, project: projectAuthority });
-      return result.status === "refused" ? result.kind : result.status;
-    };
-    expect(refusal(grant({ projects: [otherProject] }))).toBe("project-not-granted");
-    expect(refusal(grant({ modes: ["work"] }))).toBe("mode-not-granted");
-    expect(refusal(grant({ providerProfiles: { allowDefault: false, profileIds: [] } }))).toBe(
-      "profile-not-granted",
-    );
-    expect(refusal(grant(), request({ profileId: profile }))).toBe("profile-not-granted");
-  });
-
-  it("refuses a mode the receiving Project does not run", () => {
-    const result = clampDelegation({
-      peer: peerFor(grant()),
-      request: request({ mode: "code" }),
-      project: { ...projectAuthority, modes: ["work"] },
-    });
-    expect(result).toEqual({ status: "refused", kind: "mode-not-granted" });
-  });
-
-  it("refuses a grant without delegation and a guest that holds one", () => {
-    const noDelegation = decodePeerGrant({ memberId: laptop, readStatus: true });
-    expect(
-      clampDelegation({
-        peer: peerFor(noDelegation),
-        request: request(),
-        project: projectAuthority,
-      }),
-    ).toEqual({ status: "refused", kind: "delegation-not-granted" });
-    expect(
-      clampDelegation({
-        peer: peerFor(grant(), "guest"),
-        request: request(),
-        project: projectAuthority,
-      }),
-    ).toEqual({ status: "refused", kind: "guest-cannot-delegate" });
-  });
-
-  it("refuses a request that names a different Project than the one it is checked against", () => {
-    expect(
-      clampDelegation({
-        peer: peerFor(grant()),
-        request: request(),
-        project: { ...projectAuthority, projectId: otherProject as DelegationRequest["projectId"] },
-      }),
-    ).toEqual({ status: "refused", kind: "project-mismatch" });
   });
 });
 
@@ -1528,7 +1399,7 @@ describe("another computer's agents starting and steering threads here", () => {
   ) =>
     peerThreadActionAllowed({
       peer: { member: spoke, grant: grantValue },
-      projectId: (input.projectId ?? project) as DelegationRequest["projectId"],
+      projectId: (input.projectId ?? project) as ProjectId,
       callerLevel: input.callerLevel ?? "full-access",
       ...(input.target === undefined ? {} : { target: input.target }),
     });
@@ -1689,9 +1560,5 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(
       allow(everywhere, { target: { level: "full-access", startedByMember: false } }),
     ).toMatchObject({ status: "allowed" });
-    // A delegated helper takes the grant's level whole, and never more.
-    const auto = decodePeerGrant({ ...full, delegation: { ...full.delegation, posture: "auto" } });
-    expect(clampPosture(auto, "full-access")).toBe("auto");
-    expect(clampPosture(auto, "auto-accept-edits")).toBe("auto-accept-edits");
   });
 });

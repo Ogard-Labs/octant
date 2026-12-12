@@ -1,6 +1,5 @@
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import { isAgentRunActiveStatus } from "@octant/domain";
-import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -103,7 +102,6 @@ import {
   helperRunRefusalOf,
   REVIEWER_UNAVAILABLE_MESSAGE,
   recordAgentRunResultIngestion,
-  type RemoteDelegationPort,
 } from "../agentRun/agentRunDelegation";
 import {
   createAgentRunChildWorktreePort,
@@ -870,54 +868,12 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly hostKeepAwakeStatus?: () => HostKeepAwakeStatus;
   };
 
-type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
-  NonNullable<RemoteDelegationPort[K]>
->;
-
-/**
- * The port `octant_agents` holds to helpers on other members, forwarding to
- * the one hub membership fills in later. Each method passes its arguments on
- * whole: a forwarder that named them dropped one a later change added (the
- * piece `wait` reads), and one that left a method out dropped it entirely
- * (follow-up and answer answered not found outside the tests), so every
- * method the port has is required here.
- */
-export function forwardRemoteDelegation(holder: {
-  readonly port?: RemoteDelegationPort;
-}): Required<RemoteDelegationPort> {
-  return {
-    start: async (...args: RemoteDelegationArgs<"start">) =>
-      holder.port === undefined
-        ? {
-            status: "refused",
-            reason: "remote-delegation-unavailable",
-            message: "This host cannot start helpers on other members.",
-          }
-        : holder.port.start(...args),
-    listTargets: async (...args: RemoteDelegationArgs<"listTargets">) =>
-      (await holder.port?.listTargets?.(...args)) ?? [],
-    list: (...args: RemoteDelegationArgs<"list">) => holder.port?.list?.(...args) ?? [],
-    read: async (...args: RemoteDelegationArgs<"read">) =>
-      (await holder.port?.read?.(...args)) ?? { status: "not-found" },
-    collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
-    cancel: async (...args: RemoteDelegationArgs<"cancel">) =>
-      (await holder.port?.cancel?.(...args)) ?? { status: "not-found" },
-    followUp: async (...args: RemoteDelegationArgs<"followUp">) =>
-      (await holder.port?.followUp?.(...args)) ?? { status: "not-found" },
-    answer: async (...args: RemoteDelegationArgs<"answer">) =>
-      (await holder.port?.answer?.(...args)) ?? { status: "not-found" },
-    questionOf: (...args: RemoteDelegationArgs<"questionOf">) => holder.port?.questionOf?.(...args),
-    markQuestionRead: (...args: RemoteDelegationArgs<"markQuestionRead">) =>
-      holder.port?.markQuestionRead?.(...args) ?? false,
-  };
-}
-
 /**
  * How a Chat or Work turn asks its person through the host's card on the
  * thread. Each kind of ask names its own class, since starting a marked
- * thread's helper and letting the agent answer a helper's question (on this
- * host or another member) are different things to allow, and each allows
- * one thing, so no remembered class may answer it.
+ * thread's helper and letting the agent answer a helper's question are
+ * different things to allow, and each allows one thing, so no remembered
+ * class may answer it.
  */
 export function agentsHostAsks(
   approvals: Pick<NativeHarnessApprovalStore, "ask">,
@@ -1895,26 +1851,20 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
     },
   });
-  // Hub membership is wired after this scope, so a helper request that names a
-  // target member reaches the delegating service through a holder wireRemote fills.
-  const remoteDelegationHolder: {
-    port?: RemoteDelegationPort;
-    results?: DelegationResultAdmission;
+  // Hub membership is wired after this scope, so computer-link tool calls and
+  // linked-computer listings reach it through a holder wireRemote fills.
+  const computerLinksHolder: {
     /** An agent's request to link a computer, and its forgetting one; filled with the hub side. */
     computers?: ComputerLinksPort;
+    /** Linked computers on this host's roster, for Environment Reads. */
+    listLinkedEnvironments?: () => Promise<
+      ReadonlyArray<{
+        readonly memberId: string;
+        readonly name: string;
+        readonly reachable: boolean;
+      }>
+    >;
   } = {};
-  // The Work and Code turn services are built before hub membership, so their
-  // check on a turn carrying remote results reaches it through the holder too;
-  // with no hub, nothing is owed and every such turn is refused.
-  const delegationResultAdmission: DelegationResultAdmission = {
-    owed: (parentThreadId, requestIds) =>
-      remoteDelegationHolder.results?.owed(parentThreadId, requestIds) === true,
-    claim: (parentThreadId, requestIds) =>
-      remoteDelegationHolder.results?.claim(parentThreadId, requestIds) === true,
-    delivered: (parentThreadId, requestIds) =>
-      remoteDelegationHolder.results?.delivered(parentThreadId, requestIds),
-  };
-  const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
   // Which parent turn `wait` told about which helper's pending question; a
   // report ends when its question settles, however it settled.
@@ -2102,7 +2052,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ).unavailable;
       },
       projectId: input.projectId,
-      remote: remoteDelegation,
       // Shield reviews a Code helper's prompts in its own worktree; a Work
       // helper's prompts reach its person, so none keeps Shield.
       shieldReviewsHelpers: (target) =>
@@ -2172,21 +2121,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           return true;
         }
       },
-      recordPeerListingIngestion: () => {
-        try {
-          return (
-            externalContentIngestionStore.record({
-              threadId: input.parentThreadId,
-              provenance: { origin: "tool-result", sourceLabel: "peer-project-listing" },
-              contentReference: `peer-project-listing-${randomUUID()}`,
-              correlationId: randomUUID(),
-              authorized: true,
-            }).kind !== "refused"
-          );
-        } catch {
-          return false;
-        }
-      },
       structuredOutputs,
       childWaitsOnPerson: (run) => childWaitsOnPerson(childWaitReads, run),
       ...(input.parentTurnId === undefined ? {} : { parentTurnId: input.parentTurnId }),
@@ -2207,10 +2141,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           question,
           signal,
         ),
-      // Under Strict the person is asked before the agent answers a helper's
-      // question on another member, as for a local helper's, in the same
-      // answer class: never as permission to delegate.
-      ...(askToAnswer === undefined ? {} : { askToAnswer }),
       uuid: randomUUID,
     });
   };
@@ -2444,8 +2374,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     managedWorktreeSetReceipts,
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
-    remoteDelegationHolder,
-    delegationResultAdmission,
+    computerLinksHolder,
     helperQuestions,
     runtimeOutsideContentMarks,
     sideTasks,

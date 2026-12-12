@@ -223,13 +223,11 @@ import { wireRoutes } from "./wiring/routes";
 import { wireRemote } from "./wiring/remote";
 import { createAgentGrantRouteSlot } from "./agentAccess/agentGrantRoutes";
 import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
-import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
-import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
@@ -415,7 +413,6 @@ export function startOctantServer(
       conversationOwnershipSlot,
       personMemoryAccess,
       personMemoryRoutes,
-      withholdThreadFromPersonMemory,
       octantInstructions,
       octantInstructionsRoutes,
       protectedFilesRoutes,
@@ -502,12 +499,11 @@ export function startOctantServer(
       managedWorktreeSetReceipts,
       nativeHarnessRouter,
       nativeHarnessRoutingStore,
-      remoteDelegationHolder,
+      computerLinksHolder,
       runtimeOutsideContentMarks,
       sideTasks,
       sideTaskReports,
       sideTaskReportAdmission,
-      delegationResultAdmission,
       helperQuestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
@@ -602,7 +598,6 @@ export function startOctantServer(
       pullRequestMergeSource,
       siblingThreadsService,
       terminalSessionImports,
-      movedThreadHistory,
       terminalSessionRoutes,
       threadOutsideContentMarks,
       trackerMentionTrackers,
@@ -697,12 +692,6 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
     });
-    // Which threads a move holds is shared by every mode's service and the
-    // move routes, and rebuilt from the saved moves so a restart keeps them
-    // held. The shell reads its departures too, to open a moved thread's
-    // tombstone. Moves keep their state in the host's data folder.
-    const threadMoveState = createThreadMoveStateStore(persistence.dataDirectory);
-    const threadMoveHolds = createThreadMoveHolds(heldThreadsOf(threadMoveState.load()));
     const {
       authorizeWorkThreadForWindow,
       codeBoardPlanProgressSource,
@@ -757,7 +746,6 @@ export function startOctantServer(
       providerRuntimeRegistry,
       resolveProjectStrict,
       spendCeilingHolder,
-      threadMoveState,
       windowAuthorityStore,
       workThreadProjection,
     });
@@ -1052,7 +1040,6 @@ export function startOctantServer(
       hostDrain,
       threadSecrets,
       hubActScopeSlot,
-      threadMoveHolds,
       resolveThreadStrict,
       providerAvailabilityMarks,
       isProjectPolicyTargetAllowed,
@@ -1160,7 +1147,6 @@ export function startOctantServer(
       hubActScopeSlot,
       isPairedDeviceScope,
       projectMemoryAccess,
-      threadMoveHolds,
       serverConnection,
       serverProjectStore,
       codeBoardEventStore,
@@ -1520,7 +1506,6 @@ export function startOctantServer(
       providerUsageLimitsService,
       nativeHarnessRoutingStore,
       isProjectPolicyTargetAllowed,
-      threadMoveHolds,
       onThreadArchived,
       codeSessionConversation,
       worktreePreparation,
@@ -1633,7 +1618,6 @@ export function startOctantServer(
       siblingThreadsService,
       sideTasks,
       sideTaskReportAdmission,
-      delegationResultAdmission,
       helperQuestions,
       finishedReceipts,
       gitObservationPort,
@@ -1788,7 +1772,6 @@ export function startOctantServer(
       resolveThreadStrict,
       onWindowRevoked,
       verifyModelToolsOnFirstUse,
-      threadMoveHolds,
       conversationInputTransfer,
       personMemoryAccess,
       octantInstructions,
@@ -2100,7 +2083,6 @@ export function startOctantServer(
       isPairedDeviceScope,
       isRestrictedDeviceScope,
       personDevices,
-      threadMoveHolds,
       conversationInputTransfer,
       codeBoardEventStore,
       personMemoryAccess,
@@ -2185,7 +2167,6 @@ export function startOctantServer(
       sideTaskHost,
       sideTasks,
       sideTaskReportAdmission,
-      delegationResultAdmission,
       helperQuestions,
       finishedReceipts,
       gitObservationPort,
@@ -2904,7 +2885,7 @@ export function startOctantServer(
             : {
                 computers: {
                   link: async (request) => {
-                    const port = remoteDelegationHolder.computers;
+                    const port = computerLinksHolder.computers;
                     if (port === undefined) return HUB_UNAVAILABLE;
                     const { level, ...rest } = request;
                     return await port.link(
@@ -2913,7 +2894,7 @@ export function startOctantServer(
                     );
                   },
                   forget: async ({ memberId }) =>
-                    (await remoteDelegationHolder.computers?.forget(
+                    (await computerLinksHolder.computers?.forget(
                       { mode: "code", threadId: input.threadId },
                       memberId,
                     )) ?? HUB_UNAVAILABLE,
@@ -2934,11 +2915,11 @@ export function startOctantServer(
             ).providerSelfUpdate,
           }),
           readLinkedEnvironments: async () => {
-            const targets = (await remoteDelegationHolder.port?.listTargets?.()) ?? [];
-            return targets.map((target) => ({
-              memberId: target.memberId,
-              displayName: target.name,
-              reachable: target.reachable && target.accepting !== false,
+            const linked = (await computerLinksHolder.listLinkedEnvironments?.()) ?? [];
+            return linked.map((entry) => ({
+              memberId: entry.memberId,
+              displayName: entry.name,
+              reachable: entry.reachable,
             }));
           },
           updatePreferences: async (patch) => {
@@ -3579,7 +3560,6 @@ export function startOctantServer(
       desktopHostUpdateRoutes,
       personQuitRoutes,
       supportBundleRoutes,
-      threadMoveAdministrationRoutes,
       threadMoveRequestRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
@@ -3625,14 +3605,9 @@ export function startOctantServer(
       imageJobService,
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
       liveTurns,
-      codeRepository,
-      externalLinkedWorktrees,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       managedWorktreeReclaim,
-      movedThreadHistory,
-      threadMoveHolds,
-      threadMoveState,
       threadNotifications,
       liveStatusNotifications,
       beginGoogleCliChange,
@@ -3661,7 +3636,6 @@ export function startOctantServer(
       automationScheduler,
       browserCaptureStore,
       personMemory,
-      withholdThreadFromPersonMemory,
       octantInstructions,
       canvasRoutes,
       chatAttachmentStore,
@@ -3691,7 +3665,7 @@ export function startOctantServer(
       nativeHarnessQuestions,
       serverAttachmentCleanup,
       onWorkTurnCancelled,
-      remoteDelegationHolder,
+      computerLinksHolder,
       threadStandingAnswers,
       options,
       persistence,
@@ -3900,7 +3874,6 @@ export function startOctantServer(
                 segments: ["access-activity", "change-notices"],
                 handle: accessActivityRoutes,
               },
-              { segments: ["desktop"], handle: threadMoveAdministrationRoutes },
               { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
               { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
               { segments: ["secret-stores"], handle: secretStoresRoutes },

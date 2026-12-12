@@ -6,7 +6,7 @@ import type {
   UnpushedCommit,
 } from "@octant/contracts/disk-cleanup";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatBytes } from "../environment/threadMove/threadMoveSize";
+import { formatBytes } from "../ui/formatBytes";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";

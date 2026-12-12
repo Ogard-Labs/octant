@@ -267,12 +267,6 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
   // The widget gallery: Octant's widgets, those plugins offer, search.
   { id: "home-widget-gallery" },
-  // Handovers' See all: every handover in a dialog over Home, past the slots.
-  {
-    id: "home-handovers-all",
-    open: "button[aria-label='See all of Handovers']",
-    waitFor: ".home-whole-list__rows",
-  },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

@@ -1,6 +1,6 @@
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { useState } from "react";
-import { formatBytes } from "../environment/threadMove/threadMoveSize";
+import { formatBytes } from "../ui/formatBytes";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 

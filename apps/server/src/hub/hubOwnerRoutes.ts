@@ -33,8 +33,6 @@ import {
   decodeOwnerChallengeRequest,
   decodeOwnerCredentialCopyRequest,
   decodeOwnerCredentialReceiveRequest,
-  decodeOwnerThreadMoveConfirmRequest,
-  decodeOwnerThreadMoveTicketRequest,
   decodeOwnerJoinCodeRequest,
   decodeOwnerMemberRequest,
   decodeOwnerPostureChangeRequest,
@@ -71,8 +69,6 @@ import type { SignInService } from "./signInService";
 import type { SpokeLinkService } from "./spokeLinkService";
 import type { SpokeProvisionService } from "./spokeProvisionService";
 import type { SpokeSignInService } from "./spokeSignInService";
-import type { ThreadMoveService } from "./threadMoveService";
-import type { ThreadMovesFromWindow } from "./threadMovesFromWindow";
 
 export const HUB_OWNER_ROUTE_PREFIX = "/api/hub/owner";
 
@@ -111,11 +107,6 @@ export const HUB_OWNER_ROUTES = {
   signInCheck: `${HUB_OWNER_ROUTE_PREFIX}/sign-in/check`,
   approvalRead: `${HUB_OWNER_ROUTE_PREFIX}/approvals/read`,
   approvalAnswer: `${HUB_OWNER_ROUTE_PREFIX}/approvals/answer`,
-  threadMoveTicket: `${HUB_OWNER_ROUTE_PREFIX}/thread-moves/ticket`,
-  // On the source: the moves a window holds for an owner phone, and the phone
-  // handing over the ticket the destination issued it.
-  threadMoveConfirmations: `${HUB_OWNER_ROUTE_PREFIX}/thread-moves/confirmations`,
-  threadMoveConfirm: `${HUB_OWNER_ROUTE_PREFIX}/thread-moves/confirm`,
 } as const;
 
 type OwnerRoute = (typeof HUB_OWNER_ROUTES)[keyof typeof HUB_OWNER_ROUTES];
@@ -127,7 +118,6 @@ const READ_ROUTES: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.heldMembers,
   HUB_OWNER_ROUTES.owners,
   HUB_OWNER_ROUTES.signInRequests,
-  HUB_OWNER_ROUTES.threadMoveConfirmations,
 ]);
 
 /** The routes an unlock can be asked for: every one that changes something. */
@@ -156,7 +146,6 @@ const EITHER: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.ownersAdd,
   HUB_OWNER_ROUTES.ownersRemove,
   HUB_OWNER_ROUTES.ownersUnlockRequirement,
-  HUB_OWNER_ROUTES.threadMoveTicket,
   ...CODE_OWNER_UNLOCKED_MERGE_PATHS,
 ]);
 
@@ -184,8 +173,6 @@ const OWN_UNLOCK_ROUTES: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.leave,
   HUB_OWNER_ROUTES.credentialReceive,
   HUB_OWNER_ROUTES.credentialCopy,
-  // A move erases the thread on the source, so it never rides an open session.
-  HUB_OWNER_ROUTES.threadMoveTicket,
   // A wake switch lets other threads start turns on this one while nobody is
   // watching, so each change is its own decision, never part of a session.
   HUB_OWNER_ROUTES.threadWakeChange,
@@ -239,9 +226,6 @@ export interface HubOwnerRouteOptions {
   /** A Code thread's wake switches; absent on a host that runs no Code service. */
   readonly threadWakes?: OwnerThreadWakeHost;
   readonly credentials: OwnerCredentialCopyService;
-  readonly threadMoves: ThreadMoveService;
-  /** The moves a window on this host holds until an owner phone confirms them. */
-  readonly phoneMoves: Pick<ThreadMovesFromWindow, "phoneConfirmations" | "confirmOnPhone">;
   readonly provision: SpokeProvisionService;
   readonly signIn: SignInService;
   readonly spokeSignIn: SpokeSignInService;
@@ -710,31 +694,6 @@ export function createHubOwnerRouteHandler(
             ownerMemberId: String(input.senderMemberId),
             sourceMemberId: String(asked.sourceMemberId),
             targetCredentialName: asked.targetCredentialName,
-            principal,
-          }),
-        );
-      }
-      case HUB_OWNER_ROUTES.threadMoveTicket: {
-        const asked = decodeOwnerThreadMoveTicketRequest(json());
-        return outcome(
-          options.threadMoves.issueTicket({
-            ownerMemberId: String(input.senderMemberId),
-            sourceMemberId: String(asked.sourceMemberId),
-            ...(asked.threads === undefined ? {} : { threads: asked.threads }),
-          }),
-        );
-      }
-      case HUB_OWNER_ROUTES.threadMoveConfirmations:
-        return Response.json(options.phoneMoves.phoneConfirmations(), { headers: NO_STORE });
-      case HUB_OWNER_ROUTES.threadMoveConfirm: {
-        // An administration-class unlock here says the person holding this
-        // phone is present on the source; the move itself was authorized on
-        // the destination, whose ticket needed its own fresh unlock there.
-        const confirmed = decodeOwnerThreadMoveConfirmRequest(json());
-        return outcome(
-          options.phoneMoves.confirmOnPhone({
-            confirmationId: confirmed.confirmationId,
-            ticketId: confirmed.ticketId,
             principal,
           }),
         );

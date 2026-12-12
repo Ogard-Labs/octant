@@ -2275,13 +2275,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "tailscale certificate https ts.net browser web app trusted certificate transparency hub",
         },
         {
-          id: settingId("hub-accept-moved-threads"),
-          label: "Accept moved threads",
-          scope: "host",
-          keywords:
-            "hub move thread moved threads shut down restart another computer touch id owner accept",
-        },
-        {
           id: settingId("hub-accept-thread-actions"),
           label: "Agents from other computers",
           scope: "host",
@@ -2327,13 +2320,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "hub confirm new members alert owner devices status-only fingerprint remove dismiss",
-        },
-        {
-          id: settingId("hub-delegation-accepting"),
-          label: "Take delegated work from other members",
-          scope: "host",
-          keywords:
-            "hub delegated work delegation take accept stop pause other members requests running carries on",
         },
         {
           id: settingId("hub-push-sender"),
