@@ -643,7 +643,6 @@
 
 .start-suggestions [data-variant="chip"] {
   min-height: var(--oct-rail-button-h);
-  border-radius: var(--oct-radius-pill);
   color: var(--oct-fg);
   background-color: color-mix(in srgb, var(--oct-fg) 6%, var(--octant-workspace-base) 86%);
 }
