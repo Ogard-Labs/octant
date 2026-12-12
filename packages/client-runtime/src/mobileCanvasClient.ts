@@ -430,7 +430,9 @@ export async function runMobileCanvasDesign(
 }
 
 const DESIGN_PAGE_PATH_PATTERN = /^(\/api\/canvas\/design-page)(\?ticket=[A-Za-z0-9_-]{43})$/;
-const MAX_DESIGN_PAGE_HTML_BYTES = 2 * 1024 * 1024;
+const AUTHENTICATED_DESIGN_PAGE_PATH = "/api/canvas/design-page-document";
+/** Matches the server's 8 MiB remote gateway response cap (`DESIGN_PAGE_MAX_BYTES`). */
+const MAX_DESIGN_PAGE_HTML_BYTES = 8 * 1_024 * 1_024;
 
 export type MobileCanvasDesignPageHtmlOutcome =
   | { readonly kind: "ready"; readonly html: string }
@@ -438,8 +440,9 @@ export type MobileCanvasDesignPageHtmlOutcome =
 
 /**
  * Fetches a single-use ticketed Canvas design page HTML document through the
- * paired transport (honoring pinned self-signed host TLS certificates) so
- * native WebViews can render the page inside an isolated `sandbox="allow-scripts"`
+ * paired transport (honoring pinned self-signed host TLS certificates and
+ * working over both direct connections and the hub device relay) so native
+ * WebViews can render the page inside an isolated `sandbox="allow-scripts"`
  * `srcdoc` iframe without relying on platform WebView certificate trust.
  */
 export async function fetchMobileCanvasDesignPageHtml(
@@ -451,16 +454,26 @@ export async function fetchMobileCanvasDesignPageHtml(
   if (matched === null) {
     return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
   }
-  const [, path, query] = matched;
-  if (path === undefined || query === undefined) {
+  const [, fallbackPath, query] = matched;
+  if (fallbackPath === undefined || query === undefined) {
     return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
   }
-  const response = await transport.authenticatedFetch({
+  let response = await transport.authenticatedFetch({
     method: "GET",
-    path,
+    path: AUTHENTICATED_DESIGN_PAGE_PATH,
     query,
     ...(signal === undefined ? {} : { signal }),
   });
+  // Older hosts expose only the pre-auth `/api/canvas/design-page` route;
+  // fall back once when the authenticated route is absent on that host.
+  if (response.status === 404) {
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: fallbackPath,
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
   if (!response.ok) {
     return {
       kind: "unavailable",
@@ -475,7 +488,11 @@ export async function fetchMobileCanvasDesignPageHtml(
     return { kind: "unavailable", reason: "The computer returned an unexpected visual format." };
   }
   const html = await response.text();
-  if (html.length === 0 || html.length > MAX_DESIGN_PAGE_HTML_BYTES) {
+  const htmlBytes = new TextEncoder().encode(html).byteLength;
+  if (htmlBytes === 0) {
+    return { kind: "unavailable", reason: "Could not load this visual from the computer." };
+  }
+  if (htmlBytes > MAX_DESIGN_PAGE_HTML_BYTES) {
     return { kind: "unavailable", reason: "This visual preview is too large to display here." };
   }
   return { kind: "ready", html };

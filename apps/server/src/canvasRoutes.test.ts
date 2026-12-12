@@ -5379,6 +5379,92 @@ describe("canvas network routes", () => {
     expect(await page.text()).not.toContain("/api/canvas/network/");
   });
 
+  it("serves authenticated design-page-document only to the principal that minted the ticket and refuses browser document destinations", async () => {
+    const threadReadAuthority = createThreadReadAuthority({
+      chat: (id) => {
+        if (String(id) !== threadId) throw new Error("Chat thread was not found.");
+        return { projectId };
+      },
+      work: async () => undefined,
+      code: async () => undefined,
+    });
+    const { route } = networkRoute({
+      threadReadAuthority,
+      activeContextResolver: async (readerId) =>
+        String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined,
+    });
+    const otherDeviceId = "88888888-8888-4888-8888-888888888888";
+    const asDevice = (
+      deviceId: string,
+      path: string,
+      init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) => {
+      const request = new Request(`http://127.0.0.1/api/canvas/${path}`, {
+        method: init.method ?? "GET",
+        headers: { ...windowHeaders, ...(init.headers ?? {}) },
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+        }),
+        scopeId: deviceId as never,
+      });
+      return request;
+    };
+
+    const issue = async () => {
+      const run = await answer(
+        route,
+        asDevice(remoteDeviceId, "design-run", {
+          method: "POST",
+          body: { canvasId: String(canvasId), versionId, blockId: "live" },
+        }),
+      );
+      const ready = JSON.parse(await run.text()) as { kind: string; page: string };
+      expect(ready.kind).toBe("ready");
+      return new URL(`http://127.0.0.1${ready.page}`).search;
+    };
+
+    // Same device can fetch the HTML with Sec-Fetch-Dest: empty and gets the offline sandboxed policy.
+    const query1 = await issue();
+    const ok = await answer(
+      route,
+      asDevice(remoteDeviceId, `design-page-document${query1}`, {
+        headers: { "sec-fetch-dest": "empty" },
+      }),
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-security-policy")).toBe(BASE_POLICY);
+    expect(await ok.text()).not.toContain("/api/canvas/network/");
+
+    // Another paired device cannot redeem the first device's ticket.
+    const query2 = await issue();
+    const wrongDevice = await answer(
+      route,
+      asDevice(otherDeviceId, `design-page-document${query2}`, {
+        headers: { "sec-fetch-dest": "empty" },
+      }),
+    );
+    expect(wrongDevice.status).toBe(403);
+
+    // Browser navigation (`Sec-Fetch-Dest: document`) is refused even for the owning device.
+    const query3 = await issue();
+    const browserDoc = await answer(
+      route,
+      asDevice(remoteDeviceId, `design-page-document${query3}`, {
+        headers: { "sec-fetch-dest": "document" },
+      }),
+    );
+    expect(browserDoc.status).toBe(403);
+  });
+
   it("refuses the proxy to a request a paired device's session carried, live token or not", async () => {
     const { route, connections } = networkRoute();
     await setSwitch(route, true);

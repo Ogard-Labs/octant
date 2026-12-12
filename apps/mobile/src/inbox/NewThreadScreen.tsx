@@ -377,6 +377,26 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 ))}
               </View>
             )}
+            {page.linkedBranch === undefined ? null : (
+              <View style={styles.source} testID="mobile-new-thread-linked-branch">
+                <Icon color={colors.textSecondary} name="git-branch-outline" size={15} />
+                <Text numberOfLines={1} style={styles.contextText}>
+                  {`Base branch · ${page.linkedBranch}`}
+                </Text>
+                {page.onClearLinkedBranch === undefined ? null : (
+                  <Pressable
+                    accessibilityLabel={`Remove base branch ${page.linkedBranch}`}
+                    accessibilityRole="button"
+                    disabled={page.creating}
+                    hitSlop={10}
+                    onPress={page.onClearLinkedBranch}
+                    testID="mobile-new-thread-linked-branch-clear"
+                  >
+                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                  </Pressable>
+                )}
+              </View>
+            )}
             {page.terminalSession === undefined ? null : (
               <View style={styles.source} testID="mobile-new-thread-terminal-session">
                 <Pressable

@@ -302,6 +302,11 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/canvas/design-run") {
       return "project.overview.read";
     }
+    // Redeeming a single-use design-run ticket over an authenticated device
+    // session (direct or relayed) is a read of that design's rendered HTML.
+    if (method === "GET" && path === "/api/canvas/design-page-document") {
+      return "project.overview.read";
+    }
     // A published page's snapshot is a read of a thread the device can open:
     // the route runs that thread's read check before it issues a ticket.
     if (method === "POST" && path === "/api/canvas/published-snapshot-run") {

@@ -14,6 +14,7 @@ import {
   createMobileWorkFromPrompt,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
+  keepDeclaredModelOptionValues,
   mobileAttachmentOffer,
   mobileCodeProjectWorkspace,
   MobileCodeCreationFailure,
@@ -32,6 +33,7 @@ import {
   type CodeDeliveryOutcomeKind,
   type CodeDeliveryTarget,
   type CodeNewThreadWorkspace,
+  type ProviderModelOptionValues,
   type ProviderSlashCommand,
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
@@ -57,7 +59,7 @@ import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation
 import type { MobileCreateMode } from "./createModePresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { createRequestGuard } from "./requestGuard";
-import { selectableModelSettings } from "./modelSettings";
+import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
 import { discardPickedCopy } from "./thread/pickAttachment";
 import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
@@ -137,6 +139,7 @@ interface RetainedNewThreadDraft {
   readonly projectId?: string | undefined;
   readonly attachments: ReadonlyArray<HeldAttachment>;
   readonly linkedModelOptionId?: string | undefined;
+  readonly linkedModelOptionValues?: ProviderModelOptionValues | undefined;
   readonly linkedBranch?: string | undefined;
   readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
   readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
@@ -211,6 +214,9 @@ export interface NewThreadPage {
   readonly pendingPromptLink?: PendingPromptLinkConfirmation | undefined;
   /** Drafts displaced by confirming a linked prompt, available to restore or discard. */
   readonly savedDrafts: ReadonlyArray<RetainedNewThreadDraftSummary>;
+  /** Explicit Code base branch supplied by a prompt link, shown visibly before sending. */
+  readonly linkedBranch?: string | undefined;
+  readonly onClearLinkedBranch?: (() => void) | undefined;
   /**
    * Whether the page being shown was just asked for, and so takes the
    * keyboard; asking once answers it. A page the navigation brings back after
@@ -277,6 +283,9 @@ export function NewThreadProvider(props: {
   const [composerError, setComposerError] = useState<string | undefined>();
   const [draftNotice, setDraftNotice] = useState<string | undefined>();
   const [linkedModelOptionId, setLinkedModelOptionId] = useState<string | undefined>();
+  const [linkedModelOptionValues, setLinkedModelOptionValues] = useState<ProviderModelOptionValues>(
+    {},
+  );
   const [linkedBranch, setLinkedBranch] = useState<string | undefined>();
   const [pendingPromptHints, setPendingPromptHints] = useState<PendingPromptHints | undefined>();
   const [pendingPromptLink, setPendingPromptLink] = useState<MobilePromptLinkTarget | undefined>();
@@ -376,8 +385,38 @@ export function NewThreadProvider(props: {
   );
   const effectiveModelOptionId = linkedModel !== undefined ? linkedModel.id : modelOptionId;
   const effectiveSelectedModel = linkedModel ?? selectedModel;
-  const effectiveModelOptionValues = linkedModel !== undefined ? {} : modelOptionValues;
-  const effectiveModelLabel = linkedModel !== undefined ? linkedModel.label : modelLabel;
+  const effectiveModelOptionValues = useMemo(
+    () =>
+      linkedModel !== undefined
+        ? keepDeclaredModelOptionValues(linkedModel.settings, linkedModelOptionValues)
+        : modelOptionValues,
+    [linkedModel, linkedModelOptionValues, modelOptionValues],
+  );
+  const linkedReasoningLabel =
+    linkedModel === undefined
+      ? undefined
+      : chosenReasoningLabel(linkedModel.settings, effectiveModelOptionValues);
+  const effectiveModelLabel =
+    linkedModel !== undefined
+      ? linkedReasoningLabel === undefined
+        ? linkedModel.label
+        : `${linkedModel.label} · ${linkedReasoningLabel}`
+      : modelLabel;
+  const setEffectiveModelOptionValue = useCallback(
+    (optionId: string, value: string | undefined) => {
+      if (linkedModel !== undefined) {
+        setLinkedModelOptionValues((previous) => {
+          const rest = Object.fromEntries(
+            Object.entries(previous).filter(([id]) => id !== optionId),
+          );
+          return value === undefined ? rest : { ...rest, [optionId]: value };
+        });
+        return;
+      }
+      setModelOptionValue(optionId, value);
+    },
+    [linkedModel, setModelOptionValue],
+  );
   const canStartScratchWork =
     standing !== undefined &&
     standing !== RESTRICTED_REMOTE_SESSION &&
@@ -595,6 +634,8 @@ export function NewThreadProvider(props: {
     const outgoingPrompt = prompt;
     const outgoingAttachments = [...firstFiles.held];
     const outgoingLinkedModel = linkedModel;
+    const outgoingSelectedModel = effectiveSelectedModel;
+    const outgoingModelOptionValues = effectiveModelOptionValues;
     const outgoingLinkedBranch = linkedBranch;
     // The claim is of the text pressed Start on, read before anything is awaited.
     const typedClaim = typedClaimFor(HOME_TYPED_SCOPE, outgoingPrompt);
@@ -640,7 +681,7 @@ export function NewThreadProvider(props: {
           setComposerError(MOBILE_COPY.codeNoProject);
           return;
         }
-        if (effectiveSelectedModel === undefined) {
+        if (outgoingSelectedModel === undefined) {
           setComposerError("Choose a model from your computer before starting Code.");
           return;
         }
@@ -653,11 +694,11 @@ export function NewThreadProvider(props: {
           prompt: outgoingPrompt,
           ...typedClaim,
           project: selectedCodeProject,
-          providerInstanceId: effectiveSelectedModel.providerInstanceId,
-          modelId: effectiveSelectedModel.modelId,
-          ...(Object.keys(effectiveModelOptionValues).length === 0
+          providerInstanceId: outgoingSelectedModel.providerInstanceId,
+          modelId: outgoingSelectedModel.modelId,
+          ...(Object.keys(outgoingModelOptionValues).length === 0
             ? {}
-            : { modelOptionValues: effectiveModelOptionValues }),
+            : { modelOptionValues: outgoingModelOptionValues }),
           ...(codeWorkspace === undefined ? {} : { workspace: codeWorkspace }),
           ...(codeOutcome === "from-message" ? {} : { outcomeKind: codeOutcome }),
           ...(selectedTerminalSession === undefined || selectedCodeProject.onServer === true
@@ -675,6 +716,7 @@ export function NewThreadProvider(props: {
         });
         if (promptRef.current === outgoingPrompt) setPrompt("");
         setLinkedModelOptionId(undefined);
+        setLinkedModelOptionValues({});
         setLinkedBranch(undefined);
         setCodeRetry(undefined);
         setStartAsCoordinator(false);
@@ -685,7 +727,7 @@ export function NewThreadProvider(props: {
         return;
       }
       if (mode === "work") {
-        if (effectiveSelectedModel === undefined) {
+        if (outgoingSelectedModel === undefined) {
           setComposerError("Choose a model from your computer before starting Work.");
           return;
         }
@@ -709,11 +751,11 @@ export function NewThreadProvider(props: {
           prompt: outgoingPrompt,
           ...typedClaim,
           projectId: targetWorkProject.projectId,
-          providerInstanceId: effectiveSelectedModel.providerInstanceId,
-          modelId: effectiveSelectedModel.modelId,
-          ...(Object.keys(effectiveModelOptionValues).length === 0
+          providerInstanceId: outgoingSelectedModel.providerInstanceId,
+          modelId: outgoingSelectedModel.modelId,
+          ...(Object.keys(outgoingModelOptionValues).length === 0
             ? {}
-            : { modelOptionValues: effectiveModelOptionValues }),
+            : { modelOptionValues: outgoingModelOptionValues }),
           bindingRevisionId: targetWorkProject.bindingRevisionId,
           ...(selectedTerminalSession === undefined ||
           usingScratchWork ||
@@ -729,6 +771,7 @@ export function NewThreadProvider(props: {
         firstFiles.sent();
         if (promptRef.current === outgoingPrompt) setPrompt("");
         setLinkedModelOptionId(undefined);
+        setLinkedModelOptionValues({});
         setLinkedBranch(undefined);
         setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
@@ -746,11 +789,15 @@ export function NewThreadProvider(props: {
           : {
               providerInstanceId: outgoingLinkedModel.providerInstanceId,
               modelId: outgoingLinkedModel.modelId,
+              ...(Object.keys(outgoingModelOptionValues).length === 0
+                ? {}
+                : { modelOptionValues: outgoingModelOptionValues }),
             },
       );
       firstFiles.sent();
       if (promptRef.current === outgoingPrompt) setPrompt("");
       setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
       void refresh();
       onOpenThread(row);
@@ -813,6 +860,7 @@ export function NewThreadProvider(props: {
     setTodoSource(undefined);
     setPullRequestSource(undefined);
     setLinkedModelOptionId(undefined);
+    setLinkedModelOptionValues({});
     setLinkedBranch(undefined);
     setComposerError(undefined);
     setDraftNotice(undefined);
@@ -838,6 +886,7 @@ export function NewThreadProvider(props: {
       setTodoSource(undefined);
       setPullRequestSource({ number: source.number, projectId: source.projectId });
       setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
       setPendingPromptHints(undefined);
       setPrompt(lines.join("\n"));
@@ -871,6 +920,8 @@ export function NewThreadProvider(props: {
   pullRequestSourceRef.current = pullRequestSource;
   const linkedModelOptionIdRef = useRef(linkedModelOptionId);
   linkedModelOptionIdRef.current = linkedModelOptionId;
+  const linkedModelOptionValuesRef = useRef(linkedModelOptionValues);
+  linkedModelOptionValuesRef.current = linkedModelOptionValues;
   const linkedBranchRef = useRef(linkedBranch);
   linkedBranchRef.current = linkedBranch;
   const heldAttachmentsRef = useRef(firstFiles.held);
@@ -895,7 +946,12 @@ export function NewThreadProvider(props: {
       attachments: currentAttachments,
       ...(linkedModelOptionIdRef.current === undefined
         ? {}
-        : { linkedModelOptionId: linkedModelOptionIdRef.current }),
+        : {
+            linkedModelOptionId: linkedModelOptionIdRef.current,
+            ...(Object.keys(linkedModelOptionValuesRef.current).length === 0
+              ? {}
+              : { linkedModelOptionValues: { ...linkedModelOptionValuesRef.current } }),
+          }),
       ...(linkedBranchRef.current === undefined ? {} : { linkedBranch: linkedBranchRef.current }),
       ...(todoSourceRef.current === undefined ? {} : { todoSource: todoSourceRef.current }),
       ...(pullRequestSourceRef.current === undefined
@@ -925,6 +981,7 @@ export function NewThreadProvider(props: {
       setPullRequestSource(undefined);
       setSelectedTerminalSession(undefined);
       setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
       setComposerError(undefined);
       setCodeRetry(undefined);
       const notices: string[] = [];
@@ -988,6 +1045,7 @@ export function NewThreadProvider(props: {
       setPrompt(target.prompt);
       firstFiles.replaceAll(target.attachments);
       setLinkedModelOptionId(target.linkedModelOptionId);
+      setLinkedModelOptionValues(target.linkedModelOptionValues ?? {});
       setLinkedBranch(target.linkedBranch);
       setTodoSource(target.todoSource);
       setPullRequestSource(target.pullRequestSource);
@@ -1086,6 +1144,7 @@ export function NewThreadProvider(props: {
       });
       if (matchedModel !== undefined) {
         setLinkedModelOptionId(matchedModel.id);
+        setLinkedModelOptionValues({});
       } else if (models.options.length > 0) {
         const unavailable =
           "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.";
@@ -1239,6 +1298,15 @@ export function NewThreadProvider(props: {
       onRestore: () => restoreRetainedDraft(entry.id),
       onDiscard: () => discardRetainedDraft(entry.id),
     })),
+    ...(composerMode === "code" && linkedBranch !== undefined
+      ? {
+          linkedBranch,
+          onClearLinkedBranch: () => {
+            if (creatingRef.current) return;
+            setLinkedBranch(undefined);
+          },
+        }
+      : {}),
     onPressModel: () => setModelOpen(true),
     onSelectMode: (mode) => {
       setPendingPromptHints(undefined);
@@ -1293,7 +1361,7 @@ export function NewThreadProvider(props: {
       />
       <ModelPickerSheet
         onClose={() => setModelOpen(false)}
-        onChangeValue={setModelOptionValue}
+        onChangeValue={setEffectiveModelOptionValue}
         onSelect={(id) => {
           setPendingPromptHints((current) =>
             current === undefined
@@ -1303,6 +1371,7 @@ export function NewThreadProvider(props: {
                 : undefined,
           );
           setLinkedModelOptionId(undefined);
+          setLinkedModelOptionValues({});
           setModelOptionId(id);
           // A model with settings keeps the sheet open so they can be set.
           if (

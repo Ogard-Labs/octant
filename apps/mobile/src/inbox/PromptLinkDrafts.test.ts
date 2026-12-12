@@ -20,6 +20,7 @@ const {
   discardPickedCopy,
   pasteImage,
   attachControls,
+  modelPickerControls,
   createChatMock,
   createCodeMock,
   uploadAttachmentsMock,
@@ -49,6 +50,14 @@ const {
           detail: "OpenAI",
           driverKind: "codex",
           attachmentModalities: ["image"],
+          settings: [
+            {
+              id: "reasoningEffort",
+              displayName: "Reasoning effort",
+              kind: "selection" as const,
+              values: ["low", "high"],
+            },
+          ],
         },
         {
           id: "10000000-0000-4000-8000-000000000002::sonnet",
@@ -58,6 +67,14 @@ const {
           detail: "Anthropic",
           driverKind: "claude",
           attachmentModalities: ["image"],
+          settings: [
+            {
+              id: "reasoningEffort",
+              displayName: "Reasoning effort",
+              kind: "selection" as const,
+              values: ["medium", "high"],
+            },
+          ],
         },
       ],
       providerDirectory: [],
@@ -76,6 +93,10 @@ const {
   })),
   attachControls: {
     onPasteImage: undefined as (() => void) | undefined,
+  },
+  modelPickerControls: {
+    onChangeValue: undefined as ((optionId: string, value: string | undefined) => void) | undefined,
+    values: {} as Record<string, string>,
   },
   createChatMock: vi.fn(),
   createCodeMock: vi.fn(),
@@ -122,6 +143,16 @@ vi.mock("../session/usePlacementHostModels", () => ({
 vi.mock("../ui/AttachSourceSheet", () => ({
   AttachSourceSheet: (props: { readonly onPasteImage?: () => void }) => {
     attachControls.onPasteImage = props.onPasteImage;
+    return null;
+  },
+}));
+vi.mock("../ui/ModelPickerSheet", () => ({
+  ModelPickerSheet: (props: {
+    readonly onChangeValue?: (optionId: string, value: string | undefined) => void;
+    readonly values?: Record<string, string>;
+  }) => {
+    modelPickerControls.onChangeValue = props.onChangeValue;
+    modelPickerControls.values = props.values ?? {};
     return null;
   },
 }));
@@ -595,8 +626,9 @@ describe("prompt links in NewThreadContext", () => {
       });
     });
     expect(page?.draftNotice).toContain("branch Octant can't use");
+    expect(page?.linkedBranch).toBeUndefined();
 
-    // Valid branch overrides proposedBaseBranch when starting Code thread.
+    // Valid branch is exposed visibly on the page and overrides proposedBaseBranch when starting Code thread.
     await act(async () => {
       triggerLink?.({
         mode: "code",
@@ -609,11 +641,117 @@ describe("prompt links in NewThreadContext", () => {
     await act(async () => {
       page?.pendingPromptLink?.onReplace();
     });
+    expect(page?.linkedBranch).toBe("release/v2");
     await act(async () => {
       page?.onSubmit();
       await Promise.resolve();
     });
     expect(observedBaseBranch).toBe("release/v2");
+
+    // Clearing the shown branch reverts to the host-derived base branch.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Check default",
+        removedHiddenChars: 0,
+        projectId: projectAId,
+        branch: "release/v3",
+      });
+    });
+    expect(page?.linkedBranch).toBe("release/v3");
+    await act(async () => {
+      page?.onClearLinkedBranch?.();
+    });
+    expect(page?.linkedBranch).toBeUndefined();
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+    });
+    expect(observedBaseBranch).toBe("main");
+  });
+
+  it("keeps linked model option values draft-local and sends them on the linked draft without leaking to ordinary drafts", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+    const sentPayloads: Array<Record<string, unknown>> = [];
+
+    createChatMock.mockImplementation(async (input: Record<string, unknown>) => {
+      sentPayloads.push(input);
+      return {
+        hostId,
+        threadId: "40000000-0000-4000-8000-000000000003",
+        mode: "chat" as const,
+        title: "Chat thread",
+        updatedAt: "2026-12-12T12:00:00.000Z",
+      };
+    });
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+    expect(page?.modelLabel).toBe("GPT-5");
+    expect(modelPickerControls.values).toEqual({});
+
+    // Open a linked Chat draft choosing Sonnet and raise its reasoning effort to high.
+    await act(async () => {
+      triggerLink?.({
+        mode: "chat",
+        prompt: "Deep linked analysis",
+        removedHiddenChars: 0,
+        provider: "claude",
+        model: "sonnet",
+      });
+    });
+    expect(page?.modelLabel).toBe("Sonnet");
+    await act(async () => {
+      modelPickerControls.onChangeValue?.("reasoningEffort", "high");
+    });
+    expect(modelPickerControls.values).toEqual({ reasoningEffort: "high" });
+    expect(page?.modelLabel).toBe("Sonnet · High");
+
+    // Sending the linked draft carries its draft-local option values to createMobileChatWithFirstTurn.
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(sentPayloads[0]).toMatchObject({
+      providerInstanceId: "10000000-0000-4000-8000-000000000002",
+      modelId: "sonnet",
+      modelOptionValues: { reasoningEffort: "high" },
+    });
+
+    // Starting a normal draft afterward must use the untouched usual model with empty shared option values.
+    await act(async () => {
+      actions?.openNewThread();
+      page?.onChangePrompt("Ordinary follow-up");
+    });
+    expect(page?.modelLabel).toBe("GPT-5");
+    expect(modelPickerControls.values).toEqual({});
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(sentPayloads[1]?.modelOptionValues).toBeUndefined();
   });
 
   it("applies prompt-link hints for prompt-less links on an empty composer and when prompt text already matches", async () => {

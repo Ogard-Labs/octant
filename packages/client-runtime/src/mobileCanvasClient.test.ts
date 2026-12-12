@@ -288,7 +288,7 @@ describe("mobile Canvas client", () => {
     });
   });
 
-  it("fetches ticketed Canvas design-page HTML over the paired transport and rejects bad paths or non-HTML responses", async () => {
+  it("fetches ticketed Canvas design-page HTML over the authenticated route, falls back on 404, and enforces the 8 MiB UTF-8 cap", async () => {
     const ticket = "T".repeat(43);
     const seen: Array<{ method: string; path: string; query?: string | undefined }> = [];
     const transport: MobileRemoteTransport = {
@@ -308,8 +308,69 @@ describe("mobile Canvas client", () => {
     );
     expect(ok).toEqual({ kind: "ready", html: "<!doctype html><html><body>OK</body></html>" });
     expect(seen).toEqual([
-      { method: "GET", path: "/api/canvas/design-page", query: `?ticket=${ticket}` },
+      { method: "GET", path: "/api/canvas/design-page-document", query: `?ticket=${ticket}` },
     ]);
+
+    // Older hosts returning 404 on `/api/canvas/design-page-document` fall back once to `/api/canvas/design-page`.
+    const fallbackSeen: string[] = [];
+    const olderHostTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async (request) => {
+        fallbackSeen.push(request.path);
+        if (request.path === "/api/canvas/design-page-document") {
+          return new Response("Not Found", { status: 404 });
+        }
+        return new Response("<!doctype html><html><body>Legacy</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }),
+    };
+    const fallbackOk = await fetchMobileCanvasDesignPageHtml(
+      olderHostTransport,
+      `/api/canvas/design-page?ticket=${ticket}`,
+    );
+    expect(fallbackOk).toEqual({
+      kind: "ready",
+      html: "<!doctype html><html><body>Legacy</body></html>",
+    });
+    expect(fallbackSeen).toEqual(["/api/canvas/design-page-document", "/api/canvas/design-page"]);
+
+    // Valid image-heavy HTML larger than 2 MiB and within 8 MiB succeeds.
+    const largeValidHtml = `<!doctype html><html><body>${"a".repeat(2_600_000)}</body></html>`;
+    const largeTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(largeValidHtml, {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+      ),
+    };
+    const largeOk = await fetchMobileCanvasDesignPageHtml(
+      largeTransport,
+      `/api/canvas/design-page?ticket=${ticket}`,
+    );
+    expect(largeOk).toEqual({ kind: "ready", html: largeValidHtml });
+
+    // Multi-byte UTF-8 HTML whose JS length is below 8M chars but whose UTF-8 byte length exceeds 8 MiB is refused.
+    const overCapUtf8Html = `<!doctype html><html><body>${"€".repeat(3_000_000)}</body></html>`;
+    const overCapTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(overCapUtf8Html, {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+      ),
+    };
+    const overCap = await fetchMobileCanvasDesignPageHtml(
+      overCapTransport,
+      `/api/canvas/design-page?ticket=${ticket}`,
+    );
+    expect(overCap.kind).toBe("unavailable");
 
     const badPath = await fetchMobileCanvasDesignPageHtml(transport, "/api/other?ticket=" + ticket);
     expect(badPath.kind).toBe("unavailable");

@@ -2153,6 +2153,16 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: REMOTE_ATTACHMENT_UPLOAD_MAX_BODY_BYTES,
     uploadsAttachment: true as const,
   },
+  // Authenticated retrieval of a single-use ticketed Canvas design page HTML
+  // document for native mobile companions, including over the hub device relay
+  // (where pre-auth routes remain strictly limited to handshake paths).
+  {
+    kind: "exact" as const,
+    path: "/api/canvas/design-page-document",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+    responsePolicy: CANVAS_DESIGN_PAGE_POLICY,
+  },
   ...[
     "/api/agent-profiles",
     "/api/android/",
@@ -2200,6 +2210,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     ...("acceptsAnyAttachmentType" in match
       ? { acceptsAnyAttachmentType: match.acceptsAnyAttachmentType }
       : {}),
+    ...("responsePolicy" in match ? { responsePolicy: match.responsePolicy } : {}),
     // An exact route takes a query only when it says so: one naming a Project
     // there, or one that declares `allowQuery` because its own handler reads
     // and bounds the query (the load read's `?detail=vitals`, search's

@@ -2246,4 +2246,57 @@ describe("remote route policy", () => {
       ),
     ).toMatchObject({ kind: "reject" });
   });
+
+  it("allows relayed authenticated Canvas design-page document reads with the sandboxed policy while keeping pre-auth design-page refused over relay", async () => {
+    const ticket = "a".repeat(43);
+    const authenticatedProduct = vi.fn(
+      async () =>
+        new Response("<!doctype html><html><body>OK</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    );
+    const preAuth = vi.fn(async () => new Response("<p>pre-auth</p>"));
+    const fixture = handler({
+      policy: policy({ maxResponseBytes: 4_096 }),
+      authenticatedProduct,
+      preAuth,
+    });
+    const relayedFacts = {
+      sourceClass: "lan-private" as const,
+      sourceKey: "relay:peer-1",
+      relayed: true as const,
+    };
+
+    const relayedPreAuth = await fixture.route(
+      request(`/api/canvas/design-page?ticket=${ticket}`, {
+        headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe" },
+      }),
+      relayedFacts,
+    );
+    expect(relayedPreAuth.status).toBe(403);
+    expect(await relayedPreAuth.json()).toEqual({
+      status: "refused",
+      kind: "relayed-admin-refused",
+    });
+    expect(preAuth).not.toHaveBeenCalled();
+
+    const relayedAuthenticated = await fixture.route(
+      request(`/api/canvas/design-page-document?ticket=${ticket}`, {
+        headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" },
+      }),
+      relayedFacts,
+    );
+    expect(relayedAuthenticated.status).toBe(200);
+    expect(relayedAuthenticated.headers.get("content-security-policy")).toBe(
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'",
+    );
+    expect(await relayedAuthenticated.text()).toContain("OK");
+    expect(authenticatedProduct).toHaveBeenCalledOnce();
+    expect(
+      classifyProductAction(
+        request(`/api/canvas/design-page-document?ticket=${ticket}`, { method: "GET" }),
+      ),
+    ).toBe("project.overview.read");
+  });
 });

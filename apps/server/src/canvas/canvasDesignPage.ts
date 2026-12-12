@@ -125,6 +125,12 @@ export interface CanvasDesignRunGrant {
   readonly network?: true;
   /** The reader's workspace theme when serving a workspace-themed running document design. */
   readonly frameTheme?: DesignFrameThemeValues;
+  /**
+   * Principal identity that requested the ticket, checked when redeeming via
+   * the authenticated `/api/canvas/design-page-document` route so one device
+   * cannot redeem another principal's ticket.
+   */
+  readonly issuedTo?: string;
 }
 
 /**
@@ -221,6 +227,7 @@ export function issueSharedDesignRun(
   tickets: CanvasDesignRunTickets | undefined,
   document: Pick<CanvasStaticExportDocument, "canvasId" | "versionId" | "blocks" | "images">,
   run: { readonly blockId: CanvasBlockId; readonly frameId?: string | undefined },
+  issuedTo?: string,
 ): string | undefined {
   if (tickets === undefined) return undefined;
   const block = document.blocks.find(
@@ -258,6 +265,7 @@ export function issueSharedDesignRun(
       // page draws them from the bytes the snapshot carries.
       block: block as CanvasDesignBlock,
       sharedAssets,
+      ...(issuedTo === undefined ? {} : { issuedTo }),
     }),
   );
 }
