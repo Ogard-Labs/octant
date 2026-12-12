@@ -8408,13 +8408,14 @@ describe("App", () => {
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    // The head tucks thread search behind its toggle icon at rest, and both
-    // head actions opt out of the window's drag like every other control.
+    // The head tucks thread search behind its toggle icon at rest, and the
+    // full-width New thread action row sits beneath it out of the window's drag.
     const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
     expect(searchToggle).toBeVisible();
     expect(searchToggle).toHaveClass("window-no-drag");
     const start = within(sidebar).getByRole("group", { name: "Start a thread" });
-    expect(start).toHaveClass("octant-split-button");
+    expect(start).toHaveClass("sidebar__new-thread-split");
+    expect(start).toHaveClass("window-no-drag");
     expect(within(start).getByRole("button", { name: "New thread" })).toBeVisible();
     expect(within(start).getByRole("button", { name: "New thread options" })).toBeVisible();
     expect(
