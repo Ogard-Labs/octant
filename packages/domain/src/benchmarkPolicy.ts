@@ -612,6 +612,14 @@ export function boundedBenchmarkReason(
   return `${oneLine.slice(0, Math.max(0, maximum - 1)).trimEnd()}…`;
 }
 
+/** Metrics lack a turn id, so a follow-up makes the trial ambiguous for every consumer. */
+export function benchmarkTrialMetrics(
+  records: ReadonlyArray<TurnMetricsRecord>,
+): BenchmarkCellMetrics | undefined {
+  const record = records.length === 1 ? records[0] : undefined;
+  return record === undefined ? undefined : benchmarkCellMetrics(record);
+}
+
 /** One cell's figures, read from the turn the host recorded for its thread. */
 export function benchmarkCellMetrics(record: TurnMetricsRecord): BenchmarkCellMetrics {
   const { metrics, usage, diagnostics } = record;
@@ -620,13 +628,12 @@ export function benchmarkCellMetrics(record: TurnMetricsRecord): BenchmarkCellMe
       ? Math.round((metrics.decodeOutputTokens / metrics.decodeMs) * 10_000) / 10
       : undefined;
   const cost = usage?.costUsd ?? usage?.estimatedCostUsd ?? undefined;
+  const requestedInput =
+    (diagnostics?.inputRequests ?? 0) + (diagnostics?.approvalRequests ?? 0) > 0
+      ? true
+      : diagnostics?.hostRequestedInput;
   return {
-    ...(record.mode === "code" && diagnostics !== undefined
-      ? {
-          requestedInput:
-            (diagnostics.inputRequests ?? 0) + (diagnostics.approvalRequests ?? 0) > 0,
-        }
-      : {}),
+    ...(record.mode === "code" && requestedInput !== undefined ? { requestedInput } : {}),
     stopReason: record.stopReason,
     wallMs: metrics.wallMs,
     ...(metrics.timeToFirstTokenMs === undefined
@@ -652,6 +659,10 @@ function mean(values: ReadonlyArray<number>): number | undefined {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+export function isCheckedCodeCase(task: BenchmarkCase): boolean {
+  return task.kind === "code" && task.checks.some((check) => check.kind === "command-exits-zero");
+}
+
 /** Only a checked Code task can supply evidence of autonomous completion.
  * A request can be mandatory. Only a reviewer can call a handoff avoidable. */
 function codeAutonomy(
@@ -672,8 +683,7 @@ function codeAutonomy(
     )
       continue;
     const task = cases.find((entry) => entry.caseId === cell.caseId);
-    if (task?.kind !== "code" || !task.checks.some((check) => check.kind === "command-exits-zero"))
-      continue;
+    if (task === undefined || !isCheckedCodeCase(task)) continue;
     attempts++;
     if (cell.state !== "answered") continue;
     const handoff = cell.rating?.handoff;
@@ -688,8 +698,9 @@ function codeAutonomy(
     )
       continue;
     const turn = cell.threadId === undefined ? undefined : metrics.get(cell.threadId);
+    if (turn !== undefined && turn.stopReason !== "end-of-turn") continue;
     if (turn?.requestedInput === undefined) unknown++;
-    else if (!turn.requestedInput && turn.stopReason === "end-of-turn") completed++;
+    else if (!turn.requestedInput) completed++;
   }
   if (attempts === 0) return {};
   return {

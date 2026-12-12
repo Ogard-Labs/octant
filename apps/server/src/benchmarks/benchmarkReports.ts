@@ -9,7 +9,7 @@ import {
   type BenchmarkRunReadResponse,
   type TurnMetricsRecord,
 } from "@octant/contracts";
-import { benchmarkCellMetrics, benchmarkHistory } from "@octant/domain";
+import { benchmarkTrialMetrics, benchmarkHistory } from "@octant/domain";
 import type { BenchmarkProjection } from "./benchmarkProjection";
 import type { BenchmarkOutcome } from "./benchmarkService";
 
@@ -72,9 +72,8 @@ export class BenchmarkReports {
     const byThread = new Map<string, BenchmarkCellMetrics>();
     for (const cell of run.cells) {
       if (cell.threadId === undefined) continue;
-      const turns = this.#options.turnMetrics.forThread(cell.threadId);
-      const record = turns.length === 1 ? turns[0] : undefined;
-      if (record !== undefined) byThread.set(cell.threadId, benchmarkCellMetrics(record));
+      const metrics = benchmarkTrialMetrics(this.#options.turnMetrics.forThread(cell.threadId));
+      if (metrics !== undefined) byThread.set(cell.threadId, metrics);
     }
     return byThread;
   }

@@ -51,7 +51,9 @@ const journey = {
  * runs itself for proof. The agent's own words are never proof.
  */
 export const ReportFinishedInput = Schema.Struct({
-  endToEnd: Schema.optional(Schema.Struct(journey)),
+  endToEnd: Schema.optional(
+    Schema.Struct({ ...journey, correctsCommand: Schema.optional(FinishedReceiptCheckCommand) }),
+  ),
   summary: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_FINISHED_SUMMARY_LENGTH),

@@ -479,11 +479,20 @@ For UI work in either mode the lead sets `endToEnd.ui`, reproduces a reported
 failure first where possible, exercises the flow and inspects a fresh capture.
 The host also recognizes common view, component, layout and stylesheet paths
 from the available Git changes and Code turn comparison. A successful Browser,
-computer or device tool must have returned an image this turn with a matching
-Git state token at report time. The receipt stores the source, never image data,
-and makes no claim about the contents. A nonzero exit from the scenario command
-requires that command to run again before a receipt in the same turn. A
-subsequent pass of that scenario records the earlier observed failure.
+computer or device tool must have returned an image this turn. Git state must
+match before and after capture and before and after the checks in the working
+folder and every extra folder, including the checkout and individual files
+inside untracked directories. An unreadable folder leaves the revision unknown.
+The receipt stores the source, never image data, and makes no claim about the
+contents.
+
+A nonzero exit, timeout or unconfirmed result requires another run of that
+scenario command before a receipt in this turn. A missing command (exit 127)
+can be replaced directly. For another typo, the lead names the failed command
+in `endToEnd.correctsCommand` and keeps the scenario unchanged. Only a
+confirmed nonzero exit followed by a passing rerun of that command can claim a
+reproduced failure. A recorded receipt clears the retry requirement for
+subsequent work.
 
 If any check fails, nothing is recorded as finished and each failed check returns with the
 last 2,000 characters of its output in the same turn so the agent can fix and

@@ -2608,6 +2608,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           ),
         routineBrowserTools: ({ thread, readThread, routineRun }) =>
           routineBrowserTools({
+            inPlan: () => readThread()?.executionPolicy === "plan",
             routineRun,
             turnLevel: appToolLevelForThread(
               persistence,

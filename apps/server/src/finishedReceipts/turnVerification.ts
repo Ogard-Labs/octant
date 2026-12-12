@@ -19,9 +19,12 @@ export interface VerificationScope extends ChangeScope {
 export async function folderVerification(
   git: Pick<GitObservationPort, "observe">,
   folders: ReadonlyArray<string>,
+  signal?: AbortSignal,
 ): Promise<ChangeScope> {
   const observations = await Promise.all(
-    folders.map((folder) => git.observe(folder).catch(() => undefined)),
+    folders.map((folder) =>
+      git.observe(folder, signal, { untrackedFiles: "all" }).catch(() => undefined),
+    ),
   );
   const ready = observations.filter((observation) => observation?.status === "ready");
   return {
@@ -35,28 +38,38 @@ export async function folderVerification(
 
 /** Only a successful image returned by an Octant screen tool can witness a render.
  * Keep no image, URL, provider argument or page content in the receipt. */
-export function turnVerification(observe: (purpose: "capture" | "report") => Promise<ChangeScope>) {
+export function turnVerification(
+  observe: (purpose: "capture" | "report", signal?: AbortSignal) => Promise<ChangeScope>,
+) {
   let screenshot: VerificationScope["screenshot"];
   return {
-    scope: async (): Promise<VerificationScope> => {
-      const changes = await observe("report");
+    scope: async (signal?: AbortSignal): Promise<VerificationScope> => {
+      const changes = await observe("report", signal);
       return { ...changes, ...(screenshot === undefined ? {} : { screenshot }) };
     },
     track: (tools: AppManagedToolSet): AppManagedToolSet => ({
       ...tools,
       execute: async (call) => {
-        const answer = await tools.execute(call);
         const source = call.name;
         if (
-          !answer.isError &&
-          answer.images?.some((image) => image.data.length > 0) &&
-          (source === "octant_browser" ||
-            source === "octant_computer" ||
-            source === "octant_apple" ||
-            source === "octant_android")
-        ) {
-          const revision = (await observe("capture").catch(() => undefined))?.revision;
-          screenshot = { source, ...(revision === undefined ? {} : { revision }) };
+          source !== "octant_browser" &&
+          source !== "octant_computer" &&
+          source !== "octant_apple" &&
+          source !== "octant_android"
+        )
+          return tools.execute(call);
+        const readRevision = async () =>
+          (await observe("capture", call.signal).catch(() => undefined))?.revision;
+        const before = await readRevision();
+        const answer = await tools.execute(call);
+        if (!answer.isError && answer.images?.some((image) => image.data.length > 0)) {
+          const after = await readRevision();
+          screenshot = {
+            source,
+            ...(before !== undefined && before === after && !call.signal?.aborted
+              ? { revision: before }
+              : {}),
+          };
         }
         return answer;
       },

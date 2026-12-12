@@ -623,12 +623,17 @@ background page. These execution pages admit no renderer attach, human takeover,
 credential fill or page scripts. File transfers require separate permissions.
 
 A managed child or routine outside Plan can explicitly request `sign-in` on
-its active, granted HTTPS origin. The owning thread shows a sign-in card. A
-person signs in on a separate page in the same stored profile on the execution
-computer. While waiting, the delegated page admits only Stop. The child's
-working-time limit pauses for this ask. Cancellation or loss of the page ends
-the ask. Continue checks the caller, owner, page, origin and grant again. It
-returns unverified so the caller can revisit a safe page and confirm access.
+its active, granted HTTPS origin. A routine respects both its definition and
+the running thread's Plan state. The owning thread (the parent for a managed
+child) shows a sign-in card naming the origin and stored profile, including
+the account name where applicable. A person signs in on a separate page in
+that profile on the execution computer. While waiting, the delegated page
+admits only Stop. The child's working-time limit pauses for this ask. The
+host holds the active page before checking permission. Cancellation or loss
+of the page ends the ask. Continue checks Plan, caller, owner, page, origin
+and grant again. Lost authority closes only that execution's context. A
+successful Continue returns unverified so the caller can revisit a safe page
+and confirm access.
 It never extends permission or replays an earlier effect. Unavailable recovery
 returns `browser-needs-login`. Terminal grants remain window-bound and cannot
 request the handoff.

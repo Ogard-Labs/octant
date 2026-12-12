@@ -1576,6 +1576,7 @@ export function wireWork(deps: WorkDependencies) {
           input.routineRun === undefined
             ? undefined
             : routineBrowserTools({
+                inPlan: () => runningLevel().posture === "plan",
                 routineRun: input.routineRun,
                 turnLevel: appToolLevelForThread(
                   persistence,
@@ -2125,10 +2126,11 @@ export function wireWork(deps: WorkDependencies) {
           threadId: String(input.thread.id),
           projectId: String(input.thread.projectId),
         });
-        const verification = turnVerification(() =>
+        const verification = turnVerification((_, signal) =>
           folderVerification(
             gitObservationPort,
             folder === undefined ? [] : [folder, ...(input.extraFolders ?? [])],
+            signal,
           ),
         );
         const reportFinishedTools = !browserSupported

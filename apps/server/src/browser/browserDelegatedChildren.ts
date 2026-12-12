@@ -32,11 +32,7 @@ import type {
 import { BrowserAutomationService } from "./browserAutomationService";
 import { createBrowserAppManagedTools } from "./browserAppManagedTools";
 import { BROWSER_TOOL_DEFINITION, BROWSER_TOOL_HELP } from "./browserToolDefinition";
-import {
-  askWhilePageLives,
-  browserSecretOrigin,
-  parseBrowserToolInput,
-} from "./browserToolOperations";
+import { browserSecretOrigin, parseBrowserToolInput } from "./browserToolOperations";
 import type { BrowserToolApprovalOutcome } from "./browserToolApprovalService";
 import type { BrowserRuntimePort } from "./browserRuntimePort";
 import {
@@ -139,6 +135,7 @@ export class BrowserDelegatedChildren {
   tools(input: {
     readonly target: BrowserSessionTarget;
     readonly executionPolicy: ProviderExecutionPolicy;
+    readonly inPlan?: () => boolean;
     readonly current: () => BrowserSessionTarget | undefined;
     /** A host-proven run/session identity, independent of the reusable recipient. */
     readonly executionId?: string;
@@ -160,6 +157,7 @@ export class BrowserDelegatedChildren {
         : input.executionId;
     if (id === undefined)
       throw new Error("A delegated Browser execution needs a host-owned identity.");
+    const inPlan = () => input.executionPolicy === "plan" || input.inPlan?.() === true;
     const ownerKey = this.#options.uuid();
     const threadId = decodeBrowserThreadId(id);
     const strictThreadId =
@@ -284,7 +282,7 @@ export class BrowserDelegatedChildren {
             entry === undefined ||
             existing?.state !== "active" ||
             request === undefined ||
-            input.executionPolicy === "plan" ||
+            inPlan() ||
             current.grantee.kind === "terminal"
           )
             return refusal("browser-needs-login");
@@ -298,6 +296,7 @@ export class BrowserDelegatedChildren {
             const snapshot = original.service.inspectThread(original.windowId, threadId);
             return (
               live !== undefined &&
+              !inPlan() &&
               this.#active.get(ownerKey) === original &&
               snapshot.context?.contextId === existing.contextId &&
               snapshot.context.state === "active" &&
@@ -308,17 +307,22 @@ export class BrowserDelegatedChildren {
           };
           // The person signs in on a separate page. The execution view stays
           // hidden and Continue neither renews the grant nor repeats an effect.
+          const held = original.service.holdForAsk(original.windowId, threadId);
+          const ended = async () => {
+            if (this.#active.get(ownerKey) === original) await close();
+            return refusal("browser-session-ended");
+          };
           waitingForSignIn = true;
           try {
-            if (!(await stillGranted())) return refusal("browser-session-ended");
-            const outcome = await askWhilePageLives(
-              () => original.service.holdForAsk(original.windowId, threadId),
-              call.signal,
-              (signal) => request(origin, profile, signal),
-            );
+            if (!held.signal || !(await stillGranted()) || held.signal.aborted)
+              return await ended();
+            const signal =
+              call.signal === undefined ? held.signal : AbortSignal.any([call.signal, held.signal]);
+            if (signal.aborted) return refusal("browser-sign-in-cancelled");
+            const outcome = await request(origin, profile, signal);
+            if (!(await stillGranted()) || held.signal.aborted) return await ended();
+            if (signal.aborted) return refusal("browser-sign-in-cancelled");
             if (outcome !== "approved") return refusal(`browser-sign-in-${outcome}`);
-            if (!(await stillGranted()) || call.signal?.aborted)
-              return refusal("browser-session-ended");
             return {
               result: {
                 status: "continued",
@@ -328,6 +332,7 @@ export class BrowserDelegatedChildren {
               },
             };
           } finally {
+            held.release();
             waitingForSignIn = false;
           }
         }
@@ -494,6 +499,7 @@ export class BrowserDelegatedChildren {
             mode: current.authority.mode,
             modelId: current.modelId,
             executionPolicy: input.executionPolicy,
+            inPlan,
             modelBindings: new Map(),
             resolveAuthority: () =>
               input.executionAuthority === undefined

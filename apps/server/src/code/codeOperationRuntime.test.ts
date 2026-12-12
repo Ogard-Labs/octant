@@ -800,9 +800,21 @@ describe("CodeOperationRuntime", () => {
     const connection = providerConnection(queue);
     const acquire = vi.fn(() => Effect.succeed(connection));
     let current = true;
+    let verification: (() => Promise<{ readonly paths: ReadonlyArray<string> }>) | undefined;
     const fixture = runtimeFixture({
       provider: { ...providerDriver(connection), acquire },
       approvalValidator: false,
+      supportsAppManagedTools: true,
+      contributedTools: (input) => {
+        verification = input.verificationScope;
+        return undefined;
+      },
+      gitObservationAt: (root) => {
+        const observed = readyGitObservation([]);
+        return observed.status === "ready"
+          ? { ...observed, checkoutRoot: root, changedPaths: [root + "/Panel.tsx"] }
+          : observed;
+      },
       resolveCheckoutRoot: async () => ({
         checkoutRoot: "/private/exact",
         workingDirectory: "/approved/notes",
@@ -832,6 +844,10 @@ describe("CodeOperationRuntime", () => {
           projectRoot: "/approved/notes",
           extraFolders: expect.arrayContaining(["/private/exact"]),
         }),
+      );
+      await vi.waitFor(() => expect(verification).toBeDefined());
+      expect((await verification?.())?.paths).toEqual(
+        expect.arrayContaining(["/private/exact/Panel.tsx", "/approved/notes/Panel.tsx"]),
       );
       current = false;
       await vi.waitFor(() => expect(fixture.conversation().turns[0]?.status).toBe("interrupted"), {
@@ -7339,6 +7355,7 @@ describe("CodeOperationRuntime", () => {
         NonNullable<Parameters<typeof createCodeOperationRuntime>[0]["computerUseTools"]>
       >[0]
     > = [];
+    const turnEnded = vi.fn();
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
@@ -7346,6 +7363,8 @@ describe("CodeOperationRuntime", () => {
       nativeHarness: {
         contextFor: () => [],
         turnStarted: () => undefined,
+        hostRequestedInput: () => false,
+        turnEnded,
         turnCompleted: async () => undefined,
         toolEffects: (turn) => ledger.forTurn(turn),
       },
@@ -7424,6 +7443,15 @@ describe("CodeOperationRuntime", () => {
           },
         });
       });
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(turnEnded).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            diagnostics: expect.objectContaining({ hostRequestedInput: true }),
+          }),
+        ),
+      );
     } finally {
       await fixture.runtime.close();
       fixture.close();

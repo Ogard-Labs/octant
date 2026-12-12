@@ -553,10 +553,6 @@ export function wireBrowser(deps: BrowserDependencies) {
         const authority = browserAuthority.resolve(threadId, mode);
         if (authority === undefined || projectId === undefined || authority.projectId !== projectId)
           return "denied" as const;
-        const label =
-          profile.kind === "account"
-            ? `account ${String(profile.profileId).slice(0, 8)}`
-            : profile.kind;
         return browserToolApprovalService.request({
           windowId: ROUTINE_HOST_SCOPE_ID,
           threadId: String(threadId),
@@ -564,7 +560,8 @@ export function wireBrowser(deps: BrowserDependencies) {
           origin,
           profile,
           signIn: {
-            reason: `Background work is waiting. Open this site in a separate Browser page on the execution computer using the ${label} profile.`,
+            reason:
+              "Background work is waiting. Open this site in a separate Browser page on the execution computer and choose the profile shown here.",
           },
           ...(signal === undefined ? {} : { signal }),
         });
@@ -604,6 +601,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       readonly currentModelId: () => string | undefined;
       /** The level the routine's running turn holds. */
       readonly turnLevel: AppToolThreadLevel;
+      readonly inPlan: () => boolean;
     }) => {
       const initial = routineSessionTarget(input.routineRun.automationId, input.turnLevel);
       if (initial === undefined) return undefined;
@@ -650,9 +648,12 @@ export function wireBrowser(deps: BrowserDependencies) {
         downloadPermissions: browserDownloadPermissions,
         executionId: String(input.routineRun.runId),
         contentThreadId: input.threadId,
+        inPlan: input.inPlan,
         executionPolicy:
-          persistence.automationProjection.getDefinition(input.routineRun.automationId)
-            ?.executionProfile.executionPolicy ?? "plan",
+          input.turnLevel.executionPolicy === "plan"
+            ? "plan"
+            : (persistence.automationProjection.getDefinition(input.routineRun.automationId)
+                ?.executionProfile.executionPolicy ?? "plan"),
         current,
       });
     };

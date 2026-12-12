@@ -9,6 +9,7 @@ import {
 import { BenchmarksClientError, type BenchmarksClient } from "@octant/client-runtime";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { UsageWorkspace } from "../UsageWorkspace";
+import { BenchmarkCaseCompare } from "./BenchmarkCaseCompare";
 import { BENCHMARK_POLL_MS, BenchmarksWorkspace } from "./BenchmarksWorkspace";
 import { exportSuiteJson } from "./benchmarkPresentation";
 import {
@@ -829,6 +830,51 @@ describe("rating an answer", () => {
       column: await screen.findByRole("region", { name: "Answers from Provider A · Deep model" }),
     };
   }
+
+  it("shows a saved handoff in read-only Compare and offers no handoff review for unchecked Code", () => {
+    const response = readResponse("finished");
+    const cases = suite({
+      cases: [
+        {
+          caseId: CASE_ONE,
+          kind: "code",
+          title: "Parser",
+          prompt: "Fix it",
+          code: { codeProjectId: "77000000-0000-4000-8000-0000000000f9", ref: "main" },
+          checks: [{ kind: "command-exits-zero", command: "bun run test", timeoutSeconds: 120 }],
+        },
+      ],
+    }).cases;
+    const rating = decodeBenchmarkCellRateResponse({
+      runId: RUN_ID,
+      cellId: deepCell,
+      rating: { stars: 4, handoff: "necessary", ratedAt: NOW },
+    }).rating;
+    const props = {
+      run: {
+        ...response.run,
+        cases,
+        cells: response.run.cells.map((cell) =>
+          String(cell.cellId) === deepCell ? { ...cell, rating } : cell,
+        ),
+      },
+      names: { instanceName: () => "A", modelName: () => "Deep" },
+      metricsByCell: new Map(),
+      selectedCaseId: CASE_ONE,
+      onSelectCase: vi.fn(),
+    };
+    const view = render(<BenchmarkCaseCompare {...props} />);
+    expect(screen.getByText(/Rated 4 of 5.*Necessary handoff/)).toBeVisible();
+    view.rerender(
+      <BenchmarkCaseCompare
+        {...props}
+        run={{ ...props.run, cases: cases.map((task) => ({ ...task, checks: [] })) }}
+        onRate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("combobox", { name: "Handoff" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Save rating" }).length).toBeGreaterThan(0);
+  });
 
   it("shows measured Code attempts and lets the reviewer distinguish avoidable handoffs", async () => {
     const actor = user();

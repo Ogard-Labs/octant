@@ -8,6 +8,7 @@ import {
   type BenchmarkCellMetrics,
   type BenchmarkRun,
 } from "@octant/contracts";
+import { isCheckedCodeCase } from "@octant/domain";
 import type { ChatClient } from "@octant/client-runtime";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -119,6 +120,12 @@ export function BenchmarkCaseCompare(props: BenchmarkCaseCompareProps) {
   );
 }
 
+const HANDOFF_LABELS = {
+  none: "No handoff",
+  necessary: "Necessary handoff",
+  avoidable: "Avoidable handoff",
+};
+
 function CompareCell(props: {
   readonly cell: BenchmarkCell;
   readonly benchmarkCase: BenchmarkCase;
@@ -198,11 +205,16 @@ function CompareCell(props: {
       {cell.rating === undefined ? null : (
         <p className="benchmark-judge">
           Rated {cell.rating.stars} of 5.
+          {cell.rating.handoff === undefined ? "" : ` ${HANDOFF_LABELS[cell.rating.handoff]}.`}
           {cell.rating.note === undefined ? "" : ` ${cell.rating.note}`}
         </p>
       )}
       {cell.state !== "answered" || props.onRate === undefined ? null : (
-        <StarControl code={props.benchmarkCase.kind === "code"} cell={cell} onRate={props.onRate} />
+        <StarControl
+          reviewHandoff={isCheckedCodeCase(props.benchmarkCase)}
+          cell={cell}
+          onRate={props.onRate}
+        />
       )}
     </article>
   );
@@ -298,7 +310,7 @@ function useCellAnswers(
  * again replaces the earlier rating.
  */
 function StarControl(props: {
-  readonly code: boolean;
+  readonly reviewHandoff: boolean;
   readonly cell: BenchmarkCell;
   readonly onRate: NonNullable<BenchmarkCaseCompareProps["onRate"]>;
 }) {
@@ -326,7 +338,7 @@ function StarControl(props: {
       id,
       stars,
       note.trim() === "" ? undefined : note.trim(),
-      handoff,
+      props.reviewHandoff ? handoff : undefined,
     );
     setPending(false);
     if (refusal !== undefined) setMessage(refusal);
@@ -357,7 +369,7 @@ function StarControl(props: {
           </OctantRadioGroupItem>
         ))}
       </OctantRadioGroup>
-      {props.code ? (
+      {props.reviewHandoff ? (
         <OctantSelectField
           aria-label="Handoff"
           value={handoff ?? "unreviewed"}
@@ -370,9 +382,9 @@ function StarControl(props: {
           }
           options={[
             { id: "unreviewed", label: "Handoff unreviewed" },
-            { id: "none", label: "No handoff" },
-            { id: "necessary", label: "Necessary handoff" },
-            { id: "avoidable", label: "Avoidable handoff" },
+            { id: "none", label: HANDOFF_LABELS.none },
+            { id: "necessary", label: HANDOFF_LABELS.necessary },
+            { id: "avoidable", label: HANDOFF_LABELS.avoidable },
           ]}
         />
       ) : null}

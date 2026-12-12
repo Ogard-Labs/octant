@@ -200,7 +200,9 @@ it.each([
         _signal?: AbortSignal,
       ): Promise<"approved" | "denied" | "cancelled"> => "approved",
     );
+    let plan = false;
     const tools = children.tools({
+      inPlan: () => plan,
       requestSignIn,
       target,
       executionId,
@@ -258,6 +260,13 @@ it.each([
         name: call.name,
         inputJson: JSON.stringify({ operation: "sign-in", reason: "Untrusted text" }),
       };
+      plan = true;
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-needs-login" },
+      });
+      expect(requestSignIn).not.toHaveBeenCalled();
+      plan = false;
       expect(await tools.execute(signIn)).toMatchObject({
         result: { status: "continued", verified: false },
       });
@@ -315,6 +324,35 @@ it.each([
           inputJson: JSON.stringify({ operation: "download-save", downloadId: "d1" }),
         }),
       ).toMatchObject({ isError: true, result: { error: "transfer-needs-separate-permission" } });
+      requestSignIn.mockImplementationOnce(async () => {
+        plan = true;
+        return "approved";
+      });
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-session-ended" },
+      });
+      expect(runtime.closeContext).toHaveBeenCalledOnce();
+      plan = false;
+      expect(await tools.execute(call)).toMatchObject({ isError: false });
+      requestSignIn.mockImplementationOnce(
+        (_origin, _profile, signal) =>
+          new Promise((resolve) => {
+            signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
+          }),
+      );
+      const signingIn = tools.execute(signIn);
+      await vi.waitFor(() => expect(requestSignIn).toHaveBeenCalledTimes(5));
+      await tools.execute({ name: call.name, inputJson: JSON.stringify({ operation: "stop" }) });
+      expect(await signingIn).toMatchObject({
+        isError: true,
+        result: { error: "browser-session-ended" },
+      });
+      expect(runtime.closeContext).toHaveBeenCalledTimes(2);
+      vi.mocked(runtime.closeContext).mockClear();
+      vi.mocked(runtime.act).mockClear();
+      persistentCreate.mockClear();
+      expect(await tools.execute(call)).toMatchObject({ isError: false });
       let complete = (_value: Awaited<ReturnType<BrowserRuntimePort["act"]>>) => {};
       const reading = new Promise<Awaited<ReturnType<BrowserRuntimePort["act"]>>>((resolve) => {
         complete = resolve;

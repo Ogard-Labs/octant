@@ -56,6 +56,11 @@ export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
             maxLength: 300,
             description: "Steps and expected result, without credentials.",
           },
+          correctsCommand: {
+            type: "string",
+            maxLength: MAX_FINISHED_CHECK_COMMAND_LENGTH,
+            description: "Exact mistyped command replaced for the same scenario.",
+          },
           ui: { type: "boolean", description: "Set true for user interface work." },
         },
         required: ["command", "scenario"],
@@ -109,7 +114,7 @@ export interface ReportFinishedToolOptions {
   readonly readGoal?: () => ThreadGoal | undefined;
   /** Observes diff file and line counts in the thread's checkout or folder. */
   readonly observeDiff: (signal?: AbortSignal) => Promise<FinishedReceiptDiff>;
-  readonly verificationScope?: () => Promise<VerificationScope>;
+  readonly verificationScope?: (signal?: AbortSignal) => Promise<VerificationScope>;
   readonly store: Pick<ThreadFinishedReceiptStore, "record">;
   readonly uuid: () => string;
   readonly clock: () => string;
@@ -226,7 +231,9 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
   }
 
   const initialPosture = options.readPosture();
-  let failedJourney: string | undefined;
+  let failedJourney:
+    | { readonly command: string; readonly scenario: string; readonly confirmed: boolean }
+    | undefined;
   // Omit the tool when the turn starts in Plan; keep execute refusing live too
   // in case a runtime retains tool definitions across turns.
   const definitions: ReadonlyArray<ProviderToolDefinition> =
@@ -279,10 +286,22 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
       const willRun = (command: string) =>
         namedChecks.some((check) => check === command) ||
         goal?.criteria?.some((criterion) => criterion.check === command) === true;
-      if (failedJourney !== undefined && !willRun(failedJourney))
+      const correcting = journey?.correctsCommand !== undefined;
+      if (
+        correcting &&
+        (failedJourney === undefined ||
+          journey.correctsCommand !== failedJourney.command ||
+          journey.scenario !== failedJourney.scenario ||
+          journey.command === journey.correctsCommand)
+      )
+        return refused(
+          "invalid-correction",
+          "A correction must name the previous failing command and retain its scenario.",
+        );
+      if (failedJourney !== undefined && !correcting && journey?.command !== failedJourney.command)
         return refused(
           "recheck-required",
-          `Include the previously failing end-to-end check again: ${failedJourney}`,
+          `Rerun the failed scenario with ${failedJourney.command}. For a typo, name that command in correctsCommand and keep the scenario.`,
         );
       if (journey !== undefined && !willRun(journey.command))
         return refused(
@@ -294,7 +313,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         !goal?.criteria?.some((criterion) => criterion.check !== undefined)
       )
         return refused("verification-required", "Supply a runnable check for the outcome.");
-      const start = await options.verificationScope?.();
+      const start = await options.verificationScope?.(signal);
       const required = verificationNeeds(mode, start);
       if (required.journey && journey === undefined)
         return refused(
@@ -376,6 +395,14 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           }
         }
 
+        if (signal?.aborted || options.readPosture() === "plan") {
+          const outcome: FinishedCheckExecutionOutcome = {
+            status: "approval-cancelled",
+            reason: "The turn can no longer run checks.",
+          };
+          outcomesByCommand.set(command, outcome);
+          return outcome;
+        }
         const run = await options.shell.run({
           command,
           cwd: options.folder,
@@ -387,14 +414,20 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           outputRetention: "newest",
           ...(signal === undefined ? {} : { signal }),
         });
+        const outcome = shellRunToOutcome(run);
         if (
           command === journey?.command &&
-          run.status === "ran" &&
-          run.exitCode !== undefined &&
-          run.exitCode !== 0
+          (outcome.status === "timed-out" ||
+            outcome.status === "unconfirmed" ||
+            (outcome.status === "ran" && outcome.exitCode !== 0 && outcome.exitCode !== 127))
         )
-          failedJourney = command;
-        const outcome = shellRunToOutcome(run);
+          failedJourney = {
+            command,
+            scenario: journey.scenario,
+            confirmed:
+              (run.status === "ran" && run.exitCode !== undefined) ||
+              (failedJourney?.command === command && failedJourney.confirmed),
+          };
         outcomesByCommand.set(command, outcome);
         return outcome;
       };
@@ -457,7 +490,10 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         };
       }
 
-      const scope = await options.verificationScope?.();
+      // Read the diff before the last revision check. An edit during that
+      // read must still invalidate the capture before we journal the proof.
+      const diff = await options.observeDiff(signal);
+      const scope = await options.verificationScope?.(signal);
       const needs = verificationNeeds(mode, scope);
       if (
         (needs.journey && journey === undefined) ||
@@ -473,7 +509,6 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         const missing = screenshotRefusal(scope);
         if (missing !== undefined) return missing;
       }
-      const diff = await options.observeDiff(signal);
       if (signal?.aborted || options.readPosture() === "plan")
         return refused("tool-interrupted", "The turn can no longer report completion.");
       const recorded = decodeFinishedReceiptRecorded({
@@ -481,9 +516,12 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           ? {}
           : {
               verification: {
-                ...journey,
+                command: journey.command,
+                scenario: journey.scenario,
                 ...(ui ? { ui: true, screenshot: scope?.screenshot?.source } : {}),
-                ...(failedJourney === journey.command ? { reproducedFailure: true } : {}),
+                ...(failedJourney?.confirmed && failedJourney.command === journey.command
+                  ? { reproducedFailure: true }
+                  : {}),
               },
             }),
         receiptId: decodeFinishedReceiptId(options.uuid()),
@@ -497,6 +535,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         recordedAt: decodeUtcTimestamp(options.clock()),
       });
       const projected = options.store.record(recorded);
+      failedJourney = undefined;
 
       return {
         result: {

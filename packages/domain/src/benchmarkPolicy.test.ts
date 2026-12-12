@@ -365,6 +365,16 @@ describe("benchmark leaderboard", () => {
           settled(7, 0, { ...passing, caseId: caseB.caseId }),
           queued(8, 0),
           settled(9, 1, { ...passing, threadId: "other" }),
+          settled(10, 0, { ...passing, threadId: "truncated" }),
+          settled(11, 0, {
+            ...passing,
+            threadId: "necessary",
+            rating: {
+              stars: 5,
+              handoff: "necessary",
+              ratedAt: "2026-11-07T10:00:00.000Z" as never,
+            },
+          }),
         ],
         ["p1", "p2"],
       ),
@@ -391,15 +401,19 @@ describe("benchmark leaderboard", () => {
         ["two", m],
         ["asked", { ...m, requestedInput: true }],
         ["other", m],
+        ["truncated", { stopReason: "max-tokens", wallMs: 10 }],
       ]),
     );
     expect(first).toMatchObject({
-      autonomousCompletionRate: 1 / 5,
-      avoidableHandoffRate: 1 / 2,
-      autonomy: { completed: 1, attempts: 6, unknown: 1, reviewed: 2, avoidable: 1 },
+      autonomousCompletionRate: 1 / 7,
+      avoidableHandoffRate: 1 / 3,
+      autonomy: { completed: 1, attempts: 8, unknown: 1, reviewed: 3, avoidable: 1 },
     });
     expect(second?.autonomousCompletionRate).toBe(1);
     expect(second?.avoidableHandoffRate).toBeUndefined();
+    const unmeasured = benchmarkLeaderboard(run, new Map())[1];
+    expect(unmeasured?.autonomy?.unknown).toBe(1);
+    expect(unmeasured?.autonomousCompletionRate).toBeUndefined();
   });
 
   it("computes pass rate, judge and star means, percentiles, tokens, cost, tool failures, and counts", () => {
@@ -501,7 +515,28 @@ describe("benchmark cell metrics", () => {
       startedAt: "2026-11-07T10:00:00.000Z",
       endedAt: "2026-11-07T10:00:05.000Z",
     } as unknown as TurnMetricsRecord;
-    expect(benchmarkCellMetrics({ ...record, mode: "code" }).requestedInput).toBe(false);
+    expect(benchmarkCellMetrics({ ...record, mode: "code" }).requestedInput).toBeUndefined();
+    for (const hostRequestedInput of [true, false]) {
+      expect(
+        benchmarkCellMetrics({
+          ...record,
+          mode: "code",
+          diagnostics: { toolCalls: 2, toolFailures: 1, hostRequestedInput },
+        }).requestedInput,
+      ).toBe(hostRequestedInput);
+    }
+    expect(
+      benchmarkCellMetrics({
+        ...record,
+        mode: "code",
+        diagnostics: {
+          toolCalls: 2,
+          toolFailures: 1,
+          approvalRequests: 1,
+          hostRequestedInput: false,
+        },
+      }).requestedInput,
+    ).toBe(true);
     expect(
       benchmarkCellMetrics({
         ...record,

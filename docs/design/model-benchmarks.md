@@ -414,15 +414,24 @@ mean stars reads these ratings.
 on Code cases with at least one host-run command. Each answered, failed or
 approval-blocked cell counts once. A completion needs every configured check
 to pass, a normal end of turn, no recorded approval or input request (including
-automatic responses) and no reported handoff. If an otherwise successful
-answer has no diagnostics or the thread has several turns, show it as unknown
-and exclude it from the denominator. No reading shows a dash.
+automatic responses) and no reported handoff. Alongside provider request
+counts, Code turn diagnostics record whether the host or native harness asked,
+including tool approval waits and automated reviews. This flag contains no
+question, answer or approval text. Any observed request rules out autonomy.
+An abnormal stop also counts against the rate, even without request data.
+If an otherwise successful answer lacks complete request observations, show
+it as unknown and exclude it from the denominator.
 
-A Code answer's optional handoff review is `none`, `necessary` or `avoidable`.
-Absence means unreviewed. The avoidable rate uses only explicitly reviewed
-answers to these checked tasks. Never infer avoidability from a request, a
-timeout or an approval. Show counts with both rates. These figures measure
-the selected trials and use the host's existing records without new telemetry.
+Turn metrics lack a turn identifier. A trial with zero or several records
+has no attributable turn figures in the leaderboard, advice, history, export
+or budget calculation. Its checks and rating still count.
+
+Only a Code answer with a command check accepts a handoff review of `none`,
+`necessary` or `avoidable`. Absence means unreviewed. Show the saved choice
+with the rating even in read-only Compare. The avoidable rate uses only
+explicitly reviewed answers to these checked tasks. Never infer avoidability
+from a request, a timeout or an approval. Show counts with both rates and
+a dash when a rate cannot be computed.
 
 **History and export.** `POST /api/benchmarks/suites/history` takes `{suiteId}` and
 returns that suite's runs, newest first and at most 50. Each run carries its

@@ -1,6 +1,8 @@
-import { turnVerification, verificationNeeds } from "./turnVerification";
+import { folderVerification, turnVerification, verificationNeeds } from "./turnVerification";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { GitObservationPort } from "../code/gitObservationPort";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -163,6 +165,39 @@ describe("octant_report_finished tool and receipt store", () => {
     });
   });
 
+  it("observes the contents of new UI directories and refuses a capture spanning an edit", async () => {
+    const fake = createFakeSandboxConfinement();
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "octant-proof-")));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: folder });
+      const nested = join(folder, "new-feature");
+      mkdirSync(nested);
+      const path = join(nested, "Panel.tsx");
+      writeFileSync(path, "before");
+      const git = new GitObservationPort({ confinement: fake.confinement });
+      const observe = () => folderVerification(git, [folder]);
+      const start = await observe();
+      const verification = turnVerification(observe);
+      await verification
+        .track({
+          definitions: [],
+          execute: async () => {
+            writeFileSync(path, "after");
+            return { result: {}, images: [{ mimeType: "image/png", data: "YWJj" }] };
+          },
+        })
+        .execute({ name: "octant_browser", inputJson: "{}" });
+      const end = await verification.scope();
+      expect(verificationNeeds("work", start).ui).toBe(true);
+      expect(end.revision).toBeDefined();
+      expect(end.revision).not.toBe(start.revision);
+      expect(end.screenshot?.revision).toBeUndefined();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+      rmSync(fake.root, { recursive: true, force: true });
+    }
+  });
+
   it("requires a successful journey and a current screenshot for changed UI, including after a repair", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);
@@ -264,6 +299,133 @@ describe("octant_report_finished tool and receipt store", () => {
         screenshot: "octant_browser",
         reproducedFailure: true,
       });
+      expect(await report(journey)).toMatchObject({ result: { status: "recorded" } });
+      expect(store.latest(THREAD_ID)?.receipt.verification?.reproducedFailure).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("withholds proof when an edit lands while the final diff is being read or the turn stops", async () => {
+    const { journal } = openTestJournal();
+    const { store, unsubscribe } = makeStore(journal);
+    try {
+      let revision = "initial";
+      let plan = false;
+      const abort = new AbortController();
+      const verification = turnVerification(async () => ({ paths: ["view.tsx"], revision }));
+      const capture = () =>
+        verification
+          .track({
+            definitions: [],
+            execute: async () => ({
+              result: {},
+              images: [{ mimeType: "image/png", data: "YWJj" }],
+            }),
+          })
+          .execute({ name: "octant_browser", inputJson: "{}" });
+      let duringDiff = () => {
+        revision = "edited";
+      };
+      const tool = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        readPosture: () => (plan ? "plan" : "full-access"),
+        folder: "/tmp/repo",
+        readGoal: sampleGoal,
+        verificationScope: verification.scope,
+        shell: {
+          run: async (input) => {
+            expect(input.timeoutMs).toBe(
+              input.command === "bun run test parser" ? 600_000 : 120_000,
+            );
+            return { status: "ran", exitCode: 0, output: "passed", truncated: false };
+          },
+        },
+        observeDiff: async () => {
+          duringDiff();
+          return { status: "unavailable", reason: "No diff" };
+        },
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+      const report = () =>
+        tool.execute({
+          name: REPORT_FINISHED_TOOL_NAME,
+          signal: abort.signal,
+          inputJson: JSON.stringify({
+            summary: "Search",
+            checks: ["lint"],
+            endToEnd: { command: "bun run test parser", scenario: "Open search" },
+          }),
+        });
+      await capture();
+      expect(await report()).toMatchObject({ result: { reason: "screenshot-required" } });
+      await capture();
+      duringDiff = () => {
+        plan = true;
+      };
+      expect(await report()).toMatchObject({ isError: true });
+      plan = false;
+      duringDiff = () => abort.abort();
+      expect(await report()).toMatchObject({ isError: true });
+      expect(store.read(THREAD_ID)).toEqual([]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("keeps an inconclusive scenario pending, accepts a named command correction and clears it after recording", async () => {
+    const { journal } = openTestJournal();
+    const { store, unsubscribe } = makeStore(journal);
+    try {
+      let run: NativeHarnessShellRun = { status: "timed-out", output: "timeout", truncated: false };
+      const { shell } = makeShell(() => run);
+      const tool = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell,
+        observeDiff: async () => ({ status: "unavailable", reason: "No diff" }),
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+      const report = (command: string, correctsCommand?: string) =>
+        tool.execute({
+          name: REPORT_FINISHED_TOOL_NAME,
+          inputJson: JSON.stringify({
+            summary: "Search",
+            checks: [command],
+            endToEnd: { command, scenario: "Open search", correctsCommand },
+          }),
+        });
+      for (const outcome of [
+        run,
+        { status: "unavailable", output: "unknown", truncated: true } as const,
+      ]) {
+        run = outcome;
+        expect(await report("bun run wrong")).toMatchObject({ result: { status: "failed" } });
+        run = { status: "ran", exitCode: 0, output: "ok", truncated: false };
+        expect(await report("lint")).toMatchObject({ result: { reason: "recheck-required" } });
+        expect(await report("bun run search", "bun run wrong")).toMatchObject({
+          result: { status: "recorded" },
+        });
+        expect(store.latest(THREAD_ID)?.receipt.verification?.reproducedFailure).toBeUndefined();
+      }
+      run = { status: "timed-out", output: "timeout", truncated: false };
+      expect(await report("bun run search")).toMatchObject({ result: { status: "failed" } });
+      run = { status: "ran", exitCode: 0, output: "ok", truncated: false };
+      expect(await report("bun run search")).toMatchObject({ result: { status: "recorded" } });
+      expect(store.latest(THREAD_ID)?.receipt.verification?.reproducedFailure).toBeUndefined();
+      run = { status: "ran", exitCode: 127, output: "missing", truncated: false };
+      expect(await report("missing")).toMatchObject({ result: { status: "failed" } });
+      run = { status: "ran", exitCode: 0, output: "ok", truncated: false };
+      expect(await report("bun run search")).toMatchObject({ result: { status: "recorded" } });
     } finally {
       unsubscribe();
     }

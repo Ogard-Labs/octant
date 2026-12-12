@@ -1107,6 +1107,7 @@ export function wireHarness(deps: HarnessDependencies) {
     scratchRoot: harnessWorkDirectory,
   });
   const nativeHarnessHooks = {
+    hostRequestedInput: (threadId: string) => nativeHarnessSessions.hostRequestedInput(threadId),
     toolEffects: (turn: Parameters<ToolEffectLedger["forTurn"]>[0]) =>
       toolEffectLedger.forTurn(turn),
     ...(promptDigest === undefined ? {} : { promptDigest }),
