@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
-import { ThreadInlineCanvases } from "./ThreadInlineCanvases";
+import { reconcileLoadedInlineCanvases, ThreadInlineCanvases } from "./ThreadInlineCanvases";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -237,5 +237,84 @@ describe("ThreadInlineCanvases refresh lifecycle", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it("preserves newer saved choice answers when an older refresh finishes later or an answer read fails", () => {
+    const savedAnswer = {
+      blockId: "00000000-0000-4000-8000-000000000810" as never,
+      questionId: "q1",
+      questionFingerprint: "fp",
+      selectedOptionIds: ["android"],
+      note: "Saved choice",
+      author: {
+        kind: "local-user" as const,
+        actorId: "00000000-0000-4000-8000-000000000000" as never,
+      },
+      answeredAt: "2026-12-12T10:02:00.000Z" as never,
+    };
+    const olderAnswer = {
+      ...savedAnswer,
+      selectedOptionIds: ["ios"],
+      note: "Stale choice",
+    };
+    const version = {
+      versionId: VERSION_ID,
+      canvasId: CANVAS_ID,
+      sequence: 1,
+      definition: { blocks: [] },
+    } as never;
+
+    const current = [
+      {
+        canvasId: CANVAS_ID,
+        title: "Inline choice",
+        version,
+        answers: [savedAnswer],
+        sequence: 3,
+      },
+    ];
+
+    // An older refresh (sequence 1) finishing after a local save (sequence 3) must not regress answers.
+    const afterStaleRefresh = reconcileLoadedInlineCanvases(current, [
+      {
+        canvasId: CANVAS_ID,
+        title: "Inline choice",
+        version,
+        answers: [olderAnswer],
+        sequence: 1,
+        answersLoaded: true,
+      },
+    ]);
+    expect(afterStaleRefresh[0]?.sequence).toBe(3);
+    expect(afterStaleRefresh[0]?.answers).toEqual([savedAnswer]);
+
+    // A failed choice-answer read (answersLoaded: false, sequence: 0) must keep sequence 3 and answers.
+    const afterFailedAnswerRead = reconcileLoadedInlineCanvases(current, [
+      {
+        canvasId: CANVAS_ID,
+        title: "Inline choice",
+        version,
+        answers: [],
+        sequence: 0,
+        answersLoaded: false,
+      },
+    ]);
+    expect(afterFailedAnswerRead[0]?.sequence).toBe(3);
+    expect(afterFailedAnswerRead[0]?.answers).toEqual([savedAnswer]);
+
+    // A genuinely newer server sequence (4) replaces the older state.
+    const newerAnswer = { ...savedAnswer, note: "Server v4" };
+    const afterNewerRefresh = reconcileLoadedInlineCanvases(current, [
+      {
+        canvasId: CANVAS_ID,
+        title: "Inline choice",
+        version,
+        answers: [newerAnswer],
+        sequence: 4,
+        answersLoaded: true,
+      },
+    ]);
+    expect(afterNewerRefresh[0]?.sequence).toBe(4);
+    expect(afterNewerRefresh[0]?.answers).toEqual([newerAnswer]);
   });
 });

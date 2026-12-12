@@ -21,12 +21,37 @@ import { Text } from "../ui/Text";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
 
-interface LoadedInlineCanvas {
+export interface LoadedInlineCanvas {
   readonly canvasId: string;
   readonly title: string;
   readonly version: CanvasVersion;
   readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
   readonly sequence: number;
+}
+
+export interface IncomingInlineCanvas extends LoadedInlineCanvas {
+  /** False when fetching choice answers failed so existing answers/sequence are preserved. */
+  readonly answersLoaded: boolean;
+}
+
+/**
+ * Merges refreshed inline Canvases against previously held state without ever
+ * regressing a Canvas's choice answers to an older sequence (or resetting to 0
+ * when a choice-answer read fails).
+ */
+export function reconcileLoadedInlineCanvases(
+  previous: ReadonlyArray<LoadedInlineCanvas>,
+  incoming: ReadonlyArray<IncomingInlineCanvas>,
+): ReadonlyArray<LoadedInlineCanvas> {
+  const prevById = new Map(previous.map((item) => [item.canvasId, item]));
+  return incoming.map(({ answersLoaded, ...next }) => {
+    const prev = prevById.get(next.canvasId);
+    if (prev === undefined) return next;
+    if (!answersLoaded || prev.sequence > next.sequence) {
+      return { ...next, answers: prev.answers, sequence: prev.sequence };
+    }
+    return next;
+  });
 }
 
 /**
@@ -66,7 +91,7 @@ export function ThreadInlineCanvases(props: {
           setItems([]);
           return;
         }
-        const loaded: LoadedInlineCanvas[] = [];
+        const loaded: IncomingInlineCanvas[] = [];
         for (const card of inlineCards.slice(0, 6)) {
           if (stale()) return;
           const outcome = await loadMobileCanvas(
@@ -80,6 +105,7 @@ export function ThreadInlineCanvases(props: {
           const hasChoice = outcome.version.definition.blocks.some((b) => b.kind === "choice");
           let answers: ReadonlyArray<CanvasChoiceAnswer> = [];
           let sequence = 0;
+          let answersLoaded = !hasChoice;
           if (hasChoice) {
             const ans = await loadMobileCanvasChoiceAnswers(
               transport,
@@ -90,6 +116,7 @@ export function ThreadInlineCanvases(props: {
             if (ans?.kind === "ready") {
               answers = ans.answers;
               sequence = ans.sequence;
+              answersLoaded = true;
             }
           }
           loaded.push({
@@ -98,9 +125,12 @@ export function ThreadInlineCanvases(props: {
             version: outcome.version,
             answers,
             sequence,
+            answersLoaded,
           });
         }
-        if (!stale()) setItems(loaded);
+        if (!stale()) {
+          setItems((previous) => reconcileLoadedInlineCanvases(previous, loaded));
+        }
       } catch {
         // Inline canvases stay quiet when unreachable.
       }

@@ -52,14 +52,15 @@ export function InlineChoiceQuickReply(props: {
     () => initialSelections(existingAnswers),
   );
   const [note, setNote] = useState(() => initialNote(existingAnswers));
-  const syncKey = `${canvasId}:${String(block.blockId)}:${String(props.expectedSequence)}`;
-  const lastSyncKeyRef = useRef(syncKey);
+  const blockScope = `${canvasId}:${String(block.blockId)}`;
+  const lastSyncedRef = useRef({ scope: blockScope, sequence: props.expectedSequence });
   useEffect(() => {
-    if (lastSyncKeyRef.current === syncKey) return;
-    lastSyncKeyRef.current = syncKey;
+    const prev = lastSyncedRef.current;
+    if (prev.scope === blockScope && props.expectedSequence <= prev.sequence) return;
+    lastSyncedRef.current = { scope: blockScope, sequence: props.expectedSequence };
     setSelections(initialSelections(existingAnswers));
     setNote(initialNote(existingAnswers));
-  }, [existingAnswers, syncKey]);
+  }, [blockScope, existingAnswers, props.expectedSequence]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
 
