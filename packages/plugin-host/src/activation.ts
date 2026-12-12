@@ -105,10 +105,12 @@ export function isExtensionComponentModeSafe(
  * and Linux (Bubblewrap + process-deny seccomp) confine stored component
  * processes (no network, exec, or fork for worker/driver classes; scoped
  * filesystem and optional host allow-list proxy for plugin MCP servers).
- * Windows confines offline plugin MCP servers and Canvas export workers under
- * AppContainer + Job Object only when `octant-windows-confine.exe` is present
- * (`windowsConfinementAvailable: true`). Any other component with a process
- * without confinement stays `host-prohibited` rather than started unconfined.
+ * Windows confines supervised stdio plugin MCP servers, outside provider
+ * drivers, Canvas export workers, and third-party `cloud-machine-target`
+ * workers under AppContainer + Job Object only when
+ * `octant-windows-confine.exe` is present (`windowsConfinementAvailable: true`).
+ * Any other component with a process without confinement stays `host-prohibited`
+ * rather than started unconfined.
  */
 export function isExtensionComponentHostAdmitted(
   platform: string,
@@ -126,34 +128,45 @@ export function isExtensionComponentHostAdmitted(
     return false;
   }
   if (component.kind === "provider-driver") {
-    return outsideDriverHostLaunch(platform) !== "prohibited";
+    return outsideDriverHostLaunch(platform, options) !== "prohibited";
   }
-  if (component.kind === "canvas-export-target") {
-    return (
-      isOutsideDriverHostConfined(platform) ||
-      (platform === "win32" && options?.windowsConfinementAvailable === true)
-    );
-  }
-  if (component.kind === "cloud-machine-target") {
-    return isOutsideDriverHostConfined(platform);
+  if (component.kind === "canvas-export-target" || component.kind === "cloud-machine-target") {
+    return isOutsideDriverHostConfined(platform, options);
   }
   return true;
 }
 
-/** Whether this platform confines an outside provider driver's process. */
-export function isOutsideDriverHostConfined(platform: string): boolean {
-  return platform === "darwin" || platform === "linux";
+/**
+ * Whether this platform confines an outside provider driver or isolated worker
+ * process. macOS (Seatbelt) and Linux (Bubblewrap + Landlock + process-deny
+ * seccomp) confine natively; Windows confines under AppContainer + kill-on-close
+ * Job Object only when `octant-windows-confine.exe` is available.
+ */
+export function isOutsideDriverHostConfined(
+  platform: string,
+  options?: { readonly windowsConfinementAvailable?: boolean },
+): boolean {
+  return (
+    platform === "darwin" ||
+    platform === "linux" ||
+    (platform === "win32" && options?.windowsConfinementAvailable === true)
+  );
 }
 
 /**
  * How this platform runs an outside provider driver's process. macOS confines
- * it under Seatbelt and Linux confines it under Bubblewrap with process-deny
- * seccomp. Windows has no extension-process confinement and runs none.
+ * it under Seatbelt, Linux confines it under Bubblewrap with Landlock and
+ * process-deny seccomp, and Windows confines it under AppContainer + Job Object
+ * when `octant-windows-confine.exe` is available (staying `prohibited` when
+ * unavailable).
  */
 export type OutsideDriverHostLaunch = "confined" | "unconfined" | "prohibited";
 
-export function outsideDriverHostLaunch(platform: string): OutsideDriverHostLaunch {
-  if (isOutsideDriverHostConfined(platform)) return "confined";
+export function outsideDriverHostLaunch(
+  platform: string,
+  options?: { readonly windowsConfinementAvailable?: boolean },
+): OutsideDriverHostLaunch {
+  if (isOutsideDriverHostConfined(platform, options)) return "confined";
   return "prohibited";
 }
 
@@ -218,8 +231,15 @@ export function resolveOutsideDriverActivation(input: {
   readonly driver: OutsideDriverActivationTarget;
   /** The host's Strict: a driver this host would run unconfined is refused. */
   readonly strict?: boolean;
+  /** Whether the packaged Windows confinement launcher is available on `win32`. */
+  readonly windowsConfinementAvailable?: boolean;
 }): ExtensionEffectiveState {
-  const launch = outsideDriverHostLaunch(input.platform);
+  const launch = outsideDriverHostLaunch(
+    input.platform,
+    input.windowsConfinementAvailable === undefined
+      ? undefined
+      : { windowsConfinementAvailable: input.windowsConfinementAvailable },
+  );
   if (launch === "prohibited" || (launch === "unconfined" && input.strict === true)) {
     return { kind: "blocked", reason: "host-prohibited" };
   }
@@ -261,13 +281,15 @@ export function resolveOutsideDriverActivation(input: {
  * Whether a stored third-party `cloud-machine-target` component is effective at
  * host scope. Cloud machines are host-level person acts (never offered to any
  * thread), so mode/project/thread scoping does not apply; confinement is
- * mandatory, so only platforms that confine the worker (`darwin`, `linux`) admit one.
+ * mandatory, so `darwin`, `linux`, and `win32` with `windowsConfinementAvailable: true`
+ * admit one while unconfined hosts stay `host-prohibited`.
  */
 export function resolveStoredCloudMachineTargetActivation(input: {
   readonly platform: string;
   readonly packageState: ExtensionPackageState;
   readonly componentId: string;
   readonly compatible?: boolean;
+  readonly windowsConfinementAvailable?: boolean;
 }): ExtensionEffectiveState {
   const componentState = input.packageState.components.find(
     (candidate) => String(candidate.component.id) === input.componentId,
@@ -284,7 +306,13 @@ export function resolveStoredCloudMachineTargetActivation(input: {
   return resolveExtensionActivation({
     ...componentState.activation,
     compatible: (input.compatible ?? true) && componentState.activation.compatible,
-    hostAllowed: isExtensionComponentHostAdmitted(input.platform, componentState.component),
+    hostAllowed: isExtensionComponentHostAdmitted(
+      input.platform,
+      componentState.component,
+      input.windowsConfinementAvailable === undefined
+        ? undefined
+        : { windowsConfinementAvailable: input.windowsConfinementAvailable },
+    ),
     modeAllowed: true,
     projectAllowed: true,
     threadAllowed: true,
@@ -392,6 +420,7 @@ export function listOutsideImageDriverChoices(input: {
   readonly packages: ReadonlyArray<ExtensionPackageState>;
   readonly compatible: (packageState: ExtensionPackageState) => boolean;
   readonly strict?: boolean;
+  readonly windowsConfinementAvailable?: boolean;
 }): ReadonlyArray<OutsideImageDriverChoice> {
   return input.packages.flatMap((packageState) =>
     packageState.components.flatMap(({ component }) => {
@@ -409,6 +438,9 @@ export function listOutsideImageDriverChoices(input: {
         compatible: input.compatible(packageState),
         driver,
         ...(input.strict === undefined ? {} : { strict: input.strict }),
+        ...(input.windowsConfinementAvailable === undefined
+          ? {}
+          : { windowsConfinementAvailable: input.windowsConfinementAvailable }),
       });
       const models = outsideImageDriverModels({ packageState, driver });
       if (state.kind !== "effective" || models === undefined) return [];
