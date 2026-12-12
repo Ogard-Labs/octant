@@ -65,20 +65,18 @@
 /* The right side has its own small range of elevations. The theme remains
    the source of the surface and ink, including on imported themes. */
 :root {
-  --workspace-tool-surface: color-mix(in srgb, var(--octant-workspace) 92%, #cec9ae);
+  --workspace-tool-surface: var(--octant-workspace-base);
   --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 98.5%, var(--oct-fg));
   --workspace-tool-raised: color-mix(in srgb, var(--workspace-tool-surface) 95%, var(--oct-fg));
   --workspace-tool-selected: color-mix(in srgb, var(--workspace-tool-surface) 89%, var(--oct-fg));
 }
 
 :root[data-octant-theme-mode="light"] {
-  --workspace-tool-surface: var(--octant-workspace);
   --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 97%, var(--oct-fg));
   --workspace-tool-raised: var(--octant-card);
 }
 
 :root[data-octant-increased-contrast="true"] {
-  --workspace-tool-surface: var(--octant-workspace);
   --workspace-tool-chrome: var(--octant-workspace);
   --workspace-tool-raised: var(--octant-control);
   --workspace-tool-selected: var(--octant-selection);
@@ -138,7 +136,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* Pinned inside the thread pane's trailing edge on wide windows: flat on the
    canvas with no floating shadow, radius, or glass tint. */
 @media (min-width: 681px) {
-  .workspace-pane__environment > .floating-environment[data-pinned="true"] {
+  .shell-frame .workspace-pane__environment > .floating-environment[data-pinned="true"] {
     height: 100%;
     min-height: 0;
     border-radius: 0;

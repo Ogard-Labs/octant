@@ -1035,11 +1035,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel),
 .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
   :is(.right-utility-dock, .bottom-utility-panel) {
-  --octant-panel-surface: color-mix(
-    in srgb,
-    var(--octant-workspace) 98%,
-    var(--octant-text-strong)
-  );
+  --octant-panel-surface: var(--octant-panel-opaque);
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
 }
 
@@ -1191,7 +1187,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   mask-image:
     radial-gradient(
       ellipse 560px 240px at calc((100% + var(--oct-ground-under)) / 2) 44%,
-      transparent 42%,
+      color-mix(in srgb, currentColor 24%, transparent) 42%,
       color-mix(in srgb, currentColor 40%, transparent) 70%,
       currentColor 100%
     ),

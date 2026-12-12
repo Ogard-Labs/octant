@@ -141,8 +141,13 @@ describe("the public-block visual language", () => {
     // Chat, Work, and Code share one frame, so one fade: text under the pane
     // header's edge or above the composer ends in a fade, not a cut line.
     expect(system).toMatch(
-      /\.transcript-scroll \{[^}]*mask-image: linear-gradient\(\s*to bottom,\s*transparent,\s*var\(--oct-fg\) var\(--oct-space-3\),\s*var\(--oct-fg\) calc\(100% - var\(--oct-space-3\)\),\s*transparent\s*\);/,
+      /\.transcript-scroll \{[^}]*mask-image: linear-gradient\(\s*to bottom,\s*transparent,\s*var\(--oct-fg\) var\(--oct-space-3\),\s*var\(--oct-fg\) calc\(100% - var\(--oct-space-3\) - var\(--oct-composer-overlap, 0px\)\),\s*var\(--oct-composer-fade, transparent\)\s*\);/,
     );
+    // Extending the scrollport under the prompt must leave the last row and
+    // keyboard targets above it when the reader follows the end.
+    expect(system).toContain("margin-bottom: calc(-1 * var(--oct-composer-overlap));");
+    expect(system).toContain("padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));");
+    expect(system).toContain("scroll-padding-bottom: var(--oct-composer-overlap, 0px);");
     expect(code).not.toMatch(/\.code-thread-workspace__conversation \{[^}]*mask-image/);
     // Only the destinations scroll; Settings and usage stay put, so a short
     // window never cuts the last item through its icon or hides the foot.
@@ -421,15 +426,12 @@ describe("the public-block visual language", () => {
       /box-shadow:\s*inset 0 -1px 0 var\(--octant-pane-line/,
     );
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:\s*0/);
-    // The rail and the list stand on the ground: no fill and no gap under them,
-    // in either state. One hairline parts the rail from the list, or from the
-    // page while the list is hidden, from the top of the rail's first face to
-    // the foot of its last, reaching neither the window's top nor its bottom
-    // (2026-12-09) and starting no higher than Home (2026-12-10).
+    // Home's roof starts 8px inside its button. The rail divider meets
+    // that painted edge whether the thread list is open or collapsed.
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
     const divider = inFrame(".shell-frame > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\);/);
+    expect(divider).toContain("top: calc(var(--oct-window-row-h) + var(--oct-space-2));");
     expect(divider).toMatch(/right:\s*0/);
     expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\);/);
     expect(divider).toMatch(/width:\s*1px/);
@@ -799,7 +801,7 @@ describe("the public-block visual language", () => {
     expect(styles).not.toMatch(/\.code-thread-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
-  it("draws the composer as a calm rounded rectangle at every height, lifted calmly with the shared card-float material and strong hairline", () => {
+  it("keeps a quiet inset edge and the same soft corners as the prompt grows", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const frame = system.match(/^\.composer \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     const surface = system.match(/^\.thread-composer__surface \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
@@ -807,13 +809,11 @@ describe("the public-block visual language", () => {
     expect(frame).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
     expect(frame).toMatch(/box-shadow:\s*none/);
     expect(frame).toMatch(/outline:\s*1px solid var\(--oct-border\)/);
-    expect(surface).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    // Shared calm elevation with the ask cards stacked above it (maintainer
-    // decision, 2026-12-11, Option A Material Match).
-    expect(surface).toMatch(/box-shadow:\s*var\(--octant-shadow-card-float\)/);
-    expect(surface).toMatch(/outline:\s*1px solid var\(--oct-hairline-strong\)/);
-    expect(surface).toMatch(/outline-offset:\s*-1px/);
-    // One row is the same 16px corner as a grown box: no pill at any height.
+    expect(surface).toContain("border-radius: var(--oct-radius-xl);");
+    expect(surface).toContain("background: var(--oct-composer-tint);");
+    expect(surface).toContain("box-shadow: var(--oct-shadow-rest);");
+    expect(surface).toContain("outline: 1px solid var(--oct-hairline);");
+    expect(surface).toContain("outline-offset: -1px;");
     expect(system).not.toMatch(/\.thread-composer__surface\[data-shape="pill"\] \{[^}]*radius/);
     // The resting shadow is the float's own ink in each scheme, drawn closer
     // and shorter, so the box sits on the page rather than hovering over it.
@@ -850,7 +850,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("draws every card that asks as the composer's own card: the same corner, strong hairline and calm lift, no rail or status colour, the kind in the quiet ink, and no banded footer, 24px above the composer", () => {
+  it("keeps the same dense float, strong hairline and quiet lift on every card that asks, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -871,9 +871,8 @@ describe("the public-block visual language", () => {
     // answers are that lock. A wider redesign that touches the card does not
     // get to change them: stop and ask the maintainer.
     //
-    // The card's surface is the composer's, declaration for declaration.
+    // The cards keep their material independently of the translucent prompt.
     const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
-    const composer = system.match(/^\.thread-composer__surface \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     for (const declaration of [
       "background: var(--octant-float-glass);",
       "backdrop-filter: var(--octant-float-blur);",
@@ -883,7 +882,6 @@ describe("the public-block visual language", () => {
       "outline-offset: -1px;",
     ]) {
       expect(panel, `the card: ${declaration}`).toContain(declaration);
-      expect(composer, `the composer: ${declaration}`).toContain(declaration);
     }
     expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     // No rail, no tint and no colour per kind: every kind is one card.
@@ -998,9 +996,12 @@ describe("the public-block visual language", () => {
     );
   });
 
-  it("draws no focus edge, border change, or lift on the composer frame", () => {
+  it("highlights only the prompt edge when typing without raising the frame", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
 
+    expect(system).toMatch(
+      /\.thread-composer__surface:where\(:has\(\.composer-input:focus\)\) \{\s*outline-color: color-mix\(in srgb, var\(--octant-text-strong\) \d+%, transparent\);\s*\}/,
+    );
     expect(system).not.toMatch(/\.composer[\w.-]*:focus-within/);
     expect(system).not.toMatch(/\.thread-composer__surface:focus-within/);
   });
@@ -1071,11 +1072,6 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
-    // The box keeps the strong hairline in both schemes so the edge stays
-    // crisp against dark and light panes alike.
-    expect(/^\.thread-composer__surface \{[^}]*\}/m.exec(css)?.[0]).toMatch(
-      /outline:\s*1px solid var\(--oct-hairline-strong\)/,
-    );
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";
@@ -1954,7 +1950,7 @@ describe("the public-block visual language", () => {
       // A glyph rests in the meta ink and takes the reading ink under the
       // pointer; strong ink is for the current place alone (2026-12-10).
       expect(shell).not.toContain("--sidebar-tile-hue");
-      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-meta\)/);
+      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-muted\)/);
       expect(shell).toMatch(
         /\.sidebar-rail__button:hover \.sidebar-rail__face,\s*\.sidebar-rail__button:focus-visible \.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg\);/,
       );

@@ -48,9 +48,9 @@ describe("the shell's edges and gaps", () => {
     const row = rule(shell, ".sidebar__head-row");
     expect(row).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
     expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
-    // The switch heads the list on a tight 28px top row paired with Search on the right.
+    // The mode switch and Search share the first rail button’s centre line.
     const mode = rule(shell, ".sidebar__head-mode");
-    expect(mode).toMatch(/min-height:\s*var\(--oct-rail-button-h\)/);
+    expect(mode).toMatch(/min-height:\s*var\(--oct-rail-face-h\)/);
     // The name starts on the rows' text edge: the trigger's 4px inset comes
     // out of the row's.
     expect(mode).toMatch(
@@ -154,18 +154,18 @@ describe("the shell's edges and gaps", () => {
     expect(dock).not.toContain(".dock-tile__control > svg");
   });
 
-  it("draws a 46px rail of 32px faces aligned directly under the window row, on every host", () => {
+  it("draws a 46px rail of 36px faces aligned directly under the window row, on every host", () => {
     expect(octant).toMatch(/--oct-rail-w:\s*46px;/);
-    expect(octant).toMatch(/--oct-rail-face-h:\s*32px;/);
+    expect(octant).toMatch(/--oct-rail-face-h:\s*36px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
     expect(face).toContain("height: var(--oct-rail-face-h);");
-    // The button is its 32px face round the 20px glyph, and a 4px gap keeps
-    // 36px from one destination to the next.
+    // The button is its 36px face round the 24px glyph, and a 4px gap keeps
+    // 40px from one destination to the next.
     const button = rule(shell, ".sidebar-rail__button");
     expect(button).toMatch(/padding:\s*0;/);
     const faceH = Number(/--oct-rail-face-h:\s*(\d+)px/.exec(octant)?.[1]);
-    expect(faceH + 4).toBe(36);
+    expect(faceH + 4).toBe(40);
     // The rail variant of the button draws no border, so no negative margin
     // gives a border back.
     expect(button).not.toMatch(/margin/);
@@ -465,14 +465,14 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("top: 4px;");
     expect(badge).toContain("right: 4px;");
     expect(badge).not.toContain("box-shadow");
-    // The 32px face sits with 7px either side inside the 46px rail.
-    expect(7 + 32 + 7).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // The 36px face sits with 5px either side inside the 46px rail.
+    expect(5 + 36 + 5).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph as the family's own 20px drawing, never sized by the stylesheet", () => {
+  it("draws a rail glyph as the family's own 24px drawing, never sized by the stylesheet", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
-    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{20\}/);
+    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
     // The rail holds no mode switch: the sidebar's head draws it.
     expect(shell).not.toContain(".sidebar-rail__modes");
   });

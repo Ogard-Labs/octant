@@ -281,12 +281,14 @@ between rows. A row that shows only on hover (the time and Copy under a
 message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
-reply before it (maintainer request, 2026-11-30). The frame fades its content
-out over 12px at both edges, in every mode:
-text scrolling under the thread's header, which draws no line, or into the composer
-ended in half a line cut flat, and only Code had a fade, at the top. At rest the first line
-sits below it. The find bar sits just below the top fade so it is never dimmed;
-the fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
+reply before it (maintainer request, 2026-11-30). The frame fades the first and last
+12px. Where a translucent composer follows directly, the lower fade continues
+across the 24px gap and 64px under the prompt. Only 18% of the ink reaches
+the glass edge, so even unblurred text stays faint. An equal increase in bottom
+padding preserves the last row's position, and scroll padding keeps keyboard
+targets clear of the composer. The transcript stops above requests, queues,
+handoffs, visible progress and notices. The find bar sits below the top fade.
+The fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
 `bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
 above it than the reply before it. Unambiguous inline prompt tokens in a sent
@@ -305,7 +307,7 @@ file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
 confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
-continuous reading veil: the sheet colour at 94%, so the
+continuous reading veil: the sheet colour at 82%, so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
 workspaces; user bubbles and the composer retain glass over the application

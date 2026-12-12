@@ -1,4 +1,3 @@
-import { THEME_PRESETS } from "@octant/theme";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -29,9 +28,7 @@ describe("window glass", () => {
         `--octant-sheet-veil: var( --octant-workspace-sheet-veil-${level}, color-mix(in srgb, var(--octant-workspace) 14%, transparent) );`,
       );
     }
-    for (const surface of ["sheet", "stage"]) {
-      expect(rule).toContain(`--octant-${surface}-surface: transparent;`);
-    }
+    expect(rule).toContain("--octant-stage-surface: transparent;");
     expect(rule).toContain("--octant-panel-surface: var(--octant-sheet-veil);");
     // Nothing outside the sheet takes the veil: the panel surface above is its
     // one reader, so the rail and the list are the ground alone.
@@ -106,45 +103,22 @@ describe("window glass", () => {
     }
   });
 
-  it("stands the rail and the list on a ground one step under the sheet, in every theme", () => {
-    const shell = read("styles/shell.css")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ");
-    // One ground for the whole window, said once for each mode: no second,
-    // darker step for a frame round the sheet.
-    const grounds = [...shell.matchAll(/--octant-ground-opaque: ([^;]+);/g)].map(
-      (match) => match[1],
-    );
-    expect(grounds).toEqual([
-      "color-mix( in srgb, var(--octant-workspace) 35%, var(--octant-sidebar-opaque) )",
-      "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-strong) )",
-    ]);
-    const mix = (a: string, share: number, b: string) =>
-      [1, 3, 5].map((at) =>
-        Math.round(
-          Number.parseInt(a.slice(at, at + 2), 16) * share +
-            Number.parseInt(b.slice(at, at + 2), 16) * (1 - share),
-        ),
-      );
-    const tone = (value: ReadonlyArray<number>) => value.reduce((sum, channel) => sum + channel, 0);
-    for (const preset of THEME_PRESETS) {
-      for (const mode of ["dark", "light"] as const) {
-        const tokens = preset.tokens[mode];
-        if (tokens === undefined) continue;
-        const role = (name: string) => tokens[name] ?? "";
-        const ground =
-          mode === "dark"
-            ? mix(role("workspace"), 0.35, role("sidebar"))
-            : mix(role("sidebar"), 0.97, role("text-strong"));
-        const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-strong"));
-        // The sheet is lighter than what it lies on, on a true-black page too.
-        expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
-        if (preset.id !== mode) continue;
-        // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x0d, 0x0d, 0x0f] : [0xf1, 0xf1, 0xf0]);
-        expect(sheet).toEqual(mode === "dark" ? [0x17, 0x17, 0x19] : [0xfe, 0xfe, 0xfe]);
-      }
+  it("keeps the rail, thread, inspector and tool tiles on one opaque colour", () => {
+    const shell = flatten(read("styles/shell.css"))
+      .replaceAll("color-mix( ", "color-mix(")
+      .replaceAll(" )", ")");
+    for (const surface of ["ground-opaque", "panel-opaque", "sheet-page"]) {
+      expect(shell).toContain(`--octant-${surface}: var(--octant-workspace-base);`);
     }
+    expect(shell).toContain(
+      "--octant-workspace-base: color-mix(in srgb, var(--octant-workspace) 94%, var(--oct-workspace-tint));",
+    );
+    expect(shell).toContain(
+      "--octant-workspace-base: color-mix(in srgb, var(--octant-workspace) 97.5%, var(--octant-text-strong));",
+    );
+    expect(read("styles/dock.css")).toContain(
+      "--workspace-tool-surface: var(--octant-workspace-base);",
+    );
   });
 
   it("gives reduced transparency and increased contrast the Glass-off sheet, line and ground", () => {
@@ -302,7 +276,7 @@ describe("window glass", () => {
     expect(css).not.toMatch(/html\[data-octant-native-host="true"\][^{]*body \{/);
   });
 
-  it("lets the background shine through the composer and keeps user bubbles legible in the desktop app, with no blur", () => {
+  it("frosts the prompt over the thread and desktop picture while keeping user bubbles dense", () => {
     const css = read("styles/octant.css");
     const bubble =
       /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop\s*\.turn-user\s*\.bubble\s*\{([^}]*)\}/.exec(
@@ -310,12 +284,18 @@ describe("window glass", () => {
       )?.[1] ?? "";
     expect(bubble).toContain("color-mix(in srgb, var(--octant-card) 84%, transparent)");
     expect(bubble).toContain("backdrop-filter: none;");
-    const desktopComposer =
-      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop:not\(\.shell--material-translucent\)\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\)\s*\{([^}]*)\}/.exec(
+    const glassPrompt =
+      /@media \(prefers-reduced-transparency: no-preference\) and \(forced-colors: none\) \{\s*html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*\.thread-composer__surface \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
-    expect(desktopComposer).toContain("color-mix(in srgb, var(--octant-card) 72%, transparent)");
-    expect(desktopComposer).toContain("backdrop-filter: none;");
+    expect(glassPrompt).toMatch(
+      /background: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
+    );
+    expect(glassPrompt).toContain("backdrop-filter: blur(");
+    expect(glassPrompt).toContain("-webkit-backdrop-filter: blur(");
+    expect(css).not.toMatch(
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*backdrop-filter: none/,
+    );
     // A glass card and Zen's panes are dense too, except on a Zen ground the
     // pane draws behind itself: a picture it blurs, or a colour that is
     // already smooth.
@@ -329,13 +309,6 @@ describe("window glass", () => {
     expect(frost).toMatch(
       /html\[data-octant-desktop-window="true"\]:where\( :not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) :is\( \.zen-el,[^{]*\{[^}]*var\(--zen-frost-image\);[^}]*backdrop-filter: none;/,
     );
-    // Under Glass, the composer stays softly translucent without backdrop blur.
-    const wash =
-      /\.shell--material-translucent\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(wash).toContain("color-mix(in srgb, var(--octant-card) 68%, transparent)");
-    expect(wash).toContain("backdrop-filter: none;");
     expect(read("styles/octant-bridge.css")).toMatch(
       /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
@@ -500,7 +473,7 @@ describe("window glass", () => {
     const sidebarOnly = /\.shell\.shell--sidebar-translucent \{([^}]*)\}/.exec(shell)?.[1] ?? "";
     expect(sidebarOnly).toContain("--octant-window-surface: var(");
     expect(sidebarOnly).toContain("--octant-sidebar-translucent");
-    expect(sidebarOnly).not.toContain("--octant-sheet-surface");
+    expect(sidebarOnly).not.toContain("--octant-panel-surface");
     expect(shell).toMatch(
       /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\([\s\S]*?\.shell\.shell--sidebar-translucent[\s\S]*?\) \{[^}]*--octant-window-surface: var\(--octant-ground-opaque\);/,
     );
@@ -548,9 +521,7 @@ describe("window glass", () => {
         surface,
       )?.[1];
     expect(solid).toBeDefined();
-    expect(solid).toMatch(
-      /--octant-panel-surface: color-mix\(\s*in srgb,\s*var\(--octant-workspace\) 98%,\s*var\(--octant-text-strong\)\s*\);/,
-    );
+    expect(solid).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
     expect(solid).toMatch(
       /--octant-pane-fill: linear-gradient\(var\(--octant-panel-surface\), var\(--octant-panel-surface\)\);/,
     );

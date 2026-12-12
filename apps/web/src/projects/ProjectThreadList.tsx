@@ -706,6 +706,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const now = useMinuteClock();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
   const projectName = props.projectNameForThread?.(props.thread);
+  const rowProject =
+    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "project-name")
+      ? (projectName ?? "No Project")
+      : undefined;
   const hasMenu = !threadRowMenuIsEmpty(props.actions);
   const inlineActions = hasInlineActions(props.actions);
   const showLineage = threadHasLineage(props.thread, props.lineageThreads);
@@ -763,12 +767,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     rowLayout === undefined
       ? shows.pullRequest
       : sidebarRowLayoutHasField(rowLayout, "linked-issues");
-  // A row names the computer its thread runs on only when that is not this
-  // one: every local row saying "This computer" said nothing.
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    environment.kind === "remote";
+    (environment.kind === "remote" || rowLayout.showLocalEnvironment === true);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -826,6 +828,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       aria-current={props.activeThreadId === rowId ? "page" : undefined}
       aria-label={sidebarThreadRowLabel({
         title: props.thread.title,
+        ...(rowProject === undefined ? {} : { projectName: rowProject }),
         ...(showsEnvironment ? { environment: environment.label } : {}),
         ...(rowCheckout === undefined ? {} : { branch: rowCheckout.label }),
         ...(rowPullRequest === undefined ? {} : { pullRequest: rowPullRequest, morePullRequests }),
@@ -877,6 +880,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     >
       <SidebarThreadRowContent
         {...(rowLayout === undefined ? {} : { layout: rowLayout })}
+        {...(rowProject === undefined ? {} : { projectName: rowProject })}
+        {...(rowProject === undefined || props.thread.projectId === undefined
+          ? {}
+          : { projectId: String(props.thread.projectId) })}
         {...(showsEnvironment ? { environment } : {})}
         {...(rowTime === undefined ? {} : { age: rowTime })}
         {...(rowCheckout === undefined ? {} : { checkout: rowCheckout })}

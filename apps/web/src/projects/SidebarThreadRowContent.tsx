@@ -17,7 +17,7 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
-import { Bot, Layers, Network, HostTower, Terminal, Ticket } from "../ui/icons";
+import { Bot, Layers, Network, HostTower, Monitor, Terminal, Ticket } from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
@@ -614,18 +614,27 @@ export function SidebarThreadRowContent(props: {
           );
         case "environment": {
           if (props.environment === undefined) return null;
+          const Computer = props.environment.kind === "local" ? Monitor : HostTower;
+          // Keep the local computer identifiable without clipping the issue,
+          // branch or pull request beside it. Remote names distinguish hosts.
+          const display =
+            props.environment.kind === "local" &&
+            item.display === "icon-and-name" &&
+            (issuesNode !== null || pullRequestNode !== null || props.checkout !== undefined)
+              ? "icon-only"
+              : item.display;
           return (
             <span
-              aria-label={item.display === "icon-only" ? props.environment.label : undefined}
+              aria-label={display === "icon-only" ? props.environment.label : undefined}
               className="sidebar-navigation__thread-environment"
-              data-display={item.display}
-              {...nameFloor(item.display === "icon-only" ? undefined : props.environment.label)}
+              data-display={display}
+              {...nameFloor(display === "icon-only" ? undefined : props.environment.label)}
               key={key}
-              role={item.display === "icon-only" ? "img" : undefined}
+              role={display === "icon-only" ? "img" : undefined}
               title={props.environment.label}
             >
-              {item.display === "name-only" ? null : <HostTower aria-hidden="true" size={16} />}
-              {item.display === "icon-only" ? null : (
+              {display === "name-only" ? null : <Computer aria-hidden="true" size={16} />}
+              {display === "icon-only" ? null : (
                 <span className="sidebar-navigation__thread-environment-label">
                   {props.environment.label}
                 </span>

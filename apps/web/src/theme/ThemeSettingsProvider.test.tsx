@@ -61,6 +61,9 @@ describe("ThemeSettingsProvider", () => {
     expect(root.style.getPropertyValue("--octant-border-subtle")).toBe("#e0e0de");
     expect(root.style.getPropertyValue("--octant-focus")).toBe("#0169cc");
     expect(root.style.getPropertyValue("--octant-palette-green")).toBe("#41761c");
+    expect(root.style.getPropertyValue("--octant-sidebar-translucent")).toBe(
+      "color-mix(in srgb, var(--octant-workspace-base) 88%, transparent)",
+    );
     expect(root.style.getPropertyValue("--octant-sidebar-translucent-subtle")).toBe(
       "color-mix(in srgb, #f8f8f7 88%, transparent)",
     );

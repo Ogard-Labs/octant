@@ -116,29 +116,28 @@ describe("built-in theme preset catalog", () => {
             ratios[index - 1] ?? 0,
           );
         }
-        // The sidebar's rows are read on the window's ground, which the shell
-        // mixes from the theme (shell.css): in light the sidebar colour with
-        // 3% of the strong ink, in dark 35% of the sheet's colour with 65% of
-        // the sidebar's.
+        // Mirror the shared workspace base and the dark caption ink in shell.css.
         const ground =
           mode === "light"
-            ? mixed(tokens.sidebar ?? "", 0.97, tokens["text-strong"] ?? "")
-            : mixed(tokens.workspace ?? "", 0.35, tokens.sidebar ?? "");
-        for (const [surface, colour] of [
-          ["sheet", tokens.workspace ?? ""],
-          ["ground", ground],
+            ? mixed(tokens.workspace ?? "", 0.975, tokens["text-strong"] ?? "")
+            : mixed(tokens.workspace ?? "", 0.94, "#cec9ae");
+        const muted = tokens["text-muted"] ?? "";
+        const caption =
+          mode === "light" ? muted : mixed(muted, 0.72, tokens["text-secondary"] ?? "");
+        for (const [surface, ink, colour] of [
+          ["theme workspace", muted, tokens.workspace ?? ""],
+          ["ground", caption, ground],
         ] as const) {
           expect(
-            contrastRatio(tokens["text-muted"] ?? "", colour),
+            contrastRatio(ink, colour),
             `${preset.id} ${mode} meta on the ${surface}`,
           ).toBeGreaterThanOrEqual(4.5);
         }
-        // A pointed-at or open row lays 3.5% or 7% of the strong ink over the
-        // ground and reads meta in the secondary ink there (shell.css).
-        for (const share of [0.965, 0.93]) {
+        // The hovered and selected rows use secondary ink on their respective washes.
+        for (const share of [0.955, 0.905]) {
           expect(
             contrastRatio(
-              tokens["text-secondary"] ?? "",
+              mixed(tokens["text-secondary"] ?? "", 0.9, tokens["text-primary"] ?? ""),
               mixed(ground, share, tokens["text-strong"] ?? ""),
             ),
             `${preset.id} ${mode} lit meta at ${String(share)}`,

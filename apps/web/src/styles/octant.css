@@ -21,6 +21,8 @@
   color-scheme: light dark;
 
   /* ── ground and type ── */
+  --oct-workspace-tint: #cec9ae;
+  --oct-composer-tint: light-dark(#ffffff, #2a2a2a);
   --oct-bg: light-dark(#ffffff, #121214);
   --oct-surface: light-dark(#fcfcfb, #1b1b1e);
   --oct-surface-warm: light-dark(#f0f0ef, #222226);
@@ -235,14 +237,14 @@
   /* Three numbers and the round exception. A control's outline (a button, a
      field, a tab, a menu row, a chip, a track that groups controls) is the
      small token; a container (a card, a menu, a dialog) is the medium one; the
-     composer's box is the large one. A control inside a container at the medium
+     composer's box is the extra-large one. A control inside a container at the medium
      radius stands in by 4px, so the two corners are concentric. A part inside a
      control takes the small radius less the padding between them, never below
      2px. */
   --oct-radius-sm: 8px;
   --oct-radius-md: 12px;
   --oct-radius-lg: 16px;
-  /* A dialog and the Settings sheet: one step above a menu's 16px. */
+  /* A dialog, the Settings sheet and the prompt: one step above a menu's 16px. */
   --oct-radius-xl: 20px;
   /* The soft shadow a floating object casts: the picker pinned to the
      composer, a notice card. Ink at 7% on light, black at 30% on dark. */
@@ -306,12 +308,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 46px, so its 32px faces sit symmetrically with 7px
-     either side alongside the thread sidebar. Each face holds a 20px glyph
-     inside an 8px-radius corner. */
+  /* A 24px drawing on a 36px face leaves 5px on each side of the rail. */
   --oct-rail-w: 46px;
   --oct-rail-tab-h: 30px;
-  --oct-rail-face-h: 32px;
+  --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */
@@ -2797,18 +2797,21 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .transcript-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px 0 32px;
+  padding: 12px 0 0;
+  /* The last row and keyboard targets finish above the glass even though
+     the scrollport continues under it. Chat inherits this from its wrapper. */
+  padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));
+  scroll-padding-bottom: var(--oct-composer-overlap, 0px);
   overflow: auto;
   overscroll-behavior: contain;
-  /* Text scrolling under the thread's header, which draws no line, or into the
-     composer at its foot, fades out over the frame's own padding instead of ending in half a line cut flat by the
-     edge. At rest the first line sits below the fade. */
+  /* Start fading at the same point even as the scrollport extends. This
+     also softens the text on native windows that omit the backdrop blur. */
   mask-image: linear-gradient(
     to bottom,
     transparent,
     var(--oct-fg) var(--oct-space-3),
-    var(--oct-fg) calc(100% - var(--oct-space-3)),
-    transparent
+    var(--oct-fg) calc(100% - var(--oct-space-3) - var(--oct-composer-overlap, 0px)),
+    var(--oct-composer-fade, transparent)
   );
 }
 .turn-user {
@@ -4751,8 +4754,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--octant-text-primary);
   background: color-mix(in srgb, var(--octant-focus-ring) 13%, var(--octant-card));
   border: 1px solid color-mix(in srgb, var(--octant-focus-ring) 65%, var(--octant-border-strong));
-  /* The composer's corner less the cue's 8px inset. */
-  border-radius: calc(var(--oct-radius-lg) - 8px);
+  /* The composer's 20px corner less the cue's 8px inset. */
+  border-radius: var(--oct-radius-md);
 }
 .composer-thread-drop-cue > span {
   padding: var(--oct-space-1) var(--oct-space-2);
@@ -4816,7 +4819,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 .composer-input::placeholder {
-  color: var(--oct-fg-faint);
+  color: var(--octant-text-secondary);
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
@@ -4832,7 +4835,7 @@ octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
   inset-inline: var(--oct-space-2);
   overflow: hidden;
-  color: var(--oct-fg-faint);
+  color: var(--octant-text-secondary);
   content: attr(placeholder);
   pointer-events: none;
   text-overflow: ellipsis;
@@ -5334,8 +5337,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 }
 /* The frame at the foot of an open thread, in every mode: it takes the
    thread column, floats over the transcript's scroll edge, and keeps one
-   distance from the window's bottom. The top margin stays outside the scroll
-   frame so a partially visible reply cannot touch the input while scrolling. */
+   distance from the window's bottom. Its margin also separates it from
+   the last card when a request is waiting. */
 .composer.thread-composer {
   position: relative;
   z-index: 2;
@@ -5390,28 +5393,56 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-frame:not(.composer-frame--held) > :is(.composer-start, .composer-under) {
   padding-inline: var(--oct-composer-inset);
 }
-/* The composer's surface: a calm rounded rectangle at the large radius, one
-   row tall or grown (ThreadComposer sets data-shape from the prompt's height,
-   for the grown layout below, not for the corner). It lies flat with the
-   standard hairline, on a start screen as at a thread's foot: the cards that
-   ask are what floats. A full pill at one row read as a search field, and its
-   corner jumped from round to 16px the moment the prompt wrapped. */
+/* A neutral writing surface, independent of the denser approval cards.
+   Start opaque so engines without backdrop filters keep a readable field. */
 .thread-composer__surface {
   min-width: 0;
-  /* The frosted float fill with its blur on an opaque window; the stylesheet
-     below swaps it for the ink wash under window glass, where a blur is not
-     applied. */
-  background: var(--octant-float-glass);
-  backdrop-filter: var(--octant-float-blur);
-  -webkit-backdrop-filter: var(--octant-float-blur);
+  background: var(--oct-composer-tint);
   border: 0;
-  border-radius: var(--oct-radius-lg);
-  /* Elevated calmly off the sheet with a crisp rim and quiet grounding drop.
-     The cards that ask above it wear the exact same surface (maintainer
-     decisions, 2026-12-08 and 2026-12-11); components.css mirrors this rule. */
-  box-shadow: var(--octant-shadow-card-float);
-  outline: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-xl);
+  box-shadow: var(--oct-shadow-rest);
+  outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
+}
+.thread-composer__surface:where(:has(.composer-input:focus)) {
+  outline-color: color-mix(in srgb, var(--octant-text-strong) 17%, transparent);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .thread-composer__surface {
+      background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
+      backdrop-filter: blur(9px) saturate(140%);
+      -webkit-backdrop-filter: blur(9px) saturate(140%);
+    }
+
+    /* Only an unobstructed prompt can take text beneath it. Empty pending
+       request and reference slots stay mounted between the two. The 24px
+       gap and 64px of the field keep the fade inside even a short prompt. */
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      :is(.transcript-scroll, .chat-workspace__conversation:has(> .chat-transcript)):has(
+        ~ .thread-composer
+          > .composer-frame:first-child
+          > .composer-handoff-said
+          + .composer-notices:empty
+          + .thread-composer__surface
+      ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
+      --oct-composer-overlap: 88px;
+      --oct-composer-fade:
+        color-mix(in srgb, currentColor 18%, transparent) calc(100% - 64px), transparent;
+      margin-bottom: calc(-1 * var(--oct-composer-overlap));
+    }
+  }
+}
+html[data-octant-increased-contrast="true"] .thread-composer__surface {
+  outline-color: var(--octant-border-strong);
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .thread-composer__surface {
+    outline-color: CanvasText;
+    box-shadow: none;
+  }
 }
 /* Unified two-row layout: the prompt always owns the top row while controls
    live in the bottom `.composer-row`, so there is no single-row pill jump. */
@@ -7106,15 +7137,8 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   }
 }
 
-/* Input surfaces over the application ground on an opaque window keep the glass
-   material: a floor, a thick tint and a blur, so typed text never sits on a
-   photo. Under window glass they are ink washes with no blur (the composer 7%,
-   a person's message and a notice card 4%): the packaged window's material is
-   not re-blurred, so a blur there lays a second copy of the coat under the
-   surface and the wash is what reads as raised. Replies share the quiet
-   conversation ground; glass on each one would bring back the repeated card
-   silhouettes. Reduced transparency, increased contrast and engines without the
-   filter keep the ordinary opaque paints. */
+/* User bubbles over the application ground keep a dense frost in a
+   browser and an ink wash under window glass. Replies stay on the page. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -7127,30 +7151,6 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
       backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
       -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
     }
-    /* Over a ground the composer stays softly translucent so the thread
-       background shines gently through the field (maintainer request, 2026-12-07). */
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--app-backdrop:not(.shell--material-translucent)
-      :is(.thread-composer__surface, .composer:not(.composer--carded)) {
-      background-color: color-mix(in srgb, var(--octant-card) 68%, transparent);
-      background-image: none;
-      backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(140%);
-      -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(140%);
-    }
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--app-backdrop:not(.shell--material-translucent)
-      .composer:not(.composer--carded) {
-      border-color: var(--oct-hairline);
-      box-shadow: none;
-    }
-    /* Under window glass: translucent ink wash, no blur. */
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--material-translucent
-      :is(.thread-composer__surface, .composer:not(.composer--carded)) {
-      background: color-mix(in srgb, var(--octant-card) 68%, transparent);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .shell--material-translucent
       .turn-user
@@ -7162,12 +7162,7 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   }
 }
 
-/* In the desktop app the composer over an application ground stays gently
-   translucent (72%, no backdrop-filter) so the background shines cleanly
-   through the field while typed text keeps full readability (maintainer
-   request, 2026-12-07). User message bubbles stay slightly denser (84%) for
-   high-contrast readability over any ground. Reduced transparency and
-   increased contrast stay opaque. */
+/* On desktop, user bubbles remain dense over any ground. */
 @media (prefers-reduced-transparency: no-preference) {
   html[data-octant-desktop-window="true"]:not(
       [data-octant-reduced-transparency="true"],
@@ -7177,17 +7172,6 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
     .turn-user
     .bubble {
     background: color-mix(in srgb, var(--octant-card) 84%, transparent);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  html[data-octant-desktop-window="true"]:not(
-      [data-octant-reduced-transparency="true"],
-      [data-octant-increased-contrast="true"]
-    )
-    .shell--app-backdrop:not(.shell--material-translucent)
-    :is(.thread-composer__surface, .composer:not(.composer--carded)) {
-    background: color-mix(in srgb, var(--octant-card) 72%, transparent);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
