@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
+  copyMobileClaudeArtifactToCanvas,
+  createMobileCanvas,
   listMobileArtifactLibrary,
   listMobileThreadCanvases,
   type MobileInboxMode,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CanvasThreadReferenceCard } from "@octant/contracts";
+import {
+  decodeCanvasCreateRequestId,
+  decodeCanvasOriginThreadId,
+  decodeProjectId,
+  LOCAL_HOST_ID,
+  type CanvasThreadReferenceCard,
+  type CanvasWorkspaceScope,
+} from "@octant/contracts";
 import {
   decodeArtifactLibraryQuery,
+  type ArtifactLibraryClaudeEntry,
   type ArtifactLibraryEntry,
   type ArtifactLibraryTag,
 } from "@octant/contracts/artifact-library";
@@ -18,19 +28,23 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { Text } from "../ui/Text";
+import { Text, TextInput } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
 import { CanvasDetailView } from "./CanvasDetailView";
 
 export interface CanvasLibrarySheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
+  /** Paired computer origin for interactive design previews inside CanvasDetailView. */
+  readonly origin?: string | undefined;
   /** Optional thread scope; when present, opens on "This thread" beside "All artifacts". */
   readonly threadScope?:
     | {
         readonly mode: MobileInboxMode;
         readonly threadId: string;
         readonly projectId: string | null | undefined;
+        readonly workspace?: CanvasWorkspaceScope | undefined;
       }
     | undefined;
   readonly actsAsHostPerson: boolean;
@@ -60,9 +74,97 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
   const [error, setError] = useState<string>();
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
   const [libraryEntries, setLibraryEntries] = useState<ReadonlyArray<ArtifactLibraryEntry>>([]);
+  const [claudeEntries, setClaudeEntries] = useState<ReadonlyArray<ArtifactLibraryClaudeEntry>>([]);
   const [libraryTags, setLibraryTags] = useState<ReadonlyArray<ArtifactLibraryTag>>([]);
   const [activeTag, setActiveTag] = useState<string>();
   const [selected, setSelected] = useState<SelectedCanvas>();
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [createTitle, setCreateTitle] = useState("");
+  const [createPrompt, setCreatePrompt] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createNotice, setCreateNotice] = useState<string>();
+  const [copyingClaudeId, setCopyingClaudeId] = useState<string>();
+  const canMutate = actsAsHostPerson && !watchingOnly && !stale;
+  const creatableWorkspace: CanvasWorkspaceScope | undefined =
+    threadScope === undefined
+      ? undefined
+      : (threadScope.workspace ??
+        (threadScope.mode === "chat"
+          ? {
+              kind: "chat-virtual",
+              projectId:
+                threadScope.projectId === null || threadScope.projectId === undefined
+                  ? null
+                  : decodeProjectId(threadScope.projectId),
+            }
+          : undefined));
+
+  const handleCreateCanvas = async () => {
+    if (threadScope === undefined || creatableWorkspace === undefined || createBusy) return;
+    const title = createTitle.trim() || "Untitled canvas";
+    const prompt = createPrompt.trim();
+    setCreateBusy(true);
+    setCreateNotice(undefined);
+    try {
+      const result = await createMobileCanvas(transport, {
+        schemaVersion: 1,
+        kind: "canvas-create",
+        requestId: decodeCanvasCreateRequestId(globalThis.crypto.randomUUID()),
+        intent: prompt.length > 0 ? "prompt" : "blank",
+        hostId: LOCAL_HOST_ID,
+        mode: threadScope.mode,
+        workspace: creatableWorkspace,
+        originThreadId: decodeCanvasOriginThreadId(threadScope.threadId),
+        title,
+        ...(prompt.length > 0 ? { prompt } : {}),
+        sourceManifest: [],
+        requestedAuthority: {
+          filesystem: false,
+          shell: false,
+          git: false,
+          network: false,
+          tools: true,
+          subagents: false,
+          executionPolicy: "plan",
+          permissionPersistence: "current-session",
+        },
+      });
+      if (result.kind === "accepted") {
+        setCreatingOpen(false);
+        setCreateTitle("");
+        setCreatePrompt("");
+        setSelected({ canvasId: String(result.receipt.canvasId), title });
+      } else {
+        setCreateNotice(result.message);
+      }
+    } catch {
+      setCreateNotice("Could not create Canvas on this computer.");
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
+  const handleCopyClaude = async (entry: ArtifactLibraryClaudeEntry) => {
+    setCopyingClaudeId(entry.toolCallId);
+    setCreateNotice(undefined);
+    try {
+      const result = await copyMobileClaudeArtifactToCanvas(transport, {
+        mode: entry.mode,
+        threadId: entry.threadId,
+        toolCallId: entry.toolCallId,
+        title: entry.title,
+      });
+      if (result.kind === "imported") {
+        setSelected({ canvasId: String(result.receipt.canvasId), title: entry.title });
+      } else {
+        setCreateNotice(result.message);
+      }
+    } catch {
+      setCreateNotice("Could not copy Claude artifact into a Canvas.");
+    } finally {
+      setCopyingClaudeId(undefined);
+    }
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -91,6 +193,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           );
           if (!active) return;
           setLibraryEntries(listing.entries);
+          setClaudeEntries(listing.claude ?? []);
           setLibraryTags(listing.tags ?? []);
         }
       } catch {
@@ -124,6 +227,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           initialTags={selected.tags}
           initialTitle={selected.title}
           onBack={() => setSelected(undefined)}
+          origin={props.origin}
           onTagsChanged={(id, nextTags) => {
             setSelected((current) =>
               current !== undefined && current.canvasId === id
@@ -159,6 +263,83 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
             </View>
           )}
           <ScrollView contentContainerStyle={styles.body}>
+            {canMutate && creatableWorkspace !== undefined ? (
+              <View style={styles.createArea}>
+                {creatingOpen ? (
+                  <View
+                    style={[
+                      styles.createCard,
+                      { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+                    ]}
+                    testID="mobile-canvas-create-form"
+                  >
+                    <TextInput
+                      accessibilityLabel="Canvas title"
+                      editable={!createBusy}
+                      onChangeText={setCreateTitle}
+                      placeholder="Canvas title"
+                      placeholderTextColor={colors.textTertiary}
+                      style={[
+                        styles.input,
+                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      ]}
+                      testID="mobile-canvas-create-title"
+                      value={createTitle}
+                    />
+                    <TextInput
+                      accessibilityLabel="Optional prompt"
+                      editable={!createBusy}
+                      multiline
+                      onChangeText={setCreatePrompt}
+                      placeholder="Optional prompt (leave empty for blank Canvas)"
+                      placeholderTextColor={colors.textTertiary}
+                      style={[
+                        styles.input,
+                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      ]}
+                      testID="mobile-canvas-create-prompt"
+                      value={createPrompt}
+                    />
+                    <View style={styles.createActions}>
+                      <ToolButton
+                        disabled={createBusy}
+                        label={createBusy ? "Creating…" : "Create Canvas"}
+                        onPress={() => void handleCreateCanvas()}
+                        primary
+                        testID="mobile-canvas-create-submit"
+                      />
+                      <ToolButton
+                        disabled={createBusy}
+                        label="Cancel"
+                        onPress={() => setCreatingOpen(false)}
+                        testID="mobile-canvas-create-cancel"
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.createActions}>
+                    <ToolButton
+                      label="New Canvas"
+                      onPress={() => {
+                        setCreateNotice(undefined);
+                        setCreatingOpen(true);
+                      }}
+                      testID="mobile-canvas-create-open"
+                    />
+                  </View>
+                )}
+              </View>
+            ) : null}
+            {createNotice === undefined ? null : (
+              <View style={styles.createArea}>
+                <Text
+                  style={[styles.notice, { color: colors.textSecondary }]}
+                  testID="mobile-canvas-create-notice"
+                >
+                  {createNotice}
+                </Text>
+              </View>
+            )}
             {tab === "library" && libraryTags.length > 0 ? (
               <View style={styles.tagFilterRow}>
                 <Pressable
@@ -285,6 +466,31 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                 )}
               </ListSection>
             )}
+            {tab === "library" && claudeEntries.length > 0 ? (
+              <ListSection title="Claude pages">
+                {claudeEntries.map((entry, index) => (
+                  <ListRow
+                    accessory="none"
+                    detail={
+                      copyingClaudeId === entry.toolCallId
+                        ? "Copying to Canvas…"
+                        : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
+                    }
+                    icon="copy-outline"
+                    key={`${entry.threadId}:${entry.toolCallId}`}
+                    label={formatScreenshotSafeLabel(entry.title)}
+                    last={index === claudeEntries.length - 1}
+                    onPress={
+                      canMutate && copyingClaudeId === undefined
+                        ? () => void handleCopyClaude(entry)
+                        : undefined
+                    }
+                    testID={`mobile-canvas-claude-${entry.toolCallId}`}
+                    {...(canMutate ? { value: "Copy to Canvas" } : {})}
+                  />
+                ))}
+              </ListSection>
+            ) : null}
           </ScrollView>
         </View>
       )}
@@ -311,4 +517,30 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   tagChipLabel: { fontSize: typography.caption.fontSize, fontWeight: "500" },
+  createArea: {
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+  },
+  createCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: space.md,
+    gap: space.sm,
+  },
+  createActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: space.sm,
+  },
+  input: {
+    minHeight: 38,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    fontSize: typography.body.fontSize,
+  },
+  notice: {
+    fontSize: typography.caption.fontSize,
+  },
 });

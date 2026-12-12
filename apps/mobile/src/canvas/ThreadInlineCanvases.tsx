@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import {
+  listMobileThreadCanvases,
+  loadMobileCanvas,
+  loadMobileCanvasChoiceAnswers,
+  type MobileInboxMode,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import type {
+  CanvasChoiceAnswer,
+  CanvasChoiceBlock,
+  CanvasDesignBlock,
+  CanvasVersion,
+} from "@octant/contracts";
+import { isCompactInlineChoice } from "@octant/domain";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { Icon } from "../ui/Icon";
+import { Text } from "../ui/Text";
+import { InlineCanvasBlock } from "./InlineCanvasBlock";
+import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
+
+interface LoadedInlineCanvas {
+  readonly canvasId: string;
+  readonly title: string;
+  readonly version: CanvasVersion;
+  readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
+  readonly sequence: number;
+}
+
+/**
+ * Loads Canvases whose `presentation === "inline"` for the open thread and
+ * draws inline HTML visuals (`design` blocks) chromelessly and compact
+ * choice blocks as quick-reply rows inside the thread view.
+ */
+export function ThreadInlineCanvases(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly origin: string | undefined;
+  readonly mode: MobileInboxMode;
+  readonly threadId: string;
+  readonly projectId: string | null | undefined;
+  readonly canMutate: boolean;
+  readonly onOpenCanvases: () => void;
+}) {
+  const { colors } = useTheme();
+  const [items, setItems] = useState<ReadonlyArray<LoadedInlineCanvas>>([]);
+  const { transport, mode, threadId, projectId } = props;
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const listed = await listMobileThreadCanvases(transport, { mode, threadId, projectId });
+        if (!active) return;
+        const inlineCards = listed.cards.filter((card) => card.presentation === "inline");
+        if (inlineCards.length === 0) {
+          setItems([]);
+          return;
+        }
+        const loaded: LoadedInlineCanvas[] = [];
+        for (const card of inlineCards.slice(0, 6)) {
+          const outcome = await loadMobileCanvas(transport, String(card.canvasId));
+          if (!active || outcome.kind !== "ready") continue;
+          const hasChoice = outcome.version.definition.blocks.some((b) => b.kind === "choice");
+          let answers: ReadonlyArray<CanvasChoiceAnswer> = [];
+          let sequence = 0;
+          if (hasChoice) {
+            const ans = await loadMobileCanvasChoiceAnswers(transport, String(card.canvasId)).catch(
+              () => undefined,
+            );
+            if (ans?.kind === "ready") {
+              answers = ans.answers;
+              sequence = ans.sequence;
+            }
+          }
+          loaded.push({
+            canvasId: String(card.canvasId),
+            title: card.title,
+            version: outcome.version,
+            answers,
+            sequence,
+          });
+        }
+        if (active) setItems(loaded);
+      } catch {
+        // Inline canvases stay quiet when unreachable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [mode, projectId, threadId, transport]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <View style={styles.stack} testID="mobile-thread-inline-canvases">
+      {items.map((item) => {
+        const designBlocks = item.version.definition.blocks.filter(
+          (b): b is CanvasDesignBlock => b.kind === "design",
+        );
+        const compactChoices = item.version.definition.blocks.filter(
+          (b): b is CanvasChoiceBlock => b.kind === "choice" && isCompactInlineChoice(b),
+        );
+        return (
+          <View key={item.canvasId} style={styles.item}>
+            {designBlocks.map((block) => (
+              <InlineCanvasBlock
+                autoLoad
+                block={block}
+                canvasId={item.canvasId}
+                chromeless
+                key={String(block.blockId)}
+                origin={props.origin}
+                transport={transport}
+                versionId={String(item.version.versionId)}
+              />
+            ))}
+            {compactChoices.map((block) => (
+              <InlineChoiceQuickReply
+                block={block}
+                canMutate={props.canMutate}
+                canvasId={item.canvasId}
+                existingAnswers={item.answers.filter(
+                  (entry) => String(entry.blockId) === String(block.blockId),
+                )}
+                expectedSequence={item.sequence}
+                inline
+                key={String(block.blockId)}
+                onAnswersSaved={(savedAnswers, nextSequence) =>
+                  setItems((current) =>
+                    current.map((candidate) =>
+                      candidate.canvasId !== item.canvasId
+                        ? candidate
+                        : { ...candidate, answers: savedAnswers, sequence: nextSequence },
+                    ),
+                  )
+                }
+                transport={transport}
+              />
+            ))}
+            {designBlocks.length === 0 && compactChoices.length === 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={props.onOpenCanvases}
+                style={[
+                  styles.openChip,
+                  { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+                ]}
+              >
+                <Icon color={colors.textSecondary} name="layers-outline" size={14} />
+                <Text numberOfLines={1} style={[styles.openLabel, { color: colors.textPrimary }]}>
+                  {formatScreenshotSafeLabel(item.title)}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: {
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  item: {
+    gap: space.xs,
+  },
+  openChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    alignSelf: "flex-start",
+  },
+  openLabel: {
+    fontSize: typography.caption.fontSize,
+    fontWeight: "500",
+  },
+});

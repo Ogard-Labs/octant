@@ -169,6 +169,55 @@ export async function fetchMobileProjectSummary(
 }
 
 /**
+ * Drops a Project's retained image or video generation choice ("Ask again"),
+ * returning the updated Project or a typed refusal.
+ */
+export async function clearMobileProjectGenerationChoice(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly expectedVersion: number;
+    readonly media: "image" | "video";
+  },
+): Promise<
+  | { readonly status: "cleared"; readonly project: Project }
+  | { readonly status: "refused"; readonly message: string }
+> {
+  const command = decodeProjectCommand({
+    kind: "change-project-image-generation-choice",
+    projectId: decodeProjectId(input.projectId),
+    expectedVersion: input.expectedVersion,
+    ...(input.media === "video" ? { media: "video" as const } : {}),
+  });
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/projects/commands",
+    body: JSON.stringify(command),
+    contentType: "application/json",
+  });
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const failure = projectFailureParts(body);
+    return {
+      status: "refused",
+      message:
+        failure.message ??
+        (response.status === 401 || response.status === 403
+          ? "Only a device you paired with full access can change this setting."
+          : "Could not clear the saved generation choice."),
+    };
+  }
+  const decoded = decodeHostAnswer(ProjectCommandResult)(body);
+  if (decoded.kind !== "project-image-generation-choice-changed") {
+    return {
+      status: "refused",
+      message: "The host did not confirm clearing the saved generation choice.",
+    };
+  }
+  return { status: "cleared", project: decoded.project };
+}
+
+/**
  * Ask the host to make a scratch folder and a Work Project bound to it for one
  * thread started with No project. The host checks platform, symlink/owner rules,
  * Strict mode, and that this device acts as the host's own person.

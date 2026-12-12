@@ -13,9 +13,15 @@ import {
   type MobileCodeConversation,
   type MobileModelOption,
   type MobileProviderDirectoryEntry,
+  type MobileRemoteTransport,
   type MobileTurnTargets,
 } from "@octant/client-runtime";
-import type { ChatAttachment, ReplyDetailLevel, WorkTurnState } from "@octant/contracts";
+import type {
+  ChatAttachment,
+  ChatAttempt,
+  ReplyDetailLevel,
+  WorkTurnState,
+} from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
 import { radii, useTheme } from "../../../design-system";
@@ -31,7 +37,9 @@ import {
 } from "../../ui/transcriptHandoffPresentation";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import {
+  chatAttemptActivity,
   codeTurnActivity,
+  isLiveChatAttempt,
   isLiveWorkTurn,
   workTurnActivity,
   type TurnActivity,
@@ -75,6 +83,8 @@ export interface ThreadTranscriptProps {
   readonly attachments?: SentAttachmentSource | undefined;
   /** The computer and thread a call's connector app is asked from; absent, no app is drawn. */
   readonly connectorApps?: Pick<ConnectorAppTurn, "transport" | "origin" | "threadId"> | undefined;
+  /** Transport for lazy kept tool-call records on Full host-person sessions; absent otherwise. */
+  readonly toolRecordsTransport?: MobileRemoteTransport | undefined;
 }
 
 export interface TranscriptRow {
@@ -227,6 +237,7 @@ export function useThreadTranscriptRows(
   const appTransport = props.connectorApps?.transport;
   const appOrigin = props.connectorApps?.origin;
   const appThreadId = props.connectorApps?.threadId;
+  const toolRecordsTransport = props.toolRecordsTransport;
   const attachmentsTransport = props.attachments?.transport;
   const attachmentsMode = props.attachments?.mode;
   const attachmentsThreadId = props.attachments?.threadId;
@@ -423,6 +434,16 @@ export function useThreadTranscriptRows(
               live={isLiveWorkTurn(turn)}
               replyDetail={replyDetail}
               testID={`mobile-work-activity-${String(turn.turnId)}`}
+              toolRecords={
+                toolRecordsTransport === undefined
+                  ? undefined
+                  : {
+                      transport: toolRecordsTransport,
+                      mode: "work",
+                      threadId: String(turn.threadId),
+                      turnId: String(turn.requestId),
+                    }
+              }
             />
             {turn.response !== undefined && turn.response.length > 0 ? (
               <MessageBubble
@@ -632,6 +653,14 @@ export function useThreadTranscriptRows(
           break;
         }
       }
+      const attemptByResponseContentId = new Map<string, ChatAttempt>();
+      for (const turn of view.turns) {
+        const latestAttempt = turn.attempts.at(-1);
+        const firstResponse = latestAttempt?.responseRefs[0];
+        if (latestAttempt !== undefined && firstResponse !== undefined) {
+          attemptByResponseContentId.set(String(firstResponse.contentId), latestAttempt);
+        }
+      }
       const fallbackByContentId = new Map<string, string>();
       if (view.routeDecisions !== undefined && view.routeDecisions.length > 0) {
         const decisionByTurnId = new Map(
@@ -653,6 +682,12 @@ export function useThreadTranscriptRows(
       }
       messages.forEach(({ content, targets }, index) => {
         const fallbackNote = fallbackByContentId.get(String(content.contentId));
+        const responseAttempt = attemptByResponseContentId.get(String(content.contentId));
+        const responseAttemptHasActivity =
+          responseAttempt !== undefined &&
+          ((responseAttempt.toolSteps?.length ?? 0) > 0 ||
+            (responseAttempt.tasks?.length ?? 0) > 0 ||
+            responseAttempt.reasoningMs !== undefined);
         const isLastAssistant = index === lastAssistantIndex;
         const retryable = retryableAttempt;
         const showRetry =
@@ -691,6 +726,29 @@ export function useThreadTranscriptRows(
                 </Text>
               ),
             )}
+            {responseAttemptHasActivity && responseAttempt !== undefined ? (
+              <TurnActivityView
+                activity={chatAttemptActivity(responseAttempt)}
+                connectorApps={appsFor(
+                  "chat",
+                  String(responseAttempt.threadId),
+                  String(responseAttempt.id),
+                )}
+                live={isLiveChatAttempt(responseAttempt)}
+                replyDetail={replyDetail}
+                testID={`mobile-chat-activity-${String(responseAttempt.id)}`}
+                toolRecords={
+                  toolRecordsTransport === undefined
+                    ? undefined
+                    : {
+                        transport: toolRecordsTransport,
+                        mode: "chat",
+                        threadId: String(responseAttempt.threadId),
+                        turnId: String(responseAttempt.id),
+                      }
+                }
+              />
+            ) : null}
             <MessageBubble
               at={sentAt.get(String(content.contentId))}
               replyDetail={replyDetail}
@@ -809,6 +867,7 @@ export function useThreadTranscriptRows(
     retryableAttempt,
     sentAt,
     styles,
+    toolRecordsTransport,
     turnActionsFor,
     view,
     workHandoffs,

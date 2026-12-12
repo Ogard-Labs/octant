@@ -1023,3 +1023,33 @@ export async function pullMobileCodeBranch(input: {
     };
   }
 }
+
+/** Revokes an active Terminal Browser grant on a Code thread terminal without stopping the shell. */
+export async function revokeMobileTerminalBrowserGrant(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: Pick<CodeThread, "id" | "checkoutId">;
+  readonly terminalId: string;
+}): Promise<
+  | { readonly status: "revoked"; readonly result: CodeOperationResult }
+  | { readonly status: "refused"; readonly message: string }
+> {
+  const command = decodeCodeOperationCommand({
+    kind: "revoke-terminal-browser-grant",
+    operationId: globalThis.crypto.randomUUID(),
+    threadId: input.thread.id,
+    checkoutId: input.thread.checkoutId,
+    terminalId: input.terminalId,
+  });
+  try {
+    const result = await executeMobileCodeOperation(input.transport, command);
+    return { status: "revoked", result };
+  } catch (cause) {
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "Could not revoke Browser access for that terminal.",
+    };
+  }
+}

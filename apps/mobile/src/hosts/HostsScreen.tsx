@@ -500,10 +500,21 @@ export function HostsScreen(props: {
                         <DeviceRevokePanel
                           authenticator={authenticator}
                           bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                          transport={transportForHost(host.hostId)}
                           onRevoked={() => {
                             removeHost(host.hostId);
                           }}
+                          onRotated={async (result) => {
+                            await registry.upsert({
+                              ...host,
+                              ...(result.keyId === undefined ? {} : { keyId: result.keyId }),
+                              credentialGeneration: result.credentialGeneration,
+                            });
+                            await refreshHosts();
+                          }}
+                          onSignedOut={async () => {
+                            await refreshHosts();
+                          }}
+                          transport={transportForHost(host.hostId)}
                         />
                       </>
                     ) : null}

@@ -125,6 +125,7 @@ export * from "./mobileExternalContentClient";
 export * from "./mobileNativeSessionsClient";
 export * from "./mobileServerProjectsClient";
 export * from "./mobileThreadWaitsClient";
+export * from "./mobileToolCallRecordsClient";
 export * from "./mobileThreadSurfaceClient";
 export * from "./mobileChatAttempt";
 export * from "./chatNdjsonStream";

@@ -1,18 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   createMobilePairedBrowserControlClient,
   handBackMobileBrowserSurface,
+  inspectMobileBrowserPage,
+  loadMobileBrowserCaptures,
+  loadMobileBrowserDownloads,
   loadMobileBrowserSurface,
   MobileInboxFailure,
+  readMobileBrowserCaptureMedia,
+  sendMobileBrowserRecordingAction,
   takeOverMobileBrowserSurface,
   tapMobileBrowserSurface,
+  type MobileBrowserDownloadEntry,
   type MobileBrowserSurfaceView,
   type MobileInboxMode,
   type MobileRemoteTransport,
   type RemoteThreadSurfaceReach,
 } from "@octant/client-runtime";
+import type { BrowserCapture } from "@octant/contracts";
 import {
   type PairedBrowserEndReason,
   MAX_PAIRED_BROWSER_TEXT_LENGTH,
@@ -24,6 +39,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
 import { BrowserSavedLoginSheet } from "./BrowserSavedLoginSheet";
+import { BrowserRecordingPlayer } from "./BrowserRecordingPlayer";
 
 export interface BrowserSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -86,6 +102,15 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const [appHidden, setAppHidden] = useState(() => AppState.currentState !== "active");
   const [typedText, setTypedText] = useState("");
   const [savedLoginOpen, setSavedLoginOpen] = useState(false);
+  const [captures, setCaptures] = useState<ReadonlyArray<BrowserCapture>>([]);
+  const [downloads, setDownloads] = useState<ReadonlyArray<MobileBrowserDownloadEntry>>([]);
+  const [activeMedia, setActiveMedia] = useState<{
+    readonly captureId: string;
+    readonly mediaType: string;
+    readonly dataUrl: string;
+    readonly label: string;
+  }>();
+  const [mediaLoadingId, setMediaLoadingId] = useState<string>();
   const sequence = useRef(0);
   const pairedControl = useMemo(
     () => createMobilePairedBrowserControlClient(props.transport),
@@ -119,6 +144,15 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           mode: props.mode,
         }),
       );
+      if (props.compact === undefined) {
+        void Promise.all([
+          loadMobileBrowserCaptures(props.transport, props.threadId),
+          loadMobileBrowserDownloads(props.transport, props.threadId),
+        ]).then(([nextCaptures, nextDownloads]) => {
+          setCaptures(nextCaptures);
+          setDownloads(nextDownloads);
+        });
+      }
     } catch (cause) {
       setView(undefined);
       setMessage(
@@ -127,7 +161,81 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [props.mode, props.threadId, props.transport]);
+  }, [props.compact, props.mode, props.threadId, props.transport]);
+
+  const toggleRecording = async () => {
+    const handle = view?.action;
+    if (handle === undefined || busy) return;
+    const isRecording = view?.recording !== undefined && view.recording.ended === undefined;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const next = await sendMobileBrowserRecordingAction({
+        transport: props.transport,
+        handle,
+        kind: isRecording ? "record-stop" : "record-start",
+      });
+      setView(next);
+      if (isRecording) {
+        const nextCaptures = await loadMobileBrowserCaptures(props.transport, props.threadId);
+        setCaptures(nextCaptures);
+      }
+    } catch (cause) {
+      setMessage(
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "Could not change Browser recording state.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchPage = async (contextId: string) => {
+    if (busy) return;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const next = await inspectMobileBrowserPage({
+        transport: props.transport,
+        threadId: props.threadId,
+        contextId,
+        ...(view?.action?.authority === undefined ? {} : { authority: view.action.authority }),
+      });
+      setView(next);
+    } catch (cause) {
+      setMessage(
+        cause instanceof MobileInboxFailure ? cause.message : "Could not switch Browser page.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openCapture = async (capture: BrowserCapture) => {
+    const id = String(capture.captureId);
+    if (activeMedia?.captureId === id) {
+      setActiveMedia(undefined);
+      return;
+    }
+    setMediaLoadingId(id);
+    try {
+      const loaded = await readMobileBrowserCaptureMedia(props.transport, {
+        threadId: props.threadId,
+        captureId: id,
+      });
+      if (loaded !== undefined) {
+        setActiveMedia({
+          captureId: id,
+          mediaType: capture.mime,
+          dataUrl: loaded.dataUrl,
+          label: capture.title ?? capture.url ?? id,
+        });
+      }
+    } finally {
+      setMediaLoadingId(undefined);
+    }
+  };
 
   useEffect(() => {
     void refresh();
@@ -483,7 +591,65 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               )}
             </>
           )}
+          {view?.action !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void toggleRecording()}
+              testID="mobile-browser-surface-record"
+            >
+              <Text style={styles.actionButton}>
+                {view.recording !== undefined && view.recording.ended === undefined
+                  ? "Stop recording"
+                  : "Record"}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
+      ) : null}
+      {view?.recording !== undefined ? (
+        <Text style={styles.status} testID="mobile-browser-surface-recording-status">
+          {view.recording.ended === undefined
+            ? `Recording (${view.recording.by === "person" ? "you" : "agent"})…`
+            : `Recording ended (${view.recording.ended.reason})`}
+        </Text>
+      ) : null}
+      {view?.pages !== undefined && view.pages.length > 1 ? (
+        <ScrollView
+          contentContainerStyle={{ gap: mobileSpacing.xs }}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          testID="mobile-browser-surface-pages"
+        >
+          {view.pages.map((page, index) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: page.active }}
+              disabled={busy || page.active}
+              key={page.contextId}
+              onPress={() => void switchPage(page.contextId)}
+              style={{
+                paddingHorizontal: mobileSpacing.sm,
+                paddingVertical: mobileSpacing.xs,
+                borderRadius: radii.pill,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: page.active ? colors.accent : colors.hairlineStrong,
+                backgroundColor: page.active ? colors.selection : colors.control,
+              }}
+              testID={`mobile-browser-surface-page-${page.contextId}`}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  mobileTypography.caption,
+                  { color: page.active ? colors.accent : colors.textPrimary, maxWidth: 160 },
+                ]}
+              >
+                {page.title ?? page.url ?? `Page ${String(index + 1)}`}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       ) : null}
       {pairedLease === undefined || savedLoginMode === undefined ? null : (
         <BrowserSavedLoginSheet
@@ -648,6 +814,107 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         </Text>
       ) : null}
       {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
+      {captures.length > 0 ? (
+        <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-captures">
+          <Text
+            style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
+          >
+            Captures & recordings ({String(captures.length)})
+          </Text>
+          {captures.slice(0, 6).map((capture) => {
+            const id = String(capture.captureId);
+            const isVideo = capture.recording !== undefined;
+            const expanded = activeMedia?.captureId === id;
+            return (
+              <View key={id} style={{ gap: mobileSpacing.xs }}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void openCapture(capture)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingHorizontal: mobileSpacing.sm,
+                    paddingVertical: mobileSpacing.xs,
+                    borderRadius: radii.sm,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: colors.hairlineStrong,
+                    backgroundColor: colors.surface,
+                  }}
+                  testID={`mobile-browser-capture-${id}`}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[mobileTypography.caption, { color: colors.textPrimary, flex: 1 }]}
+                  >
+                    {isVideo ? "Recording · " : "Capture · "}
+                    {capture.title ?? capture.url ?? id}
+                  </Text>
+                  <Text style={[mobileTypography.caption, { color: colors.accent }]}>
+                    {mediaLoadingId === id
+                      ? "Loading…"
+                      : expanded
+                        ? "Hide"
+                        : isVideo
+                          ? "Play"
+                          : "View"}
+                  </Text>
+                </Pressable>
+                {expanded && activeMedia !== undefined ? (
+                  activeMedia.mediaType.startsWith("video/") ? (
+                    <BrowserRecordingPlayer
+                      dataUrl={activeMedia.dataUrl}
+                      label={activeMedia.label}
+                      testID={`mobile-browser-capture-video-${id}`}
+                    />
+                  ) : (
+                    <Image
+                      accessibilityIgnoresInvertColors
+                      resizeMode="contain"
+                      source={{ uri: activeMedia.dataUrl }}
+                      style={styles.image}
+                    />
+                  )
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {downloads.length > 0 ? (
+        <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-downloads">
+          <Text
+            style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
+          >
+            Downloads ({String(downloads.length)})
+          </Text>
+          {downloads.slice(0, 8).map((entry, index) => (
+            <View
+              key={`${entry.origin}-${String(index)}`}
+              style={{
+                paddingHorizontal: mobileSpacing.sm,
+                paddingVertical: mobileSpacing.xs,
+                borderRadius: radii.sm,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.hairline,
+                backgroundColor: colors.surface,
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={[mobileTypography.caption, { color: colors.textPrimary }]}
+              >
+                {entry.kind === "saved" ? entry.path : entry.name}
+              </Text>
+              <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+                {entry.kind === "saved"
+                  ? `${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`
+                  : `Blocked (${entry.reason})`}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>Refresh</Text>
       </Pressable>

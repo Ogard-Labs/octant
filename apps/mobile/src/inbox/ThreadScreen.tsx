@@ -15,12 +15,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../ui/Icon";
 import {
   chatAttemptStatusLabel,
+  clearMobileProjectGenerationChoice,
+  fetchMobileProjectSummary,
   listMobilePullRequests,
   loadMobileThreadTurnMetrics,
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
   readMobileThreadExternalContent,
+  revokeMobileTerminalBrowserGrant,
   setMobileThreadRest,
   setMobileThreadRestartContinuation,
   setMobileUsageResume,
@@ -36,6 +39,8 @@ import {
   createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
 } from "@octant/client-runtime";
+import { CanvasWorkspaceScope, type ProjectSummary } from "@octant/contracts";
+import { Option, Schema } from "effect";
 import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
 import {
@@ -106,6 +111,7 @@ import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
 import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
+import { ThreadInlineCanvases } from "../canvas/ThreadInlineCanvases";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
@@ -318,6 +324,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [setPanesOpen],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsProjectSummary, setDetailsProjectSummary] = useState<ProjectSummary | undefined>();
+  const [generationChoiceBusy, setGenerationChoiceBusy] = useState<"image" | "video" | undefined>();
   // The composer's chip names the mode the next turn runs under and opens
   // only that: it opened the whole of Thread details, where the modes stood
   // under the panes and above the routines.
@@ -492,7 +500,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setOpenTool(undefined);
     setCanvasesOpen(false);
     setPromoteOpen(false);
+    setDetailsProjectSummary(undefined);
+    setGenerationChoiceBusy(undefined);
   }, [identity]);
+
+  useEffect(() => {
+    if (
+      !detailsOpen ||
+      offlineDemo ||
+      transport === undefined ||
+      routinesProjectId === undefined ||
+      !standing.actsAsHostPerson ||
+      watchingOnly
+    ) {
+      return;
+    }
+    let active = true;
+    void fetchMobileProjectSummary(transport, routinesProjectId)
+      .then((summary) => {
+        if (active) setDetailsProjectSummary(summary);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [
+    detailsOpen,
+    offlineDemo,
+    routinesProjectId,
+    standing.actsAsHostPerson,
+    transport,
+    watchingOnly,
+  ]);
 
   useEffect(() => {
     void refresh();
@@ -1212,6 +1251,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     threadId === undefined
       ? {}
       : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
+    ...(offlineDemo || transport === undefined || !standing.actsAsHostPerson || watchingOnly
+      ? {}
+      : { toolRecordsTransport: transport }),
     allowProductMutations: staleGate.allowProductMutations,
     chat,
     codeConversation: code.conversation,
@@ -1927,6 +1969,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     </>
                   ) : null}
+                  {offlineDemo || transport === undefined ? null : (
+                    <ThreadInlineCanvases
+                      canMutate={
+                        standing.actsAsHostPerson &&
+                        !watchingOnly &&
+                        staleGate.allowProductMutations
+                      }
+                      mode={selected.mode}
+                      onOpenCanvases={() => setCanvasesOpen(true)}
+                      origin={selectedOrigin}
+                      projectId={
+                        selected.mode === "chat"
+                          ? chat.view?.thread.projectId === undefined
+                            ? null
+                            : String(chat.view.thread.projectId)
+                          : (routinesProjectId ?? null)
+                      }
+                      threadId={selected.threadId}
+                      transport={transport}
+                    />
+                  )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
                   <WaitingAsks>
@@ -2777,6 +2840,107 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </ListSection>
             )}
+            {!offlineDemo &&
+            transport !== undefined &&
+            standing.actsAsHostPerson &&
+            !watchingOnly &&
+            staleGate.allowProductMutations &&
+            detailsProjectSummary !== undefined &&
+            (detailsProjectSummary.imageGenerationChoice !== undefined ||
+              detailsProjectSummary.videoGenerationChoice !== undefined) ? (
+              <ListSection title="Media generation">
+                {detailsProjectSummary.imageGenerationChoice !== undefined ? (
+                  <ListRow
+                    accessory="none"
+                    detail={
+                      generationChoiceBusy === "image"
+                        ? "Clearing…"
+                        : `Ask again (${String(detailsProjectSummary.imageGenerationChoice.modelId)})`
+                    }
+                    icon="image-outline"
+                    label="Image generation"
+                    last={detailsProjectSummary.videoGenerationChoice === undefined}
+                    onPress={
+                      generationChoiceBusy !== undefined
+                        ? undefined
+                        : () => {
+                            setGenerationChoiceBusy("image");
+                            void clearMobileProjectGenerationChoice(transport, {
+                              projectId: String(detailsProjectSummary.id),
+                              expectedVersion: detailsProjectSummary.version,
+                              media: "image",
+                            })
+                              .then((outcome) => {
+                                if (outcome.status === "cleared") {
+                                  setDetailsProjectSummary((current) =>
+                                    current === undefined
+                                      ? undefined
+                                      : {
+                                          ...current,
+                                          version: outcome.project.version,
+                                          imageGenerationChoice: undefined,
+                                        },
+                                  );
+                                } else {
+                                  setError(outcome.message);
+                                }
+                              })
+                              .catch(() =>
+                                setError("Could not clear the saved image generation choice."),
+                              )
+                              .finally(() => setGenerationChoiceBusy(undefined));
+                          }
+                    }
+                    testID="mobile-thread-details-image-ask-again"
+                  />
+                ) : null}
+                {detailsProjectSummary.videoGenerationChoice !== undefined ? (
+                  <ListRow
+                    accessory="none"
+                    detail={
+                      generationChoiceBusy === "video"
+                        ? "Clearing…"
+                        : `Ask again (${String(detailsProjectSummary.videoGenerationChoice.modelId)})`
+                    }
+                    icon="play-outline"
+                    label="Video generation"
+                    last
+                    onPress={
+                      generationChoiceBusy !== undefined
+                        ? undefined
+                        : () => {
+                            setGenerationChoiceBusy("video");
+                            void clearMobileProjectGenerationChoice(transport, {
+                              projectId: String(detailsProjectSummary.id),
+                              expectedVersion: detailsProjectSummary.version,
+                              media: "video",
+                            })
+                              .then((outcome) => {
+                                if (outcome.status === "cleared") {
+                                  setDetailsProjectSummary((current) =>
+                                    current === undefined
+                                      ? undefined
+                                      : {
+                                          ...current,
+                                          version: outcome.project.version,
+                                          videoGenerationChoice: undefined,
+                                        },
+                                  );
+                                } else {
+                                  setError(outcome.message);
+                                }
+                              })
+                              .catch(() =>
+                                setError("Could not clear the saved video generation choice."),
+                              )
+                              .finally(() => setGenerationChoiceBusy(undefined));
+                          }
+                    }
+                    testID="mobile-thread-details-video-ask-again"
+                  />
+                ) : null}
+              </ListSection>
+            ) : null}
             {threadHint === undefined ? null : (
               <Text style={styles.connectionStatus}>{threadHint}</Text>
             )}
@@ -2877,6 +3041,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <CanvasLibrarySheet
             actsAsHostPerson={standing.actsAsHostPerson}
             onClose={() => setCanvasesOpen(false)}
+            origin={selectedOrigin}
             stale={!staleGate.allowProductMutations}
             threadScope={{
               mode: selected.mode,
@@ -2887,6 +3052,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     ? null
                     : String(chat.view.thread.projectId)
                   : (routinesProjectId ?? null),
+              workspace:
+                selected.mode === "code" && code.thread !== undefined
+                  ? {
+                      kind: "code-worktree",
+                      projectId: code.thread.projectId,
+                      repositoryId: code.thread.repositoryId,
+                      bindingRevisionId: code.thread.bindingRevisionId,
+                      checkoutId: code.thread.checkoutId,
+                      verified: true,
+                    }
+                  : selected.mode === "work" && work.thread !== undefined
+                    ? Option.getOrUndefined(
+                        Schema.decodeUnknownOption(CanvasWorkspaceScope)({
+                          kind: "work-root",
+                          projectId: work.thread.projectId,
+                          rootId: work.thread.id,
+                        }),
+                      )
+                    : undefined,
             }}
             transport={transport}
             visible={canvasesOpen}
@@ -2929,6 +3113,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
             />
             <ProjectTerminalSheet
               onClose={() => setOpenTool(undefined)}
+              onOpenFile={citedFilesReady ? (path) => void citedFiles.open(path) : undefined}
+              onRevokeBrowserGrant={
+                selected.mode === "code" &&
+                code.thread !== undefined &&
+                standing.actsAsHostPerson &&
+                !watchingOnly &&
+                staleGate.allowProductMutations
+                  ? async (terminalId) => {
+                      const activeThread = code.thread;
+                      if (activeThread === undefined) return "Thread is not ready yet.";
+                      const result = await revokeMobileTerminalBrowserGrant({
+                        transport,
+                        thread: activeThread,
+                        terminalId,
+                      });
+                      return result.status === "revoked"
+                        ? "Revoked Browser access for this terminal."
+                        : result.message;
+                    }
+                  : undefined
+              }
               projectId={routinesProjectId}
               transport={transport}
               visible={openTool === "terminal"}

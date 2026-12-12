@@ -2,16 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 
 export type ToolCallStatus = "running" | "done" | "failed";
 
+export interface ToolCallRecordDetail {
+  readonly inputText?: string;
+  readonly inputTruncated?: boolean;
+  readonly outputText?: string;
+  readonly outputTruncated?: boolean;
+  readonly outputWithheld?: "protected-path";
+}
+
 export interface ToolCall {
+  readonly toolCallId?: string;
   readonly name: string;
   readonly status: ToolCallStatus;
   readonly summary: string;
+  readonly record?: ToolCallRecordDetail;
 }
 
 export interface ToolActivityProps {
@@ -23,6 +33,9 @@ export interface ToolActivityProps {
   readonly defaultDetailOpen: boolean;
   /** Told whether the run is open: when drawn, and when the person opens it. */
   readonly onOpenChange?: (open: boolean) => void;
+  /** Lazily requests full kept tool-call records when the person opens a call. */
+  readonly onRequestRecords?: (() => void) | undefined;
+  readonly recordsLoading?: boolean | undefined;
   readonly testID?: string;
 }
 
@@ -93,6 +106,26 @@ function useActivityStyles() {
           fontSize: typography.detail.fontSize,
           lineHeight: 19,
         },
+        recordWell: {
+          marginBottom: space.xs,
+          padding: space.xs,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+          borderRadius: radii.xs,
+          backgroundColor: colors.instrumentWell,
+          gap: 4,
+        },
+        recordLabel: {
+          color: colors.textTertiary,
+          fontSize: typography.meta.fontSize,
+          fontWeight: "600",
+        },
+        recordText: {
+          color: colors.textPrimary,
+          fontFamily: typography.mono.fontFamily,
+          fontSize: typography.meta.fontSize,
+          lineHeight: 16,
+        },
       }),
     }),
     [colors],
@@ -130,14 +163,21 @@ function CallRow(props: {
   readonly first: boolean;
   readonly last: boolean;
   readonly defaultDetailOpen: boolean;
+  readonly onRequestRecords?: (() => void) | undefined;
+  readonly recordsLoading?: boolean | undefined;
 }) {
   const { colors, styles } = props.look;
   const { call } = props;
   // A finished call folds its summary so a long run stays scannable; a
   // running or failed call keeps its detail in view.
-  const collapsible = call.status === "done" && call.summary.length > 0;
+  const hasPayload =
+    call.record !== undefined ||
+    (call.toolCallId !== undefined && props.onRequestRecords !== undefined);
+  const collapsible = call.status === "done" && (call.summary.length > 0 || hasPayload);
   const [open, setOpen] = useState(props.defaultDetailOpen);
   const showSummary = call.summary.length > 0 && (!collapsible || open);
+  const showRecord =
+    (!collapsible || open) && (call.record !== undefined || props.recordsLoading === true);
   const tone =
     call.status === "failed"
       ? colors.danger
@@ -166,7 +206,13 @@ function CallRow(props: {
         accessibilityState={collapsible ? { expanded: open } : {}}
         disabled={!collapsible}
         hitSlop={8}
-        onPress={() => setOpen((value) => !value)}
+        onPress={() => {
+          setOpen((value) => {
+            const next = !value;
+            if (next) props.onRequestRecords?.();
+            return next;
+          });
+        }}
         style={styles.top}
         testID="mobile-tool-part-toggle"
       >
@@ -188,6 +234,38 @@ function CallRow(props: {
       </Pressable>
       {showSummary ? (
         <Text style={styles.summary}>{formatScreenshotSafeLabel(call.summary, 600)}</Text>
+      ) : null}
+      {showRecord ? (
+        <View style={styles.recordWell} testID="mobile-tool-call-record">
+          {call.record === undefined ? (
+            <Text style={styles.recordLabel}>Loading tool details…</Text>
+          ) : (
+            <>
+              {call.record.inputText !== undefined ? (
+                <>
+                  <Text style={styles.recordLabel}>
+                    Input{call.record.inputTruncated === true ? " (truncated)" : ""}
+                  </Text>
+                  <Text selectable style={styles.recordText}>
+                    {formatScreenshotSafeLabel(call.record.inputText, 1200)}
+                  </Text>
+                </>
+              ) : null}
+              {call.record.outputWithheld === "protected-path" ? (
+                <Text style={styles.recordLabel}>Output withheld (protected file)</Text>
+              ) : call.record.outputText !== undefined ? (
+                <>
+                  <Text style={styles.recordLabel}>
+                    Output{call.record.outputTruncated === true ? " (truncated)" : ""}
+                  </Text>
+                  <Text selectable style={styles.recordText}>
+                    {formatScreenshotSafeLabel(call.record.outputText, 1600)}
+                  </Text>
+                </>
+              ) : null}
+            </>
+          )}
+        </View>
       ) : null}
     </RailRow>
   );
@@ -280,6 +358,8 @@ export function ToolActivity(props: ToolActivityProps) {
           key={hidden + index}
           last={index === visible.length - 1}
           look={look}
+          onRequestRecords={props.onRequestRecords}
+          recordsLoading={props.recordsLoading}
         />
       ))}
     </View>

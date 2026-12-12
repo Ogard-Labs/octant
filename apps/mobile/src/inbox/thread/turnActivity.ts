@@ -1,4 +1,4 @@
-import type { WorkTurnState } from "@octant/contracts";
+import type { ChatAttempt, WorkTurnState } from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import type { ToolCall, ToolCallStatus } from "../../ui/ToolActivity";
 
@@ -37,6 +37,35 @@ export interface TurnActivity {
   };
 }
 
+/** Whether a Chat attempt is still running or parked mid-turn. */
+export function isLiveChatAttempt(attempt: ChatAttempt): boolean {
+  return (
+    attempt.outcome === "queued" || attempt.outcome === "streaming" || attempt.outcome === "waiting"
+  );
+}
+
+/** Tool activity, reasoning duration, task progress, and connector apps reported on one Chat attempt. */
+export function chatAttemptActivity(attempt: ChatAttempt): TurnActivity {
+  const live = isLiveChatAttempt(attempt);
+  const steps = attempt.toolSteps ?? [];
+  return {
+    calls: steps.map((step) => ({
+      toolCallId: step.toolCallId,
+      name: step.toolName,
+      status: callStatus(step.state, live),
+      summary: step.summary ?? "",
+    })),
+    apps: keptApps(steps),
+    callsTruncated: attempt.toolStepsTruncated === true,
+    ...(attempt.reasoningMs === undefined ? {} : { reasoningMs: attempt.reasoningMs }),
+    plan: (attempt.tasks ?? []).map((task) => ({
+      id: task.taskId,
+      state: task.state,
+      text: task.state === "running" ? (task.runningSummary ?? task.summary) : task.summary,
+    })),
+  };
+}
+
 type StepState = "started" | "running" | "completed" | "failed";
 
 /** A call its turn left unfinished did not finish; it is not still running. */
@@ -68,6 +97,7 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   const live = isLiveWorkTurn(turn);
   return {
     calls: (turn.toolSteps ?? []).map((step) => ({
+      toolCallId: step.toolCallId,
       name: step.toolName,
       status: callStatus(step.state, live),
       summary: step.summary ?? "",
@@ -99,6 +129,7 @@ export function codeTurnActivity(turn: MobileCodeConversationTurn): TurnActivity
     calls: turn.steps.map((step) =>
       step.kind === "tool"
         ? {
+            toolCallId: step.toolCallId,
             name: step.toolName,
             status: callStatus(step.state, live),
             summary: step.summary ?? "",

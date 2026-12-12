@@ -42,6 +42,10 @@ export interface ProjectTerminalSheetProps {
   readonly projectId: string;
   /** Set when opened from a Work thread so the host binds the thread's folder and posture. */
   readonly workThreadId?: string | undefined;
+  /** Optional handler to open a tapped file path from terminal output. */
+  readonly onOpenFile?: ((path: string) => void) | undefined;
+  /** Optional handler to revoke an active Terminal Browser grant on a Code thread terminal. */
+  readonly onRevokeBrowserGrant?: ((terminalId: string) => Promise<string | undefined>) | undefined;
   readonly pollIntervalMs?: number;
 }
 
@@ -308,12 +312,18 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       onClose={props.onClose}
       size="full"
       testID="mobile-project-terminal"
-      title={MOBILE_COPY.projectTerminalTitle}
+      title={
+        state.kind === "open" && state.view.runningProgram !== undefined
+          ? `${MOBILE_COPY.projectTerminalTitle} · ${state.view.runningProgram}`
+          : MOBILE_COPY.projectTerminalTitle
+      }
       visible={props.visible}
     >
       <KeyboardPage style={styles.terminalBody}>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {MOBILE_COPY.projectToolsLifetime}
+          {state.kind === "open" && state.view.runningProgram !== undefined
+            ? `Running: ${state.view.runningProgram} · ${MOBILE_COPY.projectToolsLifetime}`
+            : MOBILE_COPY.projectToolsLifetime}
         </Text>
         {state.kind === "starting" ? <ActivityIndicator color={colors.accent} /> : null}
         {state.kind === "choosing" ? (
@@ -358,6 +368,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
             onInput={(data) => {
               if (openTerminal !== undefined) shellSender?.write(data);
             }}
+            onOpenFile={props.onOpenFile}
             onSize={resized}
             snapshot={snapshot}
             testID="mobile-project-terminal-output"
@@ -370,28 +381,43 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
         ) : null}
         {/* Closing the sheet leaves the shell running, so the sheet has its own Stop. */}
         {state.kind === "open" && shellRunning ? (
-          <ToolButton
-            label={MOBILE_COPY.projectTerminalStop}
-            onPress={() => {
-              const picked = state.terminalId;
-              void sendMobileProjectTerminal(transport, {
-                kind: "stop",
-                projectId: decodeProjectId(projectId),
-                terminalId: picked,
-              })
-                .then((answer) => {
-                  if (answer.kind === "project-terminal-refused") setNote(answer.message);
-                  else if (answer.kind === "project-terminal")
-                    setState((current) =>
-                      current.kind === "open" && current.terminalId === picked
-                        ? { ...current, view: answer.terminal }
-                        : current,
-                    );
+          <View style={styles.choices}>
+            {props.onRevokeBrowserGrant === undefined ? null : (
+              <ToolButton
+                label="Revoke Browser access"
+                onPress={() => {
+                  const picked = String(state.terminalId);
+                  void props
+                    .onRevokeBrowserGrant?.(picked)
+                    .then((reply) => setNote(reply ?? "Revoked Browser access for this terminal."))
+                    .catch(() => setNote("Could not revoke Browser access."));
+                }}
+                testID="mobile-project-terminal-revoke-browser"
+              />
+            )}
+            <ToolButton
+              label={MOBILE_COPY.projectTerminalStop}
+              onPress={() => {
+                const picked = state.terminalId;
+                void sendMobileProjectTerminal(transport, {
+                  kind: "stop",
+                  projectId: decodeProjectId(projectId),
+                  terminalId: picked,
                 })
-                .catch(() => setNote(MOBILE_COPY.approvalSendFailed));
-            }}
-            testID="mobile-project-terminal-stop"
-          />
+                  .then((answer) => {
+                    if (answer.kind === "project-terminal-refused") setNote(answer.message);
+                    else if (answer.kind === "project-terminal")
+                      setState((current) =>
+                        current.kind === "open" && current.terminalId === picked
+                          ? { ...current, view: answer.terminal }
+                          : current,
+                      );
+                  })
+                  .catch(() => setNote(MOBILE_COPY.approvalSendFailed));
+              }}
+              testID="mobile-project-terminal-stop"
+            />
+          </View>
         ) : null}
         {note === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>

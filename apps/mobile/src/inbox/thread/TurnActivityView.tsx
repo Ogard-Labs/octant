@@ -1,7 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import {
+  loadMobileThreadToolCallRecords,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { Text } from "../../ui/Text";
-import type { ReplyDetailLevel } from "@octant/contracts";
+import type { ReplyDetailLevel, ThreadToolCallRecord } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
@@ -9,7 +13,7 @@ import { Icon } from "../../ui/Icon";
 import { ThinkingLine } from "../../ui/ReasoningPart";
 import { mobileReplyDetailPresentation } from "../../ui/replyDetailPresentation";
 import type { MobileIconName } from "../../ui/symbols";
-import { ToolActivity } from "../../ui/ToolActivity";
+import { ToolActivity, type ToolCall } from "../../ui/ToolActivity";
 import type { ConnectorAppTurn } from "./connectorApp";
 import { ConnectorAppView } from "./ConnectorAppView";
 import type { PlanTask, TurnActivity } from "./turnActivity";
@@ -32,14 +36,67 @@ export function TurnActivityView(props: {
   readonly replyDetail: ReplyDetailLevel;
   /** The turn and host its calls' apps are asked from; absent, no app is drawn. */
   readonly connectorApps?: ConnectorAppTurn | undefined;
+  /** Lazy kept tool-call records fetch for Chat/Work turns on Full host-person sessions. */
+  readonly toolRecords?:
+    | {
+        readonly transport: MobileRemoteTransport;
+        readonly mode: "chat" | "work";
+        readonly threadId: string;
+        readonly turnId: string;
+      }
+    | undefined;
   readonly testID: string;
 }) {
-  const { activity, connectorApps } = props;
+  const { activity, connectorApps, toolRecords } = props;
   const { colors } = useTheme();
   // An app is drawn only while its turn's calls are open. A drawn app asks
   // for its page and starts a WebView, so with every run drawn a long
   // thread started one for each past app as it opened.
   const [callsOpen, setCallsOpen] = useState(false);
+  const [recordsByCallId, setRecordsByCallId] =
+    useState<ReadonlyMap<string, ThreadToolCallRecord>>();
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const recordsRequested = useRef(false);
+
+  const requestRecords = useCallback(() => {
+    if (toolRecords === undefined || recordsRequested.current) return;
+    recordsRequested.current = true;
+    setRecordsLoading(true);
+    void loadMobileThreadToolCallRecords(toolRecords.transport, {
+      mode: toolRecords.mode,
+      threadId: toolRecords.threadId,
+      turnId: toolRecords.turnId,
+    })
+      .then((outcome) => {
+        if (outcome.status === "ready") {
+          setRecordsByCallId(
+            new Map(outcome.records.map((entry) => [entry.toolCallId, entry] as const)),
+          );
+        }
+      })
+      .finally(() => setRecordsLoading(false));
+  }, [toolRecords]);
+
+  const enrichedCalls = useMemo<ReadonlyArray<ToolCall>>(() => {
+    if (recordsByCallId === undefined || recordsByCallId.size === 0) return activity.calls;
+    return activity.calls.map((call) => {
+      if (call.toolCallId === undefined) return call;
+      const found = recordsByCallId.get(call.toolCallId);
+      if (found === undefined) return call;
+      return {
+        ...call,
+        record: {
+          ...(found.input === undefined
+            ? {}
+            : { inputText: found.input.text, inputTruncated: found.input.truncated }),
+          ...(found.output === undefined
+            ? {}
+            : { outputText: found.output.text, outputTruncated: found.output.truncated }),
+          ...(found.outputWithheld === undefined ? {} : { outputWithheld: found.outputWithheld }),
+        },
+      };
+    });
+  }, [activity.calls, recordsByCallId]);
   const presentation = mobileReplyDetailPresentation(props.replyDetail, "");
   const styles = useMemo(
     () =>
@@ -98,10 +155,12 @@ export function TurnActivityView(props: {
       )}
       {activity.calls.length === 0 ? null : (
         <ToolActivity
-          calls={activity.calls}
+          calls={enrichedCalls}
           defaultDetailOpen={presentation.toolDetailOpen}
           defaultOpen={presentation.toolCallsOpen}
           onOpenChange={setCallsOpen}
+          onRequestRecords={toolRecords === undefined ? undefined : requestRecords}
+          recordsLoading={recordsLoading}
           testID={`${props.testID}-calls`}
         />
       )}

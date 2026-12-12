@@ -29,6 +29,8 @@ export interface PairedHostRelayChoice {
   readonly enabled: boolean;
   /** The relay address the host last told this device while on the private network. */
   readonly address?: RelayAddress;
+  /** Ordered standby relay addresses learned previously, tried when the primary relay is unreachable. */
+  readonly fallbacks?: ReadonlyArray<RelayAddress>;
 }
 
 /**
@@ -43,17 +45,39 @@ export function relayRouteFor(input: {
     readonly admit: ListenerRelayRoute["admit"];
   };
 }): ListenerRelayRoute | undefined {
-  const address = input.choice?.address;
-  if (input.choice?.enabled !== true || address === undefined || input.signer === undefined) {
-    return undefined;
-  }
-  if (!isRelayUrl(address.relayUrl)) return undefined;
-  return {
-    url: address.relayUrl,
-    targetMemberId: input.signer.targetMemberId,
-    hubMemberId: String(address.hubMemberId),
-    admit: input.signer.admit,
+  return relayRoutesFor(input)[0];
+}
+
+/**
+ * Ordered relay routes for a host (primary first, followed by valid standby
+ * fallbacks deduplicated by URL). Empty when relay is off or no valid relay
+ * address/signer is present.
+ */
+export function relayRoutesFor(input: {
+  readonly choice: PairedHostRelayChoice | undefined;
+  readonly signer?: {
+    readonly targetMemberId: string;
+    readonly admit: ListenerRelayRoute["admit"];
   };
+}): ReadonlyArray<ListenerRelayRoute> {
+  if (input.choice?.enabled !== true || input.signer === undefined) return [];
+  const signer = input.signer;
+  const candidates: RelayAddress[] = [];
+  if (input.choice.address !== undefined) candidates.push(input.choice.address);
+  if (input.choice.fallbacks !== undefined) candidates.push(...input.choice.fallbacks);
+  const seen = new Set<string>();
+  const routes: ListenerRelayRoute[] = [];
+  for (const candidate of candidates) {
+    if (!isRelayUrl(candidate.relayUrl) || seen.has(candidate.relayUrl)) continue;
+    seen.add(candidate.relayUrl);
+    routes.push({
+      url: candidate.relayUrl,
+      targetMemberId: signer.targetMemberId,
+      hubMemberId: String(candidate.hubMemberId),
+      admit: signer.admit,
+    });
+  }
+  return routes;
 }
 
 /**
@@ -137,17 +161,38 @@ export function createRelayAwayMemory(): RelayAwayMemory {
 export function createRelayFallbackFetch(input: {
   readonly direct: Fetch;
   readonly relayed: () => Fetch | undefined;
+  /** Optional ordered fallback relay fetches (primary + standbys); falls back to `relayed()` when absent. */
+  readonly relayedCandidates?: () => ReadonlyArray<Fetch>;
   readonly now?: () => number;
   /** Shared by every fetch built for the same host; absent, this fetch keeps its own. */
   readonly away?: RelayAwayMemory;
 }): Fetch {
   const now = input.now ?? Date.now;
   const away = input.away ?? createRelayAwayMemory();
-  return async (request, init) => {
-    const relayed = now() < away.until ? input.relayed() : undefined;
-    if (relayed !== undefined) {
+  const candidates = (): ReadonlyArray<Fetch> => {
+    const listed = input.relayedCandidates?.();
+    if (listed !== undefined && listed.length > 0) return listed;
+    const single = input.relayed();
+    return single === undefined ? [] : [single];
+  };
+  const tryRelays = async (request: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const list = candidates();
+    let lastError: unknown;
+    for (const relay of list) {
       try {
-        return markCarriedByRelay(await relayed(request, init));
+        return await relay(request, init);
+      } catch (relayError) {
+        lastError = relayError;
+        if (!(relayError instanceof ListenerUnreachable)) throw relayError;
+      }
+    }
+    throw lastError;
+  };
+  return async (request, init) => {
+    const relayList = now() < away.until ? candidates() : [];
+    if (relayList.length > 0) {
+      try {
+        return markCarriedByRelay(await tryRelays(request, init));
       } catch (error) {
         // A request the caller gave up on says nothing about the relay.
         if (init?.signal?.aborted !== true) away.until = 0;
@@ -158,11 +203,10 @@ export function createRelayFallbackFetch(input: {
       return await input.direct(request, init);
     } catch (error) {
       if (!(error instanceof ListenerUnreachable)) throw error;
-      const relay = input.relayed();
-      if (relay === undefined) throw error;
+      if (candidates().length === 0) throw error;
       let response: Response;
       try {
-        response = await relay(request, init);
+        response = await tryRelays(request, init);
       } catch (relayError) {
         throw markRelayFailure(relayError);
       }

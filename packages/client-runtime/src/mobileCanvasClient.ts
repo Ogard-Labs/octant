@@ -1,17 +1,28 @@
 import {
+  CanvasChoiceAnswersOutcome,
+  CanvasChoiceAnswersReviseCommand as CanvasChoiceAnswersReviseCommandSchema,
+  CanvasChoiceAnswersReviseResult,
+  CanvasCreateResult,
+  CanvasDesignRunOutcome,
   CanvasDiagramLayoutReviseResult,
   CanvasExportDecideResult,
   CanvasExportOfferList,
   CanvasExportPrepareResult,
   CanvasGetOutcome,
   CanvasHtmlFileResult,
+  CanvasHtmlImportResult,
   CanvasThreadReferenceCardsOutcome,
+  decodeCanvasCreateRequest,
+  decodeCanvasDesignRunRequest,
   decodeCanvasDocumentReviseCommand,
   decodeCanvasExportDecideRequest,
   decodeCanvasExportPrepareRequest,
   decodeCanvasHtmlFileRequest,
   decodeCanvasPlanTaskReviseCommand,
   decodeHostAnswer,
+  type CanvasChoiceAnswersReviseCommand,
+  type CanvasCreateRequest,
+  type CanvasDesignRunRequest,
   type CanvasDocumentReviseCommand,
   type CanvasExportDecideRequest,
   type CanvasExportPrepareRequest,
@@ -19,9 +30,15 @@ import {
   type CanvasPlanTaskReviseCommand,
   type OctantMode,
 } from "@octant/contracts";
+import { Schema } from "effect";
 import {
+  ArtifactLibraryClaudeSnapshotResult,
   ArtifactLibraryListing,
+  decodeArtifactLibraryClaudeCopyRequest,
+  decodeArtifactLibraryClaudeSnapshotRequest,
   decodeArtifactLibraryQuery,
+  type ArtifactLibraryClaudeCopyRequest,
+  type ArtifactLibraryClaudeSnapshotRequest,
   type ArtifactLibraryQuery,
 } from "@octant/contracts/artifact-library";
 import {
@@ -370,6 +387,137 @@ export async function loadMobileCanvasHtmlFile(
     };
   }
   return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlFileResult), "Canvas HTML snapshot");
+}
+
+/** Creates a blank or prompt-seeded Canvas on the host (`POST /api/canvas/create`). */
+export async function createMobileCanvas(
+  transport: MobileRemoteTransport,
+  request: CanvasCreateRequest,
+  signal?: AbortSignal,
+): Promise<CanvasCreateResult> {
+  const answer = await postJson(
+    transport,
+    "/api/canvas/create",
+    decodeCanvasCreateRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "card-not-ready",
+      message: answer.message,
+    };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasCreateResult), "Canvas creation");
+}
+
+/** Requests a single-use ticketed URL for an interactive design or inline HTML visual block. */
+export async function runMobileCanvasDesign(
+  transport: MobileRemoteTransport,
+  request: CanvasDesignRunRequest,
+  signal?: AbortSignal,
+): Promise<CanvasDesignRunOutcome> {
+  const decoded = decodeCanvasDesignRunRequest(request);
+  const answer = await postJson(transport, "/api/canvas/design-run", decoded, signal);
+  if (answer.status === "refused") {
+    if (answer.httpStatus === 401 || answer.httpStatus === 403) {
+      return { kind: "unauthorized", canvasId: decoded.canvasId };
+    }
+    return { kind: "unavailable", canvasId: decoded.canvasId, reason: answer.message };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasDesignRunOutcome), "Canvas design preview");
+}
+
+/** Loads the person's recorded choice answers for a Canvas (`GET /api/canvas/choice-answers`). */
+export async function loadMobileCanvasChoiceAnswers(
+  transport: MobileRemoteTransport,
+  canvasId: string,
+  signal?: AbortSignal,
+): Promise<CanvasChoiceAnswersOutcome> {
+  const params = new URLSearchParams({ canvasId });
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/canvas/choice-answers?${params.toString()}`,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  return decodeOkJson(
+    response,
+    decodeHostAnswer(CanvasChoiceAnswersOutcome),
+    "Could not load Canvas choice answers from the host.",
+  );
+}
+
+/** Records or clears choice block answers (`POST /api/canvas/choice-answers-revise`). */
+export async function reviseMobileCanvasChoiceAnswers(
+  transport: MobileRemoteTransport,
+  command: CanvasChoiceAnswersReviseCommand,
+  signal?: AbortSignal,
+): Promise<CanvasChoiceAnswersReviseResult> {
+  const answer = await postJson(
+    transport,
+    "/api/canvas/choice-answers-revise",
+    Schema.decodeUnknownSync(CanvasChoiceAnswersReviseCommandSchema)(command),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "unavailable",
+      message: answer.message,
+    };
+  }
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(CanvasChoiceAnswersReviseResult),
+    "Canvas choice answer",
+  );
+}
+
+/** Reads the host's kept snapshot of a Claude artifact (`POST /api/artifacts/claude-snapshot`). */
+export async function loadMobileClaudeArtifactSnapshot(
+  transport: MobileRemoteTransport,
+  request: ArtifactLibraryClaudeSnapshotRequest,
+  signal?: AbortSignal,
+): Promise<ArtifactLibraryClaudeSnapshotResult> {
+  const answer = await postJson(
+    transport,
+    "/api/artifacts/claude-snapshot",
+    decodeArtifactLibraryClaudeSnapshotRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return { kind: "unavailable" };
+  }
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(ArtifactLibraryClaudeSnapshotResult),
+    "Claude artifact snapshot",
+  );
+}
+
+/** Copies a Claude artifact's kept snapshot into a Canvas (`POST /api/artifacts/claude-copy`). */
+export async function copyMobileClaudeArtifactToCanvas(
+  transport: MobileRemoteTransport,
+  request: ArtifactLibraryClaudeCopyRequest,
+  signal?: AbortSignal,
+): Promise<CanvasHtmlImportResult> {
+  const answer = await postJson(
+    transport,
+    "/api/artifacts/claude-copy",
+    decodeArtifactLibraryClaudeCopyRequest(request),
+    signal,
+  );
+  if (answer.status === "refused") {
+    return {
+      kind: "denied",
+      denialCode:
+        answer.httpStatus === 401 || answer.httpStatus === 403 ? "unauthorized" : "card-not-ready",
+      message: answer.message,
+    };
+  }
+  return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlImportResult), "Copy Claude artifact");
 }
 
 type PostAnswer =

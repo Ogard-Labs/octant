@@ -27,6 +27,8 @@ export interface TerminalStyle {
   readonly italic?: boolean;
   readonly underline?: boolean;
   readonly inverse?: boolean;
+  /** Safe OSC-8 hyperlink URI (`http:` or `https:`), when active on this cell. */
+  readonly link?: string;
 }
 
 const PLAIN: TerminalStyle = {};
@@ -150,8 +152,77 @@ function sameStyle(a: TerminalStyle, b: TerminalStyle): boolean {
       a.dim === b.dim &&
       a.italic === b.italic &&
       a.underline === b.underline &&
-      a.inverse === b.inverse)
+      a.inverse === b.inverse &&
+      a.link === b.link)
   );
+}
+
+const MAX_OSC_LENGTH = 2_048;
+
+function parseSafeOsc8Link(payload: string): string | undefined | "keep" {
+  // OSC 8 ; params ; URI
+  if (!payload.startsWith("8;")) return "keep";
+  const second = payload.indexOf(";", 2);
+  if (second === -1) return "keep";
+  const rawUri = payload.slice(second + 1).trim();
+  if (rawUri.length === 0) return undefined;
+  try {
+    const parsed = new URL(rawUri);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export type TerminalDetectedLink =
+  | { readonly kind: "url"; readonly label: string; readonly url: string }
+  | { readonly kind: "file"; readonly label: string; readonly path: string };
+
+const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`[\]()]+/g;
+const FILE_PATH_PATTERN =
+  /(?:^|[\s:(["'])((?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,12}(?::\d+(?::\d+)?)?)/g;
+
+/** Extracts OSC-8 hyperlinks, plain HTTP(S) URLs, and repo-relative file paths from a terminal row. */
+export function extractTerminalLineLinks(row: TerminalRow): ReadonlyArray<TerminalDetectedLink> {
+  const results: TerminalDetectedLink[] = [];
+  const seen = new Set<string>();
+  for (const run of row.runs) {
+    if (run.style.link !== undefined && !seen.has(`url:${run.style.link}`)) {
+      seen.add(`url:${run.style.link}`);
+      results.push({
+        kind: "url",
+        label: run.text.trim() || run.style.link,
+        url: run.style.link,
+      });
+    }
+  }
+  const lineText = row.runs.map((run) => run.text).join("");
+  for (const match of lineText.matchAll(URL_PATTERN)) {
+    const raw = match[0].replace(/[.,;:!?]+$/, "");
+    if (!seen.has(`url:${raw}`)) {
+      seen.add(`url:${raw}`);
+      results.push({ kind: "url", label: raw, url: raw });
+    }
+  }
+  for (const match of lineText.matchAll(FILE_PATH_PATTERN)) {
+    const candidate = match[1];
+    if (
+      candidate === undefined ||
+      candidate.startsWith("http://") ||
+      candidate.startsWith("https://")
+    ) {
+      continue;
+    }
+    const cleanPath = candidate.replace(/:\d+(?::\d+)?$/, "");
+    if (!seen.has(`file:${cleanPath}`)) {
+      seen.add(`file:${cleanPath}`);
+      results.push({ kind: "file", label: candidate, path: cleanPath });
+    }
+  }
+  return results;
 }
 
 function hexByte(value: number): string {
@@ -200,6 +271,7 @@ export class TerminalScreen {
   #parameters = "";
   #intermediates = "";
   #private = "";
+  #oscBuffer = "";
   readonly #reply: (data: string) => void;
   readonly #drawnRows = new WeakMap<Line, TerminalRow>();
 
@@ -334,13 +406,25 @@ export class TerminalScreen {
           this.#csi(character, code);
           break;
         case "osc":
-          if (code === 0x07) this.#state = "ground";
-          else if (code === 0x1b) this.#state = "osc-escape";
+          if (code === 0x07) {
+            this.#applyOsc();
+            this.#state = "ground";
+          } else if (code === 0x1b) {
+            this.#state = "osc-escape";
+          } else if (this.#oscBuffer.length < MAX_OSC_LENGTH) {
+            this.#oscBuffer += character;
+          }
           break;
         case "osc-escape":
           // ESC \ ends it; anything else was a new sequence.
-          this.#state = character === "\\" ? "ground" : "escape";
-          if (this.#state === "escape") this.#escape(character);
+          if (character === "\\") {
+            this.#applyOsc();
+            this.#state = "ground";
+          } else {
+            this.#oscBuffer = "";
+            this.#state = "escape";
+            this.#escape(character);
+          }
           break;
         case "dcs":
           if (code === 0x1b) this.#state = "dcs-escape";
@@ -536,6 +620,7 @@ export class TerminalScreen {
         this.#private = "";
         break;
       case "]":
+        this.#oscBuffer = "";
         this.#state = "osc";
         break;
       case "P":
@@ -966,6 +1051,19 @@ export class TerminalScreen {
       }
     }
     this.#style = Object.keys(style).length === 0 ? PLAIN : style;
+  }
+
+  #applyOsc(): void {
+    const payload = this.#oscBuffer;
+    this.#oscBuffer = "";
+    const parsed = parseSafeOsc8Link(payload);
+    if (parsed === "keep") return;
+    if (parsed === undefined) {
+      const { link: _dropped, ...rest } = this.#style;
+      this.#style = Object.keys(rest).length === 0 ? PLAIN : rest;
+    } else {
+      this.#style = { ...this.#style, link: parsed };
+    }
   }
 }
 

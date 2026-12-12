@@ -266,4 +266,94 @@ describe("mobile notification settings", () => {
       },
     ]);
   });
+
+  it("lets a registered phone toggle individual push notification kinds and persists the choice", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const storage = memoryStorage();
+    const book = createPushRegistrationBook(storage);
+    await book.record({
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      tokenDigest: "a".repeat(64),
+    });
+
+    const puts: Array<unknown> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path, body }) => {
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json({ status: "available", platforms: { ios: true, android: true } });
+        }
+        if (path === "/api/remote/auth/push-token" && method === "PUT") {
+          puts.push(JSON.parse(String(body)));
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+
+    const permission = {
+      ...createUnavailableNotificationPermissionPort("ios"),
+      available: true,
+      request: async () => "granted" as const,
+      getDevicePushToken: async () => "apns-token-1",
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+
+    const completionToggle = container.querySelector('input[aria-label="Thread completed"]');
+    expect(completionToggle).toBeInstanceOf(HTMLInputElement);
+    expect((completionToggle as HTMLInputElement).checked).toBe(true);
+    expect(container.querySelector('input[aria-label="Approval needed"]')).toBeInstanceOf(
+      HTMLInputElement,
+    );
+    expect(container.querySelector('input[aria-label="Waiting for you"]')).toBeInstanceOf(
+      HTMLInputElement,
+    );
+    expect(container.querySelector('input[aria-label="Thread failed"]')).toBeInstanceOf(
+      HTMLInputElement,
+    );
+
+    await act(async () => {
+      (completionToggle as HTMLInputElement).click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(puts).toEqual([
+      {
+        version: 2,
+        platform: "ios",
+        token: "apns-token-1",
+        preferences: {
+          approvalNeeded: true,
+          waiting: true,
+          failure: true,
+          completion: false,
+          threadTitles: false,
+        },
+      },
+    ]);
+    const saved = (await book.list()).find((entry) => entry.hostId === hostId);
+    expect(saved?.completion).toBe(false);
+    container.remove();
+  });
 });

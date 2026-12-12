@@ -3,6 +3,28 @@ import type { PairedHostRelayChoice } from "@octant/client-runtime";
 import type { MobileHostRegistryStorage } from "./HostRegistry";
 
 const STORE_KEY = "octant.mobile.relay-through-hub.v1";
+const MAX_FALLBACK_RELAYS = 4;
+
+function decodeFallbackList(
+  value: unknown,
+  primaryUrl: string | undefined,
+): ReadonlyArray<RelayAddress> {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>(primaryUrl === undefined ? [] : [primaryUrl]);
+  const list: RelayAddress[] = [];
+  for (const item of value) {
+    try {
+      const decoded = decodeRelayAddress(item);
+      if (seen.has(decoded.relayUrl)) continue;
+      seen.add(decoded.relayUrl);
+      list.push(decoded);
+      if (list.length >= MAX_FALLBACK_RELAYS) break;
+    } catch {
+      // Ignore malformed standby entries.
+    }
+  }
+  return list;
+}
 
 /**
  * This phone's own choice, per paired computer, to reach it through its hub
@@ -28,7 +50,7 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
       const choices: Record<string, PairedHostRelayChoice> = {};
       for (const [origin, value] of Object.entries(parsed)) {
         if (typeof value !== "object" || value === null) continue;
-        const { enabled, address } = value as Record<string, unknown>;
+        const { enabled, address, fallbacks } = value as Record<string, unknown>;
         if (typeof enabled !== "boolean") continue;
         let decoded: RelayAddress | undefined;
         try {
@@ -36,7 +58,12 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
         } catch {
           decoded = undefined;
         }
-        choices[origin] = decoded === undefined ? { enabled } : { enabled, address: decoded };
+        const decodedFallbacks = decodeFallbackList(fallbacks, decoded?.relayUrl);
+        choices[origin] = {
+          enabled,
+          ...(decoded === undefined ? {} : { address: decoded }),
+          ...(decodedFallbacks.length === 0 ? {} : { fallbacks: decodedFallbacks }),
+        };
       }
       return choices;
     } catch {
@@ -74,12 +101,30 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
       change(origin, (current) => ({
         enabled,
         ...(current?.address === undefined ? {} : { address: current.address }),
+        ...(current?.fallbacks === undefined || current.fallbacks.length === 0
+          ? {}
+          : { fallbacks: current.fallbacks }),
       })),
     rememberAddress: (origin, address) =>
-      change(origin, (current) => ({
-        enabled: current?.enabled === true,
-        ...(address === undefined ? {} : { address }),
-      })),
+      change(origin, (current) => {
+        if (address === undefined) {
+          return { enabled: current?.enabled === true };
+        }
+        const priorFallbacks = current?.fallbacks ?? [];
+        const previousPrimary =
+          current?.address !== undefined && current.address.relayUrl !== address.relayUrl
+            ? [current.address]
+            : [];
+        const nextFallbacks = decodeFallbackList(
+          [...previousPrimary, ...priorFallbacks],
+          address.relayUrl,
+        );
+        return {
+          enabled: current?.enabled === true,
+          address,
+          ...(nextFallbacks.length === 0 ? {} : { fallbacks: nextFallbacks }),
+        };
+      }),
     forget: (origin) => change(origin, () => undefined),
     subscribe: (listener) => {
       listeners.add(listener);

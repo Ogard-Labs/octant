@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 import * as Clipboard from "expo-clipboard";
 import {
   changeMobileCanvasTag,
@@ -7,6 +16,7 @@ import {
   listMobileArtifactLibrary,
   listMobileCanvasPublicShares,
   loadMobileCanvas,
+  loadMobileCanvasChoiceAnswers,
   loadMobileCanvasNetworkAccess,
   prepareMobileCanvasExport,
   reviseMobileCanvasDocument,
@@ -17,10 +27,12 @@ import {
 import {
   CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS,
   CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS,
+  canvasTableRowCells,
   decodeCanvasExportPrepareRequest,
   decodeCanvasId,
   decodeUtcTimestamp,
   type CanvasBlock,
+  type CanvasChoiceAnswer,
   type CanvasExportApprovalCard,
   type CanvasPlanBlock,
   type CanvasVersion,
@@ -36,6 +48,8 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { ToolButton } from "../ui/ToolButton";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { HighlightedCode } from "../ui/HighlightedCode";
+import { useCodeHighlight } from "../ui/useCodeHighlight";
 import { Text, TextInput } from "../ui/Text";
 import {
   buildBoardDocumentReviseCommand,
@@ -44,9 +58,13 @@ import {
 } from "./canvasBoardEdits";
 import { CanvasBoardEditor } from "./CanvasBoardEditor";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
+import { InlineCanvasBlock } from "./InlineCanvasBlock";
+import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
 
 export interface CanvasDetailViewProps {
   readonly transport: MobileRemoteTransport;
+  /** Paired computer origin for ticketed interactive design previews. */
+  readonly origin?: string | undefined;
   readonly canvasId: string;
   readonly initialTitle?: string | undefined;
   readonly initialTags?: ReadonlyArray<string> | undefined;
@@ -123,6 +141,8 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
   const [networkAllowed, setNetworkAllowed] = useState<boolean>();
   const [networkBusy, setNetworkBusy] = useState(false);
   const [networkMessage, setNetworkMessage] = useState<string>();
+  const [choiceAnswers, setChoiceAnswers] = useState<ReadonlyArray<CanvasChoiceAnswer>>([]);
+  const [choiceSequence, setChoiceSequence] = useState(0);
 
   const writeClipboard = useCallback(
     async (text: string) => {
@@ -169,6 +189,18 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       try {
         const loaded = await reloadCanvas();
         if (!active) return;
+        if (
+          loaded !== undefined &&
+          loaded.definition.blocks.some((block) => block.kind === "choice")
+        ) {
+          const ans = await loadMobileCanvasChoiceAnswers(transport, canvasId).catch(
+            () => undefined,
+          );
+          if (active && ans?.kind === "ready") {
+            setChoiceAnswers(ans.answers);
+            setChoiceSequence(ans.sequence);
+          }
+        }
         await loadShares();
         if (!active) return;
         if (props.initialTags === undefined) {
@@ -496,9 +528,19 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
               <CanvasBlockSummary
                 block={block}
                 boardBusy={boardBusy}
+                canvasId={canvasId}
+                choiceAnswers={choiceAnswers}
+                choiceSequence={choiceSequence}
                 editable={canMutate}
                 key={String(block.blockId)}
+                onChoiceAnswersSaved={(saved, nextSequence) => {
+                  setChoiceAnswers(saved);
+                  setChoiceSequence(nextSequence);
+                }}
                 onCommitBoard={handleCommitBoard}
+                origin={props.origin}
+                transport={transport}
+                versionId={String(version.versionId)}
               />
             ))}
           </View>
@@ -838,14 +880,66 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
   );
 }
 
+function CodeExcerptCard(props: {
+  readonly code: string;
+  readonly language?: string;
+  readonly label?: string;
+}) {
+  const { colors } = useTheme();
+  const tokens = useCodeHighlight(props.code, props.language);
+  return (
+    <View
+      style={[
+        styles.codeBox,
+        { backgroundColor: colors.instrumentWell, borderColor: colors.hairlineStrong },
+      ]}
+    >
+      {props.label === undefined ? null : (
+        <Text style={[styles.meta, { color: colors.textSecondary }]}>{props.label}</Text>
+      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <HighlightedCode
+          code={props.code}
+          lines={tokens}
+          selectable
+          style={[styles.monoText, { color: colors.textPrimary }]}
+        />
+      </ScrollView>
+    </View>
+  );
+}
+
+function formatScalar(value: string | number | boolean | null): string {
+  if (value === null) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return String(value);
+}
+
 function CanvasBlockSummary(props: {
   readonly block: CanvasBlock;
+  readonly canvasId: string;
+  readonly versionId: string;
+  readonly transport: MobileRemoteTransport;
+  readonly origin?: string | undefined;
+  readonly choiceAnswers: ReadonlyArray<CanvasChoiceAnswer>;
+  readonly choiceSequence: number;
+  readonly onChoiceAnswersSaved: (
+    answers: ReadonlyArray<CanvasChoiceAnswer>,
+    sequence: number,
+  ) => void;
   readonly editable: boolean;
   readonly boardBusy: boolean;
   readonly onCommitBoard: (next: CanvasPlanBlock) => Promise<boolean>;
 }) {
   const { block, editable, boardBusy, onCommitBoard } = props;
   const { colors } = useTheme();
+  const toneColor = (tone: "neutral" | "info" | "success" | "warning" | "danger" | undefined) => {
+    if (tone === "success") return colors.success;
+    if (tone === "warning") return colors.warning;
+    if (tone === "danger") return colors.danger;
+    if (tone === "info") return colors.accent;
+    return colors.textSecondary;
+  };
   if (block.kind === "plan") {
     return (
       <View style={styles.blockCard}>
@@ -876,19 +970,251 @@ function CanvasBlockSummary(props: {
       </View>
     );
   }
-  if (block.kind === "design") {
+  if (block.kind === "divider") {
+    return <View style={[styles.divider, { backgroundColor: colors.hairline }]} />;
+  }
+  if (block.kind === "link") {
     return (
-      <ListSection title={block.title}>
-        {block.frames.map((frame, index) => (
+      <ListSection>
+        <ListRow
+          accessory="chevron"
+          detail={block.href}
+          icon="open-outline"
+          label={block.label}
+          last
+          onPress={() =>
+            Alert.alert("Open link?", block.href, [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open", onPress: () => void Linking.openURL(block.href) },
+            ])
+          }
+        />
+      </ListSection>
+    );
+  }
+  if (block.kind === "citation") {
+    return (
+      <View
+        style={[styles.callout, { backgroundColor: colors.surface, borderColor: colors.hairline }]}
+      >
+        <Text style={[styles.rowHeading, { color: colors.textSecondary }]}>{block.label}</Text>
+        {block.quote === undefined ? null : (
+          <Text style={[styles.blockBody, { color: colors.textPrimary }]}>"{block.quote}"</Text>
+        )}
+      </View>
+    );
+  }
+  if (block.kind === "status") {
+    return (
+      <ListSection>
+        <ListRow label={block.label} last value={block.value} valueTone={toneColor(block.tone)} />
+      </ListSection>
+    );
+  }
+  if (block.kind === "progress") {
+    const pct = Math.round(Math.max(0, Math.min(1, block.value)) * 100);
+    return (
+      <View style={styles.progressWrap}>
+        <View style={styles.progressHead}>
+          <Text style={[styles.rowHeading, { color: colors.textPrimary }]}>{block.label}</Text>
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>{String(pct)}%</Text>
+        </View>
+        <View style={[styles.progressTrack, { backgroundColor: colors.control }]}>
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${String(pct)}%`, backgroundColor: colors.accent },
+            ]}
+          />
+        </View>
+        {block.detail === undefined ? null : (
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>{block.detail}</Text>
+        )}
+      </View>
+    );
+  }
+  if (block.kind === "key-value") {
+    return (
+      <ListSection>
+        {block.entries.map((entry, index) => (
           <ListRow
-            detail={block.runsScript === true ? "Interactive prototype" : "Design frame"}
-            icon="layers-outline"
-            key={String(frame.frameId)}
-            label={frame.title}
-            last={index === block.frames.length - 1}
+            key={`${entry.key}-${String(index)}`}
+            label={entry.key}
+            last={index === block.entries.length - 1}
+            value={formatScalar(entry.value)}
           />
         ))}
       </ListSection>
+    );
+  }
+  if (block.kind === "summary") {
+    return (
+      <ListSection title={block.title}>
+        {block.items.map((item, index) => (
+          <ListRow
+            key={`${item.label}-${String(index)}`}
+            label={item.label}
+            last={index === block.items.length - 1}
+            {...(item.value === undefined ? {} : { value: formatScalar(item.value) })}
+            {...(item.status === undefined ? {} : { valueTone: toneColor(item.status) })}
+          />
+        ))}
+      </ListSection>
+    );
+  }
+  if (block.kind === "timeline") {
+    return (
+      <ListSection title="Timeline">
+        {block.items.map((item, index) => (
+          <ListRow
+            detail={item.detail ?? item.startAt}
+            icon="time-outline"
+            key={String(item.itemId)}
+            label={item.title}
+            last={index === block.items.length - 1}
+            {...(item.status === undefined ? {} : { iconTone: toneColor(item.status) })}
+          />
+        ))}
+      </ListSection>
+    );
+  }
+  if (block.kind === "code-excerpt") {
+    const range =
+      block.startLine === undefined
+        ? String(block.language)
+        : `${String(block.language)} · L${String(block.startLine)}${
+            block.endLine === undefined ? "" : `–${String(block.endLine)}`
+          }`;
+    return <CodeExcerptCard code={block.code} label={range} language={String(block.language)} />;
+  }
+  if (block.kind === "pseudocode") {
+    return <CodeExcerptCard code={block.code} label="Pseudocode" />;
+  }
+  if (block.kind === "diff") {
+    return (
+      <View
+        style={[
+          styles.codeBox,
+          { backgroundColor: colors.instrumentWell, borderColor: colors.hairlineStrong },
+        ]}
+      >
+        {block.hunks.map((hunk, hunkIdx) => (
+          <View key={`${hunk.header}-${String(hunkIdx)}`} style={styles.diffHunk}>
+            <Text style={[styles.monoText, { color: colors.textSecondary }]}>{hunk.header}</Text>
+            {hunk.lines.map((line, lineIdx) => (
+              <Text
+                key={String(lineIdx)}
+                style={[
+                  styles.monoText,
+                  {
+                    color:
+                      line.kind === "add"
+                        ? colors.success
+                        : line.kind === "remove"
+                          ? colors.danger
+                          : colors.textPrimary,
+                  },
+                ]}
+              >
+                {line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}
+                {line.text}
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
+  if (block.kind === "choice") {
+    return (
+      <InlineChoiceQuickReply
+        block={block}
+        canMutate={editable}
+        canvasId={props.canvasId}
+        existingAnswers={props.choiceAnswers.filter(
+          (entry) => String(entry.blockId) === String(block.blockId),
+        )}
+        expectedSequence={props.choiceSequence}
+        onAnswersSaved={props.onChoiceAnswersSaved}
+        transport={props.transport}
+      />
+    );
+  }
+  if (block.kind === "map") {
+    const headerTitle = block.title ?? "Map";
+    const coords =
+      block.center === undefined
+        ? undefined
+        : `${block.center.lat.toFixed(4)}, ${block.center.lng.toFixed(4)}${
+            block.zoom === undefined ? "" : ` · zoom ${String(block.zoom)}`
+          }`;
+    return (
+      <ListSection title={headerTitle}>
+        {block.subtitle === undefined ? null : (
+          <ListNote
+            last={block.markers.length === 0 && coords === undefined}
+            text={block.subtitle}
+            tone={colors.textSecondary}
+          />
+        )}
+        {coords === undefined ? null : (
+          <ListRow
+            icon="globe-outline"
+            label="Center"
+            last={block.markers.length === 0 && (block.routes?.length ?? 0) === 0}
+            value={coords}
+          />
+        )}
+        {block.markers.map((marker, index) => (
+          <ListRow
+            detail={marker.note ?? `${marker.lat.toFixed(4)}, ${marker.lng.toFixed(4)}`}
+            icon="pin-outline"
+            key={String(marker.markerId)}
+            label={marker.label}
+            last={index === block.markers.length - 1 && (block.routes?.length ?? 0) === 0}
+          />
+        ))}
+        {(block.routes ?? []).map((route, index, arr) => (
+          <ListRow
+            detail={[route.distanceLabel, route.durationLabel].filter(Boolean).join(" · ")}
+            icon="arrow-forward"
+            key={String(route.routeId)}
+            label={route.label ?? `Route ${String(index + 1)}`}
+            last={index === arr.length - 1}
+          />
+        ))}
+      </ListSection>
+    );
+  }
+  if (block.kind === "image") {
+    return (
+      <ListSection title={block.title ?? "Image"}>
+        <ListRow detail={block.caption ?? block.alt} icon="image-outline" label={block.alt} last />
+      </ListSection>
+    );
+  }
+  if (block.kind === "design") {
+    return (
+      <View style={styles.designWrap}>
+        <ListSection title={block.title}>
+          {block.frames.map((frame, index) => (
+            <ListRow
+              detail={block.runsScript === true ? "Interactive prototype" : "Design frame"}
+              icon="layers-outline"
+              key={String(frame.frameId)}
+              label={frame.title}
+              last={index === block.frames.length - 1}
+            />
+          ))}
+        </ListSection>
+        <InlineCanvasBlock
+          block={block}
+          canvasId={props.canvasId}
+          origin={props.origin}
+          transport={props.transport}
+          versionId={props.versionId}
+        />
+      </View>
     );
   }
   if (block.kind === "metric") {
@@ -898,20 +1224,44 @@ function CanvasBlockSummary(props: {
           label={block.label}
           last
           value={
-            block.unit === undefined ? String(block.value) : `${String(block.value)} ${block.unit}`
+            block.unit === undefined
+              ? formatScalar(block.value)
+              : `${formatScalar(block.value)} ${block.unit}`
           }
         />
       </ListSection>
     );
   }
   if (block.kind === "table") {
+    const previewRows = block.rows.slice(0, 25);
     return (
-      <ListSection title="Table">
+      <ListSection title={`Table (${String(block.rows.length)} rows)`}>
         <ListNote
-          last
-          text={`${block.columns.map((col) => col.label).join(" · ")} (${block.rows.length} rows)`}
+          last={previewRows.length === 0}
+          text={block.columns.map((col) => col.label).join(" · ")}
           tone={colors.textSecondary}
         />
+        {previewRows.map((row, index) => {
+          const cells = canvasTableRowCells(row);
+          const firstCell =
+            cells[0] === undefined ? `Row ${String(index + 1)}` : formatScalar(cells[0]);
+          const rest = cells.slice(1).map(formatScalar).join(" · ");
+          return (
+            <ListRow
+              {...(rest.length > 0 ? { detail: rest } : {})}
+              key={String(index)}
+              label={firstCell}
+              last={index === previewRows.length - 1 && block.rows.length <= previewRows.length}
+            />
+          );
+        })}
+        {block.rows.length > previewRows.length ? (
+          <ListNote
+            last
+            text={`+${String(block.rows.length - previewRows.length)} more rows`}
+            tone={colors.textSecondary}
+          />
+        ) : null}
       </ListSection>
     );
   }
@@ -933,7 +1283,15 @@ function CanvasBlockSummary(props: {
       </ListSection>
     );
   }
-  return null;
+  return (
+    <ListSection title={block.kind.replace(/-/g, " ")}>
+      <ListNote
+        last
+        text="Open this Canvas on desktop to inspect this block in full."
+        tone={colors.textSecondary}
+      />
+    </ListSection>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -1015,5 +1373,46 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     padding: space.sm,
     gap: space.sm,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: space.md,
+    marginVertical: space.xs,
+  },
+  progressWrap: {
+    paddingHorizontal: space.md,
+    gap: space.xs,
+  },
+  progressHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: radii.pill,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: radii.pill,
+  },
+  codeBox: {
+    marginHorizontal: space.md,
+    padding: space.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    gap: space.xs,
+  },
+  monoText: {
+    fontFamily: typography.mono.fontFamily,
+    fontSize: typography.meta.fontSize,
+    lineHeight: 18,
+  },
+  diffHunk: {
+    gap: 2,
+  },
+  designWrap: {
+    gap: space.xs,
   },
 });

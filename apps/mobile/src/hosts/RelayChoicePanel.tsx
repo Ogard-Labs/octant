@@ -75,7 +75,9 @@ export function RelayChoicePanel(props: RelayChoicePanelProps) {
         <Text style={styles.help}>
           {choice?.address === undefined
             ? "It hasn't told this phone where its hub is yet. Open it once on the same network."
-            : "Away from its network, this phone reaches it through its hub. The hub sees only encrypted traffic."}
+            : (choice.fallbacks?.length ?? 0) > 0
+              ? `Away from its network, this phone reaches it through its hub (${String(choice.fallbacks?.length ?? 0)} standby ${choice.fallbacks?.length === 1 ? "relay" : "relays"} kept). The hub sees only encrypted traffic.`
+              : "Away from its network, this phone reaches it through its hub. The hub sees only encrypted traffic."}
         </Text>
       ) : null}
     </View>

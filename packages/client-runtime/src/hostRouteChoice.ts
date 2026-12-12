@@ -92,6 +92,8 @@ export function createRouteFallbackFetch(input: {
   readonly routes?: ReadonlyArray<string>;
   readonly directFor: (origin: string) => Fetch;
   readonly relayed?: () => Fetch | undefined;
+  /** Optional ordered fallback relay fetches (primary + standbys). */
+  readonly relayedCandidates?: () => ReadonlyArray<Fetch>;
   readonly memory?: HostRouteMemory;
   readonly away?: RelayAwayMemory;
   readonly now?: () => number;
@@ -232,15 +234,24 @@ export function createRouteFallbackFetch(input: {
     // may be needed: when the direct share runs out, or when the fallback
     // runs. A request that a direct route answers, or that a pin mismatch
     // ends, never asks it.
-    const relayedOnce: (() => Fetch | undefined) | undefined =
-      input.relayed === undefined
+    const relayedListOnce: (() => ReadonlyArray<Fetch>) | undefined =
+      input.relayedCandidates === undefined && input.relayed === undefined
         ? undefined
         : (() => {
-            const ask = input.relayed;
-            let asked: { readonly relay: Fetch | undefined } | undefined;
+            const askMany = input.relayedCandidates;
+            const askOne = input.relayed;
+            let asked: { readonly relays: ReadonlyArray<Fetch> } | undefined;
             return () => {
-              asked ??= { relay: ask() };
-              return asked.relay;
+              if (asked === undefined) {
+                const listed = askMany?.();
+                if (listed !== undefined && listed.length > 0) {
+                  asked = { relays: listed };
+                } else {
+                  const single = askOne?.();
+                  asked = { relays: single === undefined ? [] : [single] };
+                }
+              }
+              return asked.relays;
             };
           })();
     const direct: Fetch = hello
@@ -249,17 +260,17 @@ export function createRouteFallbackFetch(input: {
             each,
             eachInit,
             tried,
-            relayedOnce === undefined ? undefined : () => relayedOnce() !== undefined,
+            relayedListOnce === undefined ? undefined : () => relayedListOnce().length > 0,
           )
       : async (each, eachInit) =>
           markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);
-    const relayed = relayedOnce;
     const via =
-      relayed === undefined
+      relayedListOnce === undefined
         ? direct
         : createRelayFallbackFetch({
             direct,
-            relayed,
+            relayed: () => relayedListOnce()[0],
+            relayedCandidates: relayedListOnce,
             ...(input.away === undefined ? {} : { away: input.away }),
             ...(input.now === undefined ? {} : { now: input.now }),
           });

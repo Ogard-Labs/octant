@@ -25,9 +25,9 @@ export interface ConnectorAppTurn {
   readonly transport: MobileRemoteTransport;
   /** The paired computer's address, which the app's page is loaded from. */
   readonly origin: string;
-  readonly mode: "work" | "code";
+  readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
-  /** A Work turn's request id or a Code operation id. */
+  /** A Chat attempt id, Work turn's request id, or Code operation id. */
   readonly turnId: string;
 }
 
