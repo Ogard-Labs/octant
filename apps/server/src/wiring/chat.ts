@@ -46,9 +46,16 @@ import { WorkTurnService } from "../work/workTurnService";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/chatAttachmentStore";
-import { createThreadImageAgentTools } from "../image/imageAgentTools";
+import {
+  createThreadImageAgentTools,
+  createThreadImageGenerationHostPort,
+} from "../image/imageAgentTools";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
-import { createThreadVideoAgentTools } from "../video/videoAgentTools";
+import {
+  createThreadVideoAgentTools,
+  createThreadVideoGenerationHostPort,
+} from "../video/videoAgentTools";
+import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
 import { attachedImageSources } from "../image/threadImageSourcePorts";
 import { createLinkedThreadRouteHandler } from "../linkedThread/linkedThreadRoutes";
 import { createLinkedThreadRuntime } from "../linkedThread/linkedThreadRuntime";
@@ -99,7 +106,7 @@ import type { AppManagedToolSet } from "../chat/chatTurnRunner";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { lookToolForThread } from "../image/lookTool";
+import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
 import { modelLabelOf } from "./imageDescriber";
 import { supportsConversationInput } from "./conversationInputs";
 import { providerToolCallPauseLimitMs, stalledTurnLimitMs } from "../providers/turnBudget";
@@ -133,12 +140,15 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly hubActScopeSlot: HubActScopeSlot;
+  readonly contributedMediaTools: ContributedMediaToolsResolver;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
     | "browserCaptures"
     | "imageGenerationOffers"
     | "videoOffers"
+    | "isPairedDeviceScope"
+    | "isRestrictedDeviceScope"
     | "liveTurns"
     | "machineChangeFeed"
     | "onWindowRevoked"
@@ -705,6 +715,78 @@ export function wireChat(deps: ChatDependencies) {
       }) => {
         const sideChat = sideChatSidecars.findBySidecarThread(thread.id) !== undefined;
         const chatImageSources = chatImageSourcesFor(thread);
+        const chatImagePortInput = {
+          windowId,
+          threadKind: "chat-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(thread.id)),
+          offers: imageGenerationOffers,
+          kept: keptImageChoices,
+          jobs: imageJobService,
+          admitsOutsideImageDriver: (
+            instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
+          ) => imageJobService.admitsOutsideDriver(instance),
+          imageSources: chatImageSources,
+          listInstances: () => persistence.readProviderInstances(),
+          readImageGenerationCustomSources: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
+              .customSources,
+          readsImages: () =>
+            providerRuntimeRegistry
+              .observedState(thread.providerInstanceId)
+              ?.models.find((candidate) => String(candidate.id) === String(thread.modelId))
+              ?.inputModalities.includes("image") === true,
+        };
+        const chatVideoPortInput = {
+          windowId,
+          threadKind: "chat-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(thread.id)),
+          offers: videoOffers,
+          kept: keptVideoChoices,
+          jobs: videoJobService,
+          imageSources: chatImageSources,
+          imageJobs: imageJobService,
+        };
+        const chatAttachmentReader = async (attachmentId: string) => {
+          const attachment = persistence
+            .readChatThreadView(thread.id)
+            ?.attachments.find(
+              (item) => String(item.id) === attachmentId && item.status === "finalized",
+            );
+          if (attachment === undefined) return undefined;
+          const bytes = await chatAttachmentStore.read({
+            chatThreadId: thread.id,
+            chatAttachmentId: attachment.id,
+            displayName: attachment.displayName,
+            size: attachment.byteLength,
+            hash: attachment.digest,
+            finalizedAt: attachment.createdAt,
+          });
+          return {
+            name: attachment.displayName,
+            mediaType: attachment.mediaType,
+            bytes,
+          };
+        };
+        const chatImageDescriptionInput =
+          imageDescriber === undefined
+            ? undefined
+            : {
+                describer: imageDescriber,
+                threadId: String(thread.id),
+                threadType: "chat-thread" as const,
+                projectId: thread.projectId,
+                threadModel: modelLabelOf(
+                  { persistence, providerRuntimeRegistry },
+                  thread.providerInstanceId,
+                  thread.modelId,
+                ),
+                readsImages: supportsConversationInput(
+                  providerRuntimeRegistry.observedState(thread.providerInstanceId),
+                  String(thread.modelId),
+                  "image/png",
+                ),
+                attachment: chatAttachmentReader,
+              };
         return combineAppManagedToolSets(
           taintAppManagedToolResults({
             tools: combineAppManagedToolSets(
@@ -752,28 +834,7 @@ export function wireChat(deps: ChatDependencies) {
                       targetThreadIds: threadMentionIds ?? [],
                       ...(coordinationDepth === undefined ? {} : { coordinationDepth }),
                     }),
-                    createThreadImageAgentTools({
-                      windowId,
-                      threadKind: "chat-thread",
-                      scopeId: decodeImageGenerationScopeId(String(thread.id)),
-                      offers: imageGenerationOffers,
-                      kept: keptImageChoices,
-                      jobs: imageJobService,
-                      admitsOutsideImageDriver: (instance) =>
-                        imageJobService.admitsOutsideDriver(instance),
-                      imageSources: chatImageSources,
-                      listInstances: () => persistence.readProviderInstances(),
-                      readImageGenerationCustomSources: () =>
-                        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                          .imageGeneration.customSources,
-                      readsImages: () =>
-                        providerRuntimeRegistry
-                          .observedState(thread.providerInstanceId)
-                          ?.models.find(
-                            (candidate) => String(candidate.id) === String(thread.modelId),
-                          )
-                          ?.inputModalities.includes("image") === true,
-                    }),
+                    createThreadImageAgentTools(chatImagePortInput),
                   ),
               }),
             ),
@@ -786,16 +847,9 @@ export function wireChat(deps: ChatDependencies) {
             tools: () =>
               combineAppManagedToolSets(
                 createThreadVideoAgentTools({
-                  windowId,
-                  threadKind: "chat-thread",
-                  scopeId: decodeImageGenerationScopeId(String(thread.id)),
-                  offers: videoOffers,
-                  kept: keptVideoChoices,
-                  jobs: videoJobService,
+                  ...chatVideoPortInput,
                   recordExternalContentIngestion: (input) =>
                     externalContentIngestionStore.record(input),
-                  imageSources: chatImageSources,
-                  imageJobs: imageJobService,
                 }),
                 ...chatHostAnsweredToolContributors.map((contribute) =>
                   contribute(windowId, thread),
@@ -812,49 +866,52 @@ export function wireChat(deps: ChatDependencies) {
                 // Sees images for a model that cannot read images: only the
                 // thread's own attachments, since a Chat thread has no folder.
                 // It runs its own Watcher wrapper and marks nothing.
-                imageDescriber === undefined
+                chatImageDescriptionInput === undefined
                   ? undefined
                   : lookToolForThread({
-                      describer: imageDescriber,
-                      threadId: String(thread.id),
-                      threadType: "chat-thread",
-                      projectId: thread.projectId,
-                      threadModel: modelLabelOf(
-                        { persistence, providerRuntimeRegistry },
-                        thread.providerInstanceId,
-                        thread.modelId,
-                      ),
-                      readsImages: supportsConversationInput(
-                        providerRuntimeRegistry.observedState(thread.providerInstanceId),
-                        String(thread.modelId),
-                        "image/png",
-                      ),
-                      attachment: async (attachmentId) => {
-                        const attachment = persistence
-                          .readChatThreadView(thread.id)
-                          ?.attachments.find(
-                            (item) =>
-                              String(item.id) === attachmentId && item.status === "finalized",
-                          );
-                        if (attachment === undefined) return undefined;
-                        const bytes = await chatAttachmentStore.read({
-                          chatThreadId: thread.id,
-                          chatAttachmentId: attachment.id,
-                          displayName: attachment.displayName,
-                          size: attachment.byteLength,
-                          hash: attachment.digest,
-                          finalizedAt: attachment.createdAt,
-                        });
-                        return {
-                          name: attachment.displayName,
-                          mediaType: attachment.mediaType,
-                          bytes,
-                        };
-                      },
+                      ...chatImageDescriptionInput,
                       recordExternalContentIngestion: (input) =>
                         externalContentIngestionStore.record(input),
                       uuid: randomUUID,
                     }),
+                // Third-party media tools carry their own fail-closed outside-content
+                // tainting and Watcher inspection (including on plugin errors).
+                (() => {
+                  const contributedImageGeneration =
+                    createThreadImageGenerationHostPort(chatImagePortInput);
+                  const contributedVideoGeneration =
+                    createThreadVideoGenerationHostPort(chatVideoPortInput);
+                  const contributedImageDescription =
+                    chatImageDescriptionInput === undefined
+                      ? undefined
+                      : createThreadImageDescriptionHostPort(chatImageDescriptionInput);
+                  return deps.contributedMediaTools({
+                    projectId: thread.projectId ?? null,
+                    threadId: String(thread.id),
+                    port: {
+                      turn: {
+                        mode: "chat",
+                        hasFolder: false,
+                        unattended: false,
+                        inPlan: () => false,
+                        allowed: () =>
+                          persistence.readChatThread(thread.id)?.lifecycle === "active" &&
+                          (deps.isPairedDeviceScope(windowId)
+                            ? !deps.isRestrictedDeviceScope(windowId)
+                            : windowAuthorityStore.listWindowIds().includes(windowId)),
+                      },
+                      ...(contributedImageGeneration === undefined
+                        ? {}
+                        : { imageGeneration: contributedImageGeneration }),
+                      ...(contributedVideoGeneration === undefined
+                        ? {}
+                        : { videoGeneration: contributedVideoGeneration }),
+                      ...(contributedImageDescription === undefined
+                        ? {}
+                        : { imageDescription: contributedImageDescription }),
+                    },
+                  });
+                })(),
                 // Outside the taint wrapper too: what it returns is memory
                 // Octant wrote from the person's own messages, not outside
                 // content.

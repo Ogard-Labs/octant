@@ -771,6 +771,168 @@ describe("extension package contracts", () => {
       }),
     ).toThrow();
   });
+
+  it("accepts a media-tool component only with an entry point, empty raw capabilities, and bounded tool metadata", () => {
+    const mediaToolComponent = {
+      id: "captioner",
+      kind: "media-tool",
+      displayName: "Caption helper",
+      declaredCapabilities: [],
+      entryPoint: "dist/captioner.mjs",
+      mediaTool: {
+        portCapabilities: ["image-description", "transcription"],
+        tools: [
+          {
+            name: "caption_image",
+            description: "Describe an attached image and return a structured caption.",
+            inputSchema: {
+              type: "object",
+              properties: { attachmentId: { type: "string" } },
+              required: ["attachmentId"],
+            },
+          },
+        ],
+      },
+    };
+    const valid = {
+      ...manifest(),
+      slug: "caption-helper",
+      declaredCapabilities: [],
+      primaryComponentId: "captioner",
+      compatibility: {
+        platforms: ["macos", "linux"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      components: [mediaToolComponent],
+    };
+    const decoded = decodeExtensionPackageManifest(valid);
+    expect(decoded.components[0]?.kind).toBe("media-tool");
+    expect(decoded.components[0]?.mediaTool?.portCapabilities).toEqual([
+      "image-description",
+      "transcription",
+    ]);
+
+    const { entryPoint: _entryPoint, ...withoutEntryPoint } = mediaToolComponent;
+    expect(() =>
+      decodeExtensionPackageManifest({ ...valid, components: [withoutEntryPoint] }),
+    ).toThrow();
+
+    const { mediaTool: _mediaTool, ...withoutDeclaration } = mediaToolComponent;
+    expect(() =>
+      decodeExtensionPackageManifest({ ...valid, components: [withoutDeclaration] }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        declaredCapabilities: ["filesystem"],
+        components: [{ ...mediaToolComponent, declaredCapabilities: ["filesystem"] }],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: ["image-description", "image-description"],
+              tools: mediaToolComponent.mediaTool.tools,
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: ["raw-shell"],
+              tools: mediaToolComponent.mediaTool.tools,
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: [],
+              tools: [],
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: [],
+              tools: [...mediaToolComponent.mediaTool.tools, ...mediaToolComponent.mediaTool.tools],
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: [],
+              tools: [
+                {
+                  name: "caption_image",
+                  description: "Non-object schema must be refused.",
+                  inputSchema: { type: "string" },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeExtensionPackageManifest({
+        ...valid,
+        components: [
+          {
+            ...mediaToolComponent,
+            mediaTool: {
+              portCapabilities: [],
+              tools: [
+                {
+                  name: "caption_image",
+                  description: "Prototype keys must be refused.",
+                  inputSchema: JSON.parse('{"type":"object","__proto__":{"polluted":true}}'),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    ).toThrow();
+  });
 });
 
 describe("extension state and selection contracts", () => {

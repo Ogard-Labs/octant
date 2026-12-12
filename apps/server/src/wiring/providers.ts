@@ -1055,9 +1055,18 @@ export function wireProviders(deps: ProvidersDependencies) {
         import.meta.url,
       ),
     );
+    const mediaToolWorkerEntryPoint = fileURLToPath(
+      new URL(
+        import.meta.url.endsWith(".ts")
+          ? "../mediaTools/mediaToolWorker.mjs"
+          : "./mediaToolWorker.mjs",
+        import.meta.url,
+      ),
+    );
     const extensionPackageStore = new ExtensionPackageStore({
       canvasExportWorkerEntryPoint,
       cloudMachineWorkerEntryPoint,
+      mediaToolWorkerEntryPoint,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
       ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
@@ -3208,6 +3217,14 @@ export function wireProviders(deps: ProvidersDependencies) {
           extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
         runtime: outsideDriverRuntime,
         workerEntryPoint: cloudMachineWorkerEntryPoint,
+        platform: process.platform,
+      },
+      mediaToolWorkerOptions: {
+        store: extensionPackageStore,
+        supervisor:
+          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
+        runtime: outsideDriverRuntime,
+        workerEntryPoint: mediaToolWorkerEntryPoint,
         platform: process.platform,
       },
       extensionRoutes,

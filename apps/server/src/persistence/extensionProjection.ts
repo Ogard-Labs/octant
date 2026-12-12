@@ -214,7 +214,9 @@ function observesCanvasExportInvocation(
     record?.current?.components.some(
       (component) =>
         String(component.id) === String(payload.componentId) &&
-        (component.kind === "canvas-export-target" || component.kind === "cloud-machine-target"),
+        (component.kind === "canvas-export-target" ||
+          component.kind === "cloud-machine-target" ||
+          component.kind === "media-tool"),
     ) === true
   );
 }

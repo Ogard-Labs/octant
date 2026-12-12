@@ -8,7 +8,11 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { isToolAllowedByAllowlist, type SpeechEndpointResolution } from "@octant/domain";
-import type { MediaToolHostPort, MediaTranscriptionOutcome } from "@octant/plugin-api/media-tools";
+import type {
+  MediaToolHostPort,
+  MediaTranscriptionHostPort,
+  MediaTranscriptionOutcome,
+} from "@octant/plugin-api/media-tools";
 import {
   TRANSCRIBE_MEDIA_TOOL_PLUGIN,
   TRANSCRIBE_TOOL_NAME,
@@ -39,6 +43,9 @@ type Turn = Pick<Offer, "scopeId" | "threadKind"> & {
   readonly root: () => Promise<string | undefined>;
 };
 export type TranscriptionForTurn = (turn: Turn) => AppManagedToolSet | undefined;
+export type TranscriptionPortForTurn = (
+  turn: Omit<Turn, "toolConstraints">,
+) => MediaTranscriptionHostPort;
 
 export function transcriptionDecision(_offer: Offer, decision: ServiceOfferDecision) {
   if (decision.decision === "cancel") return { outcome: { status: "cancelled" } } as const;
@@ -73,6 +80,158 @@ export class ThreadTranscription {
     for (const [key, entry] of this.#pages) if (entry.thread === thread) this.#pages.delete(key);
   }
 
+  portForTurn(
+    input: Omit<Turn, "toolConstraints"> & {
+      readonly offers: Pick<ServiceOfferService<ServiceOffer, ServiceOfferAnswer>, "wait">;
+      readonly gates: SpeechGates;
+      readonly endpoint: () => SpeechEndpointResolution;
+      /** Voice settings' language and dictionary, read once per call. */
+      readonly preferences?: () => SpeechTranscriptionPreferences;
+      readonly adapter: (
+        ready: Ready,
+        preferences: SpeechTranscriptionPreferences,
+      ) => Pick<SpeechAdapter, "transcribe">;
+      /** Whether the thread runs under Strict, read at each call; absent reads as Strict. */
+      readonly strict?: () => boolean;
+    },
+  ): MediaTranscriptionHostPort {
+    const thread = String(input.scopeId);
+    return {
+      isAvailable: () => !input.inPlan() && input.endpoint().status === "ready",
+      transcribe: async ({
+        relativePath,
+        language,
+        allowFreshRequest,
+        signal,
+      }): Promise<MediaTranscriptionOutcome> => {
+        const allowed = () => signal?.aborted !== true && !input.inPlan() && input.allowed();
+        if (!allowed()) {
+          return { status: "refused", reason: "Transcription is unavailable for this turn." };
+        }
+        const ready = input.endpoint();
+        if (ready.status !== "ready") {
+          return {
+            status: "refused",
+            reason: "Configure a transcription endpoint in Voice settings.",
+          };
+        }
+        const target = destination(ready);
+        const root = await input.root();
+        if (root === undefined || !allowed()) {
+          return { status: "refused", reason: "The turn no longer has access to this folder." };
+        }
+        const current = async () => {
+          const folder = await input.root();
+          const now = input.endpoint();
+          return (
+            folder === root && allowed() && now.status === "ready" && destination(now) === target
+          );
+        };
+        const audio = await inspectAudio(root, relativePath);
+        if ("reason" in audio) return { status: "refused", reason: audio.reason };
+        if (!(await current())) {
+          return {
+            status: "refused",
+            reason: "The folder, access or Voice destination changed.",
+          };
+        }
+        // Keyed on what the provider would actually be sent, so a Voice
+        // change it never sees still reuses the paid transcript, and one it
+        // does see asks again.
+        const preferences = input.preferences?.() ?? {};
+        const key = JSON.stringify([
+          thread,
+          audio.digest,
+          target,
+          transcriptionRequestIdentity(ready.instance.configuration.baseUrl, language, preferences),
+        ]);
+        const cached = this.#pages.get(key);
+        if (cached !== undefined) return { status: "transcribed", text: cached.text };
+        if (!allowFreshRequest) return { status: "cache-miss" };
+        let remember = false;
+        // Outside Strict the paid request runs with no card: Octant's own
+        // tools show no card outside Strict (maintainer decision, 2026-12-07).
+        if (input.strict?.() !== false && this.#consent.get(thread)?.target !== target) {
+          this.#consent.delete(thread);
+          const answer = await input.offers.wait({
+            windowId: input.windowId,
+            ...(signal === undefined ? {} : { signal }),
+            stamp: (offerId, requestedAt) =>
+              decodeTranscriptionOffer({
+                kind: "transcribe",
+                offerId,
+                requestedAt,
+                threadKind: input.threadKind,
+                scopeId: input.scopeId,
+                relativePath,
+                sizeBytes: audio.size,
+                endpointName: ready.instance.displayName.slice(0, 120).trimEnd(),
+                modelId: ready.modelId,
+              }),
+          });
+          if (answer.status !== "transcribe") {
+            return {
+              status: "refused",
+              reason:
+                answer.status === "too-many-waiting"
+                  ? "Too many offers are waiting."
+                  : "Transcription was not approved.",
+            };
+          }
+          remember = answer.rememberForThread;
+        }
+        if (!(await current())) {
+          return {
+            status: "refused",
+            reason: "The folder, access or Voice destination changed.",
+          };
+        }
+        const release = input.gates.transcription.tryAcquire("shared");
+        if (!release) {
+          return { status: "busy", reason: "Transcription is busy; try again shortly." };
+        }
+        try {
+          const read = await readAudio(root, relativePath);
+          if (read.status !== "read" || hash(read.bytes) !== audio.digest) {
+            return {
+              status: "refused",
+              reason: "The audio file changed. Request a new transcription.",
+            };
+          }
+          if (!(await current())) {
+            return {
+              status: "refused",
+              reason: "The folder, access or Voice destination changed.",
+            };
+          }
+          if (remember) this.#consent.set(thread, { target, windowId: input.windowId });
+          const result = await input.adapter(ready, preferences).transcribe({
+            audio: read.bytes,
+            mediaType: audio.mediaType,
+            modelId: ready.modelId,
+            ...(language === undefined ? {} : { language }),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (!(await current())) {
+            return {
+              status: "refused",
+              reason: "The turn can no longer receive this transcript.",
+            };
+          }
+          if (result.status === "failed") {
+            return { status: "failed", reason: result.providerFailure.message };
+          }
+          this.#pages.set(key, { thread, text: result.text, windowId: input.windowId });
+          const oldest = this.#pages.keys().next().value;
+          if (this.#pages.size > 8 && oldest !== undefined) this.#pages.delete(oldest);
+          return { status: "transcribed", text: result.text };
+        } finally {
+          release();
+        }
+      },
+    };
+  }
+
   forTurn(
     input: Turn &
       Pick<TaintAppManagedToolResultsInput, "recordExternalContentIngestion" | "uuid"> & {
@@ -92,6 +251,20 @@ export class ThreadTranscription {
     const profileAllows = () =>
       isToolAllowedByAllowlist(input.toolConstraints?.() ?? [], TRANSCRIBE_TOOL_NAME);
     const thread = String(input.scopeId);
+    const transcriptionPort = this.portForTurn({
+      windowId: input.windowId,
+      threadKind: input.threadKind,
+      scopeId: input.scopeId,
+      inPlan: input.inPlan,
+      allowed: () => profileAllows() && input.allowed(),
+      root: input.root,
+      offers: input.offers,
+      gates: input.gates,
+      endpoint: input.endpoint,
+      ...(input.preferences === undefined ? {} : { preferences: input.preferences }),
+      adapter: input.adapter,
+      ...(input.strict === undefined ? {} : { strict: input.strict }),
+    });
     const port: MediaToolHostPort = {
       turn: {
         mode: input.threadKind === "work-thread" ? "work" : "code",
@@ -101,141 +274,8 @@ export class ThreadTranscription {
         allowed: () => profileAllows() && input.allowed(),
       },
       transcription: {
-        isAvailable: () =>
-          profileAllows() && !input.inPlan() && input.endpoint().status === "ready",
-        transcribe: async ({
-          relativePath,
-          language,
-          allowFreshRequest,
-          signal,
-        }): Promise<MediaTranscriptionOutcome> => {
-          const allowed = () =>
-            signal?.aborted !== true && profileAllows() && !input.inPlan() && input.allowed();
-          const ready = input.endpoint();
-          if (ready.status !== "ready") {
-            return {
-              status: "refused",
-              reason: "Configure a transcription endpoint in Voice settings.",
-            };
-          }
-          const target = destination(ready);
-          const root = await input.root();
-          if (root === undefined || !allowed()) {
-            return { status: "refused", reason: "The turn no longer has access to this folder." };
-          }
-          const current = async () => {
-            const folder = await input.root();
-            const now = input.endpoint();
-            return (
-              folder === root && allowed() && now.status === "ready" && destination(now) === target
-            );
-          };
-          const audio = await inspectAudio(root, relativePath);
-          if ("reason" in audio) return { status: "refused", reason: audio.reason };
-          if (!(await current())) {
-            return {
-              status: "refused",
-              reason: "The folder, access or Voice destination changed.",
-            };
-          }
-          // Keyed on what the provider would actually be sent, so a Voice
-          // change it never sees still reuses the paid transcript, and one it
-          // does see asks again.
-          const preferences = input.preferences?.() ?? {};
-          const key = JSON.stringify([
-            thread,
-            audio.digest,
-            target,
-            transcriptionRequestIdentity(
-              ready.instance.configuration.baseUrl,
-              language,
-              preferences,
-            ),
-          ]);
-          const cached = this.#pages.get(key);
-          if (cached !== undefined) return { status: "transcribed", text: cached.text };
-          if (!allowFreshRequest) return { status: "cache-miss" };
-          let remember = false;
-          // Outside Strict the paid request runs with no card: Octant's own
-          // tools show no card outside Strict (maintainer decision, 2026-12-07).
-          if (input.strict?.() !== false && this.#consent.get(thread)?.target !== target) {
-            this.#consent.delete(thread);
-            const answer = await input.offers.wait({
-              windowId: input.windowId,
-              ...(signal === undefined ? {} : { signal }),
-              stamp: (offerId, requestedAt) =>
-                decodeTranscriptionOffer({
-                  kind: "transcribe",
-                  offerId,
-                  requestedAt,
-                  threadKind: input.threadKind,
-                  scopeId: input.scopeId,
-                  relativePath,
-                  sizeBytes: audio.size,
-                  endpointName: ready.instance.displayName.slice(0, 120).trimEnd(),
-                  modelId: ready.modelId,
-                }),
-            });
-            if (answer.status !== "transcribe") {
-              return {
-                status: "refused",
-                reason:
-                  answer.status === "too-many-waiting"
-                    ? "Too many offers are waiting."
-                    : "Transcription was not approved.",
-              };
-            }
-            remember = answer.rememberForThread;
-          }
-          if (!(await current())) {
-            return {
-              status: "refused",
-              reason: "The folder, access or Voice destination changed.",
-            };
-          }
-          const release = input.gates.transcription.tryAcquire("shared");
-          if (!release) {
-            return { status: "busy", reason: "Transcription is busy; try again shortly." };
-          }
-          try {
-            const read = await readAudio(root, relativePath);
-            if (read.status !== "read" || hash(read.bytes) !== audio.digest) {
-              return {
-                status: "refused",
-                reason: "The audio file changed. Request a new transcription.",
-              };
-            }
-            if (!(await current())) {
-              return {
-                status: "refused",
-                reason: "The folder, access or Voice destination changed.",
-              };
-            }
-            if (remember) this.#consent.set(thread, { target, windowId: input.windowId });
-            const result = await input.adapter(ready, preferences).transcribe({
-              audio: read.bytes,
-              mediaType: audio.mediaType,
-              modelId: ready.modelId,
-              ...(language === undefined ? {} : { language }),
-              ...(signal === undefined ? {} : { signal }),
-            });
-            if (!(await current())) {
-              return {
-                status: "refused",
-                reason: "The turn can no longer receive this transcript.",
-              };
-            }
-            if (result.status === "failed") {
-              return { status: "failed", reason: result.providerFailure.message };
-            }
-            this.#pages.set(key, { thread, text: result.text, windowId: input.windowId });
-            const oldest = this.#pages.keys().next().value;
-            if (this.#pages.size > 8 && oldest !== undefined) this.#pages.delete(oldest);
-            return { status: "transcribed", text: result.text };
-          } finally {
-            release();
-          }
-        },
+        ...transcriptionPort,
+        isAvailable: () => profileAllows() && transcriptionPort.isAvailable(),
       },
     };
     const tools = TRANSCRIBE_MEDIA_TOOL_PLUGIN.createTools(port);

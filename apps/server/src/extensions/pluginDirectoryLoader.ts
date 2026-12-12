@@ -1,5 +1,6 @@
 import { CANVAS_EXPORT_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/canvas-export-package";
 import { CLOUD_MACHINE_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/cloud-machine-package";
+import { MEDIA_TOOL_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/media-tool-package";
 import {
   AGENT_PLUGINS_MCP_SCHEMA,
   AGENT_PLUGINS_PLUGIN_SCHEMA,
@@ -25,12 +26,14 @@ export type PluginDirectoryFormat =
   | "outside-provider-driver"
   | "debug-adapter-package"
   | "canvas-export-package"
-  | "cloud-machine-package";
+  | "cloud-machine-package"
+  | "media-tool-package";
 
 /** Octant's own package documents; a folder holding one is read as that package alone. */
 const PACKAGE_DOCUMENT_PATHS = [
   CANVAS_EXPORT_PACKAGE_DOCUMENT_PATH,
   CLOUD_MACHINE_PACKAGE_DOCUMENT_PATH,
+  MEDIA_TOOL_PACKAGE_DOCUMENT_PATH,
   LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH,
   OUTSIDE_PROVIDER_DRIVER_DOCUMENT_PATH,
   DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH,
@@ -61,6 +64,7 @@ export function detectPluginDirectoryFormat(
 ): PluginDirectoryFormat | undefined {
   if (holdsFile(entries, CANVAS_EXPORT_PACKAGE_DOCUMENT_PATH)) return "canvas-export-package";
   if (holdsFile(entries, CLOUD_MACHINE_PACKAGE_DOCUMENT_PATH)) return "cloud-machine-package";
+  if (holdsFile(entries, MEDIA_TOOL_PACKAGE_DOCUMENT_PATH)) return "media-tool-package";
   if (holdsFile(entries, LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH)) return "language-server-package";
   if (holdsFile(entries, OUTSIDE_PROVIDER_DRIVER_DOCUMENT_PATH)) return "outside-provider-driver";
   if (holdsFile(entries, DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH)) return "debug-adapter-package";
@@ -115,6 +119,7 @@ export async function loadPluginDirectory(
   if (
     format === "canvas-export-package" ||
     format === "cloud-machine-package" ||
+    format === "media-tool-package" ||
     format === "agent-plugins" ||
     format === "language-server-package" ||
     format === "outside-provider-driver" ||

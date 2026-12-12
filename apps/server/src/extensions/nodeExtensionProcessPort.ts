@@ -57,6 +57,7 @@ import type {
   OutsideDriverProcessSandbox,
   CanvasExportProcessSandbox,
   CloudMachineProcessSandbox,
+  MediaToolProcessSandbox,
 } from "./extensionSupervisor";
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 2_000;
@@ -437,7 +438,8 @@ async function prepareProcessLaunch(
   if (
     input.sandbox.kind === "outside-driver" ||
     input.sandbox.kind === "canvas-export" ||
-    input.sandbox.kind === "cloud-machine"
+    input.sandbox.kind === "cloud-machine" ||
+    input.sandbox.kind === "media-tool"
   ) {
     const launch = await prepareOutsideDriverLaunch(
       input,
@@ -837,7 +839,11 @@ const OUTSIDE_DRIVER_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
  * fuses, and no flag, since the entry is the command line's one argument.
  */
 function outsideDriverEnvironment(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
+  sandbox:
+    | OutsideDriverProcessSandbox
+    | CanvasExportProcessSandbox
+    | CloudMachineProcessSandbox
+    | MediaToolProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
     PATH: SAFE_PATH,
@@ -965,7 +971,11 @@ function outsideDriverRuntimeReadRoots(
  * driver process owner makes exactly such a folder for every start.
  */
 async function assertOwnTemporaryFolder(
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
+  sandbox:
+    | OutsideDriverProcessSandbox
+    | CanvasExportProcessSandbox
+    | CloudMachineProcessSandbox
+    | MediaToolProcessSandbox,
   homeDirectory: string | undefined,
 ): Promise<void> {
   const folder = sandbox.temporaryDirectory;
@@ -1003,7 +1013,11 @@ function isInsideOrEqual(path: string, root: string): boolean {
  */
 async function prepareOutsideDriverLaunch(
   input: ExtensionProcessStartInput,
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
+  sandbox:
+    | OutsideDriverProcessSandbox
+    | CanvasExportProcessSandbox
+    | CloudMachineProcessSandbox
+    | MediaToolProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
   execOnlyHelperPath: string | undefined,
@@ -1017,7 +1031,11 @@ async function prepareOutsideDriverLaunch(
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
   let args = input.args;
-  if (sandbox.kind === "canvas-export" || sandbox.kind === "cloud-machine") {
+  if (
+    sandbox.kind === "canvas-export" ||
+    sandbox.kind === "cloud-machine" ||
+    sandbox.kind === "media-tool"
+  ) {
     if (args[0] !== sandbox.workerEntryPoint) {
       throw new Error("Worker bootstrap does not match its launch.");
     }
@@ -1028,7 +1046,9 @@ async function prepareOutsideDriverLaunch(
       sandbox.temporaryDirectory,
       sandbox.kind === "canvas-export"
         ? "canvas-export-bootstrap.mjs"
-        : "cloud-machine-bootstrap.mjs",
+        : sandbox.kind === "cloud-machine"
+          ? "cloud-machine-bootstrap.mjs"
+          : "media-tool-bootstrap.mjs",
     );
     await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
     await chmod(stagedWorker, 0o400);

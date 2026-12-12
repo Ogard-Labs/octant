@@ -19,6 +19,7 @@ import type {
   MediaToolHostPort,
   MediaVideoGenerateOutcome,
   MediaVideoGenerateRequest,
+  MediaVideoGenerationHostPort,
   MediaVideoSaveOutcome,
   MediaVideoSaveRequest,
 } from "@octant/plugin-api/media-tools";
@@ -101,6 +102,21 @@ export interface VideoAgentToolPort {
  * access, by the image rule (`imageGenerationWithoutAsking`); images always
  * need the card.
  */
+function buildVideoGenerationHostPort(options: {
+  readonly threadKind: ThreadKind;
+  readonly scopeId: ImageGenerationScopeId;
+  readonly port: VideoAgentToolPort;
+}): MediaVideoGenerationHostPort {
+  const { port } = options;
+  return {
+    isAvailable: () => port.jobs.readyProfilesNow().length > 0,
+    ...(port.refusal === undefined ? {} : { refusal: port.refusal }),
+    describeModels: () => describeReadyModels(port.jobs.readyProfilesNow()),
+    generate: (request) => generateVideo(options, request),
+    ...(port.save === undefined ? {} : { save: (request) => saveVideo(options, request) }),
+  };
+}
+
 export function createVideoAgentTools(options: {
   readonly threadKind: ThreadKind;
   readonly scopeId: ImageGenerationScopeId;
@@ -121,13 +137,7 @@ export function createVideoAgentTools(options: {
       inPlan: () => false,
       allowed: () => true,
     },
-    videoGeneration: {
-      isAvailable: () => port.jobs.readyProfilesNow().length > 0,
-      ...(port.refusal === undefined ? {} : { refusal: port.refusal }),
-      describeModels: () => describeReadyModels(port.jobs.readyProfilesNow()),
-      generate: (request) => generateVideo(options, request),
-      ...(port.save === undefined ? {} : { save: (request) => saveVideo(options, request) }),
-    },
+    videoGeneration: buildVideoGenerationHostPort(options),
   };
   const tools = CREATE_VIDEO_MEDIA_TOOL_PLUGIN.createTools(mediaPort);
   if (tools === undefined) return undefined;
@@ -331,6 +341,8 @@ async function generateVideo(
 ): Promise<MediaVideoGenerateOutcome> {
   const { port } = options;
   const { signal } = request;
+  const turnRefusal = port.refusal?.();
+  if (turnRefusal !== undefined) return { status: "refused", error: turnRefusal };
   const ready = port.jobs.readyProfilesNow();
   if (ready.length === 0) return { status: "refused", error: "No video profile is ready." };
   const images = await describeImages(port, request);
@@ -621,14 +633,13 @@ async function saveVideo(
  * is. A turn the host runs as itself is offered the tool only where the
  * Project keeps a choice, since nobody could answer its card.
  */
-export function createThreadVideoAgentTools(input: {
+export interface ThreadVideoGenerationHostPortInput {
   readonly windowId: WindowId;
   readonly threadKind: ThreadKind;
   readonly scopeId: ImageGenerationScopeId;
   readonly offers: Pick<VideoOfferService, "offerGenerate" | "offerSave">;
   readonly kept: Pick<KeptImageGenerationChoices, "remembered" | "forget" | "asksAgain">;
   readonly jobs: VideoAgentToolPort["jobs"];
-  readonly recordExternalContentIngestion: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
   readonly unattended?: boolean;
   readonly fullAccess?: () => boolean;
   /** Whether the thread runs under Strict; absent reads as Strict. */
@@ -639,48 +650,71 @@ export function createThreadVideoAgentTools(input: {
   /** The thread's image jobs, so a finished generated image can be a frame or reference. */
   readonly imageJobs?: Pick<ImageJobService, "listByScope" | "readArtifact">;
   readonly save?: VideoAgentToolPort["save"];
-}): AppManagedToolSet | undefined {
+}
+
+function threadVideoAgentToolPort(input: ThreadVideoGenerationHostPortInput): VideoAgentToolPort {
+  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
+  const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
+  return {
+    jobs: input.jobs,
+    askGenerate: (offer, signal) =>
+      input.offers.offerGenerate({
+        windowId: input.windowId,
+        offer: { ...offer, ...scope },
+        ...withSignal(signal),
+      }),
+    askSave: async (offer, signal) =>
+      // A Chat thread has no folder, so it is never asked to save.
+      scope.threadKind === "chat-thread"
+        ? { status: "cancelled" }
+        : input.offers.offerSave({
+            windowId: input.windowId,
+            offer: { ...offer, threadKind: scope.threadKind, scopeId: scope.scopeId },
+            ...withSignal(signal),
+          }),
+    remembered: () => input.kept.remembered(scope),
+    asksAgain: () => input.kept.asksAgain(scope),
+    forget: () => input.kept.forget(scope),
+    ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
+    ...(input.strict === undefined ? {} : { strict: input.strict }),
+    ...(input.defaultProfileInstanceId === undefined
+      ? {}
+      : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
+    ...(input.unattended === true ? { unattended: true } : {}),
+    ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
+    ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
+    ...(input.imageJobs === undefined
+      ? {}
+      : { generatedImage: generatedImageOf(input.imageJobs, scope) }),
+    ...(input.save === undefined || scope.threadKind === "chat-thread"
+      ? {}
+      : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
+  };
+}
+
+/** Host-owned `MediaVideoGenerationHostPort` for one thread turn, enforcing offers, confinement, and spend ceilings. */
+export function createThreadVideoGenerationHostPort(
+  input: ThreadVideoGenerationHostPortInput,
+): MediaVideoGenerationHostPort | undefined {
   const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
   if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
-  const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
+  return buildVideoGenerationHostPort({
+    ...scope,
+    port: threadVideoAgentToolPort(input),
+  });
+}
+
+export function createThreadVideoAgentTools(
+  input: ThreadVideoGenerationHostPortInput & {
+    readonly recordExternalContentIngestion: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
+  },
+): AppManagedToolSet | undefined {
+  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
+  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
   return createVideoAgentTools({
     ...scope,
     recordExternalContentIngestion: input.recordExternalContentIngestion,
-    port: {
-      jobs: input.jobs,
-      askGenerate: (offer, signal) =>
-        input.offers.offerGenerate({
-          windowId: input.windowId,
-          offer: { ...offer, ...scope },
-          ...withSignal(signal),
-        }),
-      askSave: async (offer, signal) =>
-        // A Chat thread has no folder, so it is never asked to save.
-        scope.threadKind === "chat-thread"
-          ? { status: "cancelled" }
-          : input.offers.offerSave({
-              windowId: input.windowId,
-              offer: { ...offer, threadKind: scope.threadKind, scopeId: scope.scopeId },
-              ...withSignal(signal),
-            }),
-      remembered: () => input.kept.remembered(scope),
-      asksAgain: () => input.kept.asksAgain(scope),
-      forget: () => input.kept.forget(scope),
-      ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
-      ...(input.strict === undefined ? {} : { strict: input.strict }),
-      ...(input.defaultProfileInstanceId === undefined
-        ? {}
-        : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
-      ...(input.unattended === true ? { unattended: true } : {}),
-      ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
-      ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
-      ...(input.imageJobs === undefined
-        ? {}
-        : { generatedImage: generatedImageOf(input.imageJobs, scope) }),
-      ...(input.save === undefined || scope.threadKind === "chat-thread"
-        ? {}
-        : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
-    },
+    port: threadVideoAgentToolPort(input),
   });
 }
 
