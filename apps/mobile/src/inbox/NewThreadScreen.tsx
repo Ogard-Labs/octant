@@ -246,13 +246,15 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 style={styles.deliveryRow}
                 testID="mobile-new-thread-delivery"
               >
-                <ChoicePill
-                  onSelect={page.delivery.onSelectWorkspace}
-                  options={WORKSPACES}
-                  selected={page.delivery.workspace}
-                  testID="mobile-new-thread-workspace"
-                  title={MOBILE_COPY.newCodeWhere}
-                />
+                {page.delivery.allowsWorkspaceChoice ? (
+                  <ChoicePill
+                    onSelect={page.delivery.onSelectWorkspace}
+                    options={WORKSPACES}
+                    selected={page.delivery.workspace}
+                    testID="mobile-new-thread-workspace"
+                    title={MOBILE_COPY.newCodeWhere}
+                  />
+                ) : null}
                 <ChoicePill
                   neutral="from-message"
                   onSelect={page.delivery.onSelectOutcome}
@@ -290,6 +292,35 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     </Pressable>
                   </View>
                 ))}
+              </View>
+            )}
+            {page.terminalSession === undefined ? null : (
+              <View style={styles.source} testID="mobile-new-thread-terminal-session">
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={page.terminalSession.onOpenPicker}
+                  style={styles.source}
+                  testID="mobile-new-thread-terminal-session-open"
+                >
+                  <Icon color={colors.textSecondary} name="terminal-outline" size={15} />
+                  <Text numberOfLines={1} style={styles.contextText}>
+                    {page.terminalSession.selectedTitle === undefined
+                      ? "From terminal session…"
+                      : `From session · ${page.terminalSession.selectedTitle}`}
+                  </Text>
+                </Pressable>
+                {page.terminalSession.selectedTitle === undefined ? null : (
+                  <Pressable
+                    accessibilityLabel="Remove terminal session"
+                    accessibilityRole="button"
+                    hitSlop={10}
+                    onPress={page.terminalSession.onClear}
+                    testID="mobile-new-thread-terminal-session-clear"
+                  >
+                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                  </Pressable>
+                )}
               </View>
             )}
             {page.sourceLabel === undefined ? null : (

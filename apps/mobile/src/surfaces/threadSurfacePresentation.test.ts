@@ -12,10 +12,15 @@ describe("the surfaces a thread offers on the phone", () => {
     expect(listMobileThreadSurfaces({ mode: "work", ...full })).toEqual([
       { id: "chat", label: "Thread", reach: "interactive" },
       { id: "browser", label: "Browser", reach: "interactive" },
+      { id: "desktop", label: "Desktop", reach: "interactive" },
     ]);
+    expect(
+      listMobileThreadSurfaces({ mode: "chat", ...full }).map((surface) => surface.id),
+    ).toEqual(["chat", "browser"]);
     expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Chat");
     // Standing unread or unreadable fails closed rather than editable.
     expect(listMobileThreadSurfaces({ mode: "code" }).map((surface) => surface.reach)).toEqual([
+      "read-only",
       "read-only",
       "read-only",
       "read-only",

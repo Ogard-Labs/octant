@@ -480,6 +480,7 @@ describe("mobile Code creation", () => {
 
     expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /api/projects/bootstrap",
+      "GET /api/server-projects",
       "GET /api/code/bootstrap",
       "POST /api/code/commands",
       "POST /api/code/commands",

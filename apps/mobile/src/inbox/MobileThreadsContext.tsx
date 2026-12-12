@@ -22,6 +22,7 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { ProjectAction, ProjectOrigin } from "@octant/contracts";
+import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
@@ -42,6 +43,8 @@ export interface MobileProjectRecord {
   readonly origin?: ProjectOrigin;
   readonly actions?: ReadonlyArray<ProjectAction>;
   readonly developerToolsEnabled?: boolean;
+  readonly onServer?: true;
+  readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
 /**
@@ -314,6 +317,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             ...(project.origin === undefined ? {} : { origin: project.origin }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
             ...(project.developerToolsEnabled === true ? { developerToolsEnabled: true } : {}),
+            ...(project.onServer === true ? { onServer: true } : {}),
+            ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           });
         }
         for (const project of code ?? []) {
@@ -324,6 +329,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             mode: "code",
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
+            ...(project.onServer === true ? { onServer: true } : {}),
+            ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           });
         }
         return {

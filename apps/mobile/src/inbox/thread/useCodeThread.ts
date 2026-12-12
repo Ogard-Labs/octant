@@ -8,7 +8,7 @@ import {
   sendMobileCodeTurn,
   type MobileCodeConversation,
 } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import type { CodeThread, ComputerUseDestinationSelection } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import {
   loadCodeConversationPage,
@@ -123,7 +123,10 @@ export function useCodeThread(
     void refresh({ quiet: true });
   }, [focusNonce, focusOperationId, refresh]);
 
-  const sendFollowUp = async (options?: { readonly toolCatalogHandoff?: boolean }) => {
+  const sendFollowUp = async (options?: {
+    readonly toolCatalogHandoff?: boolean;
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
+  }) => {
     const typedClaim = typedClaimFor(input.typedScope, prompt);
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
@@ -149,6 +152,9 @@ export function useCodeThread(
                   ? {}
                   : { fileMentionPaths: input.fileMentionPaths }),
                 ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+                ...(options?.computerUseDestination === undefined
+                  ? {}
+                  : { computerUseDestination: options.computerUseDestination }),
               }),
             onSent: () => {
               if (!guard.isSelected(identity)) return;

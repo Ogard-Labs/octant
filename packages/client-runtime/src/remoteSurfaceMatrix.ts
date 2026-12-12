@@ -333,6 +333,7 @@ export type RemoteThreadSurfaceKind =
   | "browser"
   | "terminal"
   | "simulator"
+  | "desktop"
   | "canvas"
   | "preview";
 
@@ -386,6 +387,13 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
       "A Code thread's Simulator: its live screen, and its input under the thread's access.",
     observeAction: "simulator.observe",
     interactAction: "simulator.operate",
+  },
+  {
+    id: "desktop",
+    label: "Desktop",
+    description: "The thread's disposable desktop: its live screen, lease controls, and input.",
+    observeAction: "project.overview.read",
+    interactAction: "code.desktop.operate",
   },
   {
     id: "canvas",

@@ -53,7 +53,11 @@ import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
+import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
+import { useMobileDesktopDestination } from "../surfaces/useMobileDesktopDestination";
+import { useCloudMachineWake } from "../hosts/useCloudMachineWake";
+import { ChoicePill } from "../ui/ChoicePill";
 import { confirmCodeOperationOnPhone, confirmOnPhone } from "../surfaces/confirmOnPhone";
 import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
@@ -394,6 +398,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setSurface(next);
   };
   const browserReach = surfaces.find((entry) => entry.id === "browser")?.reach ?? "unavailable";
+  const desktopReach = surfaces.find((entry) => entry.id === "desktop")?.reach ?? "unavailable";
   // While a finger is on the Simulator's screen the list holds still, so a
   // swipe reaches the device instead of scrolling the view away.
   const [touchingSimulator, setTouchingSimulator] = useState(false);
@@ -451,6 +456,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
     selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
       ? undefined
       : projectFor(selected.hostId, routinesProjectId);
+  const cloudWake = useCloudMachineWake({
+    transport: offlineDemo ? undefined : transport,
+    projectId: routinesProjectId,
+    cloudMachine: threadProject?.cloudMachine,
+    actsAsHostPerson: standing.actsAsHostPerson,
+    watchingOnly,
+    onWoke: () => {
+      void refreshThreads();
+      void refresh({ quiet: true });
+    },
+  });
   const threadIsScratch =
     selected !== undefined && typeof isScratchProject === "function" && isScratchProject(selected);
   const threadTools = useMemo(
@@ -889,9 +905,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
       controller.abort();
     };
   }, [offlineDemo, selected, transport]);
+  const desktopDestination = useMobileDesktopDestination({
+    transport: offlineDemo ? undefined : transport,
+    mode: selected?.mode === "work" || selected?.mode === "code" ? selected.mode : undefined,
+    threadId: selected?.threadId,
+    enabled:
+      !offlineDemo &&
+      staleGate.allowProductMutations &&
+      composerAccess.editable &&
+      (selected?.mode === "work" || selected?.mode === "code"),
+  });
   const threadHint = mode === "code" || mode === "work" ? mobileThreadHint(mode) : undefined;
   const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) =>
-    void sendNow(() => (mode === "work" ? work : code).sendFollowUp(options));
+    void sendNow(() =>
+      (mode === "work" ? work : code).sendFollowUp({
+        ...options,
+        ...(desktopDestination.selectionForSend === undefined
+          ? {}
+          : { computerUseDestination: desktopDestination.selectionForSend }),
+      }),
+    );
   const runningChatTurn = chat.view?.turns.at(-1);
   const liveBusy = busy || chat.activeAttempt !== undefined;
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -1540,6 +1573,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             openSurface(view);
           }}
           onSelectPane={setActivePane}
+          onServer={threadProject?.onServer === true}
           threadId={selected.threadId}
           tools={threadTools}
           transport={transport}
@@ -2048,6 +2082,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
                 {!offlineDemo &&
                 fullView &&
+                activeSurface === "desktop" &&
+                (selected.mode === "code" || selected.mode === "work") &&
+                transport !== undefined ? (
+                  <DesktopSurfacePanel
+                    key={`desktop:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                    mode={selected.mode}
+                    onTouchingScreen={setTouchingSimulator}
+                    reach={desktopReach}
+                    threadId={selected.threadId}
+                    transport={transport}
+                  />
+                ) : null}
+                {!offlineDemo &&
+                fullView &&
                 activeSurface === "simulator" &&
                 selected.mode === "code" &&
                 code.thread !== undefined &&
@@ -2323,6 +2371,39 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   },
                 }}
               />
+            ) : null}
+            {cloudWake.status.kind === "waking" ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.connectionStatus}
+                testID="mobile-cloud-machine-waking"
+              >
+                Waking cloud computer…
+              </Text>
+            ) : cloudWake.status.kind === "failed" ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label: cloudWake.status.message,
+                  actionLabel: "Retry wake",
+                  onPress: cloudWake.retry,
+                }}
+              />
+            ) : null}
+            {desktopDestination.visible ? (
+              <View
+                style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
+                testID="mobile-composer-desktop-destination"
+              >
+                <ChoicePill
+                  look="quiet"
+                  onSelect={desktopDestination.onChange}
+                  options={desktopDestination.options}
+                  selected={desktopDestination.value}
+                  testID="mobile-composer-desktop-destination-pill"
+                  title="Computer use"
+                />
+              </View>
             ) : null}
             <SubagentsPill
               liveTasks={threadAgents.liveTasks}
@@ -2665,6 +2746,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               setOpenTool(tool);
             }}
             onSelectPane={setActivePane}
+            onServer={threadProject?.onServer === true}
             tools={threadTools}
             views={surfaces.filter((entry) => entry.id !== "chat")}
             threadId={selected.threadId}

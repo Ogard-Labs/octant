@@ -6,7 +6,7 @@ import {
   MobileInboxFailure,
   sendMobileWorkTurn,
 } from "@octant/client-runtime";
-import type { WorkThread, WorkTurnState } from "@octant/contracts";
+import type { ComputerUseDestinationSelection, WorkThread, WorkTurnState } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import { runLoad, runMutation } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
@@ -109,7 +109,10 @@ export function useWorkThread(input: ThreadHookInput) {
     [enabled, guard, identity, threadId, transport, ui],
   );
 
-  const sendFollowUp = async (options?: { readonly toolCatalogHandoff?: boolean }) => {
+  const sendFollowUp = async (options?: {
+    readonly toolCatalogHandoff?: boolean;
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
+  }) => {
     const typedClaim = typedClaimFor(input.typedScope, prompt);
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
@@ -138,6 +141,9 @@ export function useWorkThread(input: ThreadHookInput) {
               ? {}
               : { fileMentionPaths: input.fileMentionPaths }),
             ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+            ...(options?.computerUseDestination === undefined
+              ? {}
+              : { computerUseDestination: options.computerUseDestination }),
           });
         } catch (cause) {
           if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {

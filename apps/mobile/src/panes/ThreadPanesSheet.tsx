@@ -13,6 +13,8 @@ import {
   loadMobileThreadTurnMetrics,
   loadMobileWorkFilePreview,
   loadMobileWorkingTreeReview,
+  readMobileServerProjectResources,
+  type HostResourceRead,
   type MobileDiffFile,
   type MobileFilePreviewRead,
   type MobileInboxMode,
@@ -80,6 +82,8 @@ export interface ThreadPanesContentProps {
   readonly onOpenCanvases?: (() => void) | undefined;
   /** Opens a Code thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
+  /** True when this thread's Project lives on a registered remote Linux server. */
+  readonly onServer?: boolean;
 }
 
 export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
@@ -91,6 +95,7 @@ export type ThreadTool = "actions" | "terminal" | "page" | "import-html";
 const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconName>>> = {
   browser: "globe-outline",
   simulator: "phone-portrait-outline",
+  desktop: "desktop-outline",
 };
 
 const TOOL_ROWS: Readonly<
@@ -208,6 +213,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 onOpenAgents={() => setPane("agents")}
                 onOpenPullRequest={props.onOpenPullRequest}
                 onOpenReview={() => setPane("review")}
+                onServer={props.onServer === true}
                 scope={scope}
                 transport={props.transport}
               />
@@ -325,9 +331,15 @@ function ReadNote(props: { readonly read: MobilePaneRead<unknown> }) {
   );
 }
 
+function formatGigabytes(bytes: number): string {
+  const gib = bytes / (1024 * 1024 * 1024);
+  return gib >= 10 ? `${Math.round(gib)} GB` : `${gib.toFixed(1)} GB`;
+}
+
 function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
+  readonly onServer: boolean;
   readonly onOpenReview: () => void;
   readonly onOpenAgents: () => void;
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
@@ -346,6 +358,22 @@ function EnvironmentPane(props: {
     () => loadMobileCodeBoardCard(props.transport, props.scope.threadId),
     `card:${key}`,
   );
+  const [vitals, setVitals] = useState<HostResourceRead | undefined>();
+  useEffect(() => {
+    if (!props.onServer) {
+      setVitals(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void readMobileServerProjectResources(
+      props.transport,
+      props.scope.projectId,
+      controller.signal,
+    ).then((read) => {
+      if (!controller.signal.aborted) setVitals(read);
+    });
+    return () => controller.abort();
+  }, [props.onServer, props.scope.projectId, props.transport]);
   if (environment === undefined) return <Loading />;
   const observation = environment.status === "ready" ? environment.value : undefined;
   const linked = card?.status === "ready" ? card.value?.linkedPullRequest : undefined;
@@ -395,6 +423,57 @@ function EnvironmentPane(props: {
         )}
       </ListSection>
 
+      {!props.onServer ? null : (
+        <ListSection title="Server vitals">
+          {vitals === undefined ? (
+            <ListRow icon="pulse-outline" label="Server load" last value="Reading" />
+          ) : vitals.status === "ready" ? (
+            <>
+              <ListRow
+                icon="speedometer-outline"
+                label="CPU"
+                value={`${String(vitals.snapshot.cpuPercent)}% · ${String(vitals.snapshot.cores)} ${
+                  vitals.snapshot.cores === 1 ? "core" : "cores"
+                }`}
+              />
+              <ListRow
+                icon="hardware-chip-outline"
+                label="Memory"
+                last={vitals.snapshot.disk === undefined && vitals.snapshot.gpu === undefined}
+                value={`${formatGigabytes(vitals.snapshot.memory.usedBytes)} / ${formatGigabytes(vitals.snapshot.memory.totalBytes)}`}
+              />
+              {vitals.snapshot.disk === undefined ? null : (
+                <ListRow
+                  icon="disc-outline"
+                  label="Disk"
+                  last={vitals.snapshot.gpu === undefined}
+                  value={`${formatGigabytes(vitals.snapshot.disk.usedBytes)} used · ${formatGigabytes(vitals.snapshot.disk.freeBytes)} free`}
+                />
+              )}
+              {vitals.snapshot.gpu === undefined ? null : (
+                <ListRow
+                  icon="cube-outline"
+                  label="GPU"
+                  last
+                  value={`${String(vitals.snapshot.gpu.percent)}%`}
+                />
+              )}
+            </>
+          ) : (
+            <ListNote
+              last
+              text={
+                vitals.status === "unsupported"
+                  ? "This server does not report live load figures."
+                  : vitals.status === "refused"
+                    ? "Only the computer's own person can read server vitals."
+                    : "Server vitals could not be read."
+              }
+              tone={colors.textSecondary}
+            />
+          )}
+        </ListSection>
+      )}
       <ListSection title="Running">
         {servers === undefined ? (
           <ListRow icon="radio-outline" label="Local servers" value="Reading" />

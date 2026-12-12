@@ -12,7 +12,9 @@ import {
   type ProjectOrigin,
   type ProviderModelOptionValues,
   type StartWorkThreadTurnCommand,
+  type TerminalSessionImportRequest,
   type WorkThread,
+  type ComputerUseDestinationSelection,
   WorkThreadTranscript,
   type WorkTurnState,
   type ProjectSummary,
@@ -29,11 +31,13 @@ import {
   WorkRequestCommandResult,
   WorkRequestList,
 } from "@octant/contracts";
+import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
 
 export interface MobileWorkProjectOption {
   readonly projectId: string;
@@ -43,6 +47,8 @@ export interface MobileWorkProjectOption {
   readonly origin?: ProjectOrigin;
   readonly actions?: ReadonlyArray<ProjectAction>;
   readonly developerToolsEnabled?: boolean;
+  readonly onServer?: true;
+  readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
 function workRow(hostId: string, thread: WorkThread): MobileInboxRow {
@@ -298,22 +304,46 @@ function projectFailureParts(body: unknown): {
 export async function fetchMobileWorkProjects(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyArray<MobileWorkProjectOption>> {
-  const response = await transport.authenticatedFetch({
-    method: "GET",
-    path: "/api/projects/bootstrap",
-  });
+  const [response, serverProjects] = await Promise.all([
+    transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/projects/bootstrap",
+    }),
+    fetchMobileServerProjects(transport),
+  ]);
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
       "Could not load Work projects from the host.",
     );
   }
+  let local: ReadonlyArray<MobileWorkProjectOption>;
   try {
     const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
-    return listMobileWorkProjects(bootstrap.active);
+    local = listMobileWorkProjects(bootstrap.active);
   } catch {
     throw new MobileInboxFailure("unavailable", "Host returned an invalid project bootstrap.");
   }
+  const seen = new Set(local.map((project) => project.projectId));
+  const remote: MobileWorkProjectOption[] = [];
+  for (const entry of serverProjects) {
+    if (entry.mode !== "work" || entry.workBindingRevisionId === undefined) continue;
+    const projectId = String(entry.id);
+    if (seen.has(projectId)) continue;
+    seen.add(projectId);
+    remote.push({
+      projectId,
+      name: entry.name,
+      bindingRevisionId: String(entry.workBindingRevisionId),
+      onServer: true,
+      ...(entry.actions === undefined || entry.actions.length === 0
+        ? {}
+        : { actions: entry.actions }),
+      ...(entry.developerTools?.enabled === true ? { developerToolsEnabled: true } : {}),
+      ...(entry.cloudMachine === undefined ? {} : { cloudMachine: entry.cloudMachine }),
+    });
+  }
+  return remote.length === 0 ? local : [...local, ...remote];
 }
 
 async function decodeJson<T>(
@@ -391,6 +421,8 @@ export async function sendMobileWorkTurn(input: {
   readonly fileMentionPaths?: ReadonlyArray<string>;
   /** Explicitly starts a fresh provider session after an external tool catalog change. */
   readonly toolCatalogHandoff?: boolean;
+  /** Explicit per-turn computer-use destination (e.g. a ready disposable desktop lease). */
+  readonly computerUseDestination?: ComputerUseDestinationSelection;
 }): Promise<WorkTurnState> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -427,6 +459,9 @@ export async function sendMobileWorkTurn(input: {
         ? {}
         : { fileMentionPaths: [...input.fileMentionPaths] }),
       ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+      ...(input.computerUseDestination === undefined
+        ? {}
+        : { computerUseDestination: input.computerUseDestination }),
     });
   } catch {
     throw new MobileInboxFailure("unavailable", "The Work turn could not be prepared.");
@@ -477,6 +512,7 @@ export async function createMobileWorkThread(input: {
   readonly workingDirectory?: string;
   readonly threadId?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<MobileInboxRow> {
   const thread = await createWorkThreadOnHost(input);
   return workRow(input.transport.hostId, thread);
@@ -492,6 +528,7 @@ async function createWorkThreadOnHost(input: {
   readonly workingDirectory?: string;
   readonly threadId?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<WorkThread> {
   const title = input.title.trim();
   if (title.length === 0) {
@@ -515,6 +552,7 @@ async function createWorkThreadOnHost(input: {
       hostId: LOCAL_HOST_ID,
       bindingRevisionId: input.bindingRevisionId,
       ...(input.workingDirectory === undefined ? {} : { workingDirectory: input.workingDirectory }),
+      ...(input.terminalSession === undefined ? {} : { terminalSession: input.terminalSession }),
     }),
   });
   if (!response.ok) {
@@ -558,6 +596,7 @@ export async function createMobileWorkFromPrompt(input: {
   readonly bindingRevisionId: string;
   readonly workingDirectory?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly terminalSession?: TerminalSessionImportRequest;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
    * turn that then fails to start still leaves a thread the caller can name.
@@ -584,6 +623,7 @@ export async function createMobileWorkFromPrompt(input: {
     ...(input.modelOptionValues === undefined
       ? {}
       : { modelOptionValues: input.modelOptionValues }),
+    ...(input.terminalSession === undefined ? {} : { terminalSession: input.terminalSession }),
   });
   const row = workRow(input.transport.hostId, thread);
   input.onCreated?.(row);

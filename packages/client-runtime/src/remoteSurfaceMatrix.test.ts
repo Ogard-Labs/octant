@@ -108,6 +108,7 @@ describe("the surfaces a companion client may watch a thread through", () => {
       "browser",
       "terminal",
       "simulator",
+      "desktop",
       "canvas",
       "preview",
     ]);
@@ -195,12 +196,12 @@ describe("what a session that acts as the host's own person reaches", () => {
   it("lets a person-paired device type into a terminal a restricted session only watches", () => {
     expect(
       listRemoteThreadSurfacesByReach("interactive", hostPerson).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "terminal", "simulator"]);
+    ).toEqual(["chat", "browser", "terminal", "simulator", "desktop"]);
     // The Simulator's input follows the thread's access on the host, so a
     // session below the person drives it too.
     expect(
       listRemoteThreadSurfacesByReach("interactive", restricted).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "simulator"]);
+    ).toEqual(["chat", "browser", "simulator", "desktop"]);
   });
 
   it("lets a device paired Read only watch every surface and act on none", () => {
@@ -208,7 +209,7 @@ describe("what a session that acts as the host's own person reaches", () => {
     expect(listRemoteThreadSurfacesByReach("interactive", readOnly)).toEqual([]);
     expect(
       listRemoteThreadSurfacesByReach("read-only", readOnly).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "terminal", "simulator", "canvas", "preview"]);
+    ).toEqual(["chat", "browser", "terminal", "simulator", "desktop", "canvas", "preview"]);
     // Sending a turn is not watching, so the modes' composers are not offered.
     expect(
       listRemoteShellSurfacesByAvailability("remote", readOnly).map((surface) => surface.id),
@@ -219,7 +220,7 @@ describe("what a session that acts as the host's own person reaches", () => {
     const steer = { actsAsHostPerson: false, accessLevel: "approve-and-steer" as const };
     expect(
       listRemoteThreadSurfacesByReach("interactive", steer).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "simulator"]);
+    ).toEqual(["chat", "browser", "simulator", "desktop"]);
     expect(listRemoteShellSurfacesByAvailability("remote", steer)).toEqual(
       listRemoteShellSurfacesByAvailability("remote", restricted),
     );

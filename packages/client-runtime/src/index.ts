@@ -123,6 +123,7 @@ export * from "./mobileFileMentionClient";
 export * from "./mobileFilePreviewClient";
 export * from "./mobileExternalContentClient";
 export * from "./mobileNativeSessionsClient";
+export * from "./mobileServerProjectsClient";
 export * from "./mobileThreadSurfaceClient";
 export * from "./mobileChatAttempt";
 export * from "./chatNdjsonStream";

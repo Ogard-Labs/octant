@@ -16,14 +16,18 @@ const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
   "chat",
   "browser",
   "simulator",
+  "desktop",
 ];
 
 /**
- * Surfaces only one mode has. The Simulator belongs to a Code thread's
- * checkout; a Chat or Work thread has none to show.
+ * Surfaces restricted to certain modes. The Simulator belongs to Code threads;
+ * Disposable Desktops belong to Work and Code threads (Chat never leases one).
  */
-const SURFACE_MODES: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileInboxMode>>> = {
-  simulator: "code",
+const SURFACE_MODES: Readonly<
+  Partial<Record<RemoteThreadSurfaceKind, ReadonlyArray<MobileInboxMode>>>
+> = {
+  simulator: ["code"],
+  desktop: ["work", "code"],
 };
 
 export interface MobileThreadSurfaceOption {
@@ -47,7 +51,10 @@ export function listMobileThreadSurfaces(input: {
 }): ReadonlyArray<MobileThreadSurfaceOption> {
   return listRemoteThreadSurfaces()
     .filter((surface) => RENDERABLE_SURFACES.includes(surface.id))
-    .filter((surface) => (SURFACE_MODES[surface.id] ?? input.mode) === input.mode)
+    .filter((surface) => {
+      const allowed = SURFACE_MODES[surface.id];
+      return allowed === undefined || allowed.includes(input.mode);
+    })
     .map((surface) => ({
       id: surface.id,
       label: surface.id === "chat" ? conversationLabel(input.mode) : surface.label,

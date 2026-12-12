@@ -33,7 +33,9 @@ import {
   type CodeDeliveryTarget,
   type CodeNewThreadWorkspace,
   type ProviderSlashCommand,
+  type TerminalSessionImportRequest,
 } from "@octant/contracts";
+import type { TerminalSessionSummary } from "@octant/client-runtime";
 import type { Todo } from "@octant/contracts/todos";
 import { MOBILE_COPY } from "../copy";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
@@ -46,6 +48,7 @@ import {
 } from "../todos/todosPresentation";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { TerminalSessionPickerSheet } from "./TerminalSessionPickerSheet";
 import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
@@ -94,6 +97,8 @@ export type NewCodeOutcome = CodeDeliveryOutcomeKind | "from-message";
  */
 export interface NewCodeDelivery {
   readonly workspace: CodeNewThreadWorkspace;
+  /** False for Server Projects, which run directly in their bound folder without local worktrees. */
+  readonly allowsWorkspaceChoice: boolean;
   readonly outcome: NewCodeOutcome;
   /** The branch and remote are shown for a check before the thread is made. */
   readonly checked: boolean;
@@ -153,6 +158,12 @@ export interface NewThreadPage {
   };
   /** What a new Code thread delivers and where it starts; absent in the other modes. */
   readonly delivery: NewCodeDelivery | undefined;
+  /** Terminal session handoff for local Work/Code Projects; absent on Server Projects or restricted pairings. */
+  readonly terminalSession?: {
+    readonly selectedTitle: string | undefined;
+    readonly onOpenPicker: () => void;
+    readonly onClear: () => void;
+  };
   /**
    * Whether the page being shown was just asked for, and so takes the
    * keyboard; asking once answers it. A page the navigation brings back after
@@ -222,6 +233,10 @@ export function NewThreadProvider(props: {
     MobilePromptLinkTarget | undefined
   >();
   const [modelOpen, setModelOpen] = useState(false);
+  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
+  const [selectedTerminalSession, setSelectedTerminalSession] = useState<
+    { readonly request: TerminalSessionImportRequest; readonly title: string } | undefined
+  >();
   // Read when the page is asked for, so New stays one function while the
   // navigation it opens the page in changes with the window's width.
   const onOpenPage = useRef(props.onOpenPage);
@@ -357,6 +372,8 @@ export function NewThreadProvider(props: {
 
   useEffect(() => {
     setCodeRetry(undefined);
+    setSelectedTerminalSession(undefined);
+    setSessionPickerOpen(false);
   }, [placementTransport]);
   const composerEditable =
     staleGate.allowProductMutations &&
@@ -550,6 +567,9 @@ export function NewThreadProvider(props: {
           ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
           ...(codeWorkspace === undefined ? {} : { workspace: codeWorkspace }),
           ...(codeOutcome === "from-message" ? {} : { outcomeKind: codeOutcome }),
+          ...(selectedTerminalSession === undefined || selectedCodeProject.onServer === true
+            ? {}
+            : { terminalSession: selectedTerminalSession.request }),
           // What the page already shows is the person's confirmation; the
           // sheet is for one who asked to check the branch first.
           confirmDeliveryTarget: codeChecked ? requestDeliveryTarget : confirmDeliveryAsShown,
@@ -558,6 +578,7 @@ export function NewThreadProvider(props: {
         });
         setPrompt("");
         setCodeRetry(undefined);
+        setSelectedTerminalSession(undefined);
         setPullRequestSource(undefined);
         void refresh();
         onOpenThread(row);
@@ -592,11 +613,17 @@ export function NewThreadProvider(props: {
           modelId: selectedModel.modelId,
           ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
           bindingRevisionId: targetWorkProject.bindingRevisionId,
+          ...(selectedTerminalSession === undefined ||
+          usingScratchWork ||
+          targetWorkProject.onServer === true
+            ? {}
+            : { terminalSession: selectedTerminalSession.request }),
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
         });
         firstFiles.sent();
         setPrompt("");
+        setSelectedTerminalSession(undefined);
         void refresh();
         onOpenThread(row);
         return;
@@ -642,6 +669,19 @@ export function NewThreadProvider(props: {
       : composerMode === "work"
         ? selectedWorkProject
         : undefined;
+  const terminalSessionProjectId =
+    canStartScratchWork &&
+    !usingScratchWork &&
+    chosenProject !== undefined &&
+    chosenProject.onServer !== true &&
+    (composerMode === "work" || composerMode === "code")
+      ? chosenProject.projectId
+      : undefined;
+  const cloudWakeNotice =
+    chosenProject?.cloudMachine?.state === "suspended" ||
+    chosenProject?.cloudMachine?.state === "suspending"
+      ? "This cloud computer is suspended and will wake when you start."
+      : undefined;
 
   // Every way to the page says where its draft came from, so a source never
   // outlives the page that showed its label.
@@ -773,7 +813,7 @@ export function NewThreadProvider(props: {
     prompt,
     creating,
     editable: composerEditable,
-    draftNotice,
+    draftNotice: draftNotice ?? cloudWakeNotice,
     error: composerError,
     modelLabel,
     modelDriverKind: selectedModel?.driverKind,
@@ -818,7 +858,11 @@ export function NewThreadProvider(props: {
       composerMode !== "code" || selectedCodeProject === undefined
         ? undefined
         : {
-            workspace: codeWorkspace ?? mobileCodeProjectWorkspace(selectedCodeProject),
+            workspace:
+              selectedCodeProject.onServer === true
+                ? "current-checkout"
+                : (codeWorkspace ?? mobileCodeProjectWorkspace(selectedCodeProject)),
+            allowsWorkspaceChoice: selectedCodeProject.onServer !== true,
             outcome: codeOutcome,
             checked: codeChecked,
             onSelectWorkspace: (workspace) => {
@@ -831,11 +875,21 @@ export function NewThreadProvider(props: {
             },
             onSelectChecked: setCodeChecked,
           },
+    ...(terminalSessionProjectId === undefined
+      ? {}
+      : {
+          terminalSession: {
+            selectedTitle: selectedTerminalSession?.title,
+            onOpenPicker: () => setSessionPickerOpen(true),
+            onClear: () => setSelectedTerminalSession(undefined),
+          },
+        }),
     onPressModel: () => setModelOpen(true),
     onSelectMode: (mode) => {
       setComposerMode(mode);
       setComposerError(undefined);
       setCodeRetry(undefined);
+      setSelectedTerminalSession(undefined);
     },
     onSelectHost: setPlacementHostId,
     onSelectProject: (projectId) => {
@@ -845,6 +899,7 @@ export function NewThreadProvider(props: {
         setCodeWorkspace(undefined);
       } else setWorkProjectId(projectId);
       setCodeRetry(undefined);
+      setSelectedTerminalSession(undefined);
     },
     onRefreshHost: refreshPlacement,
     onSubmit: () => void createThread(composerMode),
@@ -898,6 +953,27 @@ export function NewThreadProvider(props: {
         onClose={() => finishDeliveryTarget(undefined)}
         onConfirm={finishDeliveryTarget}
         proposal={deliveryTargetProposal}
+      />
+      <TerminalSessionPickerSheet
+        onClose={() => setSessionPickerOpen(false)}
+        onSelect={(session: TerminalSessionSummary) =>
+          setSelectedTerminalSession({
+            request: {
+              provider: session.provider,
+              sessionId: session.sessionId,
+              continuation: "text-handoff",
+            },
+            title: session.title,
+          })
+        }
+        projectId={terminalSessionProjectId}
+        selectedSessionId={
+          selectedTerminalSession === undefined
+            ? undefined
+            : String(selectedTerminalSession.request.sessionId)
+        }
+        transport={placementTransport}
+        visible={sessionPickerOpen}
       />
     </Context.Provider>
   );

@@ -6,6 +6,7 @@ import {
   type CodeConversationTurn,
   type ThreadRoutineReceipt,
   type CodeOperationCommand,
+  type ComputerUseDestinationSelection,
   CodeOperationResult,
   type CodePullRequestReview,
   CodeThread,
@@ -714,6 +715,8 @@ export async function sendMobileCodeTurn(input: {
   readonly fileMentionPaths?: ReadonlyArray<string>;
   /** Explicitly starts a fresh provider session after an external tool catalog change. */
   readonly toolCatalogHandoff?: boolean;
+  /** Explicit per-turn computer-use destination (e.g. a ready disposable desktop lease). */
+  readonly computerUseDestination?: ComputerUseDestinationSelection;
 }): Promise<Extract<CodeOperationResult, { readonly kind: "provider-turn-state" }>> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -757,6 +760,9 @@ export async function sendMobileCodeTurn(input: {
       ? {}
       : { fileMentionPaths: [...input.fileMentionPaths] }),
     ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+    ...(input.computerUseDestination === undefined
+      ? {}
+      : { computerUseDestination: input.computerUseDestination }),
   });
   if (started.kind !== "provider-turn-state") {
     throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");
