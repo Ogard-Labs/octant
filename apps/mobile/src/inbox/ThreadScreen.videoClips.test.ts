@@ -111,7 +111,20 @@ vi.mock("../surfaces/CredentialRequestCards", () => ({
 }));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: nothing }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: nothing }));
-vi.mock("../surfaces/InlineThreadPlan", () => ({ InlineThreadPlan: nothing }));
+vi.mock("../security/expoBiometricAuthenticator", () => ({
+  createExpoBiometricAuthenticator: () => ({
+    hasDeviceCredential: async () => true,
+    authenticate: async () => "confirmed",
+  }),
+}));
+vi.mock("../surfaces/InlineThreadPlan", () => ({
+  InlineThreadPlan: nothing,
+  useMobileThreadPlan: () => ({
+    plan: null,
+    setOverride: () => undefined,
+    reload: async () => undefined,
+  }),
+}));
 vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: nothing }));
 vi.mock("../surfaces/AndroidEmulatorSurfacePanel", () => ({
   AndroidEmulatorSurfacePanel: nothing,

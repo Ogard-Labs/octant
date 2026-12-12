@@ -30,11 +30,74 @@ function nextStepStatus(current: ThreadPlanStepStatus): ThreadPlanStepStatus {
   return "pending";
 }
 
+export interface MobileThreadPlanState {
+  readonly plan: ThreadPlan | null | undefined;
+  readonly setOverride: (plan: ThreadPlan) => void;
+  readonly reload: () => Promise<void>;
+}
+
+/**
+ * Polls one thread's active ThreadPlan (`GET /api/plans`) so proposed-plan asks
+ * inside `<WaitingAsks>` and approved-plan checklists outside `<WaitingAsks>`
+ * share a single network poll.
+ */
+export function useMobileThreadPlan(input: {
+  readonly transport: MobileRemoteTransport | undefined;
+  readonly threadId: string | undefined;
+  readonly enabled: boolean;
+  readonly refreshIntervalMs?: number;
+}): MobileThreadPlanState {
+  const { transport, threadId, enabled, refreshIntervalMs } = input;
+  const load = useCallback(async (): Promise<ThreadPlan | null> => {
+    if (!enabled || transport === undefined || threadId === undefined) return null;
+    const read = await readMobileThreadPlan(transport, threadId);
+    return read.status === "ready" ? read.projection.plan : null;
+  }, [enabled, threadId, transport]);
+  const resource = usePolledResource(load, {
+    intervalMs: refreshIntervalMs ?? 5_000,
+    enabled,
+  });
+  const [override, setOverrideState] = useState<
+    { readonly threadId: string; readonly plan: ThreadPlan } | undefined
+  >();
+
+  const currentOverride =
+    override !== undefined && threadId !== undefined && override.threadId === threadId
+      ? override.plan
+      : undefined;
+
+  const plan =
+    !enabled || threadId === undefined
+      ? null
+      : currentOverride !== undefined &&
+          resource.value !== undefined &&
+          resource.value !== null &&
+          currentOverride.version >= resource.value.version
+        ? currentOverride
+        : resource.value;
+
+  const setOverride = useCallback(
+    (next: ThreadPlan) => {
+      if (threadId !== undefined) setOverrideState({ threadId, plan: next });
+    },
+    [threadId],
+  );
+
+  return { plan, setOverride, reload: resource.reload };
+}
+
 export interface InlineThreadPlanProps {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   /** True only for a Full host-person paired device when mutations are enabled. */
   readonly canMutate: boolean;
+  /**
+   * Filters which plan status this mount renders so proposed plans sit inside
+   * `<WaitingAsks>` while approved progress checklists sit outside the ask stack.
+   */
+  readonly phase?: "proposed" | "approved" | "all";
+  /** Shared plan state from `useMobileThreadPlan` to avoid duplicate polling. */
+  readonly state?: MobileThreadPlanState;
   readonly refreshIntervalMs?: number;
   readonly authenticator?: BiometricAuthenticator;
 }
@@ -49,24 +112,24 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
   const { colors } = useTheme();
   const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   const authenticator = props.authenticator ?? deviceAuthenticator;
-  const load = useCallback(async (): Promise<ThreadPlan | null> => {
-    const read = await readMobileThreadPlan(props.transport, props.threadId);
-    return read.status === "ready" ? read.projection.plan : null;
-  }, [props.threadId, props.transport]);
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 5_000 });
-  const [override, setOverride] = useState<ThreadPlan | undefined>();
+  const ownState = useMobileThreadPlan({
+    transport: props.transport,
+    threadId: props.threadId,
+    enabled: props.state === undefined,
+    ...(props.refreshIntervalMs === undefined
+      ? {}
+      : { refreshIntervalMs: props.refreshIntervalMs }),
+  });
+  const planState = props.state ?? ownState;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
 
-  const plan =
-    override !== undefined &&
-    resource.value !== undefined &&
-    resource.value !== null &&
-    override.version >= resource.value.version
-      ? override
-      : resource.value;
+  const plan = planState.plan;
+  const phase = props.phase ?? "all";
 
   if (plan === undefined || plan === null || plan.status === "withdrawn") return null;
+  if (phase === "proposed" && plan.status !== "proposed") return null;
+  if (phase === "approved" && plan.status !== "approved") return null;
 
   const doneCount = plan.steps.filter((step) => step.status === "done").length;
 
@@ -90,8 +153,8 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
       if (outcome.status === "blocked") {
         setNotice(outcome.message);
       } else if (outcome.value.status === "updated") {
-        setOverride(outcome.value.projection.plan);
-        void resource.reload();
+        planState.setOverride(outcome.value.projection.plan);
+        void planState.reload();
       } else {
         setNotice(outcome.value.message);
       }
@@ -114,8 +177,8 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         planId: plan.id,
       });
       if (result.status === "updated") {
-        setOverride(result.projection.plan);
-        void resource.reload();
+        planState.setOverride(result.projection.plan);
+        void planState.reload();
       } else {
         setNotice(result.message);
       }
@@ -140,8 +203,8 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         status: nextStepStatus(step.status),
       });
       if (result.status === "updated") {
-        setOverride(result.projection.plan);
-        void resource.reload();
+        planState.setOverride(result.projection.plan);
+        void planState.reload();
       } else {
         setNotice(result.message);
       }

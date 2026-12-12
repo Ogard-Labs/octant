@@ -190,8 +190,9 @@ export function PlaybookAskCards(props: {
   readonly playbooks: CoordinatorPlaybooksState;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
+  readonly allowMutations?: boolean;
 }) {
-  const canAct = props.actsAsHostPerson && !props.watchingOnly;
+  const canAct = props.actsAsHostPerson && !props.watchingOnly && props.allowMutations !== false;
   if (props.playbooks.waitingAsks.length === 0) return null;
   return (
     <>
@@ -227,9 +228,10 @@ export function CoordinatorPlaybooksSheet(props: {
   readonly playbooks: CoordinatorPlaybooksState;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
+  readonly allowMutations?: boolean;
 }) {
   const { colors } = useTheme();
-  const canAct = props.actsAsHostPerson && !props.watchingOnly;
+  const canAct = props.actsAsHostPerson && !props.watchingOnly && props.allowMutations !== false;
   const view = props.playbooks.view;
   const liveRuns = props.playbooks.liveRuns;
   const settledRuns = (view?.runs ?? []).filter((run) => run.settled !== undefined);

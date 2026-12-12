@@ -35,6 +35,7 @@ interface HubSpokeUsageEntry {
   readonly memberId: string;
   readonly label: string;
   readonly viaLabel: string;
+  readonly stale: boolean;
   readonly usage: ComputerUsage;
 }
 
@@ -116,6 +117,7 @@ export function UsageScreen() {
                 memberId: member.memberId,
                 label: member.name,
                 viaLabel: host.label,
+                stale: member.freshness === "stale",
                 usage: spokeUsage,
               });
             }
@@ -307,6 +309,11 @@ export function UsageScreen() {
               testID={`mobile-usage-hub-spoke-${spoke.memberId}`}
               title={`${spoke.label} · via ${spoke.viaLabel}`}
             >
+              {spoke.stale ? (
+                <Text style={styles.note} testID={`mobile-usage-hub-spoke-stale-${spoke.memberId}`}>
+                  Cached usage — this computer is currently disconnected.
+                </Text>
+              ) : null}
               {spokeUsage.status === "loading" ? (
                 <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
               ) : spokeUsage.status === "refused" ? (

@@ -15,6 +15,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
+  decodeAndroidDiscoveryRequest,
   decodeAndroidEmulatorId,
   decodeAndroidEmulatorRequest,
   LOCAL_TOOL_HOST_ID,
@@ -26,7 +27,11 @@ import type {
   AndroidEmulatorRequest,
   AndroidRuntimeSnapshot,
 } from "@octant/contracts/android-toolchain";
-import { APPLE_INPUT_GRANT_MS } from "@octant/domain";
+import {
+  androidInputGrantIsLive,
+  decidesCodeEffectsByApproval,
+  isAndroidEmulatorInputKind,
+} from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
 import { samePolledValue } from "../runtime/usePolledResource";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -81,9 +86,24 @@ const MOBILE_USER_ACTOR = {
 };
 
 /**
+ * Attaches an approval ID to the exact `AndroidEmulatorRequest` whose digest
+ * the host hashed into its approval challenge, preserving `actionId` and
+ * `correlationId` unchanged.
+ */
+export function withAndroidRequestApproval(
+  request: AndroidEmulatorRequest,
+  approvalId: string,
+): AndroidEmulatorRequest {
+  return decodeAndroidEmulatorRequest({
+    ...request,
+    approval: { kind: "approved", approvalId },
+  });
+}
+
+/**
  * A Code thread's Android emulator on the phone: discovers booted emulators,
  * streams the live screen on `colors.instrumentWell`, and sends taps, swipes,
- * typing, Home, and Back under the thread's access posture.
+ * typing, Rotate, Home, and Back under the thread's access posture.
  */
 export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelProps) {
   const { colors } = useTheme();
@@ -111,6 +131,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const [typed, setTyped] = useState("");
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
+  const [rotatedLandscape, setRotatedLandscape] = useState(false);
   const touchStart = useRef<TouchSample | undefined>(undefined);
   const lastTouch = useRef<TouchSample | undefined>(undefined);
 
@@ -121,20 +142,36 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     return () => subscription.remove();
   }, []);
 
+  const readSnapshot = useCallback(
+    async (signal?: AbortSignal) => {
+      const next = await client.snapshot(
+        {
+          kind: "android-snapshot-request",
+          authority,
+          threadId: thread.id,
+          checkoutId: thread.checkoutId,
+        },
+        signal,
+      );
+      if (signal?.aborted) return undefined;
+      setSnapshot((previous) => (samePolledValue(previous, next) ? previous : next));
+      return next;
+    },
+    [authority, client, thread.checkoutId, thread.id],
+  );
+
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       try {
+        const discoveryRequest = decodeAndroidDiscoveryRequest({
+          actionId: globalThis.crypto.randomUUID(),
+          correlationId: globalThis.crypto.randomUUID(),
+          authority,
+          threadId: thread.id,
+          checkoutId: thread.checkoutId,
+        });
         const [discovery, runtime] = await Promise.all([
-          client.discover(
-            {
-              actionId: globalThis.crypto.randomUUID() as never,
-              correlationId: globalThis.crypto.randomUUID() as never,
-              authority,
-              threadId: thread.id,
-              checkoutId: thread.checkoutId,
-            },
-            signal,
-          ),
+          client.discover(discoveryRequest, signal),
           client.snapshot(
             {
               kind: "android-snapshot-request",
@@ -168,23 +205,33 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     return () => controller.abort();
   }, [refresh]);
 
+  // Guarded non-overlapping snapshot polling with cancellation on unmount/hide.
   useEffect(() => {
     if (appHidden || setup.status !== "ready") return;
-    const timer = setInterval(() => {
-      void client
-        .snapshot({
-          kind: "android-snapshot-request",
-          authority,
-          threadId: thread.id,
-          checkoutId: thread.checkoutId,
-        })
-        .then((next) =>
-          setSnapshot((previous) => (samePolledValue(previous, next) ? previous : next)),
-        )
-        .catch(() => undefined);
-    }, SNAPSHOT_POLL_MS);
-    return () => clearInterval(timer);
-  }, [appHidden, authority, client, setup.status, thread.checkoutId, thread.id]);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight: AbortController | undefined;
+    const poll = async () => {
+      if (disposed) return;
+      inFlight = new AbortController();
+      try {
+        await readSnapshot(inFlight.signal);
+      } catch {
+        // Keep last snapshot; next scheduled poll retries.
+      } finally {
+        inFlight = undefined;
+      }
+      if (!disposed) {
+        timer = setTimeout(() => void poll(), SNAPSHOT_POLL_MS);
+      }
+    };
+    timer = setTimeout(() => void poll(), SNAPSHOT_POLL_MS);
+    return () => {
+      disposed = true;
+      if (timer !== undefined) clearTimeout(timer);
+      inFlight?.abort();
+    };
+  }, [appHidden, readSnapshot, setup.status]);
 
   const booted = useMemo(
     () =>
@@ -206,6 +253,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       return;
     }
     const controller = new AbortController();
+    let timedOut = false;
     setLive({ status: "connecting" });
     let firstFrameTimer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
@@ -227,11 +275,9 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       setLive({ status: "live", screen: watch.screen });
       firstFrameTimer = setTimeout(() => {
         if (!controller.signal.aborted) {
-          setLive((current) =>
-            current.status === "live" && current.frame === undefined
-              ? { status: "ended", message: "No frame arrived from the emulator yet." }
-              : current,
-          );
+          timedOut = true;
+          controller.abort();
+          setLive({ status: "ended", message: "No frame arrived from the emulator yet." });
         }
       }, FIRST_PICTURE_MS);
       try {
@@ -254,11 +300,11 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               : current,
           );
         }
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && !timedOut) {
           setLive({ status: "ended", message: "The emulator screen stream closed." });
         }
       } catch {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && !timedOut) {
           setLive({ status: "ended", message: "The emulator screen stream stopped." });
         }
       }
@@ -269,11 +315,10 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     };
   }, [appHidden, authority, client, shownId, streamAttempt, thread.checkoutId, thread.id]);
 
-  const inputGrantLive = useMemo(() => {
-    if (shownId === undefined) return false;
-    const grant = snapshot?.inputGrants?.find((entry) => String(entry.emulatorId) === shownId);
-    return grant !== undefined && Date.parse(grant.expiresAt) > Date.now();
-  }, [shownId, snapshot?.inputGrants]);
+  const inputGrantLive = useMemo(
+    () => (shownId === undefined ? false : androidInputGrantIsLive(snapshot, shownId, Date.now())),
+    [shownId, snapshot],
+  );
 
   const access = simulatorInputAccess({
     executionPolicy: thread.executionPolicy,
@@ -283,10 +328,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     canAskApproval: requestApproval !== undefined,
   });
 
-  const buildRequest = (
-    payload: Record<string, unknown>,
-    approvalId?: string,
-  ): AndroidEmulatorRequest =>
+  const buildRequest = (payload: Record<string, unknown>): AndroidEmulatorRequest =>
     decodeAndroidEmulatorRequest({
       actionId: globalThis.crypto.randomUUID(),
       correlationId: globalThis.crypto.randomUUID(),
@@ -296,44 +338,63 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       emulatorId: shownId,
       timeoutMs: ANDROID_ACTION_TIMEOUT_MS,
       requestedBy: MOBILE_USER_ACTOR,
-      approval:
-        approvalId === undefined ? { kind: "not-required" } : { kind: "approved", approvalId },
+      approval: { kind: "not-required" },
       ...payload,
     });
 
-  const runAction = async (payload: Record<string, unknown>) => {
-    if (shownId === undefined || sending) return;
+  const runAction = async (
+    payload: Record<string, unknown> & { readonly kind: AndroidEmulatorRequest["kind"] },
+  ) => {
+    if (shownId === undefined || sending || access.kind === "closed") return;
     setSending(true);
     setNotice(undefined);
     try {
-      let approvalId: string | undefined;
-      if (access.kind === "ask") {
+      const needsApproval = decidesCodeEffectsByApproval(thread.executionPolicy);
+      const isInputAction = isAndroidEmulatorInputKind(payload.kind);
+
+      if (isInputAction) {
+        if (needsApproval && !inputGrantLive) {
+          if (requestApproval === undefined) {
+            setNotice("Approve emulator input on the computer first.");
+            return;
+          }
+          const openReq = buildRequest({ kind: "open-input" });
+          const approvalId = await requestApproval(openReq);
+          if (approvalId === undefined) return;
+          const opened = await client.execute(withAndroidRequestApproval(openReq, approvalId));
+          if (opened.outcome !== "succeeded") {
+            setNotice(
+              opened.diagnostics[0]?.message ?? "The computer did not allow emulator input.",
+            );
+            return;
+          }
+          // Read the authoritative input grant expiry from the host snapshot.
+          await readSnapshot().catch(() => undefined);
+        }
+        const evidence = await client.execute(buildRequest(payload));
+        if (evidence.outcome !== "succeeded") {
+          setNotice(evidence.diagnostics[0]?.message ?? "The emulator did not accept that action.");
+        }
+        return;
+      }
+
+      // Non-input side effects (such as `rotate`) are outside the input grant
+      // and require an approval bound directly to that exact action below Full.
+      let actionReq = buildRequest(payload);
+      if (needsApproval) {
         if (requestApproval === undefined) {
-          setNotice("Approve emulator input on the computer first.");
+          setNotice("Approve this emulator action on the computer first.");
           return;
         }
-        const openReq = buildRequest({ kind: "open-input" });
-        approvalId = await requestApproval(openReq);
+        const approvalId = await requestApproval(actionReq);
         if (approvalId === undefined) return;
-        await client.execute(buildRequest({ kind: "open-input" }, approvalId));
-        setSnapshot((previous) =>
-          previous === undefined
-            ? previous
-            : {
-                ...previous,
-                inputGrants: [
-                  ...(previous.inputGrants ?? []).filter((g) => String(g.emulatorId) !== shownId),
-                  {
-                    emulatorId: decodeAndroidEmulatorId(shownId),
-                    expiresAt: new Date(Date.now() + APPLE_INPUT_GRANT_MS).toISOString() as never,
-                  },
-                ],
-              },
-        );
+        actionReq = withAndroidRequestApproval(actionReq, approvalId);
       }
-      const evidence = await client.execute(buildRequest(payload, approvalId));
+      const evidence = await client.execute(actionReq);
       if (evidence.outcome !== "succeeded") {
         setNotice(evidence.diagnostics[0]?.message ?? "The emulator did not accept that action.");
+      } else if (payload.kind === "rotate") {
+        setRotatedLandscape((prev) => !prev);
       }
     } catch (cause) {
       setNotice(
@@ -376,8 +437,8 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     } else if (gesture.kind === "swipe") {
       void runAction({
         kind: "swipe",
-        from: gesture.from,
-        to: gesture.to,
+        point: gesture.from,
+        toPoint: gesture.to,
         durationMs: gesture.durationMs,
       });
     }
@@ -546,7 +607,12 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
             <Pressable
               accessibilityRole="button"
               disabled={sending}
-              onPress={() => void runAction({ kind: "rotate", orientation: "landscape" })}
+              onPress={() =>
+                void runAction({
+                  kind: "rotate",
+                  orientation: rotatedLandscape ? "portrait" : "landscape",
+                })
+              }
               style={styles.button}
               testID="mobile-android-rotate"
             >
@@ -578,9 +644,9 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               <Text style={styles.buttonLabel}>Send</Text>
             </Pressable>
           </View>
+          {notice === undefined ? null : <Text style={styles.note}>{notice}</Text>}
         </>
       )}
-      {notice === undefined ? null : <Text style={styles.note}>{notice}</Text>}
     </View>
   );
 }

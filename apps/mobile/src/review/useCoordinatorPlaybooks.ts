@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
@@ -42,8 +42,16 @@ export function useCoordinatorPlaybooks(input: {
   readonly transport: MobileRemoteTransport | undefined;
   readonly threadId: string | undefined;
   readonly enabled: boolean;
+  /** False when the paired computer is stale or unreachable; blocks delayed confirmations too. */
+  readonly allowMutations?: boolean;
+  readonly blockedMessage?: string;
 }): CoordinatorPlaybooksState {
   const { transport, threadId, enabled } = input;
+  const allowMutations = input.allowMutations !== false;
+  const allowMutationsRef = useRef(allowMutations);
+  allowMutationsRef.current = allowMutations;
+  const blockedMessageRef = useRef(input.blockedMessage);
+  blockedMessageRef.current = input.blockedMessage;
   const client = useMemo(
     () => (transport === undefined ? undefined : createPlaybookClient({ transport })),
     [transport],
@@ -112,6 +120,13 @@ export function useCoordinatorPlaybooks(input: {
 
   const execute = useCallback(
     async (command: PlaybookPersonCommand): Promise<boolean> => {
+      if (!allowMutationsRef.current) {
+        setMessage(
+          blockedMessageRef.current ??
+            "This computer is out of reach right now. Playbook changes are paused.",
+        );
+        return false;
+      }
       if (client === undefined) return false;
       setBusy(true);
       setMessage(undefined);

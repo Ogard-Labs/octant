@@ -60,7 +60,7 @@ import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentPropos
 import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
-import { InlineThreadPlan } from "../surfaces/InlineThreadPlan";
+import { InlineThreadPlan, useMobileThreadPlan } from "../surfaces/InlineThreadPlan";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
 import { useMobileDesktopDestination } from "../surfaces/useMobileDesktopDestination";
 import { useCloudMachineWake } from "../hosts/useCloudMachineWake";
@@ -706,7 +706,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport,
     threadId: selected?.threadId,
     enabled: !offlineDemo && selected?.mode === "code" && isCoordinator,
+    allowMutations: staleGate.allowProductMutations,
+    ...(staleGate.message === undefined ? {} : { blockedMessage: staleGate.message }),
   });
+  const threadPlan = useMobileThreadPlan({
+    transport,
+    threadId: selected?.threadId,
+    enabled:
+      !offlineDemo && transport !== undefined && selected !== undefined && selected.mode !== "chat",
+  });
+  const inlineCanvasRefreshKey =
+    selected?.mode === "chat"
+      ? `chat:${String(chat.view?.lastSequence ?? 0)}`
+      : selected?.mode === "work"
+        ? `work:${String(work.thread?.version ?? 0)}:${String(work.turns?.length ?? 0)}:${work.turns?.at(-1)?.status ?? ""}`
+        : selected?.mode === "code"
+          ? `code:${String(code.thread?.version ?? 0)}:${String(code.conversation?.turns.length ?? 0)}:${code.conversation?.turns.at(-1)?.status ?? ""}`
+          : undefined;
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = conversationComposerAccess(surfaces);
   const attachProps =
@@ -2000,6 +2016,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                             : String(chat.view.thread.projectId)
                           : (routinesProjectId ?? null)
                       }
+                      refreshKey={inlineCanvasRefreshKey}
                       threadId={selected.threadId}
                       transport={transport}
                     />
@@ -2011,6 +2028,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         !watchingOnly &&
                         staleGate.allowProductMutations
                       }
+                      phase="approved"
+                      state={threadPlan}
                       threadId={selected.threadId}
                       transport={transport}
                     />
@@ -2018,6 +2037,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
                   <WaitingAsks>
+                    {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                      <InlineThreadPlan
+                        canMutate={
+                          standing.actsAsHostPerson &&
+                          !watchingOnly &&
+                          staleGate.allowProductMutations
+                        }
+                        phase="proposed"
+                        state={threadPlan}
+                        threadId={selected.threadId}
+                        transport={transport}
+                      />
+                    )}
                     {offlineDemo || transport === undefined ? null : (
                       <BrowserApprovalCard
                         actsAsHostPerson={standing.actsAsHostPerson}
@@ -2173,6 +2205,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {!offlineDemo && selected.mode === "code" && isCoordinator ? (
                       <PlaybookAskCards
                         actsAsHostPerson={standing.actsAsHostPerson}
+                        allowMutations={staleGate.allowProductMutations}
                         playbooks={playbooks}
                         watchingOnly={watchingOnly}
                       />
@@ -2763,6 +2796,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {!offlineDemo && selected.mode === "code" && isCoordinator ? (
           <CoordinatorPlaybooksSheet
             actsAsHostPerson={standing.actsAsHostPerson}
+            allowMutations={staleGate.allowProductMutations}
             coordinatorThreadId={selected.threadId}
             onClose={() => setPlaybooksOpen(false)}
             playbooks={playbooks}

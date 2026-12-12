@@ -2,35 +2,35 @@ import { useMemo, useState } from "react";
 import { StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import { radii, useTheme } from "../../design-system";
-import type { InlineCanvasPageProps } from "./InlineCanvasPage";
+import {
+  INLINE_CANVAS_DEFAULT_HEIGHT,
+  INLINE_CANVAS_MAX_HEIGHT,
+  INLINE_CANVAS_MIN_HEIGHT,
+  inlineCanvasAllowsLoad,
+  inlineCanvasHostShellHtml,
+  readInlineCanvasHeightMessage,
+  type InlineCanvasPageProps,
+} from "./inlineCanvasPageUrl";
 
-export { resolveInlineCanvasPageUrl, type InlineCanvasPageProps } from "./InlineCanvasPage";
-
-const MIN_HEIGHT = 140;
-const MAX_HEIGHT = 680;
-const DEFAULT_HEIGHT = 320;
-
-function readHeightMessage(raw: string): number | undefined {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return undefined;
-    const height = (parsed as { readonly height?: unknown }).height;
-    if (typeof height !== "number" || !Number.isFinite(height)) return undefined;
-    return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(height)));
-  } catch {
-    return undefined;
-  }
-}
+export { resolveInlineCanvasPageUrl, type InlineCanvasPageProps } from "./inlineCanvasPageUrl";
 
 /**
  * Sandboxed WebView loading one single-use `/api/canvas/design-page?ticket=...`
- * page from the paired computer. No cookies, no file access, no navigation away
- * from the ticketed page, and bounded auto-height from the host bridge.
+ * page from the paired computer inside an `<iframe sandbox="allow-scripts">`
+ * hosted by a local `about:blank` shell so the request carries
+ * `Sec-Fetch-Dest: iframe` and keeps desktop/web's opaque-origin sandbox.
  */
 export function InlineCanvasPage(props: InlineCanvasPageProps) {
   const { colors } = useTheme();
   const [height, setHeight] = useState(
-    Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, props.initialHeight ?? DEFAULT_HEIGHT)),
+    Math.min(
+      INLINE_CANVAS_MAX_HEIGHT,
+      Math.max(INLINE_CANVAS_MIN_HEIGHT, props.initialHeight ?? INLINE_CANVAS_DEFAULT_HEIGHT),
+    ),
+  );
+  const shellHtml = useMemo(
+    () => inlineCanvasHostShellHtml(props.src, props.title),
+    [props.src, props.title],
   );
   const style = useMemo(
     () =>
@@ -63,15 +63,12 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       onError={() => props.onStop?.("Could not load this visual from the computer.")}
       onHttpError={() => props.onStop?.("The computer refused this visual preview.")}
       onMessage={(event) => {
-        const next = readHeightMessage(event.nativeEvent.data);
+        const next = readInlineCanvasHeightMessage(event.nativeEvent.data);
         if (next !== undefined) setHeight(next);
       }}
       onRenderProcessGone={() => props.onStop?.("The visual stopped responding and was closed.")}
       onShouldStartLoadWithRequest={(request) => {
-        const allowed =
-          request.url === props.src ||
-          request.url === "about:blank" ||
-          request.url === "about:srcdoc";
+        const allowed = inlineCanvasAllowsLoad(props.src, request);
         if (!allowed && request.isTopFrame !== false) {
           props.onStop?.("This visual tried to navigate away and was stopped.");
         }
@@ -80,7 +77,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       originWhitelist={["*"]}
       setSupportMultipleWindows={false}
       sharedCookiesEnabled={false}
-      source={{ uri: props.src }}
+      source={{ html: shellHtml, baseUrl: "about:blank" }}
       style={style}
       testID={props.testID}
       thirdPartyCookiesEnabled={false}

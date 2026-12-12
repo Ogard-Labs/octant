@@ -41,18 +41,26 @@ export function ThreadInlineCanvases(props: {
   readonly threadId: string;
   readonly projectId: string | null | undefined;
   readonly canMutate: boolean;
+  /** Changes when the thread's transcript/version advances so newly created or revised Canvases load. */
+  readonly refreshKey?: string | number | undefined;
   readonly onOpenCanvases: () => void;
 }) {
   const { colors } = useTheme();
   const [items, setItems] = useState<ReadonlyArray<LoadedInlineCanvas>>([]);
-  const { transport, mode, threadId, projectId } = props;
+  const { transport, mode, threadId, projectId, refreshKey } = props;
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
+    const stale = () => !active || controller.signal.aborted;
     void (async () => {
       try {
-        const listed = await listMobileThreadCanvases(transport, { mode, threadId, projectId });
-        if (!active) return;
+        const listed = await listMobileThreadCanvases(
+          transport,
+          { mode, threadId, projectId },
+          controller.signal,
+        );
+        if (stale()) return;
         const inlineCards = listed.cards.filter((card) => card.presentation === "inline");
         if (inlineCards.length === 0) {
           setItems([]);
@@ -60,15 +68,25 @@ export function ThreadInlineCanvases(props: {
         }
         const loaded: LoadedInlineCanvas[] = [];
         for (const card of inlineCards.slice(0, 6)) {
-          const outcome = await loadMobileCanvas(transport, String(card.canvasId));
-          if (!active || outcome.kind !== "ready") continue;
+          if (stale()) return;
+          const outcome = await loadMobileCanvas(
+            transport,
+            String(card.canvasId),
+            undefined,
+            controller.signal,
+          );
+          if (stale()) return;
+          if (outcome.kind !== "ready") continue;
           const hasChoice = outcome.version.definition.blocks.some((b) => b.kind === "choice");
           let answers: ReadonlyArray<CanvasChoiceAnswer> = [];
           let sequence = 0;
           if (hasChoice) {
-            const ans = await loadMobileCanvasChoiceAnswers(transport, String(card.canvasId)).catch(
-              () => undefined,
-            );
+            const ans = await loadMobileCanvasChoiceAnswers(
+              transport,
+              String(card.canvasId),
+              controller.signal,
+            ).catch(() => undefined);
+            if (stale()) return;
             if (ans?.kind === "ready") {
               answers = ans.answers;
               sequence = ans.sequence;
@@ -82,15 +100,16 @@ export function ThreadInlineCanvases(props: {
             sequence,
           });
         }
-        if (active) setItems(loaded);
+        if (!stale()) setItems(loaded);
       } catch {
         // Inline canvases stay quiet when unreachable.
       }
     })();
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [mode, projectId, threadId, transport]);
+  }, [mode, projectId, refreshKey, threadId, transport]);
 
   if (items.length === 0) return null;
 

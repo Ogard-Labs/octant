@@ -10,7 +10,8 @@ import {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
-import { InlineCanvasPage, resolveInlineCanvasPageUrl } from "./InlineCanvasPage";
+import { InlineCanvasPage } from "./InlineCanvasPage";
+import { resolveInlineCanvasPageUrl } from "./inlineCanvasPageUrl";
 
 type VisualState =
   | { readonly kind: "idle" }

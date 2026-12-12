@@ -18,13 +18,11 @@ describe("the surfaces a thread offers on the phone", () => {
       listMobileThreadSurfaces({ mode: "chat", ...full }).map((surface) => surface.id),
     ).toEqual(["chat", "browser"]);
     expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Chat");
-    // Standing unread or unreadable fails closed rather than editable.
-    expect(listMobileThreadSurfaces({ mode: "code" }).map((surface) => surface.reach)).toEqual([
-      "read-only",
-      "read-only",
-      "read-only",
-      "read-only",
-      "read-only",
+    // Standing unread or unreadable fails closed to read-only observable surfaces only.
+    expect(listMobileThreadSurfaces({ mode: "code" })).toEqual([
+      { id: "chat", label: "Thread", reach: "read-only" },
+      { id: "browser", label: "Browser", reach: "read-only" },
+      { id: "simulator", label: "Simulator", reach: "read-only" },
     ]);
   });
 
@@ -48,11 +46,17 @@ describe("the surfaces a thread offers on the phone", () => {
       label: "Simulator",
       reach: "read-only",
     });
-    expect(listMobileThreadSurfaces({ mode: "code", ...watching })).toContainEqual({
-      id: "android",
-      label: "Android",
-      reach: "read-only",
-    });
+    // Android discovery/snapshot and Desktop frames require operate permissions
+    // unavailable to read-only pairings, so both stay hidden from watching sessions.
+    expect(
+      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
+    ).not.toContain("android");
+    expect(
+      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
+    ).not.toContain("desktop");
+    expect(
+      listMobileThreadSurfaces({ mode: "work", ...watching }).map((surface) => surface.id),
+    ).not.toContain("desktop");
     for (const mode of ["chat", "work"] as const) {
       expect(
         listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),

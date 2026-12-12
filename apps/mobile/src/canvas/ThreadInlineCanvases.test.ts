@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { ThemeProvider } from "../../design-system/theme";
+import { ThreadInlineCanvases } from "./ThreadInlineCanvases";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const clientState = vi.hoisted(() => ({
+  calls: 0,
+  signals: [] as Array<AbortSignal | undefined>,
+  releaseFirst: undefined as ((value: unknown) => void) | undefined,
+}));
+
+vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+}));
+
+const CANVAS_ID = "00000000-0000-4000-8000-000000000801";
+const VERSION_ID = "00000000-0000-4000-8000-000000000802";
+const THREAD_ID = "00000000-0000-4000-8000-000000000803";
+const PROJECT_ID = "00000000-0000-4000-8000-000000000804";
+
+vi.mock("@octant/client-runtime", async () => {
+  const actual =
+    await vi.importActual<typeof import("@octant/client-runtime")>("@octant/client-runtime");
+  return {
+    ...actual,
+    listMobileThreadCanvases: async (
+      _transport: unknown,
+      _input: unknown,
+      signal?: AbortSignal,
+    ) => {
+      clientState.calls += 1;
+      clientState.signals.push(signal);
+      if (clientState.calls === 1) {
+        return await new Promise((resolve) => {
+          clientState.releaseFirst = resolve;
+        });
+      }
+      return {
+        kind: "ready",
+        cards: [
+          {
+            canvasId: CANVAS_ID,
+            title: "Second turn visual",
+            presentation: "inline",
+          },
+        ],
+      };
+    },
+    loadMobileCanvas: async () => ({
+      kind: "ready",
+      version: {
+        versionId: VERSION_ID,
+        canvasId: CANVAS_ID,
+        sequence: 1,
+        definition: {
+          blocks: [
+            {
+              kind: "markdown",
+              blockId: "00000000-0000-4000-8000-000000000805",
+              body: "Updated body",
+            },
+          ],
+        },
+      },
+    }),
+  };
+});
+
+describe("ThreadInlineCanvases refresh lifecycle", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    clientState.calls = 0;
+    clientState.signals = [];
+    clientState.releaseFirst = undefined;
+  });
+
+  it("reloads inline canvases when refreshKey advances, aborts superseded requests, and ignores stale responses", async () => {
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async () => Response.json({}),
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    const renderWithKey = async (refreshKey: string) => {
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(ThreadInlineCanvases, {
+              transport,
+              origin: "https://mac.tail1.ts.net",
+              mode: "code",
+              threadId: THREAD_ID,
+              projectId: PROJECT_ID,
+              canMutate: true,
+              refreshKey,
+              onOpenCanvases: () => undefined,
+            }),
+          }),
+        );
+      });
+    };
+
+    await renderWithKey("turn-1");
+    expect(clientState.calls).toBe(1);
+    expect(clientState.signals[0]?.aborted).toBe(false);
+
+    await renderWithKey("turn-2");
+    expect(clientState.calls).toBe(2);
+    expect(clientState.signals[0]?.aborted).toBe(true);
+    expect(container.textContent).toContain("Second turn visual");
+
+    // Resolving the superseded first call with an empty list must not wipe the newer state.
+    await act(async () => {
+      clientState.releaseFirst?.({ kind: "ready", cards: [] });
+    });
+    expect(container.textContent).toContain("Second turn visual");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});

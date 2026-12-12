@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
-import { createPlanRouteHandler } from "./planRoutes";
+import { authorizeThreadPlanAccess, createPlanRouteHandler } from "./planRoutes";
 import { PlanService } from "./planService";
 import { InMemoryPlanStore } from "./planService.test-support";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -154,5 +154,87 @@ describe("plan routes", () => {
     expect((await mutateWith(hubGuest))?.status).toBe(403);
     expect((await mutateWith(agentGrant))?.status).toBe(403);
     expect((await mutateWith(fullPaired))?.status).toBe(200);
+  });
+
+  it("authorizes paired devices against active threads and projects without requiring a persisted window workspace", async () => {
+    const activeProject = "00000000-0000-4000-8000-000000000401";
+    const archivedProject = "00000000-0000-4000-8000-000000000402";
+    const activeCodeThread = ids.thread;
+    const archivedCodeThread = "00000000-0000-4000-8000-000000000309";
+    const inactiveProjectThread = "00000000-0000-4000-8000-000000000310";
+    const unknownThread = "00000000-0000-4000-8000-000000000311";
+
+    const handle = createPlanRouteHandler({
+      service: new PlanService({
+        store: new InMemoryPlanStore(),
+        clock: () => "2026-08-18T09:00:00.000Z",
+      }),
+      windowAuthorityStore: authStore(),
+      authorizeThread: (input) =>
+        authorizeThreadPlanAccess(
+          {
+            readWorkThread: () => undefined,
+            readCodeThread: (threadId) => {
+              if (threadId === activeCodeThread) {
+                return { projectId: activeProject, lifecycle: "active" };
+              }
+              if (threadId === archivedCodeThread) {
+                return { projectId: activeProject, lifecycle: "archived" };
+              }
+              if (threadId === inactiveProjectThread) {
+                return { projectId: archivedProject, lifecycle: "active" };
+              }
+              return undefined;
+            },
+            projectIsActive: (projectId) => projectId === activeProject,
+            windowHoldsWorkProject: () => false,
+            windowHoldsCodeProject: (windowId, projectId) =>
+              String(windowId) === "w1" && projectId === activeProject,
+          },
+          input,
+        ),
+    });
+
+    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
+    const deviceScope = "00000000-0000-4000-8000-000000000399";
+    const remoteMutate = (threadId: string) => {
+      const req = new Request("http://127.0.0.1/api/plans/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...proposal(), threadId }),
+      });
+      bindPrincipalRouteContext(req, {
+        principal: fullPaired as never,
+        scopeId: deviceScope as never,
+      });
+      return handle(req);
+    };
+    const remoteRead = (threadId: string) => {
+      const req = new Request(`http://127.0.0.1/api/plans?threadId=${threadId}`);
+      bindPrincipalRouteContext(req, {
+        principal: fullPaired as never,
+        scopeId: deviceScope as never,
+      });
+      return handle(req);
+    };
+
+    // Full paired device (no window workspace) succeeds on active thread in active project
+    expect((await remoteMutate(activeCodeThread))?.status).toBe(200);
+    expect((await remoteRead(activeCodeThread))?.status).toBe(200);
+
+    // Fails closed for archived thread, inactive project, or unknown thread
+    expect((await remoteRead(archivedCodeThread))?.status).toBe(403);
+    expect((await remoteRead(inactiveProjectThread))?.status).toBe(403);
+    expect((await remoteRead(unknownThread))?.status).toBe(403);
+    expect((await remoteMutate(archivedCodeThread))?.status).toBe(403);
+    expect((await remoteMutate(inactiveProjectThread))?.status).toBe(403);
+
+    // Local window still enforces workspace holding
+    const otherWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeCodeThread}`);
+    bindPrincipalRouteContext(otherWindowReq, {
+      principal: { kind: "local-window", windowId: "w-other" } as never,
+      scopeId: "w-other" as never,
+    });
+    expect((await handle(otherWindowReq))?.status).toBe(403);
   });
 });

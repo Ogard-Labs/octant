@@ -205,21 +205,15 @@ describe("what a session that acts as the host's own person reaches", () => {
     ).toEqual(["chat", "browser", "simulator", "android", "desktop"]);
   });
 
-  it("lets a device paired Read only watch every surface and act on none", () => {
+  it("lets a device paired Read only watch genuinely observable surfaces and hides operate-only ones", () => {
     const readOnly = { actsAsHostPerson: false, accessLevel: "read-only" as const };
     expect(listRemoteThreadSurfacesByReach("interactive", readOnly)).toEqual([]);
     expect(
       listRemoteThreadSurfacesByReach("read-only", readOnly).map((surface) => surface.id),
-    ).toEqual([
-      "chat",
-      "browser",
-      "terminal",
-      "simulator",
-      "android",
-      "desktop",
-      "canvas",
-      "preview",
-    ]);
+    ).toEqual(["chat", "browser", "terminal", "simulator", "canvas", "preview"]);
+    expect(
+      listRemoteThreadSurfacesByReach("unavailable", readOnly).map((surface) => surface.id),
+    ).toEqual(["android", "desktop"]);
     // Sending a turn is not watching, so the modes' composers are not offered.
     expect(
       listRemoteShellSurfacesByAvailability("remote", readOnly).map((surface) => surface.id),

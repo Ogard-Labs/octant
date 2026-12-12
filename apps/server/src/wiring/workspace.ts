@@ -16,7 +16,7 @@ import { Effect, Schema } from "effect";
 import { hydrateWorkSettingsFromJournal } from "../work/workThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
-import { createPlanRouteHandler } from "../plan/planRoutes";
+import { authorizeThreadPlanAccess, createPlanRouteHandler } from "../plan/planRoutes";
 import { createPlaybookRouteHandler } from "../playbook/playbookRoutes";
 import { PlanService } from "../plan/planService";
 import { JournalPlanStore } from "../plan/journalPlanStore";
@@ -357,13 +357,55 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         playbookService.stop();
       }),
     );
+    const windowHoldsWorkProject = (windowId: WindowId, projectId: ProjectId): boolean => {
+      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      if (workspace === undefined) return false;
+      return windowAdmitsProject(workspace, "work", projectId);
+    };
     const planRoutes = createPlanRouteHandler({
       service: planService,
       windowAuthorityStore,
-      // A ThreadPlan belongs to a Work or Code thread, so the window must hold
-      // that mode on the Project that owns the thread.
+      // A ThreadPlan belongs to an active Work or Code thread in an active
+      // Project. Local windows must hold that Project in their workspace;
+      // paired devices have no workspace on the host and reach active threads.
       authorizeThread: (input) =>
-        authorizeWorkThreadForWindow(input) || authorizeCodeThreadForWindow(input),
+        authorizeThreadPlanAccess(
+          {
+            readWorkThread: (threadId) => {
+              try {
+                const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+                return thread === undefined
+                  ? undefined
+                  : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
+              } catch {
+                return undefined;
+              }
+            },
+            readCodeThread: (threadId) => {
+              try {
+                const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+                return thread === undefined
+                  ? undefined
+                  : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
+              } catch {
+                return undefined;
+              }
+            },
+            projectIsActive: (projectId) => {
+              try {
+                const project = persistence.readProject(decodeProjectId(projectId));
+                return project !== undefined && project.lifecycle === "active";
+              } catch {
+                return false;
+              }
+            },
+            windowHoldsWorkProject: (windowId, projectId) =>
+              windowHoldsWorkProject(windowId, decodeProjectId(projectId)),
+            windowHoldsCodeProject: (windowId, projectId) =>
+              windowHoldsCodeProject(windowId, decodeProjectId(projectId)),
+          },
+          input,
+        ),
     });
     // A coordinator is a Code thread, so a window reaches its playbooks by the
     // same rule as its plan: in Code on the Project that owns the thread.

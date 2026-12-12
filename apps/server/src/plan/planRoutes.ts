@@ -24,11 +24,51 @@ function json(data: unknown, status: number, origin: string | null): Response {
   });
 }
 
+export interface ThreadPlanAccessLookup {
+  readonly readWorkThread: (
+    threadId: string,
+  ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
+  readonly readCodeThread: (
+    threadId: string,
+  ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
+  readonly projectIsActive: (projectId: string) => boolean;
+  readonly windowHoldsWorkProject: (windowId: WindowId, projectId: string) => boolean;
+  readonly windowHoldsCodeProject: (windowId: WindowId, projectId: string) => boolean;
+}
+
+/**
+ * Authorizes Thread Plan reads and commands for both local windows and paired
+ * remote devices. Local windows must hold the owning Project in that mode's
+ * workspace; paired devices have no persisted window workspace and instead
+ * reach active Work or Code threads belonging to active Projects (matching
+ * `playbookRoutes.ts`).
+ */
+export function authorizeThreadPlanAccess(
+  lookup: ThreadPlanAccessLookup,
+  input: {
+    readonly threadId: string;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+  },
+): boolean {
+  const work = lookup.readWorkThread(input.threadId);
+  if (work !== undefined && work.lifecycle === "active" && lookup.projectIsActive(work.projectId)) {
+    if (input.principal.kind === "remote-device") return true;
+    return lookup.windowHoldsWorkProject(input.windowId, work.projectId);
+  }
+  const code = lookup.readCodeThread(input.threadId);
+  if (code !== undefined && code.lifecycle === "active" && lookup.projectIsActive(code.projectId)) {
+    if (input.principal.kind === "remote-device") return true;
+    return lookup.windowHoldsCodeProject(input.windowId, code.projectId);
+  }
+  return false;
+}
+
 export interface PlanRouteDependencies {
   readonly service: PlanService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve and authorize the target thread for the authenticated window.
+   * Resolve and authorize the target thread for the authenticated principal.
    *
    * A window capability proves the caller is a live renderer of this host; it
    * says nothing about which thread that renderer may act on. Without this the
@@ -40,6 +80,7 @@ export interface PlanRouteDependencies {
   readonly authorizeThread: (input: {
     readonly threadId: string;
     readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
   }) => boolean | Promise<boolean>;
   readonly now?: () => number;
 }
@@ -84,7 +125,7 @@ export function createPlanRouteHandler(dependencies: PlanRouteDependencies) {
       if (threadId === null || threadId.length === 0) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId, windowId, principal }))) {
         return json({ error: "Plan request is not authorized for this thread." }, 403, origin);
       }
       return json(dependencies.service.read(threadId), 200, origin);
@@ -110,7 +151,7 @@ export function createPlanRouteHandler(dependencies: PlanRouteDependencies) {
       if (target === undefined) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId: target, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId: target, windowId, principal }))) {
         return json({ error: "Plan request is not authorized for this thread." }, 403, origin);
       }
       try {

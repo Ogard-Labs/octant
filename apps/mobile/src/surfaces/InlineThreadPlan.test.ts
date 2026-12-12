@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
+import { AskSlot } from "./AskSlot";
 import { InlineThreadPlan } from "./InlineThreadPlan";
+import { WaitingAsks } from "./WaitingAsks";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -134,5 +136,63 @@ describe("inline mobile thread plan card", () => {
       },
     ]);
     expect(container.querySelector('[data-testid="mobile-thread-plan-approved"]')).toBeTruthy();
+  });
+
+  it("joins the WaitingAsks pager stack when mounted with phase=proposed alongside another ask", async () => {
+    const proposed = {
+      id: ids.plan,
+      threadId: ids.thread,
+      revisionId: ids.revision,
+      title: "Migrate schema",
+      status: "proposed" as const,
+      steps: [
+        {
+          stepId: ids.step,
+          position: 0,
+          title: "Add column",
+          status: "pending" as const,
+        },
+      ],
+      proposedAt: now,
+      updatedAt: now,
+      version: 1,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: async () => Response.json({ plan: proposed, history: [] }),
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(
+            WaitingAsks,
+            null,
+            createElement(InlineThreadPlan, {
+              canMutate: true,
+              phase: "proposed",
+              refreshIntervalMs: 60_000,
+              threadId: ids.thread,
+              transport,
+            }),
+            createElement(
+              AskSlot,
+              null,
+              createElement("div", { "data-testid": "other-ask" }, "Other waiting approval"),
+            ),
+          ),
+        }),
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("1 of 2 waiting on you");
   });
 });

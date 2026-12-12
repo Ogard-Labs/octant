@@ -225,4 +225,32 @@ describe("coordinator playbooks and worker asks on mobile", () => {
     await act(async () => openWorker?.click());
     expect(onOpenThread).toHaveBeenCalledWith(waitingWorker);
   });
+
+  it("hides playbook answer and run-control mutations when the host is stale", () => {
+    const execute = vi.fn(async () => true);
+    const playbooks = makePlaybookState(execute);
+    const asks = renderNode(
+      createElement(PlaybookAskCards, {
+        playbooks,
+        actsAsHostPerson: true,
+        watchingOnly: false,
+        allowMutations: false,
+      }),
+    );
+    expect(asks.querySelector('[data-testid="mobile-playbook-choice-0"]')).toBeNull();
+    expect(asks.querySelector('[data-testid="mobile-playbook-withdraw"]')).toBeNull();
+
+    const sheet = renderNode(
+      createElement(CoordinatorPlaybooksSheet, {
+        visible: true,
+        onClose: vi.fn(),
+        coordinatorThreadId: THREAD_ID,
+        playbooks,
+        actsAsHostPerson: true,
+        watchingOnly: false,
+        allowMutations: false,
+      }),
+    );
+    expect(sheet.querySelector(`[data-testid="mobile-playbook-retry-${RUN_ID}-3"]`)).toBeNull();
+  });
 });
