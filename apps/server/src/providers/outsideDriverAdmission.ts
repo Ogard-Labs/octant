@@ -79,6 +79,8 @@ export interface OutsideDriverProcessStarter {
 
 export interface OutsideDriverAdmissionOptions {
   readonly platform: string;
+  /** Whether the packaged Windows confinement launcher is available on `win32`. */
+  readonly windowsConfinementAvailable?: boolean;
   /** The extension packages as the host's projection holds them. */
   readonly packages: () => ReadonlyArray<ExtensionPackageState>;
   /** The host's verdict on a package's app range and platforms. */
@@ -187,6 +189,7 @@ const decodeReference = Schema.decodeUnknownResult(OutsideProviderDriverReferenc
 
 export class OutsideDriverAdmission {
   readonly #platform: string;
+  readonly #windowsConfinementAvailable: boolean | undefined;
   readonly #packages: OutsideDriverAdmissionOptions["packages"];
   readonly #isCompatible: OutsideDriverAdmissionOptions["isCompatible"];
   readonly #entry: OutsideDriverAdmissionOptions["entry"];
@@ -202,6 +205,7 @@ export class OutsideDriverAdmission {
 
   constructor(options: OutsideDriverAdmissionOptions) {
     this.#platform = options.platform;
+    this.#windowsConfinementAvailable = options.windowsConfinementAvailable;
     this.#packages = options.packages;
     this.#isCompatible = options.isCompatible;
     this.#entry = options.entry;
@@ -228,6 +232,9 @@ export class OutsideDriverAdmission {
       compatible: packageState === undefined || this.#isCompatible(packageState),
       strict: this.#strict(),
       driver: activationTarget(instance.configuration.driver),
+      ...(this.#windowsConfinementAvailable === undefined
+        ? {}
+        : { windowsConfinementAvailable: this.#windowsConfinementAvailable }),
     };
     switch (instance.driverKind) {
       case "outside-image":
@@ -315,6 +322,9 @@ export class OutsideDriverAdmission {
           compatible: this.#isCompatible(packageState),
           strict: this.#strict(),
           driver: activationTarget(driver),
+          ...(this.#windowsConfinementAvailable === undefined
+            ? {}
+            : { windowsConfinementAvailable: this.#windowsConfinementAvailable }),
         };
         const imageModels = outsideImageDriverModels(input);
         const videoModels = outsideVideoDriverModels(input);
@@ -338,7 +348,12 @@ export class OutsideDriverAdmission {
           ...(packageState.publisher?.selected === undefined
             ? {}
             : { publisherKey: packageState.publisher.selected }),
-          ...(outsideDriverHostLaunch(this.#platform) === "unconfined"
+          ...(outsideDriverHostLaunch(
+            this.#platform,
+            this.#windowsConfinementAvailable === undefined
+              ? undefined
+              : { windowsConfinementAvailable: this.#windowsConfinementAvailable },
+          ) === "unconfined"
             ? { hostConfinement: "unconfined" }
             : {}),
           ...(imageModels === undefined ? {} : { imageGeneration: { models: imageModels } }),

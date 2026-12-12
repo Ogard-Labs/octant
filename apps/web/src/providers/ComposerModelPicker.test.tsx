@@ -634,7 +634,11 @@ describe("ComposerModelPicker", () => {
         "aria-disabled",
         "true",
       );
-      expect(screen.getByRole("button", { name: /^Thinking: / })).toBeDisabled();
+      for (const button of within(screen.getByRole("group", { name: "Thinking" })).getAllByRole(
+        "button",
+      )) {
+        expect(button).toBeDisabled();
+      }
       expect(onModelOptionChange).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: /^Sidekick: / }));
       expect(onSelect).toHaveBeenCalledTimes(1);
@@ -718,7 +722,7 @@ describe("ComposerModelPicker", () => {
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.queryByRole("button", { name: /^Effort: / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Effort" })).not.toBeInTheDocument();
   });
 
   it("names a hidden bound model without offering it as a new selection", async () => {
@@ -994,8 +998,9 @@ describe("ComposerModelPicker", () => {
       expect(chord(prompt, "E", { metaKey: true, shiftKey: true })).toBe(true);
       const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
       const settings = within(menu).getByRole("group", { name: "Model settings" });
+      const effort = within(settings).getByRole("group", { name: "Effort" });
       await waitFor(() =>
-        expect(within(settings).getByRole("button", { name: "Effort: Medium" })).toHaveFocus(),
+        expect(within(effort).getByRole("button", { name: "Medium" })).toHaveFocus(),
       );
     });
 
@@ -1007,10 +1012,11 @@ describe("ComposerModelPicker", () => {
       expect(chord(prompt, "M", { metaKey: true, shiftKey: true })).toBe(true);
       const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
       const settings = within(menu).getByRole("group", { name: "Model settings" });
+      const effort = within(settings).getByRole("group", { name: "Effort" });
       // The effort chord's focus move runs once the dialog has opened; by the
       // time the dialog holds focus, the model chord has had its chance to move it.
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-      expect(within(settings).getByRole("button", { name: "Effort: Medium" })).not.toHaveFocus();
+      expect(within(effort).getByRole("button", { name: "Medium" })).not.toHaveFocus();
     });
 
     it("a chord for the model picker of a disabled composer opens nothing", () => {
@@ -1423,27 +1429,26 @@ describe("ComposerModelPicker", () => {
       "Model One · Medium",
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const row = await screen.findByRole("button", { name: "Effort: Medium" });
-    expect(row).toHaveTextContent(/^EffortMedium$/);
-    await user.click(row);
-    const levels = await screen.findAllByRole("menuitemradio");
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    const levels = within(effort).getAllByRole("button");
     expect(levels.map((level) => level.textContent)).toEqual(["Default", "Low", "Medium", "High"]);
-    expect(screen.getByRole("menuitemradio", { name: "Medium" })).toHaveAttribute(
-      "aria-checked",
+    expect(within(effort).getByRole("button", { name: "Medium" })).toHaveAttribute(
+      "aria-pressed",
       "true",
     );
 
-    await user.click(screen.getByRole("menuitemradio", { name: "High" }));
+    const high = within(effort).getByRole("button", { name: "High" });
+    await user.click(high);
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", "high");
     expect(readLastModelChoice()).toEqual({ providerInstanceId: providerA, modelId: modelOne });
     // The chosen level shows at once, before the saved value comes back.
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    expect(high).toHaveAttribute("aria-pressed", "true");
 
     // Default sends no level: the provider runs at its own default.
-    await user.click(screen.getByRole("button", { name: "Effort: High" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Default" }));
+    const defaultButton = within(effort).getByRole("button", { name: "Default" });
+    await user.click(defaultButton);
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", undefined);
-    expect(screen.getByRole("button", { name: "Effort: Default" })).toBeVisible();
+    expect(defaultButton).toHaveAttribute("aria-pressed", "true");
   });
 
   it("reads the model and its level on the trigger, and the model alone without levels", () => {
@@ -1493,7 +1498,11 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByRole("button", { name: "Effort: Extra high" })).toBeVisible();
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    expect(within(effort).getByRole("button", { name: "Extra high" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("reads the chosen level from the thread's stored effort", async () => {
@@ -1519,11 +1528,15 @@ describe("ComposerModelPicker", () => {
 
     const { unmount } = renderView("high");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Effort" })).getByRole("button", { name: "High" }),
+    ).toHaveAttribute("aria-pressed", "true");
     unmount();
     renderView("medium");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.getByRole("button", { name: "Effort: Medium" })).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Effort" })).getByRole("button", { name: "Medium" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("keeps explicitly chosen models in Recent across picker remounts", async () => {
@@ -1795,11 +1808,10 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       const at = css.indexOf(`\n${selector} {`);
       return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
     };
-    // One height, shorter only where the window leaves less room. A frame as
-    // tall as its content measured 174px with three models and 294px with seven.
+    // One height, shorter only where the window leaves less room.
     const frame = rule(".composer-model-picker__menu");
     expect(frame).toContain(
-      "\n  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));",
+      "\n  height: min(320px, calc(100dvh - 24px), var(--available-height, 320px));",
     );
     expect(frame).not.toMatch(/min-height|max-height/);
     expect(rule(".composer-model-picker__rail")).toContain("overflow-y: auto;");
@@ -1813,8 +1825,8 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
         groups={groups()}
         modelOptions={[
           {
-            id: "effort",
-            displayName: "Effort",
+            id: "verbosity",
+            displayName: "Verbosity",
             values: ["low", "medium", "high"],
             value: "medium",
           },
@@ -1826,13 +1838,13 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(await screen.findByRole("button", { name: "Effort: Medium" }));
+    await user.click(await screen.findByRole("button", { name: "Verbosity: Medium" }));
     expect(await screen.findAllByRole("menuitemradio")).not.toHaveLength(0);
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument());
     expect(screen.getByRole("listbox", { name: "Models" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Effort: Medium" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verbosity: Medium" })).toBeVisible();
   });
 
   it("places a borderless search header at the top of the model picker", async () => {
@@ -1852,7 +1864,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     expect(label).not.toHaveClass("octant-popover-search");
   });
 
-  it("lists Default and all six reasoning levels in full in the level's menu", async () => {
+  it("lists Default and all six reasoning levels inline in the effort control", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1872,9 +1884,15 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(await screen.findByRole("button", { name: "Effort: High" }));
-    expect((await screen.findAllByRole("menuitemradio")).map((level) => level.textContent)).toEqual(
-      ["Default", "Low", "Medium", "High", "Extra high", "Max", "Ultra"],
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    expect(
+      within(effort)
+        .getAllByRole("button")
+        .map((level) => level.textContent),
+    ).toEqual(["Default", "Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+    expect(within(effort).getByRole("button", { name: "High" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
   });
 
@@ -1939,7 +1957,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     for (const tab of ["Favorites", "Recent", "Local OpenCode"]) {
       await user.click(within(menu).getByRole("option", { name: tab }));
       expect(settings()).toBe(before);
-      expect(within(before).getByRole("button", { name: "Effort: Default" })).toBeVisible();
+      expect(within(before).getByRole("group", { name: "Effort" })).toBeVisible();
       expect(within(before).getByRole("group", { name: "Service tier" })).toBeVisible();
     }
     await user.click(within(menu).getByRole("button", { name: "Show more" }));

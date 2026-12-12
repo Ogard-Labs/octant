@@ -281,8 +281,15 @@ The board is a grid of tiles in reading order: four columns from 1,080px of
 board width, two from 576px and one below. The columns follow the board's own
 width, never the window's. A widget takes one of three sizes: **Small**, one
 column by one row; **Wide**, two columns by one row; and **Large**, two by two.
-In one column every size takes the column. A row is 192px and the gap 16px both
-ways, so a Small or Wide tile is 192px tall and a Large one 400px.
+In one column every size takes the column. A row is 164px and the gap 16px both
+ways, so a Small or Wide tile is 164px tall and a Large one 344px (36px head and
+40px list slots), keeping sparse top-row tiles compact without letting a tile's
+height jump when data arrives. On the **Usage** tile, healthy meters fill in the
+accent ink matching **Today** below it, critically low windows shift to a danger
+tint, and a reached limit (`limit reached`) fills the whole track in danger ink
+instead of drawing an empty grey track. In light mode, opaque Home steps its
+page ground to `--octant-surface-inset` and keeps tiles on `--octant-workspace`
+so cards separate crisply off the page.
 
 A tile's box follows from its size and the board's width alone, never from
 what it holds: it is the same while it loads, when it is empty, partly filled
@@ -1190,10 +1197,11 @@ owns its behavior.
 
 The dialog reads like Settings' calm rows. It holds one height for every step and
 draws to its edges, with a subtly recessed step rail on the left, an open step
-header without a dividing rule, and a single full-width footer bar anchoring Back
-on the left and Skip setup / Continue on the right; when a step outgrows it, the
-dialog scrolls as a whole, and no step or list draws a scroller of its own inside
-the card.
+header without a dividing rule, generous bottom scroll padding inside the panel,
+and a borderless footer anchoring Back on the left and Skip setup / Continue on
+the right without a heavy dividing band; when a step outgrows it, the dialog
+scrolls as a whole, and no step or list draws a scroller of its own inside the
+card.
 
 The Providers step opens with one sentence, "Choose the AI providers Octant uses.
 You can change this later in Settings.", with the rest behind **More**: Octant
@@ -1201,11 +1209,12 @@ runs on this computer, first run enables a detected Claude Code or Codex, and
 other detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
-yet. The rows follow in a rounded Settings card with inset row hairlines (never a
-flat edge-to-edge table) in this order: providers that are on and can answer, then
+yet. The rows follow directly on the dialog surface with clean hairline row
+dividers (no heavy nested rounded box inside the modal) in this order: providers that are on and can answer, then
 installed ones that are off, then the rest, with a provider that is on and needs
 attention ahead of those that are off or missing. Past the first five, rows fold
-behind **Show N more**. Once the person has used a switch, rows keep their places
+behind **Show N more** with vertical breathing room above the secondary controls
+and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one

@@ -18,6 +18,65 @@ import {
 const SECRET_NAME = /(token|secret|key|password|passwd|authorization|credential|cookie)/i;
 /** `${NAME}` or `${NAME:-default}`, the forms Claude Code expands in its configuration. */
 const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+/** `{env:NAME}`, the form OpenCode and Kilo expand in environment and headers. */
+const OPENCODE_ENV = /\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g;
+/** Both placeholder forms in one pass, so an expanded value is never re-expanded. */
+const PLACEHOLDER =
+  /\{env:([A-Za-z_][A-Za-z0-9_]*)\}|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+/** A configuration larger than this is left unread rather than parsed. */
+const MAX_CONFIG_BYTES = 256 * 1024;
+
+const ORIGIN_ID_PREFIX: Readonly<Record<DiscoveredAgentToolingOrigin, string>> = {
+  "claude-code": "claude",
+  codex: "codex",
+  opencode: "opencode",
+  grok: "grok",
+  gemini: "gemini",
+  antigravity: "agy",
+  kiro: "kiro",
+  "mistral-vibe": "vibe",
+  copilot: "copilot",
+  devin: "devin",
+  qwen: "qwen",
+  kilo: "kilo",
+  "kimi-code": "kimi",
+  cline: "cline",
+  pi: "pi",
+};
+
+const ORIGIN_NOTE_LABEL: Readonly<Record<DiscoveredAgentToolingOrigin, string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  grok: "Grok Build",
+  gemini: "Gemini CLI",
+  antigravity: "Google Antigravity",
+  kiro: "Kiro CLI",
+  "mistral-vibe": "Mistral Vibe",
+  copilot: "GitHub Copilot",
+  devin: "Devin",
+  qwen: "Qwen Code",
+  kilo: "Kilo",
+  "kimi-code": "Kimi Code",
+  cline: "Cline",
+  pi: "Pi",
+};
+
+type FoundTransport =
+  | {
+      readonly type: "stdio";
+      readonly command: string;
+      readonly args: ReadonlyArray<string>;
+      readonly env: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly type: "streamable-http";
+      readonly url: string;
+      readonly headers: Readonly<Record<string, unknown>>;
+    };
+
+/** How a tool names a Streamable HTTP server in its `mcpServers` map. */
+type HttpShape = "typed-url" | "httpUrl" | "serverUrl" | "url" | "cline";
 
 export interface AgentToolingDiscoveryOptions {
   readonly home: string;
@@ -50,11 +109,11 @@ interface DiscoveredPluginRecord {
 }
 
 /**
- * Reads what Claude Code and Codex keep on this computer, read-only, and
- * offers it to the person: the MCP servers in their configuration and the
- * plugins they installed. Nothing is added, trusted or enabled by listing;
- * the person's click on one item is what imports that one item, and Octant
- * never writes to the other tools' files.
+ * Reads what other agent tools keep on this computer, read-only, and offers
+ * it to the person: the MCP servers in their configuration and the plugins
+ * Claude Code and Codex installed. Nothing is added, trusted or enabled by
+ * listing; the person's click on one item is what imports that one item, and
+ * Octant never writes to the other tools' files.
  */
 export class AgentToolingDiscovery {
   readonly #options: AgentToolingDiscoveryOptions;
@@ -108,12 +167,26 @@ export class AgentToolingDiscovery {
 
   async list(): Promise<DiscoveredAgentToolingListing> {
     const servers = new Map<string, DiscoveredServerRecord>();
+    const identities = new Map<string, string>();
     const plugins = new Map<string, DiscoveredPluginRecord>();
     const notes: string[] = [];
-    await this.#claudeCodeServers(servers, notes);
+    await this.#claudeCodeServers(servers, identities, notes);
     await this.#claudeCodePlugins(plugins, notes);
-    await this.#codexServers(servers, notes);
+    await this.#codexServers(servers, identities, notes);
     await this.#codexPlugins(plugins, notes);
+    await this.#openCodeServers(servers, identities, notes);
+    await this.#grokServers(servers, identities, notes);
+    await this.#geminiServers(servers, identities, notes);
+    await this.#antigravityServers(servers, identities, notes);
+    await this.#kiroServers(servers, identities, notes);
+    await this.#vibeServers(servers, identities, notes);
+    await this.#copilotServers(servers, identities, notes);
+    await this.#devinServers(servers, identities, notes);
+    await this.#qwenServers(servers, identities, notes);
+    await this.#kiloServers(servers, identities, notes);
+    await this.#kimiServers(servers, identities, notes);
+    await this.#clineServers(servers, identities, notes);
+    await this.#piServers(servers, identities, notes);
     this.#servers = servers;
     this.#plugins = plugins;
     return {
@@ -153,130 +226,110 @@ export class AgentToolingDiscovery {
 
   async #claudeCodeServers(
     servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
     notes: string[],
   ): Promise<void> {
     const config = await this.#readJson(join(this.#options.home, ".claude.json"));
     const roots = this.#options.projectRoots();
     if (isRecord(config)) {
-      this.#collectClaudeServers(servers, notes, config.mcpServers, "user");
+      this.#collectClaudeServers(servers, identities, notes, config.mcpServers, "user");
       const projects = isRecord(config.projects) ? config.projects : {};
       for (const root of roots) {
         const entry = projects[root] ?? projects[`${root}/`];
         if (isRecord(entry))
-          this.#collectClaudeServers(servers, notes, entry.mcpServers, "project");
+          this.#collectClaudeServers(servers, identities, notes, entry.mcpServers, "project");
       }
     }
     for (const root of roots) {
       const projectConfig = await this.#readJson(join(root, ".mcp.json"));
       if (isRecord(projectConfig)) {
-        this.#collectClaudeServers(servers, notes, projectConfig.mcpServers, "project");
+        this.#collectClaudeServers(servers, identities, notes, projectConfig.mcpServers, "project");
       }
     }
   }
 
   #collectClaudeServers(
     servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
     notes: string[],
     declared: unknown,
     scope: "user" | "project",
   ): void {
-    if (!isRecord(declared)) return;
-    for (const [name, value] of Object.entries(declared)) {
-      if (!isRecord(value)) continue;
-      const type =
-        typeof value.type === "string" ? value.type : value.command !== undefined ? "stdio" : "";
-      if (type === "stdio") {
-        if (typeof value.command !== "string") continue;
-        this.#offer(servers, "claude-code", scope, name, {
-          type: "stdio",
-          command: value.command,
-          args: stringArray(value.args),
-          env: isRecord(value.env) ? value.env : {},
-        });
-        continue;
-      }
-      if (type === "http" || type === "streamable-http") {
-        if (typeof value.url !== "string") continue;
-        this.#offer(servers, "claude-code", scope, name, {
-          type: "streamable-http",
-          url: value.url,
-          headers: isRecord(value.headers) ? value.headers : {},
-        });
-        continue;
-      }
-      notes.push(
-        `${name} (Claude Code): its ${type || "unknown"} transport is not one Octant connects to.`,
-      );
-    }
+    this.#collectNamedServers(servers, identities, notes, "claude-code", scope, declared, {
+      http: "typed-url",
+    });
   }
 
   async #codexServers(
     servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
     notes: string[],
   ): Promise<void> {
     const config = await this.#readToml(join(this.#options.home, ".codex", "config.toml"));
     if (!isRecord(config) || !isRecord(config.mcp_servers)) return;
-    for (const [name, value] of Object.entries(config.mcp_servers)) {
-      if (!isRecord(value) || value.enabled === false) continue;
-      if (typeof value.url === "string") {
-        const headers: Record<string, unknown> = isRecord(value.http_headers)
-          ? { ...value.http_headers }
-          : {};
-        if (isRecord(value.env_http_headers)) {
-          for (const [header, variable] of Object.entries(value.env_http_headers)) {
-            if (typeof variable === "string") headers[header] = `\${${variable}}`;
-          }
-        }
-        if (typeof value.bearer_token_env_var === "string") {
-          headers.Authorization = `Bearer \${${value.bearer_token_env_var}}`;
-        }
-        this.#offer(servers, "codex", "user", name, {
-          type: "streamable-http",
-          url: value.url,
-          headers,
-        });
-        continue;
-      }
-      if (typeof value.command !== "string") continue;
-      if (typeof value.cwd === "string" && value.cwd.length > 0) {
-        notes.push(
-          `${name} (Codex): its working folder is left out; Octant starts it in its own folder.`,
-        );
-      }
-      this.#offer(servers, "codex", "user", name, {
-        type: "stdio",
-        command: value.command,
-        args: stringArray(value.args),
-        env: isRecord(value.env) ? value.env : {},
-      });
-    }
+    this.#collectCodexLike(
+      servers,
+      identities,
+      notes,
+      "codex",
+      "user",
+      config.mcp_servers,
+      "http_headers",
+    );
   }
 
   /**
    * Turns one found server into the request Add MCP server would send. `${VAR}`
-   * is filled from the environment only in a value the credential broker can
-   * hold (an environment value or a header), and that value is marked secret.
-   * In the command, arguments and address it stays as written and is reported,
-   * so no host value reaches the listing or the saved package.
+   * and `{env:VAR}` are filled from the environment only in a value the
+   * credential broker can hold (an environment value or a header), and that
+   * value is marked secret. In the command, arguments and address it stays as
+   * written and is reported, so no host value reaches the listing or the saved
+   * package. A server already listed from another tool is one row that names
+   * every source.
    */
   #offer(
     servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
     origin: DiscoveredAgentToolingOrigin,
     scope: "user" | "project",
     name: string,
-    found:
-      | {
-          readonly type: "stdio";
-          readonly command: string;
-          readonly args: ReadonlyArray<string>;
-          readonly env: Readonly<Record<string, unknown>>;
-        }
-      | {
-          readonly type: "streamable-http";
-          readonly url: string;
-          readonly headers: Readonly<Record<string, unknown>>;
-        },
+    found: FoundTransport,
   ): void {
+    const built = this.#buildOffer(origin, scope, name, found);
+    const identity = connectionIdentity(built.request);
+    const existingId = identities.get(identity);
+    if (existingId !== undefined) {
+      const current = servers.get(existingId);
+      if (current === undefined) return;
+      if (hasSource(current.listing, origin, scope)) return;
+      const alsoFound = [...current.listing.alsoFound, { origin, scope }].slice(0, 16);
+      const preferNew = !isAddable(current.listing) && isAddable(built.listing);
+      servers.set(existingId, {
+        listing: {
+          ...current.listing,
+          alsoFound,
+          ...(preferNew
+            ? {
+                needsValues: built.listing.needsValues,
+                unsupportedPlaceholders: built.listing.unsupportedPlaceholders,
+                secretNames: built.listing.secretNames,
+              }
+            : {}),
+        },
+        request: preferNew ? built.request : current.request,
+      });
+      return;
+    }
+    identities.set(identity, built.listing.id);
+    servers.set(built.listing.id, built);
+  }
+
+  #buildOffer(
+    origin: DiscoveredAgentToolingOrigin,
+    scope: "user" | "project",
+    name: string,
+    found: FoundTransport,
+  ): DiscoveredServerRecord {
     const needsValues: string[] = [];
     const unsupported: string[] = [];
     const rows: Array<{ name: string; value: string; secret: boolean }> = [];
@@ -310,22 +363,18 @@ export class AgentToolingDiscovery {
             },
           };
     const fixed = found.type === "stdio" ? [found.command, ...found.args] : [found.url];
-    for (const field of fixed) {
-      for (const match of field.matchAll(VARIABLE))
-        if (match[1] !== undefined) unsupported.push(match[1]);
-    }
+    for (const field of fixed) collectPlaceholders(field, unsupported);
     const summary =
       request.server.type === "stdio"
         ? [request.server.command, ...request.server.args].join(" ")
         : request.server.url;
-    const id = `${origin === "codex" ? "codex" : "claude"}-${digest(
-      `${origin}\0${scope}\0${name}\0${JSON.stringify(found)}`,
-    )}`;
-    servers.set(id, {
+    const id = `${ORIGIN_ID_PREFIX[origin]}-${digest(connectionIdentity(request))}`;
+    return {
       listing: {
         id,
         origin,
         scope,
+        alsoFound: [],
         name: name.slice(0, 128),
         transport: request.server.type,
         summary: summary.slice(0, 512),
@@ -337,7 +386,7 @@ export class AgentToolingDiscovery {
           .slice(0, 32),
       },
       request,
-    });
+    };
   }
 
   #expand(
@@ -345,7 +394,7 @@ export class AgentToolingDiscovery {
     needsValues: string[],
   ): { readonly value: string; readonly fromEnvironment: boolean } {
     let fromEnvironment = false;
-    const expanded = value.replace(VARIABLE, (whole, name: string, fallback?: string) => {
+    const take = (whole: string, name: string, fallback?: string) => {
       const present = this.#options.env[name];
       if (present !== undefined) {
         fromEnvironment = true;
@@ -354,8 +403,560 @@ export class AgentToolingDiscovery {
       if (fallback !== undefined) return fallback;
       needsValues.push(name);
       return whole;
-    });
+    };
+    const expanded = value.replace(
+      PLACEHOLDER,
+      (whole, openCodeName: string | undefined, varName: string | undefined, fallback?: string) =>
+        openCodeName !== undefined
+          ? take(whole, openCodeName)
+          : varName !== undefined
+            ? take(whole, varName, fallback)
+            : whole,
+    );
     return { value: expanded, fromEnvironment };
+  }
+
+  async #openCodeServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    const configDir = join(this.#options.home, ".config", "opencode");
+    const user = await this.#readFirstJson([
+      join(configDir, "opencode.jsonc"),
+      join(configDir, "opencode.json"),
+    ]);
+    this.#collectOpenCodeLike(servers, identities, notes, "opencode", "user", user);
+    for (const root of this.#options.projectRoots()) {
+      const project = await this.#readFirstJson([
+        join(root, "opencode.jsonc"),
+        join(root, "opencode.json"),
+        join(root, ".opencode", "opencode.jsonc"),
+        join(root, ".opencode", "opencode.json"),
+      ]);
+      this.#collectOpenCodeLike(servers, identities, notes, "opencode", "project", project);
+    }
+  }
+
+  async #kiloServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    const configDir = join(this.#options.home, ".config", "kilo");
+    const user = await this.#readFirstJson([
+      join(configDir, "kilo.jsonc"),
+      join(configDir, "kilo.json"),
+      join(configDir, "config.json"),
+    ]);
+    this.#collectOpenCodeLike(servers, identities, notes, "kilo", "user", user);
+    for (const root of this.#options.projectRoots()) {
+      const project = await this.#readFirstJson([
+        join(root, ".kilo", "kilo.jsonc"),
+        join(root, ".kilo", "kilo.json"),
+        join(root, "kilo.jsonc"),
+        join(root, "kilo.json"),
+      ]);
+      this.#collectOpenCodeLike(servers, identities, notes, "kilo", "project", project);
+    }
+  }
+
+  async #grokServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    const config = await this.#readToml(join(this.#options.home, ".grok", "config.toml"));
+    if (isRecord(config) && isRecord(config.mcp_servers)) {
+      this.#collectCodexLike(
+        servers,
+        identities,
+        notes,
+        "grok",
+        "user",
+        config.mcp_servers,
+        "headers",
+      );
+    }
+    for (const root of this.#options.projectRoots()) {
+      const project = await this.#readToml(join(root, ".grok", "config.toml"));
+      if (isRecord(project) && isRecord(project.mcp_servers)) {
+        this.#collectCodexLike(
+          servers,
+          identities,
+          notes,
+          "grok",
+          "project",
+          project.mcp_servers,
+          "headers",
+        );
+      }
+    }
+  }
+
+  async #geminiServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "gemini",
+      join(this.#options.home, ".gemini", "settings.json"),
+      "user",
+      "httpUrl",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "gemini",
+        join(root, ".gemini", "settings.json"),
+        "project",
+        "httpUrl",
+      );
+    }
+  }
+
+  async #qwenServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "qwen",
+      join(this.#options.home, ".qwen", "settings.json"),
+      "user",
+      "httpUrl",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "qwen",
+        join(root, ".qwen", "settings.json"),
+        "project",
+        "httpUrl",
+      );
+    }
+  }
+
+  async #antigravityServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "antigravity",
+      join(this.#options.home, ".gemini", "config", "mcp_config.json"),
+      "user",
+      "serverUrl",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "antigravity",
+        join(root, ".agents", "mcp_config.json"),
+        "project",
+        "serverUrl",
+      );
+    }
+  }
+
+  async #kiroServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "kiro",
+      join(this.#options.home, ".kiro", "settings", "mcp.json"),
+      "user",
+      "url",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "kiro",
+        join(root, ".kiro", "settings", "mcp.json"),
+        "project",
+        "url",
+      );
+    }
+  }
+
+  async #devinServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "devin",
+      join(this.#options.home, ".config", "devin", "mcp_config.json"),
+      "user",
+      "url",
+    );
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "devin",
+      join(this.#options.home, ".config", "devin", "config.json"),
+      "user",
+      "url",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "devin",
+        join(root, ".devin", "mcp_config.json"),
+        "project",
+        "url",
+      );
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "devin",
+        join(root, ".devin", "mcp_config.local.json"),
+        "project",
+        "url",
+      );
+    }
+  }
+
+  async #kimiServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "kimi-code",
+      join(this.#options.home, ".kimi-code", "mcp.json"),
+      "user",
+      "url",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "kimi-code",
+        join(root, ".kimi-code", "mcp.json"),
+        "project",
+        "url",
+      );
+    }
+  }
+
+  async #copilotServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "copilot",
+      join(this.#options.home, ".copilot", "mcp-config.json"),
+      "user",
+      "typed-url",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "copilot",
+        join(root, ".mcp.json"),
+        "project",
+        "typed-url",
+      );
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "copilot",
+        join(root, ".github", "mcp.json"),
+        "project",
+        "typed-url",
+      );
+    }
+  }
+
+  async #piServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "pi",
+      join(this.#options.home, ".pi", "agent", "mcp.json"),
+      "user",
+      "typed-url",
+    );
+    for (const root of this.#options.projectRoots()) {
+      await this.#collectJsonMcp(
+        servers,
+        identities,
+        notes,
+        "pi",
+        join(root, ".pi", "mcp.json"),
+        "project",
+        "typed-url",
+      );
+    }
+  }
+
+  async #clineServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    await this.#collectJsonMcp(
+      servers,
+      identities,
+      notes,
+      "cline",
+      join(this.#options.home, ".cline", "data", "settings", "cline_mcp_settings.json"),
+      "user",
+      "cline",
+    );
+  }
+
+  async #vibeServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    const config = await this.#readToml(join(this.#options.home, ".vibe", "config.toml"));
+    this.#collectVibeServers(servers, identities, notes, "user", config);
+    for (const root of this.#options.projectRoots()) {
+      const project = await this.#readToml(join(root, ".vibe", "config.toml"));
+      this.#collectVibeServers(servers, identities, notes, "project", project);
+    }
+  }
+
+  async #collectJsonMcp(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+    origin: DiscoveredAgentToolingOrigin,
+    path: string,
+    scope: "user" | "project",
+    http: HttpShape,
+  ): Promise<void> {
+    const config = await this.#readJson(path);
+    if (!isRecord(config)) return;
+    this.#collectNamedServers(
+      servers,
+      identities,
+      notes,
+      origin,
+      scope,
+      mcpServerMap(config, origin),
+      { http },
+    );
+  }
+
+  #collectNamedServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+    origin: DiscoveredAgentToolingOrigin,
+    scope: "user" | "project",
+    declared: unknown,
+    options: { readonly http: HttpShape },
+  ): void {
+    if (!isRecord(declared)) return;
+    for (const [name, value] of Object.entries(declared)) {
+      if (!isRecord(value) || value.disabled === true || value.enabled === false) continue;
+      const found = namedServer(value, options.http);
+      if (found === undefined) {
+        const skipped = skippedTransport(value, options.http);
+        if (skipped !== undefined) {
+          notes.push(
+            `${name} (${ORIGIN_NOTE_LABEL[origin]}): its ${skipped} transport is not one Octant connects to.`,
+          );
+        }
+        continue;
+      }
+      if (found.type === "stdio" && typeof value.cwd === "string" && value.cwd.length > 0) {
+        notes.push(
+          `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
+        );
+      }
+      this.#offer(servers, identities, origin, scope, name, found);
+    }
+  }
+
+  #collectOpenCodeLike(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+    origin: DiscoveredAgentToolingOrigin,
+    scope: "user" | "project",
+    config: unknown,
+  ): void {
+    if (!isRecord(config) || !isRecord(config.mcp)) return;
+    for (const [name, value] of openCodeServers(config.mcp)) {
+      if (!isRecord(value)) continue;
+      const enabled = value.enabled !== false && value.disabled !== true;
+      if (!enabled) continue;
+      if (value.type === "local" || (value.type === undefined && Array.isArray(value.command))) {
+        const command = stringArray(value.command);
+        const executable = command[0];
+        if (executable === undefined) continue;
+        if (typeof value.cwd === "string" && value.cwd.length > 0) {
+          notes.push(
+            `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
+          );
+        }
+        this.#offer(servers, identities, origin, scope, name, {
+          type: "stdio",
+          command: executable,
+          args: command.slice(1),
+          env: isRecord(value.environment)
+            ? value.environment
+            : isRecord(value.env)
+              ? value.env
+              : {},
+        });
+        continue;
+      }
+      if (value.type === "remote" && typeof value.url === "string") {
+        this.#offer(servers, identities, origin, scope, name, {
+          type: "streamable-http",
+          url: value.url,
+          headers: isRecord(value.headers) ? value.headers : {},
+        });
+        continue;
+      }
+      const type = typeof value.type === "string" ? value.type : "unknown";
+      notes.push(
+        `${name} (${ORIGIN_NOTE_LABEL[origin]}): its ${type} transport is not one Octant connects to.`,
+      );
+    }
+  }
+
+  #collectCodexLike(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+    origin: DiscoveredAgentToolingOrigin,
+    scope: "user" | "project",
+    declared: Readonly<Record<string, unknown>>,
+    headerKey: "http_headers" | "headers",
+  ): void {
+    for (const [name, value] of Object.entries(declared)) {
+      if (!isRecord(value) || value.enabled === false || value.disabled === true) continue;
+      if (typeof value.url === "string") {
+        const headers: Record<string, unknown> = isRecord(value[headerKey])
+          ? { ...value[headerKey] }
+          : {};
+        if (isRecord(value.env_http_headers)) {
+          for (const [header, variable] of Object.entries(value.env_http_headers)) {
+            if (typeof variable === "string") headers[header] = `\${${variable}}`;
+          }
+        }
+        if (typeof value.bearer_token_env_var === "string") {
+          headers.Authorization = `Bearer \${${value.bearer_token_env_var}}`;
+        }
+        this.#offer(servers, identities, origin, scope, name, {
+          type: "streamable-http",
+          url: value.url,
+          headers,
+        });
+        continue;
+      }
+      if (typeof value.command !== "string") continue;
+      if (typeof value.cwd === "string" && value.cwd.length > 0) {
+        notes.push(
+          `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
+        );
+      }
+      this.#offer(servers, identities, origin, scope, name, {
+        type: "stdio",
+        command: value.command,
+        args: stringArray(value.args),
+        env: isRecord(value.env) ? value.env : {},
+      });
+    }
+  }
+
+  #collectVibeServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+    scope: "user" | "project",
+    config: unknown,
+  ): void {
+    if (!isRecord(config)) return;
+    const declared = config.mcp_servers;
+    const entries: ReadonlyArray<unknown> = Array.isArray(declared)
+      ? declared
+      : isRecord(declared)
+        ? Object.entries(declared).map(([name, value]) =>
+            isRecord(value) ? { ...value, name } : value,
+          )
+        : [];
+    for (const value of entries) {
+      if (!isRecord(value) || typeof value.name !== "string") continue;
+      if (value.disabled === true || value.enabled === false) continue;
+      const name = value.name;
+      const transport = typeof value.transport === "string" ? value.transport : "";
+      if (transport === "stdio") {
+        if (typeof value.command !== "string") continue;
+        this.#offer(servers, identities, "mistral-vibe", scope, name, {
+          type: "stdio",
+          command: value.command,
+          args: stringArray(value.args),
+          env: isRecord(value.env) ? value.env : {},
+        });
+        continue;
+      }
+      if (transport === "http" || transport === "streamable-http") {
+        if (typeof value.url !== "string") continue;
+        this.#offer(servers, identities, "mistral-vibe", scope, name, {
+          type: "streamable-http",
+          url: value.url,
+          headers: vibeHeaders(value),
+        });
+        continue;
+      }
+      notes.push(
+        `${name} (Mistral Vibe): its ${transport || "unknown"} transport is not one Octant connects to.`,
+      );
+    }
   }
 
   async #claudeCodePlugins(
@@ -533,9 +1134,29 @@ export class AgentToolingDiscovery {
     }
   }
 
+  async #readFirstJson(paths: ReadonlyArray<string>): Promise<unknown> {
+    for (const path of paths) {
+      const parsed = await this.#readJson(path);
+      if (parsed !== undefined) return parsed;
+    }
+    return undefined;
+  }
+
   async #readJson(path: string): Promise<unknown> {
     try {
-      return JSON.parse(await this.#fs.readFile(path)) as unknown;
+      const text = await this.#readBounded(path);
+      if (text === undefined) return undefined;
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        const stripped = stripJsonc(text);
+        if (stripped === undefined) return undefined;
+        try {
+          return JSON.parse(stripped) as unknown;
+        } catch {
+          return undefined;
+        }
+      }
     } catch {
       return undefined;
     }
@@ -543,10 +1164,18 @@ export class AgentToolingDiscovery {
 
   async #readToml(path: string): Promise<unknown> {
     try {
-      return this.#options.parseToml(await this.#fs.readFile(path));
+      const text = await this.#readBounded(path);
+      if (text === undefined) return undefined;
+      return this.#options.parseToml(text);
     } catch {
       return undefined;
     }
+  }
+
+  async #readBounded(path: string): Promise<string | undefined> {
+    const text = await this.#fs.readFile(path);
+    if (Buffer.byteLength(text, "utf8") > MAX_CONFIG_BYTES) return undefined;
+    return text.replace(/^\uFEFF/, "");
   }
 }
 
@@ -582,6 +1211,286 @@ function stringArray(value: unknown): ReadonlyArray<string> {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
     : [];
+}
+
+function skippedTransport(value: Record<string, unknown>, http: HttpShape): string | undefined {
+  const type = typeof value.type === "string" ? value.type : "";
+  const transport = typeof value.transport === "string" ? value.transport : "";
+  if (type === "sse" || transport === "sse") return "sse";
+  if (http === "httpUrl" && typeof value.url === "string" && value.httpUrl === undefined) {
+    return "sse";
+  }
+  if (http === "cline" && typeof value.url === "string" && type !== "streamableHttp") {
+    return type || "sse";
+  }
+  if (type.length > 0 && type !== "stdio" && type !== "local" && type !== "http") {
+    return type;
+  }
+  if (transport.length > 0 && transport !== "stdio" && transport !== "http") {
+    return transport;
+  }
+  return undefined;
+}
+
+function namedServer(value: Record<string, unknown>, http: HttpShape): FoundTransport | undefined {
+  const type = typeof value.type === "string" ? value.type : "";
+  const transport = typeof value.transport === "string" ? value.transport : "";
+  if (type === "sse" || transport === "sse") return undefined;
+  const headers: Record<string, unknown> = isRecord(value.headers) ? { ...value.headers } : {};
+  const bearer =
+    typeof value.bearerTokenEnvVar === "string"
+      ? value.bearerTokenEnvVar
+      : typeof value.bearer_token_env_var === "string"
+        ? value.bearer_token_env_var
+        : undefined;
+  if (bearer !== undefined && headers.Authorization === undefined) {
+    headers.Authorization = `Bearer \${${bearer}}`;
+  }
+  const env = isRecord(value.env) ? value.env : {};
+  const stdio = (): FoundTransport | undefined =>
+    typeof value.command === "string"
+      ? { type: "stdio", command: value.command, args: stringArray(value.args), env }
+      : undefined;
+  const httpServer = (url: unknown): FoundTransport | undefined =>
+    typeof url === "string" ? { type: "streamable-http", url, headers } : undefined;
+
+  if (http === "cline") {
+    if (type === "streamableHttp") return httpServer(value.url);
+    if (type === "" || type === "stdio") return stdio();
+    return undefined;
+  }
+  if (http === "httpUrl") {
+    if (typeof value.httpUrl === "string") return httpServer(value.httpUrl);
+    if (typeof value.url === "string") return undefined;
+    return stdio();
+  }
+  if (http === "serverUrl") {
+    return httpServer(value.serverUrl) ?? httpServer(value.url) ?? stdio();
+  }
+  if (http === "url") {
+    if (typeof value.url === "string" && type !== "stdio" && type !== "local") {
+      return httpServer(value.url);
+    }
+    return stdio();
+  }
+  // Claude Code and Copilot: an explicit http type, else a command, else a URL.
+  if (type === "http" || type === "streamable-http" || type === "streamableHttp") {
+    return httpServer(value.url);
+  }
+  if (type === "local" || type === "stdio" || typeof value.command === "string") return stdio();
+  if (typeof value.url === "string") return httpServer(value.url);
+  return undefined;
+}
+
+/**
+ * Most tools nest servers under `mcpServers`. Copilot's project files may also
+ * be a bare map of servers (docs.github.com, Adding MCP servers for Copilot CLI).
+ */
+function mcpServerMap(
+  config: Record<string, unknown>,
+  origin: DiscoveredAgentToolingOrigin,
+): unknown {
+  if (isRecord(config.mcpServers)) return config.mcpServers;
+  if (origin !== "copilot") return undefined;
+  const values = Object.values(config);
+  if (values.length === 0) return undefined;
+  return values.every(
+    (value) =>
+      isRecord(value) &&
+      (typeof value.command === "string" ||
+        typeof value.url === "string" ||
+        typeof value.type === "string"),
+  )
+    ? config
+    : undefined;
+}
+
+/**
+ * OpenCode 1 wrote servers as `mcp.<name>`; OpenCode 2 writes `mcp.servers.<name>`.
+ * A key named `servers` that is itself a server is kept; otherwise the nested
+ * map wins for the same name.
+ */
+function openCodeServers(mcp: Record<string, unknown>): ReadonlyArray<readonly [string, unknown]> {
+  const nested = isRecord(mcp.servers) && !isOpenCodeServer(mcp.servers) ? mcp.servers : undefined;
+  const entries: Array<readonly [string, unknown]> = Object.entries(mcp).filter(
+    ([name]) => name !== "servers" || nested === undefined,
+  );
+  if (nested === undefined) return entries;
+  for (const [name, entry] of Object.entries(nested)) entries.push([name, entry]);
+  return entries;
+}
+
+function isOpenCodeServer(value: Record<string, unknown>): boolean {
+  return value.type === "local" || value.type === "remote";
+}
+
+/**
+ * Private identity of one connection: name, transport, argument boundaries,
+ * and every environment value or header that would be imported. Serialized as
+ * JSON so delimiters inside arguments or values cannot collide; distinct
+ * connections with the same command line stay separate rows, while the listing
+ * still shows only the command or address.
+ */
+function connectionIdentity(request: UserAddedMcpServerRequest): string {
+  const rows = request.server.type === "stdio" ? request.server.env : request.server.headers;
+  const normalizedRows = [...rows]
+    .map((row) => [row.name, row.value, row.secret] as const)
+    .sort((left, right) => {
+      if (left[0] !== right[0]) return left[0] < right[0] ? -1 : 1;
+      if (left[1] !== right[1]) return left[1] < right[1] ? -1 : 1;
+      return Number(left[2]) - Number(right[2]);
+    });
+  const transport =
+    request.server.type === "stdio"
+      ? (["stdio", request.server.command, request.server.args] as const)
+      : (["streamable-http", request.server.url] as const);
+  return JSON.stringify([request.name, transport, normalizedRows]);
+}
+
+function hasSource(
+  listing: DiscoveredMcpServer,
+  origin: DiscoveredAgentToolingOrigin,
+  scope: "user" | "project",
+): boolean {
+  if (listing.origin === origin && listing.scope === scope) return true;
+  return listing.alsoFound.some((source) => source.origin === origin && source.scope === scope);
+}
+
+function isAddable(listing: DiscoveredMcpServer): boolean {
+  return listing.unsupportedPlaceholders.length === 0 && listing.needsValues.length === 0;
+}
+
+function collectPlaceholders(field: string, unsupported: string[]): void {
+  for (const match of field.matchAll(VARIABLE)) {
+    if (match[1] !== undefined) unsupported.push(match[1]);
+  }
+  for (const match of field.matchAll(OPENCODE_ENV)) {
+    if (match[1] !== undefined) unsupported.push(match[1]);
+  }
+}
+
+function vibeHeaders(value: Record<string, unknown>): Readonly<Record<string, unknown>> {
+  const headers: Record<string, unknown> = {};
+  const auth = isRecord(value.auth) ? value.auth : {};
+  if (isRecord(value.headers)) Object.assign(headers, value.headers);
+  if (isRecord(auth.headers)) Object.assign(headers, auth.headers);
+  const envName =
+    typeof value.api_key_env === "string"
+      ? value.api_key_env
+      : typeof auth.api_key_env === "string"
+        ? auth.api_key_env
+        : undefined;
+  if (envName !== undefined) {
+    const header =
+      typeof value.api_key_header === "string"
+        ? value.api_key_header
+        : typeof auth.api_key_header === "string"
+          ? auth.api_key_header
+          : "Authorization";
+    const format =
+      typeof value.api_key_format === "string"
+        ? value.api_key_format
+        : typeof auth.api_key_format === "string"
+          ? auth.api_key_format
+          : "Bearer {token}";
+    headers[header] = format.replace("{token}", `\${${envName}}`);
+  }
+  return headers;
+}
+
+/**
+ * Strips `//` and `/* * /` comments and trailing commas from JSONC text
+ * without touching characters inside quoted string literals. Returns undefined
+ * when a block comment is unterminated.
+ */
+function stripJsonc(content: string): string | undefined {
+  let withoutComments = "";
+  let inString = false;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = 0; index < content.length; index += 1) {
+    const character = content[index];
+    const next = content[index + 1];
+    if (lineComment) {
+      if (character === "\n") {
+        lineComment = false;
+        withoutComments += character;
+      }
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") {
+        blockComment = false;
+        index += 1;
+      } else if (character === "\n") withoutComments += character;
+      continue;
+    }
+    if (inString) {
+      withoutComments += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      withoutComments += character;
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      lineComment = true;
+      index += 1;
+      continue;
+    }
+    if (character === "/" && next === "*") {
+      blockComment = true;
+      index += 1;
+      continue;
+    }
+    withoutComments += character;
+  }
+  if (blockComment) return undefined;
+
+  let output = "";
+  inString = false;
+  escaped = false;
+  let previousToken = "";
+  for (let index = 0; index < withoutComments.length; index += 1) {
+    const character = withoutComments[index] ?? "";
+    if (inString) {
+      output += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') {
+        inString = false;
+        previousToken = '"';
+      }
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      output += character;
+      continue;
+    }
+    if (
+      character === "," &&
+      previousToken !== "" &&
+      previousToken !== "[" &&
+      previousToken !== "{" &&
+      previousToken !== ","
+    ) {
+      let ahead = index + 1;
+      while (ahead < withoutComments.length && /\s/.test(withoutComments[ahead] ?? "")) {
+        ahead += 1;
+      }
+      const following = withoutComments[ahead];
+      if (following === "}" || following === "]") continue;
+    }
+    output += character;
+    if (!/\s/.test(character)) previousToken = character;
+  }
+  return output;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

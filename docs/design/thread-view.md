@@ -1610,13 +1610,12 @@ chooses. A provider with more than five models shows the first five and a quiet
 left behind the fold); the list scrolls inside the frame with a soft bottom
 fade while more rows remain below the fold.
 
-The popup is one fixed frame, 380px wide and 392px tall, shorter only where the
+The popup is one fixed frame, 380px wide and 320px tall, shorter only where the
 window leaves it less room. It is the same size whatever it lists: a provider
-with three models leaves room under them, a longer list scrolls inside the
+with three models leaves little dead space under them, a longer list scrolls inside the
 frame, and the rail scrolls on its own, so opening the picker, changing
 provider, searching and choosing a model or a setting never resize it and the
-rail's items and the trigger stay where they are (maintainer request,
-2026-12-09). It opens 4px above its trigger on follow-up composers (aligned to
+rail's items and the trigger stay where they are. It opens 4px above its trigger on follow-up composers (aligned to
 the trigger's start) and below on start screens (aligned to the trigger's end),
 with the chosen model in view: a chosen row outside the list's visible box, or
 under its fade, is scrolled to the list's middle. A frame as tall as its
@@ -1629,11 +1628,13 @@ settings has no footer; a setting the model lacks has no row and no sentence in
 its place. A row is the setting's name on the leading edge and its value and a
 chevron on the trailing edge, and opens a menu of that setting's choices with a
 check on the chosen one; every choice is in that menu without scrolling.
-Reasoning is such a row, named by the provider ("Reasoning", "Effort",
-"Thinking"), its menu **Default** then the levels the model declares, least to
-most. **Default** asks for no level, so the provider runs at its own default;
-the row, its menu and the composer's trigger say that one word. A chosen value
-shows at once without snapping back while it saves. When a model offers a
+Reasoning renders inline in the footer as a compact segmented control named by
+the provider ("Reasoning", "Effort", "Thinking"), listing **Default** then the
+levels the model declares from least to most (wrapping cleanly when a model
+declares many levels), so switching model and effort takes a single click
+without opening a nested popup. **Default** asks for no level, so the provider
+runs at its own default; the segmented control and the composer's trigger say
+that one word. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other

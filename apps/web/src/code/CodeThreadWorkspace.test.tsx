@@ -3347,8 +3347,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(screen.getByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    await user.click(within(effort).getByRole("button", { name: "High" }));
     expect(execute).toHaveBeenCalledWith({
       kind: "change-code-thread-provider",
       threadId,
@@ -3373,8 +3373,11 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     // Default asks for no level, so the saved value is cleared.
-    await user.click(screen.getByRole("button", { name: "Effort: High" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Default" }));
+    await user.click(
+      within(screen.getByRole("group", { name: "Effort" })).getByRole("button", {
+        name: "Default",
+      }),
+    );
     await waitFor(() =>
       expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ modelOptionValues: {} })),
     );

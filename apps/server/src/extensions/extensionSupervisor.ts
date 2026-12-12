@@ -87,7 +87,7 @@ export interface ExtensionWindowsAppContainerSandbox {
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
 }
 
-/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap, provider HTTPS via host IPC. */
+/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap/AppContainer, provider HTTPS via host IPC. */
 export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "cloud-machine";
   readonly workerEntryPoint: string;
@@ -627,7 +627,9 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
     }
     const allowsWindowsPaths =
       input.sandbox?.kind === "windows-appcontainer" ||
-      (input.sandbox?.kind === "canvas-export" &&
+      ((input.sandbox?.kind === "outside-driver" ||
+        input.sandbox?.kind === "canvas-export" ||
+        input.sandbox?.kind === "cloud-machine") &&
         /^[A-Za-z]:[\\/]/u.test(input.sandbox.packageRoot));
     const isAbsoluteLaunchPath = (path: string) =>
       allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);

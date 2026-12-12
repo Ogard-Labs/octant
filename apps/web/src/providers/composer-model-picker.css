@@ -86,6 +86,42 @@
   color: var(--oct-meta);
 }
 
+/* Inline effort segments sit directly in the picker footer so switching effort
+   is a single click without a nested menu. Wraps cleanly when a model declares
+   more than five levels. */
+.composer-model-picker__effort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--oct-space-1) var(--oct-menu-row-inset);
+}
+
+.composer-model-picker__effort-label {
+  flex: 0 0 auto;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-xs);
+}
+
+.composer-model-picker__effort-segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  border-radius: var(--oct-radius-sm);
+}
+
+.composer-model-picker__effort-segment {
+  height: 24px;
+  padding-inline: var(--oct-space-2);
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+  font-size: var(--oct-text-xs);
+  line-height: 1;
+}
+
 /* The faster tier's switch stands on the settings' 32px row, its name on the
    same leading edge as theirs. */
 .composer-model-picker__tier-row {
