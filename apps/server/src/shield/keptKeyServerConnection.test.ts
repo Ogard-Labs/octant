@@ -268,8 +268,7 @@ describe("kept-key server connection", () => {
 
       // A late broker response after cancellation must close and remove the agent socket directory.
       releasePublicKey?.("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== octant");
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(readdirSync(socketParent)).toEqual([]);
+      await expect.poll(() => readdirSync(socketParent), { timeout: 1_000 }).toEqual([]);
 
       // Timeout while waiting on the credential broker settles with timed-out and cleans up late leases.
       let notifyTimedOutStarted: (() => void) | undefined;
@@ -293,20 +292,26 @@ describe("kept-key server connection", () => {
         keys: timedOutKeys,
         socketParent,
       });
-      const timedOutCall = timedOutConnection.run(
-        { alias: "devbox", user: "me" },
-        { ...call, timeoutMs: 40 },
-      );
-      await timedOutStarted;
-      expect(await timedOutCall).toEqual({
-        status: "timed-out",
-        output: Buffer.alloc(0),
-        truncated: false,
-      });
+      // Start the deadline clock after the directory exists and the broker is waiting.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const timedOutCall = timedOutConnection.run(
+          { alias: "devbox", user: "me" },
+          { ...call, timeoutMs: 40 },
+        );
+        await timedOutStarted;
+        vi.advanceTimersByTime(40);
+        expect(await timedOutCall).toEqual({
+          status: "timed-out",
+          output: Buffer.alloc(0),
+          truncated: false,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
       expect(run).not.toHaveBeenCalled();
       releaseTimedOutKey?.("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== octant");
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(readdirSync(socketParent)).toEqual([]);
+      await expect.poll(() => readdirSync(socketParent), { timeout: 1_000 }).toEqual([]);
     } finally {
       rmSync(socketParent, { recursive: true, force: true });
     }
