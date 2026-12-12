@@ -293,4 +293,42 @@ describe("theme fallback policy", () => {
       }
     });
   });
+
+  describe("presetContrast", () => {
+    it("leaves built-in preset tokens unchanged at 50 and sharpens or softens cleanly across 0–100 while preserving WCAG floors", () => {
+      for (const dark of [false, true]) {
+        const baseline = resolveEffectiveTokens(makeSettings({ presetContrast: 50 }), dark).tokens;
+        const untouched = resolveEffectiveTokens(makeSettings({}), dark).tokens;
+        expect(baseline).toEqual(untouched);
+
+        const sharp = resolveEffectiveTokens(makeSettings({ presetContrast: 100 }), dark).tokens;
+        const soft = resolveEffectiveTokens(makeSettings({ presetContrast: 0 }), dark).tokens;
+        expect(sharp["border"]).not.toBe(baseline["border"]);
+        expect(soft["border"]).not.toBe(baseline["border"]);
+        expect(sharp["control"]).not.toBe(baseline["control"]);
+        expect(sharp["text-muted"]).not.toBe(baseline["text-muted"]);
+        expect(
+          meetsContrast(soft["text-secondary"] ?? "", soft["workspace"] ?? "", "normal-text"),
+        ).toBe(true);
+        expect(
+          meetsContrast(soft["text-muted"] ?? "", soft["workspace"] ?? "", "normal-text"),
+        ).toBe(true);
+        expect(meetsContrast(soft["text-muted"] ?? "", soft["sidebar"] ?? "", "normal-text")).toBe(
+          true,
+        );
+        expect(
+          meetsContrast(soft["text-secondary"] ?? "", soft["sidebar"] ?? "", "normal-text"),
+        ).toBe(true);
+      }
+    });
+
+    it("ignores presetContrast when Increased contrast is enabled", () => {
+      const baseline = resolveEffectiveTokens(makeSettings({ increasedContrast: true }), true);
+      const tuned = resolveEffectiveTokens(
+        makeSettings({ increasedContrast: true, presetContrast: 100 }),
+        true,
+      );
+      expect(tuned.tokens).toEqual(baseline.tokens);
+    });
+  });
 });

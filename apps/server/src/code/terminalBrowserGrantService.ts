@@ -191,6 +191,7 @@ export class TerminalBrowserGrantService {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
     readonly terminalId: CodeTerminalId;
+    readonly actor?: EventActorValue | undefined;
   }): Promise<TerminalBrowserGrantOpening> {
     if (input.caller !== "local-window") return refused("not-local-window");
     const thread = this.#options.readThread(input.threadId);
@@ -259,8 +260,9 @@ export class TerminalBrowserGrantService {
       changingProfile: false,
     };
     grant = live;
+    const actor = input.actor === undefined ? this.#personActor : decodeActor(input.actor);
     try {
-      this.#append(grantId, 0, TERMINAL_BROWSER_GRANT_EVENT_NAMES.issued, this.#personActor, {
+      this.#append(grantId, 0, TERMINAL_BROWSER_GRANT_EVENT_NAMES.issued, actor, {
         kind: "terminal-browser-grant-issued",
         grantId,
         threadId: thread.id,
@@ -414,6 +416,7 @@ export class TerminalBrowserGrantService {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
     readonly terminalId: CodeTerminalId;
+    readonly actor?: EventActorValue | undefined;
   }): Promise<Extract<TerminalBrowserGrantOutcome, { readonly status: "revoked" | "refused" }>> {
     const thread = this.#options.readThread(input.threadId);
     if (thread === undefined) return refusedOutcome("not-a-code-thread");
@@ -424,7 +427,8 @@ export class TerminalBrowserGrantService {
     if (grant === undefined || String(grant.threadId) !== String(input.threadId)) {
       return refusedOutcome("no-live-grant");
     }
-    const outcome = this.#end(grant, "switched-off", this.#personActor);
+    const actor = input.actor === undefined ? this.#personActor : decodeActor(input.actor);
+    const outcome = this.#end(grant, "switched-off", actor);
     await this.#closeEndpoint(grant);
     return outcome;
   }

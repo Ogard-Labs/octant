@@ -150,7 +150,8 @@
 
 /* Why the computer refused the last confirmation this device asked for. It
    sits above the tool at its own height; the tool keeps the rest. */
-.remote-thread-tool__body > .device-approval__refusal {
+.remote-thread-tool__body > .device-approval__refusal,
+.remote-thread-tool__body > .remote-browser-downloads {
   flex: 0 0 auto;
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);

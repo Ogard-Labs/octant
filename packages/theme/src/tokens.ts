@@ -49,8 +49,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     id: "app-background",
     displayName: "Application background",
     category: "foundation",
-    defaultLight: "#fafaf9",
-    defaultDark: "#151515",
+    defaultLight: "#f8f8f7",
+    defaultDark: "#0e0e0f",
   },
   {
     id: "chrome",
@@ -58,8 +58,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "foundation",
     contrastTarget: "app-background",
     contrastLevel: "ui",
-    defaultLight: "#fafaf9",
-    defaultDark: "#151515",
+    defaultLight: "#f8f8f7",
+    defaultDark: "#0e0e0f",
   },
   {
     id: "sidebar",
@@ -67,15 +67,15 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "foundation",
     contrastTarget: "app-background",
     contrastLevel: "ui",
-    defaultLight: "#fafaf9",
-    defaultDark: "#101010",
+    defaultLight: "#f8f8f7",
+    defaultDark: "#0b0b0c",
   },
   {
     id: "workspace",
     displayName: "Workspace surface",
     category: "surface",
     defaultLight: "#ffffff",
-    defaultDark: "#1a1a1a",
+    defaultDark: "#121214",
   },
   {
     // Raised surfaces move one neutral step away from the workspace. Static
@@ -83,8 +83,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     id: "floating",
     displayName: "Floating surface",
     category: "surface",
-    defaultLight: "#fdfdfc",
-    defaultDark: "#232323",
+    defaultLight: "#fcfcfb",
+    defaultDark: "#1b1b1e",
   },
   {
     id: "scrim",
@@ -100,7 +100,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "non-text",
     defaultLight: "#f0f0ef",
-    defaultDark: "#2b2b2b",
+    defaultDark: "#222226",
   },
   {
     id: "control-hover",
@@ -108,8 +108,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "control",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#e2e2e1",
-    defaultDark: "#333333",
+    defaultLight: "#e4e4e3",
+    defaultDark: "#2b2b30",
   },
   {
     id: "control-pressed",
@@ -117,8 +117,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "control",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#d3d3d2",
-    defaultDark: "#3b3b3b",
+    defaultLight: "#d6d6d5",
+    defaultDark: "#333338",
   },
   {
     // Hairlines have to register on the surface they separate: the light
@@ -131,7 +131,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "non-text",
     defaultLight: "#e0e0de",
-    defaultDark: "#303030",
+    defaultDark: "#28282d",
   },
   {
     id: "border-strong",
@@ -140,7 +140,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "ui",
     defaultLight: "#bdbdbb",
-    defaultDark: "#4d4d4d",
+    defaultDark: "#43434a",
   },
   {
     id: "divider-strong",
@@ -149,20 +149,19 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "ui",
     defaultLight: "#6f6f6d",
-    defaultDark: "#8a8a8a",
+    defaultDark: "#8a8a92",
   },
   {
-    // Five inks, one scale (quiet ink): the measured screen put 96% white on
-    // two thirds of its characters and left secondary and muted nine points
-    // apart, so every step drops and the top one is kept for what the page is
-    // about. Weight 500 belongs to this step alone.
+    // Five inks, one crisp scale: strong silver-white for titles, headings,
+    // and active rows; clear primary reading ink; distinct secondary, muted,
+    // and faint steps with full AA legibility across obsidian dark and paper light.
     id: "text-strong",
     displayName: "Strong text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#1f1f21",
-    defaultDark: "#dcdcde",
+    defaultLight: "#0d0d0f",
+    defaultDark: "#f5f5f7",
   },
   {
     // Reading text: replies, the composer, row labels, menu options.
@@ -171,8 +170,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#4a4a4e",
-    defaultDark: "#b8b8ba",
+    defaultLight: "#27272a",
+    defaultDark: "#e2e2e6",
   },
   {
     // Secondary copy sits on the workspace, the sidebar, and the control
@@ -182,22 +181,20 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#58585c",
-    defaultDark: "#9c9c9f",
+    defaultLight: "#52525b",
+    defaultDark: "#a6a6ae",
   },
   {
-    // Muted carries the 12px meta layer (timestamps, counts, identifiers), so
-    // it is held to normal-text contrast on the sheet and on the sidebar's
-    // ground, the two surfaces a meta line is read on. The ground is the one
-    // the shell mixes (3% of the strong ink over the sidebar colour in light),
-    // where #737377 read 4.26:1 although it cleared the sidebar colour alone.
+    // Muted carries the meta layer (timestamps, counts, identifiers), so it is
+    // held to normal-text contrast on both the workspace and the sidebar's
+    // mixed ground in both modes.
     id: "text-muted",
     displayName: "Muted text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#6e6e72",
-    defaultDark: "#858587",
+    defaultLight: "#6b6b74",
+    defaultDark: "#82828a",
   },
   {
     // Placeholders and disabled text. Disabled text is exempt from the text
@@ -206,8 +203,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     id: "text-faint",
     displayName: "Faint text",
     category: "text",
-    defaultLight: "#a0a0a4",
-    defaultDark: "#666668",
+    defaultLight: "#9e9ea7",
+    defaultDark: "#5c5c64",
   },
   {
     // Primary actions put this ink on the accent in each mode.
@@ -217,7 +214,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "accent",
     contrastLevel: "normal-text",
     defaultLight: "#ffffff",
-    defaultDark: "#141414",
+    defaultDark: "#ffffff",
   },
   {
     id: "focus-ring",
@@ -225,8 +222,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "focus",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#1f6f96",
-    defaultDark: "#4d9ec8",
+    defaultLight: "#0169cc",
+    defaultDark: "#388bfd",
   },
   {
     id: "selection",
@@ -235,20 +232,20 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "non-text",
     defaultLight: "#ebebea",
-    defaultDark: "#2c2c2c",
+    defaultDark: "#242429",
   },
   {
-    // Primary action fill: the primary button, the send control, and an active
-    // mark. Blue is the default accent; the Mono style swaps in the ink colour
-    // inverted (MONO_STYLE_TOKENS). Links keep their underline, which is what
-    // separates them from body text.
+    // Interactive accent fill: checked toggles, checkboxes, active scheme rings,
+    // sliders, and unread marks. Cobalt blue is the default; Mono and Silver/White
+    // swatches provide pure monochrome alternatives. Primary solid buttons take
+    // `text-strong` (silver-white on dark, obsidian on light).
     id: "accent",
     displayName: "Accent",
     category: "accent",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#1f5fc7",
-    defaultDark: "#5b9cf5",
+    defaultLight: "#0169cc",
+    defaultDark: "#1f6feb",
   },
   {
     id: "accent-foreground",
@@ -257,18 +254,18 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "accent",
     contrastLevel: "normal-text",
     defaultLight: "#ffffff",
-    defaultDark: "#141414",
+    defaultDark: "#ffffff",
   },
   {
-    // Accent as text carries the same hue as the fill and is still policed at
-    // the normal-text contrast bar.
+    // Accent as text carries the same hue family lifted for crisp 4.5:1+
+    // normal-text legibility on the obsidian dark workspace and floats.
     id: "accent-text",
     displayName: "Accent text",
     category: "accent",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#1f5fc7",
-    defaultDark: "#5b9cf5",
+    defaultLight: "#0169cc",
+    defaultDark: "#58a6ff",
   },
   {
     id: "success-surface",

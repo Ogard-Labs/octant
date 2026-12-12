@@ -383,7 +383,10 @@ part that leaves the computer: it runs only on a button press, says it sends a
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers density (Comfortable or Compact), a Custom preset per mode
+Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+for built-in presets that softens or sharpens borders, controls, and muted text
+while holding readable text above WCAG contrast floors (disabled when Increased
+contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
 built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
 set whose text cannot stay readable is refused with the failing role named), and
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are

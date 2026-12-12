@@ -1,8 +1,16 @@
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
-import { decodeBrowserThreadId, decodeWorkspaceTab, type ProjectId } from "@octant/contracts";
-import type { CodeOperationResult, CodePullRequestReview } from "@octant/contracts/code-operations";
+import {
+  decodeBrowserThreadId,
+  decodeCodeOperationId,
+  decodeCodeTerminalId,
+  decodeWorkspaceTab,
+  type CodeOperationResult,
+  type CodeTerminalId,
+  type ProjectId,
+} from "@octant/contracts";
+import type { CodePullRequestReview } from "@octant/contracts/code-operations";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import {
   lazy,
@@ -25,17 +33,20 @@ import {
 } from "../code/threadRepositories";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
+import { BrowserDownloadsPanel } from "../browser/BrowserDownloadsPanel";
 import type {
   ActivePortForward,
   RemoteForwardCloseOutcome,
   RemoteForwardListOutcome,
 } from "../home/runningServices";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { X } from "../ui/icons";
 import { dockTabIds } from "../dockModules/workspaceDockTab";
 import type { DeviceApprovals } from "./deviceApprovals";
+import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 
 const AppleWorkbenchSurface = lazy(() =>
   import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
@@ -52,6 +63,11 @@ const BrowserWorkspace = lazy(() =>
 const VitalsPanel = lazy(() =>
   import("../dockModules/VitalsModule").then((module) => ({ default: module.VitalsPanel })),
 );
+const CodeTerminalPane = lazy(() =>
+  import("../code/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
+);
+
+type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
 /** The tools a thread opens beside its conversation in a paired browser. */
 export type RemoteThreadTool =
@@ -61,6 +77,7 @@ export type RemoteThreadTool =
   | "simulator"
   | "browser"
   | "vitals"
+  | "terminal"
   | "ports";
 
 export interface RemoteThreadPortForwards {
@@ -387,14 +404,15 @@ export function RemoteCodePullRequest(props: {
 
 /**
  * A thread's Browser over the device session: the agent's page drawn live,
- * which the person takes over and hands back, as the desktop's Browser tool
- * does for a paired device.
+ * which the person takes over and hands back, with direct host download
+ * controls and the thread's journaled downloads for a Full person-paired device.
  */
 export function RemoteThreadBrowser(props: {
   readonly client: BrowserAutomationClient;
   readonly mode: "work" | "code";
   readonly threadId: string;
   readonly projectId?: ProjectId;
+  readonly shellSettingsPort?: RemoteShellSettingsPort | undefined;
 }) {
   const tab = useMemo(() => {
     const decoded = decodeWorkspaceTab({
@@ -408,11 +426,269 @@ export function RemoteThreadBrowser(props: {
   }, [props.mode, props.threadId]);
   if (tab === undefined) return null;
   return (
-    <Suspense fallback={<OctantEmpty state="loading" title="Loading the Browser" />}>
-      <BrowserWorkspace
-        client={props.client}
-        {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
-        tab={tab}
+    <>
+      {tab.threadId === undefined ? null : (
+        <BrowserDownloadsPanel
+          client={props.client}
+          {...(props.shellSettingsPort === undefined
+            ? {}
+            : { shellSettingsPort: props.shellSettingsPort })}
+          threadId={tab.threadId}
+        />
+      )}
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading the Browser" />}>
+        <BrowserWorkspace
+          client={props.client}
+          {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
+          tab={tab}
+        />
+      </Suspense>
+    </>
+  );
+}
+
+const rememberedRemoteTerminalIds = new WeakMap<
+  CodeController["client"],
+  Map<string, CodeTerminalId>
+>();
+
+function rememberedTerminalKey(threadId: unknown, checkoutId: unknown): string {
+  return `${String(threadId)}:${String(checkoutId)}`;
+}
+
+function getRememberedTerminalId(
+  client: CodeController["client"],
+  threadId: unknown,
+  checkoutId: unknown,
+): CodeTerminalId | undefined {
+  return rememberedRemoteTerminalIds.get(client)?.get(rememberedTerminalKey(threadId, checkoutId));
+}
+
+function setRememberedTerminalId(
+  client: CodeController["client"],
+  threadId: unknown,
+  checkoutId: unknown,
+  terminalId: CodeTerminalId,
+): void {
+  let byScope = rememberedRemoteTerminalIds.get(client);
+  if (byScope === undefined) {
+    byScope = new Map();
+    rememberedRemoteTerminalIds.set(client, byScope);
+  }
+  byScope.set(rememberedTerminalKey(threadId, checkoutId), terminalId);
+}
+
+/**
+ * A Code thread's terminal over the device session for a Full person-paired
+ * browser: reuses `CodeTerminalPane` with its Browser grant switch and host
+ * state, attaching an existing shell or starting one for this session.
+ */
+export function RemoteCodeTerminal(props: { readonly controller: CodeController }) {
+  const view = props.controller.activeView;
+  const threadId = view?.thread.id;
+  const checkoutId = view?.checkout.id;
+  const checkoutAvailability = view?.checkout.availability;
+  const executionPolicy = view?.thread.executionPolicy;
+  const [terminal, setTerminal] = useState<TerminalResult>();
+  const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<string>();
+  const startInFlight = useRef(false);
+
+  const start = useCallback(
+    async (requestedTerminalId: CodeTerminalId, isActive: () => boolean = () => true) => {
+      if (
+        threadId === undefined ||
+        checkoutId === undefined ||
+        executionPolicy === "plan" ||
+        startInFlight.current
+      ) {
+        return;
+      }
+      startInFlight.current = true;
+      setLoading(true);
+      setFailure(undefined);
+      setStartedTerminalId(requestedTerminalId);
+      try {
+        const result = await props.controller.client.executeOperation({
+          kind: "start-terminal",
+          operationId: decodeCodeOperationId(crypto.randomUUID()),
+          threadId,
+          checkoutId,
+          terminalId: requestedTerminalId,
+          columns: 100,
+          rows: 30,
+          credentialRefs: [],
+        });
+        if (!isActive()) return;
+        if (result.kind === "terminal-state") {
+          setRememberedTerminalId(props.controller.client, threadId, checkoutId, result.terminalId);
+          setTerminal(result);
+        } else if (result.kind === "operation-failed") {
+          setFailure(result.failure.message);
+        } else {
+          setFailure("That computer returned no terminal process.");
+        }
+      } catch {
+        if (isActive()) setFailure("Terminal start failed. Reconnect and retry.");
+      } finally {
+        startInFlight.current = false;
+        if (isActive()) setLoading(false);
+      }
+    },
+    [checkoutId, executionPolicy, props.controller.client, threadId],
+  );
+
+  useEffect(() => {
+    setTerminal(undefined);
+    setStartedTerminalId(undefined);
+    setFailure(undefined);
+    if (
+      threadId === undefined ||
+      checkoutId === undefined ||
+      checkoutAvailability !== "available"
+    ) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    const isActive = () => active;
+    // Reattach the active shell (for example, a replacement started when the
+    // Browser grant was toggled on) instead of falling back to the stopped
+    // thread-derived ID after closing and reopening the Terminal tool.
+    const preferredTerminalId =
+      getRememberedTerminalId(props.controller.client, threadId, checkoutId) ??
+      decodeCodeTerminalId(String(threadId));
+    setLoading(true);
+    void (async () => {
+      try {
+        const attached = await props.controller.client.executeOperation({
+          kind: "attach-terminal",
+          operationId: decodeCodeOperationId(crypto.randomUUID()),
+          threadId,
+          checkoutId,
+          terminalId: preferredTerminalId,
+        });
+        if (!active) return;
+        if (attached.kind === "terminal-state" && attached.state !== "unavailable") {
+          setRememberedTerminalId(
+            props.controller.client,
+            threadId,
+            checkoutId,
+            attached.terminalId,
+          );
+          setTerminal(attached);
+          setLoading(false);
+          return;
+        }
+        if (
+          attached.kind === "operation-failed" &&
+          attached.failure.category === "unauthorized" &&
+          attached.failure.message === "Terminal belongs to another code thread."
+        ) {
+          if (executionPolicy === "plan") {
+            setLoading(false);
+            return;
+          }
+          await start(decodeCodeTerminalId(crypto.randomUUID()), isActive);
+          return;
+        }
+        if (attached.kind === "operation-failed" && attached.failure.category !== "unavailable") {
+          setFailure(attached.failure.message);
+          setLoading(false);
+          return;
+        }
+        if (executionPolicy === "plan") {
+          setLoading(false);
+          return;
+        }
+        await start(preferredTerminalId, isActive);
+      } catch {
+        if (active) {
+          setFailure("Terminal could not be opened. Reconnect and retry.");
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [checkoutAvailability, checkoutId, executionPolicy, props.controller.client, start, threadId]);
+
+  if (view === undefined) {
+    return <OctantEmpty state="loading" title="Loading the terminal" />;
+  }
+  if (view.checkout.availability === "waiting") {
+    return <OctantEmpty state="loading" title="Connecting repository checkout" />;
+  }
+  if (view.checkout.availability === "unavailable") {
+    return (
+      <OctantEmpty
+        message="Code checkout is unavailable."
+        role="alert"
+        state="warning"
+        title="This checkout can't be read"
+      />
+    );
+  }
+  if (loading && terminal === undefined) {
+    return <OctantEmpty state="loading" title="Starting repository terminal" />;
+  }
+  if (terminal === undefined) {
+    return (
+      <div className="flex flex-col gap-2 p-3">
+        {view.thread.executionPolicy === "plan" ? (
+          <OctantAlert layout="row" tone="neutral">
+            Plan mode keeps terminal replay read-only.
+          </OctantAlert>
+        ) : null}
+        {failure === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {failure}
+          </OctantAlert>
+        )}
+        {view.thread.executionPolicy !== "plan" ? (
+          <OctantButton
+            onClick={() => void start(decodeCodeTerminalId(crypto.randomUUID()))}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Start terminal
+          </OctantButton>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <Suspense fallback={<OctantEmpty state="loading" title="Loading the terminal" />}>
+      <CodeTerminalPane
+        client={props.controller.client}
+        createOperationId={() => decodeCodeOperationId(crypto.randomUUID())}
+        executionPolicy={view.thread.executionPolicy}
+        offerBrowserGrant={view.checkout.kind !== "remote-root"}
+        {...(view.checkout.kind === "remote-root" ? { onServer: true } : {})}
+        startedHere={
+          startedTerminalId !== undefined &&
+          String(startedTerminalId) === String(terminal.terminalId)
+        }
+        onOpeningDrawn={() => setStartedTerminalId(undefined)}
+        onTerminalIdChange={(nextTerminalId) =>
+          setRememberedTerminalId(
+            props.controller.client,
+            view.thread.id,
+            view.checkout.id,
+            nextTerminalId,
+          )
+        }
+        restart={{
+          columns: 100,
+          rows: 30,
+          credentialRefs: [],
+          createTerminalId: () => decodeCodeTerminalId(crypto.randomUUID()),
+        }}
+        result={terminal}
+        scope={{ checkoutId: view.checkout.id, threadId: view.thread.id }}
       />
     </Suspense>
   );

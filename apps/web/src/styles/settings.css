@@ -425,7 +425,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* The Saved mark has a slot of its own width, so it arriving and leaving moves
@@ -1902,7 +1902,7 @@ textarea.settings-view__text-input {
 
 .settings-scheme__card[aria-checked="true"] .settings-scheme__label::before {
   content: "✓ ";
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* The panes keep fixed Light and Dark colours, so against the panel they sit

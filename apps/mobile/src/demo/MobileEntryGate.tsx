@@ -260,7 +260,7 @@ function MobileEntryWelcome(props: {
         interactive
         radius={radii.pill}
         style={styles.buttonFill}
-        tintColor={colors.accent}
+        tintColor={colors.send}
       >
         <Pressable
           accessibilityRole="button"

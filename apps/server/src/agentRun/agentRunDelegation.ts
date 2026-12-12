@@ -574,7 +574,7 @@ export async function startAgentRunDelegation(
     return {
       status: "refused",
       reason: "creation-posture-off",
-      message: "Subagents are turned off in Settings → Octant Harness → Helper agents.",
+      message: "Subagents are turned off in Settings → Octant Harness → Agents.",
     };
   // A paused run starts nothing, so nobody is asked on its behalf.
   if (options.isPaused?.())

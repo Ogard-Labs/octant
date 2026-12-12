@@ -460,6 +460,8 @@ describe("Project routes", () => {
         modelId: "gpt-image-2",
       },
     },
+    { kind: "change-project-image-generation-choice", media: "image" },
+    { kind: "change-project-image-generation-choice", media: "video" },
   ] as const)(
     "admits a person-paired device and local window on $kind while refusing hub-introduced and restricted devices",
     async (setting) => {

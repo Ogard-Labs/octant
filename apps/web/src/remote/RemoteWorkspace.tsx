@@ -19,7 +19,7 @@ import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { useChatController } from "../chat/useChatController";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
 import { useCodeController } from "../code/useCodeController";
-import { RemoteAccessDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
@@ -28,6 +28,7 @@ import {
   RemoteCodePullRequest,
   RemoteCodeReview,
   RemoteCodeSimulator,
+  RemoteCodeTerminal,
   RemotePortForwardsPanel,
   RemoteServerProjectVitals,
   RemoteThreadBrowser,
@@ -41,6 +42,7 @@ import {
   useServerCodeProjects,
   useServerCodeProjectsSource,
 } from "../projects/serverProjectEntries";
+import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 import { useAppleProjects } from "../apple/useAppleProjects";
 import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
@@ -365,6 +367,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       surface = (
         <RemoteWorkSurface
           clients={props.clients}
+          {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
           initialThread={props.initialThread}
           {...(props.initialThreadRequest === undefined
             ? {}
@@ -409,6 +412,12 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           {surface}
         </HostProviderAccountsContext>
       </ThreadNativeSetupProvider>
+      {props.actsAsHostPerson === true && props.mode === "chat" ? (
+        <RemoteChatGenerationDefaults
+          connected={props.connected}
+          projectClient={props.clients.project}
+        />
+      ) : null}
       {props.actsAsHostPerson === true && props.mode !== "chat" ? (
         <RemoteAccessDefaults
           codeClient={props.clients.code}
@@ -461,6 +470,7 @@ interface RemoteSurfaceProps {
   readonly initialThread?: RemoteWorkspaceProps["initialThread"];
   readonly initialThreadRequest?: number;
   readonly clients: RemoteProductClients;
+  readonly worktreePort?: RemoteProductPort;
   /** A browser the host's own person paired starts threads as a window does. */
   readonly actsAsHostPerson: boolean;
   readonly confirmsOwnActions?: boolean;
@@ -702,10 +712,17 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
             onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
             projectId={activeThread.projectId}
             {...(serverResources === undefined ? {} : { serverResources })}
+            shellSettingsPort={
+              props.actsAsHostPerson
+                ? (props.worktreePort ?? props.clients.threadSecrets)
+                : undefined
+            }
             threadId={String(activeThread.id)}
           >
             <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
               <WorkThreadWorkspace
+                actsAsHostPerson={props.actsAsHostPerson}
+                pairedDevice
                 readOnly={props.readOnly === true}
                 key={String(activeThread.id)}
                 {...serviceOfferProps(props)}
@@ -763,6 +780,7 @@ function RemoteWorkThreadWithTools(props: {
     NonNullable<RemoteProductClients["serverProjects"]>["resources"]
   >;
   readonly projectId: ProjectId;
+  readonly shellSettingsPort?: RemoteShellSettingsPort | undefined;
   readonly threadId: string;
   readonly children: ReactNode;
 }) {
@@ -817,6 +835,9 @@ function RemoteWorkThreadWithTools(props: {
               key={props.threadId}
               mode="work"
               projectId={props.projectId}
+              {...(props.shellSettingsPort === undefined
+                ? {}
+                : { shellSettingsPort: props.shellSettingsPort })}
               threadId={props.threadId}
             />
           </RemoteThreadToolPanel>
@@ -1006,7 +1027,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     confirmsOwnActions ? props.clients.codeOperationApprovals : undefined,
   );
   // The Browser's page is the person's to drive, as at a window; its
-  // captures and prompts are the person's on the host.
+  // captures, downloads, and prompts are the person's on the host.
   const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
   const serverProjects = useServerCodeProjects();
   const activeServerProject =
@@ -1019,6 +1040,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       : undefined;
   const terminalSessionClient =
     props.actsAsHostPerson && !threadReadOnly ? props.clients.terminalSessions : undefined;
+  const shellSettingsPort = props.actsAsHostPerson
+    ? (props.worktreePort ?? props.clients.threadSecrets)
+    : undefined;
+  const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
   const activeTool = tool === "vitals" && serverResources === undefined ? undefined : tool;
   const [attributionTurn, setAttributionTurn] = useState<{
@@ -1199,6 +1224,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   ],
                   ["browser", "Browser", browserClient !== undefined],
                   ["vitals", "Vitals", serverResources !== undefined],
+                  ["terminal", "Terminal", canOpenTerminal],
                   [
                     "ports",
                     "Port forwards",
@@ -1350,6 +1376,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   key={activeThread.id}
                   mode="code"
                   projectId={activeThread.projectId}
+                  {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
                   threadId={String(activeThread.id)}
                 />
               </RemoteThreadToolPanel>
@@ -1363,6 +1390,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   projectId={activeThread.projectId}
                   resources={serverResources}
                 />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "terminal" && canOpenTerminal && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Terminal">
+                <RemoteCodeTerminal controller={controller} key={activeThread.id} />
               </RemoteThreadToolPanel>
             ) : null}
             {tool === "ports" &&

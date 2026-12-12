@@ -19,6 +19,7 @@ import {
 import {
   decodeCodeThread,
   decodeProjectMemoryProposal,
+  decodeProjectSummary,
   decodeProjectTerminalResult,
   decodeProviderInstance,
   decodeProviderObservedState,
@@ -29,6 +30,7 @@ import {
   type CodeBootstrap,
 } from "@octant/contracts";
 import { decodeCommandCredentialResult } from "@octant/contracts/command-credentials";
+import { defaultShellSettings } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -2568,5 +2570,576 @@ describe("RemoteWorkspace", () => {
         unmount();
       }
     });
+  });
+
+  it("offers Terminal with Browser grant switch in a Full person-paired Code thread and hides it when restricted or read-only", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const operations: Array<Record<string, unknown>> = [];
+    const executeOperation = vi.fn(
+      async (command: {
+        readonly kind: string;
+        readonly operationId: string;
+        readonly terminalId?: string;
+        readonly browserGrant?: "on";
+      }) => {
+        operations.push(command);
+        if (command.kind === "attach-terminal") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+            browserGrant: {
+              status: "granted",
+              grantId: "77000000-0000-4000-8000-000000000001",
+              threadId: coordinator.id,
+              terminalId: command.terminalId,
+              issuedAt: now,
+            },
+          };
+        }
+        if (command.kind === "revoke-terminal-browser-grant") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+            browserGrant: {
+              status: "revoked",
+              grantId: "77000000-0000-4000-8000-000000000001",
+              reason: "switched-off",
+            },
+          };
+        }
+        return {
+          kind: "terminal-state",
+          operationId: command.operationId,
+          terminalId: command.terminalId,
+          state: "running",
+        };
+      },
+    );
+    const terminalClients = {
+      ...clients,
+      code: {
+        ...clients.code,
+        executeOperation,
+        operationContent: vi.fn(async () => new Uint8Array()),
+        subscribeOperation: vi.fn(async function* (
+          _t: unknown,
+          _o: unknown,
+          _c: unknown,
+          signal?: AbortSignal,
+        ) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+        watchTerminal: undefined,
+      } as unknown as CodeClient,
+    };
+
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={terminalClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    const terminalButton = await screen.findByRole("button", { name: "Terminal" });
+    await user.click(terminalButton);
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Switch off" }));
+    await waitFor(() =>
+      expect(operations).toContainEqual(
+        expect.objectContaining({ kind: "revoke-terminal-browser-grant" }),
+      ),
+    );
+    unmount();
+
+    // Restricted / hub-introduced and Read-only sessions never see the Terminal tool.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      const restrictedRender = render(
+        <RemoteCodeSurface
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={{
+            ...terminalClients,
+            project: {
+              ...unused<ProjectClient>("project"),
+              bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+            } as unknown as ProjectClient,
+          }}
+          connected
+          extensionClient={undefined}
+          followsContinuationLink={false}
+          initialThreadId={coordinator.id}
+          onNavigate={() => undefined}
+          onOpenCanvas={() => undefined}
+          providerGroups={[]}
+          readOnly={props.readOnly}
+        />,
+      );
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeVisible());
+      expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+      restrictedRender.unmount();
+    }
+  });
+
+  it("reattaches to the Browser-granted replacement terminal when closing and reopening the Terminal tool", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const terminals = new Map<
+      string,
+      { readonly state: "running" | "stopped"; readonly browserGranted: boolean }
+    >([[String(coordinator.id), { state: "running", browserGranted: false }]]);
+    const attachIds: Array<string> = [];
+    const executeOperation = vi.fn(
+      async (command: {
+        readonly kind: string;
+        readonly operationId: string;
+        readonly terminalId?: string;
+        readonly browserGrant?: string;
+      }) => {
+        const id = command.terminalId ?? String(coordinator.id);
+        if (command.kind === "stop-terminal") {
+          terminals.set(id, { state: "stopped", browserGranted: false });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "stopped",
+          };
+        }
+        if (command.kind === "start-terminal") {
+          const granted = command.browserGrant === "on";
+          terminals.set(id, { state: "running", browserGranted: granted });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "running",
+            ...(granted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        if (command.kind === "attach-terminal") {
+          attachIds.push(id);
+          const entry = terminals.get(id) ?? { state: "stopped", browserGranted: false };
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: entry.state,
+            ...(entry.browserGranted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        return {
+          kind: "terminal-state",
+          operationId: command.operationId,
+          terminalId: id,
+          state: "running",
+        };
+      },
+    );
+    const terminalClients = {
+      ...clients,
+      code: {
+        ...clients.code,
+        executeOperation,
+        operationContent: vi.fn(async () => new Uint8Array()),
+        subscribeOperation: vi.fn(async function* (
+          _t: unknown,
+          _o: unknown,
+          _c: unknown,
+          signal?: AbortSignal,
+        ) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+        watchTerminal: undefined,
+      } as unknown as CodeClient,
+    };
+
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={terminalClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    // Open Terminal -> switch Browser grant ON (creates replacement terminal ID).
+    await user.click(await screen.findByRole("button", { name: "Terminal" }));
+    await user.click(await screen.findByRole("button", { name: "More terminal actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Let this terminal use the Browser…" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Restart with the Browser" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    const grantedId = [...terminals.entries()].find(([, entry]) => entry.browserGranted)?.[0];
+    expect(grantedId).toBeDefined();
+    expect(grantedId).not.toBe(String(coordinator.id));
+
+    // Close and reopen the Terminal tool: it reattaches to the granted replacement shell.
+    await user.click(screen.getByRole("button", { name: "Close Terminal" }));
+    await user.click(screen.getByRole("button", { name: "Terminal" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Switch off" })).toBeVisible();
+    expect(attachIds.at(-1)).toBe(grantedId);
+  });
+
+  it("shows Browser downloads view and direct switch in paired Browser for Full host-person and hides them when restricted", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    let shellSettings = defaultShellSettings();
+    let shellVersion = 1;
+    const remoteFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/shell/settings" && (init?.method ?? "GET") === "GET") {
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      if (path === "/api/shell/settings" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          readonly settings: typeof shellSettings;
+        };
+        shellSettings = body.settings;
+        shellVersion += 1;
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      return Response.json({});
+    });
+    const browserAutomation = {
+      resolve: vi.fn(async () => ({ threadId: coordinator.id, authority: {} })),
+      inspectThread: vi.fn(async () => ({
+        status: "idle",
+        threadId: coordinator.id,
+        evidence: [],
+      })),
+      inspect: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      create: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      releaseThread: vi.fn(async () => ({
+        status: "idle",
+        threadId: coordinator.id,
+        evidence: [],
+      })),
+      act: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      cancel: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      stop: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      listApprovals: vi.fn(async () => ({ approvals: [] })),
+      listCaptures: vi.fn(async () => ({ captures: [] })),
+      listSteps: vi.fn(async () => ({ steps: [] })),
+      listDownloads: vi.fn(async () => ({
+        downloads: [
+          {
+            kind: "saved" as const,
+            threadId: coordinator.id,
+            origin: "https://example.com",
+            path: "downloads/report.pdf",
+            sizeBytes: 2048,
+            mediaType: "application/pdf",
+            sha256: "a".repeat(64),
+            savedAt: now,
+          },
+        ],
+      })),
+    };
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={{ ...clients, browserAutomation: browserAutomation as never }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+        worktreePort={{
+          baseUrl: "http://127.0.0.1",
+          fetch: remoteFetch as never,
+          windowCapability: "",
+        }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Browser" }));
+    const toggle = await screen.findByRole("switch", { name: "Let agents download files" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+
+    const downloadsButton = await screen.findByRole("button", { name: "Downloads (1)" });
+    await user.click(downloadsButton);
+    expect(await screen.findByText("downloads/report.pdf")).toBeVisible();
+    expect(screen.getByText(/Saved · 2\.0 KB · application\/pdf/)).toBeVisible();
+    unmount();
+
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson={false}
+        clients={{
+          ...clients,
+          browserAutomation: browserAutomation as never,
+          project: {
+            ...unused<ProjectClient>("project"),
+            bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+          } as unknown as ProjectClient,
+        }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Browser" })).toBeNull();
+  });
+
+  it("shows Chat Project Ask again only for a Full host-person paired browser", async () => {
+    const chatProject = decodeProjectSummary({
+      id: "80000000-0000-4000-8000-000000000077",
+      type: "chat",
+      name: "Chat Space",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      imageGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000001",
+        modelId: "gpt-image-2",
+      },
+    });
+    const chatClients = {
+      ...workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      }),
+      chat: {
+        ...unused<ChatClient>("chat"),
+        bootstrap: async () => ({ threads: [], runtime: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      } as unknown as ChatClient,
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [chatProject],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+        executeProject: vi.fn(),
+      } as unknown as ProjectClient,
+    };
+
+    const full = render(
+      <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+    );
+    expect(await screen.findByRole("button", { name: "Ask again" })).toBeVisible();
+    full.unmount();
+
+    render(
+      <RemoteWorkspace actsAsHostPerson={false} clients={chatClients} connected mode="chat" />,
+    );
+    await waitFor(() => expect(screen.getByText("No Chat threads yet")).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
+  it("offers Claude artifacts on a Work thread only for a Full host-person paired browser", async () => {
+    const claudeId = "10000000-0000-4000-8000-000000000055";
+    const claudeInstance = decodeProviderInstance({
+      id: claudeId,
+      driverKind: "claude",
+      displayName: "Claude personal",
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      configuration: {
+        kind: "claude-agent-sdk",
+        binaryPath: "/usr/local/bin/claude",
+        authentication: "subscription",
+        artifactDelivery: true,
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const claudeObserved = decodeProviderObservedState({
+      instanceId: claudeId,
+      readiness: "ready",
+      processState: "running",
+      observedAt: now,
+      capabilities: {
+        streaming: "supported",
+        resume: "supported",
+        interruption: "supported",
+        approvals: "supported",
+        userQuestions: "supported",
+        reasoning: "supported",
+        usage: "supported",
+        toolActivity: "supported",
+        fileChanges: "supported",
+        diffs: "supported",
+        taskProgress: "supported",
+        nativeChildAgents: "unsupported",
+        harnessAutoReview: "supported",
+        nativeAttachments: "supported",
+        nativeWebResearch: "unsupported",
+        appManagedTools: "supported",
+        citations: "unsupported",
+        nativeArtifacts: { chat: "unsupported", work: "supported", code: "supported" },
+      },
+      models: [
+        {
+          id: "claude-sonnet-4-6",
+          displayName: "Claude Sonnet 4.6",
+          reasoning: "supported",
+          inputModalities: ["text"],
+          options: [],
+          source: "discovered",
+          verification: "verified",
+        },
+      ],
+    });
+    const thread = decodeWorkThread({
+      id: "20000000-0000-4000-8000-000000000055",
+      projectId: "30000000-0000-4000-8000-000000000055",
+      title: "Artifact brief",
+      lifecycle: "active",
+      providerInstanceId: claudeId,
+      modelId: "claude-sonnet-4-6",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const workFixtureClients = {
+      ...workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+      }),
+      canvas: {
+        inventory: vi.fn(async () => ({ items: [] })),
+        get: vi.fn(),
+        history: vi.fn(),
+        threadReferenceCards: vi.fn(async () => ({ cards: [] })),
+      } as unknown as RemoteProductClients["canvas"],
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      } as unknown as ProjectClient,
+      provider: {
+        bootstrap: async () => ({
+          instances: [claudeInstance],
+          defaults: { permissionPersistence: "current-session", version: 1 as never },
+          observedStates: [claudeObserved],
+        }),
+        execute: vi.fn(),
+        probe: vi.fn(),
+      } as unknown as ProviderClient,
+      workThread: {
+        ...unused<WorkThreadClient>("workThread"),
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+        read: async () => ({ thread, lastSequence: 0 }),
+        readFollowUp: async () => ({ threadId: thread.id, followUpVersion: 0 }),
+        execute: vi.fn(),
+      } as unknown as WorkThreadClient,
+      workTurn: {
+        ...unused<WorkTurnClient>("workTurn"),
+        transcript: async () => ({
+          threadId: thread.id,
+          turns: [],
+          hasMore: false,
+          liveCursor: 0,
+        }),
+        subscribe: async function* (_id: unknown, _cursor: unknown, signal?: AbortSignal) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        },
+        readActive: async () => ({ turn: undefined }),
+      } as unknown as WorkTurnClient,
+      workMutation: {
+        ...unused<WorkMutationClient>("workMutation"),
+        list: async () => ({ mutations: [] }),
+      } as unknown as WorkMutationClient,
+      workRequest: {
+        ...unused<WorkRequestClient>("workRequest"),
+        list: async () => ({ requests: [] }),
+      } as unknown as WorkRequestClient,
+    };
+
+    const user = userEvent.setup();
+    const full = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={workFixtureClients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    await screen.findByLabelText("Bound provider and model");
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
+    ).toBeVisible();
+    full.unmount();
+
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson={false}
+        clients={workFixtureClients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    await screen.findByLabelText("Bound provider and model");
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
+    expect(
+      screen.queryByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
+    ).toBeNull();
   });
 });

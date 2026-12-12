@@ -599,15 +599,17 @@
   Claude artifacts, on a claude.ai account whose person enabled them
   (maintainer decisions, 2026-10-27 and 2026-10-28;
   [Providers and model endpoints](model-endpoints.md#claude-artifacts)).
-  Two choices, both off by default, from a window on this host or a paired
-  device (maintainer decision, 2026-11-12; not built yet: today only from a
-  window on this host, and the routes below refuse a paired device):
+  Two choices, both off by default, from a window on this host or a Full
+  person-paired device (maintainer decision, 2026-11-12; built on both host
+  routes and paired browser UI, refusing restricted, read-only, hub-introduced,
+  and agent-grant sessions):
   **Enable Claude artifacts** on the account (the server refuses the provider
   command from anyone else) makes the choice available, and each thread then
   chooses artifacts instead of Canvas for itself, journaled on the thread
   (`documentDelivery`, by `change-work-thread-document-delivery` or
   `change-code-thread-document-delivery`; the Work and Code routes refuse
-  `native-artifacts` from a paired device, which may still choose Canvas).
+  `native-artifacts` from restricted, read-only, hub-introduced, and agent-grant
+  sessions, which may still choose Canvas where they may write).
   Canvas stays the default, and every other thread of the account keeps it.
   Only such a thread's session outside Plan, on a host that does not export
   the umbrella, is launched with `CLAUDE_CODE_ARTIFACT=1`, `Artifact` in its

@@ -220,6 +220,7 @@ describe("octantSettingsRegistry", () => {
       "glass-tint",
       "appearance.scheme.light-preset",
       "appearance.scheme.dark-preset",
+      "appearance.scheme.contrast",
       "appearance.custom",
       "appearance.density",
       "appearance.scheme.style",
